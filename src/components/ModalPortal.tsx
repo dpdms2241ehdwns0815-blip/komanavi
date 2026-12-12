@@ -29,9 +29,11 @@ export function ModalPortal({ children }: ModalPortalProps) {
       onTouchStart={stopBubble}
       onTouchMove={stopBubble}
       onTouchEnd={stopBubble}
+      onTouchCancel={stopBubble}
       onPointerDown={stopBubble}
       onPointerMove={stopBubble}
       onPointerUp={stopBubble}
+      onPointerCancel={stopBubble}
       onWheel={stopBubble}
     >
       {children}
@@ -48,11 +50,11 @@ export function SheetGrabberBar({
   isFullscreen?: boolean;
 }) {
   return (
-    <div className="flex justify-center pt-0.5 pb-2 shrink-0">
+    <div className="flex justify-center shrink-0">
       <button
         {...grabberProps}
         type="button"
-        className="px-7 py-1.5 -my-1.5 rounded-full flex items-center justify-center focus:outline-none"
+        className="min-w-[44px] min-h-[44px] px-7 rounded-full flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--kn-border-focus)]"
       >
         <span
           className={`h-1 rounded-full block ${

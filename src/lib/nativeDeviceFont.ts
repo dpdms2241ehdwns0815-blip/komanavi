@@ -43,7 +43,7 @@ html, body, body *:not(.kn-logo-title):not(.kn-logo-title *) {
 }
 html body .kn-logo-title,
 html body .kn-logo-title * {
-  font-family: "Noto Serif JP Variable", serif !important;
+  font-family: "Noto Sans JP Variable", sans-serif !important;
 }`;
 
 const STYLE_ELEMENT_ID = 'komanavi-device-font-style';

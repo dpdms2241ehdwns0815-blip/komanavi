@@ -29,6 +29,7 @@ import {
 import type { BoardDirectoryItem } from '@/types/komanavi';
 
 interface MiniBoardApplyModalProps {
+  initialName?: string;
   existingBoards: BoardDirectoryItem[];
   applications: MiniBoardApplicationRecord[];
   actorId: string;
@@ -44,6 +45,7 @@ interface MiniBoardApplyModalProps {
 }
 
 export function MiniBoardApplyModal({
+  initialName = '',
   existingBoards,
   applications,
   actorId,
@@ -57,7 +59,7 @@ export function MiniBoardApplyModal({
   useOverlayLock(true, onClose);
 
   const [tab, setTab] = useState<'create' | 'status'>('create');
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName);
   const [category, setCategory] = useState<string>(MINI_BOARD_CATEGORIES[0]);
   const [description, setDescription] = useState('');
   const [reason, setReason] = useState('');
@@ -137,7 +139,7 @@ export function MiniBoardApplyModal({
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="kn-title inline-flex items-center gap-1.5">
-                  <AppIcon name="boardM" className="w-4 h-4 text-[#2563EB] shrink-0" />
+                  <AppIcon name="boardM" className="w-4 h-4 text-[#3182F6] shrink-0" />
                   <span className="truncate">ミニ板を作成</span>
                 </h3>
                 <p className="kn-caption mt-0.5 text-[var(--kn-text-secondary)] font-medium">

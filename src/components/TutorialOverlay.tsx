@@ -419,9 +419,9 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
         targetId: 'tutorial-koma-tab-groups',
         dialogueLines: [
           '男女混合グループは3名以上で参加できます。',
-          '「募集・グループチャット」タブをタップして\n空きコマに合う学内グループを見てみましょう。',
+          '下の「募集」タブをタップして\n空きコマに合う学内グループを見てみましょう。',
         ],
-        prompt: '①「募集・グループチャット」タブをタップします。',
+        prompt: '①下の「募集」タブをタップします。',
         tapLabel: '募集タブをタップ',
       },
     ],
@@ -433,7 +433,7 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-koma-create-group',
     tag: '新規グループチャット',
     title: '② 自分で勉強会やカフェ会のグループを作成する',
-    speech: '「＋ グループを作成」から図書館勉強会・昼休みカフェ・テスト対策などのグループチャットをいつでも立ち上げられます。カバー画像設定や人数上限「無制限」も選べます。',
+    speech: '右下の「＋」から図書館勉強会・昼休みカフェ・テスト対策などのグループチャットをいつでも立ち上げられます。カバー画像設定や人数上限「無制限」も選べます。',
     speechAfter: 'グループ作成フォームを開きました！タイトル・カバー画像・集合場所・カテゴリを選ぶだけですぐ学内に公開できます（24h自動アーカイブ設定も可）。',
     explainLines: [
       '「今から図書館でテスト勉強しよう」などテーマや場所、\nグループカバー画像を選ぶだけですぐ募集できます。',
@@ -447,10 +447,10 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
         targetId: 'tutorial-koma-create-group',
         dialogueLines: [
           '空きコマや放課後に自分から勉強会や\nカフェ会のグループを作ることもできます。',
-          '「＋ グループを作成」をタップして\n作成フォームを開いてみましょう。',
+          '右下の「＋」をタップして\n作成フォームを開いてみましょう。',
         ],
-        prompt: '「＋ グループを作成」をタップして作成画面を開きます。',
-        tapLabel: '「＋ グループを作成」をタップ',
+        prompt: '右下の「＋」をタップして作成画面を開きます。',
+        tapLabel: '右下の「＋」をタップ',
       },
     ],
   },
@@ -461,8 +461,8 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-koma-tab-feed',
     tag: 'キャンパスフィード＆人検索',
     title: '③ キャンパスフィードと投稿・ユーザー検索',
-    speech: '続いて「キャンパスフィード」タブへ移動します。写真なしの気軽な呟きから写真付き投稿（タップで全画面拡大）、投稿詳細・コメント、名前やタグの横断検索まで楽しめます。',
-    speechAfter: 'フィードでは投稿タップで詳細表示・写真タップで全画面表示ができ、検索欄に名前やキーワードを入れると該当ユーザーと投稿が即座に見つかります。',
+    speech: '続いて下の「フィード」タブへ移動します。写真なしの気軽な呟きから写真付き投稿（タップで全画面拡大）、投稿詳細・コメント、名前やタグの横断検索まで楽しめます。',
+    speechAfter: 'フィードでは投稿タップで詳細表示・写真タップで全画面表示ができ、右上の虫眼鏡から名前やキーワードを検索すると該当ユーザーと投稿が即座に見つかります。',
     explainLines: [
       'テキスト呟きも写真付き日常・ノート投稿も見やすく並び、\nタップで投稿詳細や写真の全画面プレビューが開きます。',
       '検索欄から同じ興味タグの学内メンバーを探したり、\n下に引っ張って最新フィードへ更新することもできます。',
@@ -475,9 +475,9 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
         targetId: 'tutorial-koma-tab-feed',
         dialogueLines: [
           '次は写真投稿とテキスト投稿の両方が見やすく並ぶ\n「キャンパスフィード」を見てみましょう。',
-          '「キャンパスフィード」タブをタップして\nフィードと横断検索バーを表示します。',
+          '下の「フィード」タブをタップして\nみんなの投稿を見てみましょう。',
         ],
-        prompt: '「キャンパスフィード」タブをタップします。',
+        prompt: '下の「フィード」タブをタップします。',
         tapLabel: 'フィードタブをタップ',
       },
     ],
@@ -489,11 +489,11 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-koma-profile-btn',
     tag: 'マイプロフィール',
     title: '④ あなたの学内プロフィール確認',
-    speech: '最後に右上の「プロフィール」をタップして、整理されたマイプロフィールと編集導線を確認しましょう。',
-    speechAfter: '通知とメッセージは画面右上から開けます。',
+    speech: '最後に右下の「マイ」をタップして、プロフィールの編集方法を確認しましょう。',
+    speechAfter: '通知は右上のメニューから、メッセージは下の「トーク」から開けます。',
     explainLines: [
       'マイプロフィールでは今日のひとこと写真や\n自分の投稿グリッド・自己紹介をいつでも編集できます。',
-      '通知とメッセージは画面右上から開けます。',
+      '通知は右上のメニューから、メッセージは下の「トーク」から開けます。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
@@ -503,10 +503,10 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
         targetId: 'tutorial-koma-profile-btn',
         dialogueLines: [
           '最後に登録したご自身のプロフィールカードと\n編集画面の開き方を確認しましょう。',
-          '右上の「プロフィール」ボタンをタップすると\nマイプロフィールが立ち上がります。',
+          '右下の「マイ」タブをタップすると\nマイプロフィールが立ち上がります。',
         ],
-        prompt: '右上の「プロフィール」をタップします。',
-        tapLabel: '「プロフィール」をタップ',
+        prompt: '右下の「マイ」をタップします。',
+        tapLabel: '「マイ」をタップ',
       },
     ],
   },
@@ -1223,7 +1223,7 @@ export function TutorialLiveCoachHud({
     });
     shell.addEventListener('animationend', updateOnShellChange);
     shell.addEventListener('transitionend', updateOnShellChange);
-    shell.addEventListener('scroll', updateOnScrollerMove, true);
+    shell.addEventListener('scroll', updateOnScrollerMove, { capture: true, passive: true });
     window.addEventListener('resize', scheduleMeasure);
     measure();
     return () => {
@@ -1292,11 +1292,11 @@ export function TutorialLiveCoachHud({
 
     document.addEventListener('pointerdown', onBlockPointerOrClick, true);
     document.addEventListener('mousedown', onBlockPointerOrClick, true);
-    document.addEventListener('touchstart', onBlockPointerOrClick, true);
+    document.addEventListener('touchstart', onBlockPointerOrClick, { capture: true, passive: false });
     document.addEventListener('click', onBlockPointerOrClick, true);
     document.addEventListener('wheel', onBlockWheelOrTouchMove, { capture: true, passive: false });
     document.addEventListener('touchmove', onBlockWheelOrTouchMove, { capture: true, passive: false });
-    document.addEventListener('scroll', onLockScrollPosition, true);
+    document.addEventListener('scroll', onLockScrollPosition, { capture: true, passive: true });
     document.addEventListener('keydown', onBlockScrollKeys, true);
 
     return () => {
@@ -1416,7 +1416,7 @@ export function TutorialLiveCoachHud({
               ['-top-2 -left-2', '#34D399'],
               ['-bottom-2 -right-2', '#34D399'],
               ['-top-2 left-1/4', '#FBBF24'],
-              ['-bottom-2 right-1/4', '#38BDF8'],
+              ['-bottom-2 right-1/4', '#3182F6'],
             ].map(([position, color], index) => (
               <svg
                 key={position}
@@ -1434,7 +1434,7 @@ export function TutorialLiveCoachHud({
               style={{ animationDelay: '100ms, 100ms' }}
             />
             <span
-              className="absolute -bottom-1.5 right-3 w-1.5 h-1.5 rounded-full bg-[#38BDF8] tutorial-orbit-dot"
+              className="absolute -bottom-1.5 right-3 w-1.5 h-1.5 rounded-full bg-[#3182F6] tutorial-orbit-dot"
               style={{ animationDelay: '180ms, 180ms' }}
             />
             <span

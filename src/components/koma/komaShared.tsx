@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import { DEFAULT_KOMA_CARD_OVERLAY_STYLE } from '@/data/komaOverlayConfig';
 import { normalizeGradeForUni } from '@/data/constants';
 import type { KomaPhotoItem, KomaProfile, KomaPurposeBadge, UniversityName } from '@/types/komanavi';
@@ -29,13 +28,6 @@ export const KOMA_AGE_OPTIONS = [
   '24歳', '25歳', '26歳', '27歳', '28歳', '29歳',
 ] as const;
 
-export const KOMA_CAPTION_SUGGESTIONS = [
-  'カフェ巡り中',
-  '空きコマの一枚',
-  '最近のお気に入り',
-  'キャンパス散歩',
-] as const;
-
 export const KOMA_PURPOSE_DESCRIPTIONS: Record<KomaPurposeBadge, string> = {
   '友だち探し': '同じ大学で気軽に話せる同級生・先輩後輩とつながる',
   'ゼミ・研究仲間': '専攻・ゼミ・卒論・資格勉強について情報交換できる仲間を探す',
@@ -44,14 +36,6 @@ export const KOMA_PURPOSE_DESCRIPTIONS: Record<KomaPurposeBadge, string> = {
   '趣味・サークル仲間': 'カフェ・カメラ・音楽・スポーツなど共通の趣味でつながる',
   '空きコマ雑談': '次の授業までの空き時間に気軽にチャットや合流を楽しむ',
 };
-
-export const KOMA_QA_HINTS = [
-  '図書館の窓側でコーヒー飲みながら課題したり、芝生でのんびりしてます',
-  'フィルムカメラでキャンパス周辺を撮ることと、純喫茶のプリン巡り！',
-  '空きコマに学食や生協カフェの新作スイーツを一緒に食べに行きたいです',
-  '中央図書館の2Fラウンジか、生協カフェ横のテラス席によくいます',
-  '午前中はゆっくり起きて、午後から街歩きしたり映画を観るのが理想です',
-] as const;
 
 export const PREFECTURE_REGION_GROUPS = [
   { label: '関東', prefs: ['東京都', '神奈川県', '埼玉県', '千葉県', '茨城県', '栃木県', '群馬県'] },
@@ -62,14 +46,6 @@ export const PREFECTURE_REGION_GROUPS = [
   { label: '九州・沖縄', prefs: ['福岡県', '佐賀県', '長崎県', '熊本県', '大分県', '宮崎県', '鹿児島県', '沖縄県'] },
   { label: '海外', prefs: ['中国', '韓国', 'アメリカ', 'ベトナム', '台湾', 'タイ', 'インドネシア', 'マレーシア', 'イギリス', 'オーストラリア'] },
 ] as const;
-
-export function parseFootprintMinutes(txt?: string): number {
-  if (!txt) return 9999;
-  const m = txt.match(/(\d+)/);
-  if (!m) return 9999;
-  const n = Number(m[1]);
-  return txt.includes('時間') ? n * 60 : n;
-}
 
 export function parseHeightCm(h: string): number | null {
   const m = h.match(/(\d{3})/);
@@ -84,25 +60,6 @@ export function formatKomaProfileMetaLine(prof: KomaProfile, uni: UniversityName
   }
   if (prof.gender && prof.gender !== '非公開') parts.push(prof.gender);
   return parts.length > 0 ? parts.join(' · ') : 'キャンパスメンバー';
-}
-
-export function FootprintSvg({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <g transform="rotate(-14 8 13)">
-        <ellipse cx="7.5" cy="14.5" rx="2.3" ry="3.2" fill="#FEF08A" stroke="currentColor" strokeWidth="1.6" />
-        <circle cx="5.7" cy="9.7" r="0.9" fill="currentColor" />
-        <circle cx="7.6" cy="9.2" r="0.95" fill="currentColor" />
-        <circle cx="9.4" cy="9.9" r="0.85" fill="currentColor" />
-      </g>
-      <g transform="rotate(14 16 11)">
-        <ellipse cx="16.2" cy="12.2" rx="2.3" ry="3.2" fill="#FEF08A" stroke="currentColor" strokeWidth="1.6" />
-        <circle cx="14.4" cy="7.4" r="0.85" fill="currentColor" />
-        <circle cx="16.3" cy="6.9" r="0.95" fill="currentColor" />
-        <circle cx="18.1" cy="7.6" r="0.9" fill="currentColor" />
-      </g>
-    </svg>
-  );
 }
 
 export function StarConnectSvg({ filled = false, className = 'w-3.5 h-3.5' }: { filled?: boolean; className?: string }) {

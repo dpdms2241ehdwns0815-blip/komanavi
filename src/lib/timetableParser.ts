@@ -113,7 +113,7 @@ export function buildSampleTimetableImageDataUrl(uniName = '履修ポータル')
     ctx.fillText(`${p + 1}限`, gx + 15, y + rowH / 2 + 5);
   }
 
-  const fills = ['#EEF2FF', '#ECFDF5', '#FEF3C7', '#FCE7F3', '#F3E8FF'];
+  const fills = ['#E8F3FF', '#ECFDF5', '#FEF3C7', '#FCE7F3', '#F3E8FF'];
   SAMPLE_TIMETABLE_COURSES.forEach((c, i) => {
     const cx = gx + leftW + c.day * colW + 4;
     const cy = gy + topH + (c.period - 1) * rowH + 4;

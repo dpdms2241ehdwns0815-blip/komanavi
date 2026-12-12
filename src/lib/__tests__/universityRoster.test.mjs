@@ -16,13 +16,13 @@ import { getCatalogAcademicYear, syncUniversityCatalogFromR2 } from '../catalog/
 
 const overseas = [
   'utokyo', 'kyoto', 'osaka', 'tohoku', 'nagoya', 'hokudai', 'isct', 'hitotsubashi', 'kobe',
-  'chiba', 'hiroshima', 'okayama', 'kanazawa', 'niigata', 'shinshu', 'ynu', 'tufs', 'ocha',
+  'chiba', 'hiroshima', 'okayama', 'kanazawa', 'niigata', 'shinshu', 'tufs',
   'tmu', 'sophia', 'meiji', 'aoyama', 'rikkyo', 'chuo', 'hosei', 'kansai', 'kwansei',
   'doshisha', 'ritsumeikan', 'icu', 'nihon', 'komazawa', 'senshu', 'kindai', 'ryukoku',
   'kyotosangyo', 'konan', 'meijigakuin', 'teikyo', 'fukuoka', 'chibatech',
   'gakushuin', 'kokugakuin', 'seikei', 'shibaura', 'meijo', 'chukyo', 'tohokugakuin', 'kagoshima',
 ];
-const jpOnly = ['waseda', 'kyushu', 'tus', 'toyo', 'kumamoto'];
+const jpOnly = ['ynu', 'ocha', 'waseda', 'kyushu', 'tus', 'toyo', 'kumamoto'];
 const blocked = ['keio', 'omu', 'tokai', 'kanagawa', 'kansaigaidai', 'dokkyo', 'nodai', 'saitama'];
 
 test('the app, crawler compatibility file and SQL use the same 55 supported IDs', () => {

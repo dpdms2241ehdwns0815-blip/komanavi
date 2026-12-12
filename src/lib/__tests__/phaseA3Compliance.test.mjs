@@ -49,12 +49,10 @@ describe('Phase A3 Community Safety & Non-Dating Compliance', () => {
     const root = path.resolve(import.meta.dirname, '..', '..', '..');
     const constantsSrc = fs.readFileSync(path.join(root, 'src/data/constants.ts'), 'utf8');
     const typesSrc = fs.readFileSync(path.join(root, 'src/types/komanavi.ts'), 'utf8');
-    const drawerSrc = fs.readFileSync(path.join(root, 'src/components/koma/KomaFilterDrawer.tsx'), 'utf8');
     const chapterSrc = fs.readFileSync(path.join(root, 'src/components/KomaTomoChapter.tsx'), 'utf8');
 
     assert.doesNotMatch(constantsSrc, /恋活・マッチング/);
     assert.doesNotMatch(typesSrc, /恋活・マッチング/);
-    assert.doesNotMatch(drawerSrc, /filterGender/);
     assert.doesNotMatch(chapterSrc, /filterGender/);
   });
 });

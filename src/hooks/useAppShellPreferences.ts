@@ -35,11 +35,10 @@ export function useAppShellPreferences() {
   } | null>(null);
   const [showAttModal, setShowAttModal] = useState(false);
   const [focusMyPageSection, setFocusMyPageSection] = useState<'byok' | 'support' | null>(null);
-  const [komaShortcutSeq, setKomaShortcutSeq] = useState(0);
 
   useEffect(() => {
-    const minTimer = window.setTimeout(() => setMinSplashElapsed(true), 320);
-    const maxTimer = window.setTimeout(() => setAuthBootSettled(true), 1600);
+    const minTimer = window.setTimeout(() => setMinSplashElapsed(true), 100);
+    const maxTimer = window.setTimeout(() => setAuthBootSettled(true), 1000);
     return () => {
       window.clearTimeout(minTimer);
       window.clearTimeout(maxTimer);
@@ -53,7 +52,7 @@ export function useAppShellPreferences() {
 
   useEffect(() => {
     if (splashPhase !== 'exiting') return;
-    const doneTimer = window.setTimeout(() => setSplashPhase('done'), 240);
+    const doneTimer = window.setTimeout(() => setSplashPhase('done'), 180);
     return () => window.clearTimeout(doneTimer);
   }, [splashPhase]);
 
@@ -137,7 +136,5 @@ export function useAppShellPreferences() {
     setShowAttModal,
     focusMyPageSection,
     setFocusMyPageSection,
-    komaShortcutSeq,
-    setKomaShortcutSeq,
   };
 }

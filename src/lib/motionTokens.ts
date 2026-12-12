@@ -18,13 +18,6 @@ export const MOTION_DURATIONS_MS = {
   tutorialPopupStagger: 45,
 } as const;
 
-export const MOTION_TOKENS = {
-  easeOut: EASE_GRACEFUL_OUT,
-  easeIn: EASE_GRACEFUL_IN,
-  durationsMs: MOTION_DURATIONS_MS,
-  gpuTransitionTransformOpacity: `transform ${MOTION_DURATIONS_MS.modal}ms ${EASE_GRACEFUL_OUT}, opacity ${MOTION_DURATIONS_MS.modal}ms ${EASE_GRACEFUL_OUT}`,
-} as const;
-
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;

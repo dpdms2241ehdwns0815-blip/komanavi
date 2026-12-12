@@ -746,8 +746,8 @@ export function OnboardingView(props: OnboardingViewProps) {
           </div>
 
           {/* Centered Apple Form Stack */}
-          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col justify-center py-4">
-            <div className="space-y-5">
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col py-4">
+            <div className="my-auto shrink-0 space-y-5">
               <div className="px-1 space-y-1">
                 <h1 className="text-[24px] font-bold tracking-[-0.03em] text-[var(--kn-text-primary)] leading-tight">
                   大学メールでログイン
@@ -843,7 +843,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                     setSignupStep(1);
                     setAuthMode('signup');
                   }}
-                  className="text-[12px] font-bold text-[#059669] hover:text-[#047857] smooth-tap"
+                  className="text-[12px] font-bold text-[var(--kn-brand)] hover:text-[var(--kn-brand-hover)] smooth-tap"
                 >
                   新規登録 ›
                 </button>
@@ -887,7 +887,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 onClick={props.onRequestGuestMode}
                 className="w-full py-3 rounded-[16px] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[13.5px] font-semibold kn-press"
               >
-                会員登録せずにゲストで試す
+                ゲストで試す
               </button>
             )}
 
@@ -936,7 +936,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   setAuthMode('login');
                 }
               }}
-              className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#059669] hover:text-[#047857] py-1 smooth-tap"
+              className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--kn-brand)] hover:text-[var(--kn-brand-hover)] py-1 smooth-tap"
             >
               <AppIcon name="chevronLeft" className="w-4 h-4" />
               <span>{signupStep === 1 ? 'ログイン' : '戻る'}</span>
@@ -976,7 +976,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                         props.onChangeYear(deriveGradeFromAdmissionYear(yr, selectedUniversity.name));
                       }
                     }}
-                    className="appearance-none bg-transparent pr-5 py-0.5 text-right text-[13.5px] font-semibold text-[#059669] focus:outline-none"
+                    className="appearance-none bg-transparent pr-5 py-0.5 text-right text-[13.5px] font-semibold text-[var(--kn-brand)] focus:outline-none"
                   >
                     <option value="" disabled hidden>
                       選択してください
@@ -989,7 +989,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   </select>
                   <AppIcon
                     name="chevronDown"
-                    className="w-3.5 h-3.5 text-[#059669] absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none"
+                    className="w-3.5 h-3.5 text-[var(--kn-brand)] absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none"
                   />
                 </div>
               </div>
@@ -1081,7 +1081,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                             </div>
                           </div>
                           {isSel && (
-                            <span className="text-[13px] font-bold text-[#059669] shrink-0">
+                            <span className="text-[13px] font-bold text-[var(--kn-brand)] shrink-0">
                               ✓
                             </span>
                           )}
@@ -1267,14 +1267,14 @@ export function OnboardingView(props: OnboardingViewProps) {
                               }}
                               className={`p-1 rounded-xl border flex flex-col items-center transition-colors ${
                                 isSel
-                                  ? 'border-[#059669] border-[1.5px] bg-[var(--kn-surface)]'
+                                ? 'border-[var(--kn-brand)] border-[1.5px] bg-[var(--kn-surface)]'
                                   : 'border-transparent bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)]'
                               }`}
                             >
                               <UserAvatar doodleIdx={idx} sizeClass="w-9 h-9" />
                               <span
                                 className={`font-num text-[10px] mt-0.5 ${
-                                  isSel ? 'font-bold text-[#059669]' : 'text-[var(--kn-text-secondary)]'
+                                  isSel ? 'font-bold text-[var(--kn-brand)]' : 'text-[var(--kn-text-secondary)]'
                                 }`}
                               >
                                 No.{d.no}
@@ -1389,7 +1389,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                     <button
                       type="button"
                       onClick={() => void tryClipboardAutoPaste()}
-                      className="text-[11px] font-semibold text-[#059669] hover:text-[#047857] inline-flex items-center gap-1 smooth-tap"
+                      className="text-[11px] font-semibold text-[var(--kn-brand)] hover:text-[var(--kn-brand-hover)] inline-flex items-center gap-1 smooth-tap"
                     >
                       <AppIcon name="clipboard" className="w-3 h-3" />
                       <span>貼り付け</span>
@@ -1506,7 +1506,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                     type="checkbox"
                     checked={consentChecked}
                     onChange={(e) => setConsentChecked(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 accent-[#059669] shrink-0 cursor-pointer"
+                    className="mt-0.5 w-4 h-4 accent-[var(--kn-brand)] shrink-0 cursor-pointer"
                   />
                   <span className="text-[12px] font-semibold leading-snug text-[var(--kn-text-primary)]">
                     私は18歳以上であり、利用規約およびプライバシーポリシーに同意します
@@ -1532,7 +1532,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   <button
                     type="button"
                     onClick={() => setPermModalOpen(true)}
-                    className="font-semibold text-[#059669] hover:text-[#047857]"
+                    className="font-semibold text-[var(--kn-brand)] hover:text-[var(--kn-brand-hover)]"
                   >
                     端末権限設定 ›
                   </button>
@@ -1635,12 +1635,12 @@ export function OnboardingView(props: OnboardingViewProps) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="reset-pw-title"
-            className="absolute inset-0 z-40 flex items-end sm:items-center justify-center p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
+            className="absolute inset-0 z-40 flex flex-col items-center justify-end sm:justify-center p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
           >
             <div onClick={() => setForgotPwOpen(false)} className="absolute inset-0 bg-black/45 anim-fade" />
             <form
               onSubmit={(e) => void handleSendPasswordReset(e)}
-              className="relative w-full max-w-[min(100%,352px)] max-h-[88dvh] overflow-y-auto no-scrollbar rounded-[26px] bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-4 anim-pop-burst"
+              className="relative min-h-0 w-full max-w-[min(100%,352px)] max-h-[88dvh] overflow-y-auto no-scrollbar rounded-[26px] bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-4 anim-pop-burst"
             >
               <div className="flex items-start justify-between gap-2.5 min-w-0">
                 <div className="min-w-0 flex-1">
@@ -1657,7 +1657,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   type="button"
                   aria-label="閉じる"
                   onClick={() => setForgotPwOpen(false)}
-                  className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[12px] flex items-center justify-center shrink-0"
+                  className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[12px] flex items-center justify-center shrink-0"
                 >
                   ✕
                 </button>

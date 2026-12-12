@@ -148,13 +148,10 @@ test('KomaTomo UI has zero HeartSvg/heart symbols, hides connected cards, and PW
   const komaFiles = [
     'src/components/KomaTomoChapter.tsx',
     'src/components/koma/komaShared.tsx',
-    'src/components/koma/KomaFeedCard.tsx',
     'src/components/koma/KomaOnboardingWizard.tsx',
     'src/components/koma/KomaProfileDetailModal.tsx',
-    'src/components/koma/KomaSecondaryModals.tsx',
     'src/components/koma/CampusGroupsAndOpenChat.tsx',
     'src/components/koma/ClubDetailView.tsx',
-    'src/components/koma/ClubJoinSetupModal.tsx',
     'src/components/koma/ClubManagerModal.tsx',
   ];
 
@@ -167,9 +164,6 @@ test('KomaTomo UI has zero HeartSvg/heart symbols, hides connected cards, and PW
   const komaChapter = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
   assert.ok(komaChapter.includes('if (p.matched) return false;'), 'Connected profiles must be hidden from discovery feed');
   assert.ok(komaChapter.includes('CampusGroupsAndOpenChat'), 'KomaTomoChapter must embed 3+ Campus Groups & Open Chat');
-
-  const bioGen = fs.readFileSync(path.join(repoRoot, 'src/lib/komaBioGenerator.ts'), 'utf8');
-  assert.ok(bioGen.includes('trimToAround500'), 'AI bio generator must target ~500 chars by default');
 
   const manifestRaw = fs.readFileSync(path.join(repoRoot, 'public/manifest.webmanifest'), 'utf8');
   const manifest = JSON.parse(manifestRaw);

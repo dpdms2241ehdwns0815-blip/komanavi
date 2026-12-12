@@ -249,7 +249,7 @@ test('KomaTomo campus group categories include 交流 in types, UI labels, defau
   assert.ok(buildDefaultCampusGroups('立命館大学').some((g) => g.category === '交流'));
 
   const groupUi = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
-  assert.ok(groupUi.includes("'交流': '交流'"));
+  assert.ok(groupUi.includes('CAMPUS_GROUP_CATEGORIES.map((c)'), 'Group creation must render the current category list');
 
   const migrationSql = fs.readFileSync(
     path.join(repoRoot, 'supabase/migrations/20261207070000_add_koryu_campus_group_category.sql'),
@@ -350,10 +350,6 @@ test('Full Release audit: zero demo plans, groups, unchosen tags, pre-favorited 
 
   const komaProfileHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useKomaProfileState.ts'), 'utf8');
   assert.ok(komaProfileHookSrc.includes('IS_DEMO_SEED_ENABLED ? DEFAULT_KONOMI_CARDS : []'));
-
-  const secondaryModalsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaSecondaryModals.tsx'), 'utf8');
-  assert.ok(secondaryModalsSrc.includes('IS_DEMO_SEED_ENABLED'));
-  assert.ok(secondaryModalsSrc.includes('メッセージ付きの優先リクエストはまだ届いていません'));
 
   const matcherSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/timetableMatcher.ts'), 'utf8');
   assert.ok(matcherSrc.includes("IS_DEMO_SEED_ENABLED ? '在学生の講義評価を確認できます。' : ''"));

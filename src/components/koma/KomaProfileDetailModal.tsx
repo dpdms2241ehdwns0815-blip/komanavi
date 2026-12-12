@@ -209,8 +209,8 @@ export function KomaProfileDetailModal({
                   const rawDx = e.touches[0].clientX - st.sx;
                   const rawDy = e.touches[0].clientY - st.sy;
                   if (!st.locked) {
-                    if (Math.hypot(rawDx, rawDy) < 8) return;
-                    if (Math.abs(rawDx) >= Math.abs(rawDy) * 0.92) {
+                    if (Math.hypot(rawDx, rawDy) < 12) return;
+                    if (Math.abs(rawDx) > Math.abs(rawDy) * 1.5) {
                       st.locked = true;
                       st.swiped = true;
                       st.sx = e.touches[0].clientX;
@@ -291,8 +291,8 @@ export function KomaProfileDetailModal({
                   const rawDx = e.clientX - st.sx;
                   const rawDy = e.clientY - st.sy;
                   if (!st.locked) {
-                    if (Math.hypot(rawDx, rawDy) < 8) return;
-                    if (Math.abs(rawDx) >= Math.abs(rawDy) * 0.92) {
+                    if (Math.hypot(rawDx, rawDy) < 12) return;
+                    if (Math.abs(rawDx) > Math.abs(rawDy) * 1.5) {
                       st.locked = true;
                       st.swiped = true;
                       st.sx = e.clientX;

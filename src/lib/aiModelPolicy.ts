@@ -2,16 +2,6 @@ export type QualityTier = 'standard' | 'high';
 export type InternalQualityTier = 'TIER_1' | 'TIER_2';
 export type BillingSource = 'cache' | 'server' | 'byok';
 
-export const SERVER_FLASH_MODELS = [
-  'gemini-3.1-flash-lite',
-  'gemini-3.5-flash-lite',
-] as const;
-
-export const BYOK_GEMINI_UPGRADE_MODELS = [
-  'gemini-4-hydrogen',
-  'gemini-3.5-flash-lite',
-] as const;
-
 export const BYOK_DAILY_LIMIT_GUIDANCE_JP =
   '自分の無料Geminiキーを設定すると回数制限なし・高精度分析が利用できます';
 

@@ -11,7 +11,7 @@ import {
 } from '@/lib/gesturePhysics';
 
 export const MIN_REFRESH_VISUAL_MS = 760;
-const PULL_LOCK_DEADZONE_PX = 6;
+const PULL_LOCK_DEADZONE_PX = 12;
 const RING_RADIUS = 7.5;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const RING_SPIN_DASHOFFSET = RING_CIRCUMFERENCE * 0.62;
@@ -28,7 +28,7 @@ function hasScrolledChild(target: EventTarget | null, boundary: HTMLElement | nu
   if (typeof window === 'undefined' || !(target instanceof HTMLElement)) return false;
   let cur: HTMLElement | null = target;
   while (cur && cur !== boundary) {
-    if (cur.scrollHeight > cur.clientHeight + 2 && cur.scrollTop > 2) {
+    if (cur.scrollHeight > cur.clientHeight + 2 && cur.scrollTop > 0) {
       const oy = window.getComputedStyle(cur).overflowY;
       if (oy === 'auto' || oy === 'scroll') return true;
     }
@@ -63,7 +63,6 @@ export function usePullToRefresh({
 
   const dragRef = useRef<{
     active: boolean;
-    awaitingTop: boolean;
     startX: number;
     startY: number;
     pullAnchorY: number;
@@ -77,7 +76,6 @@ export function usePullToRefresh({
     target: EventTarget | null;
   }>({
     active: false,
-    awaitingTop: false,
     startX: 0,
     startY: 0,
     pullAnchorY: 0,
@@ -93,6 +91,7 @@ export function usePullToRefresh({
 
   const handledNativeEventsRef = useRef<WeakSet<Event>>(new WeakSet());
   const moveRef = useRef<(x: number, y: number, pointerId: number | null) => void>(() => {});
+  const beginRef = useRef<(x: number, y: number, target: EventTarget | null, pointerId: number | null) => void>(() => {});
   const finishPullRef = useRef<(allowRefresh?: boolean) => Promise<void>>(async () => {});
 
   const setDiscretePhase = useCallback((next: PullPhase) => {
@@ -195,8 +194,23 @@ export function usePullToRefresh({
     nativeTouchCleanupRef.current = null;
     containerElRef.current = node;
     if (!node) return;
+    const onNativeTouchStart = (e: TouchEvent) => {
+      node.removeEventListener('touchmove', onNativeTouchMove);
+      handledNativeEventsRef.current.add(e);
+      if (e.touches.length !== 1) {
+        void finishPullRef.current(false);
+        return;
+      }
+      beginRef.current(e.touches[0].clientX, e.touches[0].clientY, e.target, null);
+      // Scrolling away from the top never installs a blocking move listener.
+      if (dragRef.current.active) node.addEventListener('touchmove', onNativeTouchMove, { passive: false });
+    };
     const onNativeTouchMove = (e: TouchEvent) => {
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1) {
+        node.removeEventListener('touchmove', onNativeTouchMove);
+        void finishPullRef.current(false);
+        return;
+      }
       if (dragRef.current.active) {
         handledNativeEventsRef.current.add(e);
         moveRef.current(e.touches[0].clientX, e.touches[0].clientY, null);
@@ -204,8 +218,10 @@ export function usePullToRefresh({
       if (dragRef.current.active && dragRef.current.lock === 'pull' && e.cancelable) {
         e.preventDefault();
       }
+      if (!dragRef.current.active) node.removeEventListener('touchmove', onNativeTouchMove);
     };
     const onNativeTouchEnd = (e: TouchEvent) => {
+      node.removeEventListener('touchmove', onNativeTouchMove);
       if (!dragRef.current.active) return;
       handledNativeEventsRef.current.add(e);
       if (e.changedTouches.length > 0) {
@@ -213,11 +229,20 @@ export function usePullToRefresh({
       }
       void finishPullRef.current(true);
     };
-    node.addEventListener('touchmove', onNativeTouchMove, { passive: false });
+    const onNativeTouchCancel = () => {
+      node.removeEventListener('touchmove', onNativeTouchMove);
+      void finishPullRef.current(false);
+    };
+    node.addEventListener('touchstart', onNativeTouchStart, { passive: true });
     node.addEventListener('touchend', onNativeTouchEnd, { passive: true });
+    node.addEventListener('touchcancel', onNativeTouchCancel, { passive: true });
+    // Inline consumer refs can detach/reattach when the discrete phase changes.
+    if (dragRef.current.active) node.addEventListener('touchmove', onNativeTouchMove, { passive: false });
     nativeTouchCleanupRef.current = () => {
+      node.removeEventListener('touchstart', onNativeTouchStart);
       node.removeEventListener('touchmove', onNativeTouchMove);
       node.removeEventListener('touchend', onNativeTouchEnd);
+      node.removeEventListener('touchcancel', onNativeTouchCancel);
     };
   }, []);
 
@@ -225,7 +250,6 @@ export function usePullToRefresh({
     const st = dragRef.current;
     if (!st.active && pullPxRef.current === 0) return;
     st.active = false;
-    st.awaitingTop = false;
     st.lock = 'none';
     st.armed = false;
     st.pointerId = null;
@@ -244,7 +268,6 @@ export function usePullToRefresh({
         allowRefresh && st.lock === 'pull' && st.armed && !refreshingRef.current && !disabledRef.current;
 
       st.active = false;
-      st.awaitingTop = false;
       st.lock = 'none';
       st.armed = false;
       st.pointerId = null;
@@ -278,6 +301,7 @@ export function usePullToRefresh({
 
   const begin = useCallback(
     (x: number, y: number, target: EventTarget | null, pointerId: number | null) => {
+      dragRef.current.active = false;
       if (disabledRef.current || refreshingRef.current) return;
       const el = target as HTMLElement | null;
       if (el?.closest('input, textarea, select, .leaflet-container, .gm-style, [data-no-pull-refresh="true"]')) {
@@ -288,10 +312,10 @@ export function usePullToRefresh({
         settleTimerRef.current = null;
       }
       const nowMs = Date.now();
-      const atTopNow = getScrollTopRef.current() <= 3 && !hasScrolledChild(target, containerElRef.current);
+      const atTopNow = getScrollTopRef.current() <= 0 && !hasScrolledChild(target, containerElRef.current);
       dragRef.current = {
-        active: true,
-        awaitingTop: !atTopNow,
+        // A gesture that starts in content belongs to native scrolling until release.
+        active: atTopNow,
         startX: x,
         startY: y,
         pullAnchorY: y,
@@ -322,19 +346,7 @@ export function usePullToRefresh({
       st.lastY = y;
       st.lastTimeMs = nowMs;
 
-      const topTolerance = st.lock === 'pull' ? 6 : 3;
-      const atTopNow = getScrollTopRef.current() <= topTolerance && !hasScrolledChild(st.target, containerElRef.current);
-      if (st.awaitingTop) {
-        if (y - st.startY > 0 && atTopNow) {
-          st.awaitingTop = false;
-          st.startX = x;
-          st.startY = y;
-          st.pullAnchorY = y;
-          st.startTimeMs = nowMs;
-          st.peakVelocityY = 0;
-        }
-        return;
-      }
+      const atTopNow = getScrollTopRef.current() <= 0 && !hasScrolledChild(st.target, containerElRef.current);
 
       const dx = x - st.startX;
       const dy = y - st.startY;
@@ -345,10 +357,10 @@ export function usePullToRefresh({
           st.active = false;
           return;
         }
-        if (Math.hypot(dx, dy) < 8) return;
-        if (dy > 0 && dy >= Math.abs(dx) * 0.72 && atTopNow) {
+        if (Math.hypot(dx, dy) < PULL_LOCK_DEADZONE_PX) return;
+        if (dy > 0 && dy > Math.abs(dx) * 1.5 && atTopNow) {
           st.lock = 'pull';
-          // Preserve downward flick travel beyond the 6px direction-lock deadzone instead of zeroing fast swipes.
+          // Preserve travel beyond the direction-lock deadzone for fast swipes.
           st.pullAnchorY = st.startY + PULL_LOCK_DEADZONE_PX;
           setDiscretePhase('pulling');
           // Continue through in the same frame so 1-frame fast swipes can arm immediately.
@@ -363,6 +375,8 @@ export function usePullToRefresh({
       }
 
       if (!atTopNow) {
+        st.lock = 'ignore';
+        st.active = false;
         st.armed = false;
         setDiscretePhase('idle');
         if (pullPxRef.current > 0) scheduleVisualPull(0, true);
@@ -370,6 +384,14 @@ export function usePullToRefresh({
       }
 
       const effectiveDy = Math.max(0, y - st.pullAnchorY);
+      if (dy <= 0) {
+        st.lock = 'ignore';
+        st.active = false;
+        st.armed = false;
+        setDiscretePhase('idle');
+        scheduleVisualPull(0, true);
+        return;
+      }
       const damped = computeRubberBandPull(effectiveDy);
       const nextArmed = shouldArmPullToRefresh({
         effectiveDy,
@@ -391,6 +413,7 @@ export function usePullToRefresh({
   );
 
   moveRef.current = move;
+  beginRef.current = begin;
   finishPullRef.current = finishPull;
 
   const refreshing = phase === 'refreshing';
@@ -409,6 +432,7 @@ export function usePullToRefresh({
     contentClassName: '',
     handlers: {
       onTouchStart: (e: React.TouchEvent) => {
+        if (handledNativeEventsRef.current.has(e.nativeEvent)) return;
         if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY, e.target, null);
         else if (e.touches.length > 1) cancelPull();
       },
@@ -423,11 +447,8 @@ export function usePullToRefresh({
         }
         void finishPull(true);
       },
-      onTouchCancel: (e?: React.TouchEvent) => {
-        if (e?.changedTouches?.length && dragRef.current.active && dragRef.current.lock === 'pull') {
-          move(e.changedTouches[0].clientX, e.changedTouches[0].clientY, null);
-        }
-        void finishPull(dragRef.current.armed);
+      onTouchCancel: () => {
+        void finishPull(false);
       },
       onPointerDown: (e: React.PointerEvent) => {
         if (e.pointerType === 'touch' || e.button !== 0) return;
@@ -438,15 +459,18 @@ export function usePullToRefresh({
         move(e.clientX, e.clientY, e.pointerId);
       },
       onPointerUp: (e?: React.PointerEvent) => {
-        if (e && e.pointerType !== 'touch') {
+        if (e?.pointerType === 'touch') return;
+        if (e) {
           move(e.clientX, e.clientY, e.pointerId);
         }
         void finishPull(true);
       },
-      onPointerCancel: () => {
+      onPointerCancel: (e?: React.PointerEvent) => {
+        if (e?.pointerType === 'touch') return;
         void finishPull(false);
       },
-      onPointerLeave: () => {
+      onPointerLeave: (e?: React.PointerEvent) => {
+        if (e?.pointerType === 'touch') return;
         void finishPull(false);
       },
     },

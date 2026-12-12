@@ -264,7 +264,7 @@ export function InitialSetupModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="initial-setup-title"
-        className="absolute inset-0 z-[65] flex items-center justify-center p-4 bg-black/45 anim-fade"
+        className="absolute inset-0 z-[70] flex items-center justify-center p-4 bg-black/45 anim-fade"
       >
         <div
           onClick={(e) => e.stopPropagation()}
@@ -303,7 +303,7 @@ export function InitialSetupModal({
                     <div className="text-[11.5px] font-bold text-[var(--kn-text-secondary)]">
                       メインキャンパス
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap gap-2">
                       {campusOptions.map((camp) => {
                         const selected = camp.name === activeCampusName;
                         return (
@@ -361,7 +361,7 @@ export function InitialSetupModal({
                         <AppIcon name="pin" className="w-3.5 h-3.5 text-[var(--kn-text-primary)]" />
                         <span>利用駅</span>
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-2">
                         {presetStations.map((st) => {
                           const active = draftStations.includes(st);
                           return (
@@ -375,7 +375,7 @@ export function InitialSetupModal({
                                   addTransitFavorite('station', st);
                                 }
                               }}
-                              className={`px-3 py-1 rounded-full text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1 ${
+                              className={`min-h-[36px] px-3 py-1 rounded-full text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1 ${
                                 active
                                   ? 'crayon-yellow-badge'
                                   : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -394,7 +394,7 @@ export function InitialSetupModal({
                             key={`setup_cst_${st}`}
                             type="button"
                             onClick={() => setDraftStations((prev) => prev.filter((x) => x !== st))}
-                            className="crayon-yellow-badge px-3 py-1 rounded-full text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1"
+                            className="crayon-yellow-badge min-h-[36px] px-3 py-1 rounded-full text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1"
                           >
                             <AppIcon name="star" className="w-3 h-3 text-[#D97706]" />
                             <span>{st}</span>
@@ -410,7 +410,7 @@ export function InitialSetupModal({
                         <AppIcon name="train" className="w-3.5 h-3.5 text-[var(--kn-text-primary)]" />
                         <span>対象路線</span>
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-2">
                         {presetLines.map((ln) => {
                           const active = draftLines.includes(ln);
                           return (
@@ -424,7 +424,7 @@ export function InitialSetupModal({
                                   addTransitFavorite('line', ln);
                                 }
                               }}
-                              className={`px-3 py-1 rounded-full text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1 ${
+                              className={`min-h-[36px] px-3 py-1 rounded-full text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1 ${
                                 active
                                   ? 'crayon-yellow-badge'
                                   : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -443,7 +443,7 @@ export function InitialSetupModal({
                             key={`setup_cln_${ln}`}
                             type="button"
                             onClick={() => setDraftLines((prev) => prev.filter((x) => x !== ln))}
-                            className="crayon-yellow-badge px-3 py-1 rounded-full text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1"
+                            className="crayon-yellow-badge min-h-[36px] px-3 py-1 rounded-full text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1"
                           >
                             <AppIcon name="star" className="w-3 h-3 text-[#D97706]" />
                             <span>{ln}</span>
@@ -570,7 +570,7 @@ export function InitialSetupModal({
                         onSetFirstPeriodReminder(next);
                       }}
                       className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-                        draftFirstPeriodReminder ? 'bg-[#059669]' : 'bg-[var(--kn-border-strong)]'
+                        draftFirstPeriodReminder ? 'bg-[var(--kn-status-success)]' : 'bg-[var(--kn-border-strong)]'
                       }`}
                     >
                       <span
@@ -597,7 +597,7 @@ export function InitialSetupModal({
                       aria-label="大学公式・休講・遅延プッシュ"
                       onClick={() => onSetAcademicNoticePush(!academicNoticePush)}
                       className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-                        academicNoticePush ? 'bg-[#059669]' : 'bg-[var(--kn-border-strong)]'
+                        academicNoticePush ? 'bg-[var(--kn-status-success)]' : 'bg-[var(--kn-border-strong)]'
                       }`}
                     >
                       <span
@@ -625,7 +625,7 @@ export function InitialSetupModal({
                         aria-label="キャンパスマップ位置共有"
                         onClick={() => setDraftLocationSharing((v) => !v)}
                         className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-                          draftLocationSharing ? 'bg-[#059669]' : 'bg-[var(--kn-border-strong)]'
+                          draftLocationSharing ? 'bg-[var(--kn-status-success)]' : 'bg-[var(--kn-border-strong)]'
                         }`}
                       >
                         <span
@@ -668,7 +668,7 @@ export function InitialSetupModal({
                     setStep1Error(null);
                     setStep(2);
                   }}
-                  className="w-full py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-[var(--kn-shadow-sm)] smooth-tap"
+                  className="w-full h-12 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-[var(--kn-shadow-sm)] smooth-tap kn-press"
                 >
                   次へ（学部・通知設定）
                 </button>

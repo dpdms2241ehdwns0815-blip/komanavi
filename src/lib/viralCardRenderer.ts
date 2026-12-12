@@ -2,7 +2,7 @@
  * Phase A5: Zero-Cost Organic Viral Engine
  *
  * Ultra-HD (1440x1800) KomaNavi Editorial App-Showcase PNG Renderer & Cross-Platform Save/Share Bridge.
- * - Uses official /assets/brand/komanavi-logo.jpg brand logo & strict UI font parity.
+ * - Uses official transparent /assets/brand/komanavi-logo.png brand mark & strict UI font parity.
  * - Zero async delays inside click handlers so Samsung Internet (Android) & iOS Safari preserve user-gesture downloads.
  */
 
@@ -103,9 +103,11 @@ export const KOMANAVI_UI_FONT_STACK =
   '"KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui, -apple-system, BlinkMacSystemFont, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 
 export const KOMANAVI_MINCHO_FONT_STACK =
-  KOMANAVI_UI_FONT_STACK;
+  '"Noto Serif JP Variable", "Noto Serif JP", serif';
 
-export const KOMANAVI_BRAND_SERIF_STACK = KOMANAVI_MINCHO_FONT_STACK;
+export const KOMANAVI_BRAND_FONT_STACK = '"Noto Sans JP Variable", "Noto Sans JP", sans-serif';
+/** @deprecated Use KOMANAVI_BRAND_FONT_STACK. Kept for compatibility with existing imports. */
+export const KOMANAVI_BRAND_SERIF_STACK = KOMANAVI_BRAND_FONT_STACK;
 
 export function getLiveUiFontFamily(): string {
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -142,6 +144,7 @@ export async function ensureUiFontsReady(): Promise<void> {
         document.fonts.load(`400 24px ${uiFont}`).catch(() => undefined),
         document.fonts.load(`700 24px ${uiFont}`).catch(() => undefined),
         document.fonts.load(`900 37px ${uiFont}`).catch(() => undefined),
+        document.fonts.load(`700 40px ${KOMANAVI_BRAND_FONT_STACK}`).catch(() => undefined),
       ]),
       new Promise<void>((resolve) => setTimeout(resolve, 260)),
     ]);
@@ -523,7 +526,7 @@ export function loadBrandLogoImage(): Promise<HTMLImageElement | null> {
       cachedLogoPromise = null;
       resolve(null);
     };
-    img.src = '/assets/brand/komanavi-logo.jpg?v=2';
+    img.src = '/assets/brand/komanavi-logo.jpg?v=3';
   });
   return cachedLogoPromise;
 }
@@ -552,7 +555,7 @@ export function drawBrandLogoTile(
     ctx.fillStyle = '#111111';
     ctx.fillRect(x, y, size, size);
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `900 ${Math.round(size * 0.48)}px ${KOMANAVI_BRAND_SERIF_STACK}`;
+    ctx.font = `900 ${Math.round(size * 0.48)}px ${KOMANAVI_BRAND_FONT_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('K', x + size / 2, y + size / 2 + 1);
@@ -924,10 +927,12 @@ function drawColoredPencilText(
       : {
           strokeNonKana: {
             color: ink,
-            lineWidth: Math.max(0.9, fontSize * 0.026),
-            alpha: 0.68,
-            dx: 0.35,
-            dy: -0.25,
+            // Add a light ink pass so 700/900 stays bold without making the
+            // Mincho lettering too heavy in exported cards.
+            lineWidth: Math.max(1.15, fontSize * 0.038),
+            alpha: 0.78,
+            dx: 0.15,
+            dy: -0.1,
           },
         }),
   });
@@ -980,7 +985,7 @@ export function drawEditorialPhoneHeader(
       maxUnderlineWidth: available,
     });
   };
-  drawPencilLabel(title, screenInnerLeft, islandLeft, 29, '#93C5FD');
+  drawPencilLabel(title, screenInnerLeft, islandLeft, 29, '#3182F6');
   if (gpaLabel) drawPencilLabel(gpaLabel, islandRight, screenInnerRight, 22, '#FDE047');
   ctx.restore();
 }
@@ -1158,7 +1163,7 @@ function drawOuterSketchbookDoodles(
   // Left side margin doodles (strictly below Header Safe Exclusion Zone)
   drawFivePointStar(W * 0.056, H * 0.205, 20, '#F59E0B', 0.26);
   if (canPlace(W * 0.045 - 16, H * 0.285 - 16, 32, 32)) {
-    drawHandDoodleSparkle(ctx, W * 0.045, H * 0.285, 14, '#38BDF8');
+    drawHandDoodleSparkle(ctx, W * 0.045, H * 0.285, 14, '#3182F6');
   }
   // Coral curly loop
   if (canPlace(W * 0.035, H * 0.35, W * 0.06, H * 0.08)) {
@@ -1171,7 +1176,7 @@ function drawOuterSketchbookDoodles(
     ctx.stroke();
   }
   if (canPlace(W * 0.055 - 18, H * 0.475 - 18, 36, 36)) {
-    drawHandDoodleSparkle(ctx, W * 0.055, H * 0.475, 16, '#38BDF8');
+    drawHandDoodleSparkle(ctx, W * 0.055, H * 0.475, 16, '#3182F6');
   }
   drawFivePointStar(W * 0.068, H * 0.59, 22, '#EAB308', 0.24);
   // Subtle green swirl
@@ -1188,13 +1193,13 @@ function drawOuterSketchbookDoodles(
   }
 
   // Right side margin doodles (strictly below Header Safe Exclusion Zone)
-  drawFivePointStar(W * 0.944, H * 0.215, 18, '#38BDF8', 0.22);
+  drawFivePointStar(W * 0.944, H * 0.215, 18, '#3182F6', 0.22);
   if (canPlace(W * 0.935 - 18, H * 0.305 - 18, 36, 36)) {
     drawHandDoodleSparkle(ctx, W * 0.935, H * 0.305, 16, '#FACC15');
   }
   // Diagonal crayon hatch marks
   if (canPlace(W * 0.92, H * 0.41, W * 0.07, H * 0.05)) {
-    ctx.strokeStyle = '#60A5FA';
+    ctx.strokeStyle = '#3182F6';
     ctx.lineWidth = 2.8;
     for (let i = 0; i < 4; i++) {
       ctx.beginPath();
@@ -1221,7 +1226,7 @@ function drawOuterSketchbookDoodles(
   const fx = W * 0.935;
   const fy = H * 0.642;
   if (canPlace(fx - 20, fy - 20, 40, 40)) {
-    ctx.strokeStyle = '#38BDF8';
+    ctx.strokeStyle = '#3182F6';
     ctx.lineWidth = 2.6;
     for (let p = 0; p < 5; p++) {
       const a = (p * Math.PI * 2) / 5;
@@ -1262,7 +1267,7 @@ function drawEditorialHeader(
 
   drawBrandLogoTile(ctx, hdrPadX, hdrTop, hdrH, logoImg);
   ctx.fillStyle = '#111111';
-  ctx.font = `700 40px ${KOMANAVI_BRAND_SERIF_STACK}`;
+  ctx.font = `700 40px ${KOMANAVI_BRAND_FONT_STACK}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('コマナビ', hdrPadX + hdrH + 18, hdrMidY + 1);
@@ -1398,7 +1403,7 @@ function drawEditorialDynamicIsland(
   ctx.save();
   traceChildCrayonIsland(0, 0, 3.6, 1.1);
   ctx.clip();
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+  ctx.strokeStyle = 'rgba(49, 130, 246, 0.42)';
   ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.moveTo(diX + diW * 0.16, diY + 1.5);
@@ -1694,7 +1699,7 @@ function drawEditorialFooterBanner(
 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#52525B';
-  ctx.font = `700 16.5px ${KOMANAVI_BRAND_SERIF_STACK}`;
+  ctx.font = `700 16.5px ${uiFont}`;
   fillEditorialText(ctx, '大学生のためのアプリケーション、コマナビ', W / 2, badgeY + badgeH + 29, {
     keepKanaWeight: true,
   });
@@ -1757,8 +1762,8 @@ export function renderEditorialIphoneScene(opts: {
   ctx.fillRect(0, 0, W, H);
 
   const lavenderGlow = ctx.createRadialGradient(W * 0.14, H * 0.82, 24, W * 0.14, H * 0.82, 460);
-  lavenderGlow.addColorStop(0, 'rgba(199, 210, 254, 0.34)');
-  lavenderGlow.addColorStop(1, 'rgba(199, 210, 254, 0)');
+  lavenderGlow.addColorStop(0, 'rgba(232, 243, 255, 0.34)');
+  lavenderGlow.addColorStop(1, 'rgba(232, 243, 255, 0)');
   ctx.fillStyle = lavenderGlow;
   ctx.fillRect(0, 0, W, H);
 
@@ -1894,7 +1899,7 @@ export function renderEditorialIphoneScene(opts: {
 
   // Fallback vector sketchbook compositor if the reference has not decoded.
   // 2) Safe-Zone-Filtered Playful Outer Sketchbook Margin Doodles
-  ctx.font = `700 40px ${KOMANAVI_BRAND_SERIF_STACK}`;
+  ctx.font = `700 40px ${KOMANAVI_BRAND_FONT_STACK}`;
   const fallbackTitleWidth = ctx.measureText('コマナビ').width;
   ctx.font = `700 20px ${uiFont}`;
   const vectorSafeZone = computeHeaderSafeZone({
@@ -1996,7 +2001,7 @@ export function renderEditorialIphoneScene(opts: {
     const crayonFlecks = [
       { x1: scrX + 95, y1: scrY - 12, x2: scrX + 165, y2: scrY - 11, col: 'rgba(251, 113, 133, 0.55)' },
       { x1: scrX + scrW - 180, y1: scrY - 11, x2: scrX + scrW - 95, y2: scrY - 12, col: 'rgba(250, 204, 21, 0.55)' },
-      { x1: scrX + scrW + 11, y1: scrY + 120, x2: scrX + scrW + 12, y2: scrY + 195, col: 'rgba(56, 189, 248, 0.55)' },
+      { x1: scrX + scrW + 11, y1: scrY + 120, x2: scrX + scrW + 12, y2: scrY + 195, col: 'rgba(49, 130, 246, 0.55)' },
       { x1: scrX - 11, y1: scrY + 260, x2: scrX - 12, y2: scrY + 330, col: 'rgba(52, 211, 153, 0.5)' },
       { x1: scrX + scrW + 10, y1: scrY + 540, x2: scrX + scrW + 11, y2: scrY + 615, col: 'rgba(251, 113, 133, 0.5)' },
     ];
@@ -2227,10 +2232,15 @@ function drawViralCardToCanvas(
         ctx.stroke();
 
         ctx.fillStyle = '#71717A';
-        ctx.font = `600 13.5px ${uiFont}`;
+        const isCreditMetric = /単位|学点|credit/i.test(m.label);
+        ctx.font = isCreditMetric
+          ? `700 13.5px ${getMinchoFontFamily()}`
+          : `600 13.5px ${uiFont}`;
         fillEditorialText(ctx, m.label, tx + 12, ty + 22);
         ctx.fillStyle = '#111111';
-        ctx.font = `700 24px ${uiFont}`;
+        ctx.font = isCreditMetric
+          ? `700 24px ${getMinchoFontFamily()}`
+          : `700 24px ${uiFont}`;
         fillEditorialText(ctx, fitTextWithEllipsis(ctx, m.value, mTileW - 22), tx + 12, ty + th - 12);
       });
 

@@ -99,8 +99,6 @@ test('all nested drawers and sub-modals register useOverlayLock so Back/Escape s
     ['src/components/koma/CampusGroupsAndOpenChat.tsx', 'useOverlayLock(Boolean(openChatMeetupPin)'],
     ['src/components/koma/ClubDetailView.tsx', 'useOverlayLock(allMembersOpen'],
     ['src/components/koma/ClubDetailView.tsx', 'useOverlayLock(createScheduleOpen'],
-    ['src/components/koma/ClubJoinSetupModal.tsx', 'useOverlayLock(true, onCancel)'],
-    ['src/components/koma/ClubJoinSetupModal.tsx', 'useOverlayLock(confirmDrawerOpen'],
     ['src/components/koma/KomaInboxModal.tsx', 'useOverlayLock(Boolean(actionSheetThread)'],
     ['src/components/MyPageOverlay.tsx', 'useOverlayLock(showQrModal && qrCameraOn'],
   ];

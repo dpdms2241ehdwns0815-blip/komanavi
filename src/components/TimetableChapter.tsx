@@ -10,7 +10,6 @@ import {
   GPA_SCALES,
   PERIODS,
   TT_COLORS,
-  TT_COLORS_DARK,
   getEffectiveCourseGrade,
   getGradePoints,
   pickDistinctDayColor,
@@ -30,16 +29,10 @@ import { resolveCampusForFaculty } from '@/data/universityFaculties';
 import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
 import { courseMatchesSearchQuery, inferCourseMaxAbsences } from '@/lib/textNormalize';
 import {
-  USER_BYOK_EXCLUSIVE_TOOLS,
   buildCourseAiCacheKey,
   generateAndPublishCourseTips,
-  generateWithPreferredAi,
   loadSavedCourseAiTipsCache,
-  runNoteSummaryAndQuizWithByok,
-  runPlanExamPlanner,
-  runUserByokExclusiveTool,
   splitAiTipHeading,
-  type ByokExclusiveToolId,
 } from '@/lib/aiClient';
 import {
   classifyQualityTier,
@@ -52,7 +45,7 @@ import { AppIcon } from '@/components/AppIcon';
 import { getUniversityId } from '@/lib/komanaviService';
 import { getClassHours } from '@/data/classHours';
 import { resolveLiveTimetableStatus } from '@/lib/timetableLiveStatus';
-import { canonicalizeCampusName, findCampusTravelConflicts } from '@/lib/timetableMatcherCore';
+import { findCampusTravelConflicts } from '@/lib/timetableMatcherCore';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { buildGoogleCalendarCourseUrl, isNativeRuntime } from '@/lib/native';
 import {
@@ -63,6 +56,7 @@ import {
   type CalendarSyncResult,
 } from '@/lib/calendarSync';
 import { hapticLight, hapticMedium } from '@/lib/haptics';
+import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import {
   getExpandableSheetFrameClass,
@@ -77,7 +71,6 @@ import { AppHeader } from '@/components/ui/AppHeader';
 import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
-import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
 import { CourseRoutinePanel } from '@/components/timetable/CourseRoutinePanel';
 import { useCourseRoutine } from '@/hooks/useCourseRoutine';
 import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
@@ -86,7 +79,7 @@ import {
   countUpcomingTasksWithin7Days,
   evaluateAttendanceState,
 } from '@/lib/courseRoutine';
-import { SyllabusFactCard } from '@/components/SyllabusFactCard';
+import { HeaderPill } from '@/components/ui/AppHeader';
 
 const CourseArchiveSheet = dynamic(
   () => import('@/components/CourseArchiveSheet').then((m) => m.CourseArchiveSheet),
@@ -292,7 +285,7 @@ function TimetableRoomMarquee({ room }: { room: string }) {
     <span
       ref={viewportRef}
       title={room}
-      className={`relative block w-full min-w-0 overflow-hidden text-center text-[9.5px] tracking-tight font-medium opacity-85 leading-tight ${
+      className={`relative block w-full min-w-0 overflow-hidden text-left text-[10px] text-[#6B7684] tracking-tight font-medium leading-tight ${
         shouldAnimate ? 'komanavi-marquee-mask' : ''
       }`}
     >
@@ -345,7 +338,7 @@ function NextClassTicker({ text }: { text: string }) {
     <span
       ref={viewportRef}
       title={text}
-      className={`relative block flex-1 min-w-0 overflow-hidden font-num text-[12px] font-semibold text-[var(--kn-text-primary)] ${
+      className={`relative block flex-1 min-w-0 overflow-hidden text-[16px] leading-snug font-bold tracking-tight text-[var(--kn-text-primary)] ${
         shouldAnimate ? 'komanavi-marquee-mask' : ''
       }`}
     >
@@ -365,10 +358,13 @@ function NextClassTicker({ text }: { text: string }) {
   );
 }
 
+const palette = ['#E8F3FF', '#E6F8F3', '#F1EEFF', '#FFECEF', '#FFF3E6', '#EDF1F5'];
+// Older plans also store color slots 6 and 7.
+const cellColor = (index: number) => palette[index % palette.length] ?? palette[0];
+
 function TimetableChapterInner(props: TimetableChapterProps) {
   const isMasterUser = Boolean(props.isAdminUser);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
-  const [autoRecordSignal, setAutoRecordSignal] = useState(0);
   const [inlineReviewSummary, setInlineReviewSummary] = useState<InlineReviewAiSummary | null>(null);
   const [collectiveSignal, setCollectiveSignal] = useState<CourseExamSignalAggregate | null>(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -430,11 +426,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   }, [props.userId]);
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiOutput, setAiOutput] = useState<string | null>(null);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [copiedAiAnswer, setCopiedAiAnswer] = useState(false);
-  const [noteQuizOpen, setNoteQuizOpen] = useState(false);
-  const [noteQuizText, setNoteQuizText] = useState('');
-  const [noteQuizImage, setNoteQuizImage] = useState<string | null>(null);
   const [examTipsRefreshing, setExamTipsRefreshing] = useState(false);
   const [examTipsError, setExamTipsError] = useState<{ code?: string; message: string } | null>(null);
   const [localCourseTipsMap, setLocalCourseTipsMap] = useState<
@@ -557,12 +548,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
       );
     };
 
-    const handleTouchMovePreventScroll = (e: TouchEvent) => {
-      if (ttDragRef.current && e.cancelable) {
-        e.preventDefault();
-      }
-    };
-
     const finishDrag = () => {
       const active = ttDragRef.current;
       cancelPending();
@@ -645,18 +630,26 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerup', finishDrag);
     window.addEventListener('pointercancel', finishDrag);
-    window.addEventListener('touchmove', handleTouchMovePreventScroll, { passive: false });
 
     return () => {
       cancelPending();
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', finishDrag);
       window.removeEventListener('pointercancel', finishDrag);
-      window.removeEventListener('touchmove', handleTouchMovePreventScroll);
     };
   }, []);
 
-  const handleCoursePointerDown = (e: React.PointerEvent<HTMLDivElement>, course: TimetableCourse) => {
+  const isTimetableDragging = ttDragState !== null;
+  useEffect(() => {
+    if (!isTimetableDragging) return;
+    const preventDragScroll = (e: TouchEvent) => {
+      if (ttDragRef.current && e.cancelable) e.preventDefault();
+    };
+    window.addEventListener('touchmove', preventDragScroll, { passive: false });
+    return () => window.removeEventListener('touchmove', preventDragScroll);
+  }, [isTimetableDragging]);
+
+  const handleCoursePointerDown = (e: React.PointerEvent<HTMLButtonElement>, course: TimetableCourse) => {
     if (e.button !== 0 || ttDragRef.current) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const startX = e.clientX;
@@ -723,8 +716,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   useEffect(() => {
     setExamTipsShowAll(false);
     setGradeTab('goal');
-    setCopiedAiAnswer(false);
-    setNoteQuizOpen(false);
+
   }, [detailCourseId]);
 
   useEffect(() => {
@@ -849,7 +841,13 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     }))),
     [courses]
   );
-  const palette = props.themeMode === 'dark' ? TT_COLORS_DARK : TT_COLORS;
+  const [planMenuOpen, setPlanMenuOpen] = useState(false);
+  useDismissOnOutside(planMenuOpen, () => setPlanMenuOpen(false), {
+    ignoreSelectors: ['[data-plan-picker]'],
+    dismissOnEscape: false,
+    dismissOnScroll: true,
+  });
+  useOverlayLock(planMenuOpen, () => setPlanMenuOpen(false));
   const scaleSpec = GPA_SCALES[props.graduationSettings.gpaScale];
   const { totalCredits, gpa } = useMemo(() => {
     let creditsSum = 0;
@@ -898,15 +896,15 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     [courses, classHours, liveNowMs, displayPeriods.length]
   );
   const nextHudCourse = liveTimetableStatus.course;
-  const nextHudText = nextHudCourse
+  const nextHudSchedule = nextHudCourse
     ? `${DAYS[nextHudCourse.day] ?? '土'}${formatCoursePeriodLabel(nextHudCourse)}${
         liveTimetableStatus.window
           ? ` (${liveTimetableStatus.mode === 'in_progress'
               ? `${liveTimetableStatus.window.startLabel}~${liveTimetableStatus.window.endLabel}`
               : liveTimetableStatus.window.startLabel})`
           : ''
-      } ${nextHudCourse.name}${cleanRoomLabel(nextHudCourse.room) ? ` / ${cleanRoomLabel(nextHudCourse.room)}` : ''}`
-    : '登録なし（+ から講義を追加）';
+      }${cleanRoomLabel(nextHudCourse.room) ? ` · ${cleanRoomLabel(nextHudCourse.room)}` : ''}`
+    : '';
 
   useEffect(() => {
     setAddSlotQuery('');
@@ -1463,182 +1461,9 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     ].join('\n');
   };
 
-  const handleCopyAiOutput = async () => {
-    if (!aiOutput) return;
-    try {
-      await navigator.clipboard.writeText(aiOutput);
-      setCopiedAiAnswer(true);
-      setTimeout(() => setCopiedAiAnswer(false), 1800);
-      props.onToast?.('回答をコピーしました');
-    } catch {
-      props.onToast?.('コピーに失敗しました');
-    }
-  };
-
   const getActiveByokKey = () =>
     props.byokGeminiKey?.trim() ||
     (typeof window !== 'undefined' ? localStorage.getItem('komanavi_byok_api_key')?.trim() ?? '' : '');
-
-  const runHybridAiTutor = async (
-    mode: 'report' | 'pass_plan' | 'summary' | 'weekly' | 'exam_plan' | 'ask'
-  ) => {
-    if (!activeCourse) return;
-    if (mode === 'ask' && !aiPrompt.trim()) return;
-    const byokKey = getActiveByokKey();
-    if (!byokKey && !isMasterUser) {
-      setApiKeyRequiredOpen(true);
-      return;
-    }
-    const provider: ByokAiProvider = props.byokAiProvider ?? 'gemini';
-
-    if (mode === 'exam_plan') {
-      setAiLoading(true);
-      const res = await runPlanExamPlanner({
-        provider,
-        apiKey: byokKey,
-        uni: props.uni,
-        activePlan: props.activePlan,
-        daysLeft: 7,
-        courses: courses.map((c) => {
-          const cat = findCatalogEntryForCourse(props.courseCatalog, c);
-          return {
-            id: c.id,
-            name: c.name,
-            credits: c.credits,
-            grade: c.grade,
-            actualGrade: c.actualGrade,
-            absences: c.absences,
-            examInfo: c.examInfo,
-            evalBreakdown: cat?.evalBreakdown,
-          };
-        }),
-      });
-      setAiLoading(false);
-      setCopiedAiAnswer(false);
-      setAiOutput(`【${res.attributionLabel}】\n${res.text}`);
-      return;
-    }
-
-    const modeTitle =
-      mode === 'report'
-        ? '今週のレポート構成アウトライン'
-        : mode === 'pass_plan'
-          ? 'F回避・目標達成コーチ（GPA×欠席シミュレーション）'
-          : mode === 'summary'
-            ? 'AI要点整理・過去問対策'
-            : mode === 'weekly'
-              ? '週間時間割・CAP負荷バランス診断'
-              : aiPrompt.trim();
-
-    const weeklySummary = courses
-      .map((c) => `${DAYS[c.day]}${c.period} ${c.name} · ${c.credits}単位 · ${c.examInfo}`)
-      .join(' / ');
-
-    setAiLoading(true);
-    const userPrompt =
-      mode === 'weekly'
-        ? `現在の履修Plan ${props.activePlan} 合計${totalCredits}/${props.graduationSettings.capLimit}単位 現GPA ${gpa}: ${weeklySummary}\nテスト集中・空きコマ活用・落単リスクの観点で日本語で診断してください。`
-        : buildStructuredPromptForCourse(modeTitle);
-    const res = await generateWithPreferredAi({
-      userProvider: provider,
-      userApiKey: byokKey,
-      systemPrompt: `${props.uni}の成績攻略・履修管理に詳しい大学生メンターとして、見やすい改行・箇条書きで簡潔に回答してください。`,
-      userPrompt,
-    });
-    setAiLoading(false);
-    setCopiedAiAnswer(false);
-    if (res.ok && res.text && (res.source === 'user-byok' || isMasterUser)) {
-      setAiOutput(`【${res.attributionLabel}】\n${res.text}`);
-      if (mode === 'ask') setAiPrompt('');
-      return;
-    }
-
-    setAiOutput(
-      res.error
-        ? `個人API呼び出しエラー: ${res.error}\nマイページの「マイAI API 連携」でAPIキー設定をご確認ください。`
-        : '登録済みの個人APIに接続できませんでした。APIキーまたは通信環境をご確認ください。'
-    );
-  };
-
-  const runByokDrillInTutor = async (toolId: ByokExclusiveToolId, label: string) => {
-    if (!activeCourse) return;
-    const byokKey = getActiveByokKey();
-    if (!byokKey && !isMasterUser) {
-      setApiKeyRequiredOpen(true);
-      return;
-    }
-    setAiLoading(true);
-    if (!byokKey && isMasterUser) {
-      const res = await generateWithPreferredAi({
-        userProvider: props.byokAiProvider ?? 'gemini',
-        systemPrompt: 'あなたは日本の大学生向け履修・試験対策の専門チューターです。日本語で実践的なガイドを作成してください。',
-        userPrompt: `大学: ${linkedCatalog?.universityName || props.uni}\n講義名: ${activeCourse.name}\n担当教員: ${activeCourse.prof}\n評価基準: ${linkedCatalog?.evalBreakdown ?? activeCourse.examInfo}\n試験情報: ${activeCourse.examInfo}\n\nツール「${label}」の内容を作成してください。`,
-      });
-      setAiLoading(false);
-      setCopiedAiAnswer(false);
-      setAiOutput(res.ok && res.text ? `【${label} · ${res.attributionLabel}】\n${res.text}` : `【${label}】\n${buildStructuredPromptForCourse(label)}`);
-      return;
-    }
-    const res = await runUserByokExclusiveTool({
-      toolId,
-      provider: props.byokAiProvider ?? 'gemini',
-      apiKey: byokKey,
-      universityName: linkedCatalog?.universityName || props.uni,
-      courseTitle: activeCourse.name,
-      professor: activeCourse.prof,
-      evalBreakdown: linkedCatalog?.evalBreakdown ?? activeCourse.examInfo,
-      examInfo: activeCourse.examInfo,
-      summaryJp: linkedCatalog?.summary.jp ?? `${activeCourse.name}（${activeCourse.prof}）`,
-    });
-    setAiLoading(false);
-    setCopiedAiAnswer(false);
-    if (res.ok && res.text) {
-      setAiOutput(`【${label} · ${res.modelUsed ?? '個人API'}】\n${res.text}`);
-    } else {
-      setAiOutput(res.error ?? '生成に失敗しました。APIキーをご確認ください。');
-    }
-  };
-
-  const runNoteQuizInTutor = async () => {
-    if (!activeCourse) return;
-    const byokKey = getActiveByokKey();
-    if (!byokKey && !isMasterUser) {
-      setApiKeyRequiredOpen(true);
-      return;
-    }
-    setAiLoading(true);
-    if (!byokKey && isMasterUser) {
-      const res = await generateWithPreferredAi({
-        userProvider: props.byokAiProvider ?? 'gemini',
-        systemPrompt: '日本の大学生向けに講義資料を要約し、予想クイズを3問作成してください。',
-        userPrompt: `科目「${activeCourse.name}」の資料を要約し予想小テスト3問を作成してください。\n${noteQuizText.trim() || '(シラバス・講義情報ベース)'}`,
-      });
-      setAiLoading(false);
-      setCopiedAiAnswer(false);
-      if (res.ok && res.text) {
-        setAiOutput(`【ノート1分要約・予想クイズ · ${res.attributionLabel}】\n${res.text}`);
-        setNoteQuizOpen(false);
-      } else {
-        setAiOutput(res.error ?? 'ノート解析に失敗しました。');
-      }
-      return;
-    }
-    const res = await runNoteSummaryAndQuizWithByok({
-      provider: props.byokAiProvider ?? 'gemini',
-      apiKey: byokKey,
-      courseTitle: activeCourse.name,
-      noteText: noteQuizText,
-      imageDataUrl: noteQuizImage,
-    });
-    setAiLoading(false);
-    setCopiedAiAnswer(false);
-    if (res.ok && res.text) {
-      setAiOutput(`【ノート1分要約・予想クイズ · ${res.modelUsed ?? '個人API'}】\n${res.text}`);
-      setNoteQuizOpen(false);
-    } else {
-      setAiOutput(res.error ?? 'ノート解析に失敗しました。');
-    }
-  };
 
   const requestClearAllCourses = () => {
     if (clearingAll || courses.length === 0) return;
@@ -1669,17 +1494,24 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   };
 
   return (
-    <div className="h-full overflow-y-auto no-scrollbar pb-3 flex flex-col bg-[var(--kn-surface)]">
-      <AppHeader
-        variant="default"
-        title="時間割"
-        right={
-          <>
+    <div className="h-full overflow-y-auto no-scrollbar flex flex-col bg-[var(--kn-surface)]">
+      <AppHeader variant="canvas" title="時間割" right={
+            <HeaderPill
+              type="button"
+              data-tutorial-target="tutorial-course-search-btn"
+              onClick={() => props.onOpenCourseSearch()}
+            >
+              <AppIcon name="search" className="w-3.5 h-3.5" />
+              <span>講義検索</span>
+            </HeaderPill>
+      } />
+      <div data-timetable-toolbar className="w-full min-w-0 px-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 shrink-0">
+        <div className="justify-self-start">
             <button
               type="button"
               aria-label={`課題一覧${incompleteTaskCount > 0 ? `（未完了${incompleteTaskCount}件）` : ''}`}
               onClick={() => setTaskOverviewOpen(true)}
-              className="min-h-[36px] px-2.5 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors kn-press"
+              className="min-h-[44px] min-w-[44px] px-1.5 min-[380px]:px-2.5 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1 transition-colors kn-press"
             >
               <AppIcon name="note" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)]" />
               {incompleteTaskCount > 0 && (
@@ -1688,28 +1520,50 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                 </span>
               )}
             </button>
-            <button
-              type="button"
-              data-tutorial-target="tutorial-course-search-btn"
-              onClick={() => props.onOpenCourseSearch()}
-              className="min-h-[36px] px-3 py-1.5 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors kn-press"
-            >
-              <AppIcon name="search" className="w-3.5 h-3.5" />
-              <span>講義検索</span>
+        </div>
+          <div data-plan-picker className="relative min-w-0 justify-self-center">
+            <button type="button" aria-expanded={planMenuOpen}
+              className="kn-press min-h-[44px] max-w-full flex items-center gap-1 whitespace-nowrap text-[14px] font-bold tracking-tight"
+              onClick={() => setPlanMenuOpen(!planMenuOpen)}>
+              <span>Plan {props.activePlan}</span>
+              <AppIcon name="chevronDown" className="w-3.5 h-3.5 shrink-0" />
             </button>
+            {planMenuOpen && (
+                <div className="absolute z-30 top-full left-1/2 -translate-x-1/2 w-44 rounded-2xl bg-[var(--kn-surface)] p-1.5 shadow-lg">
+                  {enabledPlans.map((plan) => (
+                    <button key={plan} type="button" aria-pressed={props.activePlan === plan}
+                      className="kn-press w-full text-left rounded-xl px-3 min-h-[44px] text-[14px] font-bold aria-pressed:bg-[#E8F3FF] aria-pressed:text-[#191F28]"
+                      onClick={() => { setPlanMenuOpen(false); props.onSelectPlan(plan); }}>
+                      Plan {plan}
+                    </button>
+                  ))}
+                  {enabledPlans.length < 3 && (
+                    <button type="button" className="kn-press w-full text-left px-3 min-h-[44px] text-[13px] font-bold text-[var(--kn-brand)]"
+                      onClick={() => {
+                        setPlanMenuOpen(false);
+                        setEnabledPlans(['A', 'B', 'C']);
+                        props.onSelectPlan('C');
+                        props.onToast?.('Plan C を追加しました（最大3プラン）');
+                      }}>
+                      + プラン追加
+                    </button>
+                  )}
+                </div>
+            )}
+          </div>
+        <div className="justify-self-end">
             <button
               type="button"
               data-tutorial-target="tutorial-timetable-import"
               aria-label="時間割の管理・取込メニュー"
               onClick={() => setToolsMenuOpen(true)}
-              className="min-h-[36px] px-2.5 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-0.5 transition-colors kn-press"
+              className="min-h-[44px] px-1 rounded-full text-[var(--kn-text-primary)] text-[12px] font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-0.5 transition-colors kn-press"
             >
               <span>管理</span>
               <AppIcon name="chevronDown" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)]" />
             </button>
-          </>
-        }
-      />
+        </div>
+      </div>
 
       {props.accountRoleMode === 'obog' && (
         <div className="mx-3.5 mt-1.5 px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2 text-[12px]">
@@ -1740,8 +1594,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         </div>
       )}
 
-      {/* Full-Width Pure-White Control Strip: Live Next-Class HUD + Plan A/B/C + GPA & CAP */}
-      <div className="bg-[var(--kn-surface)] px-3.5 pt-2 pb-3 space-y-2.5 shrink-0">
+      <div className="bg-[var(--kn-bg)] px-4 pb-3 space-y-2 shrink-0">
         <button
           type="button"
           disabled={!nextHudCourse}
@@ -1751,78 +1604,57 @@ function TimetableChapterInner(props: TimetableChapterProps) {
             setAiPrompt('');
             setDetailCourseId(nextHudCourse.id);
           }}
-          className="w-full pb-2 border-b border-[var(--kn-border-subtle)] flex items-center gap-2 text-left disabled:cursor-default kn-press"
+          className="kn-section-card w-full px-3.5 py-2 text-left disabled:cursor-default kn-press"
         >
-          <span
-            className={`inline-flex items-center gap-1 text-[11px] font-bold shrink-0 ${
-              liveTimetableStatus.mode === 'in_progress'
-                ? 'text-[#059669]'
-                : 'text-[var(--kn-text-muted)]'
-            }`}
-          >
-            {liveTimetableStatus.mode === 'in_progress' && (
-              <span className="w-1.5 h-1.5 rounded-full bg-[#059669] animate-pulse" aria-hidden="true" />
-            )}
-            <span>{liveTimetableStatus.badgeText}</span>
-          </span>
-          {liveTimetableStatus.countdownText && (
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span
-              className={`font-num text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${
+              className={`inline-flex items-center gap-1 text-[11px] font-bold shrink-0 ${
                 liveTimetableStatus.mode === 'in_progress'
-                  ? 'bg-[#ECFDF5] text-[#059669]'
-                  : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                  ? 'text-[#059669]'
+                  : 'text-[var(--kn-text-muted)]'
               }`}
             >
-              {liveTimetableStatus.countdownText}
+              {liveTimetableStatus.mode === 'in_progress' && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#059669] animate-pulse" aria-hidden="true" />
+              )}
+              <span>{liveTimetableStatus.badgeText}</span>
             </span>
-          )}
-          <NextClassTicker text={nextHudText} />
+            {liveTimetableStatus.countdownText && (
+              <span
+                className={`font-num text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${
+                  liveTimetableStatus.mode === 'in_progress'
+                    ? 'bg-[#ECFDF5] text-[#059669]'
+                    : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                }`}
+              >
+                {liveTimetableStatus.countdownText}
+              </span>
+            )}
+            {nextHudSchedule && (
+              <span className="min-w-0 ml-auto text-[11px] leading-snug text-[var(--kn-text-secondary)] [overflow-wrap:anywhere]">{nextHudSchedule}</span>
+            )}
+          </span>
+          <span className="mt-1 flex items-center gap-2">
+            <NextClassTicker text={nextHudCourse?.name || '＋から講義を追加'} />
+            {nextHudCourse && <AppIcon name="chevronRight" className="w-4 h-4 shrink-0 text-[var(--kn-text-muted)]" />}
+          </span>
         </button>
-
-        <div className="flex items-center gap-1 bg-[var(--kn-surface-subtle)] p-1 rounded-[var(--kn-radius-sm)]">
-          {enabledPlans.map((p) => (
-            <button
-              key={p}
-              onClick={() => props.onSelectPlan(p)}
-              className={`flex-1 py-1.5 px-2 rounded-[10px] font-num text-[12px] font-bold whitespace-nowrap shrink-0 text-center transition-colors ${
-                props.activePlan === p
-                  ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
-                  : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-              }`}
-            >
-              Plan {p}
-            </button>
-          ))}
-          {enabledPlans.length < 3 && (
-            <button
-              type="button"
-              onClick={() => {
-                setEnabledPlans(['A', 'B', 'C']);
-                props.onSelectPlan('C');
-                props.onToast?.('Plan C を追加しました（最大3プラン）');
-              }}
-              className="py-1.5 px-2.5 rounded-[10px] font-num text-[11px] font-bold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface)] whitespace-nowrap shrink-0 transition-colors"
-            >
-              + プラン追加
-            </button>
-          )}
-        </div>
 
         <div className="w-full flex items-center gap-2 font-num text-[12px]">
           <button
             type="button"
             onClick={() => setGpaModalOpen(true)}
-            className="flex-1 min-w-0 flex items-center gap-2 hover:opacity-85 transition-opacity smooth-tap"
+            className="min-h-[44px] flex-1 min-w-0 rounded-2xl bg-[var(--kn-surface)] flex items-center gap-2 px-3.5 hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap"
           >
-            <div className="flex-1 px-3 py-1.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] flex items-center justify-center whitespace-nowrap shrink-0">
+            <div className="flex-1 flex items-baseline gap-1 whitespace-nowrap">
               <span className="text-[var(--kn-text-secondary)]">GPA</span>
-              <span className="font-bold text-[var(--kn-text-primary)] ml-1.5">{gpa}</span>
+              <span className="font-bold text-[15px] tabular-nums text-[var(--kn-text-primary)]">{gpa}</span>
               <span className="text-[var(--kn-text-secondary)] text-[11px]">/{scaleSpec.max.toFixed(1)}</span>
             </div>
-            <div className="flex-1 px-3 py-1.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] flex items-center justify-center whitespace-nowrap shrink-0">
+            <div className="flex-1 flex items-baseline gap-1 pl-3 border-l border-[var(--kn-border-subtle)] whitespace-nowrap">
               <span className="text-[var(--kn-text-secondary)]">CAP</span>
               <span
-                className={`font-bold ml-1.5 ${
+                className={`font-bold text-[15px] tabular-nums ${
                   totalCredits > effectiveCapLimit ? 'text-[var(--kn-status-danger)]' : 'text-[var(--kn-text-primary)]'
                 }`}
               >
@@ -1830,44 +1662,41 @@ function TimetableChapterInner(props: TimetableChapterProps) {
               </span>
               <span className="text-[var(--kn-text-secondary)] text-[11px]">/{effectiveCapLimit}</span>
             </div>
+            <AppIcon name="chevronRight" className="w-4 h-4 shrink-0 text-[var(--kn-text-muted)]" />
           </button>
         </div>
       </div>
 
-      <div className="h-2.5 bg-[var(--kn-bg)] shrink-0" aria-hidden="true" />
-
       <div
         ref={ttGridRef}
         data-no-chapter-swipe={ttDragState ? 'strict' : undefined}
-        className={`flex-1 shrink-0 flex flex-col w-full max-w-full overflow-x-hidden bg-[var(--kn-surface)] ${ttDragState ? 'select-none' : ''}`}
+        className={`grow shrink-0 flex flex-col w-full max-w-full bg-[#FFFFFF] ${ttDragState ? 'select-none' : ''}`}
         style={ttDragState ? { touchAction: 'none' } : undefined}
       >
-        <div className="w-full flex-1 flex flex-col overflow-hidden">
-          <div className="grid grid-cols-[36px_repeat(5,minmax(0,1fr))] border-b border-[var(--kn-border-subtle)] bg-[#F8F9FB] shrink-0">
-            <div className="w-9 py-1.5 text-center font-num text-[11px] font-semibold text-[var(--kn-text-secondary)]">限</div>
+        <div className="w-full grow shrink-0 flex flex-col">
+          <div className="grid grid-cols-[36px_repeat(5,minmax(0,1fr))] border-b border-[#F2F4F6] bg-[#FFFFFF] shrink-0">
+            <div className="w-full py-1.5 text-center font-num text-[11px] font-semibold text-[var(--kn-text-secondary)]">限</div>
             {DAYS.map((d, idx) => {
               const isTodayJst = idx === liveTimetableStatus.jst.dayIndex;
               return (
                 <div
                   key={d}
-                  className={`py-1.5 text-center text-[12px] font-bold border-l border-[var(--kn-border-subtle)] flex items-center justify-center gap-1 ${
-                    isTodayJst ? 'text-[#111111]' : 'text-[var(--kn-text-primary)]'
-                  }`}
+                  className="py-1 text-center text-[13px] font-bold border-l border-[#F2F4F6] flex items-center justify-center"
                 >
-                  <span>{d}</span>
-                  {isTodayJst && (
-                    <span
-                      title="今日"
-                      className="w-1.5 h-1.5 rounded-full bg-[#059669] shrink-0"
-                    />
-                  )}
+                  <span
+                    aria-current={isTodayJst ? 'date' : undefined}
+                    title={isTodayJst ? '今日' : undefined}
+                    className={`inline-grid h-6 min-w-6 place-items-center rounded-full ${
+                      isTodayJst ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]' : 'text-[var(--kn-text-secondary)]'
+                    }`}
+                  >{d}</span>
                 </div>
               );
             })}
           </div>
 
           <div
-            className="flex-1 grid grid-cols-[36px_repeat(5,minmax(0,1fr))]"
+            className="grow shrink-0 grid grid-cols-[36px_repeat(5,minmax(0,1fr))]"
             style={{ gridTemplateRows: `repeat(${displayPeriods.length}, minmax(50px, 1fr))` }}
           >
             {displayPeriods.map((per, rowIdx) => {
@@ -1876,14 +1705,14 @@ function TimetableChapterInner(props: TimetableChapterProps) {
               <React.Fragment key={per.num}>
                 <div
                   style={{ gridColumn: 1, gridRow: rowIdx + 1 }}
-                  className={`w-9 py-1.5 flex flex-col items-center justify-center overflow-hidden ${
-                    isCurrentPeriod ? 'bg-[#ECFDF5]' : 'bg-[#F8F9FB]'
+                  className={`w-full py-1.5 flex flex-col items-center justify-center overflow-hidden ${
+                    isCurrentPeriod ? 'bg-[#E8F3FF]' : 'bg-[#FFFFFF]'
                   } ${
-                    rowIdx > 0 ? 'border-t border-[var(--kn-border-subtle)]' : ''
+                    rowIdx > 0 ? 'border-t border-[#F2F4F6]' : ''
                   }`}
                 >
-                  <span className={`font-num text-[11px] leading-none font-bold ${isCurrentPeriod ? 'text-[#059669]' : 'text-[var(--kn-text-primary)]'}`}>{per.num}</span>
-                  <span className={`font-num text-[9.5px] leading-none tracking-[-0.04em] whitespace-nowrap mt-1 ${isCurrentPeriod ? 'text-[#059669]' : 'text-[var(--kn-text-secondary)]'}`}>
+                  <span className={`font-num text-[11px] leading-none font-bold ${isCurrentPeriod ? 'text-[#3182F6]' : 'text-[var(--kn-text-primary)]'}`}>{per.num}</span>
+                  <span className={`font-num text-[9.5px] leading-none tracking-[-0.04em] whitespace-nowrap mt-1 ${isCurrentPeriod ? 'text-[#3182F6]' : 'text-[var(--kn-text-secondary)]'}`}>
                     {per.time}
                   </span>
                 </div>
@@ -1923,7 +1752,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                           setAddSlot({ day: dayIdx, period: per.num });
                         }}
                         aria-label={`${dayLabel}曜${per.num}限に講義追加`}
-                        className={`border-l border-[var(--kn-border-subtle)] ${
+                        className={`border-l border-[#F2F4F6] ${
                           rowIdx > 0 ? 'border-t' : ''
                         } flex items-center justify-center transition-colors duration-150 ${
                           isHoverTarget
@@ -1936,13 +1765,15 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                             移動
                           </span>
                         ) : (
-                          <span className="text-[14px] font-medium opacity-55">+</span>
+                          <span className="text-[14px] font-medium text-[#D1D6DB]">+</span>
                         )}
                       </button>
                     );
                   }
 
-                  const col = palette[c.colorIdx] ?? palette[0];
+                  const backgroundColor = cellColor(c.colorIdx);
+                  const roomLabel = cleanRoomLabel(c.room);
+                  const showRoom = Boolean(roomLabel && roomLabel !== '未定');
                   const isDraggingThis = ttDragState?.course.id === c.id;
                   const isPressingThis = ttPressCourseId === c.id && !ttDragState;
                   const isBounceTarget = ttDropBounceId === c.id;
@@ -1955,7 +1786,9 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                     liveTimetableStatus.mode === 'upcoming_today' && liveTimetableStatus.course?.id === c.id;
 
                   return (
-                    <div
+                    <button
+                      type="button"
+                      aria-label={`${dayLabel}曜${formatCoursePeriodLabel(c)} ${c.name} · ${roomLabel || '教室未定'}`}
                       key={`${dayLabel}-${per.num}`}
                       data-tt-cell="true"
                       data-tt-day={dayIdx}
@@ -1974,14 +1807,14 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                         setAiPrompt('');
                         setDetailCourseId(c.id);
                       }}
-                      className={`border-l border-[var(--kn-border-subtle)] ${
+                      className={`border-l border-[#F2F4F6] ${
                         rowIdx > 0 ? 'border-t' : ''
                       } p-0.5 sm:p-1 cursor-pointer relative select-none transition-transform duration-150 ${
                         isPressingThis ? 'scale-[0.95]' : ''
                       } ${isHoverTarget ? 'scale-[1.04] z-10' : ''} ${isBounceTarget ? 'tt-drop-pop' : ''}`}
                     >
                       <div
-                        className={`crayon-timetable-cell relative flex h-full w-full min-w-0 flex-col justify-center gap-1 rounded-xl px-1.5 pl-2 py-2 before:pointer-events-none before:absolute before:inset-y-1.5 before:left-0.5 before:w-[2px] before:rounded-full before:bg-current before:opacity-80 kn-press transition-opacity duration-150 ${
+                        className={`rounded-[10px] border-0 shadow-none relative flex h-full w-full min-w-0 flex-col items-stretch gap-0.5 px-1 py-1.5 text-left kn-press transition-opacity duration-150 ${
                           c.status === 'cancelled'
                             ? 'opacity-65 ring-1 ring-[#EF4444]/60'
                             : isLiveInProgress
@@ -1989,12 +1822,12 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                               : isLiveNextToday
                                 ? 'ring-1 ring-[#111111]/30'
                                 : c.status === 'makeup'
-                                  ? 'ring-1 ring-[#0284C7]/60'
+                                  ? 'ring-1 ring-[#3182F6]/60'
                                   : ''
                         } ${isDraggingThis ? 'opacity-25 scale-95 ring-1 ring-dashed ring-[#71717A]' : ''} ${
                           isHoverTarget ? 'ring-2 ring-[#111111] shadow-md' : ''
                         }`}
-                        style={{ backgroundColor: col.bg, color: col.ink }}
+                        style={{ backgroundColor, color: '#191F28' }}
                       >
                         {isLiveInProgress && (
                           <span
@@ -2019,35 +1852,33 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                             )}
                           </div>
                         )}
-                        <div className="space-y-0.5">
+                        <div className={`space-y-0.5 ${isLiveInProgress || attEval.status !== 'safe' || upcomingTaskCount > 0 ? 'pt-2' : ''}`}>
                           {rowSpan > 1 && (
                             <div className="font-num text-[8.5px] font-bold opacity-80 leading-none text-left">
                               {formatCoursePeriodLabel(c)}
                             </div>
                           )}
                           <div
-                            className={`text-left font-semibold ${
-                              c.name.length > 9 ? 'text-[9.5px] leading-tight' : 'text-[10.5px] leading-snug'
-                            } ${rowSpan > 1 ? 'line-clamp-4' : 'line-clamp-2'} break-words ${
+                            className={`text-left font-semibold text-[11px] leading-[1.25] ${
+                              rowSpan > 1 ? 'line-clamp-4' : showRoom ? 'line-clamp-2' : 'line-clamp-3'
+                            } [overflow-wrap:anywhere] ${
                               c.status === 'cancelled' ? 'line-through' : ''
                             }`}
                           >
                             {c.name}
                           </div>
                         </div>
-                        <div className="text-center">
+                        <div className="mt-auto">
                           {isHoverTarget ? (
                             <span className="font-num text-[8.5px] font-bold px-1.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF]">
                               入替
                             </span>
                           ) : (
-                            cleanRoomLabel(c.room) && (
-                            <TimetableRoomMarquee room={cleanRoomLabel(c.room)} />
-                            )
+                            showRoom && <TimetableRoomMarquee room={roomLabel} />
                           )}
                         </div>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </React.Fragment>
@@ -2055,8 +1886,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
             })}
           </div>
         </div>
-
-        <div className="h-2.5 bg-[var(--kn-bg)]" aria-hidden="true" />
 
         {courses.some((c) => c.day > 4) && (
           <div className="bg-[var(--kn-surface)] px-3.5 pt-3 pb-1 space-y-2">
@@ -2085,24 +1914,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
           </div>
         )}
 
-        <div className="px-3.5 pt-2.5 flex justify-end">
-          <button
-            type="button"
-            disabled={clearingAll || courses.length === 0}
-            onClick={requestClearAllCourses}
-            aria-label={`Plan ${props.activePlan} の講義をすべて削除`}
-            className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[#FEF2F2] text-[#DC2626] font-sans text-[11px] font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1 disabled:opacity-40 transition-colors kn-press"
-          >
-            <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M3 6h18" />
-              <path d="M8 6V4h8v2" />
-              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-            </svg>
-            <span>全削除</span>
-          </button>
-        </div>
-
-        <AdMobBannerPreview className="mt-3 px-3.5" />
+        <AdMobBannerPreview className="px-3.5" />
       </div>
 
       {/* Floating Drag Ghost + Slide-Up Bottom Trash Zone during Long-Press Drag */}
@@ -2111,7 +1923,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
           <div className="absolute inset-0 z-50 pointer-events-none select-none overflow-hidden">
             {/* Floating Course Tile Ghost */}
             {(() => {
-              const dragCol = palette[ttDragState.course.colorIdx] ?? palette[0];
+              const dragColor = cellColor(ttDragState.course.colorIdx);
               return (
                 <div
                   className={`fixed pointer-events-none z-50 rounded-xl px-2.5 py-1.5 flex flex-col justify-between before:pointer-events-none before:absolute before:inset-y-1.5 before:left-1 before:w-[2px] before:rounded-full before:bg-current before:opacity-80 transition-transform duration-100 ${
@@ -2124,8 +1936,8 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                     top: ttDragState.clientY - ttDragState.offsetY,
                     width: Math.max(64, ttDragState.cardW),
                     height: Math.max(64, ttDragState.cardH),
-                    backgroundColor: ttDragState.overTrash ? '#FEE2E2' : dragCol.bg,
-                    color: ttDragState.overTrash ? '#B91C1C' : dragCol.ink,
+                    backgroundColor: ttDragState.overTrash ? '#FEE2E2' : dragColor,
+                    color: ttDragState.overTrash ? '#B91C1C' : '#191F28',
                     boxShadow: '0 20px 36px -8px rgba(17, 17, 17, 0.28)',
                   }}
                 >
@@ -2198,7 +2010,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                     type="button"
                     aria-label="閉じる"
                     onClick={() => setShareOpen(false)}
-                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                    className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
                   </button>
@@ -2320,7 +2132,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                                 ? st.id === 'cancelled'
                                   ? 'crayon-pink-badge'
                                   : st.id === 'makeup'
-                                    ? 'bg-[#0284C7] text-[#FFFFFF]'
+                                    ? 'bg-[#3182F6] text-[#FFFFFF]'
                                     : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                                 : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                             }`}
@@ -2372,7 +2184,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   <button
                     onClick={() => setDetailCourseId(null)}
                     aria-label="閉じる"
-                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                    className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
                   </button>
@@ -2574,18 +2386,18 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   {activeCourse.colorLocked ? '自動に戻す' : '色を固定'}
                 </button>
               </div>
-              <div className="grid grid-cols-8 gap-2">
-                {TT_COLORS.map((sw) => (
+              <div className="grid grid-cols-6 gap-2">
+                {palette.map((color, index) => (
                   <button
-                    key={sw.id}
-                    onClick={() => props.onUpdateCourse(activeCourse.id, { colorIdx: sw.id, colorLocked: true })}
-                    aria-label={sw.name}
+                    key={index}
+                    onClick={() => props.onUpdateCourse(activeCourse.id, { colorIdx: index, colorLocked: true })}
+                    aria-label={`カラー ${index + 1}`}
                     className={`h-7 rounded-full border smooth-tap ${
-                      activeCourse.colorIdx === sw.id
+                      activeCourse.colorIdx % palette.length === index
                         ? 'border-[var(--kn-border-focus)] border-[2px] scale-105'
                         : 'border-[var(--kn-border-subtle)]'
                     }`}
-                    style={{ background: sw.bg }}
+                    style={{ background: color }}
                   />
                 ))}
               </div>
@@ -3080,7 +2892,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   type="button"
                   aria-label="閉じる"
                   onClick={() => setAddSlot(null)}
-                  className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                  className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                 >
                   <AppIcon name="close" className="w-4 h-4" />
                 </button>
@@ -3238,7 +3050,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                             {item.tags.slice(0, 3).map((tg) => (
                               tg.startsWith('#') ? (
-                                <span key={tg} className="text-[11px] font-medium text-[#2563EB] truncate max-w-[180px]">
+                                <span key={tg} className="text-[11px] font-medium text-[#3182F6] truncate max-w-[180px]">
                                   {tg}
                                 </span>
                               ) : (
@@ -3364,18 +3176,18 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                 </div>
                 <div>
                   <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)] mb-2">ブロックカラー</div>
-                  <div className="grid grid-cols-8 gap-2">
-                    {TT_COLORS.map((sw) => (
+                  <div className="grid grid-cols-6 gap-2">
+                    {palette.map((color, index) => (
                       <button
-                        key={sw.id}
+                        key={index}
                         type="button"
-                        onClick={() => setNewColorIdx(sw.id)}
+                        onClick={() => setNewColorIdx(index)}
                         className={`${addSlotSheet.isFullscreen ? 'h-9' : 'h-7'} rounded-full border transition ${
-                          newColorIdx === sw.id
+                          newColorIdx % palette.length === index
                             ? 'border-[var(--kn-border-focus)] border-[2px] scale-105'
                             : 'border-[var(--kn-border-subtle)]'
                         }`}
-                        style={{ background: sw.bg }}
+                        style={{ background: color }}
                       />
                     ))}
                   </div>
@@ -3412,7 +3224,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   type="button"
                   aria-label="閉じる"
                   onClick={() => setToolsMenuOpen(false)}
-                  className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                  className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                 >
                   <AppIcon name="close" className="w-4 h-4" />
                 </button>
@@ -3543,6 +3355,22 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   </div>
                   <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
                 </button>
+                <div className="border-t border-[#F2F4F6] pt-2">
+                  <button
+                    type="button"
+                    disabled={clearingAll || courses.length === 0}
+                    onClick={() => { setToolsMenuOpen(false); requestClearAllCourses(); }}
+                    aria-label={`Plan ${props.activePlan} の講義をすべて削除`}
+                    className="w-full min-h-[44px] px-3 text-[#F04452] text-[14px] font-bold inline-flex items-center gap-2 disabled:opacity-40 kn-press"
+                  >
+                    <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M3 6h18" />
+                      <path d="M8 6V4h8v2" />
+                      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                    </svg>
+                    <span>全削除</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -3607,7 +3435,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                     type="button"
                     aria-label="閉じる"
                     onClick={() => setSemesterArchiveOpen(false)}
-                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                    className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
                   </button>

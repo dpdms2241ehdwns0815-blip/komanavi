@@ -40,6 +40,7 @@ export function KomaAgeWheelPicker({ value, onChange, placeholderLabel }: KomaAg
   );
   const [scrollPx, setScrollPx] = useState<number>(() => effectiveIdx * ITEM_WIDTH_PX);
   const lastHapticIdxRef = useRef<number>(effectiveIdx);
+  const scrollFrameRef = useRef<number | null>(null);
 
   const scrollToIndexSmooth = (idx: number) => {
     const el = scrollerRef.current;
@@ -72,6 +73,7 @@ export function KomaAgeWheelPicker({ value, onChange, placeholderLabel }: KomaAg
   useEffect(() => {
     return () => {
       if (scrollSyncTimerRef.current) clearTimeout(scrollSyncTimerRef.current);
+      if (scrollFrameRef.current !== null) cancelAnimationFrame(scrollFrameRef.current);
       if (programmaticClearTimerRef.current) clearTimeout(programmaticClearTimerRef.current);
     };
   }, []);
@@ -89,7 +91,7 @@ export function KomaAgeWheelPicker({ value, onChange, placeholderLabel }: KomaAg
     }
   };
 
-  const handleLiveScroll = () => {
+  const measureLiveScroll = () => {
     const el = scrollerRef.current;
     if (!el) return;
     const cur = el.scrollLeft;
@@ -108,6 +110,14 @@ export function KomaAgeWheelPicker({ value, onChange, placeholderLabel }: KomaAg
     }
     if (scrollSyncTimerRef.current) clearTimeout(scrollSyncTimerRef.current);
     scrollSyncTimerRef.current = setTimeout(syncNearestFromScroll, 65);
+  };
+
+  const handleLiveScroll = () => {
+    if (scrollFrameRef.current !== null) return;
+    scrollFrameRef.current = requestAnimationFrame(() => {
+      scrollFrameRef.current = null;
+      measureLiveScroll();
+    });
   };
 
   const floatIdx = scrollPx / ITEM_WIDTH_PX;
@@ -181,7 +191,7 @@ export function KomaAgeWheelPicker({ value, onChange, placeholderLabel }: KomaAg
         onPointerCancel={() => {
           dragRef.current.active = false;
         }}
-        className="relative z-10 flex items-center overflow-x-auto no-scrollbar snap-x snap-mandatory cursor-grab active:cursor-grabbing touch-pan-x"
+        className="relative z-10 flex items-center overflow-x-auto no-scrollbar snap-x snap-mandatory cursor-grab active:cursor-grabbing touch-manipulation"
         style={{
           paddingLeft: `calc(50% - ${ITEM_WIDTH_PX / 2}px)`,
           paddingRight: `calc(50% - ${ITEM_WIDTH_PX / 2}px)`,

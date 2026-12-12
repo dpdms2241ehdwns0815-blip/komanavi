@@ -523,8 +523,6 @@ test('Problem 1/2/3 Regression Suite: Hi-DPI 2x-3x Scale, Resilient Vision JSON,
   }
   const ttChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
   assert.ok(ttChapterSrc.includes('findCatalogEntryForCourse(props.courseCatalog, activeCourse, props.uni)'), 'TimetableChapter must pass university scope to syllabus matcher');
-  const aiClientSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/aiClient.ts'), 'utf8');
-  assert.ok(aiClientSrc.includes('isInvalidApiKeyError') && aiClientSrc.includes('maxOutputTokens: 4096'), 'Vision client must continue across 404/non-auth 400 and avoid 1536-token JSON truncation');
 
   const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8');
   assert.equal(feedSrc.includes('bg-[#FFFFFF]/96'), false, 'Invalid Tailwind /96 transparent bug must be gone');

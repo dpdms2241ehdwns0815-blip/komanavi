@@ -1,5 +1,6 @@
 @import 'leaflet/dist/leaflet.css';
 @import '../styles/motion.css';
+@import '../styles/chatDrawer.css';
 @import '@fontsource-variable/noto-sans-jp/wght.css';
 @import '@fontsource-variable/noto-serif-jp/wght.css';
 
@@ -16,6 +17,7 @@
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
+  --kn-visual-viewport-height: 100vh;
   --surface-canvas-rgb: 242 244 246;
   --surface-card-rgb: 255 255 255;
   --surface-subtle-rgb: 242 244 246;
@@ -23,9 +25,9 @@
   --border-strong-rgb: 209 213 219;
   --ink-primary-rgb: 24 24 27;
   --ink-secondary-rgb: 107 114 128;
-  --brand-primary-rgb: 5 150 105;
-  --brand-primary-hover-rgb: 4 120 87;
-  --brand-soft-rgb: 236 253 245;
+  --brand-primary-rgb: 49 130 246;
+  --brand-primary-hover-rgb: 27 100 218;
+  --brand-soft-rgb: 232 243 255;
   --brand-ink-rgb: 255 255 255;
   --surface-canvas: #F2F4F6;
   --surface-card: #FFFFFF;
@@ -34,9 +36,9 @@
   --border-strong: #D1D5DB;
   --ink-primary: #18181B;
   --ink-secondary: #6B7280;
-  --brand-primary: #059669;
-  --brand-primary-hover: #047857;
-  --brand-soft: #ECFDF5;
+  --brand-primary: #3182F6;
+  --brand-primary-hover: #1B64DA;
+  --brand-soft: #E8F3FF;
   --brand-ink: #FFFFFF;
   --bg-pure: var(--surface-card);
   --bg-paper: var(--kn-bg);
@@ -65,10 +67,10 @@
 
   --kn-border-subtle: rgba(17, 17, 17, 0.08);
   --kn-border-strong: rgba(17, 17, 17, 0.16);
-  --kn-border-focus: #059669;
+  --kn-border-focus: #3182F6;
 
-  --kn-brand: #059669;
-  --kn-brand-hover: #047857;
+  --kn-brand: #3182F6;
+  --kn-brand-hover: #1B64DA;
   --kn-brand-ink: #FFFFFF;
 
   --kn-status-success: #059669;
@@ -97,6 +99,12 @@
   --kn-skeleton-highlight: rgba(255, 255, 255, 0.72);
 }
 
+@supports (height: 100dvh) {
+  :root {
+    --kn-visual-viewport-height: 100dvh;
+  }
+}
+
 html[data-native-platform="android"] {
   --kn-device-font: "Noto Sans JP Variable", sans-serif;
   --font-sans: "Noto Sans JP Variable", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
@@ -110,9 +118,9 @@ html[data-theme="dark"] {
   --border-strong-rgb: 75 84 106;
   --ink-primary-rgb: 243 245 248;
   --ink-secondary-rgb: 166 176 194;
-  --brand-primary-rgb: 5 150 105;
-  --brand-primary-hover-rgb: 16 185 129;
-  --brand-soft-rgb: 6 78 59;
+  --brand-primary-rgb: 49 130 246;
+  --brand-primary-hover-rgb: 27 100 218;
+  --brand-soft-rgb: 24 44 72;
   --brand-ink-rgb: 255 255 255;
   --surface-canvas: #141720;
   --surface-card: #1C202B;
@@ -121,9 +129,9 @@ html[data-theme="dark"] {
   --border-strong: rgba(255, 255, 255, 0.22);
   --ink-primary: #F3F5F8;
   --ink-secondary: #A6B0C2;
-  --brand-primary: #059669;
-  --brand-primary-hover: #10B981;
-  --brand-soft: #064E3B;
+  --brand-primary: #3182F6;
+  --brand-primary-hover: #1B64DA;
+  --brand-soft: #182C48;
   --brand-ink: #F3F5F8;
   --bg-pure: var(--surface-card);
   --bg-paper: #232836;
@@ -149,10 +157,10 @@ html[data-theme="dark"] {
 
   --kn-border-subtle: rgba(255, 255, 255, 0.12);
   --kn-border-strong: rgba(255, 255, 255, 0.22);
-  --kn-border-focus: #86EFAC;
+  --kn-border-focus: #3182F6;
 
-  --kn-brand: #059669;
-  --kn-brand-hover: #10B981;
+  --kn-brand: #3182F6;
+  --kn-brand-hover: #1B64DA;
   --kn-brand-ink: #FFFFFF;
 
   --kn-status-success: #86EFAC;
@@ -255,14 +263,14 @@ html, body, body *:not(.kn-logo-title):not(.kn-logo-title *) {
 }
 
 .kn-logo-title {
-  font-family: "Noto Serif JP Variable", serif !important;
+  font-family: "Noto Sans JP Variable", sans-serif !important;
   font-weight: 700 !important;
   font-synthesis: none;
 }
 
 .kn-logo-title,
 .kn-logo-title * {
-  font-family: "Noto Serif JP Variable", serif !important;
+  font-family: "Noto Sans JP Variable", sans-serif !important;
   font-weight: 700 !important;
 }
 
@@ -308,8 +316,8 @@ html[data-theme="dark"] .glass-bar {
 
 @keyframes komaSubtabEnterFromRight {
   from {
-    opacity: 0.74;
-    transform: translate3d(36px, 0, 0);
+    opacity: 0.82;
+    transform: translate3d(28px, 0, 0);
   }
   to {
     opacity: 1;
@@ -319,8 +327,8 @@ html[data-theme="dark"] .glass-bar {
 
 @keyframes komaSubtabEnterFromLeft {
   from {
-    opacity: 0.74;
-    transform: translate3d(-36px, 0, 0);
+    opacity: 0.82;
+    transform: translate3d(-28px, 0, 0);
   }
   to {
     opacity: 1;
@@ -459,7 +467,6 @@ html[data-theme="dark"] .glass-bar {
 
 .anim-pop-burst {
   backface-visibility: hidden;
-  will-change: transform, opacity;
   animation: knCenterBurstPop 340ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
 }
 
@@ -476,12 +483,12 @@ html[data-theme="dark"] .glass-bar {
 
 .koma-subtab-enter-right {
   backface-visibility: hidden;
-  animation: komaSubtabEnterFromRight 320ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: komaSubtabEnterFromRight 280ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
 }
 
 .koma-subtab-enter-left {
   backface-visibility: hidden;
-  animation: komaSubtabEnterFromLeft 320ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: komaSubtabEnterFromLeft 280ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
 }
 
 .anim-pop {
@@ -491,7 +498,6 @@ html[data-theme="dark"] .glass-bar {
 
 .anim-note-pop {
   backface-visibility: hidden;
-  will-change: transform, opacity;
   animation: notePopFromOrigin 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -517,7 +523,6 @@ html[data-theme="dark"] .glass-bar {
 /* Tactile native micro-interaction (GPU transform only) */
 .kn-press {
   transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
 }
 
 .kn-press:active {
@@ -534,6 +539,19 @@ html[data-theme="dark"] .glass-bar {
     transform: none !important;
   }
 
+  .smooth-tap:active {
+    scale: 1;
+  }
+
+  /* Disabling the entrance animation must not leave its initial hidden state. */
+  .komanavi-splash-wordmark {
+    opacity: 1;
+  }
+
+  .smooth-tap,
+  .ptr-spinner-svg,
+  .tt-drop-pop,
+  .tt-trash-slide-up,
   .anim-up,
   .anim-slide,
   .koma-subtab-enter-right,
@@ -623,14 +641,14 @@ html[data-theme="dark"] .glass-bar {
 .note-ring-sparkle {
   background: conic-gradient(
     from 0deg,
-    #BAE6FD 0%,
-    #93C5FD 22%,
-    #C7D2FE 46%,
-    #DBEAFE 68%,
-    #7DD3FC 86%,
-    #BAE6FD 100%
+    #E8F3FF 0%,
+    #3182F6 22%,
+    #E8F3FF 46%,
+    #E8F3FF 68%,
+    #3182F6 86%,
+    #E8F3FF 100%
   );
-  box-shadow: 0 2px 8px rgba(105, 168, 242, 0.28);
+  box-shadow: 0 2px 8px rgba(49, 130, 246, 0.28);
 }
 
 .note-ring-spin {
@@ -716,12 +734,12 @@ html[data-theme="dark"] .glass-bar {
 
 /* Clean milky pastel sky-periwinkle crayon badge (GPU-friendly 2-layer gradient) */
 .crayon-blue-badge {
-  background-color: #d6ebff;
+  background-color: #E8F3FF;
   background-image:
     radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.7) 0%, transparent 56%),
-    linear-gradient(134deg, #eaf4ff 0%, #cce5ff 54%, #dceeff 100%);
-  border: 1.5px solid rgba(105, 168, 242, 0.72);
-  box-shadow: 0 1px 0 rgba(105, 168, 242, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.86);
+    linear-gradient(134deg, #E8F3FF 0%, #E8F3FF 54%, #E8F3FF 100%);
+  border: 1.5px solid rgba(49, 130, 246, 0.72);
+  box-shadow: 0 1px 0 rgba(49, 130, 246, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.86);
   color: #111111;
 }
 
@@ -793,13 +811,13 @@ html[data-theme="dark"] .glass-bar {
 
 /* Clean milky pastel periwinkle-indigo crayon badge for hashtags */
 .crayon-deepblue-badge {
-  background-color: #c6d6ff;
+  background-color: #E8F3FF;
   background-image:
     radial-gradient(ellipse at 22% 24%, rgba(255, 255, 255, 0.62) 0%, transparent 56%),
-    linear-gradient(134deg, #dde7ff 0%, #bed0ff 54%, #cfddff 100%);
-  border: 1.5px solid rgba(79, 108, 228, 0.58);
-  box-shadow: 0 1px 0 rgba(49, 75, 198, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.78);
-  color: #0f2357;
+    linear-gradient(134deg, #E8F3FF 0%, #E8F3FF 54%, #E8F3FF 100%);
+  border: 1.5px solid rgba(49, 130, 246, 0.58);
+  box-shadow: 0 1px 0 rgba(49, 130, 246, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  color: #3182F6;
 }
 
 /* Clean pastel crayon sheen for timetable cells (lightweight single sheen + crisp rim for 120Hz scroll) */
@@ -813,10 +831,10 @@ html[data-theme="dark"] .glass-bar {
 
 /* Soft pastel blue crayon paper background for chat rooms (smooth wide chalk strokes, zero dots) */
 .crayon-chat-blue-bg {
-  background-color: #eaf3fc;
+  background-color: #E8F3FF;
   background-image:
     radial-gradient(ellipse at 16% 14%, rgba(255, 255, 255, 0.72) 0%, transparent 55%),
-    radial-gradient(ellipse at 86% 84%, rgba(173, 212, 248, 0.42) 0%, transparent 58%),
+    radial-gradient(ellipse at 86% 84%, rgba(232, 243, 255, 0.42) 0%, transparent 58%),
     linear-gradient(
       122deg,
       transparent 10%,
@@ -826,16 +844,16 @@ html[data-theme="dark"] .glass-bar {
     ),
     linear-gradient(
       148deg,
-      rgba(220, 237, 252, 0.65) 0%,
-      rgba(235, 245, 255, 0.92) 52%,
-      rgba(213, 233, 252, 0.78) 100%
+      rgba(232, 243, 255, 0.65) 0%,
+      rgba(232, 243, 255, 0.92) 52%,
+      rgba(232, 243, 255, 0.78) 100%
     );
 }
 html[data-theme="dark"] .crayon-chat-blue-bg {
   background-color: #192231;
   background-image:
-    radial-gradient(ellipse at 18% 16%, rgba(147, 197, 253, 0.12) 0%, transparent 54%),
-    radial-gradient(ellipse at 82% 86%, rgba(96, 165, 250, 0.1) 0%, transparent 56%),
+    radial-gradient(ellipse at 18% 16%, rgba(49, 130, 246, 0.12) 0%, transparent 54%),
+    radial-gradient(ellipse at 82% 86%, rgba(49, 130, 246, 0.1) 0%, transparent 56%),
     linear-gradient(148deg, rgba(25, 34, 49, 0.96) 0%, rgba(21, 28, 41, 0.98) 100%);
 }
 
@@ -1044,6 +1062,7 @@ html[data-app-hidden="true"] *::after {
 }
 
 .komanavi-chapter-slide {
+  touch-action: manipulation;
   contain: layout paint style;
 }
 
@@ -1276,7 +1295,7 @@ summary {
   inset: -2px;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+  box-shadow: 0 0 0 3px rgba(49, 130, 246, 0.22);
   animation: tutorialAuraBreathe 1.9s ease-in-out 260ms infinite;
 }
 
@@ -1347,7 +1366,20 @@ summary {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 .safe-sheet-pb {
-  padding-bottom: calc(0.875rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(0.875rem + var(--kn-sheet-content-safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+/* Fullscreen frames own the inset; compact sheets keep it in their content/footer. */
+.kn-expandable-sheet {
+  --kn-sheet-content-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.kn-expandable-sheet-fullscreen {
+  --kn-sheet-content-safe-bottom: 0px;
+}
+
+.kn-expandable-sheet > .overflow-y-auto {
+  overscroll-behavior-y: contain;
 }
 
 /* ── Timetable Long-Press Drag & Drop Animations ──────────────────────── */
@@ -1431,9 +1463,9 @@ summary {
   max-width: 100%;
   overflow-x: hidden;
   overscroll-behavior-y: contain;
-  height: 100dvh;
-  min-height: 100dvh;
-  max-height: 100dvh;
+  height: var(--kn-visual-viewport-height, 100vh);
+  min-height: var(--kn-visual-viewport-height, 100vh);
+  max-height: var(--kn-visual-viewport-height, 100vh);
   padding-top: var(--sat);
   padding-inline: var(--sal) var(--sar);
   background-color: var(--kn-system-top-bg, var(--kn-bg));
@@ -1452,9 +1484,9 @@ html[data-theme="dark"] .komanavi-app-frame {
   color: #F3F5F8;
 }
 
-.komanavi-app-frame > .absolute.inset-0 > header,
-#komanavi-modal-root > [data-komanavi-overlay="true"] > .absolute.inset-0 > div > header,
-#komanavi-modal-root > [data-komanavi-overlay="true"] > .absolute.inset-0 > header {
+.komanavi-app-frame > .absolute.inset-0 > header:not([data-app-header]),
+#komanavi-modal-root > [data-komanavi-overlay="true"] > .absolute.inset-0 > div > header:not([data-app-header]),
+#komanavi-modal-root > [data-komanavi-overlay="true"] > .absolute.inset-0 > header:not([data-app-header]) {
   padding-top: max(0.75rem, var(--sat));
 }
 
@@ -1547,20 +1579,25 @@ html[data-theme="dark"] .komanavi-app-frame {
 }
 
 /* ── 7-Step Typography Scale (Japanese Gothic Precision) ──────────────── */
-.kn-h1 {
-  font-size: 20px;
+.kn-h1,
+.kn-chapter-title,
+.kn-h2 {
   line-height: 1.3;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--kn-text-primary);
 }
 
+.kn-h1 {
+  font-size: 20px;
+}
+
+.kn-chapter-title {
+  font-size: 19px;
+}
+
 .kn-h2 {
   font-size: 17px;
-  line-height: 1.3;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--kn-text-primary);
 }
 
 /* Soft stationery pastel crayon highlighter underline (pure CSS gradient, no dot noise) */
@@ -1752,5 +1789,5 @@ html[data-theme="dark"] .kn-crayon-underline {
 
 html body .kn-logo-title,
 html body .kn-logo-title * {
-  font-family: "Noto Serif JP Variable", serif !important;
+  font-family: "Noto Sans JP Variable", sans-serif !important;
 }

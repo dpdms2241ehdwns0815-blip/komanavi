@@ -4,11 +4,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DAYS } from '@/data/constants';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import {
-  USER_BYOK_EXCLUSIVE_TOOLS,
   buildCourseAiCacheKey,
   generateAndPublishCourseTips,
   loadSavedCourseAiTipsCache,
-  runUserByokExclusiveTool,
   splitAiTipHeading,
   type ByokExclusiveToolId,
 } from '@/lib/aiClient';
@@ -28,7 +26,6 @@ import {
   getCourseAiTipsV10,
   searchCoursesV10,
   type V10CourseSearchResult,
-  type V10StructuredTags,
 } from '@/lib/komanaviClientV10';
 import { loadLocalReviewRewardStatus, type ReviewRewardStatus } from '@/lib/iapService';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -50,10 +47,8 @@ import { AllCourseReviewsModal, StarRatingPickerModal } from '@/components/Cours
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { MyAiTutorPanel } from '@/components/MyAiTutorPanel';
 import { ProfessorProfileModal, buildProfessorAggregates } from '@/components/ProfessorProfileModal';
-import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
 import { ReviewWriteModal } from '@/components/ReviewWriteModal';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
-import { SyllabusFactCard } from '@/components/SyllabusFactCard';
 import {
   coerceCourseTextField,
   courseMatchesSearchQuery,
@@ -1132,7 +1127,7 @@ export function CourseSearchSheet({
                         <div className="flex flex-wrap gap-1.5">
                           {item.tags.slice(0, 3).map((t) => (
                             t.startsWith('#') ? (
-                              <span key={t} className="text-[11px] font-semibold text-[#2563EB]">
+                              <span key={t} className="text-[11px] font-semibold text-[#3182F6]">
                                 {t}
                               </span>
                             ) : (
@@ -1272,7 +1267,7 @@ export function CourseSearchSheet({
                       <div className="flex flex-wrap gap-1.5">
                         {activeCourse.tags.map((t) => (
                           t.startsWith('#') ? (
-                            <span key={t} className="text-[11px] font-semibold text-[#2563EB]">
+                            <span key={t} className="text-[11px] font-semibold text-[#3182F6]">
                               {t}
                             </span>
                           ) : (

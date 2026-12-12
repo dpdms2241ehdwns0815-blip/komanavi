@@ -88,12 +88,15 @@ test('1. Pull-to-refresh rubber-band damping scales smoothly and fast downward f
   );
 });
 
-test('2. Edge rubber-band and vector classifier never swallow natural diagonal thumb arcs', () => {
+test('2. Edge rubber-band and vector classifier preserve vertical scroll until horizontal intent is clear', () => {
   assert.equal(classifySwipeVector(4, 3, 10), 'pending');
-  // Previously dx=11, dy=10 dropped into vertical kill limbo — now classifies decisively without stall
-  assert.equal(classifySwipeVector(11, 10, 10), 'horizontal');
-  assert.equal(classifySwipeVector(-12, 9, 10), 'horizontal');
+  // Ambiguous diagonal motion belongs to scrolling; clear horizontal intent changes chapters.
+  assert.equal(classifySwipeVector(11, 10, 10), 'vertical');
+  assert.equal(classifySwipeVector(-12, 9, 10), 'vertical');
   assert.equal(classifySwipeVector(5, 16, 10), 'vertical');
+  assert.equal(classifySwipeVector(15, 10, 10), 'vertical');
+  assert.equal(classifySwipeVector(16, 10, 10), 'horizontal');
+  assert.equal(classifySwipeVector(-16, 9, 10), 'horizontal');
 
   assert.ok(computeEdgeRubberBand(120, 64) > 0 && computeEdgeRubberBand(120, 64) < 64);
   assert.ok(computeEdgeRubberBand(-120, 64) < 0 && computeEdgeRubberBand(-120, 64) > -64);
@@ -106,7 +109,7 @@ test('2. Edge rubber-band and vector classifier never swallow natural diagonal t
 test('3. Pull-to-refresh uses zero-re-render compositor refs, native passive-false touch lock, and fast-swipe preservation', () => {
   const ptrSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/usePullToRefresh.tsx'), 'utf8');
   assert.ok(ptrSrc.includes('passive: false'), 'Native passive:false touchmove lock is required on WebView');
-  assert.ok(ptrSrc.includes('awaitingTop'), 'Pull-to-refresh must smoothly engage when momentum scroll reaches top mid-gesture');
+  assert.ok(ptrSrc.includes('active: atTopNow') && ptrSrc.includes('if (!st.active'), 'Pull-to-refresh must only start at the top and must not take over an existing scroll mid-gesture');
   assert.ok(ptrSrc.includes('cancelPull'), 'Horizontal swipes must cleanly cancel pending pulls');
   assert.ok(ptrSrc.includes('shouldArmPullToRefresh'), 'Pull-to-refresh must use fast-flick velocity arming');
   assert.ok(ptrSrc.includes('changedTouches'), 'Touch release must capture final fast-flick lift coordinates');
@@ -128,14 +131,15 @@ test('3. Pull-to-refresh uses zero-re-render compositor refs, native passive-fal
   assert.ok(komaPtrIdx !== -1 && komaContentIdx > komaPtrIdx && komaHeaderIdx > komaContentIdx, 'KomaTomo PullToRefresh must pull from very top including AppHeader');
 });
 
-test('4. Android WebView device system font plugin & CSS sans-serif stack are cleanly wired without Gothic override', () => {
+test('4. Android device font bridge and Noto Sans UI/logo overrides stay wired', () => {
   const cssSrc = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
   const sansLine = cssSrc.match(/--font-sans:\s*([^;]+);/)?.[1] ?? '';
   assert.ok(sansLine.includes('Noto Sans JP Variable'), 'Noto Sans JP must be the default app font');
   assert.equal(sansLine.includes('Hiragino'), false, 'Hardcoded Gothic fonts must not override smartphone system font');
   assert.equal(sansLine.includes('Yu Gothic'), false, 'Hardcoded Gothic fonts must not override smartphone system font');
   assert.ok(cssSrc.includes('html[data-native-platform="android"]'));
-  assert.ok(cssSrc.includes('font-family: "Noto Serif JP Variable", serif !important;'));
+  assert.match(cssSrc, /html, body, body \*:not\(\.kn-logo-title\):not\(\.kn-logo-title \*\)\s*\{\s*font-family: "Noto Sans JP Variable", sans-serif !important;/);
+  assert.match(cssSrc, /\.kn-logo-title\s*\{\s*font-family: "Noto Sans JP Variable", sans-serif !important;\s*font-weight: 700 !important;/);
 
   const tailwindSrc = fs.readFileSync(path.join(repoRoot, 'tailwind.config.ts'), 'utf8');
   assert.ok(tailwindSrc.includes('var(--kn-device-font, system-ui)'));
@@ -180,7 +184,7 @@ test('4. Android WebView device system font plugin & CSS sans-serif stack are cl
   const nativeFontTs = fs.readFileSync(path.join(repoRoot, 'src/lib/nativeDeviceFont.ts'), 'utf8');
   assert.ok(nativeFontTs.includes('Capacitor.convertFileSrc'));
   assert.ok(nativeFontTs.includes('/_koma_device_font_/'));
-  assert.ok(nativeFontTs.includes('Noto Sans JP Variable') && nativeFontTs.includes('Noto Serif JP Variable'));
+  assert.ok(nativeFontTs.includes('Noto Sans JP Variable') && nativeFontTs.includes('.kn-logo-title'));
   assert.ok(nativeFontTs.includes('html, body, body *') && nativeFontTs.includes('!important'));
   assert.ok(nativeFontTs.includes('syncAndroidDeviceSystemFont'));
   assert.ok(nativeFontTs.includes('getDeviceFontDataUrl'));

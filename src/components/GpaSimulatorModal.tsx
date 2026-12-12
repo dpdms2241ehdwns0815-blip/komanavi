@@ -103,7 +103,7 @@ export function GpaSimulatorModal({
             </div>
           </div>
 
-          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-4">
+          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] space-y-4">
             {/* Scale Selector */}
             <div>
               <div className="text-[11px] font-bold text-[#71717A] mb-1.5">GPA計算方式</div>

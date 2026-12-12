@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { makeBuildEnvironment } from './build-env.mjs';
 
@@ -29,6 +30,17 @@ try {
 }
 const { env, projectId, envFile } = buildEnv;
 console.log(`[Build environment] ${mode} profile loaded from ${envFile}; project ID ${projectId}.`);
+
+if (nextCommand === 'build') {
+  const root = path.resolve(process.cwd());
+  for (const generatedDir of ['.next', 'out']) {
+    const target = path.resolve(root, generatedDir);
+    if (path.dirname(target) !== root) {
+      throw new Error(`Refusing to clean build output outside repository root: ${generatedDir}`);
+    }
+    fs.rmSync(target, { recursive: true, force: true });
+  }
+}
 
 const nextBin = path.resolve('node_modules/next/dist/bin/next');
 const child = spawn(process.execPath, [nextBin, nextCommand, ...args], { stdio: 'inherit', env });

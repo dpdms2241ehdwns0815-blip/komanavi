@@ -343,7 +343,7 @@ const RichChatComposer = React.memo(function RichChatComposer({
               <button
                 type="button"
                 onClick={() => onStopVoiceRecording(true)}
-                className="w-8 h-8 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold flex items-center justify-center"
+                className="min-w-[36px] min-h-[36px] rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold flex items-center justify-center"
               >
                 ↑
               </button>
@@ -359,11 +359,11 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 onOpenAttachTab('gallery');
               }}
               aria-label="写真・カメラ"
-              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+              className={`w-[34px] h-[34px] rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
                 tgAttachTab === 'gallery' ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] text-[#111111]'
               }`}
             >
-              <svg className="w-[17px] h-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg className="w-[19px] h-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
                 <circle cx="12" cy="13" r="4" />
               </svg>
@@ -376,11 +376,11 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 onOpenAttachTab('file');
               }}
               aria-label="ファイル添付"
-              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+              className={`min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
                 tgAttachTab === 'file' ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] text-[#111111]'
               }`}
             >
-              <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
               </svg>
             </button>
@@ -393,11 +393,11 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 onOpenAttachTab('location');
               }}
               aria-label="学内待ち合わせスポット"
-              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+              className={`min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
                 tgAttachTab === 'location' || spotDrawerOpen ? 'bg-[#111111] text-[#FFFFFF]' : 'bg-[#F4F4F5] text-[#111111]'
               }`}
             >
-              <svg className="w-[15.5px] h-[15.5px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 21s-6-5.2-6-10.2a6 6 0 1 1 12 0c0 5-6 10.2-6 10.2Z" />
                 <circle cx="12" cy="10.2" r="2.2" />
               </svg>
@@ -429,7 +429,7 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 type="button"
                 onClick={() => setEmojiOpen((v) => !v)}
                 aria-label="絵文字"
-                className={`p-1.5 shrink-0 rounded-full transition smooth-tap ${
+                className={`min-w-[36px] min-h-[36px] flex items-center justify-center shrink-0 rounded-full transition smooth-tap ${
                   emojiOpen ? 'bg-[#F4F4F5] scale-110' : 'hover:bg-[#F4F4F5]/70 opacity-85 hover:opacity-100'
                 }`}
               >
@@ -444,7 +444,7 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 aria-label="送信"
                 className="w-8 h-8 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] flex items-center justify-center shrink-0 transition-[transform,opacity] smooth-tap"
               >
-                <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <line x1="12" y1="19" x2="12" y2="5" />
                   <polyline points="5 12 12 5 19 12" />
                 </svg>
@@ -454,9 +454,9 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 type="button"
                 onClick={onStartVoiceRecording}
                 aria-label="ボイスメッセージ"
-                className="w-8 h-8 rounded-full bg-[#F4F4F5] text-[#111111] flex items-center justify-center shrink-0 transition-[transform,opacity] smooth-tap"
+                className="min-w-[36px] min-h-[36px] rounded-full bg-[#F4F4F5] text-[#111111] flex items-center justify-center shrink-0 transition-[transform,opacity] smooth-tap"
               >
-                <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
                   <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
                   <line x1="12" y1="19" x2="12" y2="22" />
@@ -593,8 +593,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   useSystemBarOverride(
     true,
     {
-      topColor: wallpaperUrl ? '#FFFFFF' : '#EAF3FC',
-      bottomColor: wallpaperUrl ? '#FFFFFF' : '#EAF3FC',
+      topColor: wallpaperUrl ? '#FFFFFF' : '#E8F3FF',
+      bottomColor: wallpaperUrl ? '#FFFFFF' : '#E8F3FF',
     },
     {
       topColor: wallpaperUrl ? '#1C202B' : '#192231',
@@ -1655,7 +1655,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   return (
     <div
       onTouchStart={(e) => {
-        if (drawerOpen || viewer || mapPickerOpen || Boolean(viewingMeetupPin)) return;
+        if (e.touches.length !== 1 || drawerOpen || viewer || mapPickerOpen || Boolean(viewingMeetupPin)) return;
         const tEl = e.target as HTMLElement | null;
         if (tEl?.closest('input, textarea, select, [data-no-chat-drawer-swipe]')) return;
         const t = e.touches[0];
@@ -1666,13 +1666,14 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       onTouchMove={(e) => {
         const sw = chatSwipeRef.current;
         if (!sw.active) return;
+        if (e.touches.length !== 1) { sw.active = false; return; }
         const t = e.touches[0];
         if (!t) return;
         const dx = t.clientX - sw.x;
         const dy = t.clientY - sw.y;
         if (!sw.dragging) {
-          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-          if (dx < 0 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+          if (Math.hypot(dx, dy) < 12) return;
+          if (dx < 0 && Math.abs(dx) > Math.abs(dy) * 1.5) {
             sw.dragging = true;
             sw.t0 = Date.now();
           } else {
@@ -1716,7 +1717,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           backdrop.style.transition = '';
           backdrop.style.opacity = '';
         }
-        if ((wasDragging && (dx < -44 || fastFlick)) || (!wasDragging && dx < -44 && Math.abs(dx) > Math.abs(dy) * 1.2)) {
+        if ((wasDragging && (dx < -44 || fastFlick)) || (!wasDragging && dx < -44 && Math.abs(dx) > Math.abs(dy) * 1.5)) {
           setDrawerOpen(true);
         }
       }}
@@ -1890,10 +1891,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
             const nearBottom = distanceFromBottom <= 160;
             isNearBottomRef.current = nearBottom;
-            setIsNearBottom(nearBottom);
+            if (isNearBottom !== nearBottom) setIsNearBottom(nearBottom);
             if (nearBottom) {
               userScrolledUpRef.current = false;
-              setScrolledNewCount(0);
+              if (scrolledNewCount !== 0) setScrolledNewCount(0);
             } else {
               userScrolledUpRef.current = true;
             }
@@ -1993,11 +1994,11 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               {showDateDivider && <ChatInlineDateDivider label={dateLabel} />}
               {isFirstUnread && (
                 <div className="w-full flex items-center gap-2 my-2" aria-label="ここから未読メッセージ">
-                  <span className="h-[1px] flex-1 bg-[#2563EB]/25" />
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#FFFFFF]/90 border border-[#2563EB]/25 text-[10px] font-bold text-[#2563EB]">
+                  <span className="h-[1px] flex-1 bg-[#3182F6]/25" />
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#FFFFFF]/90 border border-[#3182F6]/25 text-[10px] font-bold text-[#3182F6]">
                     ここから未読メッセージ
                   </span>
-                  <span className="h-[1px] flex-1 bg-[#2563EB]/25" />
+                  <span className="h-[1px] flex-1 bg-[#3182F6]/25" />
                 </div>
               )}
               {props.isGroupRoom && !isMe && cluster.showSenderHeader && incomingLabel && (
@@ -2406,7 +2407,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                               rel="noopener noreferrer"
                               onClick={(e) => e.stopPropagation()}
                               className={`underline font-semibold break-all ${
-                                'text-[#1D4ED8]'
+                                'text-[#3182F6]'
                               }`}
                             >
                               {part}
@@ -2513,7 +2514,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           >
             {scrolledNewCount > 0 ? (
               <>
-                <span className="text-[#2563EB]">新着{scrolledNewCount}件</span>
+                <span className="text-[#3182F6]">新着{scrolledNewCount}件</span>
                 <span>↓</span>
               </>
             ) : (
@@ -3104,7 +3105,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         }}
                         className="w-full px-4 py-3 hover:bg-[#F4F4F5] flex items-center gap-3 text-left transition smooth-tap"
                       >
-                        <div className="w-9 h-9 rounded-full bg-[#3B82F6] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                        <div className="w-9 h-9 rounded-full bg-[#3182F6] text-[#FFFFFF] flex items-center justify-center shrink-0">
                           <AppIcon name="mic" className="w-4 h-4" />
                         </div>
                         <div className="flex-1 min-w-0">
@@ -3117,7 +3118,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
                     {/* Telegram-Style Recent Files Section Filling the Sheet */}
                     <div className="flex-1 flex flex-col rounded-[20px] bg-[#FAF9F6] border border-[#E4E4E7] p-3.5 space-y-2">
-                      <div className="text-[11.5px] font-bold text-[#2563EB] px-0.5">最近のファイル</div>
+                      <div className="text-[11.5px] font-bold text-[#3182F6] px-0.5">最近のファイル</div>
                       {(() => {
                         const globalRecent = loadRecentChatFiles();
                         const roomRecent = [...drawerFiles, ...drawerVoices]
@@ -3715,13 +3716,14 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           onTouchMove={(e) => {
             const sw = drawerSwipeRef.current;
             if (!sw.active) return;
+            if (e.touches.length !== 1) { sw.active = false; return; }
             const t = e.touches[0];
             if (!t) return;
             const dx = t.clientX - sw.x;
             const dy = t.clientY - sw.y;
             if (!sw.dragging) {
-              if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-              if (dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+              if (Math.hypot(dx, dy) < 12) return;
+              if (dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.5) {
                 sw.dragging = true;
                 sw.t0 = Date.now();
               } else {
@@ -3763,7 +3765,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               backdrop.style.transition = '';
               backdrop.style.opacity = '';
             }
-            if ((wasDragging && (dx > 44 || fastFlick)) || (!wasDragging && dx > 44 && Math.abs(dx) > Math.abs(dy) * 1.2)) {
+            if ((wasDragging && (dx > 44 || fastFlick)) || (!wasDragging && dx > 44 && Math.abs(dx) > Math.abs(dy) * 1.5)) {
               setDrawerOpen(false);
               setDrawerInviteOpen(false);
               setRenameEditing(false);
@@ -4007,7 +4009,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                           rel="noopener noreferrer"
                           className="block px-3.5 py-2.5 rounded-[14px] bg-[#FAF9F6] hover:bg-[#F4F4F5] transition"
                         >
-                          <div className="text-[12px] font-semibold text-[#2563EB] truncate">{lnk.url}</div>
+                          <div className="text-[12px] font-semibold text-[#3182F6] truncate">{lnk.url}</div>
                           <div className="text-[10.5px] text-[#71717A]">{lnk.time}</div>
                         </a>
                       ))}

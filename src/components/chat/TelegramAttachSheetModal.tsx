@@ -596,7 +596,7 @@ export function TelegramAttachSheetModal({
                     }}
                     className="w-full px-4 py-3 hover:bg-[#F4F4F5] flex items-center gap-3 text-left transition smooth-tap"
                   >
-                    <div className="w-9 h-9 rounded-full bg-[#3B82F6] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-[#3182F6] text-[#FFFFFF] flex items-center justify-center shrink-0">
                       <AppIcon name="mic" className="w-4 h-4" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -608,7 +608,7 @@ export function TelegramAttachSheetModal({
                 </div>
 
                 <div className="flex-1 flex flex-col rounded-[20px] bg-[#FAF9F6] border border-[#E4E4E7] p-3.5 space-y-2">
-                  <div className="text-[11.5px] font-bold text-[#2563EB] px-0.5">最近のファイル</div>
+                  <div className="text-[11.5px] font-bold text-[#3182F6] px-0.5">最近のファイル</div>
                   {mergedRecent.length === 0 ? (
                     <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
                       <div className="w-10 h-10 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-center text-[#A1A1AA] mb-2">

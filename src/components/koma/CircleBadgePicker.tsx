@@ -17,7 +17,7 @@ interface CircleBadgePickerProps {
 }
 
 const TONE_DOT_COLORS: Record<CircleBadgeTone, { hex: string; name: string }> = {
-  blue: { hex: '#3B82F6', name: 'ブルー' },
+  blue: { hex: '#3182F6', name: 'ブルー' },
   green: { hex: '#10B981', name: 'グリーン' },
   yellow: { hex: '#EAB308', name: 'イエロー' },
   amber: { hex: '#F59E0B', name: 'アンバー' },

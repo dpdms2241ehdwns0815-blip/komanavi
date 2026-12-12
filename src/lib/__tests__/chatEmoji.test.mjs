@@ -64,7 +64,7 @@ test('chat emoji picker and outside-dismiss contracts hold across DM, open chat,
   // Dismiss hook listens in capture phase on pointerdown, keydown Escape, and optional scroll
   assert.match(dismissSrc, /addEventListener\('pointerdown', handlePointerDown, true\)/);
   assert.match(dismissSrc, /e\.key === 'Escape'/);
-  assert.match(dismissSrc, /addEventListener\('scroll', handleScroll, true\)/);
+  assert.match(dismissSrc, /addEventListener\('scroll', handleScroll, (?:true|\{\s*capture:\s*true,\s*passive:\s*true\s*\})\)/);
 
   // RichChatThreadView: swipeable picker, spotDrawer outside-dismiss, longPressTriggeredRef, bubbleless jumbo emoji
   assert.match(richChatSrc, /<ChatEmojiPicker/);

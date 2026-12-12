@@ -281,18 +281,12 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.ok(tutorialOverlay.includes("behavior: 'smooth'"), 'Tutorial scroll alignment must use smooth animated scrolling');
   assert.ok(tutorialOverlay.includes('KOMA_POST_ONBOARDING_STEPS'), 'Post-onboarding KomaTomo interactive tour must exist');
   assert.equal(tutorialOverlay.includes('bg-[#FFFFFF]/96'), false, 'Tutorial popups must be solid opaque white');
-
-  const bioGen = fs.readFileSync(path.join(repoRoot, 'src/lib/komaBioGenerator.ts'), 'utf8');
-  assert.ok(bioGen.includes('PREBUILT_BIO_COUNT_PER_TONE = 40'));
-  assert.ok(bioGen.includes('TOTAL_PREBUILT_BIO_COUNT = 120'));
   assert.ok(wizard.includes('JAPAN_ARCHIPELAGO_AREAS'), 'Step 5 must arrange areas in Japan Archipelago spatial layout');
   assert.ok(wizard.includes("id: 'overseas'") && wizard.includes('中国') && wizard.includes('韓国') && wizard.includes('アメリカ') && wizard.includes('ベトナム') && wizard.includes('オーストラリア'), 'Step 5 must include dedicated Overseas area button with 10 countries');
   assert.equal(wizard.includes('bg-[#ECFDF5]'), false, 'Wizard completion/auth badges must not use green');
   assert.equal(wizard.includes('bg-[#E0F2FE]'), false, 'Wizard completion/auth badges must not use sky-blue');
   const profileModal = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaProfileDetailModal.tsx'), 'utf8');
-  const expandableBio = fs.readFileSync(path.join(repoRoot, 'src/components/koma/ExpandableBioText.tsx'), 'utf8');
   assert.equal(profileModal.includes('ExpandableBioText'), false, 'KomaTomo profile detail must omit 自己紹介 bio section');
-  assert.ok(expandableBio.includes('maxChars = 150'), 'ExpandableBioText utility retains maxChars = 150');
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   assert.equal(pageSrc.includes('global-touch-ripple'), false, 'Unwanted global touch circle ripple must be removed');
@@ -378,9 +372,12 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   const komaChapter = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
   assert.equal(komaChapter.includes('いいね'), false);
   assert.equal(komaChapter.includes('マッチ'), false);
-  assert.equal(komaChapter.includes('足あと'), false);
+  assert.equal(komaChapter.includes('足あと'), false, 'Removed profile visits must have no UI entry');
+  assert.equal(komaChapter.includes("setMenuPage('visits')"), false);
   assert.equal(komaChapter.includes('>学内コミュニティ<'), false, 'Header badge 学内コミュニティ must be removed');
-  assert.ok(komaChapter.includes('quickActionSignal'), 'KomaTomoChapter must support bottom-tab double-tap quick actions');
+  assert.equal(komaChapter.includes('quickActionSignal'), false, 'Only the hamburger opens the community menu');
+  assert.ok(komaChapter.includes('if (tab === id) return;'), 'Repeated bottom-tab taps must not open quick actions');
+  assert.equal(komaChapter.includes('同性の空きコマメイト'), false);
   assert.ok(komaChapter.includes('komaInnerSwipeRef'), 'KomaTomoChapter must support horizontal swipe between groups and feed');
   assert.equal(wizard.includes('40種'), false, 'Meta count (40種) must be removed from UI');
   assert.equal(wizard.includes('120パターン'), false, 'Meta count 120パターン must be removed from UI');
@@ -390,7 +387,7 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
 
   assert.equal(feedComp.includes('キャンパスの日常・写真を投稿'), false, 'Top input must be search bar instead of post button');
   assert.ok(feedComp.includes('searchQuery'), 'CampusInstagramFeed must support live search');
-  assert.ok(feedComp.includes('touch-pan-x'), 'Category chips must support horizontal touch swipe');
+  assert.match(feedComp, /\{\.\.\.chipDrag\.handlers\}[\s\S]{0,240}overflow-x-auto[\s\S]{0,120}touch-(?:pan-x|manipulation)/, 'Category chips must bind drag handlers and allow native horizontal scrolling');
 
   const aiTutor = fs.readFileSync(path.join(repoRoot, 'src/components/MyAiTutorPanel.tsx'), 'utf8');
   assert.ok(aiTutor.includes('callUserByokAi'), 'My AI Tutor must call user BYOK API only');
@@ -409,10 +406,6 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.ok(groupsUi.includes('ConfirmDialog'), 'CampusGroupsAndOpenChat must show confirmation popups for join/share/leave');
   assert.ok(groupsUi.includes('newUnlimited'), 'CampusGroupsAndOpenChat must support unlimited capacity toggle');
   assert.ok(groupsUi.includes('getPastelMannerTempBadgeClass'), 'Open Chat must use 3 pastel tones for manner temperature');
-
-  const syllabusCard = fs.readFileSync(path.join(repoRoot, 'src/components/SyllabusFactCard.tsx'), 'utf8');
-  assert.equal(syllabusCard.includes('30日無料'), false);
-  assert.equal(syllabusCard.includes('公式シラバス 要点・評価分析'), false);
 
   const migration = fs.readFileSync(
     path.join(repoRoot, 'supabase/migrations/20261203040000_phase_a5_ses_suppression_and_groups.sql'),
@@ -457,7 +450,7 @@ test('Timetable & GPA viral cards unbold Japanese kana while keeping top-left �
   assert.ok(headerFnStart > 0 && headerFnEnd > headerFnStart);
   const headerSnippet = viralSrc.slice(headerFnStart, headerFnEnd);
   assert.ok(
-    headerSnippet.includes("ctx.font = `700 40px ${KOMANAVI_BRAND_SERIF_STACK}`;") &&
+    headerSnippet.includes("ctx.font = `700 40px ${KOMANAVI_BRAND_FONT_STACK}`;") &&
       headerSnippet.includes("ctx.fillText('コマナビ'"),
     'Top-left コマナビ wordmark beside the logo must stay bold (700)'
   );

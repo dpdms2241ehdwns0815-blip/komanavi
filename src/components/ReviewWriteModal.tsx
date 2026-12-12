@@ -227,7 +227,7 @@ export function ReviewWriteModal({
 
           <div
             ref={swipe.scrollRef}
-            className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] flex flex-col gap-3"
+            className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 pb-[calc(1rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] flex flex-col gap-3"
           >
             {celebrationStock !== null ? (
               <div className="p-5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-center space-y-3 anim-pop">

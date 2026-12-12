@@ -1,3 +1,5 @@
+
+
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import type {
   CourseCategory,
@@ -127,18 +129,6 @@ function buildBigrams(s: string): Set<string> {
     set.add(s.slice(i, i + 2));
   }
   return set;
-}
-
-function computeDiceSimilarity(a: string, b: string): number {
-  if (!a || !b) return 0;
-  if (a === b) return 1;
-  const biA = buildBigrams(a);
-  const biB = buildBigrams(b);
-  let overlap = 0;
-  for (const bg of biA) {
-    if (biB.has(bg)) overlap += 1;
-  }
-  return (2 * overlap) / (biA.size + biB.size);
 }
 
 /**
@@ -456,25 +446,6 @@ function scorePreppedCandidate(
     score: Number(Math.min(1, score).toFixed(3)),
     matchReasons: reasons,
   };
-}
-
-/**
- * Scores how strongly an OCR-extracted slot matches a catalog syllabus entry.
- */
-export function scoreCatalogCandidate(
-  slot: ExtractedTimetableSlot,
-  item: CourseCatalogItem
-): SyllabusMatchCandidate {
-  const normTitle = normalizeJapaneseTimetableTitle(item.title);
-  return scorePreppedCandidate(buildPreppedSlotQuery(slot), {
-    item,
-    normTitle,
-    titleBigrams: buildBigrams(normTitle),
-    normProf: normalizeProfessorName(item.professor),
-    profSurname: extractProfessorSurname(item.professor),
-    normCode: (item.courseCode ?? '').normalize('NFKC').trim().toUpperCase(),
-    normRoom: canonicalizeKanaAndDigits(item.room).replace(/[\s・\-_]/g, ''),
-  });
 }
 
 /**

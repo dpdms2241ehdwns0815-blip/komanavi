@@ -1,3 +1,4 @@
+
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 export interface DeviceGalleryPhotoItem {
@@ -204,29 +205,6 @@ async function readPcDirectoryPhotos(dir: DirectoryHandleLike, limit = 60): Prom
       source: 'pc_folder' as const,
       webFile: file,
     }));
-}
-
-export async function connectPcGalleryFolder(): Promise<{
-  ok: boolean;
-  photos: DeviceGalleryPhotoItem[];
-  folderName?: string;
-}> {
-  if (!supportsPcGalleryDirectoryPicker()) {
-    return { ok: false, photos: [] };
-  }
-  try {
-    const picker = (window as unknown as {
-      showDirectoryPicker: (opts?: { id?: string; mode?: 'read'; startIn?: string }) => Promise<DirectoryHandleLike>;
-    }).showDirectoryPicker;
-    const dir = await picker({ id: 'komanavi-gallery', mode: 'read', startIn: 'downloads' });
-    const perm = dir.requestPermission ? await dir.requestPermission({ mode: 'read' }) : 'granted';
-    if (perm !== 'granted') return { ok: false, photos: [] };
-    await idbPut(STORE_HANDLES, dir, DIR_HANDLE_KEY);
-    const photos = await readPcDirectoryPhotos(dir, 60);
-    return { ok: true, photos, folderName: dir.name };
-  } catch {
-    return { ok: false, photos: [] };
-  }
 }
 
 export async function loadDeviceGalleryPhotos(limit = 60): Promise<{

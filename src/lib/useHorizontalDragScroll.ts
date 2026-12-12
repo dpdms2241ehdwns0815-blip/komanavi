@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react';
 
 /**
  * Enables desktop mouse drag-to-scroll (via window listeners so vertical drift never drops drag),
- * vertical-wheel -> horizontal-scroll, and unobstructed native touch `pan-x` swiping
+ * vertical-wheel -> horizontal-scroll, and native touch swiping in either axis
  * on compact horizontal pill/chip/avatar strips inside sheets and chapters.
  */
 export function useHorizontalDragScroll() {
@@ -37,7 +37,7 @@ export function useHorizontalDragScroll() {
     handlers: {
       'data-no-chapter-swipe': 'strict' as const,
       'data-no-sheet-drag': 'true' as const,
-      style: { touchAction: 'pan-x', WebkitOverflowScrolling: 'touch' } as React.CSSProperties,
+      style: { touchAction: 'manipulation', WebkitOverflowScrolling: 'touch' } as React.CSSProperties,
       onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
         if (e.pointerType === 'touch' || e.button !== 0) return;
         const container = e.currentTarget;
@@ -82,7 +82,7 @@ export function useHorizontalDragScroll() {
         };
 
         cleanupRef.current = cleanup;
-        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('pointermove', onPointerMove, { passive: true });
         window.addEventListener('pointerup', onPointerEnd);
         window.addEventListener('pointercancel', onPointerEnd);
       },

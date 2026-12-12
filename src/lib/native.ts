@@ -1,3 +1,5 @@
+
+
 import { App } from '@capacitor/app';
 import type { BackgroundGeolocationPlugin } from '@capacitor-community/background-geolocation';
 import { Clipboard } from '@capacitor/clipboard';
@@ -33,25 +35,6 @@ export async function triggerLightHaptic(): Promise<void> {
 
 export function isNativeRuntime(): boolean {
   return Capacitor.isNativePlatform();
-}
-
-/**
- * Registers Android hardware back-button interception so open modals/overlays close first.
- */
-export function registerHardwareBackHandler(onBack: () => boolean): () => void {
-  if (!Capacitor.isNativePlatform()) return () => {};
-  let removed = false;
-  const handlePromise = App.addListener('backButton', ({ canGoBack }) => {
-    const handled = onBack();
-    if (!handled && !canGoBack) {
-      void App.exitApp();
-    }
-  });
-  return () => {
-    if (removed) return;
-    removed = true;
-    void handlePromise.then((h) => h.remove()).catch(() => {});
-  };
 }
 
 /**
@@ -236,65 +219,6 @@ export function buildGoogleCalendarCourseUrl(uniName: string, course: {
 }
 
 /**
- * Resizes and compresses image uploads client-side via Canvas to reduce mobile upload payload.
- */
-export async function compressImageFile(
-  file: File,
-  maxDimension = 1280,
-  quality = 0.82
-): Promise<File> {
-  if (typeof window === 'undefined' || !file.type.startsWith('image/') || file.size <= 320 * 1024) {
-    return file;
-  }
-  return new Promise((resolve) => {
-    const objectUrl = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      try {
-        URL.revokeObjectURL(objectUrl);
-        const w = img.naturalWidth;
-        const h = img.naturalHeight;
-        if (!w || !h) {
-          resolve(file);
-          return;
-        }
-        const scale = Math.min(1, maxDimension / Math.max(w, h));
-        const targetW = Math.max(1, Math.round(w * scale));
-        const targetH = Math.max(1, Math.round(h * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(file);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, targetW, targetH);
-        canvas.toBlob(
-          (blob) => {
-            if (!blob || blob.size >= file.size) {
-              resolve(file);
-              return;
-            }
-            const nextName = file.name.replace(/\.[^.]+$/, '') + '.jpg';
-            resolve(new File([blob], nextName, { type: 'image/jpeg' }));
-          },
-          'image/jpeg',
-          quality
-        );
-      } catch {
-        resolve(file);
-      }
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      resolve(file);
-    };
-    img.src = objectUrl;
-  });
-}
-
-/**
  * Exports active timetable courses as an iCalendar (.ics) file for OS Calendar sync (iOS/Android/macOS/Windows).
  */
 export function exportTimetableIcs(uniName: string, courses: TimetableCourse[], hours?: readonly (readonly [string, string])[]): void {
@@ -335,14 +259,6 @@ export function exportTimetableIcs(uniName: string, courses: TimetableCourse[], 
     mimeType: 'text/calendar;charset=utf-8',
     showNativeToast: true,
   });
-}
-
-/**
- * Best-effort native screen-capture protection notice/bridge for one-time private media.
- */
-export function applyPrivacyCaptureProtection(active: boolean): void {
-  if (typeof document === 'undefined') return;
-  document.documentElement.dataset.komaPrivacyShield = active ? '1' : '0';
 }
 
 export interface GeofenceWatchSnapshot {

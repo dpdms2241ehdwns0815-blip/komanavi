@@ -89,7 +89,7 @@ export function ChatEmojiPicker({
       {/* Category Tabs */}
       <div
         {...categoryTabsDrag.handlers}
-        className="flex items-center gap-1 pb-1.5 mb-1.5 border-b border-[#F4F4F5] overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
+        className="flex items-center gap-1 pb-1.5 mb-1.5 border-b border-[#F4F4F5] overflow-x-auto no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing"
       >
         {CHAT_EMOJI_PAGES.map((page, idx) => {
           const active = idx === activePage;
@@ -162,7 +162,7 @@ export function ChatEmojiPicker({
           dragStateRef.current.active = false;
           dragStateRef.current.moved = false;
         }}
-        className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar touch-pan-x"
+        className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar touch-manipulation"
       >
         {CHAT_EMOJI_PAGES.map((page) => (
           <div

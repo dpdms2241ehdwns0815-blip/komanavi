@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
+import { useDelayedLoading } from '@/hooks/useDelayedLoading';
 import { ChatFloatingDatePill, ChatInlineDateDivider } from '@/components/ChatFloatingDatePill';
 import { ChatEmojiPicker } from '@/components/chat/ChatEmojiPicker';
 import { getStandaloneEmojiSizeClass, isStandaloneEmojiMessage } from '@/lib/chatEmoji';
@@ -31,7 +32,6 @@ import {
   MIN_MIXED_GENDER_GROUP_MEMBERS,
   applyMannerFeedback,
   buildDefaultCampusGroups,
-  formatArchiveStatus,
   formatLastConversationLabel,
   getCircleBadgeClass,
   isDemoCampusGroupId,
@@ -115,40 +115,26 @@ const isRemoteGroupUuid = (groupId: string): boolean => UUID_PATTERN.test(groupI
 const OPEN_CHAT_QUICK_REACTIONS = ['❤️', '👍', '😂', '😮', '😢', '🙏', '🔥'] as const;
 const OPEN_CHAT_WAVE_BARS = [35, 65, 90, 50, 80, 40, 95, 70, 55, 85, 45, 75, 60, 40];
 
-const GROUP_CATEGORY_SHORT_LABEL: Record<CampusGroupCategory, string> = {
-  '勉強・試験': '勉強',
-  '就活・ゼミ': '就活',
-  'ごはん・カフェ': 'カフェ',
-  '交流': '交流',
-  'スポーツ・運動': '運動',
-  '留学・語学': '語学',
-  'プログラミング・制作': '制作',
-  'ゲーム・エンタメ': 'ゲーム',
-  '音楽・アート': '音楽',
-  '趣味・サークル': '趣味',
-  '空きコマ': '空き',
-};
-
 /** 10 cute text-free pastel gradient & illustration default group cover icons */
 const GROUP_CUTE_DEFAULT_COVERS: string[] = [
   // 1. Peach-Sky Pastel Clouds & Sparkles
-  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FFE4E6"/><stop offset="55%" stop-color="#E0F2FE"/><stop offset="100%" stop-color="#DBEAFE"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="242" cy="82" r="38" fill="#FEF08A" fill-opacity="0.78"/><circle cx="122" cy="186" r="46" fill="#FFFFFF" fill-opacity="0.9"/><circle cx="174" cy="168" r="54" fill="#FFFFFF" fill-opacity="0.92"/><circle cx="222" cy="192" r="40" fill="#FFFFFF" fill-opacity="0.88"/><rect x="92" y="176" width="156" height="56" rx="28" fill="#FFFFFF" fill-opacity="0.92"/><path d="M84 86l6 14 14 6-14 6-6 14-6-14-14-6 14-6z" fill="#FFFFFF" fill-opacity="0.95"/></svg>')}`,
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FFE4E6"/><stop offset="55%" stop-color="#E8F3FF"/><stop offset="100%" stop-color="#E8F3FF"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="242" cy="82" r="38" fill="#FEF08A" fill-opacity="0.78"/><circle cx="122" cy="186" r="46" fill="#FFFFFF" fill-opacity="0.9"/><circle cx="174" cy="168" r="54" fill="#FFFFFF" fill-opacity="0.92"/><circle cx="222" cy="192" r="40" fill="#FFFFFF" fill-opacity="0.88"/><rect x="92" y="176" width="156" height="56" rx="28" fill="#FFFFFF" fill-opacity="0.92"/><path d="M84 86l6 14 14 6-14 6-6 14-6-14-14-6 14-6z" fill="#FFFFFF" fill-opacity="0.95"/></svg>')}`,
   // 2. Mint-Cream Gentle Hills & Sunbeams
-  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#DCFCE7"/><stop offset="55%" stop-color="#FEF9C3"/><stop offset="100%" stop-color="#E0F2FE"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="232" cy="90" r="42" fill="#FDE047" fill-opacity="0.72"/><path d="M0 232Q95 168 188 214T320 198V320H0Z" fill="#A7F3D0" fill-opacity="0.72"/><path d="M0 264Q120 212 220 248T320 236V320H0Z" fill="#FFFFFF" fill-opacity="0.76"/><circle cx="88" cy="112" r="18" fill="#FFFFFF" fill-opacity="0.65"/></svg>')}`,
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#DCFCE7"/><stop offset="55%" stop-color="#FEF9C3"/><stop offset="100%" stop-color="#E8F3FF"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="232" cy="90" r="42" fill="#FDE047" fill-opacity="0.72"/><path d="M0 232Q95 168 188 214T320 198V320H0Z" fill="#A7F3D0" fill-opacity="0.72"/><path d="M0 264Q120 212 220 248T320 236V320H0Z" fill="#FFFFFF" fill-opacity="0.76"/><circle cx="88" cy="112" r="18" fill="#FFFFFF" fill-opacity="0.65"/></svg>')}`,
   // 3. Lavender-Blush Floating Glass Orbs
   `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#EDE9FE"/><stop offset="50%" stop-color="#FCE7F3"/><stop offset="100%" stop-color="#FFEDD5"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="110" cy="134" r="64" fill="#FFFFFF" fill-opacity="0.58"/><circle cx="212" cy="186" r="70" fill="#FBCFE8" fill-opacity="0.55"/><circle cx="188" cy="96" r="34" fill="#DDD6FE" fill-opacity="0.75"/><circle cx="122" cy="218" r="24" fill="#FFFFFF" fill-opacity="0.68"/></svg>')}`,
   // 4. Sage-Matcha Cozy Curves
   `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ECFDF5"/><stop offset="100%" stop-color="#D1FAE5"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="160" cy="160" r="88" fill="#FFFFFF" fill-opacity="0.55"/><path d="M108 192C108 134 158 98 214 106C212 162 168 206 108 192Z" fill="#6EE7B7" fill-opacity="0.7"/><circle cx="96" cy="98" r="16" fill="#FDE68A" fill-opacity="0.85"/><circle cx="236" cy="222" r="22" fill="#A7F3D0" fill-opacity="0.75"/></svg>')}`,
   // 5. Sunset Coral & Serene Waves
-  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FDE68A"/><stop offset="55%" stop-color="#FECDD3"/><stop offset="100%" stop-color="#DDD6FE"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="160" cy="148" r="56" fill="#FFFFFF" fill-opacity="0.72"/><path d="M0 218Q80 192 160 218T320 218V320H0Z" fill="#93C5FD" fill-opacity="0.52"/><path d="M0 248Q90 224 180 248T320 244V320H0Z" fill="#FFFFFF" fill-opacity="0.68"/></svg>')}`,
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FDE68A"/><stop offset="55%" stop-color="#FECDD3"/><stop offset="100%" stop-color="#DDD6FE"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="160" cy="148" r="56" fill="#FFFFFF" fill-opacity="0.72"/><path d="M0 218Q80 192 160 218T320 218V320H0Z" fill="#3182F6" fill-opacity="0.52"/><path d="M0 248Q90 224 180 248T320 244V320H0Z" fill="#FFFFFF" fill-opacity="0.68"/></svg>')}`,
   // 6. Baby Blue Moonlight & Twinkles
-  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#DBEAFE"/><stop offset="100%" stop-color="#E0E7FF"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><path d="M188 86A66 66 0 1 0 242 194A54 54 0 1 1 188 86Z" fill="#FEF08A" fill-opacity="0.92"/><path d="M98 118l7 16 16 7-16 7-7 16-7-16-16-7 16-7z" fill="#FFFFFF" fill-opacity="0.92"/><circle cx="238" cy="108" r="10" fill="#FFFFFF" fill-opacity="0.85"/><circle cx="96" cy="230" r="14" fill="#FFFFFF" fill-opacity="0.7"/></svg>')}`,
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#E8F3FF"/><stop offset="100%" stop-color="#E8F3FF"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><path d="M188 86A66 66 0 1 0 242 194A54 54 0 1 1 188 86Z" fill="#FEF08A" fill-opacity="0.92"/><path d="M98 118l7 16 16 7-16 7-7 16-7-16-16-7 16-7z" fill="#FFFFFF" fill-opacity="0.92"/><circle cx="238" cy="108" r="10" fill="#FFFFFF" fill-opacity="0.85"/><circle cx="96" cy="230" r="14" fill="#FFFFFF" fill-opacity="0.7"/></svg>')}`,
   // 7. Butter-Cream Petal Bloom
   `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FEFCE8"/><stop offset="100%" stop-color="#FEF08A"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><g fill="#FFFFFF" fill-opacity="0.88"><circle cx="160" cy="112" r="34"/><circle cx="206" cy="146" r="34"/><circle cx="188" cy="198" r="34"/><circle cx="132" cy="198" r="34"/><circle cx="114" cy="146" r="34"/></g><circle cx="160" cy="160" r="28" fill="#FBBF24" fill-opacity="0.85"/></svg>')}`,
   // 8. Sakura Mist & Floating Petals
   `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FFF1F2"/><stop offset="100%" stop-color="#FBCFE8"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><ellipse cx="122" cy="126" rx="28" ry="18" transform="rotate(-28 122 126)" fill="#FFFFFF" fill-opacity="0.86"/><ellipse cx="198" cy="142" rx="32" ry="20" transform="rotate(24 198 142)" fill="#FFFFFF" fill-opacity="0.82"/><ellipse cx="156" cy="204" rx="30" ry="18" transform="rotate(-12 156 204)" fill="#F9A8D4" fill-opacity="0.58"/><circle cx="238" cy="84" r="18" fill="#FFFFFF" fill-opacity="0.65"/></svg>')}`,
   // 9. Periwinkle Aurora & Diamond Prism
-  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#E0E7FF"/><stop offset="50%" stop-color="#C7D2FE"/><stop offset="100%" stop-color="#E0F2FE"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="160" cy="160" r="96" fill="#FFFFFF" fill-opacity="0.34"/><polygon points="160,78 228,160 160,242 92,160" fill="#FFFFFF" fill-opacity="0.72"/><polygon points="160,108 202,160 160,212 118,160" fill="#A5B4FC" fill-opacity="0.45"/></svg>')}`,
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#E8F3FF"/><stop offset="50%" stop-color="#E8F3FF"/><stop offset="100%" stop-color="#E8F3FF"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="160" cy="160" r="96" fill="#FFFFFF" fill-opacity="0.34"/><polygon points="160,78 228,160 160,242 92,160" fill="#FFFFFF" fill-opacity="0.72"/><polygon points="160,108 202,160 160,212 118,160" fill="#E8F3FF" fill-opacity="0.45"/></svg>')}`,
   // 10. Warm Oatmilk & Soft Caramel Rings
   `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FAF6F0"/><stop offset="100%" stop-color="#FDE6D2"/></linearGradient></defs><rect width="320" height="320" rx="56" fill="url(#g)"/><circle cx="160" cy="160" r="82" fill="#FFFFFF" fill-opacity="0.72"/><circle cx="160" cy="160" r="56" fill="#FED7AA" fill-opacity="0.56"/><circle cx="160" cy="160" r="30" fill="#FFFFFF" fill-opacity="0.88"/><circle cx="88" cy="86" r="14" fill="#FFFFFF" fill-opacity="0.75"/></svg>')}`,
 ];
@@ -250,7 +236,7 @@ function ParticipantAvatarStrip({
   const shown = memberNames.slice(0, 5);
   const hasOverflow = memberNames.length >= 6;
   return (
-    <div className="flex items-center gap-1 min-w-0" aria-label={`参加者 ${memberNames.length}名`}>
+    <div className="flex items-center gap-0.5 shrink-0" aria-label={`参加者 ${memberNames.length}名`}>
       {shown.map((m, idx) => {
         const av = resolveCampusMemberAvatar(m, myName, myDoodleIdx, myAvatarUrl);
         return (
@@ -258,7 +244,7 @@ function ParticipantAvatarStrip({
             <UserAvatar
               doodleIdx={av.doodleIdx}
               customPhotoUrl={av.photoUrl}
-              sizeClass="w-5 h-5"
+              sizeClass="w-[17px] h-[17px]"
             />
           </div>
         );
@@ -281,6 +267,7 @@ export function getPastelMannerTempBadgeClass(_score: number): string {
 }
 
 interface CampusGroupsAndOpenChatProps {
+  searchOpen: boolean;
   uni: UniversityName;
   userId?: string | null;
   isGuest?: boolean;
@@ -295,6 +282,7 @@ interface CampusGroupsAndOpenChatProps {
   myInterestTags?: string[];
   komaProfiles?: KomaProfile[];
   externalOpenCreateSignal?: number;
+  onConsumedCreate?: () => void;
   externalOpenRoomId?: string | null;
   externalOpenRoomMode?: 'chat' | 'detail';
   externalCloseModalsSignal?: number;
@@ -527,6 +515,7 @@ const OpenChatComposer = React.memo(function OpenChatComposer({
 });
 
 export function CampusGroupsAndOpenChat({
+  searchOpen,
   uni,
   userId,
   isGuest = false,
@@ -541,6 +530,7 @@ export function CampusGroupsAndOpenChat({
   myInterestTags = [],
   komaProfiles = [],
   externalOpenCreateSignal = 0,
+  onConsumedCreate,
   externalOpenRoomId = null,
   externalOpenRoomMode = 'detail',
   externalCloseModalsSignal = 0,
@@ -569,30 +559,46 @@ export function CampusGroupsAndOpenChat({
   const [chatError, setChatError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const showGroupsSkeleton = useDelayedLoading(Boolean(remoteUserId && !loaded));
   const [refreshKey, setRefreshKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [catFilter, setCatFilter] = useState<'すべて' | CampusGroupCategory>('すべて');
   const [quickFilter, setQuickFilter] = useState<'all' | 'joined' | 'open'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  useEffect(() => { if (!searchOpen) setSearchQuery(''); }, [searchOpen]);
   const rootRef = useRef<HTMLDivElement>(null);
   const [toolsHidden, setToolsHidden] = useState(false);
   useEffect(() => {
     const scroller = rootRef.current?.closest('[data-campus-feed-scroll]');
     if (!scroller) return;
     let anchor = scroller.scrollTop;
-    const onScroll = () => {
+    let hidden = false;
+    const updateHidden = (next: boolean) => {
+      if (next === hidden) return;
+      hidden = next;
+      setToolsHidden(next);
+    };
+    let scrollFrame: number | null = null;
+    const updateFromScroll = () => {
+      scrollFrame = null;
       const position = scroller.scrollTop;
       if (position <= 8) {
-        setToolsHidden(false);
+        updateHidden(false);
         anchor = position;
       } else if (Math.abs(position - anchor) >= 20) {
-        setToolsHidden(position > anchor);
+        updateHidden(position > anchor);
         anchor = position;
       }
     };
+    const onScroll = () => {
+      if (scrollFrame === null) scrollFrame = requestAnimationFrame(updateFromScroll);
+    };
     scroller.addEventListener('scroll', onScroll, { passive: true });
-    return () => scroller.removeEventListener('scroll', onScroll);
+    return () => {
+      scroller.removeEventListener('scroll', onScroll);
+      if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
+    };
   }, []);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [detailRoomId, setDetailRoomId] = useState<string | null>(null);
@@ -1009,9 +1015,11 @@ export function CampusGroupsAndOpenChat({
   useEffect(() => {
     if (externalOpenCreateSignal > 0) {
       setFormError(null);
+      setNewCoverImageUrl((prev) => prev || GROUP_CUTE_DEFAULT_COVERS[0]);
       setCreateOpen(true);
+      onConsumedCreate?.();
     }
-  }, [externalOpenCreateSignal]);
+  }, [externalOpenCreateSignal, onConsumedCreate]);
 
   useEffect(() => {
     if (!practice) {
@@ -1260,8 +1268,8 @@ export function CampusGroupsAndOpenChat({
   useSystemBarOverride(
     Boolean(activeRoomKey),
     {
-      topColor: activeRoomWallpaper ? '#FFFFFF' : '#EAF3FC',
-      bottomColor: activeRoomWallpaper ? '#FFFFFF' : '#EAF3FC',
+      topColor: activeRoomWallpaper ? '#FFFFFF' : '#E8F3FF',
+      bottomColor: activeRoomWallpaper ? '#FFFFFF' : '#E8F3FF',
     },
     {
       topColor: activeRoomWallpaper ? '#1C202B' : '#192231',
@@ -2920,53 +2928,42 @@ export function CampusGroupsAndOpenChat({
     );
 
   return (
-    <div ref={rootRef} className="bg-[var(--kn-bg)] min-h-full w-full max-w-full overflow-x-hidden pb-8">
+    <div ref={rootRef} className="bg-[var(--kn-bg)] min-h-full w-full max-w-full">
       {/* Apple iOS Native Floating Search + Single-Tier Pill Controls */}
       <div
         className={`sticky top-0 z-30 bg-[var(--kn-bg)] transition-transform duration-200 ease-out motion-reduce:transition-none focus-within:translate-y-0 ${
-          toolsHidden ? '-translate-y-full' : ''
+          toolsHidden && !searchOpen ? '-translate-y-full' : ''
         }`}
       >
-        <div className="px-3.5 pt-1 pb-2 flex items-center gap-2">
-          <div className="flex-1 min-w-0 relative flex items-center">
+        {searchOpen && (
+          <div className="mx-4 mb-2 relative flex items-center">
             <AppIcon name="search" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] absolute left-3.5 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              autoFocus
               placeholder="グループ・場所を検索"
-              className="w-full pl-9 pr-8 py-2 rounded-full bg-[var(--kn-surface)] border border-transparent focus:border-[var(--kn-border-focus)] text-[12.5px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none transition-colors"
+              aria-label="グループ・場所を検索"
+              className="w-full min-h-[44px] pl-9 pr-10 rounded-2xl bg-[var(--kn-surface)] border border-transparent focus:border-[var(--kn-border-focus)] text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 aria-label="検索クリア"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 w-4 h-4 rounded-full bg-[var(--kn-border-strong)] text-[var(--kn-text-primary)] flex items-center justify-center"
+                className="absolute right-0 w-[44px] h-[44px] rounded-full text-[var(--kn-text-secondary)] flex items-center justify-center"
               >
-                <AppIcon name="close" className="w-2.5 h-2.5" />
+                <AppIcon name="close" className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
-          <button
-            type="button"
-            data-tutorial-target="tutorial-koma-create-group"
-            disabled={!practice && !remoteUserId && !canUseLocalDemoGroups}
-            onClick={() => {
-              setFormError(null);
-              setNewCoverImageUrl((prev) => prev || GROUP_CUTE_DEFAULT_COVERS[0]);
-              setCreateOpen(true);
-            }}
-            className="kn-btn-primary px-3.5 py-2 rounded-full text-[12px] font-bold whitespace-nowrap shrink-0 disabled:opacity-35 transition-colors kn-press"
-          >
-            + 作成
-          </button>
-        </div>
+        )}
 
-        <div className="px-3.5 pr-4 pb-2 flex items-center gap-2 min-w-0">
+        <div className="pb-2">
           <div
             {...catDrag.handlers}
-            className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto pr-4 no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
+            className="flex items-center gap-1.5 overflow-x-auto px-4 no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing"
           >
           {(['すべて', ...CAMPUS_GROUP_CATEGORIES] as const).map((cat) => {
             const active = catFilter === cat;
@@ -2975,10 +2972,11 @@ export function CampusGroupsAndOpenChat({
                 key={cat}
                 type="button"
                 onClick={() => setCatFilter(cat)}
-                className={`px-3 py-1 rounded-full text-[12px] whitespace-nowrap shrink-0 transition-colors smooth-tap ${
+                aria-pressed={active}
+                className={`px-3 min-h-[32px] rounded-full text-[12px] whitespace-nowrap shrink-0 transition-colors smooth-tap ${
                   active
-                    ? 'crayon-blue-badge font-bold shadow-[var(--kn-shadow-xs)]'
-                    : 'bg-[var(--kn-surface-subtle)] border-0 font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                    ? 'bg-[#191F28] text-white font-bold'
+                    : 'bg-[var(--kn-surface)] border-0 font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
                 {cat}
@@ -2986,9 +2984,6 @@ export function CampusGroupsAndOpenChat({
             );
           })}
           </div>
-          <select aria-label="グループ表示フィルター" value={quickFilter} onChange={(event) => setQuickFilter(event.target.value as typeof quickFilter)} className="max-w-[96px] shrink-0 rounded-full bg-[var(--kn-surface-subtle)] border-0 px-2 py-1.5 text-[11px] text-[var(--kn-text-primary)]">
-            <option value="all">おすすめ</option><option value="open">募集中のみ</option><option value="joined">参加中{joinedRooms.length > 0 ? ` ${joinedRooms.length}` : ''}</option>
-          </select>
         </div>
       </div>
 
@@ -3006,11 +3001,11 @@ export function CampusGroupsAndOpenChat({
         <div className="mx-3.5 mt-3.5 px-3.5 sm:px-4 py-3 kn-section-card space-y-2.5 overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">参加中のグループ</span>
-            <span className="font-num text-[11.5px] font-bold text-[#2563EB]">{joinedRooms.length}</span>
+            <span className="font-num text-[11.5px] font-bold text-[#3182F6]">{joinedRooms.length}</span>
           </div>
           <div
             {...joinedDrag.handlers}
-            className="flex items-center gap-2 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
+            className="flex items-center gap-2 overflow-x-auto no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing"
           >
             {joinedRooms.map((room) => (
               <button
@@ -3039,32 +3034,46 @@ export function CampusGroupsAndOpenChat({
         </div>
       )}
 
-      {/* Main Editorial Inset Grouped Surface */}
-      <div className="mx-3.5 mt-3.5 kn-section-card overflow-hidden">
-        <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-2">
+      <div className="mx-4 mt-3">
+        <div className="pb-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <h2 className="text-[14px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate">
+            <h2 className="kn-h2 truncate">
               {catFilter === 'すべて' ? 'グループ一覧' : catFilter}
             </h2>
-            <span className="font-num text-[12px] font-bold text-[var(--kn-text-secondary)]">
+            <span className="shrink-0 font-num text-[12px] font-bold text-[var(--kn-text-secondary)]">
               {visibleGroups.length}
             </span>
           </div>
-          {isGuestPreview && (
-            <span className="text-[11px] text-[var(--kn-text-secondary)] truncate">ログイン後に参加可</span>
-          )}
+          <div className="relative shrink-0 -my-[6px] flex items-center text-[var(--kn-text-secondary)]">
+            <select
+              aria-label="グループ表示フィルター"
+              value={quickFilter}
+              onChange={(event) => setQuickFilter(event.target.value as typeof quickFilter)}
+              className="min-h-[44px] appearance-none bg-transparent border-0 pl-2 pr-5 text-[12px] font-semibold text-right [text-align-last:right] cursor-pointer"
+            >
+              <option value="all">おすすめ</option>
+              <option value="open">募集中のみ</option>
+              <option value="joined">参加中{joinedRooms.length > 0 ? ` ${joinedRooms.length}` : ''}</option>
+            </select>
+            <AppIcon name="chevronDown" className="absolute right-0 w-[16px] h-[16px] pointer-events-none" />
+          </div>
         </div>
+        {isGuestPreview && (
+          <p className="pb-2 text-[11px] text-[var(--kn-text-secondary)]">ログイン後に参加可</p>
+        )}
 
         {remoteUserId && !loaded ? (
-          <SkeletonLoader variant="groups" />
+          showGroupsSkeleton ? <SkeletonLoader variant="groups" /> : null
         ) : visibleGroups.length === 0 ? (
-          <div className="px-6 py-12 text-center space-y-2.5">
+          <div className="kn-section-card px-6 py-12 text-center space-y-2.5">
             <div className="w-11 h-11 rounded-2xl bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-muted)]">
               <AppIcon name="users" className="w-5 h-5" />
             </div>
             <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">{!normalizedQuery && quickFilter === 'all' && catFilter === 'すべて' ? 'まだグループがありません' : '該当するグループがありません'}</div>
             <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed">
-              検索条件を変えるか、新しいグループを作成できます
+              {!normalizedQuery && quickFilter === 'all' && catFilter === 'すべて'
+                ? '最初のグループを作って、仲間を集めましょう。'
+                : '条件を変えて、もう一度探してみてください。'}
             </p>
             {(normalizedQuery || quickFilter !== 'all' || catFilter !== 'すべて') && (
               <button
@@ -3081,7 +3090,7 @@ export function CampusGroupsAndOpenChat({
             )}
           </div>
         ) : (
-          <div className="divide-y divide-[var(--kn-border-subtle)]">
+          <div className="space-y-2.5">
             {visibleGroups.map(({ group: room, matchedTags }) => {
               const isPreviewRow = isGuestPreview && rankedGroups.length === 0;
               const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
@@ -3104,7 +3113,7 @@ export function CampusGroupsAndOpenChat({
                     }
                     handleJoinAndOpen(room);
                   }}
-                  className="px-3.5 sm:px-4 py-3.5 sm:py-4 bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-hover)] transition-colors cursor-pointer flex items-start gap-3 sm:gap-3.5 kn-press komanavi-list-item"
+                  className="bg-[#FFFFFF] rounded-[20px] p-3 sm:p-4 hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-hover)] transition-colors cursor-pointer flex items-start gap-2.5 kn-press komanavi-list-item"
                 >
                   <GroupAvatarTile
                     memberNames={room.memberNames}
@@ -3114,11 +3123,12 @@ export function CampusGroupsAndOpenChat({
                     myDoodleIdx={myDoodleIdx}
                     myAvatarUrl={myAvatarUrl}
                   />
-
-                  <div className="flex-1 min-w-0 space-y-1.5">
+                  <div className="flex-1 min-w-0 space-y-1">
                     <div className="flex items-start justify-between gap-2 min-w-0">
-                      <h3 className="text-[14px] sm:text-[14.5px] font-bold text-[var(--kn-text-primary)] leading-[1.35] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">
-                        {room.title}
+                      <h3 className="min-w-0 text-[14px] font-bold tracking-[-0.015em] text-[#191F28] leading-snug">
+                        <button type="button" className="max-w-full text-left line-clamp-2 [overflow-wrap:anywhere] focus-visible:outline-[var(--kn-border-focus)]">
+                          {room.title}
+                        </button>
                       </h3>
                       <span className="font-num text-[11px] font-medium text-[var(--kn-text-secondary)] shrink-0 pt-0.5">
                         {formatLastConversationLabel(room, chatNowMs)}
@@ -3126,12 +3136,12 @@ export function CampusGroupsAndOpenChat({
                     </div>
 
                     {descriptionText && (
-                      <p className="text-[12.5px] text-[var(--kn-text-secondary)] leading-[1.45] line-clamp-1 break-words [overflow-wrap:anywhere] [word-break:normal]">
+                      <p className="text-[12.5px] text-[#4E5968] leading-[1.45] line-clamp-1 [overflow-wrap:anywhere]">
                         {descriptionText}
                       </p>
                     )}
 
-                    <div className="flex items-center justify-between gap-2 pt-0.5 min-w-0">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-wrap">
                         {room.recruitmentClosed ? (
                           <span className="px-2 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[11px] font-semibold">
@@ -3146,21 +3156,21 @@ export function CampusGroupsAndOpenChat({
                             満員
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-md bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-semibold">
+                          <span className="px-2 py-0.5 rounded-md bg-[#E5E8EB] text-[#191F28] text-[11px] font-semibold">
                             募集中
                           </span>
                         )}
                         {room.circleBadge?.label && (
-                          <span className={`${getCircleBadgeClass(room.circleBadge.tone)} px-2 py-0.5 rounded-md text-[11px] font-semibold max-w-full break-words [word-break:normal]`}>
+                          <span className={`${getCircleBadgeClass(room.circleBadge.tone)} px-2 py-0.5 rounded-md text-[11px] font-semibold max-w-full [overflow-wrap:anywhere]`}>
                             {room.circleBadge.label}
                           </span>
                         )}
-                        <span className="font-num text-[11px] font-medium text-[var(--kn-text-secondary)] break-words [word-break:normal] min-w-0">
-                          {room.campusSpot} · {unlimited ? `${room.memberNames.length}名` : `${room.memberNames.length}/${room.maxMembers}名`}
+                        <span className="font-num text-[11px] font-medium text-[var(--kn-text-secondary)] [overflow-wrap:anywhere] min-w-0">
+                          {room.campusSpot} · <span className="whitespace-nowrap">{unlimited ? `${room.memberNames.length}名` : `${room.memberNames.length}/${room.maxMembers}名`}</span>
                           {openScheduleCount > 0 ? ` · 予定${openScheduleCount}` : ''}
                         </span>
                         {matchedTags.length > 0 && (
-                          <span className="text-[11px] font-semibold text-[#2563EB]">
+                          <span className="text-[11px] font-semibold text-[#3182F6] [overflow-wrap:anywhere]">
                             #{matchedTags[0]}
                           </span>
                         )}
@@ -3175,9 +3185,9 @@ export function CampusGroupsAndOpenChat({
                               void hapticLight();
                               setActiveRoomId(room.id);
                             }}
-                            className="crayon-green-badge px-3 py-1 rounded-full text-[11px] font-bold hover:opacity-85 transition-opacity smooth-tap"
+                            className="inline-flex min-h-[44px] items-center justify-center rounded-full hover:opacity-85 transition-opacity smooth-tap"
                           >
-                            トーク
+                            <span className="crayon-green-badge px-3 py-1 rounded-full text-[11px] font-bold">トーク</span>
                           </button>
                         ) : (
                           canShare && (
@@ -3188,23 +3198,23 @@ export function CampusGroupsAndOpenChat({
                                 requestShareGroupInvite(room);
                               }}
                               aria-label="招待共有"
-                              className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
+                              className="w-[44px] h-[44px] -mr-2 rounded-full text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
                             >
-                              <AppIcon name="share" className="w-3.5 h-3.5" />
+                              <AppIcon name="share" className="w-[30px] h-[30px] p-1 rounded-full bg-[#F2F4F6]" />
                             </button>
                           )
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-0.5 min-w-0">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
                       <ParticipantAvatarStrip
                         memberNames={room.memberNames}
                         myName={myName}
                         myDoodleIdx={myDoodleIdx}
                         myAvatarUrl={myAvatarUrl}
                       />
-                      <span className="text-[11px] text-[var(--kn-text-muted)] text-right leading-[1.35] break-words [word-break:normal] min-w-0">{room.scheduleLabel}</span>
+                      <span className="text-[11px] text-[#6B7684] text-right ml-auto leading-[1.35] [overflow-wrap:anywhere] min-w-0">{room.scheduleLabel}</span>
                     </div>
                   </div>
                 </article>
@@ -3248,7 +3258,7 @@ export function CampusGroupsAndOpenChat({
               <div
                 ref={createSheet.scrollRef}
                 className={`flex-1 overflow-y-auto no-scrollbar p-5 flex flex-col gap-4 ${
-                  createSheet.isFullscreen ? 'pb-[max(1.25rem,env(safe-area-inset-bottom))]' : ''
+                  createSheet.isFullscreen ? 'pb-5' : ''
                 }`}
               >
                 {/* KakaoTalk / Karrot Style Centered Cover Hero */}
@@ -3284,7 +3294,7 @@ export function CampusGroupsAndOpenChat({
                     </div>
                     <div
                       {...createCoverDrag.handlers}
-                      className="w-full min-w-0 flex items-center gap-2 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing px-1.5 py-1.5"
+                      className="w-full min-w-0 flex items-center gap-2 overflow-x-auto no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing px-1.5 py-1.5"
                     >
                       {GROUP_CUTE_DEFAULT_COVERS.map((presetUrl, idx) => {
                         const selected = newCoverImageUrl === presetUrl;
@@ -3314,7 +3324,7 @@ export function CampusGroupsAndOpenChat({
                 {/* Single-Row Category Selector */}
                 <div
                   {...createCatDrag.handlers}
-                  className="w-full min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing py-0.5 shrink-0"
+                  className="w-full min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing py-0.5 shrink-0"
                 >
                   {CAMPUS_GROUP_CATEGORIES.map((c) => (
                     <button
@@ -3440,7 +3450,7 @@ export function CampusGroupsAndOpenChat({
                         aria-label="定員を無制限にする"
                         onClick={() => setNewUnlimited((v) => !v)}
                         className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center ${
-                          newUnlimited ? 'bg-[var(--kn-brand)] justify-end' : 'bg-[var(--kn-border-strong)] justify-start'
+                          newUnlimited ? 'bg-[var(--kn-status-success)] justify-end' : 'bg-[var(--kn-border-strong)] justify-start'
                         }`}
                       >
                         <span className="w-5 h-5 rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)]" />
@@ -3496,7 +3506,7 @@ export function CampusGroupsAndOpenChat({
                       aria-label="参加承認制を切り替え"
                       onClick={() => setNewApprovalRequired((v) => !v)}
                       className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
-                        newApprovalRequired ? 'bg-[var(--kn-brand)] justify-end' : 'bg-[var(--kn-border-strong)] justify-start'
+                        newApprovalRequired ? 'bg-[var(--kn-status-success)] justify-end' : 'bg-[var(--kn-border-strong)] justify-start'
                       }`}
                     >
                       <span className="w-5 h-5 rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)]" />
@@ -3665,7 +3675,7 @@ export function CampusGroupsAndOpenChat({
                       <span className="text-[13.5px] sm:text-[14.5px] font-bold text-[#111111] leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">
                         {activeRoom.title}
                       </span>
-                      <span className="font-num text-[11px] sm:text-[11.5px] font-semibold text-[#2563EB] shrink-0 pt-0.5">
+                      <span className="font-num text-[11px] sm:text-[11.5px] font-semibold text-[#3182F6] shrink-0 pt-0.5">
                         {activeRoom.isUnlimited || activeRoom.maxMembers === 0
                           ? `${activeRoom.memberNames.length}`
                           : `${activeRoom.memberNames.length}/${activeRoom.maxMembers}`}
@@ -3787,7 +3797,7 @@ export function CampusGroupsAndOpenChat({
 
               <div
                 {...chatToolDrag.handlers}
-                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing pt-0.5"
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing pt-0.5"
               >
                 <button
                   type="button"
@@ -3841,10 +3851,10 @@ export function CampusGroupsAndOpenChat({
                   const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
                   const nearBottom = distanceFromBottom <= 160;
                   isOpenChatNearBottomRef.current = nearBottom;
-                  setIsOpenChatNearBottom(nearBottom);
+                  if (isOpenChatNearBottom !== nearBottom) setIsOpenChatNearBottom(nearBottom);
                   if (nearBottom) {
                     openChatUserScrolledUpRef.current = false;
-                    setOpenChatNewCount(0);
+                    if (openChatNewCount !== 0) setOpenChatNewCount(0);
                   } else {
                     openChatUserScrolledUpRef.current = true;
                   }
@@ -4404,7 +4414,7 @@ export function CampusGroupsAndOpenChat({
                               rel="noopener noreferrer"
                               onClick={(e) => e.stopPropagation()}
                               className={`underline font-semibold break-all ${
-                              'text-[#1D4ED8]'
+                              'text-[#3182F6]'
                               }`}
                             >
                               {part}
@@ -4656,7 +4666,7 @@ export function CampusGroupsAndOpenChat({
                 >
                   {openChatNewCount > 0 ? (
                     <>
-                      <span className="text-[#2563EB]">新着{openChatNewCount}件</span>
+                      <span className="text-[#3182F6]">新着{openChatNewCount}件</span>
                       <span>↓</span>
                     </>
                   ) : (
@@ -4871,6 +4881,7 @@ export function CampusGroupsAndOpenChat({
 
             {/* Chat Room Slide-Over Drawer (☰ / Swipe): Always mounted inside activeRoom for 120fps GPU slide */}
             <div
+              data-chat-drawer="group"
               aria-hidden={!chatDrawerOpen}
               className={`absolute inset-0 z-20 flex justify-end transition-opacity duration-300 ${
                 chatDrawerOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
@@ -5325,6 +5336,7 @@ export function CampusGroupsAndOpenChat({
                         {chatParticipants.length > 6 && (
                           <button
                             type="button"
+                            aria-expanded={expanded}
                             onClick={() => setExpandedChatParticipantsRoomId(expanded ? null : activeRoom.id)}
                             className="w-full py-1 text-[11.5px] font-semibold text-[#71717A] smooth-tap"
                           >
@@ -5406,7 +5418,7 @@ export function CampusGroupsAndOpenChat({
                   <div
                     ref={chatToolSheet.scrollRef}
                     className={`flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 py-4 flex flex-col gap-4 ${
-                      chatToolSheet.isFullscreen ? 'pb-[max(1.25rem,env(safe-area-inset-bottom))]' : 'safe-sheet-pb'
+                      chatToolSheet.isFullscreen ? 'pb-5' : 'safe-sheet-pb'
                     }`}
                   >
 

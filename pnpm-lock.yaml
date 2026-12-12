@@ -44,6 +44,9 @@ importers:
       '@capacitor/push-notifications':
         specifier: ^6.0.3
         version: 6.0.5(@capacitor/core@6.2.4)
+      '@capacitor/share':
+        specifier: 6.0.0
+        version: 6.0.0(@capacitor/core@6.2.4)
       '@fontsource-variable/noto-sans-jp':
         specifier: ^5.3.2
         version: 5.3.2
@@ -193,6 +196,11 @@ packages:
 
   '@capacitor/push-notifications@6.0.5':
     resolution: {integrity: sha512-CsRmb0cnZd9Uwx24ym4My5fNKrQvwI4D51aMEph5pUZy+LAjp6q0y4NJe8DEgwaVdAqVLbb4rqn75AZ4WSiFYg==}
+    peerDependencies:
+      '@capacitor/core': ^6.0.0
+
+  '@capacitor/share@6.0.0':
+    resolution: {integrity: sha512-Doqvtxe9tejkjq+P9hZzDslR6VetM02R6N61GBavVBWkQj4N+xWNDA8zISG3PzuGBffGtTfHC6L0W+XySFY5nw==}
     peerDependencies:
       '@capacitor/core': ^6.0.0
 
@@ -2947,6 +2955,10 @@ snapshots:
       '@capacitor/core': 6.2.4
 
   '@capacitor/push-notifications@6.0.5(@capacitor/core@6.2.4)':
+    dependencies:
+      '@capacitor/core': 6.2.4
+
+  '@capacitor/share@6.0.0(@capacitor/core@6.2.4)':
     dependencies:
       '@capacitor/core': 6.2.4
 

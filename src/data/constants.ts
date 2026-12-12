@@ -1,31 +1,7 @@
+
+
 import { UNIVERSITY_BY_NAME, UNIVERSITIES } from '@/data/universities';
 import type { CourseCategory, DoodleAsset, GpaScaleId, GradeLabel, PostComment, PostItem, RankTier } from '@/types/komanavi';
-
-export const FONT_PRESETS = [
-  {
-    id: 'standard' as const,
-    label: '端末フォント準拠',
-    stack: 'var(--kn-device-font, "KomaNaviDeviceFont", "KomaNaviDeviceFontLatin", system-ui), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif',
-  },
-];
-
-export const RANKS: RankTier[] = [
-  { lv: 1, label: '園児', exp: 0 },
-  { lv: 2, label: '小学生', exp: 60 },
-  { lv: 3, label: '中学生', exp: 130 },
-  { lv: 4, label: '高校生', exp: 210 },
-  { lv: 5, label: '浪人生', exp: 300 },
-  { lv: 6, label: '新入生', exp: 400 },
-  { lv: 7, label: '2回生', exp: 510 },
-  { lv: 8, label: '3回生', exp: 630 },
-  { lv: 9, label: '4回生', exp: 760 },
-  { lv: 10, label: '留年', exp: 900 },
-  { lv: 11, label: '院生', exp: 1050 },
-  { lv: 12, label: '博士', exp: 1220 },
-  { lv: 13, label: '助教', exp: 1400 },
-  { lv: 14, label: '教授', exp: 1600 },
-  { lv: 15, label: '総長', exp: 1850 },
-];
 
 export const UNIS = Object.fromEntries(
   UNIVERSITIES.map((u) => [
@@ -33,17 +9,6 @@ export const UNIS = Object.fromEntries(
     { id: u.id, domain: u.domain, mono: u.mono, logoPath: u.logoPath ?? '' },
   ])
 ) as Record<string, { id: string; domain: string; mono: string; logoPath: string }>;
-
-export function getUniInfo(name: string) {
-  const meta = UNIVERSITY_BY_NAME[name] ?? UNIVERSITIES[0];
-  return {
-    id: meta.id,
-    domain: meta.domain,
-    mono: meta.mono,
-    logoPath: meta.logoPath ?? '',
-    gpaScale: meta.gpaScale,
-  };
-}
 
 export const DOODLE_LIST: DoodleAsset[] = [
   { no: '01', name: 'もこもこ雲' }, { no: '02', name: 'おやすみ雲' }, { no: '03', name: 'ぽつぽつ雲' },
@@ -82,17 +47,6 @@ export const TT_COLORS = [
   { id: 5, name: 'Warm Oat', bg: '#F4EFE6', ink: '#5E4E34' },
   { id: 6, name: 'Clay Peach', bg: '#F6EAE3', ink: '#754026' },
   { id: 7, name: 'Cloud Gray', bg: '#ECEEF0', ink: '#374151' },
-];
-
-export const TT_COLORS_DARK = [
-  { id: 0, name: 'Dusty Rose', bg: '#321E22', ink: '#F5C2C7' },
-  { id: 1, name: 'Sage Mint', bg: '#1A2D24', ink: '#B2DEC9' },
-  { id: 2, name: 'Sand Beige', bg: '#30291E', ink: '#E6D6BC' },
-  { id: 3, name: 'Slate Blue', bg: '#1D2936', ink: '#B9D1EC' },
-  { id: 4, name: 'Mist Lavender', bg: '#282238', ink: '#D1C4F2' },
-  { id: 5, name: 'Warm Oat', bg: '#2E281F', ink: '#E4D8C1' },
-  { id: 6, name: 'Clay Peach', bg: '#33221B', ink: '#F0C7B4' },
-  { id: 7, name: 'Cloud Gray', bg: '#24262B', ink: '#D4D8DF' },
 ];
 
 export const COURSE_CATEGORIES: CourseCategory[] = ['教養', '外国語', '専門必修', '専門選択', '自由'];
@@ -135,14 +89,6 @@ export const GPA_SCALES: Record<GpaScaleId, { label: string; max: number; grades
     ],
   },
 };
-
-export const GRADE_SCALE: { label: GradeLabel; pts: number }[] = [
-  { label: 'A+', pts: 5.0 },
-  { label: 'A', pts: 4.0 },
-  { label: 'B', pts: 3.0 },
-  { label: 'C', pts: 2.0 },
-  { label: 'F', pts: 0.0 },
-];
 
 export function getGradePoints(grade: GradeLabel, scale: GpaScaleId, passFail?: boolean): number | null {
   if (passFail || grade === 'P') return null;

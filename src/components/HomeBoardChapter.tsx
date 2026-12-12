@@ -78,6 +78,7 @@ import { AppHeader } from '@/components/ui/AppHeader';
 import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
+import { useDelayedLoading } from '@/hooks/useDelayedLoading';
 import { UserAvatar } from '@/components/UserAvatar';
 import {
   BOARD_MAX_IMAGES,
@@ -95,6 +96,8 @@ import {
   uploadImageHybrid,
 } from '@/lib/media/mediaUploadClient';
 import type { AccountRoleMode, BoardDirectoryItem, BoardPostImage, NoticeItem, PostComment, PostItem, ThemeMode, UniversityName } from '@/types/komanavi';
+import { HeaderPill } from '@/components/ui/AppHeader';
+import { HomeSearchOverlay } from '@/components/HomeSearchOverlay';
 
 interface HomeBoardChapterProps {
   uni: UniversityName;
@@ -118,6 +121,7 @@ interface HomeBoardChapterProps {
   onToggleTheme?: () => void;
   onOpenRank: () => void;
   onOpenMyPage: () => void;
+  onSearchOpenChange?: (open: boolean) => void;
   onSelectBoardFromDrawer: (name: string) => void;
   onToggleBoardFav: (id: string) => void;
   onCreateMiniBoard: (name: string, meta?: MiniBoardMetaRecord) => void;
@@ -173,14 +177,17 @@ const COMMENTS_PER_PAGE = 30;
 function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const liveNowMs = useChatClockTick();
   const [searchQuery, setSearchQuery] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [miniBoardInitialName, setMiniBoardInitialName] = useState('');
   const [obogFilterOnly, setObogFilterOnly] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const showScrollTopRef = useRef(false);
 
+  const { onSearchOpenChange } = props;
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedQuery(searchQuery), 150);
-    return () => clearTimeout(t);
-  }, [searchQuery]);
+    onSearchOpenChange?.(searchOpen);
+    return () => onSearchOpenChange?.(false);
+  }, [searchOpen, onSearchOpenChange]);
 
   const draftKey = `komanavi_board_draft_v1_${(props.userId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_')}`;
   const [drawerTab, setDrawerTab] = useState<'recent' | 'favorite'>('recent');
@@ -688,6 +695,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     getScrollTop: () => boardRoomScrollRef.current?.scrollTop ?? 0,
     onRefresh: runBoardRefresh,
   });
+  const showHomeFeedSkeleton = useDelayedLoading(Boolean(props.isLoadingFeed || homePull.refreshing));
+  const showRoomFeedSkeleton = useDelayedLoading(Boolean(props.isLoadingFeed || roomPull.refreshing));
 
   const hotSectionTopRef = useRef<HTMLDivElement | null>(null);
   const boardChipScrollRef = useRef<HTMLDivElement | null>(null);
@@ -816,7 +825,31 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     return !officialBoardSet.has(boardName);
   };
   const rankBadge = formatRankTopBadge(props.exp, props.uni, props.peerDriftPts ?? 0);
-  const q = debouncedQuery.trim().toLowerCase();
+  const searchableBoards = useMemo(() => {
+    const directory = new Map(props.boardDirectory.map((board) => [board.name, board]));
+    for (const meta of Object.values(miniMetaMap)) {
+      if (!directory.has(meta.name)) directory.set(meta.name, {
+        ...meta, id: meta.boardId || `mini-${meta.slug}`, minor: true, fav: false,
+      });
+    }
+    return [...directory.values()].filter((board) => canViewMiniBoardInSearch(
+      miniMetaMap[board.name] ?? {
+        visibility: board.visibility ?? 'public', managerId: board.managerId ?? '',
+        subManagerIds: board.subManagerIds ?? [], memberIds: board.memberIds ?? [],
+      }, miniActorId, props.isMasterUser
+    )).map((board) => ({
+      ...board,
+      description: miniMetaMap[board.name]?.description ?? board.description,
+      category: miniMetaMap[board.name]?.category ?? board.category,
+      slug: miniMetaMap[board.name]?.slug ?? board.slug,
+    }));
+  }, [props.boardDirectory, props.isMasterUser, miniActorId, miniMetaMap]);
+  const searchablePosts = useMemo(() => {
+    const visibleNames = new Set(searchableBoards.map((board) => board.name));
+    return props.posts.filter((post) => !post.hidden && !post.blinded && !blockedSet.has(post.author)
+      && visibleNames.has(post.board)
+      && canReadMiniBoardPosts(miniMetaMap[post.board], miniActorId, props.isMasterUser));
+  }, [props.posts, props.isMasterUser, blockedSet, searchableBoards, miniActorId, miniMetaMap]);
   const pinnedRecentSet = useMemo(() => new Set(pinnedRecentBoards), [pinnedRecentBoards]);
   const drawerItems = useMemo(() => {
     if (drawerTab === 'favorite') {
@@ -841,7 +874,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       const miniMeta = miniMetaMap[p.board];
       if (miniMeta && !canViewMiniBoardInSearch(miniMeta, miniActorId, props.isMasterUser)) return false;
       if (obogFilterOnly && !isObOg(p)) return false;
-      return !q || p.title.toLowerCase().includes(q) || p.body.toLowerCase().includes(q) || p.board.toLowerCase().includes(q);
+      return true;
     });
 
     const evalMap = new Map<string, ReturnType<typeof evaluateBoardHotPost>>();
@@ -866,7 +899,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       }
       return (a.createdMinutesAgo ?? 0) - (b.createdMinutesAgo ?? 0);
     });
-  }, [blockedSet, hotCategory, miniActorId, miniMetaMap, obogFilterOnly, props.isMasterUser, props.posts, props.uni, q]);
+  }, [blockedSet, hotCategory, miniActorId, miniMetaMap, obogFilterOnly, props.isMasterUser, props.posts, props.uni]);
 
   const hotTotalPages = Math.max(1, Math.ceil(hotSorted.length / HOT_PAGE_SIZE));
   const clampedHotPage = Math.min(hotPage, hotTotalPages);
@@ -1100,9 +1133,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               longPressTimerRef.current = null;
             }
           }}
-          className="kn-section-card relative p-4 cursor-pointer hover:bg-[var(--kn-surface-hover)] transition-colors kn-press komanavi-list-item"
+          className="kn-section-card relative px-4 pt-2.5 pb-4 cursor-pointer kn-press komanavi-list-item"
         >
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
               <span
                 onClick={(e) => {
@@ -1205,9 +1238,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   e.stopPropagation();
                   setCardActionMenuId((cur) => (cur === p.id ? null : p.id));
                 }}
-                className="ml-0.5 w-7 h-7 rounded-full hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center text-[13px] font-bold text-[var(--kn-text-secondary)] shrink-0"
+                className="group relative ml-0.5 mr-2 w-7 h-7 rounded-full flex items-center justify-center text-[var(--kn-text-secondary)] shrink-0 after:absolute after:-inset-2 after:content-['']"
               >
-                ⋮
+                <span className="w-7 h-7 rounded-full group-hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center text-[15px] leading-none font-bold">
+                  ⋮
+                </span>
               </button>
             </div>
           </div>
@@ -1369,7 +1404,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             );
           })()}
 
-          <h3 className="kn-title mt-2.5 leading-[1.45]">{p.title}</h3>
+          <h3 className="kn-title mt-1 leading-[1.45]">{p.title}</h3>
           <p className="text-[13px] text-[var(--kn-text-secondary)] mt-1.5 line-clamp-2 whitespace-pre-line leading-[1.6]">
             {p.body}
           </p>
@@ -1458,36 +1493,51 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         style={homePull.contentStyle}
         className={`relative z-10 ${homePull.contentClassName}`}
       >
+      {searchOpen && <HomeSearchOverlay
+        query={searchQuery}
+        boards={searchableBoards}
+        posts={searchablePosts}
+        now={liveNowMs}
+        onQueryChange={setSearchQuery}
+        onClose={() => setSearchOpen(false)}
+        onOpenBoard={(name) => { setSearchOpen(false); openBoardRoom(name); }}
+        onOpenPost={(post) => { setSearchOpen(false); void openPostWithGuestMetering(post); }}
+        onCreateBoard={(name) => {
+          if (requireAuthForGuest('ミニ板の作成には在学生認証（.ac.jp）が必要です。', 'ミニ板作成は在学生限定です')) return;
+          setMiniBoardInitialName(name);
+          setSearchOpen(false);
+          setShowMiniModal(true);
+        }}
+      />}
       {/* Home Header */}
       <AppHeader
         variant="canvas"
-        left={<span className="kn-h2 truncate">{props.uni}</span>}
+        left={<span className="kn-chapter-title min-w-0 truncate">{props.uni}</span>}
         right={
           <>
-            <button
+            <HeaderPill
               onClick={props.onOpenRank}
-              className="bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] font-num text-[11px] font-semibold px-2.5 py-1 rounded-[var(--kn-radius-sm)] whitespace-nowrap shrink-0 smooth-tap inline-flex items-center gap-1.5 transition-colors"
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-text-secondary)]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-white" />
               <span>{rankBadge.communityLabel}</span>
-            </button>
+            </HeaderPill>
             {props.onOpenNotifications && (
               <button
                 type="button"
                 onClick={props.onOpenNotifications}
                 aria-label="通知ボックス"
-                className="relative w-8 h-8 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center text-[var(--kn-text-primary)] transition-colors smooth-tap"
+                className="relative w-[35px] h-[35px] rounded-full before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center text-[var(--kn-text-primary)] transition-colors smooth-tap"
               >
-                <AppIcon name="bell" className="w-4 h-4" />
+                <AppIcon name="bell" className="w-3.5 h-3.5" />
                 {(props.unreadNotificationsCount ?? 0) > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-num text-[11px] leading-none font-bold flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-num text-[9px] leading-none font-bold flex items-center justify-center">
                     {props.unreadNotificationsCount}
                   </span>
                 )}
               </button>
             )}
-            <button onClick={props.onOpenMyPage} aria-label="マイページ" className="rounded-full smooth-tap">
-              <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-8 h-8" />
+            <button onClick={props.onOpenMyPage} aria-label="マイページ" className="min-w-[44px] min-h-[44px] rounded-full smooth-tap flex items-center justify-center">
+              <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-9 h-9" />
             </button>
           </>
         }
@@ -1513,6 +1563,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           <input
             type="text"
             value={searchQuery}
+            onFocus={() => setSearchOpen(true)}
             onChange={(e) => {
               setSearchQuery(e.target.value);
               setHotPage(1);
@@ -1533,46 +1584,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             </button>
           )}
         </div>
-        {q.length > 0 && (() => {
-          const matchedBoards = props.boardDirectory.filter((b) => {
-            const meta = miniMetaMap[b.name];
-            if (b.minor && !canViewMiniBoardInSearch(meta, miniActorId, props.isMasterUser)) return false;
-            const hay = `${b.name} ${b.minor ? (meta?.category ?? '') : '公式'} ${meta?.description ?? ''} ${b.slug ?? meta?.slug ?? ''}`.toLowerCase();
-            return hay.includes(q);
-          });
-          if (matchedBoards.length === 0) return null;
-          return (
-            <div className="pt-0.5 space-y-1.5">
-              <div className="text-[11px] font-bold text-[var(--kn-text-secondary)] px-0.5">
-                検索に一致した掲示板 ({matchedBoards.length}件)
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {matchedBoards.map((b) => {
-                  const meta = miniMetaMap[b.name];
-                  return (
-                    <button
-                      key={b.id}
-                      type="button"
-                      onClick={() => openBoardRoom(b.name)}
-                      className="px-3 py-1.5 rounded-[var(--kn-radius-sm)] text-[12px] font-semibold bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] transition-colors smooth-tap inline-flex items-center gap-1.5"
-                    >
-                      <AppIcon
-                        name={b.minor ? 'boardM' : 'boardO'}
-                        className={`w-3.5 h-3.5 shrink-0 ${b.minor ? 'text-[#2563EB]' : 'text-[#059669]'}`}
-                      />
-                      <span>{b.name}</span>
-                      {b.minor && meta?.category ? (
-                        <span className="text-[11px] text-[var(--kn-text-secondary)]">· {meta.category}</span>
-                      ) : !b.minor ? (
-                        <span className="text-[11px] text-[#059669]">· 公式</span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })()}
         {props.onOpenCourseSearch && (
           <button
             type="button"
@@ -1604,7 +1615,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               hStripDidDragRef.current = false;
             }
           }}
-          className="-mx-3.5 px-3.5 pt-0.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x cursor-grab active:cursor-grabbing"
+          className="-mx-3.5 px-3.5 pt-0.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-manipulation cursor-grab active:cursor-grabbing"
         >
           <span className="px-3 py-1.5 rounded-[var(--kn-radius-sm)] text-[12px] font-bold shrink-0 bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] whitespace-nowrap">
             話題
@@ -1629,6 +1640,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               ) {
                 return;
               }
+              setMiniBoardInitialName('');
               setShowMiniModal(true);
             }}
             className="px-2.5 py-1.5 rounded-[var(--kn-radius-sm)] text-[12px] font-semibold shrink-0 bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap whitespace-nowrap"
@@ -1676,9 +1688,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             <button
               onClick={() => setDrawerOpen(!drawerOpen)}
               aria-label={drawerOpen ? '閉じる' : '開く'}
-              className="w-7 h-7 rounded-[var(--kn-radius-xs)] hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
+              className="min-w-[36px] min-h-[36px] rounded-[var(--kn-radius-xs)] hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
             >
-              <AppIcon name="chevronDown" className={`w-3.5 h-3.5 transition-transform ${drawerOpen ? 'rotate-180' : ''}`} />
+              <AppIcon name="chevronDown" className={`w-5 h-5 transition-transform ${drawerOpen ? 'rotate-180' : ''}`} />
             </button>
           </div>
         </div>
@@ -1813,7 +1825,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             hStripDidDragRef.current = false;
           }
         }}
-        className="px-3.5 pb-3.5 flex items-stretch gap-2.5 overflow-x-auto no-scrollbar touch-pan-x cursor-grab active:cursor-grabbing"
+        className="px-3.5 pb-3.5 flex items-stretch gap-2.5 overflow-x-auto no-scrollbar touch-manipulation cursor-grab active:cursor-grabbing"
       >
         {props.notices.map((n) => {
           const rawBody = (n.detail ?? '').replace(/\s+/g, ' ').trim();
@@ -1827,7 +1839,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             <div
               key={n.id}
               onClick={() => setActiveNotice(n)}
-              className="kn-section-card w-[clamp(248px,74vw,340px)] shrink-0 p-3.5 cursor-pointer hover:bg-[#FAFAFA] transition-colors kn-press flex flex-col justify-between"
+              className="kn-section-card w-[clamp(248px,74vw,340px)] shrink-0 p-3.5 cursor-pointer hover:bg-[var(--kn-surface-hover)] transition-colors kn-press flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
@@ -1901,7 +1913,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       <div className="px-3.5 space-y-3.5">
         {pagedHotPosts.length === 0 ? (
           props.isLoadingFeed || homePull.refreshing ? (
-            <SkeletonLoader variant="board" />
+            showHomeFeedSkeleton ? <SkeletonLoader variant="board" /> : null
           ) : (
             <EmptyStateCard icon="note" title="該当する投稿がありません" borderless />
           )
@@ -1967,7 +1979,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 <button
                   onClick={() => setActiveBoardRoom(null)}
                   aria-label="ホームへ戻る"
-                  className="w-8 h-8 rounded-full hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center text-[var(--kn-text-primary)] shrink-0 smooth-tap"
+                  className="w-11 h-11 rounded-full hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center text-[var(--kn-text-primary)] shrink-0 smooth-tap"
                 >
                   <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="15 18 9 12 15 6" />
@@ -2101,7 +2113,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 roomPull.containerRef(el);
               }}
               {...roomPull.handlers}
-              onScroll={(e) => setShowScrollTop(e.currentTarget.scrollTop > 220)}
+              onScroll={(e) => {
+                const next = e.currentTarget.scrollTop > 220;
+                if (next !== showScrollTopRef.current) {
+                  showScrollTopRef.current = next;
+                  setShowScrollTop(next);
+                }
+              }}
               className="relative flex-1 overflow-y-auto no-scrollbar p-3.5"
             >
               <PullToRefreshIndicator
@@ -2129,7 +2147,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 />
               ) : roomPosts.length === 0 ? (
                 props.isLoadingFeed || roomPull.refreshing ? (
-                  <SkeletonLoader variant="board" />
+                  showRoomFeedSkeleton ? <SkeletonLoader variant="board" /> : null
                 ) : (
                 <EmptyStateCard
                   borderless
@@ -2203,6 +2221,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       {/* Create / Manage Minor Board Modal (DCInside-style 2-step system) */}
       {showMiniModal && (
         <MiniBoardApplyModal
+          initialName={miniBoardInitialName}
           existingBoards={props.boardDirectory}
           applications={miniApps}
           actorId={miniActorId}
@@ -2329,7 +2348,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     type="button"
                     onClick={() => setActiveNotice(null)}
                     aria-label="閉じる"
-                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                    className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
                   </button>
@@ -2624,7 +2643,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     type="button"
                     aria-label="閉じる"
                     onClick={closeComposeWithCleanup}
-                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                    className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
                   </button>
@@ -2943,7 +2962,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     type="button"
                     aria-label="閉じる"
                     onClick={() => setDetailPostId(null)}
-                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                    className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
                   </button>
@@ -3437,7 +3456,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     type="button"
                     aria-label="閉じる"
                     onClick={() => setRecentBoardMenuName(null)}
-                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 smooth-tap"
+                    className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 smooth-tap"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
                   </button>

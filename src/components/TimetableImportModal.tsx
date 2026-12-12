@@ -1,5 +1,7 @@
 'use client';
 
+import { attachEdgeDragTouchGuard } from '@/lib/edgeDragTouchGuard';
+
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { COURSE_CATEGORIES, pickDistinctDayColor } from '@/data/constants';
@@ -34,8 +36,9 @@ import {
   formatCoursePeriodLabel,
   getCourseCoveredPeriods,
 } from '@/lib/timetableSpan';
-import { ModalPortal } from '@/components/ModalPortal';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
+import { EASE_GRACEFUL_IN, EASE_GRACEFUL_OUT, MOTION_DURATIONS_MS } from '@/lib/motionTokens';
 import type {
   ByokAiProvider,
   CourseCategory,
@@ -52,7 +55,8 @@ const SHEET_EXPAND_UP_THRESHOLD_PX = 48;
 const SHEET_COLLAPSE_DOWN_THRESHOLD_PX = 56;
 const SHEET_CLOSE_DOWN_THRESHOLD_PX = 90;
 const SHEET_FLICK_VELOCITY_PX_MS = 0.42;
-const SHEET_SNAP_TRANSITION = 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)';
+const SHEET_SNAP_TRANSITION = `transform ${MOTION_DURATIONS_MS.popup}ms ${EASE_GRACEFUL_OUT}`;
+const SHEET_CLOSE_TRANSITION = `transform ${MOTION_DURATIONS_MS.exit}ms ${EASE_GRACEFUL_IN}`;
 
 function getCurrentTranslateY(el: HTMLElement): number {
   if (typeof window === 'undefined') return 0;
@@ -272,13 +276,13 @@ export function TimetableImportModal({
     );
     el.style.animation = 'none';
     el.style.willChange = 'transform';
-    el.style.transition = reduced ? 'transform 1ms linear' : SHEET_SNAP_TRANSITION;
+    el.style.transition = reduced ? 'none' : SHEET_CLOSE_TRANSITION;
     el.style.transform = `translate3d(0, ${closeDistance}px, 0)`;
     snapTimerRef.current = window.setTimeout(() => {
       el.style.willChange = '';
       snapTimerRef.current = null;
       onClose();
-    }, reduced ? 20 : 260);
+    }, reduced ? 0 : MOTION_DURATIONS_MS.exit);
   }, [clearPendingAnimations, onClose]);
 
   const transitionSheetState = useCallback(
@@ -337,19 +341,18 @@ export function TimetableImportModal({
     });
   }, [sheetState, clearPendingAnimations]);
 
-  // Prevent native scroll rubber-banding once body pull-down is locked at scrollTop <= 0
+  const nativeBodyMoves = useRef(new WeakSet<Event>());
+  const bodyTouchRef = useRef<{ start: (event: TouchEvent) => boolean; move: (event: TouchEvent) => void; cancel: () => void }>({ start: () => false, move: () => {}, cancel: () => {} });
   useEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller) return;
-    const onNativeTouchMove = (e: TouchEvent) => {
-      if (dragRef.current.active && dragRef.current.source === 'body' && dragRef.current.locked) {
-        if (e.cancelable) e.preventDefault();
-      }
-    };
-    scroller.addEventListener('touchmove', onNativeTouchMove, { passive: false });
-    return () => {
-      scroller.removeEventListener('touchmove', onNativeTouchMove);
-    };
+    return attachEdgeDragTouchGuard(scroller, {
+      start: (event) => bodyTouchRef.current.start(event),
+      move: (event) => { nativeBodyMoves.current.add(event); bodyTouchRef.current.move(event); },
+      active: () => dragRef.current.active && dragRef.current.source === 'body',
+      locked: () => dragRef.current.locked,
+      cancel: () => bodyTouchRef.current.cancel(),
+    });
   }, []);
 
   const isNestedScrollAtTop = useCallback((target: EventTarget | null): boolean => {
@@ -476,13 +479,14 @@ export function TimetableImportModal({
     d.locked = false;
     d.pointerId = null;
 
+    if (startedOnGrabber) lastPointerToggleAtRef.current = Date.now();
+
     if (cancelled) {
       snapBackToRest();
       return;
     }
 
     if (startedOnGrabber && !wasMoved) {
-      lastPointerToggleAtRef.current = Date.now();
       const nextState: SheetState = sheetStateRef.current === 'default' ? 'fullscreen' : 'default';
       transitionSheetState(nextState, 0);
       return;
@@ -532,6 +536,7 @@ export function TimetableImportModal({
 
   const beginBodyDrag = (clientX: number, clientY: number, target: EventTarget | null) => {
     if (isClosingRef.current || dragRef.current.active) return;
+    if ((target as HTMLElement | null)?.closest('button, input, textarea, select, a, label, [data-no-sheet-drag]')) return;
     if (headerDragZoneRef.current?.contains(target as Node)) return;
     if (!isNestedScrollAtTop(target)) return;
 
@@ -561,8 +566,8 @@ export function TimetableImportModal({
     const rawDy = clientY - d.sy;
 
     if (!d.locked) {
-      if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
-      if (isNestedScrollAtTop(target) && rawDy > 0 && rawDy > Math.abs(rawDx) * 1.15) {
+      if (Math.hypot(rawDx, rawDy) < 12) return;
+      if (isNestedScrollAtTop(target) && rawDy > 0 && rawDy > Math.abs(rawDx) * 1.5) {
         const baseY =
           snapTimerRef.current !== null || rafRef.current !== null ? getCurrentTranslateY(el) : 0;
         clearPendingAnimations();
@@ -587,7 +592,16 @@ export function TimetableImportModal({
     el.style.transform = `translate3d(0, ${nextY}px, 0)`;
   };
 
-  const finishBodyDrag = () => {
+  bodyTouchRef.current = {
+    start: (event) => {
+      beginBodyDrag(event.touches[0].clientX, event.touches[0].clientY, event.target);
+      return dragRef.current.active && dragRef.current.source === 'body';
+    },
+    move: (event) => moveBodyDrag(event.touches[0].clientX, event.touches[0].clientY, event.target),
+    cancel: () => finishBodyDrag(true),
+  };
+
+  const finishBodyDrag = (cancelled = false) => {
     const d = dragRef.current;
     if (!d.active || d.source !== 'body') return;
 
@@ -601,6 +615,11 @@ export function TimetableImportModal({
     d.locked = false;
 
     if (!wasLocked) return;
+
+    if (cancelled) {
+      snapBackToRest();
+      return;
+    }
 
     const velocityY = fingerDy / elapsed;
     if (sheetStateRef.current === 'fullscreen') {
@@ -633,7 +652,11 @@ export function TimetableImportModal({
   };
 
   const handleBodyTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length !== 1) return;
+    if (nativeBodyMoves.current.has(e.nativeEvent)) return;
+    if (e.touches.length !== 1) {
+      finishBodyDrag(true);
+      return;
+    }
     moveBodyDrag(e.touches[0].clientX, e.touches[0].clientY, e.target);
   };
 
@@ -666,10 +689,10 @@ export function TimetableImportModal({
       if (res.perf) preloadPerfRef.current = res.perf;
       setCatalogSourceLabel(
         res.source === 'r2-indexeddb'
-          ? 'R2ローカルシラバス連携'
+          ? '保存済みシラバスと照合'
           : res.source === 'supabase-courses'
-            ? '公開シラバスDB連携'
-            : '内蔵シラバス照合'
+            ? '公開シラバスと照合'
+            : 'アプリ内シラバスと照合'
       );
     });
     return () => {
@@ -737,10 +760,10 @@ export function TimetableImportModal({
     if (catRes.catalogIndex) activeCatalogIndexRef.current = catRes.catalogIndex;
     setCatalogSourceLabel(
       catRes.source === 'r2-indexeddb'
-        ? 'R2ローカルシラバス連携'
+        ? '保存済みシラバスと照合'
         : catRes.source === 'supabase-courses'
-          ? '公開シラバスDB連携'
-          : '内蔵シラバス照合'
+          ? '公開シラバスと照合'
+          : 'アプリ内シラバスと照合'
     );
 
     const matchPerf: TimetableMatchPerf = { prep_ms: 0, match_ms: 0, catalog_count: catalog.length, slot_count: drafts.length };
@@ -1067,26 +1090,26 @@ export function TimetableImportModal({
     <ModalPortal>
       <div
         ref={overlayRef}
-        className="absolute inset-0 z-50 flex items-end justify-center overflow-hidden"
+        className="absolute inset-0 z-50 flex flex-col items-center justify-end overflow-hidden"
       >
         <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
         <div
           ref={sheetRef}
           onTouchStart={handleBodyTouchStart}
           onTouchMove={handleBodyTouchMove}
-          onTouchEnd={finishBodyDrag}
-          onTouchCancel={finishBodyDrag}
+          onTouchEnd={() => finishBodyDrag()}
+          onTouchCancel={() => finishBodyDrag(true)}
           onMouseDown={handleBodyMouseDown}
           onMouseMove={handleBodyMouseMove}
-          onMouseUp={finishBodyDrag}
-          onMouseLeave={finishBodyDrag}
-          className={`relative w-full bg-[#FFFFFF] border-[var(--kn-border-subtle)] flex flex-col ${
+          onMouseUp={() => finishBodyDrag()}
+          onMouseLeave={() => finishBodyDrag()}
+          className={`kn-expandable-sheet relative min-h-0 w-full bg-[#FFFFFF] border-[var(--kn-border-subtle)] flex flex-col ${
             sheetState === 'fullscreen'
-              ? 'max-w-full h-full max-h-full rounded-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
+              ? 'kn-expandable-sheet-fullscreen max-w-full h-full max-h-full rounded-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
               : 'max-w-full h-[84dvh] max-h-[85%] rounded-t-2xl border border-b-0'
           } ${hasSheetInteracted ? '' : 'anim-up'}`}
         >
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden px-5 pt-3 pb-[max(1.25rem,var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))]">
             <div
               ref={headerDragZoneRef}
               onPointerDown={handleHeaderPointerDown}
@@ -1097,34 +1120,28 @@ export function TimetableImportModal({
               style={{ touchAction: 'none' }}
               className="touch-none select-none cursor-grab active:cursor-grabbing shrink-0"
             >
-              <div className="flex justify-center pt-0.5 pb-2">
-                <button
-                  type="button"
-                  data-sheet-grabber="true"
-                  onClick={handleGrabberClick}
-                  aria-label={
-                    sheetState === 'fullscreen'
-                      ? 'シートを通常サイズに戻す'
-                      : 'シートを全画面に拡大'
-                  }
-                  className="px-6 py-1.5 -my-1.5 rounded-full flex items-center justify-center focus:outline-none"
-                >
-                  <span className="w-10 h-1 bg-[#D4D4D8] rounded-full block" />
-                </button>
-              </div>
+              <SheetGrabberBar
+                isFullscreen={sheetState === 'fullscreen'}
+                grabberProps={{
+                  'data-sheet-grabber': 'true',
+                  onClick: handleGrabberClick,
+                  'aria-expanded': sheetState === 'fullscreen',
+                  'aria-label': sheetState === 'fullscreen' ? 'シートを通常サイズに戻す' : 'シートを全画面に拡大',
+                }}
+              />
               <div className="flex items-start justify-between gap-2 pb-3 border-b border-black/[0.06]">
-                <div>
-                  <h3 className="text-[16.5px] font-bold tracking-tight text-[var(--kn-text-primary)]">
+                <div className="min-w-0">
+                  <h3 className="text-[16.5px] font-bold tracking-tight text-[var(--kn-text-primary)] break-words">
                     時間割 自動取り込み（Plan {activePlan}）
                   </h3>
                   <p className="text-[11.5px] text-[var(--kn-text-secondary)] mt-0.5">
-                    {uni} · スクショ・PDFを一括解析しシラバス連携
+                    {uni} · スクショ・PDFから講義を追加
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] text-[#52525B] flex items-center justify-center shrink-0 smooth-tap"
+                  className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[#52525B] flex items-center justify-center shrink-0 smooth-tap"
                   aria-label="閉じる"
                 >
                   <AppIcon name="close" className="w-3.5 h-3.5" />

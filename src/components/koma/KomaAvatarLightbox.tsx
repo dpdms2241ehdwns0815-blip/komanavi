@@ -134,8 +134,8 @@ export function KomaAvatarLightbox({
     const rawDx = x - st.sx;
     const rawDy = y - st.sy;
     if (st.mode === 'pending') {
-      if (Math.hypot(rawDx, rawDy) < 8) return;
-      if (hasGallery && total > 1 && onChangePhotoIndex && Math.abs(rawDx) >= Math.abs(rawDy) * 0.92) {
+      if (Math.hypot(rawDx, rawDy) < 12) return;
+      if (hasGallery && total > 1 && onChangePhotoIndex && Math.abs(rawDx) > Math.abs(rawDy) * 1.5) {
         st.mode = 'horizontal';
         st.suppressClick = true;
         st.sx = x;

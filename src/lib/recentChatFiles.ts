@@ -48,11 +48,11 @@ export function recordRecentChatFile(entry: Omit<RecentChatFileRecord, 'id' | 'a
 export function getFileExtensionBadge(filename: string): { label: string; bg: string; fg: string } {
   const ext = (filename.split('.').pop() || '').toLowerCase();
   if (ext === 'pdf') return { label: 'PDF', bg: '#FEE2E2', fg: '#B91C1C' };
-  if (['doc', 'docx'].includes(ext)) return { label: 'DOC', bg: '#DBEAFE', fg: '#1D4ED8' };
+  if (['doc', 'docx'].includes(ext)) return { label: 'DOC', bg: '#E8F3FF', fg: '#3182F6' };
   if (['xls', 'xlsx', 'csv'].includes(ext)) return { label: 'XLS', bg: '#DCFCE7', fg: '#15803D' };
   if (['ppt', 'pptx'].includes(ext)) return { label: 'PPT', bg: '#FFEDD5', fg: '#C2410C' };
   if (['zip', 'rar', '7z'].includes(ext)) return { label: 'ZIP', bg: '#FEF3C7', fg: '#B45309' };
   if (['mp3', 'm4a', 'wav', 'webm', 'ogg'].includes(ext)) return { label: 'AUD', bg: '#EDE9FE', fg: '#6D28D9' };
-  if (['png', 'jpg', 'jpeg', 'webp', 'heic'].includes(ext)) return { label: 'IMG', bg: '#E0F2FE', fg: '#0369A1' };
+  if (['png', 'jpg', 'jpeg', 'webp', 'heic'].includes(ext)) return { label: 'IMG', bg: '#E8F3FF', fg: '#3182F6' };
   return { label: ext ? ext.slice(0, 3).toUpperCase() : 'FILE', bg: '#F4F4F5', fg: '#3F3F46' };
 }

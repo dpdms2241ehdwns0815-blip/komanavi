@@ -1,3 +1,5 @@
+
+
 import universityManifest from '../../data/univ_v2_55_manifest.json' with { type: 'json' };
 import universityCampusCatalog from './universityCampusCatalog.json' with { type: 'json' };
 import type { CampusBoundaryDef, UniversityMaster } from '@/types/komanavi';
@@ -419,13 +421,6 @@ export const ONBOARDING_FEATURED_UNIVERSITIES = ONBOARDING_FEATURED_IDS
   .map((id) => UNIVERSITY_BY_ID.get(id))
   .filter((university): university is UniversityMaster => university !== undefined);
 
-export const FEATURED_UNIVERSITIES: UniversityMaster[] = [
-  UNIVERSITY_BY_NAME['立命館大学'],
-  UNIVERSITY_BY_NAME['同志社大学'],
-  UNIVERSITY_BY_NAME['関西学院大学'],
-  UNIVERSITY_BY_NAME['関西大学'],
-];
-
 export const UNIVERSITY_CATALOG_ID_ALIASES: Record<string, string> = {
   ...Object.fromEntries(
     universityManifest.universities.filter((u) => u.id !== u.db_id).map((u) => [u.id, u.db_id])
@@ -542,56 +537,56 @@ export function getOnboardingUniversities(query: string): UniversityMaster[] {
 const UNIVERSITY_SCHOOL_COLORS: Record<string, string> = {
   ritsumei: '#8B1D24',
   doshisha: '#5B2B82',
-  kwangaku: '#0E4D92',
-  kansai: '#1D4ED8',
+  kwangaku: '#3182F6',
+  kansai: '#3182F6',
   kobe: '#7F1D1D',
-  kindai: '#1E3A8A',
+  kindai: '#3182F6',
   ryukoku: '#991B1B',
-  kyotosangyo: '#1D4ED8',
+  kyotosangyo: '#3182F6',
   konan: '#7C2D12',
-  utokyo: '#00629B',
-  kyoto: '#0F3D5E',
-  osaka: '#0072BC',
-  isct: '#0F4C81',
+  utokyo: '#3182F6',
+  kyoto: '#3182F6',
+  osaka: '#3182F6',
+  isct: '#3182F6',
   hitotsubashi: '#881337',
   waseda: '#7A1C1C',
-  keio: '#1B365D',
+  keio: '#3182F6',
   meiji: '#4C1D95',
   aogaku: '#065F46',
   rikkyo: '#6D28D9',
-  chuo: '#003B73',
+  chuo: '#3182F6',
   hosei: '#C2410C',
   sophia: '#7F1D1D',
-  tus: '#1E3A8A',
-  icu: '#0369A1',
+  tus: '#3182F6',
+  icu: '#3182F6',
   gakushuin: '#334155',
   nihon: '#DC2626',
-  toyo: '#1E40AF',
+  toyo: '#3182F6',
   komazawa: '#6B21A8',
   senshu: '#065F46',
   tsukuba: '#5B21B6',
   chiba: '#9F1239',
-  ynu: '#0E7490',
-  tmu: '#1D4ED8',
+  ynu: '#3182F6',
+  tmu: '#3182F6',
   tufs: '#047857',
   ocha: '#BE185D',
   hokudai: '#14532D',
   tohoku: '#581C87',
   nagoya: '#064E3B',
-  kanazawa: '#1E40AF',
-  niigata: '#0369A1',
+  kanazawa: '#3182F6',
+  niigata: '#3182F6',
   shinshu: '#15803D',
   meijo: '#B91C1C',
-  chukyo: '#0F4C81',
+  chukyo: '#3182F6',
   hiroshima: '#047857',
-  okayama: '#1D4ED8',
+  okayama: '#3182F6',
   kyushu: '#7F1D1D',
   kumamoto: '#991B1B',
   kagoshima: '#B45309',
-  fukuoka: '#1E3A8A',
+  fukuoka: '#3182F6',
 };
 
-const FALLBACK_SCHOOL_COLORS = ['#1E3A5F', '#374151', '#0F766E', '#4338CA', '#9F1239', '#1D4ED8'] as const;
+const FALLBACK_SCHOOL_COLORS = ['#3182F6', '#374151', '#0F766E', '#3182F6', '#9F1239', '#3182F6'] as const;
 
 /** Returns the representative hex school color for a university (used for 6px dots and badges). */
 export function getUniversitySchoolColor(nameOrId: string): string {

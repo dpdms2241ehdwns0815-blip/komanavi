@@ -884,7 +884,7 @@ export default function AdminDashboardPage() {
     const dx = clientX - st.sx;
     const dy = clientY - st.sy;
     if (st.mode === 'pending') {
-      const axis = classifySwipeVector(dx, dy, 8);
+      const axis = classifySwipeVector(dx, dy, 12);
       if (axis === 'pending') return;
       if (axis === 'horizontal') {
         st.mode = 'horizontal';
@@ -979,7 +979,7 @@ export default function AdminDashboardPage() {
         }
       }
     };
-    window.addEventListener('pointermove', onWinPointerMove);
+    window.addEventListener('pointermove', onWinPointerMove, { passive: true });
     window.addEventListener('pointerup', onWinPointerUp);
     window.addEventListener('pointercancel', onWinPointerUp);
     return () => {
@@ -1223,7 +1223,7 @@ export default function AdminDashboardPage() {
         {/* 4 Swipeable Tab Pills */}
         <div
           ref={tabPillsRef}
-          style={{ touchAction: 'pan-x' }}
+          style={{ touchAction: 'manipulation' }}
           onPointerDown={(e) => {
             if (e.pointerType === 'touch' || e.button !== 0 || !tabPillsRef.current) return;
             pillDragRef.current = {

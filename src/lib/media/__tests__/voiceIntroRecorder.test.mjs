@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createVoiceIntroRecorder } from '../voiceIntroRecorder.ts';
+import { registerHooks } from 'node:module';
+
+const appImports = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (!specifier.startsWith('@/')) return nextResolve(specifier, context);
+    return nextResolve(new URL(`../../../${specifier.slice(2)}.ts`, import.meta.url).href, context);
+  },
+});
+let createVoiceIntroRecorder;
+try {
+  ({ createVoiceIntroRecorder } = await import('../voiceIntroRecorder.ts'));
+} finally {
+  appImports.deregister();
+}
 
 function createMicrophone() {
   const track = { stops: 0, stop() { this.stops++; } };

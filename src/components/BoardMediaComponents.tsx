@@ -341,7 +341,7 @@ export function BoardImageLightboxModal({
   onClose: () => void;
 }) {
   useOverlayLock(images.length > 0, onClose);
-  const swipeStartXRef = useRef<number | null>(null);
+  const swipeRef = useRef<{ x: number; y: number; axis: 'pending' | 'horizontal' | 'vertical' } | null>(null);
 
   if (images.length === 0) return null;
   const safeIdx = Math.max(0, Math.min(images.length - 1, index));
@@ -352,20 +352,35 @@ export function BoardImageLightboxModal({
       <div
         onClick={onClose}
         onTouchStart={(e) => {
-          swipeStartXRef.current = e.touches[0]?.clientX ?? null;
+          const touch = e.touches.length === 1 ? e.touches[0] : null;
+          swipeRef.current = touch ? { x: touch.clientX, y: touch.clientY, axis: 'pending' } : null;
+        }}
+        onTouchMove={(e) => {
+          const st = swipeRef.current;
+          if (!st) return;
+          if (e.touches.length !== 1) {
+            swipeRef.current = null;
+            return;
+          }
+          if (st.axis !== 'pending') return;
+          const dx = e.touches[0].clientX - st.x;
+          const dy = e.touches[0].clientY - st.y;
+          if (Math.hypot(dx, dy) < 12) return;
+          st.axis = Math.abs(dx) > Math.abs(dy) * 1.5 ? 'horizontal' : 'vertical';
         }}
         onTouchEnd={(e) => {
-          const startX = swipeStartXRef.current;
-          swipeStartXRef.current = null;
-          if (startX === null) return;
-          const endX = e.changedTouches[0]?.clientX ?? startX;
-          const dx = endX - startX;
+          const st = swipeRef.current;
+          swipeRef.current = null;
+          if (!st || st.axis !== 'horizontal' || e.touches.length !== 0) return;
+          const endX = e.changedTouches[0]?.clientX ?? st.x;
+          const dx = endX - st.x;
           if (dx <= -48 && safeIdx < images.length - 1) {
             onChangeIndex(safeIdx + 1);
           } else if (dx >= 48 && safeIdx > 0) {
             onChangeIndex(safeIdx - 1);
           }
         }}
+        onTouchCancel={() => { swipeRef.current = null; }}
         className="absolute inset-0 z-[75] bg-black text-white flex flex-col justify-between anim-fade"
       >
         <div

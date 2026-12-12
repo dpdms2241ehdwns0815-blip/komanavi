@@ -1,3 +1,4 @@
+
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 interface FileSaverNativePlugin {
@@ -68,36 +69,6 @@ async function resolveBlobUrlToDataUrl(blobUrl: string): Promise<string> {
   if (!resp.ok) throw new Error('Blob fetch failed');
   const blob = await resp.blob();
   return blobToDataUrl(blob);
-}
-
-/**
- * Saves a data: URI (e.g. PNG/WebP/JPEG canvas export) to Android MediaStore (Pictures/KomaNavi)
- * or triggers synchronous browser <a download> on Web/iOS.
- */
-export async function saveDataUrlFile(params: {
-  dataUrl: string;
-  filename: string;
-  mimeType?: string;
-  showNativeToast?: boolean;
-}): Promise<boolean> {
-  const { dataUrl, filename, mimeType = 'image/png', showNativeToast = true } = params;
-  if (!dataUrl) return false;
-
-  if (isAndroidNativeApp()) {
-    try {
-      const res = await FileSaver.saveFile({
-        filename,
-        mimeType,
-        dataUrlOrBase64: dataUrl,
-        showNativeToast,
-      });
-      return Boolean(res?.saved);
-    } catch {
-      return false;
-    }
-  }
-
-  return triggerWebAnchorDownload(dataUrl, filename);
 }
 
 /**

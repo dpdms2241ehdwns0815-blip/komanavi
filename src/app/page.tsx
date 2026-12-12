@@ -1,15 +1,12 @@
 'use client';
 
-
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import dynamic from 'next/dynamic';
-import Image from 'next/image';
 import {
   formatCommunityRankLabel,
-  formatRankTopBadge,
   getRankForExp,
   normalizeGradeForUni,
   OFFICIAL_BOARDS,
@@ -25,7 +22,9 @@ import {
   useOverlayLock,
 } from '@/lib/overlayNavigation';
 import { useAppShellPreferences } from '@/hooks/useAppShellPreferences';
+import { useDelayedLoading } from '@/hooks/useDelayedLoading';
 import { useChapterSwipe } from '@/hooks/useChapterSwipe';
+import { subscribeVisualViewportHeight } from '@/lib/visualViewport';
 import { useKomaProfileState } from '@/hooks/useKomaProfileState';
 import { useLiveNoticeAlerts } from '@/hooks/useLiveNoticeAlerts';
 import { useQaAmbientSimulation } from '@/hooks/useQaAmbientSimulation';
@@ -79,7 +78,6 @@ import { isAdsEnabled, isIapEnabled } from '@/config/appMode';
 import { getClassHours } from '@/data/classHours';
 import { requestRealOsPermission, scheduleFirstPeriodReminder } from '@/lib/native';
 import { requestAllSignupPermissions } from '@/lib/nativePermissions';
-import { type SyllabusCourseEntry } from '@/data/syllabus';
 import {
   consumeIineAtomic,
   fetchReviewRewardStatus,
@@ -206,7 +204,6 @@ import {
   usePendingOfflineSyncCount,
 } from '@/lib/offlineSyncQueue';
 import {
-  hideNativeBannerAd,
   initializeNativeAdMob,
   markIosAttPrompted,
   requestIosAttAndInitAdMob,
@@ -229,7 +226,6 @@ import {
 } from '@/lib/pushNavigation';
 import { ForegroundPushBanner } from '@/components/ForegroundPushBanner';
 import { initRevenueCat, purchaseLikePackNative } from '@/lib/iapService';
-import type { MapRadiusMeters } from '@/components/MapChapter';
 import { GUEST_TUTORIAL_STEP_META, INTERACTIVE_TUTORIAL_STEP_META } from '@/data/tutorialStepMeta';
 
 const TutorialOverlay = dynamic(
@@ -246,6 +242,11 @@ const TutorialLiveCoachHud = dynamic(
 );
 
 // Lazy-loaded chapters & heavy modals to keep First Load JS lean on mobile WebViews
+function DelayedChapterFallback({ variant }: { variant: 'messages' | 'komatomo' }) {
+  const showSkeleton = useDelayedLoading(true);
+  return showSkeleton ? <SkeletonLoader variant={variant} /> : null;
+}
+
 const CourseSearchSheet = dynamic(
   () => import('@/components/CourseSearchSheet').then((m) => m.CourseSearchSheet),
   { ssr: false }
@@ -256,19 +257,19 @@ const TimetableImportModal = dynamic(
 );
 const TimetableChapter = dynamic(
   () => import('@/components/TimetableChapter').then((m) => m.TimetableChapter),
-  { ssr: false, loading: () => <SkeletonLoader variant="timetable" /> }
+  { ssr: false, loading: () => null }
 );
 const MessagesChapter = dynamic(
   () => import('@/components/MessagesChapter').then((m) => m.MessagesChapter),
-  { ssr: false, loading: () => <SkeletonLoader variant="messages" /> }
+  { ssr: false, loading: () => <DelayedChapterFallback variant="messages" /> }
 );
 const MapChapter = dynamic(
   () => import('@/components/MapChapter').then((m) => m.MapChapter),
-  { ssr: false, loading: () => <SkeletonLoader variant="map" /> }
+  { ssr: false, loading: () => null }
 );
 const KomaTomoChapter = dynamic(
   () => import('@/components/KomaTomoChapter').then((m) => m.KomaTomoChapter),
-  { ssr: false, loading: () => <SkeletonLoader variant="komatomo" /> }
+  { ssr: false, loading: () => <DelayedChapterFallback variant="komatomo" /> }
 );
 const MyPageOverlay = dynamic(
   () => import('@/components/MyPageOverlay').then((m) => m.MyPageOverlay),
@@ -296,24 +297,12 @@ const NotificationInboxModal = dynamic(
 );
 import type {
   AccountRoleMode,
-  AppNotificationItem,
-  CampusMapData,
-  CampusName,
   ChatMessage,
   CircleBadgeConfig,
-  DmThread,
   DmThreadMember,
   FontPresetId,
-  FriendNote,
   GraduationSettings,
-  KomaPhotoItem,
-  KomaProfile,
-  KomaPurposeBadge,
-  KomaSpecs,
-  KomaThread,
-  NoticeItem,
   PlanCode,
-  PostItem,
   SemesterArchiveRecord,
   ThemeMode,
   TimetableCourse,
@@ -323,8 +312,11 @@ import type {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function KomaNaviAppPageInner() {
+  useEffect(subscribeVisualViewportHeight, []);
+
   const router = useRouter();
   const [onboarded, setOnboarded] = useState(false);
+  const [homeSearchOpen, setHomeSearchOpen] = useState(false);
   const {
     uni, setUni,
     email, setEmail,
@@ -483,8 +475,6 @@ function KomaNaviAppPageInner() {
     setShowAttModal,
     focusMyPageSection,
     setFocusMyPageSection,
-    komaShortcutSeq,
-    setKomaShortcutSeq,
   } = useAppShellPreferences();
 
   useEffect(() => {
@@ -2741,8 +2731,10 @@ function KomaNaviAppPageInner() {
   });
   useOverlayLock(Boolean(legalCenterState), () => setLegalCenterState(null));
 
+  const previousMainChapter = useRef(0);
   const activeChapterRef = useRef(activeChapter);
   useEffect(() => {
+    if (activeChapter !== 4) previousMainChapter.current = activeChapter;
     activeChapterRef.current = activeChapter;
   }, [activeChapter]);
 
@@ -3305,8 +3297,8 @@ function KomaNaviAppPageInner() {
           <OfflineStatusBanner pendingSyncCount={pendingSyncCount} />
           <main
             ref={viewportRef}
-            style={{ touchAction: 'pan-y' }}
-            className="flex-1 overflow-hidden bg-[#FFFFFF] relative select-none sm:select-text"
+            style={{ touchAction: 'manipulation' }}
+            className="flex-1 min-h-0 min-w-0 overflow-hidden bg-[#FFFFFF] relative select-none sm:select-text"
             {...chapterViewportProps}
           >
             <div
@@ -3353,6 +3345,7 @@ function KomaNaviAppPageInner() {
                   }}
                   onOpenRank={() => setShowRankSheet(true)}
                   onOpenMyPage={() => setShowMyPage(true)}
+                  onSearchOpenChange={setHomeSearchOpen}
                   unreadNotificationsCount={unreadSummary.unreadAppNotificationCount}
                   onOpenNotifications={() => setShowNotificationInbox(true)}
                   externalOpenPostId={pendingBoardPostId}
@@ -3895,7 +3888,7 @@ function KomaNaviAppPageInner() {
                 />
               </section>
 
-              <section className="komanavi-chapter-slide w-[20%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar bg-[var(--kn-bg)]">
+              <section className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar bg-[var(--kn-bg)]">
                 <TimetableChapter
                   uni={uni}
                   faculty={faculty}
@@ -4710,7 +4703,7 @@ function KomaNaviAppPageInner() {
                 />
               </section>
 
-              <section className="komanavi-chapter-slide w-[20%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar flex flex-col">
+              <section className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar flex flex-col">
                 <MapChapter
                   uni={uni}
                   userId={sessionUserId || email || 'local-student'}
@@ -4819,8 +4812,9 @@ function KomaNaviAppPageInner() {
                 />
               </section>
 
-              <section className="komanavi-chapter-slide w-[20%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar flex flex-col bg-[var(--kn-bg)]">
+              <section className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar flex flex-col bg-[var(--kn-bg)]">
                 <KomaTomoChapter
+                  onExit={() => switchChapter(previousMainChapter.current)}
                   uni={uni}
                   userId={sessionUserId}
                   isGuest={isGuest}
@@ -4906,7 +4900,6 @@ function KomaNaviAppPageInner() {
                   myPhotos={myPhotos}
                   doodleIdx={doodleIdx}
                   customPhotoUrl={customPhotoUrl}
-                  quickActionSignal={komaShortcutSeq}
                   showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 4 && !dismissedTips.includes('komatomo_modal_v1')}
                   onDismissTip={() => {
                     if (!dismissedTips.includes('komatomo_modal_v1')) {
@@ -5520,7 +5513,7 @@ function KomaNaviAppPageInner() {
           )}
 
           {/* Frosted Glass Bottom Navigation: 5 Soft-Rounded Icons (Instagram DM Paper-Plane on Tab 2) */}
-          <nav className="glass-bar w-full max-w-full overflow-x-hidden border-t border-[#E4E4E7] px-3 pt-2 pb-[calc(0.5rem+var(--sab))] flex items-center justify-around shrink-0 z-30">
+          {activeChapter !== 4 && !homeSearchOpen && <nav className="glass-bar w-full max-w-full overflow-x-hidden border-t border-[#E4E4E7] px-3 pt-2 pb-[calc(0.5rem+var(--sab))] flex items-center justify-around shrink-0 z-30">
             {[
               {
                 idx: 0,
@@ -5587,14 +5580,10 @@ function KomaNaviAppPageInner() {
                   key={nav.idx}
                   data-tutorial-target={nav.idx === 4 ? 'tutorial-komatomo-entry' : undefined}
                   onClick={() => {
-                    if (nav.idx === 4 && activeChapter === 4) {
-                      setKomaShortcutSeq((s) => s + 1);
-                    } else {
-                      switchChapter(nav.idx);
-                    }
+                    switchChapter(nav.idx);
                   }}
                   aria-label={nav.unreadCount > 0 ? `${nav.label}（未読${nav.unreadCount}件）` : nav.label}
-                  className={`relative p-2.5 rounded-xl kn-press ${
+                  className={`relative min-h-[44px] min-w-[44px] p-2.5 rounded-xl kn-press ${
                     active ? 'text-[#111111]' : 'text-[#8E8E93] hover:text-[#111111]'
                   }`}
                 >
@@ -5608,7 +5597,7 @@ function KomaNaviAppPageInner() {
                 </button>
               );
             })}
-          </nav>
+          </nav>}
         </>
       )}
 
@@ -5784,18 +5773,18 @@ function KomaNaviAppPageInner() {
               .then((result) => { if (!result.ok) showToast(result.error || 'プロフィール写真を同期できませんでした'); })
               .catch(() => showToast('プロフィール写真を同期できませんでした'));
           }}
-          onSaveNickname={(nick) => {
-            setNickname(nick);
+          onSaveNickname={async (nick) => {
+            const cleanName = nick.trim();
+            if (!cleanName) throw new Error('ニックネームを入力してください');
             if (sessionUserId) {
-              void saveRemoteIdentityProfile({ nickname: nick, avatarType: customPhotoUrl ? 'photo' : 'doodle', customPhotoUrl, doodleIdx })
-                .then((result) => {
-                  showToast(result.ok ? 'ニックネームを保存・同期しました' : result.error || 'ニックネームを同期できませんでした');
-                  if (result.ok) void syncFromSupabase(sessionUserId, uni);
-                })
-                .catch(() => showToast('ニックネームを同期できませんでした'));
-            } else {
-              showToast('ニックネームを保存しました');
+              const result = await saveRemoteIdentityProfile({
+                nickname: cleanName, avatarType: customPhotoUrl ? 'photo' : 'doodle', customPhotoUrl, doodleIdx,
+              });
+              if (!result.ok) throw new Error(result.error || 'ニックネームを同期できませんでした');
             }
+            setNickname(cleanName);
+            showToast(sessionUserId ? 'ニックネームを保存・同期しました' : 'ニックネームを保存しました');
+            if (sessionUserId) void syncFromSupabase(sessionUserId, uni);
           }}
           focusSection={focusMyPageSection}
           onClearFocusSection={() => setFocusMyPageSection(null)}
@@ -6620,7 +6609,7 @@ function KomaNaviAppPageInner() {
           aria-live="polite"
           aria-busy={splashPhase === 'showing'}
           aria-label="コマナビを読み込み中"
-          className={`absolute inset-0 z-[90] bg-[var(--kn-bg)] flex flex-col overflow-hidden select-none transition-opacity duration-[220ms] ease-out motion-reduce:transition-none ${
+          className={`absolute inset-0 z-[90] bg-[var(--kn-bg)] flex flex-col overflow-hidden select-none transition-opacity duration-[180ms] ease-out motion-reduce:transition-none ${
             splashPhase === 'exiting' ? 'opacity-0 pointer-events-none' : 'opacity-100'
           }`}
         >

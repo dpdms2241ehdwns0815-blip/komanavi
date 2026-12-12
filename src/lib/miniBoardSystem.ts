@@ -116,10 +116,6 @@ export function generateMiniBoardSlug(seed = ''): string {
   return `mini-${Date.now().toString(36).slice(-6)}`;
 }
 
-export function formatMiniBoardDisplayPath(slug: string): string {
-  return `https://komanavi.app/?mini=${normalizeMiniBoardSlug(slug)}`;
-}
-
 export function validateMiniBoardApplication(params: {
   draft: MiniBoardApplicationDraft;
   existingBoards: Array<{ name: string; slug?: string }>;
@@ -312,30 +308,6 @@ export function saveMiniBoardMetaMap(universityName: string, map: Record<string,
   } catch {
     // ignore storage quota errors
   }
-}
-
-export function loadAllMiniBoardApplications(): MiniBoardApplicationRecord[] {
-  if (typeof window === 'undefined') return [];
-  const all: MiniBoardApplicationRecord[] = [];
-  try {
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const k = window.localStorage.key(i);
-      if (!k || !k.startsWith(MINI_REQ_KEY_PREFIX)) continue;
-      const raw = window.localStorage.getItem(k);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        for (const item of parsed) {
-          if (item && typeof item === 'object' && typeof item.id === 'string') {
-            all.push(item as MiniBoardApplicationRecord);
-          }
-        }
-      }
-    }
-  } catch {
-    return all;
-  }
-  return all.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
 export const MINI_BOARD_TICKET_PREFIX = '[MINI_BOARD_REQUEST] ';

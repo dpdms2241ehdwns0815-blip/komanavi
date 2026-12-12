@@ -126,7 +126,7 @@ export function TaskOverviewSheet({
 
           <div
             ref={sheet.scrollRef}
-            className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 py-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-2"
+            className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 py-3 pb-[calc(1rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] space-y-2"
           >
             {visibleTasks.length === 0 ? (
               <div className="py-10 px-4 text-center rounded-2xl bg-[#FAFAFA] border border-dashed border-[#E4E4E7]">

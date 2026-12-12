@@ -74,7 +74,7 @@ export function useDismissOnOutside(
       document.addEventListener('keydown', handleKeyDown, true);
     }
     if (dismissOnScroll) {
-      document.addEventListener('scroll', handleScroll, true);
+      document.addEventListener('scroll', handleScroll, { capture: true, passive: true });
     }
 
     return () => {

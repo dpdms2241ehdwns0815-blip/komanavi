@@ -10,6 +10,7 @@ import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import type { UnifiedChatMessage } from '@/components/RichChatThreadView';
+import { HeaderPill } from '@/components/ui/AppHeader';
 
 const RichChatThreadView = dynamic(
   () => import('@/components/RichChatThreadView').then((m) => m.RichChatThreadView),
@@ -25,7 +26,7 @@ import {
 } from '@/lib/statusNoteTimer';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { loadDmThreadPrefs, saveDmThreadPrefs, type DmThreadPrefs, type RoomReadWatermark } from '@/lib/unreadState';
-import { getLatestThreadMessage, getThreadLastMessageTimestamp, sortThreadsPinnedFirstNewest } from '@/lib/threadSort';
+import { getLatestThreadMessage, sortThreadsPinnedFirstNewest } from '@/lib/threadSort';
 import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
@@ -37,6 +38,7 @@ import { getCircleBadgeClass } from '@/lib/campusGroups';
 import { normalizeOfficialNoticeMessages } from '@/lib/universityNoticeService';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
 import { useProgressiveList, useVirtualListWindow } from '@/hooks/useProgressiveList';
+import { useDelayedLoading } from '@/hooks/useDelayedLoading';
 import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
 import type {
   ChatMessage,
@@ -47,8 +49,6 @@ import type {
   KomaProfile,
   UniversityName,
 } from '@/types/komanavi';
-
-export const getDmThreadLastMessageTimestamp = getThreadLastMessageTimestamp;
 
 interface MessagesChapterProps {
   uni: UniversityName;
@@ -286,7 +286,6 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   const [viewingNote, setViewingNote] = useState<FriendNote | null>(null);
   const [notePopOrigin, setNotePopOrigin] = useState<{ dx: number; dy: number }>({ dx: 0, dy: -140 });
   const [noteReply, setNoteReply] = useState('');
-  const [chatInput, setChatInput] = useState('');
 
   // Official university portal onboarding modal
   const [officialPortalOpen, setOfficialPortalOpen] = useState(false);
@@ -497,6 +496,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
       }
     },
   });
+  const showThreadsSkeleton = useDelayedLoading(Boolean(props.isLoadingThreads || msgPull.refreshing));
 
   if (props.isGuest) {
     return (
@@ -541,7 +541,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         msgPull.containerRef(el);
       }}
       {...msgPull.handlers}
-      className="relative w-full max-w-full overflow-x-hidden pb-16 min-h-full bg-[var(--kn-bg)]"
+      className="relative w-full max-w-full overflow-x-clip pb-16 min-h-full bg-[var(--kn-bg)]"
     >
       <PullToRefreshIndicator
         indicatorRef={msgPull.indicatorRef}
@@ -554,17 +554,16 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         variant="canvas"
         title="メッセージ"
         right={
-          <button
+          <HeaderPill
             type="button"
             onClick={() => setComposeOpen(true)}
-            className="px-3.5 py-1.5 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-semibold kn-press inline-flex items-center gap-1 transition-colors"
           >
             <span>+ 新規トーク</span>
-          </button>
+          </HeaderPill>
         }
       />
 
-      <div className="px-3.5 pt-1.5 space-y-3">
+      <div className="px-4 pt-1.5 space-y-3">
       {/* Island 1: Notes Tray — Borderless White Section Card */}
       <div className="kn-section-card relative overflow-hidden">
         <div
@@ -688,7 +687,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
       <div className="kn-section-card overflow-hidden">
         {filtered.length === 0 ? (
           props.isLoadingThreads || msgPull.refreshing ? (
-            <SkeletonLoader variant="messagesRows" />
+            showThreadsSkeleton ? <SkeletonLoader variant="messagesRows" /> : null
           ) : (
             <div className="px-4 py-6">
               <EmptyStateCard
@@ -833,7 +832,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                         </svg>
                       </span>
                     )}
-                    <span className={`text-[14px] leading-[1.35] truncate ${showUnreadDot ? 'font-bold text-[var(--kn-text-primary)]' : 'font-semibold text-[var(--kn-text-primary)]'}`}>
+                    <span className={`text-[15px] leading-[1.35] truncate text-[var(--kn-text-primary)] ${showUnreadDot ? 'font-bold' : 'font-semibold'}`}>
                       {displayName}
                     </span>
                     {isMuted && (
@@ -848,7 +847,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     )}
                     {th.circleBadge?.label ? (
                       <span
-                        className={`${getCircleBadgeClass(th.circleBadge.tone)} px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0`}
+                        className={`${getCircleBadgeClass(th.circleBadge.tone)} px-1.5 py-0.5 rounded-md text-[10px] font-semibold shrink-0 max-w-[45%] truncate`}
                       >
                         {th.circleBadge.label}
                       </span>
@@ -860,7 +859,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                       )
                     )}
                   </div>
-                  <span className="font-num text-[11px] text-[var(--kn-text-muted)] shrink-0">
+                  <span className={`font-num text-[11px] shrink-0 ${showUnreadDot ? 'text-[var(--kn-brand)] font-semibold' : 'text-[var(--kn-text-muted)]'}`}>
                     {formatNoticeRelativeDate(
                       lastMsg?.createdAtIso ?? th.lastMessageAt ?? lastMsg?.time ?? th.time,
                       { now: chatNowMs }
@@ -897,9 +896,9 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     }
                     return (
                       <p
-                        className={`text-[12.5px] leading-[1.45] truncate min-w-0 flex-1 ${
+                        className={`text-[13px] leading-[1.45] truncate min-w-0 flex-1 ${
                           showUnreadDot
-                            ? 'font-semibold text-[var(--kn-text-primary)]'
+                            ? 'font-medium text-[var(--kn-text-primary)]'
                             : 'text-[var(--kn-text-secondary)]'
                         }`}
                       >
@@ -947,7 +946,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     type="button"
                     aria-label="閉じる"
                     onClick={() => setEditingNote(false)}
-                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
+                    className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
                   </button>
@@ -956,7 +955,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               <div
                 ref={editNoteSheet.scrollRef}
                 className={`flex-1 overflow-y-auto no-scrollbar p-5 flex flex-col gap-4 ${
-                  editNoteSheet.isFullscreen ? 'pb-[max(1.25rem,env(safe-area-inset-bottom))]' : 'safe-sheet-pb'
+                  editNoteSheet.isFullscreen ? 'pb-5' : 'safe-sheet-pb'
                 }`}
               >
                 <div className={editNoteSheet.isFullscreen ? 'space-y-4 pt-2' : 'space-y-3'}>
@@ -1118,7 +1117,10 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         return (
           <ModalPortal>
             <div className="absolute inset-0 z-40 flex items-center justify-center">
-              <div className="relative w-full h-full bg-[#FFFFFF] overflow-hidden flex flex-col anim-slide">
+              <div
+                data-chat-drawer={currentView.category === '公式・通知' ? undefined : isGroupRoom ? 'group' : 'dm'}
+                className="kn-thread-drawer relative w-full h-full bg-[#FFFFFF] overflow-hidden flex flex-col anim-slide"
+              >
                 <RichChatThreadView
                   key={currentView.id}
                   threadId={currentView.id}
@@ -1156,7 +1158,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                       : undefined
                   }
                   isGroupRoom={isGroupRoom}
-                  isRoomManager={isRoomManager}
+                  isRoomManager={isGroupRoom && isRoomManager}
                   isReadOnlyChannel={currentView.category === '公式・通知'}
                   readOnlyNoticeText="このチャンネルは配信専用です（ユーザーからのメッセージ送信はできません）"
                   myMemberName={myNick}
@@ -1594,7 +1596,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   type="button"
                   aria-label="閉じる"
                   onClick={() => setViewingNote(null)}
-                  className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
+                  className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
                 >
                   <AppIcon name="close" className="w-4 h-4" />
                 </button>
@@ -1841,7 +1843,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   {selectedCandidates.length > 0 && (
                     <div
                       {...inviteChipsDrag.handlers}
-                      className="mt-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing pb-0.5"
+                      className="mt-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing pb-0.5"
                     >
                       {selectedCandidates.map((sel) => (
                         <button

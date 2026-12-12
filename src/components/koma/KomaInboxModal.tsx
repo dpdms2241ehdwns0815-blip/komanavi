@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
+import { useCommunitySwipe } from './useCommunitySwipe';
 import { hapticLight } from '@/lib/haptics';
 import { formatMeetupPreview, getChatListMediaPreview } from '@/lib/meetupMessage';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
@@ -26,6 +27,10 @@ export interface KomaIncomingTalkRequest {
 }
 
 interface KomaInboxModalProps {
+  searchOpen: boolean;
+  onCloseSearch: () => void;
+  onSwipeTab: (tab: 'feed' | 'my') => void;
+  renderChrome: (close: () => void) => React.ReactNode;
   threads: KomaThread[];
   profiles: KomaProfile[];
   incomingRequests?: KomaIncomingTalkRequest[];
@@ -49,9 +54,13 @@ interface KomaInboxModalProps {
 }
 
 export function KomaInboxModal({
-  threads,
+  searchOpen,
+  onCloseSearch,
+  onSwipeTab,
+  renderChrome,
+  threads: allThreads,
   profiles,
-  incomingRequests = [],
+  incomingRequests: allRequests = [],
   initialTab = 'threads',
   onTabChange,
   pinnedThreadIds = [],
@@ -70,9 +79,18 @@ export function KomaInboxModal({
   onRequestsViewed,
   onToast,
 }: KomaInboxModalProps) {
+  const [query, setQuery] = useState('');
+  const term = searchOpen ? query.trim().toLowerCase() : '';
+  const threads = useMemo(() => term ? allThreads.filter((thread) =>
+    [thread.name, profiles.find((p) => p.id === thread.profileId)?.name, ...thread.messages.map((m) => m.text)]
+      .some((text) => text?.toLowerCase().includes(term))) : allThreads, [allThreads, profiles, term]);
+  const incomingRequests = term ? allRequests.filter((r) =>
+    [r.profile.name, r.message].some((text) => text.toLowerCase().includes(term))) : allRequests;
   const chatNowMs = useChatClockTick();
   const [activeTab, setActiveTab] = useState<'threads' | 'requests'>(initialTab);
-  const [tabAnimClass, setTabAnimClass] = useState<string>('');
+  const [tabAnimClass, setTabAnimClass] = useState(
+    initialTab === 'requests' ? 'koma-subtab-enter-left' : 'koma-subtab-enter-right'
+  );
   const [actionSheetThread, setActionSheetThread] = useState<KomaThread | null>(null);
   useOverlayLock(Boolean(actionSheetThread), () => setActionSheetThread(null));
   const [openMenuReqId, setOpenMenuReqId] = useState<string | null>(null);
@@ -83,38 +101,9 @@ export function KomaInboxModal({
   });
   const [reportedRequestIds, setReportedRequestIds] = useState<string[]>([]);
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
-  const inboxTabPanelRef = useRef<HTMLDivElement | null>(null);
-  const tabSwipeRef = useRef<{
-    active: boolean;
-    locked: boolean;
-    sx: number;
-    sy: number;
-    dx: number;
-    dy: number;
-    t0: number;
-    pointerId: number | null;
-    source: 'touch' | 'pointer' | null;
-  }>({
-    active: false,
-    locked: false,
-    sx: 0,
-    sy: 0,
-    dx: 0,
-    dy: 0,
-    t0: 0,
-    pointerId: null,
-    source: null,
-  });
-
   const switchInboxTab = (next: 'threads' | 'requests') => {
     if (next === activeTab) return;
     setTabAnimClass(next === 'requests' ? 'koma-subtab-enter-right' : 'koma-subtab-enter-left');
-    if (inboxTabPanelRef.current) {
-      inboxTabPanelRef.current.style.transition = '';
-      inboxTabPanelRef.current.style.transform = '';
-      inboxTabPanelRef.current.style.opacity = '';
-      inboxTabPanelRef.current.style.willChange = '';
-    }
     setActiveTab(next);
     onTabChange?.(next);
   };
@@ -164,163 +153,29 @@ export function KomaInboxModal({
     { topColor: '#141720', bottomColor: '#141720' }
   );
 
-  const applyInboxDragTransform = (dx: number, animate = false) => {
-    const el = inboxTabPanelRef.current;
-    if (!el) return;
-    const reduced =
-      typeof window !== 'undefined' &&
-      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-    el.style.willChange = animate && dx === 0 ? '' : 'transform, opacity';
-    el.style.transition =
-      animate && !reduced
-        ? 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease'
-        : 'none';
-    el.style.transform = dx === 0 ? 'translate3d(0, 0, 0)' : `translate3d(${dx}px, 0, 0)`;
-    el.style.opacity = dx === 0 ? '1' : String(Math.max(0.76, 1 - Math.abs(dx) / 520));
+  // Feed ↔ threads ↔ requests ↔ My, including swipes across the header and segments.
+  const swipeToRequests = activeTab === 'threads' ? () => {
+    void hapticLight();
+    switchInboxTab('requests');
+  } : undefined;
+  const swipeToThreads = activeTab === 'requests' ? () => {
+    void hapticLight();
+    switchInboxTab('threads');
+  } : undefined;
+  const switchCommunityTab = (tab: 'feed' | 'my') => {
+    onCloseInbox();
+    onSwipeTab(tab);
   };
-
-  const buildTabSwipeHandlers = (targetTab: 'threads' | 'requests') => ({
-    onTouchStart: (e: React.TouchEvent<HTMLDivElement>) => {
-      inboxPull.handlers.onTouchStart(e);
-      if (e.touches.length !== 1) return;
-      tabSwipeRef.current = {
-        active: true,
-        locked: false,
-        sx: e.touches[0].clientX,
-        sy: e.touches[0].clientY,
-        dx: 0,
-        dy: 0,
-        t0: Date.now(),
-        pointerId: null,
-        source: 'touch',
-      };
-    },
-    onTouchMove: (e: React.TouchEvent<HTMLDivElement>) => {
-      inboxPull.handlers.onTouchMove(e);
-      const sw = tabSwipeRef.current;
-      if (!sw.active || sw.source !== 'touch' || e.touches.length !== 1) return;
-      sw.dx = e.touches[0].clientX - sw.sx;
-      sw.dy = e.touches[0].clientY - sw.sy;
-      if (!sw.locked) {
-        if (Math.hypot(sw.dx, sw.dy) < 9) return;
-        const rightWay = (targetTab === 'requests' && sw.dx < 0) || (targetTab === 'threads' && sw.dx > 0);
-        if (rightWay && Math.abs(sw.dx) >= Math.abs(sw.dy) * 0.92) {
-          inboxPull.cancelPull();
-          sw.locked = true;
-          sw.sx = e.touches[0].clientX;
-          sw.dx = 0;
-          sw.t0 = Date.now();
-        } else {
-          sw.active = false;
-          return;
-        }
-      }
-      sw.dx = e.touches[0].clientX - sw.sx;
-      const damped = (targetTab === 'requests' ? Math.min(0, sw.dx) : Math.max(0, sw.dx)) * 0.88;
-      applyInboxDragTransform(damped, false);
-    },
-    onTouchEnd: (e: React.TouchEvent<HTMLDivElement>) => {
-      inboxPull.handlers.onTouchEnd();
-      const sw = tabSwipeRef.current;
-      if (!sw.active || sw.source !== 'touch') return;
-      const wasLocked = sw.locked;
-      sw.active = false;
-      sw.locked = false;
-      sw.source = null;
-      const velocity = Math.abs(sw.dx) / Math.max(1, Date.now() - sw.t0);
-      const fastFlick = Math.abs(sw.dx) >= 20 && velocity >= 0.28;
-      const matched =
-        (targetTab === 'requests' && (sw.dx <= -42 || (sw.dx < 0 && fastFlick))) ||
-        (targetTab === 'threads' && (sw.dx >= 42 || (sw.dx > 0 && fastFlick)));
-      if (matched) {
-        void hapticLight();
-        switchInboxTab(targetTab);
-      } else if (wasLocked) {
-        applyInboxDragTransform(0, true);
-      }
-      void e;
-    },
-    onTouchCancel: (e: React.TouchEvent<HTMLDivElement>) => {
-      inboxPull.handlers.onTouchCancel();
-      void e;
-      const wasLocked = tabSwipeRef.current.locked;
-      tabSwipeRef.current.active = false;
-      tabSwipeRef.current.locked = false;
-      tabSwipeRef.current.source = null;
-      if (wasLocked) applyInboxDragTransform(0, true);
-    },
-    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
-      inboxPull.handlers.onPointerDown?.(e);
-      if (e.pointerType === 'touch' || e.button !== 0) return;
-      tabSwipeRef.current = {
-        active: true,
-        locked: false,
-        sx: e.clientX,
-        sy: e.clientY,
-        dx: 0,
-        dy: 0,
-        t0: Date.now(),
-        pointerId: e.pointerId,
-        source: 'pointer',
-      };
-    },
-    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
-      inboxPull.handlers.onPointerMove?.(e);
-      const sw = tabSwipeRef.current;
-      if (!sw.active || sw.source !== 'pointer' || sw.pointerId !== e.pointerId) return;
-      sw.dx = e.clientX - sw.sx;
-      sw.dy = e.clientY - sw.sy;
-      if (!sw.locked) {
-        if (Math.hypot(sw.dx, sw.dy) < 9) return;
-        const rightWay = (targetTab === 'requests' && sw.dx < 0) || (targetTab === 'threads' && sw.dx > 0);
-        if (rightWay && Math.abs(sw.dx) >= Math.abs(sw.dy) * 0.92) {
-          inboxPull.cancelPull();
-          sw.locked = true;
-          sw.sx = e.clientX;
-          sw.dx = 0;
-          sw.t0 = Date.now();
-        } else {
-          sw.active = false;
-          return;
-        }
-      }
-      sw.dx = e.clientX - sw.sx;
-      const damped = (targetTab === 'requests' ? Math.min(0, sw.dx) : Math.max(0, sw.dx)) * 0.88;
-      applyInboxDragTransform(damped, false);
-    },
-    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
-      inboxPull.handlers.onPointerUp?.(e);
-      const sw = tabSwipeRef.current;
-      if (!sw.active || sw.source !== 'pointer' || sw.pointerId !== e.pointerId) return;
-      const wasLocked = sw.locked;
-      sw.active = false;
-      sw.locked = false;
-      sw.source = null;
-      sw.pointerId = null;
-      const velocity = Math.abs(sw.dx) / Math.max(1, Date.now() - sw.t0);
-      const fastFlick = Math.abs(sw.dx) >= 20 && velocity >= 0.28;
-      const matched =
-        (targetTab === 'requests' && (sw.dx <= -42 || (sw.dx < 0 && fastFlick))) ||
-        (targetTab === 'threads' && (sw.dx >= 42 || (sw.dx > 0 && fastFlick)));
-      if (matched) {
-        void hapticLight();
-        switchInboxTab(targetTab);
-      } else if (wasLocked) {
-        applyInboxDragTransform(0, true);
-      }
-    },
-    onPointerCancel: (e: React.PointerEvent<HTMLDivElement>) => {
-      inboxPull.handlers.onPointerCancel?.();
-      const sw = tabSwipeRef.current;
-      if (sw.source !== 'pointer' || sw.pointerId !== e.pointerId) return;
-      const wasLocked = sw.locked;
-      sw.active = false;
-      sw.locked = false;
-      sw.source = null;
-      sw.pointerId = null;
-      if (wasLocked) applyInboxDragTransform(0, true);
+  const inboxSwipe = useCommunitySwipe({
+    disabled: Boolean(actionSheetThread || openMenuReqId),
+    left: swipeToRequests ?? (() => switchCommunityTab('my')),
+    right: swipeToThreads ?? (() => switchCommunityTab('feed')),
+    onLock: () => {
+      clearLongPress();
+      inboxPull.cancelPull();
     },
   });
+  useEffect(() => clearLongPress, []);
 
   const hasUnreadThreads = useMemo(
     () => sortedThreads.some((t) => t.unread && !mutedThreadIds.includes(t.id)),
@@ -334,29 +189,25 @@ export function KomaInboxModal({
           role="dialog"
           aria-modal="true"
           aria-label="コマ友メッセージ"
-          className="relative w-full max-w-full h-full bg-[var(--kn-bg)] overflow-hidden flex flex-col anim-slide"
+          {...inboxSwipe}
+          className="relative w-full max-w-full h-full bg-[var(--kn-bg)] overflow-hidden flex flex-col"
         >
-          <header className="bg-[var(--kn-bg)] px-4 pt-3 pb-2 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2">
-              <button type="button" aria-label="戻る" onClick={onCloseInbox} className="w-8 h-8 -ml-1 rounded-full hover:bg-[var(--kn-surface)] flex items-center justify-center text-[var(--kn-text-primary)] transition-colors smooth-tap">
-                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="15 18 9 12 15 6" />
-                </svg>
-              </button>
-              <h2 className="text-[17px] font-bold text-[var(--kn-text-primary)] tracking-tight">コマ友メッセージ</h2>
+          {renderChrome(onCloseInbox)}
+          {searchOpen && (
+            <div className="mx-4 flex items-center gap-1 pb-2">
+              <button type="button" aria-label="戻る" title="検索を閉じる" onClick={onCloseSearch} className="kn-press w-[44px] h-[44px]">←</button>
+              <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} aria-label="トーク検索"
+                placeholder="名前・メッセージを検索" className="min-w-0 flex-1 bg-white rounded-2xl px-3 min-h-[44px] text-base" />
             </div>
-            {activeTab === 'threads' && sortedThreads.length > 0 && (
-              <span className="text-[11px] text-[var(--kn-text-secondary)]">長押しで設定</span>
-            )}
-          </header>
-
+          )}
           {(
             <div className="px-3.5 pb-2.5 bg-[var(--kn-bg)] shrink-0">
               <div className="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-[#E5E8EC]">
                 <button
                   type="button"
+                  aria-pressed={activeTab === 'threads'}
                   onClick={() => switchInboxTab('threads')}
-                  className={`py-2 px-2 rounded-[11px] text-[12px] font-bold transition-colors inline-flex items-center justify-center gap-1.5 smooth-tap ${
+                  className={`min-h-[36px] px-1 rounded-[11px] text-[12px] tracking-tight font-bold transition-colors inline-flex items-center justify-center gap-1 smooth-tap ${
                     activeTab === 'threads'
                       ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                       : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -369,8 +220,9 @@ export function KomaInboxModal({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={activeTab === 'requests'}
                   onClick={() => switchInboxTab('requests')}
-                  className={`py-2 px-2 rounded-[11px] text-[12px] font-bold transition-colors inline-flex items-center justify-center gap-1.5 smooth-tap ${
+                  className={`min-h-[36px] px-1 rounded-[11px] text-[12px] tracking-tight font-bold transition-colors inline-flex items-center justify-center gap-1 smooth-tap ${
                     activeTab === 'requests'
                       ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                       : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -385,13 +237,14 @@ export function KomaInboxModal({
             </div>
           )}
 
+          <div key={activeTab} data-community-panel className={`flex flex-col flex-1 min-h-0 ${tabAnimClass}`}>
           {activeTab === 'requests' ? (
             <div
               ref={(el) => {
                 scrollBodyRef.current = el;
                 inboxPull.containerRef(el);
               }}
-              {...buildTabSwipeHandlers('threads')}
+              {...inboxPull.handlers}
               onClick={() => {
                 if (openMenuReqId) setOpenMenuReqId(null);
               }}
@@ -405,9 +258,7 @@ export function KomaInboxModal({
               />
               <div ref={inboxPull.contentRef} className="min-h-full">
               <div
-                ref={inboxTabPanelRef}
-                key={`inbox-tab-${activeTab}`}
-                className={`px-3.5 pt-1 pb-6 space-y-3 min-h-full ${tabAnimClass}`}
+                className="px-3.5 pt-1 pb-[calc(7rem+var(--sab))] space-y-3 min-h-full"
               >
               <div className="px-1 py-0.5 text-[var(--kn-text-secondary)] text-[12px] font-medium flex items-center gap-1.5">
                 <AppIcon name="shield" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] shrink-0" />
@@ -553,7 +404,7 @@ export function KomaInboxModal({
                 scrollBodyRef.current = el;
                 inboxPull.containerRef(el);
               }}
-              {...buildTabSwipeHandlers('requests')}
+              {...inboxPull.handlers}
               className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-[var(--kn-bg)] overscroll-y-contain"
             >
               <PullToRefreshIndicator
@@ -562,7 +413,7 @@ export function KomaInboxModal({
                 refreshing={inboxPull.refreshing}
                 armed={inboxPull.armed}
               />
-              <div ref={inboxPull.contentRef} className="min-h-full px-3.5 pt-1 pb-6">
+              <div ref={inboxPull.contentRef} className="min-h-full px-3.5 pt-1 pb-[calc(7rem+var(--sab))]">
                 <div className="kn-section-card py-16 px-6 text-center space-y-3 text-[13px] text-[var(--kn-text-secondary)]">
                   <div className="font-semibold text-[var(--kn-text-primary)]">まだ進行中のトークはありません</div>
                   {incomingRequests.length > 0 && (
@@ -583,7 +434,7 @@ export function KomaInboxModal({
                 scrollBodyRef.current = el;
                 inboxPull.containerRef(el);
               }}
-              {...buildTabSwipeHandlers('requests')}
+              {...inboxPull.handlers}
               className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-[var(--kn-bg)] overscroll-y-contain"
             >
               <PullToRefreshIndicator
@@ -592,11 +443,9 @@ export function KomaInboxModal({
                 refreshing={inboxPull.refreshing}
                 armed={inboxPull.armed}
               />
-              <div ref={inboxPull.contentRef} className="min-h-full px-3.5 pt-1 pb-6">
+              <div ref={inboxPull.contentRef} className="min-h-full px-3.5 pt-1 pb-[calc(7rem+var(--sab))]">
               <div
-                ref={inboxTabPanelRef}
-                key={`inbox-tab-${activeTab}`}
-                className={`kn-section-card divide-y divide-[var(--kn-border-subtle)] overflow-hidden ${tabAnimClass}`}
+                className="rounded-[20px] bg-[#FFFFFF] divide-y divide-[var(--kn-border-subtle)] overflow-hidden"
               >
               {sortedThreads.map((kth) => {
                 const profMatch = profiles.find((p) => p.id === kth.profileId);
@@ -637,18 +486,18 @@ export function KomaInboxModal({
                       }
                       onOpenThread(kth.id);
                     }}
-                    className="px-4 py-3.5 flex items-center gap-3 cursor-pointer hover:bg-[var(--kn-surface-subtle)] transition-colors select-none"
+                    className="px-3.5 py-3 flex items-center gap-3 cursor-pointer hover:bg-[var(--kn-surface-subtle)] transition-colors select-none"
                   >
                     <KomaPhotoAvatar
                       photo={profMatch ? getKomaAccountAvatarPhoto(profMatch) : undefined}
                       doodleIdx={profMatch?.doodleIdx}
                       name={kth.name}
-                      sizeClass="w-12 h-12 shrink-0"
+                      sizeClass="w-[44px] h-[44px] shrink-0"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2 min-w-0">
                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                          <span className={`text-[14px] truncate ${isUnread ? 'font-bold text-[var(--kn-text-primary)]' : 'font-semibold text-[var(--kn-text-primary)]'}`}>
+                          <span className={`text-[14px] font-bold text-[#191F28] truncate`}>
                             {kth.name}
                           </span>
                           {isPinned && (
@@ -666,7 +515,7 @@ export function KomaInboxModal({
                           {formatNoticeRelativeDate(last?.createdAtIso ?? last?.time ?? kth.time, { now: chatNowMs })}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between gap-2 mt-0.5 min-w-0">
+                      <div className="flex items-center justify-between gap-2 mt-1 min-w-0">
                         {mediaBadge ? (
                           <div className="flex items-center gap-1.5 min-w-0 flex-1">
                             <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
@@ -695,6 +544,8 @@ export function KomaInboxModal({
             </div>
           )}
 
+          </div>
+
           {/* Apple iOS Action Sheet for Long-Press Thread Settings */}
           {actionSheetThread && (
             <div
@@ -705,7 +556,7 @@ export function KomaInboxModal({
                 className="w-full max-w-full space-y-2 anim-up"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="kn-section-card divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                <div className="rounded-[20px] bg-[#FFFFFF] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
                   <div className="px-4 py-2.5 text-center text-[11.5px] font-semibold text-[var(--kn-text-secondary)] truncate">
                     {actionSheetThread.name}
                   </div>

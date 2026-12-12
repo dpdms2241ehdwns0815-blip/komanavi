@@ -54,12 +54,6 @@ export function getCurrentSemester(): string {
   return raw || DEFAULT_CURRENT_SEMESTER;
 }
 
-export function getConfiguredAcademicYearFromSemester(): number | null {
-  const raw = (process.env.NEXT_PUBLIC_CURRENT_SEMESTER ?? '').trim();
-  const match = /^(\d{4})\b/.exec(raw);
-  return match ? Number(match[1]) : null;
-}
-
 export function isReviewBoostEnabled(): boolean {
   return isCommercialMode();
 }

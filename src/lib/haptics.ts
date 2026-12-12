@@ -1,3 +1,5 @@
+
+
 import { Capacitor } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 
@@ -47,14 +49,5 @@ export async function hapticWarning(): Promise<void> {
     await Haptics.notification({ type: NotificationType.Warning });
   } catch {
     // Ignore on emulators or unsupported devices
-  }
-}
-
-export async function hapticSelection(): Promise<void> {
-  if (!isNativeHapticsSupported()) return;
-  try {
-    await Haptics.selectionChanged();
-  } catch {
-    // Fallback quietly
   }
 }

@@ -1,0 +1,181 @@
+/* Both chat renderers place the toolbar above the scrollable drawer body. */
+[data-chat-drawer] aside > :first-child {
+  padding: max(10px, var(--sat)) 12px 6px;
+}
+
+[data-chat-drawer] aside > :first-child button {
+  width: 44px;
+  height: 44px;
+  background: var(--kn-surface);
+  color: var(--kn-text-primary);
+}
+
+[data-chat-drawer] aside > :first-child button[aria-pressed="true"] {
+  color: var(--kn-brand);
+  background: #E8F3FF;
+}
+
+[data-chat-drawer] aside > :first-child button[aria-pressed="false"] {
+  color: var(--kn-text-secondary);
+}
+
+[data-chat-drawer] aside > :first-child button > svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Keep the original labelled controls and the inline icons as the legacy fallback. */
+@supports (mask-image: none) or (-webkit-mask-image: none) {
+  [data-chat-drawer] aside > :first-child button[aria-pressed="true"] {
+    --drawer-icon: url('/assets/chat/bell.svg');
+  }
+
+  [data-chat-drawer] aside > :first-child button[aria-pressed="false"] {
+    --drawer-icon: url('/assets/chat/bell-off.svg');
+  }
+
+  [data-chat-drawer] aside > :first-child > div > button:last-child {
+    --drawer-icon: url('/assets/chat/settings.svg');
+  }
+
+  [data-chat-drawer] aside > :first-child > div > button:is([aria-pressed], :last-child) > svg {
+    display: none;
+  }
+
+  [data-chat-drawer] aside > :first-child > div > button:is([aria-pressed], :last-child)::before {
+    content: '';
+    width: 23px;
+    height: 23px;
+    background-color: currentColor;
+    -webkit-mask: var(--drawer-icon) center / contain no-repeat;
+    mask: var(--drawer-icon) center / contain no-repeat;
+  }
+}
+
+[data-chat-drawer] aside > .overflow-y-auto {
+  min-height: 0;
+  padding: 6px 12px max(20px, var(--sab));
+  scroll-padding-top: 6px;
+  overscroll-behavior-y: contain;
+}
+
+[data-chat-drawer] aside :is(button, a):focus-visible {
+  outline: 2px solid var(--kn-border-focus);
+  outline-offset: -2px;
+}
+
+/* DM drawer body: profile, shared media, then the settings block with members. */
+[data-chat-drawer="dm"] aside > :last-child > :first-child .flex-col > .rounded-full {
+  width: 52px;
+  height: 52px;
+}
+
+[data-chat-drawer="dm"] aside > :last-child > :first-child .truncate:first-child {
+  color: var(--kn-text-primary);
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+
+[data-chat-drawer="dm"] aside > :last-child > :nth-child(2) > :first-child {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+[data-chat-drawer="dm"] aside > :last-child > :nth-child(2) > :first-child > span,
+.kn-thread-drawer aside > :last-child > :last-child > :first-child {
+  color: var(--kn-text-primary);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+[data-chat-drawer="dm"] aside > :last-child > :nth-child(2) > :first-child button {
+  min-height: 38px;
+  padding-inline: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-chat-drawer="dm"] aside > :last-child > :nth-child(2) .bg-\[\#FAF9F6\] {
+  background: var(--kn-surface-subtle);
+  overflow-wrap: anywhere;
+}
+
+/* Give settings, members and destructive actions their own surfaces. */
+.kn-thread-drawer aside > :last-child > :last-child {
+  background: transparent;
+  padding: 0;
+}
+
+.kn-thread-drawer aside > :last-child > :last-child > :first-child {
+  background: var(--kn-surface);
+  border-radius: 20px 20px 0 0;
+  padding: 16px 16px 4px;
+}
+
+.kn-thread-drawer aside > :last-child > :last-child > .divide-y {
+  margin-top: 0;
+  padding: 0 16px 4px;
+  background: var(--kn-surface);
+  border-radius: 0 0 20px 20px;
+}
+
+.kn-thread-drawer aside > :last-child > :last-child > :nth-child(n+3) {
+  margin-top: 12px;
+}
+
+/* Shared thread drawer: the member card follows the settings heading and action list.
+   Match the campus group roster without changing its existing role and expansion logic. */
+.kn-thread-drawer aside > :last-child > :last-child > .divide-y + div > :first-child > span:first-child {
+  color: var(--kn-text-primary);
+}
+
+.kn-thread-drawer aside > :last-child > :last-child > .divide-y + div > .divide-y {
+  background-color: var(--kn-surface);
+  padding-inline: 0.25rem;
+}
+
+.kn-thread-drawer aside > :last-child > :last-child > .divide-y + div > .divide-y > div {
+  padding-inline: 0.625rem;
+}
+
+.kn-thread-drawer aside .divide-y > div > .flex > .flex > .rounded-full {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.kn-thread-drawer aside .divide-y + div > button[aria-expanded],
+[data-chat-drawer] aside section[aria-label="参加メンバー"] > button[aria-expanded] {
+  min-height: 44px;
+}
+
+[data-chat-drawer="dm"] aside > :last-child > :last-child > .divide-y > button {
+  color: var(--kn-text-primary);
+  min-height: 50px;
+  padding-block: 10px;
+  font-size: 13px;
+}
+
+[data-chat-drawer] aside button[role="switch"][aria-checked="true"] > span:last-child {
+  background: #10b981;
+}
+
+[data-chat-drawer] aside button[role="switch"] > span:last-child > span {
+  background: white;
+}
+
+/* Keep the wallpaper status and reset action readable in the 84%-width panel. */
+[data-chat-drawer="dm"] aside input[type="file"] + button {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  color: var(--kn-text-primary);
+  min-height: 44px;
+  font-size: 13px;
+}
+
+[data-chat-drawer="dm"] aside input[type="file"] + button + button {
+  min-height: 44px;
+  flex-shrink: 0;
+}

@@ -220,7 +220,7 @@ export function useChapterSwipe({
         const deltaX = e.touches[0].clientX - st.sx;
         const deltaY = e.touches[0].clientY - st.sy;
         if (st.mode === 'pending') {
-          const axis = classifySwipeVector(deltaX, deltaY, 10);
+          const axis = classifySwipeVector(deltaX, deltaY, 12);
           if (axis === 'pending') return;
           if (axis === 'horizontal') {
             if (shouldYieldToInnerScroller(st.hScrollEl, deltaX)) {
@@ -326,7 +326,7 @@ export function useChapterSwipe({
         const deltaX = e.clientX - st.sx;
         const deltaY = e.clientY - st.sy;
         if (st.mode === 'pending') {
-          const axis = classifySwipeVector(deltaX, deltaY, 10);
+          const axis = classifySwipeVector(deltaX, deltaY, 12);
           if (axis === 'pending') return;
           if (axis === 'horizontal') {
             if (shouldYieldToInnerScroller(st.hScrollEl, deltaX)) {

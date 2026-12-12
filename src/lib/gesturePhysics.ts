@@ -3,7 +3,6 @@
  */
 
 export const SPRING_CURVE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-export const DISMISS_CURVE = 'cubic-bezier(0.4, 0, 0.2, 1)';
 
 export const PULL_THRESHOLD_PX = 58;
 export const PULL_MAX_PX = 104;
@@ -76,5 +75,5 @@ export type GestureAxis = 'pending' | 'horizontal' | 'vertical';
  */
 export function classifySwipeVector(dx: number, dy: number, deadzonePx = 10): GestureAxis {
   if (Math.hypot(dx, dy) < deadzonePx) return 'pending';
-  return Math.abs(dx) >= Math.abs(dy) * 0.92 ? 'horizontal' : 'vertical';
+  return Math.abs(dx) > Math.abs(dy) * 1.5 ? 'horizontal' : 'vertical';
 }

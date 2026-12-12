@@ -1,11 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
-  CIRCLE_BADGE_OPTIONS,
-  CIRCLE_BADGE_PRESETS,
   MIN_MIXED_GENDER_GROUP_MEMBERS,
-  getCircleBadgeClass,
   type CampusGroupRoom,
   type CircleBadgeConfig,
   type CircleBadgeTone,

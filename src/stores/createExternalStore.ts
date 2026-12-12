@@ -60,14 +60,3 @@ export function createFieldSetter<T extends Record<string, unknown>, K extends k
 export function useStoreSnapshot<T extends Record<string, unknown>>(store: ExternalStore<T>): T {
   return useSyncExternalStore(store.subscribe, store.getState, store.getState);
 }
-
-export function useStoreSelector<T extends Record<string, unknown>, S>(
-  store: ExternalStore<T>,
-  selector: (state: T) => S
-): S {
-  return useSyncExternalStore(
-    store.subscribe,
-    () => selector(store.getState()),
-    () => selector(store.getState())
-  );
-}

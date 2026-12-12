@@ -19,15 +19,19 @@ describe('Phase A1 Client 2-Tier WebP Image Processor', () => {
     assert.equal(MEDIA_TIER_SPEC.avatar.thumb.maxSide, 160);
     assert.equal(MEDIA_TIER_SPEC.avatar.thumb.hardCapBytes, 25_600);
 
-    for (const purpose of ['board', 'chat', 'course_note']) {
+    for (const [purpose, standardCap, thumbMaxSide, thumbCap] of [
+      ['board', 220_000, 960, 140_000],
+      ['chat', 204_800, 320, 40_960],
+      ['course_note', 204_800, 320, 40_960],
+    ]) {
       const policy = MEDIA_TIER_SPEC[purpose];
       assert.equal(policy.allowHd, true);
       assert.equal(policy.standard.maxSide, 1200);
-      assert.equal(policy.standard.hardCapBytes, 204_800);
+      assert.equal(policy.standard.hardCapBytes, standardCap);
       assert.equal(policy.hd.maxSide, 1920);
       assert.equal(policy.hd.hardCapBytes, 512_000);
-      assert.equal(policy.thumb.maxSide, 320);
-      assert.equal(policy.thumb.hardCapBytes, 40_960);
+      assert.equal(policy.thumb.maxSide, thumbMaxSide);
+      assert.equal(policy.thumb.hardCapBytes, thumbCap);
     }
   });
 
@@ -48,11 +52,11 @@ describe('Phase A1 Client 2-Tier WebP Image Processor', () => {
     assert.deepEqual(
       steps.map((s) => [s.maxSide, s.quality]),
       [
-        [1200, 0.8],
-        [1200, 0.74],
-        [1200, 0.68],
-        [1200, 0.62],
-        [1020, 0.62],
+        [1200, 0.84],
+        [1200, 0.78],
+        [1200, 0.72],
+        [1200, 0.66],
+        [1020, 0.66],
       ]
     );
   });

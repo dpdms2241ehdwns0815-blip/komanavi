@@ -4,22 +4,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
 import {
-  ALCOHOL_OPTIONS,
-  BLOOD_TYPE_OPTIONS,
-  HEIGHT_OPTIONS,
-  HOLIDAY_OPTIONS,
   KOMA_PURPOSE_BADGES,
   KOMA_QA_PROMPTS,
   KONOMI_CARD_CATALOG,
-  MBTI_OPTIONS,
   PREFECTURES_47,
-  REPLY_PACE_OPTIONS,
-  SMOKING_OPTIONS,
-  getGradeLabelsForUni,
-  normalizeGradeForUni,
 } from '@/data/constants';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
-import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import { triggerLightHaptic } from '@/lib/native';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
@@ -42,10 +32,9 @@ import { isDuplicateKomaPhoto } from '@/lib/komaPhotoDedup';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import type { ViralCardInput } from '@/lib/viralCardRenderer';
-import { formatLastConversationLabel, type CampusGroupRoom } from '@/lib/campusGroups';
-import { KomaFeedCard } from '@/components/koma/KomaFeedCard';
+import { type CampusGroupRoom } from '@/lib/campusGroups';
 import { KomaAgeWheelPicker } from '@/components/koma/KomaAgeWheelPicker';
-import { KomaFilterDrawer } from '@/components/koma/KomaFilterDrawer';
+import { useCommunitySwipe } from '@/components/koma/useCommunitySwipe';
 import type { KomaIncomingTalkRequest } from '@/components/koma/KomaInboxModal';
 import {
   DEFAULT_CAMPUS_FOCUS_AREAS,
@@ -56,19 +45,15 @@ import {
   type KomaWizardStepNum,
 } from '@/components/koma/KomaOnboardingWizard';
 import {
-  StarConnectSvg,
-  KOMA_AGE_OPTIONS,
   KOMA_QA_LEGACY_KEY,
   formatKomaProfileMetaLine,
   getScopedKomaQaStorageKey,
   getKomaAccountAvatarPhoto,
-  parseHeightCm,
 } from '@/components/koma/komaShared';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
-import { AppHeader } from '@/components/ui/AppHeader';
-import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import type { UnifiedChatMessage } from '@/components/RichChatThreadView';
+import { AppHeader } from '@/components/ui/AppHeader';
 
 const NotificationInboxModal = dynamic(
   () => import('@/components/NotificationInboxModal').then((m) => m.NotificationInboxModal),
@@ -94,21 +79,16 @@ const KomaProfileDetailModal = dynamic(
   () => import('@/components/koma/KomaProfileDetailModal').then((m) => m.KomaProfileDetailModal),
   { ssr: false }
 );
-const KomaReceivedLikesModal = dynamic(
-  () => import('@/components/koma/KomaSecondaryModals').then((m) => m.KomaReceivedLikesModal),
-  { ssr: false }
-);
 const RichChatThreadView = dynamic(
   () => import('@/components/RichChatThreadView').then((m) => m.RichChatThreadView),
   { ssr: false }
 );
-import { LIKE_PACK_CATALOG, SUPER_IINE_COST, getActiveDailyFreeLikeLimit, getJstResetCountdownLabel } from '@/lib/iapService';
+import { SUPER_IINE_COST, getActiveDailyFreeLikeLimit, getJstResetCountdownLabel } from '@/lib/iapService';
 import { isIapEnabled } from '@/config/appMode';
 import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
   useExpandableSheet,
-  useSwipeToClose,
 } from '@/lib/useSwipeToClose';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
@@ -130,6 +110,42 @@ import type {
   UniversityName,
 } from '@/types/komanavi';
 
+type CommunityTab = 'groups' | 'feed' | 'talk' | 'my';
+const communityTitles = { groups: '募集', feed: 'フィード', talk: 'トーク', my: 'マイページ' } as const;
+
+const communityIcons = {
+  groups: (
+    <>
+      <circle cx="9" cy="7" r="4" />
+      <circle cx="18" cy="8" r="3" />
+      <path d="M1 18c0-3.5 3.5-5.5 8-5.5s8 2 8 5.5c0 2.2-3 3-8 3s-8-.8-8-3Zm15-5.5c4.5-.6 7 1.6 7 4.4 0 1.5-1.8 2.3-4.5 2.4.7-2.7-.3-5.1-2.5-6.8Z" />
+    </>
+  ),
+  feed: (
+    <>
+      <path d="M5 2h10a2 2 0 0 1 2 2v15c0 1.3.4 2.3 1.2 3H6a4 4 0 0 1-4-4V5a3 3 0 0 1 3-3Zm14 5h1a2 2 0 0 1 2 2v10a1.5 1.5 0 0 1-3 0Z" />
+      <rect x="5.5" y="5.5" width="8" height="4.5" rx="1" fill="white" />
+      <path d="M6 13.5h7M6 17h5" stroke="white" strokeWidth="1.7" strokeLinecap="round" />
+    </>
+  ),
+  talk: (
+    <>
+      <path d="M12 2C5.8 2 1 6.1 1 11.5c0 2.4 1 4.7 2.8 6.4L3 21.4a.8.8 0 0 0 1.1.9L8.4 20.5c1.1.3 2.3.5 3.6.5 6.2 0 11-4.1 11-9.5S18.2 2 12 2Z" />
+      <g fill="white">
+        <circle cx="7.5" cy="11.5" r="1.3" />
+        <circle cx="12" cy="11.5" r="1.3" />
+        <circle cx="16.5" cy="11.5" r="1.3" />
+      </g>
+    </>
+  ),
+  my: (
+    <>
+      <circle cx="12" cy="6.5" r="4.8" />
+      <path d="M3 19c0-4 4-6.3 9-6.3s9 2.3 9 6.3c0 2.2-3.2 3-9 3s-9-.8-9-3Z" />
+    </>
+  ),
+};
+
 const VOICE_INTRO_ERRORS: Record<VoiceIntroError, string> = {
   unsupported: 'この環境では音声を録音できません。',
   microphone: 'マイクを使用できませんでした。端末やブラウザのマイク権限を確認してください。',
@@ -138,6 +154,7 @@ const VOICE_INTRO_ERRORS: Record<VoiceIntroError, string> = {
 };
 
 interface KomaTomoChapterProps {
+  onExit: () => void;
   uni: UniversityName;
   userId?: string | null;
   userEmail?: string;
@@ -172,7 +189,6 @@ interface KomaTomoChapterProps {
   myPhotos: KomaPhotoItem[];
   doodleIdx?: number;
   customPhotoUrl?: string | null;
-  quickActionSignal?: number;
   externalOpenGroupId?: string | null;
   externalOpenGroupMode?: 'chat' | 'detail';
   onClearExternalOpenGroupId?: () => void;
@@ -222,7 +238,6 @@ interface KomaTomoChapterProps {
 }
 
 type KomaTabMode = 'all' | 'konomi' | 'free';
-type KomaSortMode = 'recommended' | 'active' | 'shared_konomi' | 'newest';
 
 const OFFICIAL_CARD_SET = new Set<string>(KONOMI_CARD_CATALOG);
 
@@ -248,7 +263,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   }, []);
 
   const [tabMode] = useState<KomaTabMode>('all');
-  const [sortMode, setSortMode] = useState<KomaSortMode>('recommended');
   const [pinnedKthIds, setPinnedKthIds] = useState<string[]>([]);
   const [mutedKthIds, setMutedKthIds] = useState<string[]>([]);
   const [deletedKthIds, setDeletedKthIds] = useState<string[]>([]);
@@ -276,10 +290,27 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       window.dispatchEvent(new CustomEvent('komanavi-koma-prefs-changed', { detail: nextPrefs }));
     }
   };
-  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
-  const [likeShopOpen, setLikeShopOpen] = useState(false);
-  const [receivedLikesOpen, setReceivedLikesOpen] = useState(false);
-  const [skippedIds, setSkippedIds] = useState<string[]>([]);
+
+  const toggleKomaPin = (kthId: string) => {
+    const nextPinned = pinnedKthIds.includes(kthId)
+      ? pinnedKthIds.filter((id) => id !== kthId)
+      : [...pinnedKthIds, kthId];
+    persistKomaThreadPrefs({ pinned: nextPinned });
+    props.onToast?.(
+      nextPinned.includes(kthId) ? 'トークを上部に固定しました' : '固定を解除しました'
+    );
+  };
+
+  const toggleKomaMute = (kthId: string) => {
+    const nextMuted = mutedKthIds.includes(kthId)
+      ? mutedKthIds.filter((id) => id !== kthId)
+      : [...mutedKthIds, kthId];
+    persistKomaThreadPrefs({ muted: nextMuted });
+    if (nextMuted.includes(kthId)) props.onMarkThreadRead(kthId);
+    props.onToast?.(
+      nextMuted.includes(kthId) ? '通知をオフにしました' : '通知をオンにしました'
+    );
+  };
   const [matchCelebrateProf, setMatchCelebrateProf] = useState<KomaProfile | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<{
     title: string;
@@ -292,16 +323,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
   const [komaMainView, setKomaMainView] = useState<'groups' | 'feed'>('groups');
   const [subtabAnimClass, setSubtabAnimClass] = useState<string>('');
-  const komaSubtabPanelRef = useRef<HTMLDivElement | null>(null);
   const switchKomaMainView = (next: 'groups' | 'feed') => {
-    if (next === komaMainView) return;
-    setSubtabAnimClass(next === 'feed' ? 'koma-subtab-enter-right' : 'koma-subtab-enter-left');
-    if (komaSubtabPanelRef.current) {
-      komaSubtabPanelRef.current.style.transition = '';
-      komaSubtabPanelRef.current.style.transform = '';
-      komaSubtabPanelRef.current.style.opacity = '';
-      komaSubtabPanelRef.current.style.willChange = '';
-    }
+    if (next === komaMainView && !inboxOpen) return;
+    setSubtabAnimClass(next === 'feed' && !inboxOpen ? 'koma-subtab-enter-right' : 'koma-subtab-enter-left');
     if (next === 'feed') setOpenMyIgProfileSeq(0);
     setKomaMainView(next);
   };
@@ -311,17 +335,15 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const [openLinkedGroupId, setOpenLinkedGroupId] = useState<string | null>(null);
   const [feedExternalPostId, setFeedExternalPostId] = useState<string | null>(null);
   const [pendingShareFeedGroup, setPendingShareFeedGroup] = useState<{ id: string; title: string; category: string } | null>(null);
+  const [searchTab, setSearchTab] = useState<CommunityTab | null>(null);
+  const [menuPage, setMenuPage] = useState<'mates' | 'blocked' | null>(null);
+  const [savedSignal, setSavedSignal] = useState(0);
+  const menuOrigin = useRef<(() => void) | undefined>(undefined);
   const [quickActionOpen, setQuickActionOpen] = useState(false);
   const [quickActionExpanded, setQuickActionExpanded] = useState(false);
   const quickActionTouchStartY = useRef<number | null>(null);
   const quickActionDidSwipe = useRef(false);
   const [viralShareInput, setViralShareInput] = useState<ViralCardInput | null>(null);
-
-  useEffect(() => {
-    if ((props.quickActionSignal ?? 0) > 0) {
-      setQuickActionOpen((v) => !v);
-    }
-  }, [props.quickActionSignal]);
 
   const { externalOpenGroupId, onClearExternalOpenGroupId } = props;
   useEffect(() => {
@@ -389,19 +411,8 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
   useOverlayLock(quickActionOpen, () => setQuickActionOpen(false));
   useEffect(() => {
-    if (!quickActionOpen) setQuickActionExpanded(false);
+    if (!quickActionOpen) { setQuickActionExpanded(false); setMenuPage(null); }
   }, [quickActionOpen]);
-  // Symmetric 10-condition campus-community filter grid (strictly NO opposite-sex matching filter)
-  const [filterFaculty, setFilterFaculty] = useState('すべて');
-  const [filterYearNum, setFilterYearNum] = useState('すべて');
-  const [filterPurpose, setFilterPurpose] = useState<string>('すべて');
-  const [filterAgeBand, setFilterAgeBand] = useState<'すべて' | '18to20' | '21to23' | '24plus'>('すべて');
-  const [filterBloodType, setFilterBloodType] = useState('すべて');
-  const [filterMbti, setFilterMbti] = useState('すべて');
-  const [filterHeightBand, setFilterHeightBand] = useState<'すべて' | 'under160' | '160to175' | 'over175'>('すべて');
-  const [filterAlcohol, setFilterAlcohol] = useState('すべて');
-  const [filterSmoking, setFilterSmoking] = useState('すべて');
-  const [filterBirthplace, setFilterBirthplace] = useState('すべて');
   const [excludeSameDeptAndYear, setExcludeSameDeptAndYear] = useState(false);
 
   const [photoIndices, setPhotoIndices] = useState<Record<string, number>>({});
@@ -465,17 +476,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const [komaTourCloseModalsSeq, setKomaTourCloseModalsSeq] = useState(0);
   const [komaTourPending, setKomaTourPending] = useState(false);
   const komaTourStartedRef = React.useRef(false);
-  const komaInnerSwipeRef = React.useRef<{
-    sx: number;
-    sy: number;
-    dx: number;
-    dy: number;
-    t0: number;
-    mode: 'idle' | 'pending' | 'horizontal' | 'vertical';
-    pointerId: number | null;
-    source: 'touch' | 'pointer' | null;
-  }>({ sx: 0, sy: 0, dx: 0, dy: 0, t0: 0, mode: 'idle', pointerId: null, source: null });
-  const didInnerDragRef = React.useRef(false);
   const [voiceIntro, setVoiceIntro] = useState<{ url: string; duration: number } | null>(null);
   const [voiceCapture, setVoiceCapture] = useState<VoiceIntroState>({ phase: 'idle', elapsedSeconds: 0 });
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -580,22 +580,16 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     },
   });
 
-  useOverlayLock(filterDrawerOpen, () => setFilterDrawerOpen(false), { blockSwipe: false });
   useOverlayLock(komaNotifOpen, () => setKomaNotifOpen(false));
   useOverlayLock(inboxOpen && !activeKthId, () => setInboxOpen(false));
   useOverlayLock(Boolean(activeKthId), () => setActiveKthId(null));
   useOverlayLock(Boolean(sheetProfileId), () => setSheetProfileId(null));
   useOverlayLock(myEditOpen, closeMyEdit);
-  useOverlayLock(receivedLikesOpen, () => setReceivedLikesOpen(false));
   useOverlayLock(Boolean(msgLikeTarget), () => setMsgLikeTarget(null));
-  useOverlayLock(likeShopOpen, () => setLikeShopOpen(false));
   useOverlayLock(Boolean(matchCelebrateProf), () => setMatchCelebrateProf(null));
   useOverlayLock(Boolean(viewer), () => setViewer(null));
-
-  const gradeLabels = getGradeLabelsForUni(props.uni);
   const myYearNum = Number(props.myYear.match(/^(\d)/)?.[1] ?? '3');
   const blockedSet = useMemo(() => new Set(props.blockedUserIds ?? []), [props.blockedUserIds]);
-  const skippedSet = useMemo(() => new Set(skippedIds), [skippedIds]);
   const unreadCount = props.threads.filter(
     (t) => t.unread && !blockedSet.has(t.profileId) && !mutedKthIds.includes(t.id) && !deletedKthIds.includes(t.id)
   ).length;
@@ -742,11 +736,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const openProfileSheet = (prof: KomaProfile) => {
     setSheetProfileId(prof.id);
   };
-
-  const uploadedKomaPhotos = useMemo(
-    () => props.myPhotos.filter((p) => Boolean(p.customUrl)),
-    [props.myPhotos]
-  );
   const hasRequiredKomaPhotos = props.myPhotos.length >= 1;
   const komaTourSeenKey = `komanavi_koma_tour_seen_v1_${props.userId || 'local'}`;
 
@@ -772,19 +761,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     });
     return () => cancelAnimationFrame(id);
   }, [hasRequiredKomaPhotos, komaTourPending, komaTourSeenKey]);
-
-  const activeFilterCount =
-    (filterFaculty !== 'すべて' ? 1 : 0) +
-    (filterYearNum !== 'すべて' ? 1 : 0) +
-    (filterPurpose !== 'すべて' ? 1 : 0) +
-    (filterAgeBand !== 'すべて' ? 1 : 0) +
-    (filterBloodType !== 'すべて' ? 1 : 0) +
-    (filterMbti !== 'すべて' ? 1 : 0) +
-    (filterHeightBand !== 'すべて' ? 1 : 0) +
-    (filterAlcohol !== 'すべて' ? 1 : 0) +
-    (filterSmoking !== 'すべて' ? 1 : 0) +
-    (filterBirthplace !== 'すべて' ? 1 : 0) +
-    (excludeSameDeptAndYear ? 1 : 0);
 
   const toggleKomaVoiceRecord = () => {
     if (voiceCapture.phase === 'requesting') voiceRecorder.cancel();
@@ -826,7 +802,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
   const visibleProfiles = useMemo(() => {
     const list = props.profiles.filter((p) => {
-      if (blockedSet.has(p.id) || skippedSet.has(p.id)) return false;
+      if (blockedSet.has(p.id)) return false;
       // Once connected, hide profile card from discovery feed (conversations live in Messages)
       if (p.matched) return false;
       // Strict Everytime-grade separation between 在学生 and OB・OG pools
@@ -841,36 +817,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       if (excludeSameDeptAndYear && p.faculty === props.myFaculty && p.yearNum === myYearNum) {
         return false;
       }
-      if (filterFaculty !== 'すべて' && p.faculty !== filterFaculty) return false;
-      if (filterYearNum !== 'すべて' && String(p.yearNum ?? '') !== filterYearNum) return false;
-      if (filterPurpose !== 'すべて' && p.purposeBadge !== filterPurpose) return false;
-      if (filterBloodType !== 'すべて' && p.specs.bloodType !== filterBloodType) return false;
-      if (filterAgeBand !== 'すべて') {
-        const ageNum = parseInt(p.specs.age ?? '', 10) || (18 + (p.yearNum ?? 2));
-        if (filterAgeBand === '18to20' && ageNum > 20) return false;
-        if (filterAgeBand === '21to23' && (ageNum < 21 || ageNum > 23)) return false;
-        if (filterAgeBand === '24plus' && ageNum < 24) return false;
-      }
-      if (filterMbti !== 'すべて' && p.specs.mbti !== filterMbti) return false;
-      if (filterAlcohol !== 'すべて' && p.specs.alcohol !== filterAlcohol) return false;
-      if (filterSmoking !== 'すべて' && p.specs.smoking !== filterSmoking) return false;
-      if (filterBirthplace !== 'すべて' && p.specs.birthplace !== filterBirthplace) return false;
-
-      if (filterHeightBand !== 'すべて') {
-        const cm = parseHeightCm(p.specs.height);
-        if (!cm) return false;
-        if (filterHeightBand === 'under160' && cm >= 160) return false;
-        if (filterHeightBand === '160to175' && (cm < 160 || cm > 175)) return false;
-        if (filterHeightBand === 'over175' && cm <= 175) return false;
-      }
-
       return true;
     });
 
     const getSortKey = (profile: KomaProfile) => {
-      if (sortMode === 'active') return profile.createdOrder ?? 99;
-      if (sortMode === 'shared_konomi') return -getSharedOfficialCards(profile).length;
-      if (sortMode === 'newest') return profile.createdOrder ?? 99;
       return (profile.createdOrder ?? 99) / 60 -
         (getCommonCourseMatches(profile).length * 6 + getSharedOfficialCards(profile).length * 3);
     };
@@ -883,21 +833,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     props.myFaculty,
     getCommonCourseMatches,
     blockedSet,
-    skippedSet,
     props.accountRoleMode,
     myYearNum,
     tabMode,
-    sortMode,
-    filterFaculty,
-    filterYearNum,
-    filterPurpose,
-    filterAgeBand,
-    filterBloodType,
-    filterMbti,
-    filterHeightBand,
-    filterAlcohol,
-    filterSmoking,
-    filterBirthplace,
     excludeSameDeptAndYear,
   ]);
 
@@ -919,21 +857,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   }, [activeThread?.id, activeThread?.unread]);
 
   const formatProfileMetaLine = (prof: KomaProfile) => formatKomaProfileMetaLine(prof, props.uni);
-
-  const handleCardTap = (prof: KomaProfile, e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const relX = (e.clientX - rect.left) / rect.width;
-    const total = prof.photos.length;
-    const cur = photoIndices[prof.id] ?? 0;
-
-    if (relX < 0.22 && total > 1) {
-      setPhotoIndices((prev) => ({ ...prev, [prof.id]: (cur - 1 + total) % total }));
-    } else if (relX > 0.78 && total > 1) {
-      setPhotoIndices((prev) => ({ ...prev, [prof.id]: (cur + 1) % total }));
-    } else {
-      openProfileSheet(prof);
-    }
-  };
 
   const isMasterUser = Boolean(props.isAdminUser);
 
@@ -1162,7 +1085,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         if (cost > 1) {
           props.onToast?.(`メッセージ付きリクエストには${cost}回分が必要です`);
         }
-        setLikeShopOpen(true);
       } else {
         props.onToast?.(`本日のリクエスト上限（${dailyLimit}回）に達しました · ${resetCountdown}`);
       }
@@ -1172,7 +1094,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     setKomaCooldowns(recordKomaRequestSent(cooldownScope, prof.id));
     props.onToggleLike(prof.id, cleanMsg, isFreePick && !cleanMsg);
     if (prof.receivedLike) {
-      setReceivedLikesOpen(false);
       setSheetProfileId(null);
       setMatchCelebrateProf(prof);
     }
@@ -1201,7 +1122,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         if (cost > 1) {
           props.onToast?.(`メッセージ付きリクエストには${cost}回分が必要です`);
         }
-        setLikeShopOpen(true);
       } else {
         props.onToast?.(`本日のリクエスト上限（${dailyLimit}回）に達しました · ${resetCountdown}`);
       }
@@ -1224,13 +1144,154 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     });
   };
 
+  useEffect(() => {
+    if (!inboxOpen && searchTab === 'talk') setSearchTab(null);
+  }, [inboxOpen, searchTab]);
+
+  const selectCommunityTab = (tab: CommunityTab, talkTab: 'threads' | 'requests' = 'threads') => {
+    setSearchTab(null);
+    if (tab === 'talk' || tab === 'my') {
+      if (props.isGuest) {
+        props.onRequireAuthGate?.('在学生認証後に利用できます。', 'コマ友');
+        return;
+      }
+      if (tab === 'talk') {
+        setInboxTab(talkTab);
+        setInboxOpen(true);
+      } else {
+        setOpenMyIgProfileSeq((s) => s + 1);
+      }
+    } else {
+      switchKomaMainView(tab);
+    }
+  };
+
+  const komaInnerSwipeRef = useCommunitySwipe({
+    left: () => selectCommunityTab(komaMainView === 'groups' ? 'feed' : 'talk'),
+    right: komaMainView === 'feed' ? () => selectCommunityTab('groups') : undefined,
+    onLock: komaPull.cancelPull,
+    disabled: inboxOpen || quickActionOpen,
+  });
+
+  const openProfileSettings = () => {
+    setDraftSpecs(props.mySpecs);
+    setDraftKonomi(props.myKonomiCards.filter((c) => OFFICIAL_CARD_SET.has(c)));
+    setDraftPhotos(props.myPhotos);
+    setDraftGender(props.myGender === '女性' ? '女性' : '男性');
+    setDraftPurpose(props.myPurposeBadge);
+    setDraftShowFaculty(props.myShowFaculty);
+    setDraftShowGrade(props.myShowGrade);
+    setMyEditOpen(true);
+  };
+
+  const leaveMenu = () => {
+    menuOrigin.current?.();
+    setQuickActionOpen(false);
+    setSearchTab(null);
+  };
+
+  const renderCommunityChrome = (tab: CommunityTab, close?: () => void) => {
+    const openMenu = () => {
+      menuOrigin.current = close;
+      setQuickActionOpen(true);
+    };
+    const tabProps = (id: CommunityTab) => ({
+      'aria-current': tab === id ? 'page' as const : undefined,
+      onClick: () => {
+        if (tab === id) return;
+        close?.();
+        selectCommunityTab(id);
+      },
+      className: 'kn-press flex flex-col gap-0.5 items-center justify-center min-h-[48px] text-[11px] leading-[15px] ' +
+        (tab === id ? 'font-bold text-[#191F28]' : 'font-medium text-[#8B95A1]'),
+      children: (
+        <>
+          <span className="relative">
+            <svg viewBox="0 0 24 24" className="w-[23px] h-[23px] fill-current" aria-hidden="true">
+              {communityIcons[id]}
+            </svg>
+            {id === 'talk' && (unreadCount > 0 || incomingRequests.length > 0) && (
+              <span aria-label="未読メッセージあり" className="absolute -right-1 top-0 w-2 h-2 rounded-full bg-[#EF4444]" />
+            )}
+          </span>
+          {id === 'my' ? 'マイ' : communityTitles[id]}
+        </>
+      ),
+    });
+
+    return (
+    <>
+      <div className={`shrink-0 pb-[14px] ${tab === 'feed' ? 'bg-white' : ''} ${close ? 'pt-[var(--sat)]' : ''}`}>
+        <AppHeader variant="canvas" title={communityTitles[tab]} right={
+          <div className="flex gap-1">
+            <button type="button" aria-label="検索" aria-expanded={searchTab === tab}
+              className="grid place-items-center w-[40px] h-[40px] bg-[#3182F6] text-white rounded-full kn-press"
+              onClick={() => {
+                if (props.isGuest) return props.onRequireAuthGate?.('検索には在学生認証が必要です。', 'コマ友');
+                if (!close) komaScrollRef.current?.scrollTo({ top: 0 });
+                setSearchTab(searchTab === tab ? null : tab);
+              }}>
+              <AppIcon name="search" className="w-[24px] h-[24px]" />
+            </button>
+            <button type="button" aria-label="メニュー" className="relative grid place-items-center w-[40px] h-[40px] text-[#191F28] kn-press"
+              onClick={() => props.isGuest ? props.onRequireAuthGate?.('在学生認証後に利用できます。', 'コマ友') : openMenu()}>
+              <svg viewBox="0 0 24 24" className="w-[24px] h-[24px] text-[#333D4B]" aria-hidden="true">
+                <path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              {komaUnreadNotifCount > 0 && <span aria-label="未読通知あり" className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#F04452]" />}
+            </button>
+          </div>
+        } />
+      </div>
+      {!props.isGuest && (tab === 'groups' || tab === 'feed') && (
+        <button
+          type="button"
+          aria-label={tab === 'groups' ? 'グループを作成' : '投稿を作成'}
+          data-tutorial-target={tab === 'groups' ? 'tutorial-koma-create-group' : undefined}
+          data-no-chapter-swipe="strict"
+          data-community-control
+          disabled={tab === 'groups' && !komaTourActive && !(supabase && props.userId) && !IS_DEMO_SEED_ENABLED}
+          onClick={() => {
+            if (tab === 'groups') setOpenCreateGroupSeq((s) => s + 1);
+            else setOpenComposerSeq((s) => s + 1);
+          }}
+          className="absolute z-40 right-5 bottom-[calc(env(safe-area-inset-bottom)+82px)] grid place-items-center w-[52px] h-[52px] rounded-full bg-[#3182F6] text-white shadow-[0_4px_14px_rgba(49, 130, 246,0.24)] disabled:opacity-40 kn-press"
+        >
+          {tab === 'groups' ? (
+            <svg viewBox="0 0 24 24" className="w-[26px] h-[26px]" aria-hidden="true">
+              <path d="M4 12h16M12 4v16" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+            </svg>
+          ) : (
+            <AppIcon name="edit" className="w-[23px] h-[23px]" />
+          )}
+        </button>
+      )}
+      <nav aria-label="コマ友" data-community-control data-no-chapter-swipe="strict"
+        className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+10px)] z-40 mx-4 grid grid-cols-[48px_repeat(4,minmax(0,1fr))] items-center rounded-full bg-[#FFFFFF] shadow-[0_8px_24px_rgba(15,23,42,0.10)] border border-[#F2F4F6] p-1">
+        <button type="button" aria-label="コマナビに戻る" onClick={() => { close?.(); setSearchTab(null); props.onExit(); }}
+          className="grid place-items-center min-h-[48px] kn-press">
+          <span className="grid place-items-center w-[44px] h-[44px] rounded-full bg-[#F2F4F6] text-[#4E5968]">
+            <svg viewBox="0 0 24 24" className="w-[24px] h-[24px]" fill="none" aria-hidden="true">
+              <path d="M20 12H4m7-7-7 7 7 7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+        </button>
+        <button type="button" data-tutorial-target="tutorial-koma-tab-groups" {...tabProps('groups')} />
+        <button type="button" data-tutorial-target="tutorial-koma-tab-feed" {...tabProps('feed')} />
+        <button type="button" {...tabProps('talk')} />
+        <button type="button" data-tutorial-target="tutorial-koma-profile-btn" {...tabProps('my')} />
+      </nav>
+    </>
+    );
+  };
+
   if (props.isGuest) {
     const isGroupPreview = komaMainView === 'groups';
     return (
       <div
         ref={komaPull.containerRef}
         {...komaPull.handlers}
-        className="relative h-full w-full max-w-full overflow-hidden bg-[var(--kn-bg)]"
+        className="relative h-full w-full max-w-full overflow-hidden flex flex-col bg-[var(--kn-bg)]"
       >
         <PullToRefreshIndicator
           indicatorRef={komaPull.indicatorRef}
@@ -1238,41 +1299,16 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           refreshing={komaPull.refreshing}
           armed={komaPull.armed}
         />
+        <div {...komaInnerSwipeRef} data-no-chapter-swipe={komaMainView === 'feed' ? 'strict' : undefined}
+          className="relative flex flex-col flex-1 min-h-0">
+        {renderCommunityChrome(komaMainView)}
         <div
           ref={komaPull.contentRef}
           style={komaPull.contentStyle}
-          className={`relative z-10 h-full w-full max-w-full overflow-y-auto overflow-x-hidden no-scrollbar pb-20 ${komaPull.contentClassName}`}
+          className={`relative z-10 min-h-0 flex-1 w-full max-w-full overflow-y-auto overflow-x-hidden no-scrollbar pb-28 ${komaPull.contentClassName}`}
         >
-        <AppHeader variant="canvas" title="コマ友" />
-        <div className="px-3.5 pb-2.5 bg-[var(--kn-bg)]">
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-[#E5E8EC]">
-            <button
-              type="button"
-              data-tutorial-target="tutorial-koma-tab-groups"
-              onClick={() => setKomaMainView('groups')}
-              className={`py-1.5 px-2 rounded-[10px] text-[12.5px] transition-colors smooth-tap ${
-                isGroupPreview
-                  ? 'bg-[var(--kn-surface)] font-bold text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
-                  : 'font-medium text-[var(--kn-text-secondary)]'
-              }`}
-            >
-              3名以上グループ募集
-            </button>
-            <button
-              type="button"
-              data-tutorial-target="tutorial-koma-tab-feed"
-              onClick={() => setKomaMainView('feed')}
-              className={`py-1.5 px-2 rounded-[10px] text-[12.5px] transition-colors smooth-tap ${
-                !isGroupPreview
-                  ? 'bg-[var(--kn-surface)] font-bold text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
-                  : 'font-medium text-[var(--kn-text-secondary)]'
-              }`}
-            >
-              大学メイト
-            </button>
-          </div>
-        </div>
 
+        <div data-community-panel className={subtabAnimClass}>
         {isGroupPreview ? (
           <div className="px-4 py-8 flex justify-center">
             <div className="w-full max-w-[340px] kn-section-card p-6 text-center space-y-4">
@@ -1296,7 +1332,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     '募集の作成・参加は在学生限定です'
                   )
                 }
-                className="w-full py-3 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold kn-press"
+                className="w-full py-3 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold kn-press"
               >
                 在学生認証して参加する
               </button>
@@ -1333,12 +1369,16 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           </div>
         )}
         </div>
+        </div>
+        </div>
       </div>
     );
   }
 
   if (!hasRequiredKomaPhotos) {
     return (
+      <div className="flex flex-col h-full">
+        <button type="button" aria-label="コマナビに戻る" className="shrink-0 ml-3 rounded-full bg-white shadow-sm w-[44px] h-[44px] kn-press" onClick={props.onExit}>←</button>
       <KomaOnboardingWizard
         uniName={props.uni}
         myName={props.myName}
@@ -1378,6 +1418,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         onCreatePrivateCard={handleCreatePrivateCard}
         onCompletePhotoGate={handleCompletePhotoGate}
       />
+      </div>
     );
   }
 
@@ -1395,325 +1436,25 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       />
       <div
         ref={komaPull.contentRef}
+        {...komaInnerSwipeRef}
+        data-no-chapter-swipe={komaMainView === 'feed' ? 'strict' : undefined}
+        title="コマ友"
         style={komaPull.contentStyle}
         className={`relative z-10 h-full w-full max-w-full flex flex-col overflow-hidden ${komaPull.contentClassName}`}
       >
-      <div className="relative shrink-0 z-30 bg-[var(--kn-bg)]">
-        <AppHeader
-          variant="canvas"
-          title="コマ友"
-          right={
-            <>
-              <button
-                type="button"
-                onClick={() => setKomaNotifOpen(true)}
-                aria-label="コマ友 通知ボックス"
-                className="relative w-8 h-8 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap text-[var(--kn-text-primary)]"
-              >
-                <AppIcon name="bell" className="w-4 h-4" />
-                {komaUnreadNotifCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 w-[7px] h-[7px] rounded-full bg-[#F04452] ring-[1.5px] ring-[var(--kn-surface)]" />
-                )}
-              </button>
-              <button
-                data-tutorial-target="tutorial-koma-profile-btn"
-                onClick={() => {
-                  setOpenMyIgProfileSeq((s) => s + 1);
-                }}
-                className="px-3 py-1.5 rounded-full text-[12px] font-semibold bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 transition-colors smooth-tap"
-              >
-                プロフィール
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setInboxTab('threads');
-                  setInboxOpen(true);
-                }}
-                className="relative px-3 py-1.5 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors smooth-tap"
-              >
-                <span>メッセージ</span>
-                {isMessagingApproved && (unreadCount > 0 || incomingRequests.length > 0) && (
-                  <span
-                    className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0"
-                    aria-label="未読メッセージあり"
-                  />
-                )}
-              </button>
-            </>
-          }
-        />
-
-
-        {/* Campus community tabs */}
-        <div className="px-3.5 pb-0 bg-[var(--kn-bg)]">
-          <div className="grid grid-cols-2 border-b border-[var(--kn-border-subtle)]">
-            <button
-              type="button"
-              data-tutorial-target="tutorial-koma-tab-groups"
-              onClick={() => switchKomaMainView('groups')}
-              className={`py-2.5 px-2 border-b-2 text-[12.5px] transition-colors smooth-tap ${
-                komaMainView === 'groups'
-                  ? 'border-[var(--kn-text-primary)] font-bold text-[var(--kn-text-primary)]'
-                  : 'border-transparent font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-              }`}
-            >
-              募集・グループチャット
-            </button>
-            <button
-              type="button"
-              data-tutorial-target="tutorial-koma-tab-feed"
-              onClick={() => switchKomaMainView('feed')}
-              className={`py-2.5 px-2 border-b-2 text-[12.5px] transition-colors smooth-tap ${
-                komaMainView === 'feed'
-                  ? 'border-[var(--kn-text-primary)] font-bold text-[var(--kn-text-primary)]'
-                  : 'border-transparent font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-              }`}
-            >
-              キャンパスフィード
-            </button>
-          </div>
-        </div>
-      </div>
-
+      {renderCommunityChrome(komaMainView)}
       <div
         ref={komaScrollRef}
         data-campus-feed-scroll
-        data-no-chapter-swipe={komaMainView === 'feed' ? 'strict' : undefined}
-        onClickCapture={(e) => {
-          if (didInnerDragRef.current) {
-            e.preventDefault();
-            e.stopPropagation();
-            didInnerDragRef.current = false;
-          }
-        }}
-        onTouchStart={(e) => {
-          if (e.touches.length !== 1) return;
-          const target = e.target as HTMLElement | null;
-          if (target?.closest('input, textarea, select')) {
-            komaInnerSwipeRef.current.mode = 'idle';
-            return;
-          }
-          const hScroll = target?.closest('.touch-pan-x, .overflow-x-auto, [data-no-chapter-swipe]') as HTMLElement | null;
-          if (hScroll && hScroll !== e.currentTarget && hScroll.scrollWidth > hScroll.clientWidth + 2) {
-            komaInnerSwipeRef.current.mode = 'idle';
-            return;
-          }
-          const applySubtabDrag = (dragDx: number, animate = false) => {
-            const el = komaSubtabPanelRef.current;
-            if (!el) return;
-            const reduced =
-              typeof window !== 'undefined' &&
-              Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-            el.style.willChange = animate && dragDx === 0 ? '' : 'transform, opacity';
-            el.style.transition =
-              animate && !reduced
-                ? 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease'
-                : 'none';
-            el.style.transform = dragDx === 0 ? 'translate3d(0, 0, 0)' : `translate3d(${dragDx}px, 0, 0)`;
-            el.style.opacity = dragDx === 0 ? '1' : String(Math.max(0.76, 1 - Math.abs(dragDx) / 520));
-          };
-          void applySubtabDrag;
-          komaInnerSwipeRef.current = {
-            sx: e.touches[0].clientX,
-            sy: e.touches[0].clientY,
-            dx: 0,
-            dy: 0,
-            t0: Date.now(),
-            mode: 'pending',
-            pointerId: null,
-            source: 'touch',
-          };
-        }}
-        onTouchMove={(e) => {
-          const st = komaInnerSwipeRef.current;
-          if (st.source !== 'touch' || st.mode === 'idle' || st.mode === 'vertical' || e.touches.length !== 1) return;
-          const dx = e.touches[0].clientX - st.sx;
-          const dy = e.touches[0].clientY - st.sy;
-          st.dx = dx;
-          st.dy = dy;
-          if (st.mode === 'pending') {
-            if (Math.hypot(dx, dy) < 9) return;
-            const isHorizontal = Math.abs(dx) >= Math.abs(dy) * 0.92;
-            const wantsSubtab =
-              isHorizontal &&
-              ((komaMainView === 'groups' && dx < 0) || (komaMainView === 'feed' && dx > 0));
-            if (wantsSubtab) {
-              komaPull.cancelPull();
-              st.mode = 'horizontal';
-              st.sx = e.touches[0].clientX;
-              st.t0 = Date.now();
-              didInnerDragRef.current = true;
-              e.stopPropagation();
-            } else {
-              st.mode = 'vertical';
-            }
-            return;
-          }
-          if (st.mode === 'horizontal') {
-            e.stopPropagation();
-            const dragDx = e.touches[0].clientX - st.sx;
-            st.dx = dragDx;
-            const el = komaSubtabPanelRef.current;
-            if (el) {
-              const damped = (komaMainView === 'groups' ? Math.min(0, dragDx) : Math.max(0, dragDx)) * 0.88;
-              el.style.willChange = 'transform, opacity';
-              el.style.transition = 'none';
-              el.style.transform = `translate3d(${damped}px, 0, 0)`;
-              el.style.opacity = String(Math.max(0.78, 1 - Math.abs(damped) / 520));
-            }
-          }
-        }}
-        onTouchEnd={(e) => {
-          const st = komaInnerSwipeRef.current;
-          if (st.source !== 'touch') return;
-          const wasHorizontal = st.mode === 'horizontal';
-          st.mode = 'idle';
-          st.source = null;
-          if (!wasHorizontal) return;
-          e.stopPropagation();
-          didInnerDragRef.current = false;
-          const velocity = Math.abs(st.dx) / Math.max(1, Date.now() - st.t0);
-          const fastFlick = Math.abs(st.dx) >= 20 && velocity >= 0.28;
-          if (komaMainView === 'groups' && (st.dx <= -42 || (st.dx < 0 && fastFlick))) {
-            switchKomaMainView('feed');
-          } else if (komaMainView === 'feed' && (st.dx >= 42 || (st.dx > 0 && fastFlick))) {
-            switchKomaMainView('groups');
-          } else if (komaSubtabPanelRef.current) {
-            const el = komaSubtabPanelRef.current;
-            el.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease';
-            el.style.transform = 'translate3d(0, 0, 0)';
-            el.style.opacity = '1';
-          }
-        }}
-        onTouchCancel={(e) => {
-          const st = komaInnerSwipeRef.current;
-          if (st.source !== 'touch') return;
-          if (st.mode === 'horizontal') e.stopPropagation();
-          st.mode = 'idle';
-          st.source = null;
-          didInnerDragRef.current = false;
-          if (komaSubtabPanelRef.current) {
-            const el = komaSubtabPanelRef.current;
-            el.style.transition = 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease';
-            el.style.transform = 'translate3d(0, 0, 0)';
-            el.style.opacity = '1';
-          }
-        }}
-        onPointerDown={(e) => {
-          if (e.pointerType === 'touch' || e.button !== 0) return;
-          const target = e.target as HTMLElement | null;
-          if (target?.closest('input, textarea, select')) {
-            komaInnerSwipeRef.current.mode = 'idle';
-            return;
-          }
-          const hScroll = target?.closest('.touch-pan-x, .overflow-x-auto, [data-no-chapter-swipe]') as HTMLElement | null;
-          if (hScroll && hScroll !== e.currentTarget && hScroll.scrollWidth > hScroll.clientWidth + 2) {
-            komaInnerSwipeRef.current.mode = 'idle';
-            return;
-          }
-          komaInnerSwipeRef.current = {
-            sx: e.clientX,
-            sy: e.clientY,
-            dx: 0,
-            dy: 0,
-            t0: Date.now(),
-            mode: 'pending',
-            pointerId: e.pointerId,
-            source: 'pointer',
-          };
-        }}
-        onPointerMove={(e) => {
-          const st = komaInnerSwipeRef.current;
-          if (st.source !== 'pointer' || st.pointerId !== e.pointerId || st.mode === 'idle' || st.mode === 'vertical') {
-            return;
-          }
-          const dx = e.clientX - st.sx;
-          const dy = e.clientY - st.sy;
-          st.dx = dx;
-          st.dy = dy;
-          if (st.mode === 'pending') {
-            if (Math.hypot(dx, dy) < 9) return;
-            const isHorizontal = Math.abs(dx) >= Math.abs(dy) * 0.92;
-            const wantsSubtab =
-              isHorizontal &&
-              ((komaMainView === 'groups' && dx < 0) || (komaMainView === 'feed' && dx > 0));
-            if (wantsSubtab) {
-              komaPull.cancelPull();
-              st.mode = 'horizontal';
-              st.sx = e.clientX;
-              st.t0 = Date.now();
-              didInnerDragRef.current = true;
-              e.stopPropagation();
-            } else {
-              st.mode = 'vertical';
-            }
-            return;
-          }
-          if (st.mode === 'horizontal') {
-            e.stopPropagation();
-            const dragDx = e.clientX - st.sx;
-            st.dx = dragDx;
-            const el = komaSubtabPanelRef.current;
-            if (el) {
-              const damped = (komaMainView === 'groups' ? Math.min(0, dragDx) : Math.max(0, dragDx)) * 0.88;
-              el.style.willChange = 'transform, opacity';
-              el.style.transition = 'none';
-              el.style.transform = `translate3d(${damped}px, 0, 0)`;
-              el.style.opacity = String(Math.max(0.78, 1 - Math.abs(damped) / 520));
-            }
-          }
-        }}
-        onPointerUp={(e) => {
-          const st = komaInnerSwipeRef.current;
-          if (st.source !== 'pointer' || st.pointerId !== e.pointerId) return;
-          const wasHorizontal = st.mode === 'horizontal';
-          st.mode = 'idle';
-          st.pointerId = null;
-          st.source = null;
-          if (!wasHorizontal) {
-            didInnerDragRef.current = false;
-            return;
-          }
-          e.stopPropagation();
-          window.setTimeout(() => {
-            didInnerDragRef.current = false;
-          }, 80);
-          const velocity = Math.abs(st.dx) / Math.max(1, Date.now() - st.t0);
-          const fastFlick = Math.abs(st.dx) >= 20 && velocity >= 0.28;
-          if (komaMainView === 'groups' && (st.dx <= -42 || (st.dx < 0 && fastFlick))) {
-            switchKomaMainView('feed');
-          } else if (komaMainView === 'feed' && (st.dx >= 42 || (st.dx > 0 && fastFlick))) {
-            switchKomaMainView('groups');
-          } else if (komaSubtabPanelRef.current) {
-            const el = komaSubtabPanelRef.current;
-            el.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease';
-            el.style.transform = 'translate3d(0, 0, 0)';
-            el.style.opacity = '1';
-          }
-        }}
-        onPointerCancel={(e) => {
-          const st = komaInnerSwipeRef.current;
-          if (st.source !== 'pointer' || st.pointerId !== e.pointerId) return;
-          if (st.mode === 'horizontal') e.stopPropagation();
-          st.mode = 'idle';
-          st.pointerId = null;
-          st.source = null;
-          didInnerDragRef.current = false;
-          if (komaSubtabPanelRef.current) {
-            const el = komaSubtabPanelRef.current;
-            el.style.transition = 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease';
-            el.style.transform = 'translate3d(0, 0, 0)';
-            el.style.opacity = '1';
-          }
-        }}
-        className={`relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-16 overscroll-y-contain ${
+        data-community-panel
+        className={`${inboxOpen ? '' : subtabAnimClass} relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-[calc(148px+var(--sab))] overscroll-y-contain ${
           komaMainView === 'groups' ? 'bg-[var(--kn-bg)]' : 'bg-[var(--kn-surface)]'
         }`}
       >
-        <div ref={komaSubtabPanelRef} className="min-h-full">
-        <div className={komaMainView === 'groups' ? `min-h-full ${subtabAnimClass}` : 'hidden'}>
+        <div className="min-h-full">
+        <div className={komaMainView === 'groups' ? 'min-h-full' : 'hidden'}>
           <CampusGroupsAndOpenChat
+            searchOpen={searchTab === 'groups'}
             key={`${props.uni}:${props.userId ?? ''}:${komaTourActive}:${isMasterUser}:${Boolean(props.isGuest)}`}
             uni={props.uni}
             userId={props.userId}
@@ -1729,6 +1470,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             myInterestTags={props.myKonomiCards}
             komaProfiles={props.profiles}
             externalOpenCreateSignal={openCreateGroupSeq}
+            onConsumedCreate={() => setOpenCreateGroupSeq(0)}
             externalOpenRoomId={openLinkedGroupId}
             externalOpenRoomMode={props.externalOpenGroupMode}
             externalCloseModalsSignal={komaTourCloseModalsSeq}
@@ -1748,8 +1490,13 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             onToast={props.onToast}
           />
         </div>
-        <div className={komaMainView === 'feed' ? `min-h-full ${subtabAnimClass}` : 'hidden'}>
+        <div className={komaMainView === 'feed' ? 'min-h-full' : 'hidden'}>
           <CampusInstagramFeed
+            searchOpen={searchTab === 'feed'}
+            profileSearchOpen={searchTab === 'my'}
+            savedSignal={savedSignal}
+            onSwipeToTalk={() => selectCommunityTab('talk', 'requests')}
+            renderMyChrome={(close) => renderCommunityChrome('my', close)}
             isActive={komaMainView === 'feed'}
             uni={props.uni}
             userId={props.userId || 'local-student'}
@@ -1788,16 +1535,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
               setKomaMainView('groups');
               setOpenLinkedGroupId(gid);
             }}
-            onOpenProfileSettings={() => {
-              setDraftSpecs(props.mySpecs);
-              setDraftKonomi(props.myKonomiCards.filter((c) => OFFICIAL_CARD_SET.has(c)));
-              setDraftPhotos(props.myPhotos);
-              setDraftGender(props.myGender === '女性' ? '女性' : '男性');
-              setDraftPurpose(props.myPurposeBadge);
-              setDraftShowFaculty(props.myShowFaculty);
-              setDraftShowGrade(props.myShowGrade);
-              setMyEditOpen(true);
-            }}
+            onOpenProfileSettings={openProfileSettings}
             onStartPurposeChat={(peerId, peerName, purpose, introMessage) => {
               props.onStartChat(peerId, {
                 name: peerName,
@@ -1857,7 +1595,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     type="button"
                     aria-label="閉じる"
                     onClick={() => setMsgLikeTarget(null)}
-                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
+                    className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
                   </button>
@@ -1925,7 +1663,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     type="button"
                     aria-label="閉じる"
                     onClick={closeMyEdit}
-                    className="w-8 h-8 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                    className="w-11 h-11 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
                   </button>
@@ -2072,7 +1810,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                         aria-checked={draftShowFaculty}
                         onClick={() => setDraftShowFaculty((v) => !v)}
                         className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-                          draftShowFaculty ? 'bg-[var(--kn-brand)]' : 'bg-[var(--kn-border-strong)]'
+                          draftShowFaculty ? 'bg-[var(--kn-status-success)]' : 'bg-[var(--kn-border-strong)]'
                         }`}
                       >
                         <span
@@ -2090,7 +1828,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                         aria-checked={draftShowGrade}
                         onClick={() => setDraftShowGrade((v) => !v)}
                         className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-                          draftShowGrade ? 'bg-[var(--kn-brand)]' : 'bg-[var(--kn-border-strong)]'
+                          draftShowGrade ? 'bg-[var(--kn-status-success)]' : 'bg-[var(--kn-border-strong)]'
                         }`}
                       >
                         <span
@@ -2341,6 +2079,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       {/* KomaTomo Inbox */}
       {inboxOpen && !activeThread && (
         <KomaInboxModal
+          searchOpen={searchTab === 'talk'}
+          onCloseSearch={() => setSearchTab(null)}
+          onSwipeTab={selectCommunityTab}
+          renderChrome={(close) => renderCommunityChrome('talk', close)}
           threads={props.threads.filter((t) => !deletedKthIds.includes(t.id))}
           profiles={props.profiles}
           incomingRequests={incomingRequests}
@@ -2354,25 +2096,8 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           onInspectProfile={(prof) => {
             openProfileSheet(prof);
           }}
-          onTogglePinThread={(kthId) => {
-            const nextPinned = pinnedKthIds.includes(kthId)
-              ? pinnedKthIds.filter((id) => id !== kthId)
-              : [...pinnedKthIds, kthId];
-            persistKomaThreadPrefs({ pinned: nextPinned });
-            props.onToast?.(
-              nextPinned.includes(kthId) ? 'トークを上部に固定しました' : '固定を解除しました'
-            );
-          }}
-          onToggleMuteThread={(kthId) => {
-            const nextMuted = mutedKthIds.includes(kthId)
-              ? mutedKthIds.filter((id) => id !== kthId)
-              : [...mutedKthIds, kthId];
-            persistKomaThreadPrefs({ muted: nextMuted });
-            if (nextMuted.includes(kthId)) props.onMarkThreadRead(kthId);
-            props.onToast?.(
-              nextMuted.includes(kthId) ? '通知をオフにしました' : '通知をオンにしました'
-            );
-          }}
+          onTogglePinThread={toggleKomaPin}
+          onToggleMuteThread={toggleKomaMute}
           onDeleteThread={(kthId) => {
             const nextDeleted = deletedKthIds.includes(kthId)
               ? deletedKthIds
@@ -2400,7 +2125,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       {activeThread && (
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-center justify-center">
-            <div className="relative w-full h-full bg-[#FFFFFF] overflow-hidden flex flex-col anim-slide">
+            <div data-chat-drawer="dm" className="kn-thread-drawer relative w-full h-full bg-[#FFFFFF] overflow-hidden flex flex-col anim-slide">
               {(() => {
                 const prof = props.profiles.find((p) => p.id === activeThread.profileId);
                 const isPromoted = prof?.promotedToMap ?? false;
@@ -2450,6 +2175,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                       setInboxOpen(true);
                     }}
                     onMarkThreadRead={props.onMarkThreadRead}
+                    isMuted={mutedKthIds.includes(activeThread.id)}
+                    onToggleMute={() => toggleKomaMute(activeThread.id)}
+                    isPinned={pinnedKthIds.includes(activeThread.id)}
+                    onTogglePin={() => toggleKomaPin(activeThread.id)}
                     onOpenPartnerProfile={() => {
                       if (prof) openProfileSheet(prof);
                       else setSheetProfileId(activeThread.profileId);
@@ -2519,7 +2248,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   type="button"
                   onClick={() => setViewer(null)}
                   aria-label="閉じる"
-                  className="w-8 h-8 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] flex items-center justify-center smooth-tap"
+                  className="w-11 h-11 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] flex items-center justify-center smooth-tap"
                 >
                   <AppIcon name="close" className="w-4 h-4" />
                 </button>
@@ -2582,7 +2311,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
               onClick={() => setQuickActionOpen(false)}
               className="absolute inset-0 bg-[#111111]/35 anim-fade"
             />
-            <div className={`relative w-full max-w-full bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] rounded-t-[var(--kn-radius-sheet)] shadow-[var(--kn-shadow-sheet)] p-4 safe-sheet-pb space-y-3 anim-up overflow-y-auto transition-[height,max-height] duration-200 ${quickActionExpanded ? 'h-[90dvh]' : 'max-h-[85dvh]'}`}>
+            <div className={`relative w-full max-w-full bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] rounded-t-[var(--kn-radius-sheet)] shadow-[var(--kn-shadow-sheet)] p-4 safe-sheet-pb space-y-3 anim-up overflow-y-auto ${quickActionExpanded ? 'h-[90dvh]' : 'max-h-[85dvh]'}`}>
               <button
                 type="button"
                 aria-label={quickActionExpanded ? '下にスワイプして閉じる' : '上にスワイプして開く'}
@@ -2610,29 +2339,56 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   }
                   setQuickActionExpanded((expanded) => !expanded);
                 }}
-                className="w-full h-5 -mt-1 flex items-center justify-center touch-pan-x cursor-grab"
+                className="w-full h-5 -mt-1 flex items-center justify-center touch-manipulation cursor-grab"
               >
                 <span className="w-10 h-1 bg-[var(--kn-border-strong)] rounded-full" />
               </button>
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--kn-border-subtle)]">
                 <div className="min-w-0">
                   <h3 className="kn-title">コマ友 クイックアクション</h3>
-                  <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">下のコマ友アイコン再タップでいつでも開けます</p>
+                  <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">下のタブを再タップしても開けます</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setQuickActionOpen(false)}
                   aria-label="閉じる"
-                  className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                  className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                 >
                   <AppIcon name="close" className="w-4 h-4" />
                 </button>
               </div>
+              {menuPage ? (
+                <div className="space-y-2">
+                  <button type="button" className="min-h-[44px] text-sm font-bold kn-press" onClick={() => setMenuPage(null)}>
+                    ← {menuPage === 'mates' ? 'コマメイト' : 'ブロック一覧'}
+                  </button>
+                  {menuPage === 'blocked' ? (
+                    blockedSet.size ? Array.from(blockedSet).map((id) => (
+                      <p className="kn-card-subtle p-3 break-all" key={id}>{props.profiles.find((p) => p.id === id)?.name ?? 'ブロック中のユーザー'}</p>
+                    )) : <p>ブロック中のユーザーはいません</p>
+                  ) : (() => {
+                    const people = visibleProfiles.filter((p) => p.freeMatch.some((slot) => !props.myFreeSlotLabels || props.myFreeSlotLabels.includes(slot)));
+                    return people.length ? people.map((p) => (
+                      <button type="button" key={p.id} className="w-full text-left kn-card-subtle p-3 kn-press [overflow-wrap:anywhere]"
+                        onClick={() => { leaveMenu(); openProfileSheet(p); }}>
+                        <strong>{p.name}</strong>
+                        <span className="ml-2 text-xs">{getMatchedFreeSlots(p).join(' · ')}</span>
+                      </button>
+                    )) : <p className="text-sm">同じ空きコマのメイトはまだいません</p>;
+                  })()}
+                </div>
+              ) : (
               <div className="grid grid-cols-1 gap-2">
+                <div className="grid grid-cols-2 gap-2 text-[13px] font-bold">
+                  <button className="kn-card-subtle min-h-[44px] kn-press" onClick={() => setMenuPage('mates')}>コマメイト</button>
+                  <button className="kn-card-subtle min-h-[44px] kn-press" onClick={() => { leaveMenu(); setKomaMainView('feed'); setSavedSignal((n) => n+1); }}>保存済み</button>
+                  <button className="kn-card-subtle min-h-[44px] kn-press" onClick={() => setMenuPage('blocked')}>ブロック一覧</button>
+                  <button className="kn-card-subtle min-h-[44px] kn-press" onClick={() => { leaveMenu(); openProfileSettings(); }}>プロフィール設定</button>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
-                    setQuickActionOpen(false);
+                    leaveMenu();
                     setKomaMainView('feed');
                     setOpenComposerSeq((s) => s + 1);
                   }}
@@ -2652,7 +2408,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 <button
                   type="button"
                   onClick={() => {
-                    setQuickActionOpen(false);
+                    leaveMenu();
                     setKomaMainView('groups');
                     setOpenCreateGroupSeq((s) => s + 1);
                   }}
@@ -2672,7 +2428,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 <button
                   type="button"
                   onClick={() => {
-                    setQuickActionOpen(false);
+                    leaveMenu();
                     setInboxTab('threads');
                     setInboxOpen(true);
                   }}
@@ -2693,7 +2449,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   <button
                     type="button"
                     onClick={() => {
-                      setQuickActionOpen(false);
+                      leaveMenu();
                       setOpenMyIgProfileSeq((s) => s + 1);
                     }}
                     className="kn-card-subtle px-3 py-2.5 hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-bold flex items-center justify-center gap-1.5 transition-colors smooth-tap"
@@ -2704,19 +2460,19 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   <button
                     type="button"
                     onClick={() => {
-                      setQuickActionOpen(false);
+                      leaveMenu();
                       setKomaNotifOpen(true);
                     }}
                     className="kn-card-subtle px-3 py-2.5 hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-bold flex items-center justify-center gap-1.5 transition-colors smooth-tap"
                   >
-                    <AppIcon name="bell" className="w-4 h-4" />
-                    <span>通知ボックス</span>
+                    <AppIcon name="bell" className="w-5 h-5" />
+                    <span>通知ボックス</span>{komaUnreadNotifCount > 0 && <span className="w-2 h-2 rounded-full bg-[#F04452]" />}
                   </button>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
-                    setQuickActionOpen(false);
+                    leaveMenu();
                     setKomaTourStepIdx(0);
                     setKomaTourCompletedIds([]);
                     setKomaMainView('groups');
@@ -2731,6 +2487,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
                 </button>
               </div>
+              )}
             </div>
           </div>
         </ModalPortal>

@@ -30,24 +30,3 @@ export function logSafeError(event: string, error?: unknown): void {
     // Diagnostics must never affect app behavior.
   }
 }
-
-export function logSafeEvent(
-  level: SafeLogLevel,
-  event: string,
-  fields: { requestType?: string; httpStatus?: number; durationMs?: number; version?: string; count?: number } = {}
-): void {
-  if (typeof console === 'undefined' || !SAFE_EVENT.test(event)) return;
-  const payload: Record<string, string | number> = { event };
-  if (fields.requestType && SAFE_EVENT.test(fields.requestType)) payload.requestType = fields.requestType;
-  if (Number.isInteger(fields.httpStatus) && fields.httpStatus! >= 100 && fields.httpStatus! <= 599) {
-    payload.httpStatus = fields.httpStatus!;
-  }
-  if (Number.isFinite(fields.durationMs)) payload.durationMs = Math.max(0, Math.round(fields.durationMs!));
-  if (fields.version && /^[a-z0-9.+_-]{1,32}$/i.test(fields.version)) payload.version = fields.version;
-  if (Number.isInteger(fields.count) && fields.count! >= 0) payload.count = fields.count!;
-  try {
-    console[level](JSON.stringify(payload));
-  } catch {
-    // Diagnostics must never affect app behavior.
-  }
-}

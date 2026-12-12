@@ -40,7 +40,7 @@ function renderLegalBody(body: string): React.ReactNode[] {
         href={part}
         target="_blank"
         rel="noopener noreferrer"
-        className="break-all text-[#2563EB] underline underline-offset-2"
+        className="break-all text-[#3182F6] underline underline-offset-2"
       >
         {part}
       </a>
@@ -161,7 +161,7 @@ export function LegalCenterModal({
             </div>
           </div>
 
-          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-3">
+          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 pb-[calc(1rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] space-y-3">
             {!showTakedownForm ? (
               <>
                 <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1">

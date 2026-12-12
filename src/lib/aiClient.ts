@@ -1,18 +1,16 @@
+
+
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { extractCoursesArrayFromJsonText } from './timetableMatcherCore';
 import {
-  buildCourseAiTipsInvokeHeaders,
   classifyQualityTier,
   evaluateCacheWriteGuard,
   extractEdgeFunctionError,
-  isGeminiByokKeyLike,
-  readLocalByokGeminiKey,
   type BillingSource,
   type QualityTier,
 } from '@/lib/aiModelPolicy';
 import { buildGuestAiHeaders } from './guestSession';
 import type { ByokAiProvider } from '@/types/komanavi';
-import type { ParsedCourseDraft } from '@/lib/timetableParser';
 
 export const GEMINI_FREE_KEY_URL = 'https://aistudio.google.com/apikey';
 export interface ByokAiCapabilityItem {
@@ -21,36 +19,6 @@ export interface ByokAiCapabilityItem {
   summary: string;
   advantage: string;
 }
-
-/**
- * Concrete value proposition when user links personal Gemini or OpenAI (ChatGPT) API key.
- */
-export const USER_BYOK_AI_CAPABILITIES: ByokAiCapabilityItem[] = [
-  {
-    id: 'pass_strategy',
-    title: '1. 個別シラバス × 欠席回数ベースの単位・成績コーチ',
-    summary: '履修中科目の評価比率・欠席状況・過去出題傾向を統合し、試験までの逆算スケジュールを自動生成。',
-    advantage: '自分のAPIキーを連携すると試験対策ドリルや個別診断をいつでも利用できます。',
-  },
-  {
-    id: 'report_outline',
-    title: '2. 課題レポート構成・参考文献・論点整理ジェネレーター',
-    summary: 'シラバス基準や指定文字数に合わせて、序論〜本論〜結論の論理構成と確認観点を即時提案。',
-    advantage: '自分の専門講義の文脈を毎回入力し直す手間を省けます。',
-  },
-  {
-    id: 'weekly_balance',
-    title: '3. 全科目・週間時間割と試験逆算バランス診断',
-    summary: '登録中のPlan A〜Dの全科目・試験形式・負担偏りを分析し、最適な対策順を提案。',
-    advantage: '学期開始前の履修登録ミス・試験日程集中を事前に防げます。',
-  },
-  {
-    id: 'vision_timetable',
-    title: '4. 時間割・講義ノート画像のAI読取と要点クイズ化',
-    summary: '登録済みGemini / ChatGPTの画像解析機能で、時間割スクショや授業ノートの要点を高精度に抽出。',
-    advantage: 'どの大学の時間割スクショやノート写真でも高い再現度で整理できます。',
-  },
-];
 
 export function detectByokProviderFromKey(key: string): ByokAiProvider | null {
   const k = key.trim();
@@ -610,47 +578,6 @@ export function saveCourseAiTipToLocalCache(
   }
 }
 
-function buildEightItemJsonPrompt(params: {
-  universityName: string;
-  courseTitle: string;
-  professor: string;
-  evalBreakdown: string;
-  examInfo?: string;
-  attendancePolicy?: string;
-  summaryJp?: string;
-}): string {
-  return `あなたは日本の大学履修・試験対策データベース「KomaNavi」の専門アナリストです。
-以下の講義情報をもとに、100%日本語のみで厳密なJSONを1つだけ返してください。
-※ 著作権厳守: シラバス原文・試験問題原文・他者レビュー文章の転載は禁止し、構造化された攻略ガイドのみ記述してください。
-
-【対象講義】
-大学名: ${params.universityName}
-講義名: ${params.courseTitle}
-担当教員: ${params.professor}
-評価方法: ${params.evalBreakdown}
-試験情報: ${params.examInfo ?? '公開シラバス準拠'}
-出席規定: ${params.attendancePolicy ?? '公開シラバス準拠'}
-概要: ${params.summaryJp ?? '公開シラバス準拠'}
-
-【出力JSONスキーマ (厳守)】
-{
-  "summaryJp": "授業内容・核心テーマ・進行方式・実質難易度を150〜240字の日本語で整理",
-  "tags": ["#楽単傾向 または #標準難易度 または #鬼単注意", "#特徴タグ2", "#特徴タグ3", "#特徴タグ4"],
-  "sampleReview": "体感難易度・週間所要時間・おすすめ対象を2文の日本語で記述",
-  "aiStudyTips": [
-    "① 【出題構成・配点解剖】...",
-    "② 【頻出論点・過去問傾向】...",
-    "③ 【持込ルール・準備テンプレ】...",
-    "④ 【成績評価・出席・小課題のリアル】...",
-    "⑤ 【教授の攻略プロファイル】...",
-    "⑥ 【S/A+狙い vs 単位防衛(C) 2ルート戦略】...",
-    "⑦ 【楽単・鬼単の境界線】...",
-    "⑧ 【指定教科書・参考文献の必要性】..."
-  ]
-}
-必ず aiStudyTips は①〜⑧の8項目を漏れなく配列で返してください。各項目は80〜200字程度で具体的かつ簡潔にまとめてください。`;
-}
-
 function buildStructuredFallbackEightTips(params: {
   universityName: string;
   courseTitle: string;
@@ -674,60 +601,6 @@ function buildStructuredFallbackEightTips(params: {
     `⑦ 【楽単・鬼単の境界線】課題・試験の負荷は評価配分(${evalStr})に比例します。試験100%型は一発勝負リスクに備え2週間前着手、平常点型は毎回の出席確保が境界線です。`,
     `⑧ 【指定教科書・参考文献の必要性】初回講義の配布資料・シラバス指定欄を確認し、講義スライド中心なら図書館参考書・レジュメ併用で十分対応可能です。`,
   ];
-}
-
-function normalizeEightItemPayload(
-  rawParsed: {
-    summaryJp?: unknown;
-    tags?: unknown;
-    sampleReview?: unknown;
-    aiStudyTips?: unknown;
-  },
-  fallbackContext: {
-    universityName: string;
-    courseTitle: string;
-    professor: string;
-    evalBreakdown: string;
-    examInfo?: string;
-    attendancePolicy?: string;
-    tags?: string[];
-    summaryJp?: string;
-  }
-): { summaryJp: string; tags: string[]; sampleReview: string; aiStudyTips: string[] } {
-  const fallbackTips = buildStructuredFallbackEightTips(fallbackContext);
-  const rawTips = Array.isArray(rawParsed.aiStudyTips)
-    ? rawParsed.aiStudyTips.map((x) => String(x ?? '').trim()).filter(Boolean)
-    : [];
-
-  const aiStudyTips = EIGHT_AI_TIP_HEADERS.map((header, idx) => {
-    const candidate = rawTips[idx];
-    if (candidate && candidate.length >= 12) {
-      return candidate.startsWith(header.slice(0, 2)) ? candidate : `${header} ${candidate}`;
-    }
-    return fallbackTips[idx];
-  });
-
-  const rawTags = Array.isArray(rawParsed.tags)
-    ? rawParsed.tags
-        .map((t) => String(t ?? '').trim())
-        .filter(Boolean)
-        .map((t) => (t.startsWith('#') ? t : `#${t}`))
-    : [];
-  const baseTags = fallbackContext.tags && fallbackContext.tags.length > 0 ? fallbackContext.tags : ['#標準難易度', '#過去問傾向', '#履修攻略', '#AI解析'];
-  const tags = Array.from(new Set([...rawTags, ...baseTags])).slice(0, 4);
-  while (tags.length < 4) tags.push(`#講義対策${tags.length + 1}`);
-
-  const summaryJp =
-    typeof rawParsed.summaryJp === 'string' && rawParsed.summaryJp.trim().length >= 30
-      ? rawParsed.summaryJp.trim()
-      : fallbackContext.summaryJp || `${fallbackContext.universityName}「${fallbackContext.courseTitle}」（${fallbackContext.professor}）の攻略サマリーです。`;
-
-  const sampleReview =
-    typeof rawParsed.sampleReview === 'string' && rawParsed.sampleReview.trim().length >= 15
-      ? rawParsed.sampleReview.trim()
-      : `${fallbackContext.evalBreakdown}を軸に計画的に取り組めば安定した単位修得が狙えます。`;
-
-  return { summaryJp, tags, sampleReview, aiStudyTips };
 }
 
 export async function fetchLiveCourseAiTips(
@@ -990,209 +863,6 @@ export async function generateAndPublishCourseTips(params: {
 }
 
 export { extractCoursesArrayFromJsonText };
-
-export async function extractTimetableWithByokVision(params: {
-  provider: ByokAiProvider;
-  apiKey: string;
-  imageDataUrl: string;
-}): Promise<{ ok: true; courses: ParsedCourseDraft[]; model: string } | { ok: false; error: string }> {
-  const key = params.apiKey.trim();
-  const match = params.imageDataUrl.match(/^data:([^;]+)(?:;[^;]*)?;base64,([A-Za-z0-9+/=\s]+)$/i);
-  if (!key || !match) {
-    return { ok: false, error: !key ? 'APIキーが未設定です。' : '画像データの形式を読み込めませんでした。' };
-  }
-  const rawMime = match[1].toLowerCase();
-  const mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
-  const base64Data = match[2].replace(/\s+/g, '');
-
-  const instruction = [
-    '日本の大学時間割画像から講義セルをJSON抽出してください。',
-    '- 出力は必ず {"courses":[{"day":0,"period":1,"spanPeriods":1,"raw_title":"科目名","raw_professor":"教員名","raw_room":"教室","raw_code":"科目コード","credits":2}]} のJSONオブジェクトのみにしてください。',
-    '- day: 0=月,1=火,2=水,3=木,4=金,5=土 / period: 1..6 (連続コマはspanPeriods=2..4)',
-    '- 折り返し科目名は1つのraw_titleに連結、括弧内の教室はraw_room、教員はraw_professor、科目コードがあればraw_codeへ分離。',
-  ].join('\n');
-
-  const responseSchema = {
-    type: 'object',
-    properties: {
-      courses: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: {
-            day: { type: 'integer', minimum: 0, maximum: 5 },
-            period: { type: 'integer', minimum: 1, maximum: 6 },
-            spanPeriods: { type: 'integer', minimum: 1, maximum: 4 },
-            raw_title: { type: 'string' },
-            raw_professor: { type: 'string' },
-            raw_room: { type: 'string' },
-            raw_code: { type: 'string' },
-            credits: { type: 'integer', minimum: 1, maximum: 6 },
-          },
-          required: ['day', 'period', 'raw_title'],
-        },
-      },
-    },
-    required: ['courses'],
-  };
-
-  try {
-    let raw = '';
-    let usedModel = params.provider === 'openai' ? 'gpt-4o-mini' : 'gemini';
-    if (params.provider === 'openai') {
-      const resp = await fetchWithTimeout(
-        'https://api.openai.com/v1/chat/completions',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${key}`,
-          },
-          body: JSON.stringify({
-            model: 'gpt-4o-mini',
-            response_format: { type: 'json_object' },
-            messages: [
-              {
-                role: 'user',
-                content: [
-                  {
-                    type: 'text',
-                    text: `${instruction}\nReturn JSON object {"courses":[{day,period,spanPeriods,raw_title,raw_professor,raw_room,raw_code,credits}]}`,
-                  },
-                  { type: 'image_url', image_url: { url: params.imageDataUrl } },
-                ],
-              },
-            ],
-            temperature: 0,
-            max_tokens: 3072,
-          }),
-        },
-        16000
-      );
-      const json = (await resp.json()) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
-      if (!resp.ok) {
-        return { ok: false, error: json.error?.message ?? `OpenAI HTTP ${resp.status}` };
-      }
-      raw = json.choices?.[0]?.message?.content ?? '';
-    } else {
-      const contents = [
-        {
-          parts: [
-            { text: instruction },
-            { inlineData: { mimeType, data: base64Data } },
-          ],
-        },
-      ];
-      let res = await postGeminiWithFallback(
-        key,
-        {
-          contents,
-          generationConfig: {
-            responseMimeType: 'application/json',
-            responseSchema,
-            temperature: 0,
-            maxOutputTokens: 4096,
-          },
-        },
-        true,
-        16000
-      );
-      if (!res.ok && res.error && /schema|invalid/i.test(res.error)) {
-        res = await postGeminiWithFallback(
-          key,
-          {
-            contents,
-            generationConfig: {
-              responseMimeType: 'application/json',
-              temperature: 0,
-              maxOutputTokens: 4096,
-            },
-          },
-          true,
-          16000
-        );
-      }
-      usedModel = res.model ?? 'gemini-failed';
-      if (!res.ok) {
-        return { ok: false, error: res.error ?? 'Gemini Vision APIでエラーが発生しました' };
-      }
-      const json = res.json as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | undefined;
-      raw = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-    }
-
-    const list = extractCoursesArrayFromJsonText(raw);
-
-    const jpDayMap: Record<string, number> = {
-      月: 0,
-      火: 1,
-      水: 2,
-      木: 3,
-      金: 4,
-      土: 5,
-      mon: 0,
-      tue: 1,
-      wed: 2,
-      thu: 3,
-      fri: 4,
-      sat: 5,
-    };
-    const parseDay = (val: unknown): number => {
-      if (typeof val === 'number' && Number.isFinite(val)) return Math.max(0, Math.min(5, Math.trunc(val)));
-      const s = String(val ?? '').trim().toLowerCase();
-      if (/^[0-5]$/.test(s)) return Number(s);
-      for (const [k, idx] of Object.entries(jpDayMap)) {
-        if (s.includes(k)) return idx;
-      }
-      return 0;
-    };
-    const parsePeriod = (val: unknown): number => {
-      if (typeof val === 'number' && Number.isFinite(val)) return Math.max(1, Math.min(6, Math.trunc(val)));
-      const digits = String(val ?? '').replace(/[^\d]/g, '');
-      const parsed = digits ? parseInt(digits[0], 10) : 1;
-      return Math.max(1, Math.min(6, Number.isFinite(parsed) ? parsed : 1));
-    };
-
-    const validCategories = ['教養', '外国語', '専門必修', '専門選択', '自由'] as const;
-    const mapped = list
-      .map((item, idx): ParsedCourseDraft | null => {
-        if (!item || typeof item !== 'object') return null;
-        const r = item as Record<string, unknown>;
-        const courseName = String(r.raw_title ?? r.name ?? r.title ?? '')
-          .replace(/\r?\n+/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim();
-        if (!courseName) return null;
-        const spanRaw = Number(r.spanPeriods ?? r.span_periods ?? 1);
-        const spanPeriods = Number.isFinite(spanRaw) && spanRaw > 1 ? Math.min(4, Math.trunc(spanRaw)) : undefined;
-        const catStr = String(r.category ?? '').trim();
-        const category = (validCategories as readonly string[]).includes(catStr)
-          ? (catStr as ParsedCourseDraft['category'])
-          : '専門選択';
-        const confRaw = Number(r.confidence);
-        return {
-          day: parseDay(r.day),
-          period: parsePeriod(r.period),
-          ...(spanPeriods ? { spanPeriods } : {}),
-          name: courseName,
-          room: String(r.raw_room ?? r.room ?? '').trim() || '未定',
-          prof: String(r.raw_professor ?? r.prof ?? r.professor ?? r.professor_name ?? '').trim() || '担当教員',
-          credits: Math.max(1, Math.min(6, Number(r.credits) || 2)),
-          category,
-          colorIdx: idx % 8,
-          ...(typeof (r.raw_code ?? r.course_code) === 'string' && String(r.raw_code ?? r.course_code).trim()
-            ? { courseCode: String(r.raw_code ?? r.course_code).trim() }
-            : {}),
-          ...(Number.isFinite(confRaw) ? { confidence: Math.max(0, Math.min(1, confRaw)) } : {}),
-        };
-      })
-      .filter((x): x is ParsedCourseDraft => Boolean(x));
-    return mapped.length > 0
-      ? { ok: true, courses: mapped, model: usedModel }
-      : { ok: false, error: '時間割画像から講義枠を検出できませんでした。' };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : '時間割画像の解析に失敗しました' };
-  }
-}
 
 export type ByokExclusiveToolId =
   | 'mock_exam'

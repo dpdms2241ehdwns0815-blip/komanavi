@@ -11,11 +11,11 @@
 
 ### 1.1 핵심 미학 (3대 축)
 1. **Crisp Matte Paper (순백 매트 종이 캔버스)**
-   - 기본 배경은 누런 기(Cream/Yellow cast) 없는 순백~오프화이트(`#FFFFFF` / `#FAFAFA`)로 유지한다.
-   - 미세한 종이 촉감은 초저대비 광택 그라데이션(`--kn-paper-sheen`)으로만 구현한다.
+   - 기본 앱 캔버스는 쿨 라이트 그레이(`#F2F4F6`), 주요 섹션은 무테두리 순백(`#FFFFFF`) 면 대비로 구획한다.
+   - 미세한 종이 촉감은 필요한 히어로 영역에만 초저대비 광택 그라데이션(`--kn-paper-sheen`)으로 제한한다.
 2. **Restrained Pastel & Crayon Accent (맑은 파스텔 & 절제된 크레용)**
    - 크로마(채도)는 **시간표 셀**, **상태/카테고리 크레용 배지(`.crayon-*-badge`)**, **채팅방 파스텔 캔버스(`.crayon-chat-blue-bg`)**에만 절제하여 사용한다.
-   - 앱의 뼈대(헤더·탭·리스트·카드)는 무채색 위계로 정돈하고, 화면의 최상위 CTA 한 개만 브랜드 그린으로 강조한다.
+   - 앱의 뼈대(헤더·탭·리스트·카드)는 무채색 면 위계로 정돈하고, 핵심 CTA는 블루(`#2563EB`)로 강조한다. 성공·위치 공유 상태, 토글, 외부 LINE 버튼의 초록은 상태/외부 브랜드 역할로 유지한다.
 3. **Editorial Precision on 360px Mobile (360px 네이티브 정밀도)**
    - Galaxy S23(360px) 기준 가로 오버플로우·텍스트 잘림·버튼 찌그러짐 **0건**을 절대 기준으로 삼는다.
    - 기존 Safe Area(`--sat`/`--sab`), 120fps 컴포지터 모션(`motion.css`), 챕터 스와이프, 당겨서 새로고침, 시간표 드래그/롱프레스, `data-tutorial-target` 앵커 ID, Android 기기 폰트 상속(`KomaDeviceFont`)은 절대 깨뜨리지 않는다.
@@ -55,19 +55,19 @@
 | :--- | :--- | :--- | :--- |
 | `--kn-border-subtle` | `rgba(17, 17, 17, 0.08)` | `rgba(255, 255, 255, 0.12)` | 카드 외곽선, 섹션 구분선, 헤더 하단선 |
 | `--kn-border-strong` | `rgba(17, 17, 17, 0.16)` | `rgba(255, 255, 255, 0.22)` | 포커스 전 입력창, 강조 경계선 |
-| `--kn-border-focus` | `#111111` | `#86EFAC` | 입력 포커스, 선택된 옵션 카드 |
+| `--kn-border-focus` | `#2563EB` | `#60A5FA` | 입력 포커스, 선택된 옵션 카드 |
 
 ### 2.4 Brand & Semantic Status
 | Token | Light | Dark | 용도 |
 | :--- | :--- | :--- | :--- |
-| `--kn-brand` | `#059669` | `#059669` | 화면당 단일 최상위 Primary CTA 배경 |
-| `--kn-brand-hover` | `#047857` | `#10B981` | Primary CTA Hover |
+| `--kn-brand` | `#2563EB` | `#3B82F6` | Primary CTA 배경 |
+| `--kn-brand-hover` | `#1D4ED8` | `#2563EB` | Primary CTA Hover |
 | `--kn-brand-ink` | `#FFFFFF` | `#FFFFFF` | Primary CTA 위 텍스트 |
 | `--kn-status-success` | `#059669` | `#86EFAC` | 정상·출석·승인 완료 |
 | `--kn-status-warning` | `#D97706` | `#FDE68A` | 주의·심사 중·지각 |
 | `--kn-status-danger` | `#DC2626` | `#FCA5A5` | 삭제·차단·CAP 초과·미읽음 닷 |
 
-**CTA 원칙:** 화면당 최상위 실행 버튼(Primary CTA)은 브랜드 그린(`--kn-brand: #059669`, `.kn-btn-primary`)으로 통일한다. 세그먼트 탭·필터 칩·보조 버튼은 무채색(`--kn-text-primary` / `--kn-surface-subtle`)으로 절제해 초록색 과잉을 방지한다. 초록색은 핵심 CTA와 상태(Status)·토글·LINE 외부 연동에 사용한다.
+**CTA 원칙:** 화면의 핵심 실행 버튼(`.kn-btn-primary`, 저장, 작성, 등록, 검색)은 블루(`#2563EB`, 다크 `#3B82F6`)로 통일한다. 성공 신호·위치 공유 ON·활성 토글·외부 LINE 버튼은 초록 상태/외부 브랜드 역할을 유지한다. 섹션은 `#F2F4F6` 캔버스 위 무테두리 `#FFFFFF` 면으로 구획하며, 알약과 설명 문구는 행동에 필요한 곳만 남긴다.
 
 ### 2.5 Pastel Crayon Accent (보존)
 기존 `globals.css`의 8종 파스텔 크레용 클래스(`.crayon-blue-badge`, `.crayon-yellow-badge`, `.crayon-green-badge`, `.crayon-pink-badge`, `.crayon-purple-badge`, `.crayon-amber-badge`, `.crayon-neutral-badge`, `.crayon-deepblue-badge`)와 `.crayon-timetable-cell`, `.crayon-chat-blue-bg`를 공식 악센트로 유지한다.
@@ -130,7 +130,7 @@
 | `--kn-radius-md` | `16px` | `rounded-2xl` | 일반 리스트 카드, 인셋 박스, 말풍선 |
 | `--kn-radius-card` | `20px` | `rounded-[20px]` | 강조 에디토리얼 카드, 그룹 카드, 프로필 카드 |
 | `--kn-radius-sheet` | `24px` | `rounded-t-[24px]` | 바텀시트, 센터 다이얼로그 |
-| `--kn-radius-pill` | `9999px` | `rounded-full` | 아바타, CTA 필, 칩, 배지, 토글 스위치 |
+| `--kn-radius-pill` | `9999px` | `rounded-full` | 아바타, 작은 상태 칩·배지, 토글 스위치 |
 
 ### 5.2 단일 레이어 & 무테두리 면 대비 원칙 (Toss-Style Section Architecture)
 1. **패턴 A — 회색 캔버스 + 무테두리 순백 섹션 카드 (`.kn-section-card`):**
@@ -156,7 +156,7 @@ Stage 2부터 모든 챕터는 아래 표준 스펙과 공용 프리미티브(`s
 ### 6.1 버튼 위계 (Button Hierarchy — 화면당 Primary CTA는 최대 1개)
 | Variant | Utility / Style | 용도 |
 | :--- | :--- | :--- |
-| **Primary** | `.kn-btn-primary` (`bg: --kn-brand`, `color: --kn-brand-ink`, `h-11` or `h-9`, `rounded-full` / `rounded-xl`) | 화면의 단일 핵심 행동 (저장, 작성 완료, 참가 신청) |
+| **Primary** | `.kn-btn-primary` (`bg: --kn-brand`, `color: --kn-brand-ink`, `h-11` or `h-9`, `rounded-xl`) | 화면의 단일 핵심 행동 (저장, 작성 완료, 참가 신청) |
 | **Secondary** | `.kn-btn-secondary` (`bg: --kn-surface-subtle`, `color: --kn-text-primary`, 보더 없음) | 보조 행동 (필터, 편집, 공유, 취소) |
 | **Ghost** | `.kn-btn-ghost` (투명 배경, hover 시 `--kn-surface-subtle`, 아이콘/텍스트) | 헤더 우측 액션, 닫기(`×`), 인라인 링크 |
 | **Danger** | `bg: #FEF2F2`, `color: #DC2626` (다크 모드 시 저채도 레드 틴트) | 삭제, 신고, 탈퇴, 초기화 |
@@ -181,7 +181,7 @@ Stage 2부터 모든 챕터는 아래 표준 스펙과 공용 프리미티브(`s
 - 폰트 크기는 모바일 iOS/Android 자동 줌 방지 및 가독성을 위해 최소 `14px` (검색 필드는 `13px` 허용).
 
 ### 6.6 배지 & 칩 (Badge / Pill)
-- **상태·카테고리 강조:** `.crayon-*-badge` (`px-2.5 py-0.5`, `.kn-caption`, `rounded-full`).
+- **상태·카테고리 강조:** `.crayon-*-badge` (`px-2.5 py-0.5`, `.kn-caption`, `rounded-full`). 핵심 필터 선택은 블루 면으로 표시한다.
 - **중립 태그/필터 칩:** 선택 시 `--kn-text-primary` + `--kn-surface`, 비선택 시 `--kn-surface-subtle` + `--kn-text-secondary` (보더 제거).
 
 ### 6.7 빈 상태 (`EmptyStateCard`)

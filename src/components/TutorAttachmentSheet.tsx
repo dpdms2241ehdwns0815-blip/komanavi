@@ -600,7 +600,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                     onClick={() => audioInputRef.current?.click()}
                     className="w-full px-4 py-3 hover:bg-[#F4F4F5] flex items-center gap-3 text-left transition smooth-tap"
                   >
-                    <div className="w-9 h-9 rounded-full bg-[#3B82F6] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-[#3182F6] text-[#FFFFFF] flex items-center justify-center shrink-0">
                       <AppIcon name="mic" className="w-4 h-4" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -613,7 +613,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
 
                 {/* Telegram-style Recent Files Section filling remaining sheet space */}
                 <div className="flex-1 flex flex-col rounded-[20px] bg-[#FAF9F6] border border-[#E4E4E7] p-3 space-y-2">
-                  <div className="text-[11.5px] font-bold text-[#2563EB] px-1">最近のファイル</div>
+                  <div className="text-[11.5px] font-bold text-[#3182F6] px-1">最近のファイル</div>
                   {(() => {
                     const recentList: RecentChatFileRecord[] = loadRecentChatFiles();
                     if (recentList.length === 0) {
@@ -731,7 +731,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
           </div>
 
           {/* Telegram-Style Bottom 3-Tab Pill Bar: ギャラリー · ファイル · アーティクル */}
-          <div className="px-4 pt-2 pb-[calc(0.65rem+env(safe-area-inset-bottom,0px))] sm:pb-2.5 border-t border-[#EFEFEF] bg-[#FFFFFF] shrink-0">
+          <div className="px-4 pt-2 pb-[calc(0.65rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-2.5 border-t border-[#EFEFEF] bg-[#FFFFFF] shrink-0">
             <div className="grid grid-cols-3 gap-1.5">
               {(
                 [

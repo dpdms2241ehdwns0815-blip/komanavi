@@ -126,7 +126,7 @@ export function CourseArchiveSheet({
             )}
           </div>
 
-          <div className="p-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] border-t border-[#E4E4E7] bg-[#FFFFFF] flex items-center justify-between gap-2 shrink-0">
+          <div className="p-3.5 pb-[calc(0.875rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] border-t border-[#E4E4E7] bg-[#FFFFFF] flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
               disabled={safePage <= 1}
