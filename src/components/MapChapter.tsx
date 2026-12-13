@@ -29,11 +29,6 @@ import {
 } from '@/components/TransitFavoriteConfirmModal';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useOverlayLock } from '@/lib/overlayNavigation';
-import {
-  computeStatusNoteRemainingDetails,
-  formatStatusNoteRemainingLabel,
-} from '@/lib/statusNoteTimer';
-import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import {
   getExpandableSheetFrameClass,
@@ -54,7 +49,6 @@ import {
 import type {
   CampusMapData,
   CampusName,
-  FriendNote,
   MapRadiusMeters,
   UniversityName,
 } from '@/types/komanavi';
@@ -69,14 +63,12 @@ interface MapChapterProps {
   isMasterUser?: boolean;
   onRequireAuthGate?: (reasonText: string, title?: string) => void;
   nickname?: string;
-  myStatusText?: string;
   locationSharing: boolean;
   faculty?: string;
   assignedCampus?: CampusName;
   selectedCampus: CampusName;
   campusData: Record<CampusName, CampusMapData>;
   radiusMeters: MapRadiusMeters;
-  friendNotes?: FriendNote[];
   doodleIdx?: number;
   customPhotoUrl?: string | null;
   favoriteStations?: string[];
@@ -307,22 +299,6 @@ function MapChapterInner(props: MapChapterProps) {
       ? (cInfo?.pins ?? []).find((p) => p.id === selectedPinId) ?? null
       : null;
 
-  const mapNowMs = useChatClockTick();
-
-  const findFriendMemoText = (threadId: string, name: string, fallbackSub: string) => {
-    const fn = (props.friendNotes ?? []).find((x) => x.threadId === threadId || x.name === name);
-    if (fn?.text) {
-      const details = computeStatusNoteRemainingDetails(fn.expiresAt, fn.remaining, mapNowMs);
-      if (!details.expired) {
-        return {
-          text: fn.text,
-          remainingLabel: formatStatusNoteRemainingLabel(fn.expiresAt, fn.remaining, mapNowMs, { compactSoon: true }),
-        };
-      }
-    }
-    return { text: fallbackSub || `${activeKey}周辺にいます`, remainingLabel: null };
-  };
-
   const radiusLabel = formatRadiusLabel(props.radiusMeters);
 
   const cInfoStations = useMemo(() => {
@@ -446,7 +422,6 @@ function MapChapterInner(props: MapChapterProps) {
               lat: snap.lat,
               lng: snap.lng,
               radiusMeters: props.radiusMeters,
-              statusText: props.myStatusText,
             });
           }
         } else if (!snap.insideSpace && !sentClearPingRef.current) {
@@ -463,7 +438,6 @@ function MapChapterInner(props: MapChapterProps) {
     props.userId,
     props.nickname,
     props.doodleIdx,
-    props.myStatusText,
     ownUniId,
     activeKey,
   ]);
@@ -473,13 +447,13 @@ function MapChapterInner(props: MapChapterProps) {
     <span aria-hidden={ariaHidden || undefined} className="inline-flex items-center whitespace-nowrap pr-8">
       <span>{cInfoStations.slice(0, 3).join(' · ')}</span>
       {cInfoStations.length > 3 && (
-        <span className="ml-1 font-bold text-[#111111]">他{cInfoStations.length - 3}駅</span>
+        <span className="ml-1 font-bold text-ink-primary">他{cInfoStations.length - 3}駅</span>
       )}
       {cInfoLines.length > 0 && (
-        <span className="text-[#71717A] ml-1">
+        <span className="text-[var(--kn-text-muted)] ml-1">
           （{cInfoLines.slice(0, 3).join(' / ')}
           {cInfoLines.length > 3 && (
-            <span className="ml-1 font-bold text-[#111111]">他{cInfoLines.length - 3}路線</span>
+            <span className="ml-1 font-bold text-ink-primary">他{cInfoLines.length - 3}路線</span>
           )}
           ）
         </span>
@@ -566,7 +540,7 @@ function MapChapterInner(props: MapChapterProps) {
 
         <div
           data-tutorial-target="tutorial-map-radius"
-          className="flex items-center gap-0.5 bg-[var(--kn-surface-subtle)] p-0.5 rounded-lg shrink-0 my-1.5"
+          className="flex items-center gap-0.5 bg-[var(--kn-surface-subtle)] p-0.5 rounded-full shrink-0 my-1.5"
         >
           {([500, 1000, 1500] as const).map((r) => (
             <button
@@ -575,7 +549,7 @@ function MapChapterInner(props: MapChapterProps) {
               onClick={() => props.onChangeRadius(r)}
               aria-pressed={props.radiusMeters === r}
               aria-label={`半径${formatRadiusLabel(r)}`}
-              className={`min-h-[36px] px-2 rounded-md font-num text-[11px] text-center whitespace-nowrap kn-press transition-colors ${
+              className={`min-h-[36px] px-2 kn-control font-num text-[11px] text-center whitespace-nowrap kn-press transition-colors ${
                 props.radiusMeters === r
                   ? 'bg-[var(--kn-surface)] font-bold text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                   : 'font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -611,21 +585,21 @@ function MapChapterInner(props: MapChapterProps) {
               {renderStationLineCopy(true)}
             </div>
             {isMarqueeActive ? (
-              <div className="komanavi-marquee-loop text-[10.5px] text-[#52525B]">
+              <div className="komanavi-marquee-loop text-[10.5px] text-ink-secondary">
                 {renderStationLineCopy(false)}
                 {renderStationLineCopy(true)}
               </div>
             ) : (
-              <div className="truncate text-[10.5px] text-[#52525B]">
+              <div className="truncate text-[10.5px] text-ink-secondary">
                 <span>{cInfoStations.slice(0, 3).join(' · ')}</span>
                 {cInfoStations.length > 3 && (
-                  <span className="ml-1 font-bold text-[#111111]">他{cInfoStations.length - 3}駅</span>
+                  <span className="ml-1 font-bold text-ink-primary">他{cInfoStations.length - 3}駅</span>
                 )}
                 {cInfoLines.length > 0 && (
-                  <span className="text-[#71717A] ml-1">
+                  <span className="text-[var(--kn-text-muted)] ml-1">
                     （{cInfoLines.slice(0, 3).join(' / ')}
                     {cInfoLines.length > 3 && (
-                      <span className="ml-1 font-bold text-[#111111]">他{cInfoLines.length - 3}路線</span>
+                      <span className="ml-1 font-bold text-ink-primary">他{cInfoLines.length - 3}路線</span>
                     )}
                     ）
                   </span>
@@ -634,7 +608,7 @@ function MapChapterInner(props: MapChapterProps) {
             )}
           </div>
           {((props.favoriteStations?.length ?? 0) + (props.favoriteLines?.length ?? 0)) > 0 && (
-            <span className="crayon-yellow-badge px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0">
+            <span className="crayon-yellow-badge px-1.5 py-0.5 kn-tag shrink-0">
               ★ {(props.favoriteStations?.length ?? 0) + (props.favoriteLines?.length ?? 0)}
             </span>
           )}
@@ -646,7 +620,7 @@ function MapChapterInner(props: MapChapterProps) {
       <div
         data-no-chapter-swipe="strict"
         style={{ touchAction: 'none' }}
-        className="relative isolate flex-1 min-h-[200px] bg-[#F4F4F5] overflow-hidden"
+        className="relative isolate flex-1 min-h-[200px] bg-surface-subtle overflow-hidden"
       >
         {cInfo && outerCircle && (
           <CampusMapAdapter
@@ -732,12 +706,11 @@ function MapChapterInner(props: MapChapterProps) {
         {activePin ? (
           <div className="absolute bottom-3 left-3 right-3 z-[420]">
             {(() => {
-              const memoInfo = findFriendMemoText(activePin.threadId, activePin.name, activePin.sub);
               return (
                 <div
                   data-allow-chapter-swipe="true"
                   style={{ touchAction: 'pan-y' }}
-                  className="relative p-3.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-sm)] space-y-2.5 anim-pop"
+                  className="relative p-4 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] space-y-2.5 anim-pop"
                 >
                   <button
                     type="button"
@@ -761,25 +734,12 @@ function MapChapterInner(props: MapChapterProps) {
                     <button
                       type="button"
                       onClick={() => props.onSendMessageFromMap(activePin.threadId, activePin.name)}
-                      className="px-3 py-1.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0 smooth-tap"
+                      className="px-3 py-1.5 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0 smooth-tap"
                     >
                       メッセージ
                     </button>
                   </div>
 
-                  <div className="px-3 py-2 rounded-xl bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2 text-[11.5px]">
-                    <div className="min-w-0 flex items-center gap-1.5">
-                      <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">メモ</span>
-                      <span className="font-semibold text-[var(--kn-text-primary)] truncate">
-                        {memoInfo.text}
-                      </span>
-                    </div>
-                    {memoInfo.remainingLabel && (
-                      <span className="font-num text-[11px] font-medium text-[var(--kn-text-secondary)] shrink-0">
-                        {memoInfo.remainingLabel}
-                      </span>
-                    )}
-                  </div>
 
                 </div>
               );
@@ -790,7 +750,7 @@ function MapChapterInner(props: MapChapterProps) {
             <div
               data-allow-chapter-swipe="true"
               style={{ touchAction: 'pan-y' }}
-              className="relative p-3.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-sm)] space-y-2.5 anim-pop"
+              className="relative p-4 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] space-y-2.5 anim-pop"
             >
               <button
                 type="button"
@@ -817,14 +777,14 @@ function MapChapterInner(props: MapChapterProps) {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-0.5 bg-[var(--kn-surface-subtle)] p-0.5 rounded-xl shrink-0">
+                <div className="flex items-center gap-0.5 bg-[var(--kn-surface-subtle)] p-0.5 rounded-full shrink-0">
                   {(['walking', 'transit'] as const).map((mode) => (
                     <button
                       key={mode}
                       type="button"
                       onClick={() => setExternalTravelMode(mode)}
                       aria-pressed={externalTravelMode === mode}
-                      className={`min-h-[44px] min-w-[44px] px-2 rounded-[10px] text-[12px] font-bold smooth-tap ${
+                      className={`min-h-[44px] min-w-[44px] px-2 kn-control text-[12px] font-bold smooth-tap ${
                         externalTravelMode === mode
                           ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                           : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -862,7 +822,7 @@ function MapChapterInner(props: MapChapterProps) {
                   '位置共有・友だち表示は在学生限定です'
                 )
               }
-              className="pointer-events-auto px-4 py-2.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] text-center smooth-tap"
+              className="pointer-events-auto px-4 py-2.5 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] text-center smooth-tap"
             >
               <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">
                 位置共有・友だちの現在地（在学生認証） ›
@@ -871,7 +831,7 @@ function MapChapterInner(props: MapChapterProps) {
           </div>
         ) : !props.locationSharing ? (
           <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-[410] flex justify-center">
-            <div className="pointer-events-auto px-4 py-3 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] text-center space-y-2 max-w-full">
+            <div className="pointer-events-auto px-4 py-3 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] text-center space-y-2 max-w-full">
               <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">位置共有はOFFです</div>
               <div className="text-[11px] text-[var(--kn-text-secondary)] leading-relaxed">
                 あなたの在圏ゾーンは共有されず、友だちの位置も表示されません
@@ -880,7 +840,7 @@ function MapChapterInner(props: MapChapterProps) {
                 <button
                   type="button"
                   onClick={() => props.onToggleLocation()}
-                  className="px-3.5 py-1.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold smooth-tap"
+                  className="px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold smooth-tap"
                 >
                   位置共有をONにする
                 </button>
@@ -895,7 +855,7 @@ function MapChapterInner(props: MapChapterProps) {
                         travelMode: externalTravelMode,
                       })
                     }
-                    className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[11.5px] font-bold inline-flex items-center gap-1 smooth-tap"
+                    className="px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[11.5px] font-bold inline-flex items-center gap-1 smooth-tap"
                   >
                     <AppIcon name="externalLink" className="w-3 h-3 shrink-0" />
                     <span>{activeKey}へ経路案内</span>
@@ -906,7 +866,7 @@ function MapChapterInner(props: MapChapterProps) {
           </div>
         ) : visiblePins.length === 0 ? (
           <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-[410] flex justify-center">
-            <div className="pointer-events-auto px-4 py-2.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] text-center space-y-1.5 max-w-full">
+            <div className="pointer-events-auto px-4 py-2.5 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] text-center space-y-1.5 max-w-full">
               <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">
                 {`${activeKey}（半径${radiusLabel}）で共有中の学友はまだいません`}
               </div>
@@ -941,7 +901,7 @@ function MapChapterInner(props: MapChapterProps) {
                   travelMode: externalTravelMode,
                 })
               }
-              className="pointer-events-auto px-3.5 py-2 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[11.5px] font-bold shadow-[var(--kn-shadow-xs)] inline-flex items-center gap-1.5 smooth-tap"
+              className="pointer-events-auto px-3.5 py-2 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[11.5px] font-bold shadow-[var(--kn-shadow-xs)] inline-flex items-center gap-1.5 smooth-tap"
             >
               <AppIcon name="externalLink" className="w-3.5 h-3.5 shrink-0" />
               <span>{activeKey}へ経路案内</span>
@@ -1065,13 +1025,13 @@ function MapChapterInner(props: MapChapterProps) {
                               setPendingTransitAdd({ kind: 'station', value: st });
                             }
                           }}
-                          className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold border smooth-tap inline-flex items-center gap-1 ${
+                          className={`px-2.5 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1 ${
                             isFav
                               ? 'crayon-yellow-badge'
-                              : 'bg-[var(--kn-surface-subtle)] border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] hover:border-[var(--kn-border-strong)]'
+                              : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
                           }`}
                         >
-                          <AppIcon name="star" className={`w-3 h-3 ${isFav ? 'text-[#D97706]' : 'text-[var(--kn-text-muted)]'}`} />
+                          <AppIcon name="star" className={`w-3 h-3 ${isFav ? 'text-current' : 'text-[var(--kn-text-muted)]'}`} />
                           <span>{st}</span>
                         </button>
                       );
@@ -1098,13 +1058,13 @@ function MapChapterInner(props: MapChapterProps) {
                               setPendingTransitAdd({ kind: 'line', value: line });
                             }
                           }}
-                          className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold border smooth-tap inline-flex items-center gap-1 ${
+                          className={`px-2.5 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1 ${
                             isFav
                               ? 'crayon-yellow-badge'
-                              : 'bg-[var(--kn-surface-subtle)] border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] hover:border-[var(--kn-border-strong)]'
+                              : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
                           }`}
                         >
-                          <AppIcon name="star" className={`w-3 h-3 ${isFav ? 'text-[#D97706]' : 'text-[var(--kn-text-muted)]'}`} />
+                          <AppIcon name="star" className={`w-3 h-3 ${isFav ? 'text-current' : 'text-[var(--kn-text-muted)]'}`} />
                           <span>{line}</span>
                         </button>
                       );
@@ -1131,7 +1091,7 @@ function MapChapterInner(props: MapChapterProps) {
                           });
                         }}
                         placeholder="例: 阪急京都線"
-                        className="flex-1 bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-full px-3.5 py-2 text-[12px] text-[var(--kn-text-primary)] focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] outline-none"
+                        className="flex-1 bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] kn-control px-3.5 py-2 text-[12px] text-[var(--kn-text-primary)] focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] outline-none"
                       />
                       <button
                         type="button"
@@ -1143,7 +1103,7 @@ function MapChapterInner(props: MapChapterProps) {
                             value: clean,
                           });
                         }}
-                        className="px-3.5 py-2 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold shrink-0 kn-press"
+                        className="px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold shrink-0 kn-press"
                       >
                         追加
                       </button>

@@ -55,7 +55,8 @@ export function getEdgeQuotaCaps(): AiQuotaCaps {
 }
 
 async function hmacGuestIpIdentifier(ip: string): Promise<string | null> {
-  const secret = (Deno.env.get('AI_GUEST_IP_HMAC_SECRET') ?? Deno.env.get('OTP_PEPPER') ?? '').trim();
+  const secret = (Deno.env.get('AI_GUEST_IP_PEPPER') ?? '').trim()
+    || (Deno.env.get('AI_GUEST_IP_HMAC_SECRET') ?? '').trim();
   return hmacGuestIpHash(ip, secret);
 }
 

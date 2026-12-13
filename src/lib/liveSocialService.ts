@@ -9,6 +9,7 @@ import {
   type MaskedPostRowInput,
 } from '@/lib/anonymousAuthorMask';
 import { uploadImageHybrid } from '@/lib/media/mediaUploadClient';
+import { mapKomaDiscoveryProfile } from '@/lib/komaProfileMapper';
 import type { MediaPurpose, MediaQualityMode } from '@/lib/media/imageProcessor';
 import { sharedRealtimeManager } from '@/lib/realtimeManager';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
@@ -319,57 +320,12 @@ export async function fetchLiveKomaProfiles(
       photos: unknown;
       qa_answers: unknown;
       tags: unknown;
+      gender?: string | null;
+      free_slots?: unknown;
+      specs?: Record<string, unknown> | null;
     }>).map((kp, idx) => {
-      const rawPhotos = Array.isArray(kp.photos)
-        ? (kp.photos as { scene?: KomaPhotoItem['scene']; caption?: string; customUrl?: string }[])
-        : [];
-      const rawQa = Array.isArray(kp.qa_answers)
-        ? (kp.qa_answers as { q?: string; a?: string }[])
-        : [];
       const accountProfile = publicProfileById.get(kp.user_id);
-      const currentFaculty = accountProfile?.faculty || kp.faculty || '';
-      const gradeStr = String(accountProfile?.grade || kp.grade || '2回生');
-      const yearNum = Number(gradeStr.match(/^(\d)/)?.[1] ?? '2');
-      const tags = Array.isArray(kp.tags) ? (kp.tags as string[]) : [];
-
-      return {
-        id: kp.user_id,
-        name: accountProfile?.nickname || kp.nickname || '学生',
-        avatarUrl: accountProfile?.custom_photo_key ?? null,
-        ageOrYear: gradeStr,
-        sub: `${currentFaculty} · ${gradeStr}`,
-        faculty: currentFaculty || undefined,
-        yearNum,
-        showGender: false,
-        showFaculty: true,
-        showGrade: true,
-        purposeBadge: '友だち探し',
-        doodleIdx: Math.max(0, Math.min(34, ((accountProfile?.doodle_no ?? kp.doodle_no) ?? 1) - 1)),
-        liked: likeMap.has(kp.user_id),
-        likeMessage: likeMap.get(kp.user_id),
-        promotedToMap: false,
-        createdOrder: idx + 1,
-        freeMatch: [],
-        konomiCards: tags,
-        specs: {
-          height: '非公開',
-          birthplace: '日本',
-          bloodType: '非公開',
-          mbti: '非公開',
-          alcohol: 'ときどき飲む',
-          smoking: '吸わない',
-          holiday: '土日休み',
-          replyPace: '1日に数回',
-          meetPref: 'まずはメッセージから',
-          bio: `${currentFaculty} ${gradeStr}のキャンパスメンバーです。`,
-        },
-        photos: rawPhotos.map((ph) => ({
-          scene: ph.scene ?? 'campus_coffee',
-          caption: ph.caption ?? '',
-          ...(ph.customUrl ? { customUrl: ph.customUrl } : {}),
-        })),
-        qa: rawQa.map((q) => ({ q: q.q ?? '', a: q.a ?? '' })),
-      };
+      return mapKomaDiscoveryProfile({ ...kp, nickname: accountProfile?.nickname || kp.nickname, faculty: accountProfile?.faculty || kp.faculty, grade: accountProfile?.grade || kp.grade, doodle_no: accountProfile?.doodle_no ?? kp.doodle_no, custom_photo_key: accountProfile?.custom_photo_key, liked: likeMap.has(kp.user_id), likeMessage: likeMap.get(kp.user_id), createdOrder: idx + 1 });
     });
   } catch {
     return [];
@@ -549,12 +505,15 @@ export async function uploadImageToBucket(
 export async function fetchBlockedAuthorsRemote(userId: string): Promise<string[]> {
   if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId)) return [];
   try {
-    const { data, error } = await supabase
+    const [{ data, error }, { data: blockedIds, error: idsError }] = await Promise.all([
+      supabase
       .from('user_blocks')
       .select('blocked_label')
-      .eq('blocker_id', userId);
-    if (error || !data) return [];
-    return data.map((r) => r.blocked_label);
+      .eq('blocker_id', userId),
+      supabase.rpc('get_my_blocked_user_ids'),
+    ]);
+    if (error && idsError) throw error;
+    return [...new Set([...(data ?? []).map((r) => r.blocked_label), ...((blockedIds ?? []) as string[])])];
   } catch {
     return [];
   }
@@ -563,17 +522,28 @@ export async function fetchBlockedAuthorsRemote(userId: string): Promise<string[
 export async function blockAuthorRemote(
   userId: string,
   universityId: string,
-  blockedLabel: string
+  blockedLabel: string,
+  blockedUserId?: string
 ): Promise<void> {
   if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId) || !blockedLabel.trim()) return;
   try {
-    await supabase.from('user_blocks').upsert({
+    if (blockedUserId && UUID_RE.test(blockedUserId)) {
+      const { error } = await supabase.rpc('block_user', {
+        p_blocked_user_id: blockedUserId,
+        p_university_id: universityId,
+        p_legacy_label: blockedLabel.trim(),
+      });
+      if (error) throw error;
+      return;
+    }
+    const { error } = await supabase.from('user_blocks').upsert({
       blocker_id: userId,
       university_id: universityId,
       blocked_label: blockedLabel.trim(),
     });
+    if (error) throw error;
   } catch {
-    // ignore offline error
+    throw new Error('ブロックを保存できませんでした。通信状態を確認して再試行してください。');
   }
 }
 

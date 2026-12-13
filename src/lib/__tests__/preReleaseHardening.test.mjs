@@ -202,11 +202,11 @@ test('authenticated Supabase users never receive demo seeds or fake map pins', (
   );
 });
 
-test('semester constant and catalog year follow NEXT_PUBLIC_CURRENT_SEMESTER override', () => {
+test('semester selection follows current JST semester and NEXT_PUBLIC_CURRENT_SEMESTER override', () => {
   const prev = process.env.NEXT_PUBLIC_CURRENT_SEMESTER;
   try {
     delete process.env.NEXT_PUBLIC_CURRENT_SEMESTER;
-    assert.equal(getCurrentSemester(), '2026-spring');
+    assert.match(getCurrentSemester(), /^\d{4}-(spring|fall)$/);
 
     process.env.NEXT_PUBLIC_CURRENT_SEMESTER = '2027-spring';
     assert.equal(getCurrentSemester(), '2027-spring');

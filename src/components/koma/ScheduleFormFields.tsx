@@ -62,25 +62,25 @@ export function ScheduleFormFields({
   return (
     <div className="space-y-3.5">
       <div className="space-y-1.5">
-        <label className="block text-[12px] font-semibold text-[#52525B]">予定タイトル</label>
+        <label className="block text-[12px] font-semibold text-ink-secondary">予定タイトル</label>
         <input
           type="text"
           maxLength={40}
           value={title}
           onChange={(e) => onChangeTitle(e.target.value)}
           placeholder={titlePlaceholder}
-          className="w-full rounded-[14px] bg-[#F4F4F5] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#111111] px-3.5 py-2.5 text-[13.5px] text-[#111111] placeholder:text-[#8E8E93] outline-none transition"
+          className="w-full rounded-[14px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[13.5px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
         />
       </div>
 
       <div className="space-y-1.5">
-        <label className="block text-[12px] font-semibold text-[#52525B]">日付 · 曜日</label>
+        <label className="block text-[12px] font-semibold text-ink-secondary">日付 · 曜日</label>
         <div className="grid grid-cols-3 gap-2">
           <select
             aria-label="月"
             value={dateMonth}
             onChange={(e) => onChangeDateMonth(e.target.value)}
-            className="rounded-[14px] bg-[#F4F4F5] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#111111] px-3 py-2.5 text-[13px] font-semibold text-[#111111] outline-none transition"
+            className="rounded-[14px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2.5 text-[13px] font-semibold text-ink-primary outline-none transition"
           >
             {MONTH_OPTIONS.map((m) => (
               <option key={m} value={m}>
@@ -92,7 +92,7 @@ export function ScheduleFormFields({
             aria-label="日"
             value={dateDay}
             onChange={(e) => onChangeDateDay(e.target.value)}
-            className="rounded-[14px] bg-[#F4F4F5] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#111111] px-3 py-2.5 text-[13px] font-semibold text-[#111111] outline-none transition"
+            className="rounded-[14px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2.5 text-[13px] font-semibold text-ink-primary outline-none transition"
           >
             {DAY_OPTIONS.map((d) => (
               <option key={d} value={d}>
@@ -104,7 +104,7 @@ export function ScheduleFormFields({
             aria-label="曜日"
             value={dateWeekday}
             onChange={(e) => onChangeDateWeekday(e.target.value)}
-            className="rounded-[14px] bg-[#F4F4F5] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#111111] px-3 py-2.5 text-[13px] font-semibold text-[#111111] outline-none transition"
+            className="rounded-[14px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2.5 text-[13px] font-semibold text-ink-primary outline-none transition"
           >
             {WEEKDAY_OPTIONS.map((w) => (
               <option key={w} value={w}>
@@ -117,7 +117,7 @@ export function ScheduleFormFields({
 
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1.5">
-          <label className="block text-[12px] font-semibold text-[#52525B]">時刻</label>
+          <label className="block text-[12px] font-semibold text-ink-secondary">時刻</label>
           <select
             aria-label="時刻"
             value={selectedTimeValue}
@@ -131,7 +131,7 @@ export function ScheduleFormFields({
                 onChangeTimeLabel(val);
               }
             }}
-            className="w-full rounded-[14px] bg-[#F4F4F5] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#111111] px-3 py-2.5 text-[13px] font-semibold text-[#111111] outline-none transition"
+            className="w-full rounded-[14px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2.5 text-[13px] font-semibold text-ink-primary outline-none transition"
           >
             {TIME_PRESETS.map((tp) => (
               <option key={tp} value={tp}>
@@ -142,12 +142,12 @@ export function ScheduleFormFields({
         </div>
 
         <div className="space-y-1.5">
-          <label className="block text-[12px] font-semibold text-[#52525B]">募集人数</label>
+          <label className="block text-[12px] font-semibold text-ink-secondary">募集人数</label>
           <select
             aria-label="募集人数"
             value={CAPACITY_OPTIONS.includes(maxParticipants as (typeof CAPACITY_OPTIONS)[number]) ? maxParticipants : 6}
             onChange={(e) => onChangeMaxParticipants(Number(e.target.value) || 6)}
-            className="w-full rounded-[14px] bg-[#F4F4F5] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#111111] px-3 py-2.5 text-[13px] font-num font-semibold text-[#111111] outline-none transition"
+            className="w-full rounded-[14px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2.5 text-[13px] font-num font-semibold text-ink-primary outline-none transition"
           >
             {CAPACITY_OPTIONS.map((cap) => (
               <option key={cap} value={cap}>
@@ -165,19 +165,19 @@ export function ScheduleFormFields({
           value={timeLabel}
           onChange={(e) => onChangeTimeLabel(e.target.value)}
           placeholder="時間を入力（例: 15:00〜16:30）"
-          className="w-full rounded-[14px] bg-[#F4F4F5] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#111111] px-3.5 py-2.5 text-[13px] text-[#111111] placeholder:text-[#8E8E93] outline-none transition"
+          className="w-full rounded-[14px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[13px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
         />
       )}
 
       <div className="space-y-1.5">
-        <label className="block text-[12px] font-semibold text-[#52525B]">集合場所</label>
+        <label className="block text-[12px] font-semibold text-ink-secondary">集合場所</label>
         <input
           type="text"
           maxLength={48}
           value={location}
           onChange={(e) => onChangeLocation(e.target.value)}
           placeholder={locationPlaceholder}
-          className="w-full rounded-[14px] bg-[#F4F4F5] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#111111] px-3.5 py-2.5 text-[13px] text-[#111111] placeholder:text-[#8E8E93] outline-none transition"
+          className="w-full rounded-[14px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[13px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
         />
       </div>
     </div>

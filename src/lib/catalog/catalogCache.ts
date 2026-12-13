@@ -36,6 +36,7 @@ export interface CatalogManifest {
 
 export interface CachedUniversityCatalog<TCourse = Record<string, unknown>> {
   uniId: string;
+  academicYear?: number;
   universityName: string;
   sha256: string;
   etag?: string;
@@ -49,9 +50,9 @@ export interface CachedUniversityCatalog<TCourse = Record<string, unknown>> {
 }
 
 export interface CatalogStoreBackend {
-  get(uniId: string): Promise<CachedUniversityCatalog | null>;
+  get(uniId: string, academicYear?: number): Promise<CachedUniversityCatalog | null>;
   set(record: CachedUniversityCatalog): Promise<void>;
-  delete(uniId: string): Promise<void>;
+  delete(uniId: string, academicYear?: number): Promise<void>;
 }
 
 export type CatalogSyncDecision = 'skip-unchanged' | 'fetch-r2' | 'fallback-local';
@@ -100,6 +101,8 @@ function toPublicCatalogCourse(
 ): CourseCatalogItem | null {
   if (!value || typeof value !== 'object') return null;
   const row = value as Record<string, unknown>;
+  const rowYear = row.academicYear ?? row.academic_year;
+  if (academicYear !== undefined && rowYear != null && !String(rowYear).startsWith(String(academicYear))) return null;
   const code = row.code ?? row.courseCode;
   if (typeof code !== 'string' || !code.trim() || typeof row.title !== 'string' || !row.title.trim()) return null;
   if (row.university_id != null && row.university_id !== university.db_id && row.university_id !== university.id) return null;
@@ -166,7 +169,10 @@ export async function parseMaybeGzipJson<T>(resp: Response): Promise<T> {
 // =============================================================================
 // IndexedDB Persistent Backend (`komanavi_catalog_v2`)
 // =============================================================================
-const IDB_NAME = 'komanavi_catalog_v2';
+const IDB_NAME = 'komanavi_catalog_v3';
+export function catalogCacheKey(uniId: string, academicYear = getCatalogAcademicYear()): string {
+  return `${uniId}:${academicYear}`;
+}
 const IDB_VERSION = 1;
 const IDB_STORE = 'universities';
 
@@ -178,7 +184,7 @@ function openCatalogIdb(): Promise<IDBDatabase | null> {
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains(IDB_STORE)) {
-          db.createObjectStore(IDB_STORE, { keyPath: 'uniId' });
+          db.createObjectStore(IDB_STORE, { keyPath: 'cacheKey' });
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -191,13 +197,13 @@ function openCatalogIdb(): Promise<IDBDatabase | null> {
 
 export function createIndexedDbCatalogBackend(): CatalogStoreBackend {
   return {
-    async get(uniId) {
+    async get(uniId, academicYear) {
       const db = await openCatalogIdb();
       if (!db) return null;
       return new Promise((resolve) => {
         try {
           const tx = db.transaction(IDB_STORE, 'readonly');
-          const req = tx.objectStore(IDB_STORE).get(uniId);
+          const req = tx.objectStore(IDB_STORE).get(catalogCacheKey(uniId, academicYear));
           req.onsuccess = () => resolve((req.result as CachedUniversityCatalog) ?? null);
           req.onerror = () => resolve(null);
         } catch {
@@ -211,7 +217,7 @@ export function createIndexedDbCatalogBackend(): CatalogStoreBackend {
       return new Promise((resolve) => {
         try {
           const tx = db.transaction(IDB_STORE, 'readwrite');
-          tx.objectStore(IDB_STORE).put(record);
+          tx.objectStore(IDB_STORE).put({ ...record, cacheKey: catalogCacheKey(record.uniId, record.academicYear) });
           tx.oncomplete = () => resolve();
           tx.onerror = () => resolve();
         } catch {
@@ -219,13 +225,13 @@ export function createIndexedDbCatalogBackend(): CatalogStoreBackend {
         }
       });
     },
-    async delete(uniId) {
+    async delete(uniId, academicYear) {
       const db = await openCatalogIdb();
       if (!db) return;
       return new Promise((resolve) => {
         try {
           const tx = db.transaction(IDB_STORE, 'readwrite');
-          tx.objectStore(IDB_STORE).delete(uniId);
+          tx.objectStore(IDB_STORE).delete(catalogCacheKey(uniId, academicYear));
           tx.oncomplete = () => resolve();
           tx.onerror = () => resolve();
         } catch {
@@ -250,8 +256,8 @@ export interface SyncCatalogResult<TCourse = Record<string, unknown>> {
  */
 export async function syncUniversityCatalogFromR2<TCourse = Record<string, unknown>>(params: {
   uniId: string;
-  universityName: string;
   academicYear?: number;
+  universityName: string;
   r2CatalogBaseUrl?: string;
   backend?: CatalogStoreBackend;
   fetcher?: typeof fetch;
@@ -266,8 +272,9 @@ export async function syncUniversityCatalogFromR2<TCourse = Record<string, unkno
   const backend = params.backend ?? createIndexedDbCatalogBackend();
   const fetcher = params.fetcher ?? fetch;
 
-  const stored = (await backend.get(university.db_id)) as CachedUniversityCatalog<TCourse> | null;
-  const cached = stored?.universityName === university.name ? stored : null;
+  const academicYear = params.academicYear ?? getCatalogAcademicYear();
+  const stored = (await backend.get(university.db_id, academicYear)) as CachedUniversityCatalog<TCourse> | null;
+  const cached = stored?.universityName === university.name && stored.academicYear === academicYear ? stored : null;
 
   if (!baseUrl || !/^https?:\/\//i.test(baseUrl)) {
     return cached
@@ -292,6 +299,10 @@ export async function syncUniversityCatalogFromR2<TCourse = Record<string, unkno
       manifest.universities?.[params.universityName] ??
       null;
 
+    const entryPath = entry?.file || entry?.url || '';
+    if (params.academicYear && !versioned && !entryPath.includes(`/catalog/${academicYear}/`) && !entryPath.startsWith(`catalog/${academicYear}/`)) {
+      return { status: 'cache-offline-fallback', record: cached };
+    }
     const decision = decideCatalogSyncAction({ cached, manifestEntry: entry });
     if (decision === 'skip-unchanged' && cached) {
       return { status: 'cache-hit-unchanged', record: cached };
@@ -326,11 +337,12 @@ export async function syncUniversityCatalogFromR2<TCourse = Record<string, unkno
     const details = Array.isArray(payload) ? undefined : payload;
     const records = Array.isArray(payload) ? payload : details?.courses;
     const courses = (Array.isArray(records) ? records : [])
-      .map((row) => toPublicCatalogCourse(row, university, versioned ? params.academicYear : undefined))
+      .map((row) => toPublicCatalogCourse(row, university, params.academicYear !== undefined ? academicYear : undefined))
       .filter((row) => row !== null) as TCourse[];
     if (!courses.length) return { status: 'cache-offline-fallback', record: cached };
     const nextRecord: CachedUniversityCatalog<TCourse> = {
       uniId: university.db_id,
+      academicYear,
       universityName: params.universityName,
       sha256: entry.sha256,
       etag: dataResp.headers.get('ETag') ?? undefined,
@@ -352,6 +364,7 @@ export async function syncUniversityCatalogFromR2<TCourse = Record<string, unkno
 
 export async function saveLocalCatalogSnapshotToCache<TCourse = Record<string, unknown>>(params: {
   uniId: string;
+  academicYear?: number;
   universityName: string;
   updatedAt: string;
   courses: TCourse[];
@@ -361,15 +374,24 @@ export async function saveLocalCatalogSnapshotToCache<TCourse = Record<string, u
   backend?: CatalogStoreBackend;
 }): Promise<void> {
   const backend = params.backend ?? createIndexedDbCatalogBackend();
-  const sha = `local:${params.updatedAt}:${params.courses.length}`;
+  const academicYear = params.academicYear ?? getCatalogAcademicYear();
+  const courses = params.courses.filter((value) => {
+    if (!value || typeof value !== 'object') return false;
+    const row = value as Record<string, unknown>;
+    const year = row.academicYear ?? row.academic_year;
+    return year == null || String(year).startsWith(String(academicYear));
+  });
+  if (!courses.length) return;
+  const sha = `local:${params.updatedAt}:${courses.length}`;
   await backend.set({
     uniId: params.uniId,
+    academicYear,
     universityName: params.universityName,
     sha256: sha,
     updatedAt: params.updatedAt,
     fetchedAt: Date.now(),
     source: 'local-static',
-    courses: params.courses as Record<string, unknown>[],
+    courses: courses as Record<string, unknown>[],
     professors: params.professors,
     campuses: params.campuses,
     uniRule: params.uniRule ?? null,

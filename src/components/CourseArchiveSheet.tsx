@@ -48,7 +48,7 @@ export function CourseArchiveSheet({
   return (
     <ModalPortal>
       <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-[55]')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
@@ -57,22 +57,22 @@ export function CourseArchiveSheet({
           <div
             ref={swipe.headerDragZoneRef}
             {...swipe.headerHandlers}
-            className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+            className="p-4 pb-3 border-b border-line-subtle shrink-0 cursor-grab active:cursor-grabbing select-none"
           >
             <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-[15.5px] font-bold text-[#111111] truncate">
+                <h3 className="text-[15.5px] font-bold text-ink-primary truncate">
                   講義AI要約・評価まとめ
                 </h3>
-                <p className="text-[10.5px] text-[#71717A] truncate">
+                <p className="text-[10.5px] text-[var(--kn-text-muted)] truncate">
                   {uni} · 全{ownCatalog.length}科目（10件/ページ）
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0"
+                className="w-7 h-7 rounded-full bg-surface-subtle border border-line-subtle text-[var(--kn-text-muted)] text-[12px] shrink-0"
               >
                 ✕
               </button>
@@ -84,7 +84,7 @@ export function CourseArchiveSheet({
             className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 space-y-2.5"
           >
             {pageItems.length === 0 ? (
-              <div className="py-12 text-center text-[12px] text-[#71717A] bg-[#FAFAFA] rounded-2xl border border-[#E4E4E7]">
+              <div className="py-12 text-center text-[12px] text-[var(--kn-text-muted)] bg-[#F9FAFB] rounded-2xl border border-line-subtle">
                 まとめ表示できる講義がありません
               </div>
             ) : (
@@ -98,25 +98,25 @@ export function CourseArchiveSheet({
                       onClose();
                       onSelectCourse(c.courseCode, c.title);
                     }}
-                    className="w-full text-left p-3.5 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] transition space-y-1.5 smooth-tap"
+                    className="w-full text-left p-3.5 rounded-2xl bg-[#FFFFFF] border border-line-subtle hover:border-[#191F28] transition space-y-1.5 smooth-tap"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-num text-[9.5px] font-bold px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111]">
+                      <span className="font-num px-2 py-0.5 kn-tag crayon-neutral-badge">
                         {DAYS[c.day] ?? '月'}{c.period} · {c.credits}単位
                       </span>
-                      <span className="font-num text-[11px] font-bold text-[#111111]">
+                      <span className="font-num text-[11px] font-bold text-ink-primary">
                         ★ {c.overallRating.toFixed(1)} · 楽単 {c.easinessRating.toFixed(1)}
                       </span>
                     </div>
-                    <div className="text-[13.5px] font-bold text-[#111111]">{c.title}</div>
-                    <div className="text-[10.5px] text-[#71717A]">
+                    <div className="text-[13.5px] font-bold text-ink-primary">{c.title}</div>
+                    <div className="text-[10.5px] text-[var(--kn-text-muted)]">
                       {c.professor} · {c.evalBreakdown}
                     </div>
-                    <p className="text-[11px] text-[#111111]/90 leading-[1.6] line-clamp-2">
+                    <p className="text-[11px] text-[#191F28]/90 leading-[1.6] line-clamp-2">
                       {c.summary.jp}
                     </p>
                     {topTip && (
-                      <div className="p-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] text-[10px] text-[#3F3F46] line-clamp-2">
+                      <div className="p-2 rounded-xl bg-[#F9FAFB] border border-line-subtle text-[10px] text-[#333D4B] line-clamp-2">
                         {topTip.heading ? `${topTip.heading} ` : ''}{topTip.body}
                       </div>
                     )}
@@ -126,23 +126,23 @@ export function CourseArchiveSheet({
             )}
           </div>
 
-          <div className="p-3.5 pb-[calc(0.875rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] border-t border-[#E4E4E7] bg-[#FFFFFF] flex items-center justify-between gap-2 shrink-0">
+          <div className="p-3.5 pb-[calc(0.875rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] border-t border-line-subtle bg-[#FFFFFF] flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
               disabled={safePage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="px-3 py-1.5 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-bold text-[#111111] disabled:opacity-40 smooth-tap"
+              className="px-3 py-1.5 rounded-xl bg-surface-subtle border border-line-subtle text-[11px] font-bold text-ink-primary disabled:opacity-40 smooth-tap"
             >
               ‹ 前へ
             </button>
-            <span className="font-num text-[11px] font-bold text-[#71717A]">
+            <span className="font-num text-[11px] font-bold text-[var(--kn-text-muted)]">
               {safePage} / {totalPages} ページ
             </span>
             <button
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold disabled:opacity-40 smooth-tap"
+              className="px-3 py-1.5 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold disabled:opacity-40 smooth-tap"
             >
               次へ ›
             </button>

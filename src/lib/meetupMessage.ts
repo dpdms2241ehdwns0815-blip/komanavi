@@ -49,7 +49,7 @@ export interface ChatListMediaPreview {
   text: string;
 }
 
-/** Resolve a unified media badge + clean preview text for photo, video, audio, file, and location messages. */
+/** Resolve a media icon and a single preview line for both inboxes. */
 export function getChatListMediaPreview(msg?: {
   text?: string;
   type?: string;
@@ -70,17 +70,17 @@ export function getChatListMediaPreview(msg?: {
 
   if (msg.type === 'onetime' || msg.mediaType === 'image' || trimmed.startsWith('[写真]')) {
     const labelText =
-      trimmed && !trimmed.startsWith('[写真]') && trimmed !== 'メディアを送信しました'
+      trimmed && !trimmed.startsWith('[写真]') && !['メディアを送信しました', '写真を送信しました'].includes(trimmed)
         ? trimmed
-        : '写真を送信しました';
+        : '写真';
     return { icon: 'camera', label: '写真', text: labelText };
   }
 
   if (msg.mediaType === 'video' || trimmed.startsWith('[動画]')) {
     const labelText =
-      trimmed && !trimmed.startsWith('[動画]') && trimmed !== 'メディアを送信しました'
+      trimmed && !trimmed.startsWith('[動画]') && !['メディアを送信しました', '動画を送信しました'].includes(trimmed)
         ? trimmed
-        : '動画を送信しました';
+        : '動画';
     return { icon: 'video', label: '動画', text: labelText };
   }
 

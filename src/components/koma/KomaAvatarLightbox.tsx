@@ -332,7 +332,7 @@ export function KomaAvatarLightbox({
                               className="w-full h-full object-contain select-none"
                             />
                           </div>
-                          <span className="px-3 py-1 rounded-full bg-white/15 text-white/90 text-[11.5px] font-semibold">
+                          <span className="px-3 py-1 kn-tag bg-white/15 text-white/90 text-[11.5px]">
                             代表プロフィール画像 · No.{doodle.no} {doodle.name}
                           </span>
                         </div>
@@ -387,7 +387,7 @@ export function KomaAvatarLightbox({
                   className="w-full h-full object-contain select-none"
                 />
               </div>
-              <span className="px-3 py-1 rounded-full bg-white/15 text-white/90 text-[11.5px] font-semibold">
+              <span className="px-3 py-1 kn-tag bg-white/15 text-white/90 text-[11.5px]">
                 キャラクターアイコン · No.{doodle.no} {doodle.name}
               </span>
             </div>

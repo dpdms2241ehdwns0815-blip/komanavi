@@ -8,7 +8,8 @@
     "noEmit": true,
     "skipLibCheck": true,
     "lib": ["ES2022", "WebWorker"],
-    "types": ["@cloudflare/workers-types"]
+    "types": ["@cloudflare/workers-types", "node"],
+    "typeRoots": ["./node_modules/@types", "../../node_modules/@types", "./node_modules"]
   },
   "include": ["src/**/*.ts"]
 }

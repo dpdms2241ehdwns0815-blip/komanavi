@@ -96,7 +96,7 @@ export function ViralShareModal({ input, onClose, onToast }: ViralShareModalProp
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-50')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/50 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/50 anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}

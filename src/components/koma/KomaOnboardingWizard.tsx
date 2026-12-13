@@ -500,14 +500,14 @@ export function KomaOnboardingWizard({
                       <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
                         <div className="h-full max-w-full aspect-[3/4] rounded-[var(--kn-radius-md)] overflow-hidden relative bg-[var(--kn-surface)]">
                           <EditorialPhoto scene={ph.scene} caption="" customUrl={ph.customUrl} />
-                          <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#111111]/75 text-[#FFFFFF] text-[11px] font-semibold leading-none">
+                          <span className="absolute top-2 left-2 px-2 py-0.5 kn-tag bg-[#191F28]/75 text-[#FFFFFF] leading-none">
                             {idx === 0 ? '代表' : `${idx + 1}枚目`}
                           </span>
                           <button
                             type="button"
                             aria-label="削除"
                             onClick={() => setGatePhotos(realPhotos.filter((_, i) => i !== idx))}
-                            className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#111111]/75 text-[#FFFFFF] flex items-center justify-center"
+                            className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#191F28]/75 text-[#FFFFFF] flex items-center justify-center"
                           >
                             <AppIcon name="close" className="w-3 h-3" />
                           </button>
@@ -835,7 +835,7 @@ export function KomaOnboardingWizard({
                     出身地を選択
                   </h2>
                 </div>
-                <span className="px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[12px] font-bold text-[var(--kn-text-primary)]">
+                <span className="px-3 py-1 kn-tag bg-[var(--kn-surface-subtle)] text-[12px] text-[var(--kn-text-primary)]">
                   {draftSpecs.birthplace || activeArchipelagoArea?.label || '未選択'}
                 </span>
               </div>
@@ -923,7 +923,7 @@ export function KomaOnboardingWizard({
                             onBirthplaceManualSelect?.();
                             setDraftSpecs((p) => ({ ...p, birthplace: pref }));
                           }}
-                          className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
+                          className={`px-3 py-1.5 kn-control text-[12px] font-semibold transition-colors smooth-tap ${
                             active
                               ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                               : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -995,7 +995,7 @@ export function KomaOnboardingWizard({
                       key={area}
                       type="button"
                       onClick={() => toggleFocusArea(area)}
-                      className={`px-3.5 py-2 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors smooth-tap ${
+                      className={`px-3.5 py-2 kn-control text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors smooth-tap ${
                         active
                           ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
@@ -1038,7 +1038,7 @@ export function KomaOnboardingWizard({
 
       <div className="shrink-0 px-4 pt-2 pb-4 bg-[var(--kn-surface)] space-y-2">
         {wizardError && (
-          <p role="alert" className="px-1 text-[#DC2626] text-[12px] font-semibold anim-fade">
+          <p role="alert" className="px-1 text-[#D22030] text-[12px] font-semibold anim-fade">
             {wizardError}
           </p>
         )}

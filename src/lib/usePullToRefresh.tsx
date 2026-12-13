@@ -502,15 +502,15 @@ export function PullToRefreshIndicator({
           height: refreshing ? `${PULL_HOLD_PX}px` : `${pullPx > 4 ? pullPx : 0}px`,
           opacity: active ? 1 : 0,
         }}
-        className="w-full flex items-center justify-center overflow-hidden text-[10.5px] font-semibold text-[#71717A] select-none pointer-events-none"
+        className="w-full flex items-center justify-center overflow-hidden text-[10.5px] font-semibold text-[var(--kn-text-muted)] select-none pointer-events-none"
       >
         <div className="inline-flex items-center gap-2">
           <svg
-            className={`w-4 h-4 text-[#111111] ${refreshing ? 'ptr-spinner-svg animate-spin' : ''}`}
+            className={`w-4 h-4 text-ink-primary ${refreshing ? 'ptr-spinner-svg animate-spin' : ''}`}
             viewBox="0 0 20 20"
             fill="none"
           >
-            <circle cx="10" cy="10" r={RING_RADIUS} stroke="#E4E4E7" strokeWidth="2.1" />
+            <circle cx="10" cy="10" r={RING_RADIUS} stroke="#E5E8EB" strokeWidth="2.1" />
             <circle
               data-ptr-arc
               cx="10"
@@ -541,13 +541,13 @@ export function PullToRefreshIndicator({
       }}
       className="pointer-events-none absolute top-0 inset-x-0 z-30 flex items-center justify-center select-none will-change-transform"
     >
-      <div className="px-3 py-1.5 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] shadow-sm inline-flex items-center gap-2 text-[11px] font-semibold text-[#52525B]">
+      <div className="px-3 py-1.5 rounded-full bg-[#FFFFFF] border border-line-subtle shadow-sm inline-flex items-center gap-2 text-[11px] font-semibold text-ink-secondary">
         <svg
-          className={`w-4 h-4 text-[#111111] ${refreshing ? 'ptr-spinner-svg animate-spin' : ''}`}
+          className={`w-4 h-4 text-ink-primary ${refreshing ? 'ptr-spinner-svg animate-spin' : ''}`}
           viewBox="0 0 20 20"
           fill="none"
         >
-          <circle cx="10" cy="10" r={RING_RADIUS} stroke="#E4E4E7" strokeWidth="2.2" />
+          <circle cx="10" cy="10" r={RING_RADIUS} stroke="#E5E8EB" strokeWidth="2.2" />
           <circle
             data-ptr-arc
             cx="10"
@@ -561,7 +561,7 @@ export function PullToRefreshIndicator({
             style={{ transformOrigin: 'center' }}
           />
         </svg>
-        <span className="text-[#18181B]">
+        <span className="text-ink-primary">
           {refreshing ? '更新中...' : armed ? '離して更新' : '引いて更新'}
         </span>
       </div>

@@ -7,20 +7,21 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../../..');
 
-test('AndroidManifest declares storage/media, notification, camera, microphone, location permissions and disables backup', () => {
+test('AndroidManifest declares scoped permissions and disables broad storage/media access', () => {
   const manifest = fs.readFileSync(path.join(repoRoot, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.match(manifest, /android:allowBackup="false"/);
   for (const perm of [
     'POST_NOTIFICATIONS',
-    'READ_MEDIA_IMAGES',
-    'READ_EXTERNAL_STORAGE',
     'ACCESS_FINE_LOCATION',
     'ACCESS_COARSE_LOCATION',
     'CAMERA',
-    'RECORD_AUDIO',
   ]) {
     assert.ok(manifest.includes(perm), `AndroidManifest.xml must declare ${perm}`);
   }
+  assert.equal(manifest.includes('android.permission.READ_MEDIA_IMAGES'), false);
+  assert.match(manifest, /tools:node="remove" android:name="android.permission.RECORD_AUDIO"/);
+  assert.equal(manifest.includes('android.permission.READ_EXTERNAL_STORAGE'), false);
+  assert.match(manifest, /android:usesCleartextTraffic="false"/);
   assert.equal(manifest.includes('WRITE_EXTERNAL_STORAGE'), false, 'Legacy external storage write access is not used');
   assert.match(manifest, /com\.google\.firebase\.messaging\.default_notification_channel_id/);
   assert.match(manifest, /android:value="komanavi_default"/);

@@ -32,7 +32,7 @@ export function OfflineStatusBanner({ pendingSyncCount = 0 }: OfflineStatusBanne
   return (
     <div
       role="status"
-      className="px-3.5 py-1.5 bg-[#111111] text-[#FFFFFF] text-[10.5px] font-semibold flex items-center justify-between gap-2 shrink-0"
+      className="px-3.5 py-1.5 bg-[#191F28] text-[#FFFFFF] text-[10.5px] font-semibold flex items-center justify-between gap-2 shrink-0"
     >
       <span className="truncate">
         {readOnly
@@ -40,7 +40,7 @@ export function OfflineStatusBanner({ pendingSyncCount = 0 }: OfflineStatusBanne
           : 'オフライン中：時間割と0ms講義検索は利用可能です'}
       </span>
       {pendingSyncCount > 0 && (
-        <span className="font-num text-[9.5px] px-2 py-0.5 rounded-full bg-[#FFFFFF]/15 shrink-0">
+        <span className="font-num px-2 py-0.5 kn-tag bg-[#FFFFFF]/15 shrink-0">
           同期待ち {pendingSyncCount}
         </span>
       )}

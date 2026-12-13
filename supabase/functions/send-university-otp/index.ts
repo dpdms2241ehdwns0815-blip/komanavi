@@ -462,23 +462,15 @@ Deno.serve(async (req) => {
     }
 
     // 2.5. Amazon SES Bounce / Complaint Suppression Check
+    let resetDeliverySuppressed = false;
     if (isSendAction) {
       const { data: suppressed } = await admin
         .from('email_suppressions')
         .select('reason')
         .eq('email_sha256', emailHash)
         .maybeSingle();
-      if (suppressed?.reason) {
-        if (action === 'send_reset') {
-          return jsonResponse(
-            {
-              ok: false,
-              code: 'EMAIL_SUPPRESSED',
-              error: 'このメールアドレスは受信できない状態です。大学メールの綴りをご確認ください。',
-            },
-            403
-          );
-        }
+      resetDeliverySuppressed = Boolean(suppressed?.reason);
+      if (suppressed?.reason && action !== 'send_reset') {
         return jsonResponse(
           {
             ok: false,
@@ -619,36 +611,14 @@ Deno.serve(async (req) => {
     // 4B. SEND password reset 6-digit code via Resend (same branded layout as signup, zero broken links)
     if (action === 'send_reset') {
       const delivery = resendApiKey ? 'resend' : 'supabase-auth';
-      const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
+      try {
+      if (resetDeliverySuppressed) return jsonResponse({ ok: true, delivery }, 200);
+      const { data: linkData } = await admin.auth.admin.generateLink({
         type: 'recovery',
         email,
       });
       if (!linkData?.user?.id) {
-        const authError = linkErr as { status?: number; code?: string; message?: string } | null;
-        const errorCode = String(authError?.code ?? '').toLowerCase();
-        const errorMessage = String(authError?.message ?? '').toLowerCase();
-        const isUnknownAccount =
-          !linkErr ||
-          authError?.status === 404 ||
-          errorCode.includes('user_not_found') ||
-          /user not found|no user found/.test(errorMessage);
-        if (isUnknownAccount) {
-          return jsonResponse(
-            {
-              ok: false,
-              code: 'USER_NOT_FOUND',
-              error: 'この大学メールアドレスは登録されていません。入力内容をご確認いただくか、新規登録をご利用ください。',
-            },
-            404
-          );
-        }
-        logStructured('error', 'password_reset_account_lookup_failed', {
-          requestType: 'password_reset', httpStatus: authError?.status, errorCode: authError?.code ?? 'AUTH_ERROR', count: 1,
-        });
-        return jsonResponse(
-          { ok: false, code: 'AUTH_ERROR', error: '再設定処理に失敗しました。時間をおいてもう一度お試しください。' },
-          502
-        );
+        return jsonResponse({ ok: true, delivery }, 200);
       }
 
       if (resendApiKey) {
@@ -673,10 +643,7 @@ Deno.serve(async (req) => {
           logStructured('error', 'password_reset_code_store_failed', {
             requestType: 'password_reset', errorCode: insertRes.error?.code ?? 'OTP_STORE_FAILED', count: 1,
           });
-          return jsonResponse(
-            { ok: false, code: 'OTP_STORE_FAILED', error: '確認コードを発行できませんでした。時間をおいて再度お試しください。' },
-            500
-          );
+          return jsonResponse({ ok: true, delivery }, 200);
         }
 
         const mailRes = await sendResendEmail({
@@ -697,10 +664,7 @@ Deno.serve(async (req) => {
             requestType: 'password_reset_email', outcome: 'failed', count: 1,
           });
           await admin.from('email_verification_codes').delete().eq('id', insertRes.data.id);
-          return jsonResponse(
-            { ok: false, code: 'MAIL_ERROR', error: '確認コードをメールで送信できませんでした。時間をおいて再度お試しください。' },
-            502
-          );
+          return jsonResponse({ ok: true, delivery }, 200);
         }
         return jsonResponse({ ok: true, delivery }, 200);
       }
@@ -713,12 +677,13 @@ Deno.serve(async (req) => {
         logStructured('error', 'password_reset_delivery_failed', {
           requestType: 'password_reset_email', outcome: 'failed', count: 1,
         });
-        return jsonResponse(
-          { ok: false, code: 'MAIL_ERROR', error: '確認コードをメールで送信できませんでした。時間をおいて再度お試しください。' },
-          502
-        );
+        return jsonResponse({ ok: true, delivery }, 200);
       }
       return jsonResponse({ ok: true, delivery }, 200);
+      } catch {
+        logStructured('error', 'password_reset_request_failed', { requestType: 'password_reset', errorCode: 'RESET_REQUEST_FAILED', count: 1 });
+        return jsonResponse({ ok: true, delivery }, 200);
+      }
     }
 
     // 4C. CONFIRM password reset with 6-digit OTP + new password

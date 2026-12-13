@@ -7,6 +7,63 @@
  *   and records them in `public.email_suppressions`.
  */
 
+import { X509Certificate, verify } from 'node:crypto';
+import { Buffer } from 'node:buffer';
+
+export function isSnsUrl(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+      /^sns\.[a-z0-9-]+\.amazonaws\.com$/.test(url.hostname);
+  } catch { return false; }
+}
+
+export function snsStringToSign(envelope: Record<string, unknown>): string {
+  const fields = envelope.Type === 'Notification'
+    ? ['Message', 'MessageId', ...(envelope.Subject !== undefined ? ['Subject'] : []), 'Timestamp', 'TopicArn', 'Type']
+    : ['Message', 'MessageId', 'SubscribeURL', 'Timestamp', 'Token', 'TopicArn', 'Type'];
+  return fields.map((field) => {
+    if (typeof envelope[field] !== 'string' || !envelope[field]) throw new Error('SNS_FIELD_MISSING');
+    return `${field}\n${envelope[field]}\n`;
+  }).join('');
+}
+
+export async function verifySnsSignature(envelope: Record<string, unknown>, fetcher: typeof fetch = fetch): Promise<boolean> {
+  try {
+    const certUrl = String(envelope.SigningCertURL ?? '');
+    if (!isSnsUrl(certUrl) || !/^\/SimpleNotificationService-[a-zA-Z0-9_-]+\.pem$/.test(new URL(certUrl).pathname) ||
+      new URL(certUrl).search || new URL(certUrl).hash) return false;
+    const version = envelope.SignatureVersion;
+    if (version !== '1' && version !== '2') return false;
+    if (typeof envelope.Signature !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(envelope.Signature)) return false;
+    const canonical = snsStringToSign(envelope);
+    // HTTPS to an exact SNS endpoint authenticates the source of the certificate. No redirects.
+    const response = await fetcher(certUrl, { redirect: 'error', signal: AbortSignal.timeout(5000) });
+    if (!response.ok || !response.body) return false;
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > 32_768) { await reader.cancel(); return false; }
+        chunks.push(value);
+      }
+    } finally { reader.releaseLock(); }
+    const cert = new X509Certificate(Buffer.concat(chunks));
+    const now = Date.now();
+    if (now < Date.parse(cert.validFrom) || now > Date.parse(cert.validTo) || cert.publicKey.asymmetricKeyType !== 'rsa') return false;
+    return verify(version === '2' ? 'RSA-SHA256' : 'RSA-SHA1', Buffer.from(canonical), cert.publicKey, Buffer.from(envelope.Signature, 'base64'));
+  } catch { return false; }
+}
+
+function safeClassification(value: string): string {
+  return new Set(['General', 'NoEmail', 'Suppressed', 'OnAccountSuppressionList', 'abuse', 'auth-failure', 'fraud', 'not-spam', 'other', 'virus']).has(value)
+    ? value : 'other';
+}
+
 export interface SesSuppressionEntry {
   emailNormalized: string;
   emailSha256: string;
@@ -40,7 +97,8 @@ export async function sha256Hex(input: string): Promise<string> {
 
 export async function parseSesSnsWebhookPayload(
   rawBody: string,
-  allowedTopicArn?: string
+  allowedTopicArn?: string,
+  fetcher: typeof fetch = fetch
 ): Promise<ParsedSesWebhookResult | ParsedSesWebhookError> {
   let envelope: Record<string, unknown>;
   try {
@@ -56,13 +114,18 @@ export async function parseSesSnsWebhookPayload(
   const msgType = String(envelope.Type ?? '');
   const topicArn = String(envelope.TopicArn ?? '');
 
-  if (allowedTopicArn && topicArn !== allowedTopicArn) {
+  if (!allowedTopicArn?.trim()) return { ok: false, status: 503, error: 'SNS_TOPIC_NOT_CONFIGURED' };
+  if (topicArn !== allowedTopicArn.trim()) {
     return { ok: false, status: 403, error: 'TOPIC_ARN_MISMATCH' };
   }
 
+  if (!['Notification', 'SubscriptionConfirmation', 'UnsubscribeConfirmation'].includes(msgType) ||
+    !(await verifySnsSignature(envelope, fetcher))) {
+    return { ok: false, status: 403, error: 'SNS_SIGNATURE_INVALID' };
+  }
   if (msgType === 'SubscriptionConfirmation') {
     const subscribeUrl = String(envelope.SubscribeURL ?? '');
-    if (!subscribeUrl.startsWith('https://sns.')) {
+    if (!isSnsUrl(subscribeUrl)) {
       return { ok: false, status: 400, error: 'INVALID_SUBSCRIBE_URL' };
     }
     return { ok: true, kind: 'subscription_confirmation', subscribeUrl, suppressions: [] };
@@ -109,8 +172,8 @@ export async function parseSesSnsWebhookPayload(
           emailNormalized: rawEmail,
           emailSha256: await sha256Hex(rawEmail),
           reason: 'hard_bounce',
-          subType: bounceSubType,
-          diagnosticCode: typeof rec.diagnosticCode === 'string' ? rec.diagnosticCode.slice(0, 300) : null,
+          subType: safeClassification(bounceSubType),
+          diagnosticCode: typeof rec.status === 'string' && /^[245]\.\d{1,3}\.\d{1,3}$/.test(rec.status) ? rec.status : null,
           sesMessageId,
           occurredAt,
         });
@@ -130,7 +193,7 @@ export async function parseSesSnsWebhookPayload(
         emailNormalized: rawEmail,
         emailSha256: await sha256Hex(rawEmail),
         reason: 'complaint',
-        subType,
+        subType: safeClassification(subType),
         diagnosticCode: null,
         sesMessageId,
         occurredAt,

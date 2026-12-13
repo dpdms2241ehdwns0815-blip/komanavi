@@ -1,9 +1,7 @@
-# KomaNavi Design System (`v1.0`)
+# KomaNavi Design System (`v1.2`)
 
-> **Apple의 여백·타이포그래피 정밀도 × 일본 미니멀 인디 앱(에디토리얼 톤)의 절제미**
->
-> 코마나비(コマナビ) UI 고도화의 단일 진실 공급원(Single Source of Truth).  
-> 목표는 화려한 장식을 덧붙이는 리디자인이 아니라, **불필요한 이중 테두리·설명충 문구·파편화된 수치를 덜어내고 여백·타이포 위계·촉감(매트 종이/크레용)·360px 정렬 정밀도를 극한까지 끌어올리는 것**이다.
+> 앱 로고의 파랑을 버튼과 선택 표시의 기준으로 삼는다. 홈 하단과 코마토모 피드의 아이콘은 campus-controls.png를 사용하며, 선택 상태에 따라 색을 바꾼다.
+> 목표는 화려한 장식을 덧붙이는 리디자인이 아니라, **불필요한 이중 테두리·설명충 문구·파편화된 수치를 덜어내고 여백·타이포 위계·표면과 글자 대비·360px 정렬 정밀도를 극한까지 끌어올리는 것**이다.
 
 ---
 
@@ -13,9 +11,9 @@
 1. **Crisp Matte Paper (순백 매트 종이 캔버스)**
    - 기본 앱 캔버스는 쿨 라이트 그레이(`#F2F4F6`), 주요 섹션은 무테두리 순백(`#FFFFFF`) 면 대비로 구획한다.
    - 미세한 종이 촉감은 필요한 히어로 영역에만 초저대비 광택 그라데이션(`--kn-paper-sheen`)으로 제한한다.
-2. **Restrained Pastel & Crayon Accent (맑은 파스텔 & 절제된 크레용)**
-   - 크로마(채도)는 **시간표 셀**, **상태/카테고리 크레용 배지(`.crayon-*-badge`)**, **채팅방 파스텔 캔버스(`.crayon-chat-blue-bg`)**에만 절제하여 사용한다.
-   - 앱의 뼈대(헤더·탭·리스트·카드)는 무채색 면 위계로 정돈하고, 핵심 CTA는 블루(`#2563EB`)로 강조한다. 성공·위치 공유 상태, 토글, 외부 LINE 버튼의 초록은 상태/외부 브랜드 역할로 유지한다.
+2. **상태를 읽을 수 있는 색**
+   - 시간표 셀과 상태 배지는 옅은 단색 바탕과 짙은 글씨를 조합하고, 다크 모드에서는 명도 관계를 뒤집는다. 채팅에서는 내가 보낸 말풍선에만 파란 색조를 준다.
+   - 앱의 뼈대(헤더·탭·리스트·카드)는 무채색 면 위계로 정돈하고, 핵심 CTA는 블루(`#0055FE`)로 강조한다. 성공·위치 공유 상태, 토글, 외부 LINE 버튼의 초록은 상태/외부 브랜드 역할로 유지한다.
 3. **Editorial Precision on 360px Mobile (360px 네이티브 정밀도)**
    - Galaxy S23(360px) 기준 가로 오버플로우·텍스트 잘림·버튼 찌그러짐 **0건**을 절대 기준으로 삼는다.
    - 기존 Safe Area(`--sat`/`--sab`), 120fps 컴포지터 모션(`motion.css`), 챕터 스와이프, 당겨서 새로고침, 시간표 드래그/롱프레스, `data-tutorial-target` 앵커 ID, Android 기기 폰트 상속(`KomaDeviceFont`)은 절대 깨뜨리지 않는다.
@@ -38,40 +36,53 @@
 | `--kn-bg` | `#F2F4F6` | `#141720` | 페이지 최하위 쿨 라이트 그레이 캔버스 / 패턴 B 구분 띠 |
 | `--kn-surface` | `#FFFFFF` | `#1C202B` | 테두리 없는 순백 섹션 카드·시트·모달·헤더 표면 |
 | `--kn-surface-subtle` | `#F2F4F6` | `#252B3B` | 순백 카드 내부 보조 버튼·칩·입력창 인셋 표면 (무테두리) |
-| `--kn-surface-hover` | `#E8ECEF` | `#2E3548` | 보조 버튼·리스트 행 Hover/Active 피드백 |
+| `--kn-surface-hover` | `#E5E8EB` | `#2E3548` | 보조 버튼·리스트 행 Hover/Active 피드백 |
 | `--kn-surface-elevated` | `#FFFFFF` | `#232836` | 플로팅 시트·팝오버·드롭다운 표면 |
 
 ### 2.2 Typography Ink (정확히 3단계 위계)
-기존 코드에 혼재된 8종의 그레이(`#18181B`, `#191F28`, `#3F3F46`, `#52525B`, `#71717A`, `#8E8E93`, `#A1A1AA` 등)를 **정확히 3단계**로 통일한다.
+제목, 설명, 보조 정보 순으로 읽히게 한다.
 
 | Token | Light | Dark | 용도 |
 | :--- | :--- | :--- | :--- |
-| `--kn-text-primary` | `#111111` | `#F3F5F8` | 제목, 본문, 핵심 수치, 활성 탭/아이콘 |
-| `--kn-text-secondary` | `#6B7280` | `#A6B0C2` | 부제, 메타 정보, 비활성 탭, 보조 설명 |
-| `--kn-text-muted` | `#9CA3AF` | `#7A859C` | 플레이스홀더, 타임스탬프, 비활성 힌트 |
+| `--kn-text-primary` | `#191F28` | `#F2F4F6` | 제목, 본문, 핵심 수치, 활성 탭/아이콘 |
+| `--kn-text-secondary` | `#4E5968` | `#B0B8C1` | 부제, 메타 정보, 비활성 탭, 보조 설명 |
+| `--kn-text-muted` | `#6B7684` | `#B0B8C1` | 플레이스홀더, 타임스탬프, 비활성 힌트 |
 
 ### 2.3 Border & Hairline (단일 레이어 경계)
 | Token | Light | Dark | 용도 |
 | :--- | :--- | :--- | :--- |
-| `--kn-border-subtle` | `rgba(17, 17, 17, 0.08)` | `rgba(255, 255, 255, 0.12)` | 카드 외곽선, 섹션 구분선, 헤더 하단선 |
-| `--kn-border-strong` | `rgba(17, 17, 17, 0.16)` | `rgba(255, 255, 255, 0.22)` | 포커스 전 입력창, 강조 경계선 |
-| `--kn-border-focus` | `#2563EB` | `#60A5FA` | 입력 포커스, 선택된 옵션 카드 |
+| `--kn-border-subtle` | `rgba(25, 31, 40, 0.08)` | `rgba(255, 255, 255, 0.12)` | 카드 외곽선, 섹션 구분선, 헤더 하단선 |
+| `--kn-border-strong` | `rgba(25, 31, 40, 0.16)` | `rgba(255, 255, 255, 0.22)` | 포커스 전 입력창, 강조 경계선 |
+| `--kn-border-focus` | `#0055FE` | `#0055FE` | 입력 포커스, 선택된 옵션 카드 |
 
 ### 2.4 Brand & Semantic Status
 | Token | Light | Dark | 용도 |
 | :--- | :--- | :--- | :--- |
-| `--kn-brand` | `#2563EB` | `#3B82F6` | Primary CTA 배경 |
-| `--kn-brand-hover` | `#1D4ED8` | `#2563EB` | Primary CTA Hover |
+| `--kn-brand` | `#0055FE` | `#0055FE` | Primary CTA 배경 (코마나비 로고) |
+| `--kn-brand-hover` | `#0048D8` | `#0048D8` | Primary CTA Hover |
 | `--kn-brand-ink` | `#FFFFFF` | `#FFFFFF` | Primary CTA 위 텍스트 |
-| `--kn-status-success` | `#059669` | `#86EFAC` | 정상·출석·승인 완료 |
-| `--kn-status-warning` | `#D97706` | `#FDE68A` | 주의·심사 중·지각 |
-| `--kn-status-danger` | `#DC2626` | `#FCA5A5` | 삭제·차단·CAP 초과·미읽음 닷 |
+| `--kn-status-success` | `#027648` | `#76E4B8` | 정상·출석·승인 완료 |
+| `--kn-status-warning` | `#E45600` | `#FFEFBF` | 주의·심사 중·지각 |
+| `--kn-status-danger` | `#D22030` | `#FEAFB4` | 삭제·차단·CAP 초과·미읽음 닷 |
 
-**CTA 원칙:** 화면의 핵심 실행 버튼(`.kn-btn-primary`, 저장, 작성, 등록, 검색)은 블루(`#2563EB`, 다크 `#3B82F6`)로 통일한다. 성공 신호·위치 공유 ON·활성 토글·외부 LINE 버튼은 초록 상태/외부 브랜드 역할을 유지한다. 섹션은 `#F2F4F6` 캔버스 위 무테두리 `#FFFFFF` 면으로 구획하며, 알약과 설명 문구는 행동에 필요한 곳만 남긴다.
+**CTA 원칙:** 화면의 핵심 실행 버튼(`.kn-btn-primary`, 저장, 작성, 등록, 검색)은 블루(`#0055FE`)로 통일한다. 성공 신호·위치 공유 ON·활성 토글·외부 LINE 버튼은 초록 상태/외부 브랜드 역할을 유지한다. 섹션은 `#F2F4F6` 캔버스 위 무테두리 `#FFFFFF` 면으로 구획하며, 텍스트 링크와 활성 탭에는 `--kn-link`를 적용한다.
 
-### 2.5 Pastel Crayon Accent (보존)
-기존 `globals.css`의 8종 파스텔 크레용 클래스(`.crayon-blue-badge`, `.crayon-yellow-badge`, `.crayon-green-badge`, `.crayon-pink-badge`, `.crayon-purple-badge`, `.crayon-amber-badge`, `.crayon-neutral-badge`, `.crayon-deepblue-badge`)와 `.crayon-timetable-cell`, `.crayon-chat-blue-bg`를 공식 악센트로 유지한다.
-- **사용 절제 규칙:** 한 카드·한 리스트 행에 크레용 배지는 **최대 1~2개**까지만 허용한다.
+### 2.5 배지와 시간표 색상
+
+색상은 `.crayon-*-badge`에, 모양은 `.kn-tag`에 정의한다. 단순 분류에는 중립색을 우선하고 상태 문구를 함께 쓴다. 라이트 및 다크 모드에서 글자와 배경의 명암비는 4.5:1 이상으로 유지한다.
+
+| 색상 | 라이트 배경 / 글자 | 다크 배경 / 글자 |
+| --- | --- | --- |
+| blue | #EBF1FF / #0055FE | #142A55 / #CFDFFF |
+| yellow | #FFF9E7 / #333D4B | #47402D / #FFE69B |
+| green | #F0FAF6 / #027648 | #153C36 / #AEEFD5 |
+| pink | #FFEEEE / #D22030 | #442630 / #FFD4D6 |
+| purple | #F9F0FC / #8222A2 | #342348 / #EDCCF8 |
+| amber | #FFF3E0 / #333D4B | #473720 / #FFE0B0 |
+| neutral | #F2F4F6 / #4E5968 | #303740 / #E5E8EB |
+| deepblue | #CFDFFF / #003AAD | #11306A / #96B9FF |
+
+시간표의 강의 색상은 사용자가 선택한다. 같은 강의는 시간표 셀, 드래그 미리보기, 상세 화면에서 동일한 색상 조합을 쓴다. 출결과 마감 상태는 별도 문구로 구분한다.
 
 ---
 
@@ -88,7 +99,7 @@
 | Role | Utility | Size | Line Height | Weight | Letter Spacing | 용도 |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
 | **H1 (Screen Title)** | `.kn-h1` | `20px` | `1.32` | `700` | `-0.02em` | 온보딩·모달 히어로 타이틀 |
-| **H2 (Header Title)** | `.kn-h2` | `17px` | `1.35` | `700` | `-0.015em` | 챕터 스티키 헤더 타이틀 (`AppHeader`) |
+| **H2 (Header Title)** | `.kn-chapter-title` | `19px` | `1.3` | `700` | `-0.02em` | 챕터 스티키 헤더 타이틀 (`AppHeader`) |
 | **Title (Section / Card)** | `.kn-title` | `15px` | `1.42` | `700` | `-0.01em` | 섹션 헤더, 게시글·그룹·모달 제목 |
 | **Body (Primary Copy)** | `.kn-body` | `14px` | `1.58` | `400` / `500` | `0.005em` | 게시글 본문, 채팅 메시지, 폼 입력 텍스트 |
 | **Sub (Secondary Body)** | `.kn-sub` | `13px` | `1.50` | `500` / `600` | `0.005em` | 리스트 보조 설명, 버튼 레이블, 탭 텍스트 |
@@ -122,30 +133,35 @@
 
 ## 5. 라운드 · 보더 · 엘리베이션 (Radius, Border & Shadow)
 
-### 5.1 6단계 라운드 토큰 (임의 `rounded-[11px]`~`[28px]` 통폐합)
-| Token | Value | Tailwind 대응 | 용도 |
-| :--- | :---: | :---: | :--- |
-| `--kn-radius-xs` | `8px` | `rounded-lg` | 소형 태그, 키보드 키, 내부 썸네일 |
-| `--kn-radius-sm` | `12px` | `rounded-xl` | 입력창, 보조 버튼, 세그먼트 활성 필 |
-| `--kn-radius-md` | `16px` | `rounded-2xl` | 일반 리스트 카드, 인셋 박스, 말풍선 |
-| `--kn-radius-card` | `20px` | `rounded-[20px]` | 강조 에디토리얼 카드, 그룹 카드, 프로필 카드 |
-| `--kn-radius-sheet` | `24px` | `rounded-t-[24px]` | 바텀시트, 센터 다이얼로그 |
-| `--kn-radius-pill` | `9999px` | `rounded-full` | 아바타, 작은 상태 칩·배지, 토글 스위치 |
+### 5.1 모서리 반경
+
+| 용도 | 스타일 | 반경 |
+| --- | --- | --- |
+| 상태와 분류 | `.kn-tag` | 캡슐 |
+| 작은 동작 버튼, 필터 | `.kn-control` | 캡슐 |
+| 시간표 셀 | `--kn-radius-xs` | 12px |
+| 입력창 | `--kn-radius-sm` | 16px |
+| 주요 버튼, 인셋 박스 | `--kn-radius-md` | 18px |
+| 섹션 카드 | `--kn-radius-card` | 24px |
+| 시트와 모달 | `--kn-radius-sheet` | 28px |
+| 아바타, 상태 점, 토글, 드래그 핸들 | `rounded-full` | 원형 또는 캡슐 |
+
+메시지 목록에서는 `すべて`와 `未読` 두 필터를 제공한다. 미독 숫자는 읽지 않은 대화방 수이며, 미독이 없으면 숫자를 숨긴다. 상태메시지 영역은 두지 않는다.
 
 ### 5.2 단일 레이어 & 무테두리 면 대비 원칙 (Toss-Style Section Architecture)
 1. **패턴 A — 회색 캔버스 + 무테두리 순백 섹션 카드 (`.kn-section-card`):**
-   - 홈/게시판, 마이페이지/설정, 코마友 그룹·모집은 `--kn-bg` (`#F2F4F6`) 캔버스 위에 **`border: 0`, `box-shadow: none`** 순백색(`--kn-surface`) 둥근 섹션 카드(`rounded-[20px]`~`rounded-3xl`, 섹션 간 `12~14px`, 좌우 `12~16px`)를 배치해 면 대비만으로 구획한다.
+   - 홈/게시판, 마이페이지/설정, 코마友 그룹·모집은 `--kn-bg` (`#F2F4F6`) 캔버스 위에 **`border: 0`, `box-shadow: none`** 순백색(`--kn-surface`) 둥근 섹션 카드(`--kn-radius-card`, 섹션 간 `12~14px`, 좌우 `12~16px`)를 배치해 면 대비만으로 구획한다.
    - 카드 내부 요소는 여백, `--kn-surface-subtle` (`#F2F4F6`) 무테두리 인셋, 또는 얇은 헤어라인(`border-b` / `divide-y`)만으로 구분한다.
 2. **패턴 B — 순백 풀폭 + 두꺼운 회색 구분 띠 (`.kn-section-band`):**
-   - 코마友 캠퍼스 피드는 360px 사진·작성자 폭을 보존하기 위해 `#FFFFFF` 풀폭을 유지하고, 섹션/게시물 사이에 `10px` 높이(`h-2.5`)의 `--kn-bg` (`#F2F4F6`) 구분 띠를 삽입한다.
+   - 코마友 피드는 글과 사진 모두 작성자, 본문, 댓글 순으로 읽힌다. 좌우 여백은 16px, 사진 모서리는 12px로 맞추고 게시물은 가는 선으로 나눈다.
 3. **풀폭 유지 대상:** 시간표 5열 그리드, 지도 뷰포트, 메시지 목록은 360px 가독성을 위해 기존 풀폭 캔버스를 유지하며, 흰색 모달 내부 카드만 예외적으로 `1px solid var(--kn-border-subtle)`(`.kn-card`)을 허용한다.
 
 ### 5.3 절제된 3단계 섀도우 (Elevation)
 | Token | Value (Light) | 용도 |
 | :--- | :--- | :--- |
-| `--kn-shadow-xs` | `0 1px 2px rgba(17, 17, 17, 0.04)` | 세그먼트 활성 탭, 미세 리프트 카드 |
-| `--kn-shadow-sm` | `0 4px 12px rgba(17, 17, 17, 0.06)` | 플로팅 액션 버튼, 지도 오버레이 칩 |
-| `--kn-shadow-sheet` | `0 -8px 28px rgba(17, 17, 17, 0.09)` | 바텀시트, 모달 다이얼로그 |
+| `--kn-shadow-xs` | `0 1px 2px rgba(25, 31, 40, 0.04)` | 세그먼트 활성 탭, 미세 리프트 카드 |
+| `--kn-shadow-sm` | `0 4px 12px rgba(25, 31, 40, 0.06)` | 플로팅 액션 버튼, 지도 오버레이 칩 |
+| `--kn-shadow-sheet` | `0 -8px 28px rgba(25, 31, 40, 0.09)` | 바텀시트, 모달 다이얼로그 |
 
 ---
 
@@ -156,10 +172,10 @@ Stage 2부터 모든 챕터는 아래 표준 스펙과 공용 프리미티브(`s
 ### 6.1 버튼 위계 (Button Hierarchy — 화면당 Primary CTA는 최대 1개)
 | Variant | Utility / Style | 용도 |
 | :--- | :--- | :--- |
-| **Primary** | `.kn-btn-primary` (`bg: --kn-brand`, `color: --kn-brand-ink`, `h-11` or `h-9`, `rounded-xl`) | 화면의 단일 핵심 행동 (저장, 작성 완료, 참가 신청) |
+| **Primary** | `.kn-btn-primary` (`bg: --kn-brand`, `color: --kn-brand-ink`, `h-11` or `h-9`, `--kn-radius-md`) | 화면의 단일 핵심 행동 (저장, 작성 완료, 참가 신청) |
 | **Secondary** | `.kn-btn-secondary` (`bg: --kn-surface-subtle`, `color: --kn-text-primary`, 보더 없음) | 보조 행동 (필터, 편집, 공유, 취소) |
 | **Ghost** | `.kn-btn-ghost` (투명 배경, hover 시 `--kn-surface-subtle`, 아이콘/텍스트) | 헤더 우측 액션, 닫기(`×`), 인라인 링크 |
-| **Danger** | `bg: #FEF2F2`, `color: #DC2626` (다크 모드 시 저채도 레드 틴트) | 삭제, 신고, 탈퇴, 초기화 |
+| **Danger** | `bg: #FFEEEE`, `color: #D22030` (다크 모드 시 저채도 레드 틴트) | 삭제, 신고, 탈퇴, 초기화 |
 
 ### 6.2 카드 (Editorial Card)
 - **패턴 A 섹션 카드 (`.kn-section-card`):** `background: var(--kn-surface)`, **`border: 0`**, **`box-shadow: none`**, `border-radius: var(--kn-radius-card)`. (`#F2F4F6` 캔버스 위 표준)
@@ -170,18 +186,18 @@ Stage 2부터 모든 챕터는 아래 표준 스펙과 공용 프리미티브(`s
 ### 6.3 스티키 헤더 (`AppHeader` 표준화)
 - 모든 챕터 최상단은 `src/components/ui/AppHeader.tsx`를 사용한다 (수동 `<header className="glass-bar ...">` 금지).
 - 높이: `min-h-[52px]`, 패딩: `px-4 py-2.5`, 배경: `var(--kn-surface)`(96% 불투명), 하단선: `1px solid var(--kn-border-subtle)`.
-- 좌측: `.kn-h2` (`17px` Bold) 단일 라인. 우측: 최대 **2~3개**의 컴팩트 액션(`gap-1.5`), 360px에서 타이틀과 충돌하지 않도록 `shrink-0` 관리.
+- 좌측: `.kn-chapter-title` (`19px`, `700`, `-0.02em`, line-height `1.3`) 단일 라인. 우측: 최대 **2~3개**의 컴팩트 액션(`gap-1.5`), 360px에서 타이틀과 충돌하지 않도록 `shrink-0` 관리.
 
 ### 6.4 바텀시트 (`BottomSheet` 표준화)
-- 상단 드래그 핸들(`w-9 h-1 rounded-full bg-black/15`), 라운드 `var(--kn-radius-sheet)` (`24px`), 배경 `var(--kn-surface)`, 그림자 `var(--kn-shadow-sheet)`, 하단 `safe-sheet-pb` 필수.
+- 상단 드래그 핸들(`w-9 h-1 rounded-full bg-black/15`), 라운드 `var(--kn-radius-sheet)` (`28px`), 배경 `var(--kn-surface)`, 그림자 `var(--kn-shadow-sheet)`, 하단 `safe-sheet-pb` 필수.
 - 닫기 버튼 크기 `w-8 h-8 rounded-full`로 전 모달 통일 (`w-7 h-7` 혼용 제거).
 
 ### 6.5 입력창 & 검색바 (`.kn-input`)
-- 높이 `40px` (`h-10`), 라운드 `var(--kn-radius-sm)` (`12px`), 배경 `var(--kn-surface-subtle)`, 기본 보더 투명(`1px solid transparent`), 포커스 시 `background: var(--kn-surface)` + `border-color: var(--kn-border-focus)`.
+- 높이 `40px` (`h-10`), 라운드 `var(--kn-radius-sm)` (`16px`), 배경 `var(--kn-surface-subtle)`, 기본 보더 투명(`1px solid transparent`), 포커스 시 `background: var(--kn-surface)` + `border-color: var(--kn-border-focus)`.
 - 폰트 크기는 모바일 iOS/Android 자동 줌 방지 및 가독성을 위해 최소 `14px` (검색 필드는 `13px` 허용).
 
 ### 6.6 배지 & 칩 (Badge / Pill)
-- **상태·카테고리 강조:** `.crayon-*-badge` (`px-2.5 py-0.5`, `.kn-caption`, `rounded-full`). 핵심 필터 선택은 블루 면으로 표시한다.
+- **상태·카테고리 강조:** `.crayon-*-badge` (`px-2 py-0.5`, `.kn-tag`). 그라데이션, 입체 테두리, 안쪽 그림자를 생략한다. 게시판 탐색에서는 선택된 필터에 색을 채운다.
 - **중립 태그/필터 칩:** 선택 시 `--kn-text-primary` + `--kn-surface`, 비선택 시 `--kn-surface-subtle` + `--kn-text-secondary` (보더 제거).
 
 ### 6.7 빈 상태 (`EmptyStateCard`)

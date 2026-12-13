@@ -67,7 +67,7 @@ export function buildSampleTimetableImageDataUrl(uniName = '履修ポータル')
   ctx.fillRect(0, 0, W, H);
 
   // Header bar
-  ctx.fillStyle = '#18181B';
+  ctx.fillStyle = '#191F28';
   ctx.fillRect(0, 0, W, 46);
   ctx.fillStyle = '#FFFFFF';
   ctx.font = 'bold 16px sans-serif';
@@ -83,15 +83,15 @@ export function buildSampleTimetableImageDataUrl(uniName = '履修ポータル')
   const rowH = (gh - topH) / 5;
   const days = ['月', '火', '水', '木', '金'];
 
-  ctx.fillStyle = '#F4F4F5';
+  ctx.fillStyle = '#F2F4F6';
   ctx.fillRect(gx, gy, gw, topH);
   ctx.fillRect(gx, gy, leftW, gh);
 
-  ctx.strokeStyle = '#D4D4D8';
+  ctx.strokeStyle = '#D1D6DB';
   ctx.lineWidth = 1;
   ctx.strokeRect(gx, gy, gw, gh);
 
-  ctx.fillStyle = '#27272A';
+  ctx.fillStyle = '#191F28';
   ctx.font = 'bold 13px sans-serif';
   for (let d = 0; d < 5; d++) {
     const x = gx + leftW + d * colW;
@@ -108,12 +108,12 @@ export function buildSampleTimetableImageDataUrl(uniName = '履修ポータル')
     ctx.moveTo(gx, y);
     ctx.lineTo(gx + gw, y);
     ctx.stroke();
-    ctx.fillStyle = '#27272A';
+    ctx.fillStyle = '#191F28';
     ctx.font = 'bold 13px sans-serif';
     ctx.fillText(`${p + 1}限`, gx + 15, y + rowH / 2 + 5);
   }
 
-  const fills = ['#E8F3FF', '#ECFDF5', '#FEF3C7', '#FCE7F3', '#F3E8FF'];
+  const fills = ['#EBF1FF', '#F0FAF6', '#FFF9E7', '#FFEEEE', '#F9F0FC'];
   SAMPLE_TIMETABLE_COURSES.forEach((c, i) => {
     const cx = gx + leftW + c.day * colW + 4;
     const cy = gy + topH + (c.period - 1) * rowH + 4;
@@ -121,13 +121,13 @@ export function buildSampleTimetableImageDataUrl(uniName = '履修ポータル')
     const ch = rowH - 8;
     ctx.fillStyle = fills[i % fills.length];
     ctx.fillRect(cx, cy, cw, ch);
-    ctx.strokeStyle = '#A1A1AA';
+    ctx.strokeStyle = '#8B95A1';
     ctx.strokeRect(cx, cy, cw, ch);
 
-    ctx.fillStyle = '#111111';
+    ctx.fillStyle = '#191F28';
     ctx.font = 'bold 11.5px sans-serif';
     ctx.fillText(c.name.slice(0, 10), cx + 6, cy + 20);
-    ctx.fillStyle = '#52525B';
+    ctx.fillStyle = '#4E5968';
     ctx.font = '10.5px sans-serif';
     ctx.fillText(`${c.prof} · ${c.credits}単位`, cx + 6, cy + 38);
     ctx.fillText(c.room, cx + 6, cy + 54);
@@ -182,7 +182,18 @@ function encodeCanvasOptimizedDataUrl(canvas: HTMLCanvasElement, quality = 0.82)
  * auto-correction via `createImageBitmap({ imageOrientation: 'from-image' })`,
  * freeing bitmap & canvas backing memory immediately to prevent iOS OOM.
  */
-export async function compressImageFileToDataUrl(file: File, maxDim = 1280): Promise<string> {
+const MAX_OCR_IMAGE_BYTES = 24 * 1024 * 1024;
+let imageDecodeQueue: Promise<void> = Promise.resolve();
+
+export function compressImageFileToDataUrl(file: File, maxDim = 1280): Promise<string> {
+  if (!file || file.size <= 0 || file.size > MAX_OCR_IMAGE_BYTES) return Promise.resolve('');
+  let release!: () => void;
+  const previous = imageDecodeQueue;
+  imageDecodeQueue = new Promise<void>((resolve) => { release = resolve; });
+  return previous.then(() => compressImageFileToDataUrlInternal(file, maxDim)).finally(release);
+}
+
+async function compressImageFileToDataUrlInternal(file: File, maxDim: number): Promise<string> {
   if (typeof window === 'undefined') return '';
   const preprocessStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
@@ -190,7 +201,12 @@ export async function compressImageFileToDataUrl(file: File, maxDim = 1280): Pro
   if (typeof createImageBitmap === 'function') {
     let bitmap: ImageBitmap | null = null;
     try {
-      bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      bitmap = await createImageBitmap(file, {
+        imageOrientation: 'from-image',
+        resizeWidth: maxDim,
+        resizeHeight: maxDim,
+        resizeQuality: 'high',
+      });
       const scale = Math.min(1, maxDim / Math.max(1, bitmap.width, bitmap.height));
       const w = Math.max(1, Math.round(bitmap.width * scale));
       const h = Math.max(1, Math.round(bitmap.height * scale));

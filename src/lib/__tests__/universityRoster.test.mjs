@@ -28,11 +28,14 @@ const blocked = ['keio', 'omu', 'tokai', 'kanagawa', 'kansaigaidai', 'dokkyo', '
 test('the app, crawler compatibility file and SQL use the same 55 supported IDs', () => {
   assert.deepEqual(compatibility, manifest);
   assert.equal(UNIVERSITIES.length, 55);
+  assert.equal(manifest.universities.filter((u) => u.track === 'track_a_overseas').length, 47);
+  assert.equal(manifest.universities.filter((u) => u.track === 'track_b_jp_ip').length, 7);
+  assert.equal(manifest.universities.filter((u) => u.track === 'tier0_csv').length, 1);
   assert.deepEqual(
     Object.groupBy(manifest.universities, (u) => u.track).track_a_overseas.map((u) => u.id),
     overseas
   );
-  assert.deepEqual(manifest.universities.filter((u) => u.requires_jp_ip).map((u) => u.id), jpOnly);
+  assert.deepEqual(manifest.universities.filter((u) => u.requires_jp_ip).map((u) => u.id).sort(), [...jpOnly].sort());
   assert.deepEqual(manifest.universities.filter((u) => !u.allows_auto_crawl).map((u) => u.id), ['tsukuba']);
   assert.deepEqual(manifest.permanently_excluded_univs, blocked);
   assert.deepEqual(new Set(UNIVERSITIES.map((u) => u.id)), new Set(manifest.universities.map((u) => u.db_id)));

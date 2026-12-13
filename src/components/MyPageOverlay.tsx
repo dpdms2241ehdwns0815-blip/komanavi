@@ -27,13 +27,14 @@ import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { UserAvatar } from '@/components/UserAvatar';
 import { AppIcon } from '@/components/AppIcon';
+import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import {
   buildFriendInviteUrl,
   parseFriendInvitePayload as parseSharedFriendInvitePayload,
 } from '@/lib/appUrl';
 import { isAndroidNativeApp, saveMediaUrlFile, shareDataUrlNative } from '@/lib/nativeFileSaver';
 import type { AccountRoleMode, ByokAiProvider, ThemeMode, UniversityName } from '@/types/komanavi';
-import { AppHeader, HeaderPill } from '@/components/ui/AppHeader';
+import { AppHeader } from '@/components/ui/AppHeader';
 
 interface RankSheetProps {
   uni: UniversityName;
@@ -60,7 +61,7 @@ export function RankSheet({
 
   return (
     <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-40')}>
-      <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
+      <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/30 anim-fade" />
       <div
         ref={swipe.sheetRef}
         {...swipe.bodyHandlers}
@@ -74,7 +75,7 @@ export function RankSheet({
           <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <h3 className="text-[15px] font-bold text-[#111111] [overflow-wrap:anywhere]">キャンパスランク · {uni}</h3>
+              <h3 className="text-[15px] font-bold text-ink-primary [overflow-wrap:anywhere]">キャンパスランク · {uni}</h3>
             </div>
             <button type="button" aria-label="閉じる" onClick={onClose} className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] text-[12px] shrink-0 smooth-tap">
               ✕
@@ -89,15 +90,15 @@ export function RankSheet({
               <div className="font-num text-[10px] font-semibold text-[var(--kn-text-secondary)]">
                 学内推定 {rankData.estimatedRank.toLocaleString()}位 / {rankData.activeUsers.toLocaleString()}人中
               </div>
-              <div className="text-[16px] font-bold text-[#111111] mt-0.5 flex items-center gap-1.5">
+              <div className="text-[16px] font-bold text-ink-primary mt-0.5 flex items-center gap-1.5">
                 <span>
                   Lv.{curr.lv} {curr.label} · 上位 {rankData.topPercent}%
                 </span>
-                <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#FE9800]" />
               </div>
             </div>
             <div className="text-right font-num">
-              <div className="text-[12.5px] font-bold text-[#111111]">
+              <div className="text-[12.5px] font-bold text-ink-primary">
                 {exp} {RANK_POINT_UNIT}
               </div>
               <div className="text-[10px] text-[var(--kn-text-secondary)]">
@@ -107,7 +108,7 @@ export function RankSheet({
           </div>
 
           <div className="w-full h-1.5 bg-[var(--kn-border-subtle)] rounded-full overflow-hidden">
-            <div className="h-full bg-[#111111] rounded-full" style={{ width: `${pct}%` }} />
+            <div className="h-full bg-[#191F28] rounded-full" style={{ width: `${pct}%` }} />
           </div>
 
           <div className="flex items-center justify-between gap-2 pt-1 text-[10px] leading-[1.5]">
@@ -134,7 +135,7 @@ export function RankSheet({
                   active ? 'border-[var(--kn-brand)] border-[1.5px] bg-[var(--kn-surface)]' : 'border-[var(--kn-border-subtle)] bg-[var(--kn-surface-subtle)]'
                 } ${unlocked ? '' : 'opacity-45'}`}
               >
-                <div className="font-num text-[10.5px] font-bold text-[#111111]">
+                <div className="font-num text-[10.5px] font-bold text-ink-primary">
                   Lv.{r.lv} {r.label}
                 </div>
                 <div className="font-num text-[9px] text-[var(--kn-text-secondary)] mt-0.5">
@@ -253,7 +254,7 @@ function SettingsToggleSwitch({
       aria-label={`${label} ${checked ? 'ON' : 'OFF'}`}
       onClick={onToggle}
       className={`relative inline-flex h-[24px] w-[42px] shrink-0 items-center rounded-full p-[2px] transition-colors smooth-tap ${
-        checked ? 'bg-[var(--kn-status-success)]' : 'bg-[#D4D4D8]'
+        checked ? 'bg-[var(--kn-status-success)]' : 'bg-[#D1D6DB]'
       }`}
     >
       <span
@@ -266,10 +267,10 @@ function SettingsToggleSwitch({
 }
 
 const QR_CARD_THEMES = [
-  { id: 'mono', label: 'モノクロ', bg: '#FBFBF8', cardBg: '#FFFFFF', border: '#E4E4E7', fg: '#111111', sub: '#71717A', qrDark: '#111111' },
-  { id: 'obsidian', label: 'ノアール', bg: '#18181B', cardBg: '#FFFFFF', border: '#27272A', fg: '#111111', sub: '#71717A', qrDark: '#111111' },
-  { id: 'sky', label: 'スカイ', bg: '#E8F3FF', cardBg: '#FFFFFF', border: '#E8F3FF', fg: '#111111', sub: '#64748B', qrDark: '#0F172A' },
-  { id: 'sage', label: 'セージ', bg: '#ECFDF5', cardBg: '#FFFFFF', border: '#D1FAE5', fg: '#111111', sub: '#52525B', qrDark: '#111111' },
+  { id: 'mono', label: 'モノクロ', bg: '#F9FAFB', cardBg: '#FFFFFF', border: '#E5E8EB', fg: '#191F28', sub: '#6B7684', qrDark: '#191F28' },
+  { id: 'obsidian', label: 'ノアール', bg: '#191F28', cardBg: '#FFFFFF', border: '#191F28', fg: '#191F28', sub: '#6B7684', qrDark: '#191F28' },
+  { id: 'sky', label: 'スカイ', bg: '#EBF1FF', cardBg: '#FFFFFF', border: '#EBF1FF', fg: '#191F28', sub: '#6B7684', qrDark: '#191F28' },
+  { id: 'sage', label: 'セージ', bg: '#F0FAF6', cardBg: '#FFFFFF', border: '#AEEFD5', fg: '#191F28', sub: '#4E5968', qrDark: '#191F28' },
 ] as const;
 
 async function buildMyQrCardPngDataUrl(params: {
@@ -317,7 +318,7 @@ async function buildMyQrCardPngDataUrl(params: {
   ctx.beginPath();
   ctx.roundRect(cardX, cardY, cardW, cardH, r);
   ctx.fillStyle = '#FFFFFF';
-  ctx.shadowColor = 'rgba(17,17,17,0.08)';
+  ctx.shadowColor = 'rgba(25,31,40,0.08)';
   ctx.shadowBlur = 40;
   ctx.shadowOffsetY = 14;
   ctx.fill();
@@ -349,16 +350,16 @@ async function buildMyQrCardPngDataUrl(params: {
     ctx.restore();
   }
 
-  ctx.fillStyle = '#111111';
+  ctx.fillStyle = '#191F28';
   ctx.textAlign = 'center';
   ctx.font = '700 48px system-ui, -apple-system, sans-serif';
   ctx.fillText(`@${(params.nickname || 'guest').replace(/^@/, '')}`, W / 2, 825);
 
-  ctx.fillStyle = '#71717A';
+  ctx.fillStyle = '#6B7684';
   ctx.font = '600 28px system-ui, -apple-system, sans-serif';
   ctx.fillText(`${params.uni} · ${params.faculty} ${params.year}`.trim(), W / 2, 882);
 
-  ctx.fillStyle = '#A1A1AA';
+  ctx.fillStyle = '#8B95A1';
   ctx.font = '900 24px system-ui, sans-serif';
   ctx.fillText('コマナビ · マイQR', W / 2, 1055);
 
@@ -534,8 +535,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   );
   const yearOptions = getGradeLabelsForUni(props.uni);
 
-  const rankData = computeCampusRankProfile(props.exp, props.uni, props.peerDriftPts ?? 0);
-  const rank = rankData.current;
   const info = UNIS[props.uni] ?? UNIS['立命館大学'];
   const verifiedEmail = props.email || `is0482kr${info.domain}`;
   const curDoodle = DOODLE_LIST[props.doodleIdx] ?? DOODLE_LIST[0];
@@ -571,12 +570,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <AppIcon name="chevronLeft" className="w-4 h-4" />
           </button>
         }
-        right={
-          <HeaderPill onClick={props.onOpenRank} className="gap-1 text-[10px] px-2">
-            <span className="w-1 h-1 shrink-0 rounded-full bg-[var(--kn-brand-ink)]" />
-            <span>Lv.{rank.lv} {rank.label}・上位 {rankData.topPercent}%</span>
-          </HeaderPill>
-        }
       />
 
       <div className="flex-1 w-full min-w-0 max-w-full min-h-0 overflow-x-hidden overflow-y-auto box-border no-scrollbar px-4 pt-1 pb-5 space-y-3.5 safe-sheet-pb">
@@ -586,22 +579,20 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-16 h-16 shrink-0" />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate">
+                <span className="text-[17px] font-bold text-[var(--kn-text-primary)] truncate">
                   {props.isGuest ? props.nickname || 'ゲストユーザー' : props.nickname || '未設定'}
                 </span>
                 {props.isGuest ? (
-                  <span className="font-num text-[11px] font-semibold text-[#059669] shrink-0">
+                  <span className="kn-tag crayon-neutral-badge px-2.5 py-0.5 shrink-0">
                     端末に保存中
                   </span>
                 ) : (
-                  <span className="font-num text-[11px] font-semibold text-[#047857] inline-flex items-center gap-1 shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+                  <span className="kn-tag crayon-green-badge px-2.5 py-0.5 shrink-0">
                     {props.accountRoleMode === 'obog' ? 'OB/OG' : '在学認証済'}
                   </span>
                 )}
                 {!props.isGuest && Boolean(props.isAdminUser) && (
-                  <span className="font-num text-[11px] font-semibold text-[var(--kn-text-secondary)] inline-flex items-center gap-1 shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#3182F6]" />
+                  <span className="kn-tag crayon-blue-badge px-2.5 py-0.5 shrink-0">
                     マスター全大学
                   </span>
                 )}
@@ -617,10 +608,10 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
                       (props.pendingSyncCount ?? 0) > 0
-                        ? 'bg-[#F59E0B] animate-pulse'
+                        ? 'bg-[#FE9800] animate-pulse'
                         : props.isRemoteSynced
-                          ? 'bg-[#10B981]'
-                          : 'bg-[#F59E0B]'
+                          ? 'bg-[#03B26C]'
+                          : 'bg-[#FE9800]'
                     }`}
                   />
                   <span>
@@ -787,7 +778,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         <div
           ref={byokSectionRef}
           className={`kn-section-card w-full min-w-0 max-w-full box-border p-4 space-y-2.5 transition-shadow ${
-            highlightByok ? 'ring-2 ring-[#111111]/20' : ''
+            highlightByok ? 'ring-2 ring-[#191F28]/20' : ''
           }`}
         >
           <div>
@@ -859,7 +850,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <button
               type="button"
               onClick={props.onRollRandomDoodle}
-              className="shrink-0 px-2 py-1 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] smooth-tap"
+              className="shrink-0 px-2 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] smooth-tap"
             >
               ランダム切替
             </button>
@@ -890,22 +881,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={props.onOpenRank}
-          className="kn-section-card w-full min-w-0 max-w-full box-border w-full p-4 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors kn-press"
-        >
-          <div className="min-w-0">
-            <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
-              キャンパスランク: Lv.{rank.lv} {rank.label} · 上位 {rankData.topPercent}%
-            </div>
-            <div className="font-num text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
-              推定 {rankData.estimatedRank.toLocaleString()}位/{rankData.activeUsers.toLocaleString()}人 · {RANK_POINT_UNIT}で自動更新
-            </div>
-          </div>
-          <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-        </button>
-
         <ReviewBoostBanner status={loadLocalReviewRewardStatus()} />
 
         {/* Settings Grouped List */}
@@ -924,8 +899,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 aria-label="ダークモード"
                 onClick={props.onToggleTheme}
                 style={{
-                  backgroundColor: props.themeMode === 'dark' ? '#10B981' : '#D4D4D8',
-                  borderColor: props.themeMode === 'dark' ? '#10B981' : '#D4D4D8',
+                  backgroundColor: props.themeMode === 'dark' ? '#03B26C' : '#D1D6DB',
+                  borderColor: props.themeMode === 'dark' ? '#03B26C' : '#D1D6DB',
                 }}
                 className="relative w-11 h-6 rounded-full border transition-colors shrink-0 smooth-tap"
               >
@@ -953,16 +928,16 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     setShowRoleReverifyModal(true);
                   }
                 }}
-                className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-semibold shrink-0 smooth-tap"
+                className="px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-semibold shrink-0 smooth-tap"
               >
                 {props.isAdminUser ? '切替' : '再認証で変更'}
               </button>
             </div>
-            <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+            {FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation && <div className="px-4 py-3.5 flex items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--kn-text-primary)]">
                   <span>キャンパス外周 位置共有</span>
-                  {props.permLocation && <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />}
+                  {props.permLocation && <span className="w-1.5 h-1.5 rounded-full bg-[#03B26C]" />}
                 </div>
                 <div className="text-[11px] text-[var(--kn-text-secondary)]">入域〜退出 自動公開</div>
               </div>
@@ -971,7 +946,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 label="キャンパス位置共有"
                 onToggle={props.onToggleLocation}
               />
-            </div>
+            </div>}
             <div className="px-4 py-3.5 flex items-center justify-between gap-3">
               <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">プッシュ通知</div>
               <SettingsToggleSwitch
@@ -1004,10 +979,10 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               </div>
             )}
             {IS_DEMO_SEED_ENABLED && props.onToggleAiLiveSim && (
-              <div className="px-4 py-3.5 flex items-center justify-between gap-3 bg-[#FFFBEB]/60">
+              <div className="px-4 py-3.5 flex items-center justify-between gap-3 bg-[#FFF9E7]/60">
                 <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--kn-text-primary)]">
                   <span>AIリアルタイム通知テスト</span>
-                  <span className="px-1.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold">
+                  <span className="px-1.5 py-0.5 kn-tag crayon-yellow-badge">
                     モック専用
                   </span>
                 </div>
@@ -1038,7 +1013,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 />
               </div>
             )}
-            {props.onToggleMicrophone && (
+            {FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures && props.onToggleMicrophone && (
               <div className="px-4 py-3.5 flex items-center justify-between gap-3">
                 <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">マイクアクセス</div>
                 <SettingsToggleSwitch
@@ -1129,7 +1104,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 <span className="font-semibold text-[var(--kn-text-primary)]">インタラクティブチュートリアル</span>
                 <span className="flex items-center gap-1.5">
                   {typeof props.tutorialCompletedCount === 'number' && typeof props.tutorialTotalCount === 'number' && (
-                    <span className="font-num text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]">
+                    <span className="font-num px-2 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]">
                       {props.tutorialCompletedCount} / {props.tutorialTotalCount}
                     </span>
                   )}
@@ -1147,12 +1122,12 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   <button
                     type="button"
                     onClick={props.onExportBackup}
-                    className="shrink-0 px-2 py-1 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] transition-colors smooth-tap"
+                    className="shrink-0 px-2 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] transition-colors smooth-tap"
                   >
                     書き出し
                   </button>
                   {props.onImportBackup && (
-                    <label className="shrink-0 px-2 py-1 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-semibold cursor-pointer">
+                    <label className="shrink-0 px-2 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-semibold cursor-pointer">
                       復元
                       <input
                         type="file"
@@ -1224,14 +1199,14 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
 
       {confirmDelete && (
         <div className="absolute inset-0 z-50">
-          <div onClick={() => setConfirmDelete(false)} className="absolute inset-0 bg-[#111111]/30" />
+          <div onClick={() => setConfirmDelete(false)} className="absolute inset-0 bg-[#191F28]/30" />
           <div className="absolute inset-x-5 top-1/2 -translate-y-1/2 bg-[var(--kn-surface)] rounded-[22px] p-5 border-0 shadow-[var(--kn-shadow-sheet)]">
-            <h3 className="text-[15px] font-bold text-[#111111]">アカウントを削除しますか？</h3>
+            <h3 className="text-[15px] font-bold text-ink-primary">アカウントを削除しますか？</h3>
             <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1.5 leading-relaxed">
-              退会するとプロフィール・時間割などのアカウントデータを削除し、画像・音声は削除キューから外部ストレージへ削除依頼します。メディア削除は定期処理で行われ、失敗時は再試行されるため完了まで時間がかかる場合があります。再登録はメールアドレスのハッシュによる制限のため、退会後<strong className="text-[#EF4444] font-num">30日間</strong>できません。
+              退会するとプロフィール・時間割などのアカウントデータを削除し、画像・音声は削除キューから外部ストレージへ削除依頼します。メディア削除は定期処理で行われ、失敗時は再試行されるため完了まで時間がかかる場合があります。再登録はメールアドレスのハッシュによる制限のため、退会後<strong className="text-[#F04452] font-num">30日間</strong>できません。
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <button onClick={() => setConfirmDelete(false)} className="py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border-0 text-[12px] font-semibold text-[#111111] kn-press">
+              <button onClick={() => setConfirmDelete(false)} className="py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border-0 text-[12px] font-semibold text-ink-primary kn-press">
                 キャンセル
               </button>
               <button
@@ -1248,12 +1223,12 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     setDeleteAccountBusy(false);
                   }
                 }}
-                className="py-2.5 rounded-2xl bg-[#EF4444] text-[#FFFFFF] text-[12px] font-semibold kn-press disabled:opacity-60"
+                className="py-2.5 rounded-2xl bg-[#F04452] text-[#FFFFFF] text-[12px] font-semibold kn-press disabled:opacity-60"
               >
                 {deleteAccountBusy ? '削除中…' : '完全削除する'}
               </button>
             </div>
-            {deleteAccountError && <p role="alert" className="mt-2 text-[12px] text-[#EF4444]">{deleteAccountError}</p>}
+            {deleteAccountError && <p role="alert" className="mt-2 text-[12px] text-[#F04452]">{deleteAccountError}</p>}
           </div>
         </div>
       )}
@@ -1261,21 +1236,21 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       {showQrModal && (
         <div
           className="absolute inset-0 z-50 flex flex-col anim-fade"
-          style={{ backgroundColor: qrCameraOn ? '#09090B' : qrTheme.bg }}
+          style={{ backgroundColor: qrCameraOn ? '#191F28' : qrTheme.bg }}
         >
           {qrCameraOn ? (
-            <div className="relative flex-1 flex flex-col overflow-hidden bg-[#09090B]">
+            <div className="relative flex-1 flex flex-col overflow-hidden bg-[#191F28]">
               <video ref={qrVideoRef} playsInline muted className="absolute inset-0 w-full h-full object-cover" />
               <div className="relative z-10 px-4 pt-[calc(0.85rem+env(safe-area-inset-top,0px))] flex items-center justify-between">
                 <button
                   type="button"
                   aria-label="マイQRへ戻る"
                   onClick={() => setQrCameraOn(false)}
-                  className="w-9 h-9 rounded-full bg-[#111111]/75 text-[#FFFFFF] flex items-center justify-center smooth-tap"
+                  className="w-9 h-9 rounded-full bg-[#191F28]/75 text-[#FFFFFF] flex items-center justify-center smooth-tap"
                 >
                   <AppIcon name="chevronLeft" className="w-5 h-5" />
                 </button>
-                <span className="shrink-0 px-2 py-1 rounded-full bg-[#111111]/75 text-[#FFFFFF] text-[12px] font-bold">
+                <span className="shrink-0 px-2 py-1 kn-tag bg-[#191F28]/75 text-[#FFFFFF] text-[12px]">
                   QRスキャン
                 </span>
                 <button
@@ -1287,7 +1262,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   {qrDataUrl ? (
                     <NextImage src={qrDataUrl} alt="マイQR" width={28} height={28} className="w-full h-full object-contain" />
                   ) : (
-                    <AppIcon name="link" className="w-4 h-4 text-[#111111]" />
+                    <AppIcon name="link" className="w-4 h-4 text-ink-primary" />
                   )}
                 </button>
               </div>
@@ -1300,14 +1275,14 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   <span className="absolute bottom-0 right-0 w-9 h-9 border-b-[3.5px] border-r-[3.5px] border-[#FFFFFF] rounded-br-[16px]" />
                 </div>
                 {qrScanStatus && (
-                  <div className="mt-5 px-3.5 py-1.5 rounded-full bg-[#111111]/75 text-[#FFFFFF] text-[11px] font-semibold text-center max-w-[260px]">
+                  <div className="mt-5 px-3.5 py-1.5 kn-control bg-[#191F28]/75 text-[#FFFFFF] text-[11px] font-semibold text-center max-w-[260px]">
                     {qrScanStatus}
                   </div>
                 )}
               </div>
 
               <div className="relative z-10 px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] flex items-center justify-center gap-3">
-                <label className="px-4 py-2.5 rounded-full bg-[#FFFFFF]/92 text-[#111111] text-[12px] font-bold shadow-lg cursor-pointer inline-flex items-center gap-1.5 smooth-tap">
+                <label className="px-4 py-2.5 kn-control bg-[#FFFFFF]/92 text-ink-primary text-[12px] font-bold shadow-lg cursor-pointer inline-flex items-center gap-1.5 smooth-tap">
                   <AppIcon name="image" className="w-4 h-4" />
                   <span>画像から読み取る</span>
                   <input
@@ -1383,7 +1358,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   className={`w-11 h-11 rounded-full flex items-center justify-center smooth-tap ${
                     qrTheme.id === 'obsidian'
                       ? 'bg-[#FFFFFF]/12 text-[#FFFFFF]'
-                      : 'bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-[#111111]'
+                      : 'bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-ink-primary'
                   }`}
                 >
                   <AppIcon name="close" className="w-4 h-4" />
@@ -1392,10 +1367,10 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 <button
                   type="button"
                   onClick={() => setQrThemeIdx((i) => (i + 1) % QR_CARD_THEMES.length)}
-                  className={`px-3.5 py-1.5 rounded-full text-[12px] font-bold transition smooth-tap ${
+                  className={`px-3.5 py-1.5 kn-control text-[12px] font-bold transition smooth-tap ${
                     qrTheme.id === 'obsidian'
                       ? 'bg-[#FFFFFF]/12 text-[#FFFFFF] border border-[#FFFFFF]/25'
-                      : 'bg-[#FFFFFF] text-[#111111] border border-[var(--kn-border-subtle)] shadow-2xs'
+                      : 'bg-[#FFFFFF] text-ink-primary border border-[var(--kn-border-subtle)] shadow-2xs'
                   }`}
                 >
                   マイQR · {qrTheme.label}
@@ -1411,7 +1386,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   className={`w-9 h-9 rounded-full flex items-center justify-center smooth-tap ${
                     qrTheme.id === 'obsidian'
                       ? 'bg-[#FFFFFF]/12 text-[#FFFFFF]'
-                      : 'bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-[#111111]'
+                      : 'bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-ink-primary'
                   }`}
                 >
                   <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1430,7 +1405,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               <div className="flex-1 flex flex-col items-center justify-center px-5 py-4 space-y-3.5">
                 {/* Main QR Identity Card */}
                 <div
-                  className="w-full max-w-[320px] rounded-[28px] p-6 shadow-[0_14px_34px_-14px_rgba(17,17,17,0.16)] flex flex-col items-center text-center"
+                  className="w-full max-w-[320px] rounded-[28px] p-6 shadow-[0_14px_34px_-14px_rgba(25,31,40,0.16)] flex flex-col items-center text-center"
                   style={{
                     backgroundColor: qrTheme.cardBg,
                     border: `1px solid ${qrTheme.border}`,
@@ -1465,7 +1440,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   </div>
 
                   <div className="mt-3 space-y-0.5">
-                    <div className="text-[19px] font-bold tracking-tight text-[#111111]">
+                    <div className="text-[19px] font-bold tracking-tight text-ink-primary">
                       @{(props.nickname || 'guest').replace(/^@/, '')}
                     </div>
                     <div className="text-[11px] font-medium text-[var(--kn-text-secondary)]">
@@ -1476,7 +1451,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
 
                 {/* 3-Action Dock Card (共有 · リンクコピー · 画像保存) */}
                 <div
-                  className="w-full max-w-[320px] rounded-[24px] px-3 py-3.5 shadow-[0_8px_24px_-12px_rgba(17,17,17,0.14)] grid grid-cols-3 gap-2"
+                  className="w-full max-w-[320px] rounded-[24px] px-3 py-3.5 shadow-[0_8px_24px_-12px_rgba(25,31,40,0.14)] grid grid-cols-3 gap-2"
                   style={{
                     backgroundColor: qrTheme.cardBg,
                     border: `1px solid ${qrTheme.border}`,
@@ -1523,7 +1498,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     }}
                     className="flex flex-col items-center gap-1.5 smooth-tap"
                   >
-                    <span className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[#111111] flex items-center justify-center">
+                    <span className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-ink-primary flex items-center justify-center">
                       <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <circle cx="18" cy="5" r="3" />
                         <circle cx="6" cy="12" r="3" />
@@ -1532,7 +1507,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                         <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
                       </svg>
                     </span>
-                    <span className="text-[11px] font-bold text-[#111111]">共有</span>
+                    <span className="text-[11px] font-bold text-ink-primary">共有</span>
                   </button>
 
                   <button
@@ -1547,10 +1522,10 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     }}
                     className="flex flex-col items-center gap-1.5 smooth-tap"
                   >
-                    <span className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[#111111] flex items-center justify-center">
+                    <span className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-ink-primary flex items-center justify-center">
                       <AppIcon name="link" className="w-[18px] h-[18px]" />
                     </span>
-                    <span className="text-[11px] font-bold text-[#111111]">リンクコピー</span>
+                    <span className="text-[11px] font-bold text-ink-primary">リンクコピー</span>
                   </button>
 
                   <button
@@ -1577,14 +1552,14 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     }}
                     className="flex flex-col items-center gap-1.5 smooth-tap"
                   >
-                    <span className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[#111111] flex items-center justify-center">
+                    <span className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-ink-primary flex items-center justify-center">
                       <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                         <polyline points="7 10 12 15 17 10" />
                         <line x1="12" y1="15" x2="12" y2="3" />
                       </svg>
                     </span>
-                    <span className="text-[11px] font-bold text-[#111111]">画像保存</span>
+                    <span className="text-[11px] font-bold text-ink-primary">画像保存</span>
                   </button>
                 </div>
 
@@ -1602,7 +1577,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                       value={qrLinkInput}
                       onChange={(e) => setQrLinkInput(e.target.value)}
                       placeholder="https://komanavi.app/?add_friend=..."
-                      className="flex-1 min-w-0 bg-[var(--kn-surface-subtle)] rounded-xl px-2.5 py-1.5 text-[11px] font-num text-[#111111] outline-none focus:bg-[#FFFFFF] focus:ring-1 focus:ring-[#111111]"
+                      className="flex-1 min-w-0 bg-[var(--kn-surface-subtle)] rounded-xl px-2.5 py-1.5 text-[11px] font-num text-ink-primary outline-none focus:bg-[#FFFFFF] focus:ring-1 focus:ring-[#191F28]"
                     />
                     <button
                       type="button"
@@ -1620,7 +1595,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     >
                       追加
                     </button>
-                    <label className="px-2.5 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-[#111111] cursor-pointer shrink-0 inline-flex items-center gap-1 smooth-tap">
+                    <label className="px-2.5 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-ink-primary cursor-pointer shrink-0 inline-flex items-center gap-1 smooth-tap">
                       <AppIcon name="image" className="w-3.5 h-3.5" />
                       <span>画像</span>
                       <input
@@ -1681,7 +1656,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     </label>
                   </div>
                   {qrScanStatus && (
-                    <p className="text-[10.5px] text-[#059669] font-semibold text-center">{qrScanStatus}</p>
+                    <p className="text-[10.5px] text-[#029359] font-semibold text-center">{qrScanStatus}</p>
                   )}
                 </div>
               </div>
@@ -1781,7 +1756,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-xl px-3 py-2 text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] resize-none"
             />
             {supportDone && (
-              <div className="p-2.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#047857] text-[11px] font-bold">
+              <div className="p-2.5 rounded-xl bg-[#F0FAF6] border border-[#AEEFD5] text-[#027648] text-[11px] font-bold">
                 {supportDone}
               </div>
             )}

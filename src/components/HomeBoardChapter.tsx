@@ -98,6 +98,7 @@ import {
 import type { AccountRoleMode, BoardDirectoryItem, BoardPostImage, NoticeItem, PostComment, PostItem, ThemeMode, UniversityName } from '@/types/komanavi';
 import { HeaderPill } from '@/components/ui/AppHeader';
 import { HomeSearchOverlay } from '@/components/HomeSearchOverlay';
+import { cleanSearchInput } from '@/lib/searchInput';
 
 interface HomeBoardChapterProps {
   uni: UniversityName;
@@ -122,6 +123,7 @@ interface HomeBoardChapterProps {
   onOpenRank: () => void;
   onOpenMyPage: () => void;
   onSearchOpenChange?: (open: boolean) => void;
+  isActive?: boolean;
   onSelectBoardFromDrawer: (name: string) => void;
   onToggleBoardFav: (id: string) => void;
   onCreateMiniBoard: (name: string, meta?: MiniBoardMetaRecord) => void;
@@ -188,6 +190,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     onSearchOpenChange?.(searchOpen);
     return () => onSearchOpenChange?.(false);
   }, [searchOpen, onSearchOpenChange]);
+
+  useEffect(() => {
+    if (!props.isActive) {
+      setSearchQuery('');
+      setSearchOpen(false);
+    }
+  }, [props.isActive]);
 
   const draftKey = `komanavi_board_draft_v1_${(props.userId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_')}`;
   const [drawerTab, setDrawerTab] = useState<'recent' | 'favorite'>('recent');
@@ -1133,7 +1142,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               longPressTimerRef.current = null;
             }
           }}
-          className="kn-section-card relative px-4 pt-2.5 pb-4 cursor-pointer kn-press komanavi-list-item"
+          className="kn-section-card relative px-4 pt-4 pb-4 cursor-pointer kn-press komanavi-list-item"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
@@ -1179,7 +1188,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       title="コマナビマップで手渡しスポットを見る"
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--kn-radius-xs)] text-[11px] font-semibold shrink-0 smooth-tap bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] max-w-[165px]"
                     >
-                      <AppIcon name="pin" className="w-3 h-3 shrink-0" />
+                      <AppIcon name="pinOutline" className="w-3 h-3 shrink-0" />
                       <span className="truncate">{parsedSpot.label}</span>
                     </button>
                   </>
@@ -1276,7 +1285,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       setCardActionMenuId(null);
                       props.onToast(isPinnedNotice ? '固定お知らせを解除しました' : '板内お知らせに固定しました');
                     }}
-                    className="w-full px-3.5 py-2.5 text-left font-bold text-[#EA580C] hover:bg-[var(--kn-surface-subtle)]"
+                    className="w-full px-3.5 py-2.5 text-left font-bold text-[#E45600] hover:bg-[var(--kn-surface-subtle)]"
                   >
                     {isPinnedNotice ? '固定お知らせ解除' : '板内お知らせに固定'}
                   </button>
@@ -1310,7 +1319,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         setCardActionMenuId(null);
                         props.onToast(authorBanned ? `${p.author}の制限を解除しました` : `${p.author}をこの板で書込制限しました`);
                       }}
-                      className="w-full px-3.5 py-2.5 text-left font-semibold text-[#854D0E] hover:bg-[var(--kn-surface-subtle)]"
+                      className="w-full px-3.5 py-2.5 text-left font-semibold text-[#333D4B] hover:bg-[var(--kn-surface-subtle)]"
                     >
                       {authorBanned ? '書込制限を解除' : 'この板で書込制限'}
                     </button>
@@ -1365,7 +1374,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 }}
                 className="w-full px-3.5 py-2.5 text-left font-semibold text-[var(--kn-status-danger)] hover:bg-[var(--kn-surface-subtle)]"
               >
-                通報する {p.reports}/30
+                通報する
               </button>
               {!p.isMine && props.onBlockAuthor && (
                 <button
@@ -1404,8 +1413,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             );
           })()}
 
-          <h3 className="kn-title mt-1 leading-[1.45]">{p.title}</h3>
-          <p className="text-[13px] text-[var(--kn-text-secondary)] mt-1.5 line-clamp-2 whitespace-pre-line leading-[1.6]">
+          <h3 className="kn-title mt-1.5 leading-[1.45]">{p.title}</h3>
+          <p className="text-[14px] text-[var(--kn-text-secondary)] mt-1.5 line-clamp-2 whitespace-pre-line leading-[1.6]">
             {p.body}
           </p>
           {p.images && p.images.length > 0 ? (
@@ -1416,7 +1425,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               }}
             />
           ) : p.guestPreviewOnly && p.guestHasImage ? (
-            <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)]">
+            <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)]">
               <AppIcon name="image" className="w-3.5 h-3.5 shrink-0" />
               <span>写真あり（タップして詳細を表示）</span>
             </div>
@@ -1445,20 +1454,20 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 }}
                 className={`py-0.5 text-[12px] font-num smooth-tap inline-flex items-center gap-1.5 transition-colors ${
                   p.liked
-                    ? 'font-bold text-[#EF4444]'
+                    ? 'font-bold text-[#F04452]'
                     : 'font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
                 <AppIcon
                   name={p.liked ? 'heartFilled' : 'heart'}
                   className={`w-3.5 h-3.5 shrink-0 ${
-                    p.liked ? 'text-[#EF4444]' : 'text-[var(--kn-text-secondary)]'
+                    p.liked ? 'text-[#F04452]' : 'text-[var(--kn-text-secondary)]'
                   }`}
                 />
                 <span>{p.likes}</span>
               </button>
               <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--kn-text-secondary)]">
-                <AppIcon name="message" className="w-3.5 h-3.5 shrink-0 text-[var(--kn-text-secondary)]" />
+                <AppIcon name="messageOutline" className="w-3.5 h-3.5 shrink-0 text-[var(--kn-text-secondary)]" />
                 <span className="font-num">{Math.max(p.comments.length, p.commentCount ?? 0)}</span>
               </span>
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--kn-text-muted)] font-num">
@@ -1526,9 +1535,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 type="button"
                 onClick={props.onOpenNotifications}
                 aria-label="通知ボックス"
-                className="relative w-[35px] h-[35px] rounded-full before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center text-[var(--kn-text-primary)] transition-colors smooth-tap"
+                className="relative w-[35px] h-[35px] rounded-full before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 hover:bg-[var(--kn-surface-hover)] flex items-center justify-center text-[var(--kn-text-primary)] transition-colors smooth-tap"
               >
-                <AppIcon name="bell" className="w-3.5 h-3.5" />
+                <AppIcon name="bellOutline" className="w-5 h-5" />
                 {(props.unreadNotificationsCount ?? 0) > 0 && (
                   <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-num text-[9px] leading-none font-bold flex items-center justify-center">
                     {props.unreadNotificationsCount}
@@ -1554,22 +1563,30 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       )}
 
       {/* Unified Search + Course/Professor Entry + Horizontal Board Launcher */}
-      <div className="mx-3.5 mt-2 mb-3.5 kn-section-card p-3.5 space-y-2.5">
+      <div className="mx-3.5 mt-2 mb-3.5 kn-section-card p-3.5 space-y-1">
         <div className="relative">
           <AppIcon
-            name="search"
+            name="searchOutline"
             className="w-4 h-4 text-[var(--kn-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
           />
           <input
-            type="text"
+            type="search"
+            name="komanavi-board-search"
+            autoComplete="new-password"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
             value={searchQuery}
-            onFocus={() => setSearchOpen(true)}
+            onFocus={(e) => {
+              if (e.currentTarget.value.trim() && cleanSearchInput(e.currentTarget.value) === '') setSearchQuery('');
+              setSearchOpen(true);
+            }}
             onChange={(e) => {
-              setSearchQuery(e.target.value);
+              setSearchQuery(cleanSearchInput(e.target.value));
               setHotPage(1);
             }}
             placeholder="掲示板・投稿を検索"
-            className="kn-input w-full h-10 pl-10 pr-9 text-[13px]"
+            className="kn-input w-full h-[46px] pl-10 pr-9"
           />
           {searchQuery && (
             <button
@@ -1589,10 +1606,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             type="button"
             data-tutorial-target="tutorial-course-search"
             onClick={() => props.onOpenCourseSearch?.('')}
-            className="w-full px-3.5 py-2.5 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-[13px] transition-colors smooth-tap"
+            className="w-full px-1 py-3 rounded-[var(--kn-radius-xs)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-[13px] transition-colors smooth-tap"
           >
             <span className="font-semibold text-[var(--kn-text-primary)] truncate inline-flex items-center gap-2">
-              <span aria-hidden="true" className="text-[15px] leading-none shrink-0">📖</span>
+              <AppIcon name="book" className="w-4 h-4 text-[var(--kn-text-secondary)]" />
               <span className="truncate">講義・先生・授業評価を探す</span>
             </span>
             <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
@@ -1615,9 +1632,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               hStripDidDragRef.current = false;
             }
           }}
-          className="-mx-3.5 px-3.5 pt-0.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-manipulation cursor-grab active:cursor-grabbing"
+          className="-mx-3.5 px-3.5 flex items-center gap-2 overflow-x-auto no-scrollbar touch-manipulation cursor-grab active:cursor-grabbing"
         >
-          <span className="px-3 py-1.5 rounded-[var(--kn-radius-sm)] text-[12px] font-bold shrink-0 bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] whitespace-nowrap">
+          <span className="kn-control px-4 py-2 bg-[var(--kn-brand)] text-[13px] font-bold shrink-0 text-[var(--kn-brand-ink)] whitespace-nowrap">
             話題
           </span>
           {OFFICIAL_BOARDS.map((boardName) => (
@@ -1625,7 +1642,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               key={boardName}
               data-tutorial-target={boardName === '履修・過去問' ? 'tutorial-board-chip' : undefined}
               onClick={() => openBoardRoom(boardName)}
-              className="px-2.5 py-1.5 rounded-[var(--kn-radius-sm)] text-[12px] font-medium shrink-0 bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap whitespace-nowrap"
+              className="kn-control px-3.5 py-2 text-[13px] font-medium shrink-0 bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap whitespace-nowrap"
             >
               {boardName}
             </button>
@@ -1643,7 +1660,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               setMiniBoardInitialName('');
               setShowMiniModal(true);
             }}
-            className="px-2.5 py-1.5 rounded-[var(--kn-radius-sm)] text-[12px] font-semibold shrink-0 bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap whitespace-nowrap"
+            className="px-3.5 py-2 kn-control text-[12px] font-semibold shrink-0 bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap whitespace-nowrap"
           >
             + ミニ板
           </button>
@@ -1794,7 +1811,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         }}
                         aria-label="お気に入り切替"
                         className={`text-[14px] leading-none shrink-0 smooth-tap ${
-                          b.fav ? 'text-[#F59E0B]' : 'text-[var(--kn-text-muted)]'
+                          b.fav ? 'text-[#FE9800]' : 'text-[var(--kn-text-muted)]'
                         }`}
                       >
                         ★
@@ -1869,7 +1886,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       {/* FMKorea Poten-Style HOT Board Header: Categories ('話題' / '最新') + Auto Scroll Anchor */}
       <div ref={hotSectionTopRef} className="scroll-mt-14 px-4 pb-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="kn-title kn-crayon-underline truncate">HOT 掲示板</span>
+          <span className="kn-h2 truncate">HOT 掲示板</span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button
@@ -1887,16 +1904,17 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             <AppIcon name="gradCap" className="w-3 h-3" />
             <span>OB/OG</span>
           </button>
-          <div className="flex items-center gap-0.5 bg-[#E5E8EC] p-0.5 rounded-[var(--kn-radius-sm)]">
+          <div className="flex items-center gap-0.5 bg-[var(--kn-surface-hover)] p-0.5 rounded-full">
             {(['話題', '最新'] as const).map((cat) => (
               <button
                 key={cat}
+                aria-pressed={hotCategory === cat}
                 type="button"
                 onClick={() => {
                   setHotCategory(cat);
                   goToHotPage(1);
                 }}
-                className={`px-2.5 py-1 rounded-[var(--kn-radius-xs)] text-[11px] whitespace-nowrap transition-colors smooth-tap ${
+                className={`px-3 py-1.5 kn-control text-[12px] whitespace-nowrap transition-colors smooth-tap ${
                   hotCategory === cat
                     ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] font-bold shadow-[var(--kn-shadow-xs)]'
                     : 'font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -1910,7 +1928,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       </div>
 
       {/* HOT Feed List + FMKorea-style Pagination */}
-      <div className="px-3.5 space-y-3.5">
+      <div className="mx-3.5 space-y-3">
         {pagedHotPosts.length === 0 ? (
           props.isLoadingFeed || homePull.refreshing ? (
             showHomeFeedSkeleton ? <SkeletonLoader variant="board" /> : null
@@ -1994,23 +2012,23 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       </span>
                     )}
                     {miniMetaMap[activeBoardRoom]?.visibility === 'private' && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-secondary)] shrink-0">
+                      <span className="px-1.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0">
                         非公開
                       </span>
                     )}
                     {miniMetaMap[activeBoardRoom]?.memberOnly && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-secondary)] shrink-0">
+                      <span className="px-1.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0">
                         メンバー制
                       </span>
                     )}
                   </div>
                   {miniMetaMap[activeBoardRoom] && (
                     <div className="flex items-center gap-1 mt-0.5 flex-wrap">
-                      <span className="px-1.5 py-0.5 rounded-full bg-[#FFF7ED] text-[#EA580C] border border-[#FED7AA] text-[10px] font-bold truncate max-w-[130px]">
+                      <span className="px-1.5 py-0.5 kn-tag crayon-amber-badge truncate max-w-[130px]">
                         主マネ · {miniMetaMap[activeBoardRoom].managerName}
                       </span>
                       {(miniMetaMap[activeBoardRoom].subManagerNames?.length ?? 0) > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-[#FEF9C3] text-[#854D0E] border border-[#FDE047] text-[10px] font-bold shrink-0">
+                        <span className="px-1.5 py-0.5 kn-tag crayon-yellow-badge shrink-0">
                           副マネ {miniMetaMap[activeBoardRoom].subManagerNames?.length}
                         </span>
                       )}
@@ -2026,7 +2044,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   <button
                     type="button"
                     onClick={() => setShowMiniManager(true)}
-                    className="px-2.5 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-bold whitespace-nowrap transition-colors smooth-tap"
+                    className="px-2.5 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-bold whitespace-nowrap transition-colors smooth-tap"
                   >
                     管理・情報
                   </button>
@@ -2036,7 +2054,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     onClick={() => props.onToggleBoardFav(activeBoardMeta.id)}
                     aria-label="お気に入り切替"
                     className={`w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[15px] flex items-center justify-center transition-colors smooth-tap ${
-                      activeBoardMeta.fav ? 'text-[#F59E0B]' : 'text-[var(--kn-text-muted)]'
+                      activeBoardMeta.fav ? 'text-[#FE9800]' : 'text-[var(--kn-text-muted)]'
                     }`}
                   >
                     ★
@@ -2056,7 +2074,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       setComposeBoard(activeBoardRoom);
                       setShowCompose(true);
                     }}
-                    className="px-3.5 py-1.5 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap transition-colors smooth-tap"
+                    className="px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap transition-colors smooth-tap"
                   >
                     + 投稿
                   </button>
@@ -2064,7 +2082,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   <button
                     type="button"
                     onClick={() => setShowMiniManager(true)}
-                    className="px-3 py-1.5 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap transition-colors smooth-tap"
+                    className="px-3 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap transition-colors smooth-tap"
                   >
                     {miniMetaMap[activeBoardRoom]?.bannedAuthorNames?.includes((props.nickname || '').trim())
                       ? '制限中'
@@ -2207,7 +2225,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 <button
                   type="button"
                   onClick={() => boardRoomScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
-                  className="sticky bottom-2 ml-auto block px-3.5 py-1.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shadow-[var(--kn-shadow-sm)] smooth-tap"
+                  className="sticky bottom-2 ml-auto block px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shadow-[var(--kn-shadow-sm)] smooth-tap"
                 >
                   ↑ トップへ
                 </button>
@@ -2323,7 +2341,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         return (
         <ModalPortal>
           <div ref={noticeSheet.overlayRef} className={getExpandableSheetOverlayClass(noticeSheet.isFullscreen, 'z-50')}>
-            <div onClick={() => setActiveNotice(null)} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
+            <div onClick={() => setActiveNotice(null)} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
             <div
               ref={noticeSheet.sheetRef}
               {...noticeSheet.bodyHandlers}
@@ -2411,17 +2429,17 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                               <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">
                                 お気に入り駅・路線
                               </span>
-                              <span className="crayon-yellow-badge px-2 py-0.5 rounded-full text-[11px] font-bold">
+                              <span className="crayon-yellow-badge px-2 py-0.5 kn-tag">
                                 {focusCamp.name}
                               </span>
                               {totalFavs > 0 && (
-                                <span className="font-num px-2 py-0.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold">
+                                <span className="font-num px-2 py-0.5 kn-tag bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]">
                                   ★ {totalFavs}件
                                 </span>
                               )}
                             </div>
                             <p className="text-[11px] text-[var(--kn-text-secondary)] mt-1 leading-snug">
-                              遅延・運転見合わせが出ると自動で最上部に通知します
+                              対応している路線で取得できた遅延・運転見合わせ情報を上部に表示します
                             </p>
                           </div>
                           {props.onRefreshTransit && (
@@ -2434,7 +2452,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                   setTransitRefreshing(false);
                                 });
                               }}
-                              className="px-3 py-1.5 rounded-full bg-[var(--kn-surface)] text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0 smooth-tap"
+                              className="px-3 py-1.5 kn-control bg-[var(--kn-surface)] text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0 smooth-tap"
                             >
                               {transitRefreshing ? '更新中...' : '更新'}
                             </button>
@@ -2443,7 +2461,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
                         <div className="space-y-2 pt-2.5 border-t border-[var(--kn-border-subtle)]">
                           <div className="text-[11px] font-bold text-[var(--kn-text-secondary)] flex items-center gap-1">
-                            <AppIcon name="pin" className="w-3.5 h-3.5 text-[var(--kn-text-primary)]" />
+                            <AppIcon name="pinOutline" className="w-3.5 h-3.5 text-[var(--kn-text-primary)]" />
                             <span>利用駅</span>
                           </div>
                           <div className="flex flex-wrap gap-1.5">
@@ -2460,13 +2478,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                       setPendingTransitAdd({ kind: 'station', value: st });
                                     }
                                   }}
-                                  className={`px-3 py-1 rounded-full text-[11px] font-semibold smooth-tap inline-flex items-center gap-1 transition-colors ${
+                                  className={`px-3 py-1 kn-control text-[11px] font-semibold smooth-tap inline-flex items-center gap-1 transition-colors ${
                                     activeFav
                                       ? 'crayon-yellow-badge'
                                       : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                                   }`}
                                 >
-                                  <AppIcon name="star" className={`w-3 h-3 ${activeFav ? 'text-[#D97706]' : 'text-[var(--kn-text-muted)]'}`} />
+                                  <AppIcon name="star" className={`w-3 h-3 ${activeFav ? 'text-[#E45600]' : 'text-[var(--kn-text-muted)]'}`} />
                                   <span>{st}</span>
                                 </button>
                               );
@@ -2493,13 +2511,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                       setPendingTransitAdd({ kind: 'line', value: ln });
                                     }
                                   }}
-                                  className={`px-3 py-1 rounded-full text-[11px] font-semibold smooth-tap inline-flex items-center gap-1 transition-colors ${
+                                  className={`px-3 py-1 kn-control text-[11px] font-semibold smooth-tap inline-flex items-center gap-1 transition-colors ${
                                     activeFav
                                       ? 'crayon-yellow-badge'
                                       : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                                   }`}
                                 >
-                                  <AppIcon name="star" className={`w-3 h-3 ${activeFav ? 'text-[#D97706]' : 'text-[var(--kn-text-muted)]'}`} />
+                                  <AppIcon name="star" className={`w-3 h-3 ${activeFav ? 'text-[#E45600]' : 'text-[var(--kn-text-muted)]'}`} />
                                   <span>{ln}</span>
                                 </button>
                               );
@@ -2524,7 +2542,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                 });
                               }}
                               placeholder="駅・路線を追加（例: 阪急京都線）"
-                              className="flex-1 min-w-0 bg-[var(--kn-surface)] rounded-full px-3.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)]"
+                              className="flex-1 min-w-0 bg-[var(--kn-surface)] kn-control px-3.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)]"
                             />
                             <button
                               type="button"
@@ -2536,7 +2554,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                   value: clean,
                                 });
                               }}
-                              className="px-3.5 py-2 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 kn-press"
+                              className="px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 kn-press"
                             >
                               追加
                             </button>
@@ -2619,39 +2637,46 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       {/* Compose Post Modal (Locked to Board Room — Everytime Style Anonymity + 2-Tier WebP & External Link Embed) */}
       {showCompose && (
         <ModalPortal>
-          <div ref={composeSheet.overlayRef} className={getExpandableSheetOverlayClass(composeSheet.isFullscreen, 'z-50')}>
-            <div onClick={closeComposeWithCleanup} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
+          <div ref={composeSheet.overlayRef} className="fixed inset-0 z-[100] bg-[var(--kn-bg)]">
             <div
               ref={composeSheet.sheetRef}
               {...composeSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(composeSheet.isFullscreen, composeSheet.hasSheetInteracted, 'max-h-[88dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
-                composeSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
-              }`}
+              className="absolute inset-0 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden rounded-none bg-[var(--kn-bg)] pb-[var(--sab)] text-[var(--kn-text-primary)] shadow-none"
             >
               <div
                 ref={composeSheet.headerDragZoneRef}
                 {...composeSheet.headerHandlers}
-                className="px-4 pt-2 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
+                className="px-4 pt-[calc(var(--sat)+10px)] pb-3 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] shrink-0 select-none"
               >
-                <SheetGrabberBar grabberProps={composeSheet.grabberProps} isFullscreen={composeSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <button
+                      type="button"
+                      aria-label="작성 닫기"
+                      onClick={closeComposeWithCleanup}
+                      className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 smooth-tap"
+                    >
+                      <AppIcon name="close" className="w-5 h-5" />
+                    </button>
+                    <div className="min-w-0">
                     <h3 className="kn-title truncate">新規投稿</h3>
-                    <p className="kn-meta truncate mt-0.5">投稿先: {composeBoard}</p>
+                    <p className="kn-meta truncate mt-0.5">投稿先：{composeBoard}</p>
+                    </div>
                   </div>
                   <button
                     type="button"
-                    aria-label="閉じる"
-                    onClick={closeComposeWithCleanup}
-                    className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                    aria-label="投稿する"
+                    disabled={composeSubmitting || composeImages.some((item) => item.status === 'uploading')}
+                    onClick={() => void handlePublishComposePost()}
+                    className="px-2 py-2 text-[14px] font-bold text-[var(--kn-brand)] disabled:opacity-40 smooth-tap"
                   >
-                    <AppIcon name="close" className="w-4 h-4" />
+                    投稿
                   </button>
                 </div>
               </div>
               <div
                 ref={composeSheet.scrollRef}
-                className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 safe-sheet-pb flex flex-col gap-3.5"
+                className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-5 safe-sheet-pb flex flex-col gap-4"
               >
                 <div className="flex-1 min-h-0 flex flex-col gap-3.5">
                   <div className="space-y-1.5 shrink-0">
@@ -2669,7 +2694,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     <div className="rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] border-0 p-3 space-y-2.5 shrink-0">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[12px] font-bold text-[var(--kn-text-primary)] inline-flex items-center gap-1.5">
-                          <AppIcon name="pin" className="w-3.5 h-3.5 shrink-0" />
+                          <AppIcon name="pinOutline" className="w-3.5 h-3.5 shrink-0" />
                           <span>手渡しスポット</span>
                         </span>
                         {composeFleaCoords && (
@@ -2713,7 +2738,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                               setComposeFleaSpot(spot);
                               setComposeFleaCoords(null);
                             }}
-                            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border shrink-0 transition smooth-tap ${
+                            className={`px-2.5 py-1 kn-control text-[11px] font-semibold border shrink-0 transition smooth-tap ${
                               !composeFleaCoords && composeFleaSpot === spot
                                 ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                                 : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] hover:border-[var(--kn-border-strong)]'
@@ -2744,7 +2769,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       maxLength={48}
                       value={composeTitle}
                       onChange={(e) => setComposeTitle(e.target.value)}
-                      placeholder="タイトルを入力..."
+                      placeholder="タイトルを入力"
                       className={`w-full bg-transparent font-bold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none shrink-0 ${
                         composeSheet.isFullscreen ? 'px-4 py-4 text-[17px]' : 'px-4 py-3.5 text-[15px]'
                       }`}
@@ -2753,7 +2778,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       rows={composeSheet.isFullscreen ? 10 : 4}
                       value={composeBody}
                       onChange={(e) => setComposeBody(e.target.value)}
-                      placeholder={`${composeBoard}への質問・落とし物・募集内容を入力...`}
+                      placeholder={`${composeBoard}への投稿内容を入力してください…`}
                       className={`w-full bg-transparent text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] leading-[1.68] focus:outline-none resize-none ${
                         composeSheet.isFullscreen ? 'flex-1 min-h-[180px] px-4 py-4 text-[14px]' : 'px-4 py-3 text-[14px]'
                       }`}
@@ -2764,7 +2789,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   <div className="rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] border-0 p-3 space-y-2.5 shrink-0">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <label
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11.5px] font-bold transition smooth-tap ${
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 kn-control text-[11.5px] font-bold transition smooth-tap ${
                           composeImages.length >= BOARD_MAX_IMAGES
                             ? 'bg-[var(--kn-surface-hover)] text-[var(--kn-text-muted)] cursor-not-allowed'
                             : 'bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] hover:border-[var(--kn-border-strong)] cursor-pointer'
@@ -2793,7 +2818,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         role="switch"
                         aria-checked={composeHdMode}
                         onClick={() => setComposeHdMode((v) => !v)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition smooth-tap ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 kn-control text-[11px] font-semibold border transition smooth-tap ${
                           composeHdMode
                             ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                             : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)]'
@@ -2843,7 +2868,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                 <button
                                   type="button"
                                   onClick={() => void runSingleBoardImageUpload(item.localId, item.file, item.mode)}
-                                  className="px-2 py-0.5 rounded-full bg-white text-[#111111] text-[10px] font-bold smooth-tap"
+                                  className="px-2 py-0.5 kn-control bg-white text-ink-primary text-[11px] font-bold smooth-tap"
                                 >
                                   再試行
                                 </button>
@@ -2924,7 +2949,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       {activePost && !activePost.blinded && (
         <ModalPortal>
           <div ref={postSheet.overlayRef} className={getExpandableSheetOverlayClass(postSheet.isFullscreen, 'z-50')}>
-            <div onClick={() => setDetailPostId(null)} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
+            <div onClick={() => setDetailPostId(null)} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
             <div
               ref={postSheet.sheetRef}
               {...postSheet.bodyHandlers}
@@ -2946,7 +2971,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         setDetailPostId(null);
                         openBoardRoom(target);
                       }}
-                      className={`${isMinorBoardName(activePost.board) ? 'crayon-blue-badge' : 'crayon-yellow-badge'} px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 hover:underline`}
+                      className={`${isMinorBoardName(activePost.board) ? 'crayon-blue-badge' : 'crayon-yellow-badge'} px-2.5 py-0.5 kn-control text-[11px] font-semibold shrink-0 hover:underline`}
                     >
                       {activePost.board} ›
                     </button>
@@ -2994,7 +3019,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                             </span>
                           </div>
                           <div className="mt-1 text-[13px] font-bold text-[var(--kn-text-primary)] truncate inline-flex items-center gap-1 max-w-full">
-                            <AppIcon name="pin" className="w-3.5 h-3.5 shrink-0" />
+                            <AppIcon name="pinOutline" className="w-3.5 h-3.5 shrink-0" />
                             <span className="truncate">{detailSpot.label}</span>
                           </div>
                           {detailSpot.coords && (
@@ -3046,14 +3071,14 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         }}
                         className={`px-2.5 py-1 rounded-[var(--kn-radius-sm)] text-[12px] smooth-tap inline-flex items-center gap-1.5 transition-colors ${
                           activePost.liked
-                            ? 'bg-[#FEF2F2] text-[#EF4444] font-bold'
+                            ? 'bg-[#FFEEEE] text-[#F04452] font-bold'
                             : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] font-semibold'
                         }`}
                       >
                         <AppIcon
                           name={activePost.liked ? 'heartFilled' : 'heart'}
                           className={`w-3.5 h-3.5 shrink-0 ${
-                            activePost.liked ? 'text-[#EF4444]' : 'text-[var(--kn-text-secondary)]'
+                            activePost.liked ? 'text-[#F04452]' : 'text-[var(--kn-text-secondary)]'
                           }`}
                         />
                         <span>
@@ -3061,7 +3086,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         </span>
                       </button>
                       <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--kn-text-secondary)]">
-                        <AppIcon name="message" className="w-3.5 h-3.5 shrink-0 text-[var(--kn-text-secondary)]" />
+                        <AppIcon name="messageOutline" className="w-3.5 h-3.5 shrink-0 text-[var(--kn-text-secondary)]" />
                         <span className="font-num">{activePost.comments.length}</span>
                       </span>
                     </div>
@@ -3083,7 +3108,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                               },
                             })
                           }
-                          className="px-2 py-1 rounded-[var(--kn-radius-xs)] bg-[#FEF2F2] text-[11px] font-bold text-[#DC2626] smooth-tap"
+                          className="px-2 py-1 rounded-[var(--kn-radius-xs)] bg-[#FFEEEE] text-[11px] font-bold text-[#D22030] smooth-tap"
                         >
                           削除
                         </button>
@@ -3135,11 +3160,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         }
                         className={`px-2 py-1 rounded-[var(--kn-radius-xs)] text-[11px] font-num font-semibold smooth-tap ${
                           activePost.reports >= 25
-                            ? 'text-[var(--kn-status-danger)] bg-[#FEF2F2]'
+                            ? 'text-[var(--kn-status-danger)] bg-[#FFEEEE]'
                             : 'text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)]'
                         }`}
                       >
-                        通報 {activePost.reports}/30
+                        通報する
                       </button>
                     </div>
                   </div>
@@ -3333,7 +3358,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                 type="button"
                                 disabled={safePage <= 1}
                                 onClick={() => setCommentPage((p) => Math.max(1, p - 1))}
-                                className="px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] font-bold text-[var(--kn-text-primary)] disabled:opacity-40 smooth-tap"
+                                className="px-3 py-1 kn-control bg-[var(--kn-surface-subtle)] font-bold text-[var(--kn-text-primary)] disabled:opacity-40 smooth-tap"
                               >
                                 ‹ 前へ
                               </button>
@@ -3344,7 +3369,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                 type="button"
                                 disabled={safePage >= totalPages}
                                 onClick={() => setCommentPage((p) => Math.min(totalPages, p + 1))}
-                                className="px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] font-bold text-[var(--kn-text-primary)] disabled:opacity-40 smooth-tap"
+                                className="px-3 py-1 kn-control bg-[var(--kn-surface-subtle)] font-bold text-[var(--kn-text-primary)] disabled:opacity-40 smooth-tap"
                               >
                                 次へ ›
                               </button>
@@ -3391,7 +3416,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       }
                     }}
                     placeholder={activePost.isMine ? '主として返信...' : 'スレッド固定の匿名IDでコメント...'}
-                    className="kn-input flex-1 min-w-0 rounded-full px-3.5 py-2 text-[13px]"
+                    className="kn-input flex-1 min-w-0 kn-control px-3.5 py-2 text-[13px]"
                   />
                   <button
                     onClick={() => {
@@ -3408,7 +3433,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       setCommentInput('');
                       setReplyToLabel(null);
                     }}
-                    className="px-4 py-2 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 transition-colors smooth-tap"
+                    className="px-4 py-2 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 transition-colors smooth-tap"
                   >
                     送信
                   </button>
@@ -3436,7 +3461,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         return (
           <ModalPortal>
             <div className="absolute inset-0 z-50 flex items-end justify-center p-0">
-              <div onClick={() => setRecentBoardMenuName(null)} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
+              <div onClick={() => setRecentBoardMenuName(null)} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
               <div
                 ref={recentBoardMenuSwipe.sheetRef}
                 {...recentBoardMenuSwipe.sheetHandlers}
@@ -3447,7 +3472,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="kn-title truncate">{recentBoardMenuName}</span>
                     {isPinned && (
-                      <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[11px] font-bold shrink-0">
+                      <span className="px-2 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0">
                         固定中
                       </span>
                     )}
@@ -3478,7 +3503,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 <button
                   type="button"
                   onClick={() => handleDeleteRecentBoard(recentBoardMenuName)}
-                  className="w-full px-4 py-3 rounded-[var(--kn-radius-md)] bg-[#FEF2F2] hover:bg-[#FEE2E2] flex items-center justify-between text-[13px] font-bold text-[#DC2626] transition-colors smooth-tap"
+                  className="w-full px-4 py-3 rounded-[var(--kn-radius-md)] bg-[#FFEEEE] hover:bg-[#FFEEEE] flex items-center justify-between text-[13px] font-bold text-[#D22030] transition-colors smooth-tap"
                 >
                   <span>最近訪問の履歴から削除</span>
                   <span className="text-[12px] shrink-0">削除</span>

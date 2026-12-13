@@ -39,14 +39,14 @@ export const OFFICIAL_BOARDS = [
 ] as const;
 
 export const TT_COLORS = [
-  { id: 0, name: 'Dusty Rose', bg: '#F6E6E8', ink: '#7F2D36' },
-  { id: 1, name: 'Sage Mint', bg: '#E4EFE9', ink: '#26543D' },
-  { id: 2, name: 'Sand Beige', bg: '#F3ECE1', ink: '#665032' },
-  { id: 3, name: 'Slate Blue', bg: '#E5ECF4', ink: '#2B496B' },
-  { id: 4, name: 'Mist Lavender', bg: '#ECE8F4', ink: '#47396B' },
-  { id: 5, name: 'Warm Oat', bg: '#F4EFE6', ink: '#5E4E34' },
-  { id: 6, name: 'Clay Peach', bg: '#F6EAE3', ink: '#754026' },
-  { id: 7, name: 'Cloud Gray', bg: '#ECEEF0', ink: '#374151' },
+  { id: 0, name: 'Dusty Rose', bg: '#FFEEEE', ink: '#A51926' },
+  { id: 1, name: 'Sage Mint', bg: '#F0FAF6', ink: '#027648' },
+  { id: 2, name: 'Sand Beige', bg: '#FFF3E0', ink: '#333D4B' },
+  { id: 3, name: 'Slate Blue', bg: '#EBF1FF', ink: '#003AAD' },
+  { id: 4, name: 'Mist Lavender', bg: '#F9F0FC', ink: '#65237B' },
+  { id: 5, name: 'Warm Oat', bg: '#FFF9E7', ink: '#333D4B' },
+  { id: 6, name: 'Clay Peach', bg: '#FFE0B0', ink: '#333D4B' },
+  { id: 7, name: 'Cloud Gray', bg: '#F2F4F6', ink: '#333D4B' },
 ];
 
 export const COURSE_CATEGORIES: CourseCategory[] = ['教養', '外国語', '専門必修', '専門選択', '自由'];

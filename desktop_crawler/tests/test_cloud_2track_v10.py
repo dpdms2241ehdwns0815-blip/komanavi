@@ -111,7 +111,9 @@ class TestCloud2TrackV10(unittest.TestCase):
         self.assertIn("AUTO_RELAY_TOKEN", wf)
         self.assertIn("needs.prepare.outputs.crawl_mode != 'smoke_dry_run'", wf)
         self.assertIn("needs: [prepare, track_a_overseas_10shard, tier0_tsukuba_csv, track_b_jp_proxy]", wf)
-        self.assertIn("concurrency:\n  group: komanavi-v2-factory-${{ inputs.academic_year || '2026' }}", wf)
+        self.assertIn("concurrency:\n  group: komanavi-v2-factory-${{ inputs.academic_year || 'auto' }}", wf)
+        self.assertNotIn("30 0 9 12 *", wf)
+        self.assertIn("FACTORY_YEAR: ${{ inputs.academic_year }}", wf)
         self.assertNotIn("self-hosted", wf)
 
         old_wf = (repo / ".github" / "workflows" / "v12_autonomous_ops.yml").read_text(encoding="utf-8")

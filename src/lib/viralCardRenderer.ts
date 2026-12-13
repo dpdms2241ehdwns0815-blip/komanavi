@@ -92,11 +92,11 @@ export const VIRAL_LOOP_IDS: ViralLoopId[] = [
 ];
 
 const SHOWCASE_ACCENTS = [
-  { bg: '#F6E6E8', ink: '#7F2D36' },
-  { bg: '#E4EFE9', ink: '#26543D' },
-  { bg: '#E5ECF4', ink: '#2B496B' },
-  { bg: '#ECE8F4', ink: '#47396B' },
-  { bg: '#F3ECE1', ink: '#665032' },
+  { bg: '#FFEEEE', ink: '#A51926' },
+  { bg: '#F0FAF6', ink: '#027648' },
+  { bg: '#EBF1FF', ink: '#003AAD' },
+  { bg: '#F9F0FC', ink: '#65237B' },
+  { bg: '#FFF3E0', ink: '#333D4B' },
 ];
 
 export const KOMANAVI_UI_FONT_STACK =
@@ -541,7 +541,7 @@ export function drawBrandLogoTile(
   const radius = Math.round(size * 0.26);
   ctx.save();
   drawRoundedRect(ctx, x, y, size, size, radius);
-  ctx.fillStyle = '#FAF8F4';
+  ctx.fillStyle = '#F9FAFB';
   ctx.fill();
   ctx.clip();
   if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
@@ -552,7 +552,7 @@ export function drawBrandLogoTile(
     const srcH = Math.max(1, logoImg.naturalHeight - insetY * 2);
     ctx.drawImage(logoImg, insetX, insetY, srcW, srcH, x, y, size, size);
   } else {
-    ctx.fillStyle = '#111111';
+    ctx.fillStyle = '#191F28';
     ctx.fillRect(x, y, size, size);
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `900 ${Math.round(size * 0.48)}px ${KOMANAVI_BRAND_FONT_STACK}`;
@@ -562,7 +562,7 @@ export function drawBrandLogoTile(
   }
   ctx.restore();
 
-  ctx.strokeStyle = '#E4E4E7';
+  ctx.strokeStyle = '#E5E8EB';
   ctx.lineWidth = 2.5;
   drawRoundedRect(ctx, x, y, size, size, radius);
   ctx.stroke();
@@ -644,7 +644,7 @@ function drawHandDoodleSparkle(
   cx: number,
   cy: number,
   size: number,
-  color = '#18181B'
+  color = '#191F28'
 ): void {
   ctx.save();
   ctx.strokeStyle = color;
@@ -702,7 +702,7 @@ export function drawCanvasPastelCrayonCell(
   const grad = ctx.createLinearGradient(x, y, x + w, y + h);
   grad.addColorStop(0, 'rgba(255, 255, 255, 0.44)');
   grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.08)');
-  grad.addColorStop(1, 'rgba(24, 24, 27, 0.035)');
+  grad.addColorStop(1, 'rgba(25, 31, 40, 0.035)');
   ctx.fillStyle = grad;
   ctx.fillRect(x, y, w, h);
 
@@ -729,7 +729,7 @@ export function drawCanvasPastelCrayonCell(
   drawSketchyRoundedRect(ctx, x + 1.4, y + 1.4, Math.max(4, w - 2.8), Math.max(4, h - 2.8), Math.max(1, radius - 1.2), -wobble * 0.7);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(24, 24, 27, 0.16)';
+  ctx.strokeStyle = 'rgba(25, 31, 40, 0.16)';
   ctx.lineWidth = 1.7;
   drawSketchyRoundedRect(ctx, x + 0.8, y + 0.8, Math.max(4, w - 1.6), Math.max(4, h - 1.6), Math.max(1, radius - 0.8), wobble);
   ctx.stroke();
@@ -833,9 +833,9 @@ export function drawEditorialScreenGrain(ctx: CanvasRenderingContext2D, width: n
   ctx.save();
   const wash = ctx.createLinearGradient(width * 0.08, height * 0.12, width * 0.85, height * 0.92);
   wash.addColorStop(0, '#FFFFFF');
-  wash.addColorStop(0.5, '#FEFEFD');
-  wash.addColorStop(0.86, '#FCFBF8');
-  wash.addColorStop(1, '#FAF8F3');
+  wash.addColorStop(0.5, '#F9FAFB');
+  wash.addColorStop(0.86, '#F9FAFB');
+  wash.addColorStop(1, '#F9FAFB');
   ctx.fillStyle = wash;
   ctx.fillRect(0, 0, width, height);
   ctx.globalAlpha = 0.72;
@@ -908,8 +908,8 @@ function drawColoredPencilText(
     ctx.restore();
   }
 
-  const ink = opts?.inkColor ?? '#1C222B';
-  const edge = opts?.edgeColor ?? '#334155';
+  const ink = opts?.inkColor ?? '#191F28';
+  const edge = opts?.edgeColor ?? '#333D4B';
   const isRegularWeight = weight <= 400;
 
   // Pass 1: Soft dry wax halo absorbed into paper tooth
@@ -938,7 +938,7 @@ function drawColoredPencilText(
   });
 
   // Pass 4: Paper-grain tooth highlights so dense pigment still shows subtle paper weave
-  ctx.fillStyle = '#FCFBF7';
+  ctx.fillStyle = '#F9FAFB';
   const halfW = measuredW * 0.5;
   const topY = cy - fontSize * 0.45;
   const hSpan = fontSize * 0.9;
@@ -979,14 +979,14 @@ export function drawEditorialPhoneHeader(
     const width = measureEditorialTextWidth(ctx, label, true);
     const fittedSize = fontSize * Math.min(1, available / (width || 1));
     drawColoredPencilText(ctx, label, (left + right) / 2, islandCenterY, fittedSize, 700, {
-      inkColor: '#1E293B',
-      edgeColor: '#475569',
+      inkColor: '#191F28',
+      edgeColor: '#4E5968',
       waxUnderlineColor: underlineColor,
       maxUnderlineWidth: available,
     });
   };
-  drawPencilLabel(title, screenInnerLeft, islandLeft, 29, '#3182F6');
-  if (gpaLabel) drawPencilLabel(gpaLabel, islandRight, screenInnerRight, 22, '#FDE047');
+  drawPencilLabel(title, screenInnerLeft, islandLeft, 29, '#0055FE');
+  if (gpaLabel) drawPencilLabel(gpaLabel, islandRight, screenInnerRight, 22, '#FFE69B');
   ctx.restore();
 }
 
@@ -1007,7 +1007,7 @@ function drawCrayonSketchyRoundedRect(
   ];
   for (const p of passes) {
     ctx.save();
-    ctx.strokeStyle = `rgba(24, 24, 27, ${p.alpha})`;
+    ctx.strokeStyle = `rgba(25, 31, 40, ${p.alpha})`;
     ctx.lineWidth = p.lw;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -1161,13 +1161,13 @@ function drawOuterSketchbookDoodles(
   };
 
   // Left side margin doodles (strictly below Header Safe Exclusion Zone)
-  drawFivePointStar(W * 0.056, H * 0.205, 20, '#F59E0B', 0.26);
+  drawFivePointStar(W * 0.056, H * 0.205, 20, '#FE9800', 0.26);
   if (canPlace(W * 0.045 - 16, H * 0.285 - 16, 32, 32)) {
-    drawHandDoodleSparkle(ctx, W * 0.045, H * 0.285, 14, '#3182F6');
+    drawHandDoodleSparkle(ctx, W * 0.045, H * 0.285, 14, '#0055FE');
   }
   // Coral curly loop
   if (canPlace(W * 0.035, H * 0.35, W * 0.06, H * 0.08)) {
-    ctx.strokeStyle = '#FB7185';
+    ctx.strokeStyle = '#FB8890';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(W * 0.048, H * 0.37);
@@ -1176,12 +1176,12 @@ function drawOuterSketchbookDoodles(
     ctx.stroke();
   }
   if (canPlace(W * 0.055 - 18, H * 0.475 - 18, 36, 36)) {
-    drawHandDoodleSparkle(ctx, W * 0.055, H * 0.475, 16, '#3182F6');
+    drawHandDoodleSparkle(ctx, W * 0.055, H * 0.475, 16, '#0055FE');
   }
-  drawFivePointStar(W * 0.068, H * 0.59, 22, '#EAB308', 0.24);
+  drawFivePointStar(W * 0.068, H * 0.59, 22, '#FFC342', 0.24);
   // Subtle green swirl
   if (canPlace(W * 0.04, H * 0.65, W * 0.05, H * 0.06)) {
-    ctx.strokeStyle = '#34D399';
+    ctx.strokeStyle = '#3FD599';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(W * 0.042, H * 0.67);
@@ -1189,17 +1189,17 @@ function drawOuterSketchbookDoodles(
     ctx.stroke();
   }
   if (canPlace(W * 0.072 - 15, H * 0.765 - 15, 30, 30)) {
-    drawHandDoodleSparkle(ctx, W * 0.072, H * 0.765, 13, '#F472B6');
+    drawHandDoodleSparkle(ctx, W * 0.072, H * 0.765, 13, '#FB8890');
   }
 
   // Right side margin doodles (strictly below Header Safe Exclusion Zone)
-  drawFivePointStar(W * 0.944, H * 0.215, 18, '#3182F6', 0.22);
+  drawFivePointStar(W * 0.944, H * 0.215, 18, '#0055FE', 0.22);
   if (canPlace(W * 0.935 - 18, H * 0.305 - 18, 36, 36)) {
-    drawHandDoodleSparkle(ctx, W * 0.935, H * 0.305, 16, '#FACC15');
+    drawHandDoodleSparkle(ctx, W * 0.935, H * 0.305, 16, '#FFC342');
   }
   // Diagonal crayon hatch marks
   if (canPlace(W * 0.92, H * 0.41, W * 0.07, H * 0.05)) {
-    ctx.strokeStyle = '#3182F6';
+    ctx.strokeStyle = '#0055FE';
     ctx.lineWidth = 2.8;
     for (let i = 0; i < 4; i++) {
       ctx.beginPath();
@@ -1213,7 +1213,7 @@ function drawOuterSketchbookDoodles(
   const hy = H * 0.562;
   if (canPlace(hx - 22, hy - 20, 44, 38)) {
     ctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
-    ctx.strokeStyle = '#FB7185';
+    ctx.strokeStyle = '#FB8890';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(hx, hy + 14);
@@ -1226,7 +1226,7 @@ function drawOuterSketchbookDoodles(
   const fx = W * 0.935;
   const fy = H * 0.642;
   if (canPlace(fx - 20, fy - 20, 40, 40)) {
-    ctx.strokeStyle = '#3182F6';
+    ctx.strokeStyle = '#0055FE';
     ctx.lineWidth = 2.6;
     for (let p = 0; p < 5; p++) {
       const a = (p * Math.PI * 2) / 5;
@@ -1234,14 +1234,14 @@ function drawOuterSketchbookDoodles(
       ctx.arc(fx + Math.cos(a) * 11, fy + Math.sin(a) * 11, 7, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.fillStyle = '#FACC15';
+    ctx.fillStyle = '#FFC342';
     ctx.beginPath();
     ctx.arc(fx, fy, 5.5, 0, Math.PI * 2);
     ctx.fill();
   }
   // Yellow loop bottom-right
   if (canPlace(W * 0.92, H * 0.70, W * 0.05, H * 0.06)) {
-    ctx.strokeStyle = '#FACC15';
+    ctx.strokeStyle = '#FFC342';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(W * 0.928, H * 0.72);
@@ -1266,7 +1266,7 @@ function drawEditorialHeader(
   const hdrMidY = hdrTop + hdrH / 2;
 
   drawBrandLogoTile(ctx, hdrPadX, hdrTop, hdrH, logoImg);
-  ctx.fillStyle = '#111111';
+  ctx.fillStyle = '#191F28';
   ctx.font = `700 40px ${KOMANAVI_BRAND_FONT_STACK}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
@@ -1278,17 +1278,17 @@ function drawEditorialHeader(
   const pbH = 44;
   const pbX = W - hdrPadX - pbW;
   const pbY = hdrMidY - pbH / 2;
-  ctx.fillStyle = 'rgba(24, 24, 27, 0.07)';
+  ctx.fillStyle = 'rgba(25, 31, 40, 0.07)';
   drawRoundedRect(ctx, pbX + 3, pbY + 3, pbW, pbH, pbH / 2);
   ctx.fill();
   ctx.fillStyle = '#FFFFFF';
   drawRoundedRect(ctx, pbX, pbY, pbW, pbH, pbH / 2);
   ctx.fill();
-  ctx.strokeStyle = '#18181B';
+  ctx.strokeStyle = '#191F28';
   ctx.lineWidth = 2.4;
   drawRoundedRect(ctx, pbX, pbY, pbW, pbH, pbH / 2);
   ctx.stroke();
-  ctx.fillStyle = '#111111';
+  ctx.fillStyle = '#191F28';
   ctx.textAlign = 'center';
   fillEditorialText(ctx, badgeStr, pbX + pbW / 2, hdrMidY + 1);
   ctx.textBaseline = 'alphabetic';
@@ -1349,7 +1349,7 @@ function drawEditorialDynamicIsland(
   // Slightly crooked crayon fill base + sloppy child-like back-and-forth crayon scribble strokes
   ctx.save();
   traceChildCrayonIsland(0, 0, 3.6, 1.1);
-  ctx.fillStyle = '#222226';
+  ctx.fillStyle = '#191F28';
   ctx.fill();
   ctx.clip();
 
@@ -1360,7 +1360,7 @@ function drawEditorialDynamicIsland(
     const botOvershoot = diH + 5 + Math.sin(i * 0.77) * 4;
     ctx.strokeStyle =
       i % 18 === 0
-        ? 'rgba(17, 17, 19, 0.95)'
+        ? 'rgba(25, 31, 40, 0.95)'
         : i % 12 === 0
           ? 'rgba(42, 42, 48, 0.78)'
           : 'rgba(24, 24, 28, 0.88)';
@@ -1390,7 +1390,7 @@ function drawEditorialDynamicIsland(
 
   // Single crisp dark crayon edge contour matching the exact filled boundary (no grey ghost lines outside)
   const contourPasses = [
-    { dx: 0, dy: 0, lw: 4.4, amp: 3.6, seed: 1.1, color: '#18181B' },
+    { dx: 0, dy: 0, lw: 4.4, amp: 3.6, seed: 1.1, color: '#191F28' },
   ];
   for (const p of contourPasses) {
     ctx.strokeStyle = p.color;
@@ -1403,18 +1403,18 @@ function drawEditorialDynamicIsland(
   ctx.save();
   traceChildCrayonIsland(0, 0, 3.6, 1.1);
   ctx.clip();
-  ctx.strokeStyle = 'rgba(49, 130, 246, 0.42)';
+  ctx.strokeStyle = 'rgba(0, 85, 254, 0.42)';
   ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.moveTo(diX + diW * 0.16, diY + 1.5);
   ctx.quadraticCurveTo(diX + diW * 0.27, diY + 3.2, diX + diW * 0.39, diY + 1.8);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(251, 113, 133, 0.38)';
+  ctx.strokeStyle = 'rgba(251, 136, 144, 0.38)';
   ctx.beginPath();
   ctx.moveTo(diX + diW * 0.56, diY + diH - 1.5);
   ctx.quadraticCurveTo(diX + diW * 0.69, diY + diH - 3.0, diX + diW * 0.80, diY + diH - 1.8);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(250, 204, 21, 0.36)';
+  ctx.strokeStyle = 'rgba(255, 195, 66, 0.36)';
   ctx.beginPath();
   ctx.moveTo(diX + diW * 0.08, diY + diH * 0.66);
   ctx.lineTo(diX + diW * 0.15, diY + diH * 0.86);
@@ -1429,7 +1429,7 @@ function drawEditorialDynamicIsland(
   ctx.beginPath();
   ctx.ellipse(lensX, lensY, diH * 0.21, diH * 0.19, 0.28, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.fillStyle = '#111113';
+  ctx.fillStyle = '#191F28';
   ctx.beginPath();
   ctx.arc(lensX - 0.4, lensY + 0.3, 4.1, 0, Math.PI * 2);
   ctx.fill();
@@ -1459,9 +1459,9 @@ function drawEditorialUniTitle(
   }
   const titleY = centerY ?? Math.round(H * 0.272);
   drawColoredPencilText(ctx, uniTitle, W / 2, titleY, uniFontSize, 900, {
-    inkColor: '#171717',
-    edgeColor: '#44403C',
-    waxUnderlineColor: '#F2DC79',
+    inkColor: '#191F28',
+    edgeColor: '#333D4B',
+    waxUnderlineColor: '#FFE69B',
     maxUnderlineWidth: innerW - 12,
   });
 
@@ -1474,7 +1474,7 @@ function drawEditorialUniTitle(
   const x1 = (W - underlineWidth) / 2 + underlineWidth * 0.25;
   const x2 = (W - underlineWidth) / 2 + underlineWidth * 0.98;
   ctx.lineCap = 'round';
-  ctx.strokeStyle = '#A8DDC8';
+  ctx.strokeStyle = '#AEEFD5';
   ctx.lineWidth = 5;
   ctx.globalAlpha = 0.50;
   ctx.beginPath();
@@ -1484,7 +1484,7 @@ function drawEditorialUniTitle(
   for (let x = x1; x < x2; x += 2.5) {
     const tooth = Math.sin(x * 2.45);
     ctx.globalAlpha = 0.22 + Math.abs(tooth) * 0.35;
-    ctx.fillStyle = '#A8DDC8';
+    ctx.fillStyle = '#AEEFD5';
     ctx.fillRect(x, underlineY - 1.2 + tooth * 2.4, 1.5, 1.3);
   }
   ctx.restore();
@@ -1673,7 +1673,7 @@ function drawEditorialFooterBanner(
   const badgeY = Math.round(H * 0.882);
   const radius = Math.round(badgeH * 0.175);
 
-  ctx.shadowColor = 'rgba(17, 17, 17, 0.16)';
+  ctx.shadowColor = 'rgba(25, 31, 40, 0.16)';
   ctx.shadowBlur = 18;
   ctx.shadowOffsetY = 6;
   ctx.fillStyle = '#000000';
@@ -1681,7 +1681,7 @@ function drawEditorialFooterBanner(
   ctx.fill();
 
   ctx.shadowColor = 'transparent';
-  ctx.strokeStyle = '#A6A6A6';
+  ctx.strokeStyle = '#8B95A1';
   ctx.lineWidth = 2.4;
   drawRoundedRect(ctx, badgeX + 1.2, badgeY + 1.2, badgeW - 2.4, badgeH - 2.4, Math.max(2, radius - 1.2));
   ctx.stroke();
@@ -1698,7 +1698,7 @@ function drawEditorialFooterBanner(
   drawSpacedCenteredText(ctx, bottomLine, W / 2, bottomCenterY, 0.8, innerMaxW);
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#52525B';
+  ctx.fillStyle = '#4E5968';
   ctx.font = `700 16.5px ${uiFont}`;
   fillEditorialText(ctx, '大学生のためのアプリケーション、コマナビ', W / 2, badgeY + badgeH + 29, {
     keepKanaWeight: true,
@@ -1743,27 +1743,27 @@ export function renderEditorialIphoneScene(opts: {
 
   // 1) Mesh Gradient / Aurora Gradient Backdrop (Always preserved!)
   const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-  bgGrad.addColorStop(0, '#FBF5E5');
-  bgGrad.addColorStop(0.5, '#F6F3EB');
-  bgGrad.addColorStop(1, '#EAE7DC');
+  bgGrad.addColorStop(0, '#FFF9E7');
+  bgGrad.addColorStop(0.5, '#F2F4F6');
+  bgGrad.addColorStop(1, '#E5E8EB');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, W, H);
 
   const mintGlow = ctx.createRadialGradient(W * 0.88, H * 0.10, 20, W * 0.88, H * 0.10, 480);
   mintGlow.addColorStop(0, 'rgba(142, 224, 199, 0.43)');
-  mintGlow.addColorStop(1, 'rgba(167, 243, 208, 0)');
+  mintGlow.addColorStop(1, 'rgba(174, 239, 213, 0)');
   ctx.fillStyle = mintGlow;
   ctx.fillRect(0, 0, W, H);
 
   const honeyGlow = ctx.createRadialGradient(W * 0.16, H * 0.22, 18, W * 0.16, H * 0.22, 390);
-  honeyGlow.addColorStop(0, 'rgba(253, 230, 138, 0.28)');
-  honeyGlow.addColorStop(1, 'rgba(253, 230, 138, 0)');
+  honeyGlow.addColorStop(0, 'rgba(255, 239, 191, 0.28)');
+  honeyGlow.addColorStop(1, 'rgba(255, 239, 191, 0)');
   ctx.fillStyle = honeyGlow;
   ctx.fillRect(0, 0, W, H);
 
   const lavenderGlow = ctx.createRadialGradient(W * 0.14, H * 0.82, 24, W * 0.14, H * 0.82, 460);
-  lavenderGlow.addColorStop(0, 'rgba(232, 243, 255, 0.34)');
-  lavenderGlow.addColorStop(1, 'rgba(232, 243, 255, 0)');
+  lavenderGlow.addColorStop(0, 'rgba(235, 241, 255, 0.34)');
+  lavenderGlow.addColorStop(1, 'rgba(235, 241, 255, 0)');
   ctx.fillStyle = lavenderGlow;
   ctx.fillRect(0, 0, W, H);
 
@@ -1938,7 +1938,7 @@ export function renderEditorialIphoneScene(opts: {
     pCtx.imageSmoothingQuality = 'high';
     // Sketchy crayon side hardware buttons (left mute/vol, right power)
     pCtx.fillStyle = '#FFFFFF';
-    pCtx.strokeStyle = '#18181B';
+    pCtx.strokeStyle = '#191F28';
     pCtx.lineWidth = 5;
     pCtx.lineCap = 'round';
     const sideBtns = [
@@ -1999,11 +1999,11 @@ export function renderEditorialIphoneScene(opts: {
     pCtx.save();
     pCtx.lineCap = 'round';
     const crayonFlecks = [
-      { x1: scrX + 95, y1: scrY - 12, x2: scrX + 165, y2: scrY - 11, col: 'rgba(251, 113, 133, 0.55)' },
-      { x1: scrX + scrW - 180, y1: scrY - 11, x2: scrX + scrW - 95, y2: scrY - 12, col: 'rgba(250, 204, 21, 0.55)' },
-      { x1: scrX + scrW + 11, y1: scrY + 120, x2: scrX + scrW + 12, y2: scrY + 195, col: 'rgba(49, 130, 246, 0.55)' },
-      { x1: scrX - 11, y1: scrY + 260, x2: scrX - 12, y2: scrY + 330, col: 'rgba(52, 211, 153, 0.5)' },
-      { x1: scrX + scrW + 10, y1: scrY + 540, x2: scrX + scrW + 11, y2: scrY + 615, col: 'rgba(251, 113, 133, 0.5)' },
+      { x1: scrX + 95, y1: scrY - 12, x2: scrX + 165, y2: scrY - 11, col: 'rgba(251, 136, 144, 0.55)' },
+      { x1: scrX + scrW - 180, y1: scrY - 11, x2: scrX + scrW - 95, y2: scrY - 12, col: 'rgba(255, 195, 66, 0.55)' },
+      { x1: scrX + scrW + 11, y1: scrY + 120, x2: scrX + scrW + 12, y2: scrY + 195, col: 'rgba(0, 85, 254, 0.55)' },
+      { x1: scrX - 11, y1: scrY + 260, x2: scrX - 12, y2: scrY + 330, col: 'rgba(63, 213, 153, 0.5)' },
+      { x1: scrX + scrW + 10, y1: scrY + 540, x2: scrX + scrW + 11, y2: scrY + 615, col: 'rgba(251, 136, 144, 0.5)' },
     ];
     for (const f of crayonFlecks) {
       pCtx.strokeStyle = f.col;
@@ -2173,10 +2173,10 @@ function drawViralCardToCanvas(
       const ringR = Math.round(ringSize / 2);
 
       // Summary Row Box
-      ctx.fillStyle = '#FAF9F6';
+      ctx.fillStyle = '#F9FAFB';
       drawRoundedRect(ctx, innerX, contentY, innerW, topCardH, 20);
       ctx.fill();
-      ctx.strokeStyle = '#D4D4D8';
+      ctx.strokeStyle = '#D1D6DB';
       ctx.lineWidth = 2;
       ctx.stroke();
 
@@ -2187,22 +2187,22 @@ function drawViralCardToCanvas(
         const cy = contentY + Math.round(topCardH / 2);
 
         ctx.lineWidth = 12;
-        ctx.strokeStyle = '#E4E4E7';
+        ctx.strokeStyle = '#E5E8EB';
         ctx.beginPath();
         ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
         ctx.stroke();
 
         ctx.lineCap = 'round';
-        ctx.strokeStyle = '#111111';
+        ctx.strokeStyle = '#191F28';
         ctx.beginPath();
         ctx.arc(cx, cy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
         ctx.stroke();
 
-        ctx.fillStyle = '#111111';
+        ctx.fillStyle = '#191F28';
         ctx.font = `700 29px ${uiFont}`;
         ctx.textAlign = 'center';
         ctx.fillText(spec.metrics[0]?.value || 'GPA', cx, cy + 11);
-        ctx.fillStyle = '#52525B';
+        ctx.fillStyle = '#4E5968';
         ctx.font = `700 13px ${uiFont}`;
         ctx.fillText('GPA', cx, cy - 18);
         ctx.textAlign = 'left';
@@ -2210,11 +2210,11 @@ function drawViralCardToCanvas(
 
       // Headline + 3 Metrics cleanly inside left portion of Summary Box
       const textAreaW = spec.loopId === 'gpa_milestone_card' ? innerW - ringSize - 68 : innerW - 36;
-      ctx.fillStyle = '#111111';
+      ctx.fillStyle = '#191F28';
       ctx.font = `700 30px ${uiFont}`;
       fillEditorialText(ctx, fitTextWithEllipsis(ctx, spec.headline, textAreaW), innerX + 20, contentY + 46);
 
-      ctx.fillStyle = '#52525B';
+      ctx.fillStyle = '#4E5968';
       ctx.font = `600 17px ${uiFont}`;
       fillEditorialText(ctx, fitTextWithEllipsis(ctx, spec.subline, textAreaW), innerX + 20, contentY + 74);
 
@@ -2227,17 +2227,17 @@ function drawViralCardToCanvas(
         ctx.fillStyle = '#FFFFFF';
         drawRoundedRect(ctx, tx, ty, mTileW, th, 14);
         ctx.fill();
-        ctx.strokeStyle = '#E4E4E7';
+        ctx.strokeStyle = '#E5E8EB';
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        ctx.fillStyle = '#71717A';
+        ctx.fillStyle = '#6B7684';
         const isCreditMetric = /単位|学点|credit/i.test(m.label);
         ctx.font = isCreditMetric
           ? `700 13.5px ${getMinchoFontFamily()}`
           : `600 13.5px ${uiFont}`;
         fillEditorialText(ctx, m.label, tx + 12, ty + 22);
-        ctx.fillStyle = '#111111';
+        ctx.fillStyle = '#191F28';
         ctx.font = isCreditMetric
           ? `700 24px ${getMinchoFontFamily()}`
           : `700 24px ${uiFont}`;
@@ -2246,7 +2246,7 @@ function drawViralCardToCanvas(
 
       // Top 3 Best Grades Section filling remainder down to 85% cleanly
       const listHeaderY = contentY + topCardH + Math.round(contentH * 0.06);
-      ctx.fillStyle = '#111111';
+      ctx.fillStyle = '#191F28';
       ctx.font = `700 22px ${uiFont}`;
       fillEditorialText(
         ctx,
@@ -2273,7 +2273,7 @@ function drawViralCardToCanvas(
         ctx.fillStyle = '#FFFFFF';
         drawRoundedRect(ctx, innerX, rowY, innerW, rowH, 20);
         ctx.fill();
-        ctx.strokeStyle = '#D4D4D8';
+        ctx.strokeStyle = '#D1D6DB';
         ctx.lineWidth = 2;
         ctx.stroke();
 
@@ -2293,7 +2293,7 @@ function drawViralCardToCanvas(
           const gradeH = Math.min(60, rowH - 28);
           const gx = innerX + innerW - 16 - gradeBoxW;
           const gyBox = rowY + Math.round((rowH - gradeH) / 2);
-          ctx.fillStyle = '#111111';
+          ctx.fillStyle = '#191F28';
           drawRoundedRect(ctx, gx, gyBox, gradeBoxW, gradeH, 16);
           ctx.fill();
           ctx.fillStyle = '#FFFFFF';
@@ -2315,7 +2315,7 @@ function drawViralCardToCanvas(
           wrapped = wrapSmartCanvasLines(ctx, courseName, textMaxW, 2);
         }
 
-        ctx.fillStyle = '#111111';
+        ctx.fillStyle = '#191F28';
         if (wrapped.length === 1) {
           fillEditorialText(
             ctx,
@@ -2324,7 +2324,7 @@ function drawViralCardToCanvas(
             metaStr ? rowY + Math.round(rowH * 0.45) : rowY + Math.round(rowH * 0.58)
           );
           if (metaStr) {
-            ctx.fillStyle = '#71717A';
+            ctx.fillStyle = '#6B7684';
             ctx.font = `600 17px ${uiFont}`;
             fillEditorialText(ctx, metaStr, textX, rowY + Math.round(rowH * 0.78));
           }
@@ -2335,11 +2335,11 @@ function drawViralCardToCanvas(
       });
 
       if (items.length === 0) {
-        ctx.fillStyle = '#FAF9F6';
+        ctx.fillStyle = '#F9FAFB';
         const emptyCardH = spec.loopId === 'gpa_milestone_card' ? Math.round(cardsAvailH * 0.72) : 150;
         drawRoundedRect(ctx, innerX, cardsTop, innerW, emptyCardH, 20);
         ctx.fill();
-        ctx.fillStyle = '#71717A';
+        ctx.fillStyle = '#6B7684';
         ctx.font = `600 22px ${uiFont}`;
         ctx.textAlign = 'center';
         fillEditorialText(ctx, 'コマナビで履修・成績管理をはじめよう', innerX + innerW / 2, cardsTop + emptyCardH / 2 + 7);

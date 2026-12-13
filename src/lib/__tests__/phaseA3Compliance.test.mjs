@@ -58,8 +58,8 @@ describe('Phase A3 Community Safety & Non-Dating Compliance', () => {
 });
 
 describe('Phase A3 Cloudflare Turnstile Server Verification', () => {
-  it('bypasses safely only when TURNSTILE_SECRET_KEY is unset', async () => {
-    const res = await verifyTurnstileToken({ token: '', secretKey: '' });
+  it('bypasses only when explicitly enabled and the secret is unset', async () => {
+    const res = await verifyTurnstileToken({ token: '', secretKey: '', allowBypass: true });
     assert.equal(res.ok, true);
     assert.equal(res.bypassed, true);
   });
@@ -107,6 +107,6 @@ describe('Phase A3 Cloudflare Turnstile Server Verification', () => {
         }),
     });
     assert.equal(failRes.ok, false);
-    assert.equal(failRes.error, 'invalid-input-response');
+    assert.equal(failRes.error, 'TURNSTILE_VERIFICATION_FAILED');
   });
 });

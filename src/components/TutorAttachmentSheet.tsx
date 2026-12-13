@@ -317,7 +317,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[130]')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
@@ -327,19 +327,19 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
           <div
             ref={sheet.headerDragZoneRef}
             {...sheet.headerHandlers}
-            className="px-4 pt-2.5 pb-2.5 border-b border-[#EFEFEF] shrink-0 cursor-grab active:cursor-grabbing select-none"
+            className="px-4 pt-2.5 pb-2.5 border-b border-[#F2F4F6] shrink-0 cursor-grab active:cursor-grabbing select-none"
           >
             <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-[14.5px] font-bold text-[#111111]">
+                <h3 className="text-[14.5px] font-bold text-ink-primary">
                   {activeTab === 'gallery'
                     ? 'ギャラリー · カメラ'
                     : activeTab === 'file'
                       ? 'ファイルを添付'
                       : 'アーティクルを添付'}
                 </h3>
-                <p className="text-[10.5px] text-[#71717A] truncate">
+                <p className="text-[10.5px] text-[var(--kn-text-muted)] truncate">
                   {remainingSlots > 0
                     ? `あと${remainingSlots}件添付できます（最大12MB）`
                     : `最大${maxCount}件まで添付済みです`}
@@ -350,7 +350,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                   <button
                     type="button"
                     onClick={handleCommitSelectedGallery}
-                    className="px-3 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold smooth-tap"
+                    className="px-3 py-1 kn-control bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold smooth-tap"
                   >
                     {selectedIds.length}件を添付
                   </button>
@@ -359,7 +359,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                   type="button"
                   onClick={onClose}
                   aria-label="閉じる"
-                  className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#52525B] text-[12px] font-bold flex items-center justify-center smooth-tap"
+                  className="w-7 h-7 rounded-full bg-surface-subtle text-ink-secondary text-[12px] font-bold flex items-center justify-center smooth-tap"
                 >
                   ✕
                 </button>
@@ -419,7 +419,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
           {/* Scrollable Tab Content */}
           <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-3 space-y-3">
             {sheetError && (
-              <p role="alert" className="px-1 text-[11.5px] font-semibold text-[#B91C1C]">
+              <p role="alert" className="px-1 text-[11.5px] font-semibold text-[#BC1B2A]">
                 {sheetError}
               </p>
             )}
@@ -431,7 +431,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                   <button
                     type="button"
                     onClick={handleCaptureCameraFrame}
-                    className="row-span-2 relative rounded-[10px] overflow-hidden bg-[#18181B] min-h-[210px] smooth-tap"
+                    className="row-span-2 relative rounded-[10px] overflow-hidden bg-[#191F28] min-h-[210px] smooth-tap"
                   >
                     <video
                       ref={videoRef}
@@ -442,7 +442,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                         cameraReady ? 'opacity-100' : 'opacity-0'
                       }`}
                     />
-                    <span className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-[#111111]/45 text-[#FFFFFF] flex items-center justify-center">
+                    <span className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-[#191F28]/45 text-[#FFFFFF] flex items-center justify-center">
                       <AppIcon name="camera" className="w-4 h-4" />
                     </span>
                     {!cameraReady && (
@@ -491,7 +491,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                           );
                         }}
                         className={`aspect-square relative rounded-[4px] overflow-hidden transition smooth-tap ${
-                          selected ? 'ring-2 ring-[#111111]' : 'bg-[#F4F4F5]'
+                          selected ? 'ring-2 ring-[#191F28]' : 'bg-surface-subtle'
                         }`}
                       >
                         <Image
@@ -505,8 +505,8 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                         <span
                           className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full text-[10px] font-bold flex items-center justify-center ${
                             selected
-                              ? 'bg-[#111111] text-[#FFFFFF] ring-2 ring-[#FFFFFF]'
-                              : 'bg-[#111111]/25 ring-[1.5px] ring-[#FFFFFF]/90 text-transparent'
+                              ? 'bg-[#191F28] text-[#FFFFFF] ring-2 ring-[#FFFFFF]'
+                              : 'bg-[#191F28]/25 ring-[1.5px] ring-[#FFFFFF]/90 text-transparent'
                           }`}
                         >
                           ✓
@@ -526,7 +526,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                         type="button"
                         onClick={() => togglePoolSelect(item.id)}
                         className={`aspect-square relative rounded-[4px] overflow-hidden transition smooth-tap ${
-                          selected ? 'ring-2 ring-[#111111]' : 'bg-[#F4F4F5]'
+                          selected ? 'ring-2 ring-[#191F28]' : 'bg-surface-subtle'
                         }`}
                       >
                         {item.mediaType === 'image' ? (
@@ -539,9 +539,9 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                             className="object-cover"
                           />
                         ) : (
-                          <div className="w-full h-full bg-[#FAF9F6] flex flex-col items-center justify-center p-2 text-center">
-                            <AppIcon name="camera" className="w-5 h-5 text-[#111111]" />
-                            <span className="text-[9.5px] font-semibold text-[#52525B] truncate w-full mt-1">
+                          <div className="w-full h-full bg-[#F9FAFB] flex flex-col items-center justify-center p-2 text-center">
+                            <AppIcon name="camera" className="w-5 h-5 text-ink-primary" />
+                            <span className="text-[9.5px] font-semibold text-ink-secondary truncate w-full mt-1">
                               {item.name}
                             </span>
                           </div>
@@ -549,8 +549,8 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                         <span
                           className={`absolute top-1.5 right-1.5 w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center ${
                             selected
-                              ? 'bg-[#111111] text-[#FFFFFF] ring-1 ring-[#FFFFFF]'
-                              : 'bg-[#111111]/30 ring-1 ring-[#FFFFFF]/80 text-transparent'
+                              ? 'bg-[#191F28] text-[#FFFFFF] ring-1 ring-[#FFFFFF]'
+                              : 'bg-[#191F28]/30 ring-1 ring-[#FFFFFF]/80 text-transparent'
                           }`}
                         >
                           ✓
@@ -564,71 +564,71 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
 
             {activeTab === 'file' && (
               <div className="flex flex-col gap-3 min-h-full">
-                <div className="rounded-[20px] bg-[#FAF9F6] border border-[#E4E4E7] divide-y divide-[#EFEFEF] overflow-hidden shrink-0">
+                <div className="rounded-[20px] bg-[#F9FAFB] border border-line-subtle divide-y divide-[#F2F4F6] overflow-hidden shrink-0">
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full px-4 py-3 hover:bg-[#F4F4F5] flex items-center gap-3 text-left transition smooth-tap"
+                    className="w-full px-4 py-3 hover:bg-surface-subtle flex items-center gap-3 text-left transition smooth-tap"
                   >
-                    <div className="w-9 h-9 rounded-full bg-[#111111] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-[#191F28] text-[#FFFFFF] flex items-center justify-center shrink-0">
                       <AppIcon name="folder" className="w-4 h-4" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[13px] font-bold text-[#111111]">内部ストレージ・ファイル</div>
-                      <div className="text-[10.5px] text-[#71717A] truncate">PDF・資料・TXT・CSV (12MBまで)</div>
+                      <div className="text-[13px] font-bold text-ink-primary">内部ストレージ・ファイル</div>
+                      <div className="text-[10.5px] text-[var(--kn-text-muted)] truncate">PDF・資料・TXT・CSV (12MBまで)</div>
                     </div>
-                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#A1A1AA] shrink-0" />
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => galleryInputRef.current?.click()}
-                    className="w-full px-4 py-3 hover:bg-[#F4F4F5] flex items-center gap-3 text-left transition smooth-tap"
+                    className="w-full px-4 py-3 hover:bg-surface-subtle flex items-center gap-3 text-left transition smooth-tap"
                   >
-                    <div className="w-9 h-9 rounded-full bg-[#F59E0B] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-[#FE9800] text-[#FFFFFF] flex items-center justify-center shrink-0">
                       <AppIcon name="image" className="w-4 h-4" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[13px] font-bold text-[#111111]">ギャラリー</div>
-                      <div className="text-[10.5px] text-[#71717A] truncate">写真・ノート画像を選ぶ</div>
+                      <div className="text-[13px] font-bold text-ink-primary">ギャラリー</div>
+                      <div className="text-[10.5px] text-[var(--kn-text-muted)] truncate">写真・ノート画像を選ぶ</div>
                     </div>
-                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#A1A1AA] shrink-0" />
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => audioInputRef.current?.click()}
-                    className="w-full px-4 py-3 hover:bg-[#F4F4F5] flex items-center gap-3 text-left transition smooth-tap"
+                    className="w-full px-4 py-3 hover:bg-surface-subtle flex items-center gap-3 text-left transition smooth-tap"
                   >
-                    <div className="w-9 h-9 rounded-full bg-[#3182F6] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-brand text-[#FFFFFF] flex items-center justify-center shrink-0">
                       <AppIcon name="mic" className="w-4 h-4" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[13px] font-bold text-[#111111]">録音・音声ファイル</div>
-                      <div className="text-[10.5px] text-[#71717A] truncate">MP3 / M4A / WAV / WebM</div>
+                      <div className="text-[13px] font-bold text-ink-primary">録音・音声ファイル</div>
+                      <div className="text-[10.5px] text-[var(--kn-text-muted)] truncate">MP3 / M4A / WAV / WebM</div>
                     </div>
-                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#A1A1AA] shrink-0" />
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
                   </button>
                 </div>
 
                 {/* Telegram-style Recent Files Section filling remaining sheet space */}
-                <div className="flex-1 flex flex-col rounded-[20px] bg-[#FAF9F6] border border-[#E4E4E7] p-3 space-y-2">
-                  <div className="text-[11.5px] font-bold text-[#3182F6] px-1">最近のファイル</div>
+                <div className="flex-1 flex flex-col rounded-[20px] bg-[#F9FAFB] border border-line-subtle p-3 space-y-2">
+                  <div className="text-[11.5px] font-bold text-brand px-1">最近のファイル</div>
                   {(() => {
                     const recentList: RecentChatFileRecord[] = loadRecentChatFiles();
                     if (recentList.length === 0) {
                       return (
                         <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
-                          <div className="w-10 h-10 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-center text-[#A1A1AA] mb-2">
+                          <div className="w-10 h-10 rounded-2xl bg-[#FFFFFF] border border-line-subtle flex items-center justify-center text-[#8B95A1] mb-2">
                             <AppIcon name="folder" className="w-5 h-5" />
                           </div>
-                          <div className="text-[12px] font-semibold text-[#52525B]">最近のファイルはありません</div>
-                          <div className="text-[10.5px] text-[#8E8E93] mt-0.5">選択したファイルがここに表示されます</div>
+                          <div className="text-[12px] font-semibold text-ink-secondary">最近のファイルはありません</div>
+                          <div className="text-[10.5px] text-[#8B95A1] mt-0.5">選択したファイルがここに表示されます</div>
                         </div>
                       );
                     }
                     return (
-                      <div className="divide-y divide-[#EFEFEF]">
+                      <div className="divide-y divide-[#F2F4F6]">
                         {recentList.map((rf) => {
                           const badge = getFileExtensionBadge(rf.name);
                           return (
@@ -662,8 +662,8 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                                 {badge.label}
                               </div>
                               <div className="flex-1 min-w-0">
-                                <div className="text-[12.5px] font-bold text-[#111111] truncate">{rf.name}</div>
-                                <div className="font-num text-[10.5px] text-[#71717A]">
+                                <div className="text-[12.5px] font-bold text-ink-primary truncate">{rf.name}</div>
+                                <div className="font-num text-[10.5px] text-[var(--kn-text-muted)]">
                                   {formatFileSizeLabel(rf.size)}
                                 </div>
                               </div>
@@ -691,7 +691,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                       setArticleTitle(`${courseContext.courseTitle} メモ`);
                       setArticleBody((prev) => (prev.trim() ? `${prev}\n\n${summary}` : summary));
                     }}
-                    className="w-full px-3 py-2 rounded-xl bg-[#F4F4F5] hover:bg-[#EAEAEF] text-[11px] font-bold text-[#111111] flex items-center justify-between smooth-tap"
+                    className="w-full px-3 py-2 rounded-xl bg-surface-subtle hover:bg-[#E5E8EB] text-[11px] font-bold text-ink-primary flex items-center justify-between smooth-tap"
                   >
                     <span>開いている講義のシラバス情報を本文に挿入</span>
                     <span>＋ 挿入</span>
@@ -703,26 +703,26 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                   value={articleTitle}
                   onChange={(e) => setArticleTitle(e.target.value)}
                   placeholder="記事・資料タイトル（例: 第6回 講義レジュメ）"
-                  className="w-full px-3.5 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] focus:bg-[#FFFFFF] focus:border-[#111111] text-[12px] text-[#111111] outline-none"
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#F9FAFB] border border-line-subtle focus:bg-[#FFFFFF] focus:border-[#191F28] text-[12px] text-ink-primary outline-none"
                 />
                 <input
                   type="url"
                   value={articleUrl}
                   onChange={(e) => setArticleUrl(e.target.value)}
                   placeholder="参考記事 URL（任意）"
-                  className="w-full px-3.5 py-2 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] focus:bg-[#FFFFFF] focus:border-[#111111] text-[12px] text-[#111111] outline-none"
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#F9FAFB] border border-line-subtle focus:bg-[#FFFFFF] focus:border-[#191F28] text-[12px] text-ink-primary outline-none"
                 />
                 <textarea
                   rows={5}
                   value={articleBody}
                   onChange={(e) => setArticleBody(e.target.value)}
                   placeholder="講義ノート・論文抜粋・アーティクル本文を貼り付け..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] focus:bg-[#FFFFFF] focus:border-[#111111] text-[12px] text-[#111111] outline-none resize-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9FAFB] border border-line-subtle focus:bg-[#FFFFFF] focus:border-[#191F28] text-[12px] text-ink-primary outline-none resize-none"
                 />
                 <button
                   type="button"
                   onClick={handleAttachArticle}
-                  className="w-full py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
+                  className="w-full py-2.5 rounded-2xl bg-[#191F28] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
                 >
                   アーティクルを添付
                 </button>
@@ -731,7 +731,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
           </div>
 
           {/* Telegram-Style Bottom 3-Tab Pill Bar: ギャラリー · ファイル · アーティクル */}
-          <div className="px-4 pt-2 pb-[calc(0.65rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-2.5 border-t border-[#EFEFEF] bg-[#FFFFFF] shrink-0">
+          <div className="px-4 pt-2 pb-[calc(0.65rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-2.5 border-t border-[#F2F4F6] bg-[#FFFFFF] shrink-0">
             <div className="grid grid-cols-3 gap-1.5">
               {(
                 [
@@ -777,8 +777,8 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                     onClick={() => setActiveTab(tab.id)}
                     className={`py-1.5 px-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-colors smooth-tap ${
                       active
-                        ? 'bg-[#111111]/[0.08] text-[#111111] font-bold'
-                        : 'text-[#71717A] hover:text-[#111111] font-medium'
+                        ? 'bg-[#191F28]/[0.08] text-ink-primary font-bold'
+                        : 'text-[var(--kn-text-muted)] hover:text-ink-primary font-medium'
                     }`}
                   >
                     {tab.icon}

@@ -4,6 +4,7 @@
 // Auth: Requires timing-safe match of SUPABASE_SERVICE_ROLE_KEY (Bearer) or X-Internal-Secret (INTERNAL_CRON_SECRET)
 // Deploy: npx supabase functions deploy sync-transit-notices --no-verify-jwt
 
+import { logStructured } from '../_shared/structuredLog.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
 import { insertFreshInAppNotificationsAndDispatchPush } from '../_shared/pushDispatch.ts';
 import {
@@ -356,8 +357,10 @@ Deno.serve(async (req: Request) => {
             if (!next) break;
             try {
               await processProfile(next);
-            } catch (err) {
-              console.error('transit profile failed', next.id, String(err));
+            } catch {
+              logStructured('error', 'transit_profile_failed', {
+                requestType: 'transit_sync', errorCode: 'TRANSIT_PROFILE_FAILED', count: 1,
+              });
             }
           }
         })
@@ -379,7 +382,10 @@ Deno.serve(async (req: Request) => {
       },
       200
     );
-  } catch (err) {
-    return jsonResponse({ ok: false, error: String(err) }, 500);
+  } catch {
+    logStructured('error', 'transit_sync_failed', {
+      requestType: 'transit_sync', errorCode: 'TRANSIT_SYNC_FAILED', count: 1,
+    });
+    return jsonResponse({ ok: false, error: 'TRANSIT_SYNC_FAILED' }, 500);
   }
 });

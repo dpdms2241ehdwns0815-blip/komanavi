@@ -16,7 +16,7 @@ function getPushBannerIcon(type: string): {
   fg: string;
 } {
   if (type === 'post_like') {
-    return { icon: 'heart', bg: 'bg-[#FEF2F2]', fg: 'text-[#DC2626]' };
+    return { icon: 'heart', bg: 'bg-[#FFEEEE]', fg: 'text-[#D22030]' };
   }
   if (
     type === 'dm' ||
@@ -25,10 +25,10 @@ function getPushBannerIcon(type: string): {
     type === 'koma_match' ||
     type === 'talk_request'
   ) {
-    return { icon: 'message', bg: 'bg-[#111111]', fg: 'text-[#FFFFFF]' };
+    return { icon: 'message', bg: 'bg-[#191F28]', fg: 'text-[#FFFFFF]' };
   }
   if (type === 'post_comment' || type === 'feed_comment') {
-    return { icon: 'users', bg: 'bg-[#F4F4F5]', fg: 'text-[#111111]' };
+    return { icon: 'users', bg: 'bg-surface-subtle', fg: 'text-ink-primary' };
   }
   if (
     type === 'cancel_notice' ||
@@ -36,9 +36,9 @@ function getPushBannerIcon(type: string): {
     type === 'attendance_warning' ||
     type === 'task_reminder'
   ) {
-    return { icon: 'calendar', bg: 'bg-[#FFFBEB]', fg: 'text-[#D97706]' };
+    return { icon: 'calendar', bg: 'bg-[#FFF9E7]', fg: 'text-[#E45600]' };
   }
-  return { icon: 'bell', bg: 'bg-[#F4F4F5]', fg: 'text-[#111111]' };
+  return { icon: 'bell', bg: 'bg-surface-subtle', fg: 'text-ink-primary' };
 }
 
 export function ForegroundPushBanner({

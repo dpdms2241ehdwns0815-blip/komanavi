@@ -29,6 +29,14 @@ try {
   process.exit(1);
 }
 const { env, projectId, envFile } = buildEnv;
+if (nextCommand === 'dev') {
+  const portIndex = args.findIndex((arg) => arg === '--port' || arg === '-p');
+  const port = portIndex >= 0 ? args[portIndex + 1] : args.find((arg) => arg.startsWith('--port='))?.slice(7) ?? env.PORT ?? '3000';
+  if (!/^\d+$/.test(port ?? '') || Number(port) < 1 || Number(port) > 65535) {
+    throw new Error('Development server port must be between 1 and 65535.');
+  }
+  env.KOMANAVI_DEV_PORT = String(Number(port));
+}
 console.log(`[Build environment] ${mode} profile loaded from ${envFile}; project ID ${projectId}.`);
 
 if (nextCommand === 'build') {

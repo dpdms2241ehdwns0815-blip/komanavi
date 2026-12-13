@@ -56,6 +56,7 @@ from lib.r2_raw_archive import (  # noqa: E402
     pack_raw_syllabus_gz,
 )
 from lib.completeness_oracle import COMPLETENESS_FAILURES  # noqa: E402
+from lib.crawl_denylist import blocked_university_ids
 from lib.failure_guard import sanitize_url_for_log  # noqa: E402
 
 JST = timezone(timedelta(hours=9))
@@ -467,8 +468,10 @@ def publish_r2_university_catalog(
     Enforces No-Clobber protection when aborted by CircuitBreaker, blocked by
     NIGHT_MAINTENANCE / GEO_OR_WAF_BLOCKED, or when `enriched_count == 0`.
     """
-    r2 = _get_r2_client(r2_client)
     db_uid = resolve_db_university_id(univ_id)
+    if str(univ_id).strip().lower() in blocked_university_ids() or db_uid in blocked_university_ids():
+        raise ValueError("PERMANENTLY_EXCLUDED_UNIVERSITY")
+    r2 = _get_r2_client(r2_client)
     yr = str(academic_year).strip()
     m_key = f"catalog/{yr}/manifest.json"
     bkt_cat = r2.config.bucket_catalog

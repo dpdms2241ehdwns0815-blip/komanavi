@@ -1064,7 +1064,7 @@ export default function AdminDashboardPage() {
               className="w-12 h-12 rounded-[16px] object-cover border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] shrink-0"
             />
             <div className="min-w-0 space-y-1">
-              <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#191F28] text-[#FFFFFF] text-[10px] font-bold">
                 KOMANAVI ADMIN
               </span>
               <h1 className="text-xl font-bold text-[var(--kn-text-primary)] pt-0.5">運営マスター専用ログイン</h1>
@@ -1106,14 +1106,14 @@ export default function AdminDashboardPage() {
               />
             )}
             {authMessage && (
-              <p role="alert" className="px-1 text-xs font-semibold text-[#DC2626] break-words [word-break:normal] leading-relaxed">
+              <p role="alert" className="px-1 text-xs font-semibold text-[#D22030] break-words [word-break:normal] leading-relaxed">
                 {authMessage}
               </p>
             )}
             <button
               type="submit"
               disabled={authBusy}
-              className="w-full py-3 rounded-xl bg-[#111111] text-[#FFFFFF] text-sm font-bold hover:opacity-90 disabled:opacity-50"
+              className="w-full py-3 rounded-xl bg-[#191F28] text-[#FFFFFF] text-sm font-bold hover:opacity-90 disabled:opacity-50"
             >
               {authBusy ? '認証中...' : '管理コンソールへ入室'}
             </button>
@@ -1162,7 +1162,7 @@ export default function AdminDashboardPage() {
                   </h1>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                      hasLiveJwt ? 'bg-[#ECFDF5] text-[#047857]' : 'bg-[#FEF3C7] text-[#92400E]'
+                      hasLiveJwt ? 'bg-[#F0FAF6] text-[#027648]' : 'bg-[#FFF9E7] text-[#333D4B]'
                     }`}
                   >
                     {hasLiveJwt ? '認証済' : '再認証'}
@@ -1213,7 +1213,7 @@ export default function AdminDashboardPage() {
             <button
               type="button"
               onClick={() => openAppForUniversity(selectedAdminUniId)}
-              className="px-3.5 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-xs font-bold hover:opacity-90 shrink-0"
+              className="px-3.5 py-1.5 rounded-xl bg-[#191F28] text-[#FFFFFF] text-xs font-bold hover:opacity-90 shrink-0"
             >
               アプリへ ›
             </button>
@@ -1270,7 +1270,7 @@ export default function AdminDashboardPage() {
                 onClick={() => switchTab(idx)}
                 className={`px-3 py-1.5 rounded-full text-[11.5px] font-bold shrink-0 inline-flex items-center gap-1.5 transition-colors ${
                   active
-                    ? 'bg-[#111111] text-[#FFFFFF]'
+                    ? 'bg-[#191F28] text-[#FFFFFF]'
                     : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
@@ -1293,7 +1293,7 @@ export default function AdminDashboardPage() {
           <div
             role="status"
             className={`px-4 py-2.5 rounded-2xl text-xs font-bold flex items-center justify-between gap-2 ${
-              feedback.type === 'error' ? 'bg-[#FEF2F2] text-[#DC2626]' : 'bg-[#ECFDF5] text-[#047857]'
+              feedback.type === 'error' ? 'bg-[#FFEEEE] text-[#D22030]' : 'bg-[#F0FAF6] text-[#027648]'
             }`}
           >
             <span>{feedback.text}</span>
@@ -1357,7 +1357,7 @@ export default function AdminDashboardPage() {
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-                  <div className="p-3.5 rounded-[18px] bg-[#111111] text-[#FFFFFF] space-y-1">
+                  <div className="p-3.5 rounded-[18px] bg-[#191F28] text-[#FFFFFF] space-y-1">
                     <div className="text-[11px] opacity-75 font-semibold">総登録会員数</div>
                     <div className="text-xl font-bold font-num">{overviewMetrics.usersCount.toLocaleString()}名</div>
                     <div className="text-[10px] opacity-75">直近24h +{overviewMetrics.recent24hUsersCount}名</div>
@@ -1425,7 +1425,7 @@ export default function AdminDashboardPage() {
                       onClick={() => setUserFilterAllUnis((v) => !v)}
                       className={`px-3 py-1.5 rounded-full text-[11px] font-bold ${
                         userFilterAllUnis
-                          ? 'bg-[#111111] text-[#FFFFFF]'
+                          ? 'bg-[#191F28] text-[#FFFFFF]'
                           : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                       }`}
                     >
@@ -1441,7 +1441,7 @@ export default function AdminDashboardPage() {
                     <button
                       type="button"
                       onClick={() => void loadOverviewAndUsers()}
-                      className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-xs font-bold shrink-0"
+                      className="px-3 py-1.5 rounded-xl bg-[#191F28] text-[#FFFFFF] text-xs font-bold shrink-0"
                     >
                       検索
                     </button>
@@ -1477,7 +1477,7 @@ export default function AdminDashboardPage() {
                               <button
                                 type="button"
                                 onClick={() => void handleAddUserStrike(u.id)}
-                                className="px-2 py-1 rounded-lg bg-[#FEF3C7] text-[#92400E] text-[10.5px] font-bold"
+                                className="px-2 py-1 rounded-lg bg-[#FFF9E7] text-[#333D4B] text-[10.5px] font-bold"
                               >
                                 警告+1
                               </button>
@@ -1517,7 +1517,7 @@ export default function AdminDashboardPage() {
                       onClick={() => setUniRegionFilter(region)}
                       className={`px-3 py-1 rounded-full text-[11px] font-bold ${
                         uniRegionFilter === region
-                          ? 'bg-[#111111] text-[#FFFFFF]'
+                          ? 'bg-[#191F28] text-[#FFFFFF]'
                           : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                       }`}
                     >
@@ -1542,7 +1542,7 @@ export default function AdminDashboardPage() {
                       <div
                         key={u.id}
                         className={`p-3.5 rounded-[18px] flex items-center justify-between gap-2 ${
-                          isActive ? 'bg-[var(--kn-surface)] ring-2 ring-[#111111]' : 'bg-[var(--kn-surface-subtle)]'
+                          isActive ? 'bg-[var(--kn-surface)] ring-2 ring-[#191F28]' : 'bg-[var(--kn-surface-subtle)]'
                         }`}
                       >
                         <div className="min-w-0">
@@ -1568,7 +1568,7 @@ export default function AdminDashboardPage() {
                           <button
                             type="button"
                             onClick={() => openAppForUniversity(u.id)}
-                            className="px-2.5 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-[11px] font-bold"
+                            className="px-2.5 py-1.5 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold"
                           >
                             開く ›
                           </button>
@@ -1604,7 +1604,7 @@ export default function AdminDashboardPage() {
                     <button
                       type="button"
                       onClick={() => void loadModeration()}
-                      className="px-3.5 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-xs font-bold shrink-0"
+                      className="px-3.5 py-1.5 rounded-xl bg-[#191F28] text-[#FFFFFF] text-xs font-bold shrink-0"
                     >
                       検索
                     </button>
@@ -1623,7 +1623,7 @@ export default function AdminDashboardPage() {
                           </span>
                           <span
                             className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              p.is_blinded ? 'bg-[#FEF2F2] text-[#DC2626]' : 'bg-[#ECFDF5] text-[#047857]'
+                              p.is_blinded ? 'bg-[#FFEEEE] text-[#D22030]' : 'bg-[#F0FAF6] text-[#027648]'
                             }`}
                           >
                             {p.is_blinded ? 'ブラインド中' : `公開中 · 通報${p.report_count}`}
@@ -1635,7 +1635,7 @@ export default function AdminDashboardPage() {
                           <button
                             type="button"
                             onClick={() => void handleTogglePostBlind(p.id, !p.is_blinded)}
-                            className="px-2.5 py-1 rounded-lg bg-[#111111] text-[#FFFFFF] text-[11px] font-bold"
+                            className="px-2.5 py-1 rounded-lg bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold"
                           >
                             {p.is_blinded ? '表示に戻す' : 'ブラインド'}
                           </button>
@@ -1643,7 +1643,7 @@ export default function AdminDashboardPage() {
                             <button
                               type="button"
                               onClick={() => void handleAddUserStrike(p.author_id!)}
-                              className="px-2.5 py-1 rounded-lg bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold"
+                              className="px-2.5 py-1 rounded-lg bg-[#FFF9E7] text-[#333D4B] text-[11px] font-bold"
                             >
                               警告 +1
                             </button>
@@ -1651,7 +1651,7 @@ export default function AdminDashboardPage() {
                           <button
                             type="button"
                             onClick={() => void handleDeletePost(p.id)}
-                            className="px-2.5 py-1 rounded-lg bg-[var(--kn-surface)] text-[#DC2626] text-[11px] font-bold"
+                            className="px-2.5 py-1 rounded-lg bg-[var(--kn-surface)] text-[#D22030] text-[11px] font-bold"
                           >
                             完全削除
                           </button>
@@ -1674,7 +1674,7 @@ export default function AdminDashboardPage() {
                         onClick={() => setReportFilter(st)}
                         className={`px-3 py-1 rounded-full text-xs font-bold ${
                           reportFilter === st
-                            ? 'bg-[#111111] text-[#FFFFFF]'
+                            ? 'bg-[#191F28] text-[#FFFFFF]'
                             : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                         }`}
                       >
@@ -1700,7 +1700,7 @@ export default function AdminDashboardPage() {
                             <button
                               type="button"
                               onClick={() => void handleTakedownDecision(row.id, 'resolved')}
-                              className="flex-1 py-1.5 rounded-lg bg-[#111111] text-[#FFFFFF] text-xs font-bold"
+                              className="flex-1 py-1.5 rounded-lg bg-[#191F28] text-[#FFFFFF] text-xs font-bold"
                             >
                               対応完了
                             </button>
@@ -1730,7 +1730,7 @@ export default function AdminDashboardPage() {
                       <div key={p.id} className="p-3 rounded-[14px] bg-[var(--kn-surface-subtle)] space-y-1.5">
                         <div className="flex items-center justify-between text-xs">
                           <span className="font-bold truncate">{p.title}</span>
-                          <span className="px-2 py-0.5 rounded-full bg-[#FEF2F2] text-[#DC2626] font-bold shrink-0">
+                          <span className="px-2 py-0.5 rounded-full bg-[#FFEEEE] text-[#D22030] font-bold shrink-0">
                             通報 {p.report_count}件
                           </span>
                         </div>
@@ -1740,14 +1740,14 @@ export default function AdminDashboardPage() {
                             <button
                               type="button"
                               onClick={() => void handleTogglePostBlind(p.id, !p.is_blinded)}
-                              className="px-2.5 py-1 rounded-lg bg-[#111111] text-[#FFFFFF] text-[11px] font-bold"
+                              className="px-2.5 py-1 rounded-lg bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold"
                             >
                               {p.is_blinded ? '解除' : '非表示'}
                             </button>
                             <button
                               type="button"
                               onClick={() => void handleDeletePost(p.id)}
-                              className="px-2.5 py-1 rounded-lg bg-[var(--kn-surface)] text-[#DC2626] text-[11px] font-bold"
+                              className="px-2.5 py-1 rounded-lg bg-[var(--kn-surface)] text-[#D22030] text-[11px] font-bold"
                             >
                               削除
                             </button>
@@ -1768,7 +1768,7 @@ export default function AdminDashboardPage() {
                         <div key={u.user_id} className="p-3 rounded-[14px] bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2">
                           <div className="min-w-0">
                             <div className="text-xs font-bold truncate">{u.nickname || u.user_id.slice(0, 8)}</div>
-                            <div className="text-[11px] text-[#DC2626] font-bold">
+                            <div className="text-[11px] text-[#D22030] font-bold">
                               ストライク {u.strike_count}/3 {u.posting_restricted_until ? '（7日制限中）' : ''}
                             </div>
                           </div>
@@ -1776,7 +1776,7 @@ export default function AdminDashboardPage() {
                             <button
                               type="button"
                               onClick={() => void handleAddUserStrike(u.user_id)}
-                              className="px-2.5 py-1 rounded-lg bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold"
+                              className="px-2.5 py-1 rounded-lg bg-[#FFF9E7] text-[#333D4B] text-[11px] font-bold"
                             >
                               +1
                             </button>
@@ -1839,7 +1839,7 @@ export default function AdminDashboardPage() {
                             })
                             .finally(() => setCooldownBusy(false));
                         }}
-                        className="px-3 py-2 rounded-xl bg-[#111111] text-[#FFFFFF] text-xs font-bold disabled:opacity-50"
+                        className="px-3 py-2 rounded-xl bg-[#191F28] text-[#FFFFFF] text-xs font-bold disabled:opacity-50"
                       >
                         解除
                       </button>
@@ -1872,7 +1872,7 @@ export default function AdminDashboardPage() {
                         onClick={() => setTicketFilter(st)}
                         className={`px-3 py-1 rounded-full text-xs font-bold ${
                           ticketFilter === st
-                            ? 'bg-[#111111] text-[#FFFFFF]'
+                            ? 'bg-[#191F28] text-[#FFFFFF]'
                             : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                         }`}
                       >
@@ -1892,7 +1892,7 @@ export default function AdminDashboardPage() {
                       <div key={t.id} className="p-4 rounded-[18px] bg-[var(--kn-surface-subtle)] space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[10px] font-bold shrink-0">
+                            <span className="px-2 py-0.5 rounded-full bg-[#191F28] text-[#FFFFFF] text-[10px] font-bold shrink-0">
                               {t.category}
                             </span>
                             <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface)] text-[10px] font-bold text-[var(--kn-text-secondary)] shrink-0">
@@ -1923,7 +1923,7 @@ export default function AdminDashboardPage() {
                           <button
                             type="button"
                             onClick={() => void handleUpdateTicket(t.id, 'resolved')}
-                            className="px-3 py-1.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-xs font-bold"
+                            className="px-3 py-1.5 rounded-xl bg-[#191F28] text-[#FFFFFF] text-xs font-bold"
                           >
                             完了
                           </button>
@@ -2074,7 +2074,7 @@ export default function AdminDashboardPage() {
                 <button
                   type="submit"
                   disabled={publishingNotice}
-                  className="px-5 py-2.5 rounded-xl bg-[#111111] text-[#FFFFFF] text-xs font-bold hover:opacity-90 disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl bg-[#191F28] text-[#FFFFFF] text-xs font-bold hover:opacity-90 disabled:opacity-50"
                 >
                   {publishingNotice ? '配信中...' : 'お知らせを配信する'}
                 </button>
@@ -2095,7 +2095,7 @@ export default function AdminDashboardPage() {
                           <button
                             type="button"
                             onClick={() => void handleDeleteHomeNotice(n.id)}
-                            className="text-[#DC2626] font-bold hover:underline"
+                            className="text-[#D22030] font-bold hover:underline"
                           >
                             削除
                           </button>
@@ -2120,7 +2120,7 @@ export default function AdminDashboardPage() {
                           <button
                             type="button"
                             onClick={() => void handleDeleteCancelNotice(c.id)}
-                            className="text-[#DC2626] font-bold hover:underline"
+                            className="text-[#D22030] font-bold hover:underline"
                           >
                             削除
                           </button>
@@ -2153,7 +2153,7 @@ export default function AdminDashboardPage() {
                             <button
                               type="button"
                               onClick={() => void handleResetCircuitBreaker(cb.university_id)}
-                              className="px-2.5 py-1 rounded-lg bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0"
+                              className="px-2.5 py-1 rounded-lg bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold shrink-0"
                             >
                               解除
                             </button>
@@ -2233,7 +2233,7 @@ export default function AdminDashboardPage() {
                     onClick={() => selectGlobalUniversity(u.id)}
                     className={`w-full px-3.5 py-2.5 rounded-xl text-left text-xs flex items-center justify-between gap-2 ${
                       active
-                        ? 'bg-[#111111] text-[#FFFFFF] font-bold'
+                        ? 'bg-[#191F28] text-[#FFFFFF] font-bold'
                         : 'hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
                     }`}
                   >

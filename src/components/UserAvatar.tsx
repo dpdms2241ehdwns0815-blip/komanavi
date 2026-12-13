@@ -23,7 +23,7 @@ export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10' 
 
   if (customPhotoUrl && !customFailed) {
     return (
-      <div className={`${sizeClass} aspect-square rounded-full ring-1 ring-[#E4E4E7] overflow-hidden bg-[#FFFFFF] komanavi-white-surface-dark shrink-0`}>
+      <div className={`${sizeClass} aspect-square rounded-full overflow-hidden bg-[var(--kn-surface-subtle)] shrink-0`}>
         <Image
           src={customPhotoUrl}
           alt="プロフィール写真"
@@ -39,7 +39,7 @@ export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10' 
   }
 
   return (
-    <div className={`${sizeClass} aspect-square rounded-full ring-1 ring-[#E4E4E7] overflow-hidden bg-[#FFFFFF] komanavi-white-surface-dark flex items-center justify-center shrink-0`}>
+    <div className={`${sizeClass} aspect-square rounded-full overflow-hidden bg-[var(--kn-surface-subtle)] flex items-center justify-center shrink-0`}>
       {!imgFailed ? (
         <Image
           src={`/assets/doodles/doodle_${doodle.no}.png`}
@@ -48,11 +48,11 @@ export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10' 
           height={96}
           loading="lazy"
           decoding="async"
-          className="w-[88%] h-[88%] object-contain select-none"
+          className="w-full h-full object-contain select-none"
           onError={() => setImgFailed(true)}
         />
       ) : (
-        <span className="font-num text-[10px] font-bold text-[#71717A]">{doodle.no}</span>
+        <span className="font-num text-[10px] font-bold text-[var(--kn-text-muted)]">{doodle.no}</span>
       )}
     </div>
   );

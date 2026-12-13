@@ -197,7 +197,7 @@ function FiveAxisPentagonRadar({ scores }: { scores: ProfAxisScores }) {
         const [x2, y2] = pt(idx, 1.0);
         return <line key={idx} x1={cx} y1={cy} x2={x2} y2={y2} stroke="var(--kn-border-strong)" strokeWidth="1" />;
       })}
-      <polygon points={dataPoly} fill="rgba(17, 17, 17, 0.14)" stroke="var(--kn-text-primary)" strokeWidth="1.8" />
+      <polygon points={dataPoly} fill="rgba(25, 31, 40, 0.14)" stroke="var(--kn-text-primary)" strokeWidth="1.8" />
       {values.map((val, i) => {
         const [x, y] = pt(i, Math.max(0.18, Math.min(1, val / 5)));
         return <circle key={i} cx={x} cy={y} r="3.2" fill="var(--kn-text-primary)" />;
@@ -422,7 +422,7 @@ export function ProfessorProfileModal({
   return (
     <ModalPortal>
       <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-50')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
@@ -439,7 +439,7 @@ export function ProfessorProfileModal({
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--kn-surface)] text-[11px] font-bold text-[var(--kn-text-primary)]">
+                  <span className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface)] text-[var(--kn-text-primary)]">
                     教授プロフィール · {uni}
                   </span>
                   {summary && (
@@ -514,7 +514,7 @@ export function ProfessorProfileModal({
                     <button
                       type="button"
                       onClick={() => setRatingFormOpen((v) => !v)}
-                      className="px-3 py-1.5 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors smooth-tap"
+                      className="px-3 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors smooth-tap"
                     >
                       {ratingFormOpen ? '完了 ∧' : '★ 5軸を評価'}
                     </button>
@@ -598,7 +598,7 @@ export function ProfessorProfileModal({
                           type="button"
                           data-tutorial-target={idx === 0 ? 'tutorial-prof-style-tag' : undefined}
                           onClick={() => toggleStyleTag(tag)}
-                          className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors inline-flex items-center gap-1.5 smooth-tap ${
+                          className={`px-3 py-1.5 kn-control text-[11px] font-semibold transition-colors inline-flex items-center gap-1.5 smooth-tap ${
                             voted
                               ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                               : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)]'
@@ -606,7 +606,7 @@ export function ProfessorProfileModal({
                         >
                           <span>{tag}</span>
                           <span
-                            className={`font-num text-[11px] px-1.5 py-0.5 leading-none rounded-full ${
+                            className={`font-num px-1.5 py-0.5 leading-none kn-tag ${
                               voted
                                 ? 'bg-white/20 text-[var(--kn-brand-ink)]'
                                 : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)]'
@@ -633,11 +633,11 @@ export function ProfessorProfileModal({
                         onClose();
                         onSelectCourse(course.courseCode, course.title);
                       }}
-                      className="kn-section-card w-full text-left p-3.5 hover:bg-[#FAFAFA] transition-colors space-y-1.5 smooth-tap"
+                      className="kn-section-card w-full text-left p-3.5 hover:bg-[#F9FAFB] transition-colors space-y-1.5 smooth-tap"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="font-num text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] shrink-0">
+                          <span className="font-num px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] shrink-0">
                             {DAYS[course.day] ?? '月'}{course.period} · {course.credits}単位
                           </span>
                           <span className="font-num text-[11px] text-[var(--kn-text-secondary)] truncate">

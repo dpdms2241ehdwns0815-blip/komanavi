@@ -10,16 +10,25 @@ export interface WorkerTurnstileResult {
   action?: string;
 }
 
+export const DEFAULT_TURNSTILE_ALLOWED_HOSTNAMES = ['komanavi.app', 'www.komanavi.app'] as const;
+
+export function resolveTurnstileAllowedHostnames(raw?: string | null): string[] {
+  const hosts = (raw ?? '').split(',').map((host) => host.trim().toLowerCase().replace(/\.$/, '')).filter(Boolean);
+  return hosts.length ? [...new Set(hosts)] : [...DEFAULT_TURNSTILE_ALLOWED_HOSTNAMES];
+}
+
 export async function verifyTurnstileToken(params: {
   token?: string | null;
   secretKey?: string | null;
   remoteIp?: string;
   expectedAction?: string;
+  allowedHostnames?: readonly string[];
+  allowBypass?: boolean;
   fetcher?: typeof fetch;
 }): Promise<WorkerTurnstileResult> {
   const secret = (params.secretKey ?? '').trim();
   if (!secret) {
-    return { ok: true, bypassed: true };
+    return params.allowBypass === true ? { ok: true, bypassed: true } : { ok: false, error: 'TURNSTILE_SECRET_MISSING' };
   }
 
   const token = (params.token ?? '').trim();
@@ -40,7 +49,7 @@ export async function verifyTurnstileToken(params: {
       body: form.toString(),
     });
     if (!resp.ok) {
-      return { ok: false, error: `TURNSTILE_HTTP_${resp.status}` };
+      return { ok: false, error: 'TURNSTILE_HTTP_ERROR' };
     }
 
     const data = (await resp.json()) as {
@@ -51,26 +60,28 @@ export async function verifyTurnstileToken(params: {
     };
 
     if (!data.success) {
-      const code =
-        Array.isArray(data['error-codes']) && data['error-codes'][0]
-          ? data['error-codes'][0]
-          : 'TURNSTILE_VERIFICATION_FAILED';
-      return { ok: false, error: code };
+      return { ok: false, error: 'TURNSTILE_VERIFICATION_FAILED' };
     }
 
-    if (params.expectedAction && data.action && data.action !== params.expectedAction) {
+    if (params.expectedAction !== undefined && (!params.expectedAction.trim() || !data.action || data.action !== params.expectedAction.trim())) {
       return { ok: false, error: 'TURNSTILE_ACTION_MISMATCH' };
     }
 
+    if (params.allowedHostnames !== undefined) {
+      const normalize = (host: string) => host.trim().toLowerCase().replace(/\.$/, '');
+      if (!data.hostname || !params.allowedHostnames.map(normalize).includes(normalize(data.hostname))) {
+        return { ok: false, error: 'TURNSTILE_HOSTNAME_MISMATCH' };
+      }
+    }
     return {
       ok: true,
       hostname: data.hostname,
       action: data.action,
     };
-  } catch (err) {
+  } catch {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'TURNSTILE_NETWORK_ERROR',
+      error: 'TURNSTILE_NETWORK_ERROR',
     };
   }
 }

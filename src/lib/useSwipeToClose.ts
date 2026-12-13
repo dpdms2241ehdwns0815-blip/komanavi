@@ -320,7 +320,7 @@ export function getExpandableSheetFrameClass(
   if (isFullscreen) {
     return `kn-expandable-sheet kn-expandable-sheet-fullscreen relative min-h-0 w-full max-w-full h-full max-h-full bg-[#FFFFFF] rounded-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col overflow-hidden${anim}`;
   }
-  return `kn-expandable-sheet relative min-h-0 w-full max-w-full ${defaultSizeClass} bg-[#FFFFFF] rounded-t-3xl border border-b-0 border-[#E4E4E7] flex flex-col overflow-hidden${anim}`;
+  return `kn-expandable-sheet relative min-h-0 w-full max-w-full ${defaultSizeClass} bg-[#FFFFFF] rounded-t-3xl border border-b-0 border-line-subtle flex flex-col overflow-hidden${anim}`;
 }
 
 /**
@@ -734,7 +734,7 @@ export function useExpandableSheet({
 
   const beginBodyDrag = (clientX: number, clientY: number, target: EventTarget | null) => {
     if (isClosingRef.current || dragRef.current.active) return;
-    if ((target as HTMLElement | null)?.closest('button, input, textarea, select, a, label, [data-no-sheet-drag]')) return;
+    if ((target as HTMLElement | null)?.closest('input, textarea, select, [data-no-sheet-drag]')) return;
     if (headerDragZoneRef.current?.contains(target as Node)) return;
     if (isInsideScrollableHorizontal(target)) return;
     if (!isNestedScrollAtTop(target)) return;

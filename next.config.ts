@@ -32,7 +32,7 @@ export default function createNextConfig(phase: string): NextConfig {
     }
   }
   return {
-    ...(isDevServer ? { distDir: '.next-dev' } : { output: 'export' as const }),
+    ...(isDevServer ? { distDir: `.next-dev-${process.env.KOMANAVI_DEV_PORT || process.env.PORT || '3000'}` } : { output: 'export' as const }),
     images: {
       unoptimized: true,
     },

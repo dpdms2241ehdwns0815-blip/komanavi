@@ -20,7 +20,7 @@ describe('Phase A1 Client 2-Tier WebP Image Processor', () => {
     assert.equal(MEDIA_TIER_SPEC.avatar.thumb.hardCapBytes, 25_600);
 
     for (const [purpose, standardCap, thumbMaxSide, thumbCap] of [
-      ['board', 220_000, 960, 140_000],
+      ['board', 204_800, 320, 40_960],
       ['chat', 204_800, 320, 40_960],
       ['course_note', 204_800, 320, 40_960],
     ]) {

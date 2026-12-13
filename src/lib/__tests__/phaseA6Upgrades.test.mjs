@@ -602,7 +602,7 @@ test('Campus Feed Supabase Linked Group Persistence & Red Indicator Integration'
 
   const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8');
   assert.ok(feedSrc.includes('fetchLiveCampusFeedPosts') && feedSrc.includes('createLiveCampusFeedPost'));
-  assert.ok(feedSrc.includes('w-1.5 h-1.5 rounded-full bg-[#EF4444]'));
+  assert.ok(feedSrc.includes('w-1.5 h-1.5 rounded-full bg-[#F04452]'));
 });
 
 test('Admin Role Guard & Campus Group Extras + Signals Server Sync Contracts', async () => {

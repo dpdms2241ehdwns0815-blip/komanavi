@@ -1,11 +1,12 @@
 'use client';
 
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { checkRealOsPermissions } from '@/lib/nativePermissions';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { logSafeError } from '@/lib/safeLogger';
+import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import {
   formatCompactPushPreview,
   parsePushNavigatePayload,
@@ -30,6 +31,7 @@ export interface LiveLocationPingRow {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const FirebaseRuntime = registerPlugin<{ isInitialized(): Promise<{ initialized: boolean }> }>('FirebaseRuntime');
 
 export async function upsertCampusLocationPing(params: {
   userId: string;
@@ -42,7 +44,12 @@ export async function upsertCampusLocationPing(params: {
   radiusMeters: number;
   statusText?: string;
 }): Promise<void> {
-  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.userId)) return;
+  if (
+    !FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation ||
+    !isSupabaseConfigured ||
+    !supabase ||
+    !UUID_RE.test(params.userId)
+  ) return;
   try {
     const { data: sess } = await supabase.auth.getSession();
     if (!sess.session || sess.session.user.id !== params.userId) return;
@@ -66,7 +73,7 @@ export async function upsertCampusLocationPing(params: {
 }
 
 export async function clearCampusLocationPing(userId: string): Promise<void> {
-  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId)) return;
+  if (!FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation || !isSupabaseConfigured || !supabase || !UUID_RE.test(userId)) return;
   try {
     const { data: sess } = await supabase.auth.getSession();
     if (!sess.session || sess.session.user.id !== userId) return;
@@ -80,7 +87,7 @@ export async function fetchLiveCampusPings(
   universityId: string,
   campusName: string
 ): Promise<LiveLocationPingRow[]> {
-  if (!isSupabaseConfigured || !supabase || !universityId) return [];
+  if (!FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation || !isSupabaseConfigured || !supabase || !universityId) return [];
   try {
     const { data, error } = await supabase.rpc('get_coarsened_live_campus_pings', {
       p_campus_name: campusName,
@@ -432,6 +439,20 @@ export async function registerNativePushToken(params: {
 
       ensureNativePushRuntimeListeners(platform);
 
+      if (platform === 'android') {
+        if (!Capacitor.isPluginAvailable('FirebaseRuntime')) {
+          registeredPushSignature = signature;
+          logSafeError('native_push_firebase_guard_unavailable', new Error('Firebase runtime guard unavailable'));
+          return;
+        }
+        const firebaseState = await FirebaseRuntime.isInitialized().catch(() => ({ initialized: false }));
+        if (!firebaseState.initialized) {
+          registeredPushSignature = signature;
+          logSafeError('native_push_firebase_uninitialized', new Error('Firebase is not initialized'));
+          return;
+        }
+      }
+
       if (cachedNativePushToken) {
         const ok = await persistNativePushTokenRow(cachedNativePushToken, platform, nextConfig);
         if (ok) return;
@@ -458,7 +479,10 @@ export async function syncPushPreferences(params: {
   firstPeriodEnabled: boolean;
   academicNoticeEnabled?: boolean;
   pushEnabled?: boolean;
-}): Promise<void> {
+}): Promise<{ ok: boolean; error?: string }> {
+  const previousAcademicEnabled = academicNoticePushEnabled;
+  const previousPushEnabled = pushNotificationsEnabled;
+  const previousConfig = activePushConfig ? { ...activePushConfig } : null;
   const academicEnabled = params.academicNoticeEnabled !== false;
   const pushEnabled = params.pushEnabled !== false;
   academicNoticePushEnabled = academicEnabled;
@@ -471,10 +495,15 @@ export async function syncPushPreferences(params: {
       pushEnabled,
     };
   }
-  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.userId)) return;
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.userId)) return { ok: false, error: '通知設定を保存できません。ログイン状態を確認してください。' };
   try {
     const { data: sess } = await supabase.auth.getSession();
-    if (!sess.session || sess.session.user.id !== params.userId) return;
+    if (!sess.session || sess.session.user.id !== params.userId) {
+      academicNoticePushEnabled = previousAcademicEnabled;
+      pushNotificationsEnabled = previousPushEnabled;
+      activePushConfig = previousConfig;
+      return { ok: false, error: 'ログイン状態を確認できません。再ログインしてください。' };
+    }
     const { error } = await supabase
       .from('push_tokens')
       .update({
@@ -485,11 +514,21 @@ export async function syncPushPreferences(params: {
         updated_at: new Date().toISOString(),
       })
       .eq('user_id', params.userId);
-    if (!error && activePushConfig && cachedNativePushToken) {
+    if (error) {
+      academicNoticePushEnabled = previousAcademicEnabled;
+      pushNotificationsEnabled = previousPushEnabled;
+      activePushConfig = previousConfig;
+      return { ok: false, error: error.message || '通知設定を保存できませんでした。' };
+    }
+    if (activePushConfig && cachedNativePushToken) {
       registeredPushSignature = buildPushSignature(activePushConfig);
     }
-  } catch {
-    // Ignore
+    return { ok: true };
+  } catch (error) {
+    academicNoticePushEnabled = previousAcademicEnabled;
+    pushNotificationsEnabled = previousPushEnabled;
+    activePushConfig = previousConfig;
+    return { ok: false, error: error instanceof Error ? error.message : '通知設定を保存できませんでした。' };
   }
 }
 

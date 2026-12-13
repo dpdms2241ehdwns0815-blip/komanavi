@@ -191,6 +191,8 @@ export async function uploadImageHybrid(params: {
           width: processed.width,
           height: processed.height,
           thumbBytes: processed.thumbBytes,
+          thumbWidth: processed.thumbWidth,
+          thumbHeight: processed.thumbHeight,
           thumbContentType: processed.thumbContentType,
           threadId: params.threadId,
         }),
@@ -299,6 +301,13 @@ export async function uploadImageHybrid(params: {
 // Bounded LRU Blob URL cache for authenticated private chat media proxy fetches
 const MAX_PRIVATE_CHAT_BLOB_CACHE = 36;
 const privateChatBlobCache = new Map<string, string>();
+
+export function clearPrivateChatMediaUrlCache(): void {
+  for (const url of privateChatBlobCache.values()) {
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+  }
+  privateChatBlobCache.clear();
+}
 
 /**
  * Resolves a private R2 chat media key (`r2chat:chat/{thread}/{uid}/{uuid}.webp`)

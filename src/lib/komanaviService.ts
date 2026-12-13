@@ -22,6 +22,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { dispatchSocialPushEvent, unregisterNativePushToken } from '@/lib/liveLocationAndPush';
 import { classifyQualityTier } from '@/lib/aiModelPolicy';
 import { getCurrentSemester } from '@/config/appMode';
+import { mapKomaDiscoveryProfile } from '@/lib/komaProfileMapper';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
 import {
   buildChatSystemEventText,
@@ -45,6 +46,7 @@ import type {
   ChatSystemEventKind,
   CircleBadgeConfig,
   CourseCategory,
+  CourseUserReview,
   DmThread,
   DmThreadMember,
   FontPresetId,
@@ -613,9 +615,10 @@ export async function requestUniversityPasswordReset(
       },
     });
     if (fnData && typeof fnData === 'object') {
-      const payload = fnData as { ok?: boolean; delivery?: string; error?: string };
+      const payload = fnData as { ok?: boolean; delivery?: string; error?: string; code?: string };
+      if (payload.code === 'USER_NOT_FOUND') return { ok: true, mode: 'edge-resend' };
       if (payload.ok === false) {
-        return { ok: false, error: payload.error ?? '再設定メールの送信に失敗しました。' };
+        return { ok: false, error: '再設定メールの送信に失敗しました。時間をおいて再度お試しください。' };
       }
       if (payload.ok === true) {
         return {
@@ -626,12 +629,9 @@ export async function requestUniversityPasswordReset(
     }
     if (fnErr) {
       const errPayload = await readEdgeFunctionErrorPayload(fnErr);
-      if (errPayload?.error) {
-        return { ok: false, error: errPayload.error };
-      }
+      if (errPayload?.code === 'USER_NOT_FOUND') return { ok: true, mode: 'edge-resend' };
       // A reachable Edge Function's HTTP error is authoritative. Do not fall
-      // back to Supabase Auth, which could hide USER_NOT_FOUND or misreport a
-      // mail delivery failure as a successful reset request.
+      // back to another provider after an explicit rejection.
       const responseContext = (fnErr as { context?: { status?: unknown } }).context;
       if (typeof responseContext?.status === 'number' && responseContext.status >= 400) {
         return { ok: false, error: '再設定メールの送信に失敗しました。時間をおいて再度お試しください。' };
@@ -647,7 +647,8 @@ export async function requestUniversityPasswordReset(
     ...(captchaToken ? { captchaToken } : {}),
   });
   if (error) {
-    return { ok: false, error: formatSupabasePasswordError(error.message) };
+    // Recovery dispatch must not disclose provider-side account lookup results.
+    return { ok: true, mode: 'supabase-auth' };
   }
   return { ok: true, mode: 'supabase-auth' };
 }
@@ -724,7 +725,7 @@ export async function setUniversityAccountPassword(
   password: string,
   fallbackEmail?: string,
   captchaToken?: string | null
-): Promise<{ ok: boolean; session?: Session | null; error?: string }> {
+): Promise<{ ok: boolean; session?: Session | null; sessionRequired?: boolean; error?: string }> {
   if (password.length < MIN_PASSWORD_LENGTH) {
     return { ok: false, error: `パスワードは${MIN_PASSWORD_LENGTH}文字以上で入力してください。` };
   }
@@ -770,7 +771,7 @@ export async function setUniversityAccountPassword(
           if (!pwSessionErr && pwSessionData.session) {
             return { ok: true, session: pwSessionData.session };
           }
-          return { ok: true, session: null };
+          return { ok: false, session: null, sessionRequired: true, error: '登録は完了しましたがログイン状態を確認できません。ログイン画面から再度ログインしてください。' };
         }
         if (fnData && fnData.ok === false && fnData.error) {
           return {
@@ -811,7 +812,8 @@ export async function setUniversityAccountPassword(
         error: 'このメールアドレスは既に登録されています。ログイン画面または「パスワードをお忘れですか？」をご利用ください。',
       };
     }
-    return { ok: true, session: data.session ?? null };
+    if (!data.session) return { ok: false, session: null, sessionRequired: true, error: '確認メールを送信しました。メール認証後、ログインして続行してください。' };
+    return { ok: true, session: data.session };
   }
 
   return { ok: false, error: '認証セッションを確認できません。認証コードを再度確認してください。' };
@@ -853,9 +855,10 @@ export async function updateRemoteUserSettings(
     push_enabled: boolean;
     ad_free_until: string | null;
   }>
-): Promise<void> {
-  if (!isSupabaseConfigured || !supabase) return;
-  await supabase.from('users').update(patch).eq('id', userId);
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) return { ok: false, error: 'アカウント同期を利用できません。' };
+  const { error } = await supabase.from('users').update(patch).eq('id', userId);
+  return error ? { ok: false, error: formatSupabaseAuthErrorJa(error.message, '設定を保存できませんでした。') } : { ok: true };
 }
 
 export async function saveRemoteIdentityProfile(params: {
@@ -1236,6 +1239,7 @@ export async function fetchRemoteWorkspace(
         : 'them';
     list.push({
       id: m.id,
+      senderId: m.sender_id,
       text: decoded.text,
       ...decoded.extra,
       from: resolvedFrom,
@@ -1284,47 +1288,17 @@ export async function fetchRemoteWorkspace(
     photos: unknown;
     qa_answers: unknown;
     tags: unknown;
+    specs?: Record<string, unknown> | null;
+    gender?: string | null;
+    free_slots?: unknown;
   }>;
   const komaPublicProfiles = komaRows.length > 0
     ? await fetchPublicUsersByIds(komaRows.map((row) => row.user_id))
     : [];
   const komaPublicProfileById = new Map(komaPublicProfiles.map((profile) => [profile.id, profile]));
-  const komaProfiles: KomaProfile[] = komaRows.map((kp) => {
+  const komaProfiles: KomaProfile[] = komaRows.map((kp, idx) => {
     const accountProfile = komaPublicProfileById.get(kp.user_id);
-    const currentFaculty = accountProfile?.faculty || kp.faculty || '学部未設定';
-    const currentGrade = accountProfile?.grade || kp.grade || '学生';
-    const rawPhotos = Array.isArray(kp.photos) ? (kp.photos as { scene?: KomaProfile['photos'][number]['scene']; caption?: string }[]) : [];
-    const rawQa = Array.isArray(kp.qa_answers) ? (kp.qa_answers as { q?: string; a?: string }[]) : [];
-    return {
-      id: kp.user_id,
-      name: accountProfile?.nickname || kp.nickname || '学生',
-      avatarUrl: accountProfile?.custom_photo_key ?? null,
-      ageOrYear: currentGrade,
-      sub: `${currentFaculty} · ${currentGrade}`,
-      faculty: currentFaculty === '学部未設定' ? undefined : currentFaculty,
-      doodleIdx: Math.max(0, Math.min(34, ((accountProfile?.doodle_no ?? kp.doodle_no) ?? 1) - 1)),
-      liked: komaLikedSet.has(kp.user_id),
-      promotedToMap: false,
-      freeMatch: Array.isArray(kp.tags) ? kp.tags : [],
-      konomiCards: Array.isArray(kp.tags) ? kp.tags : [],
-      specs: {
-        height: '非公開',
-        birthplace: '日本',
-        bloodType: '非公開',
-        mbti: '非公開',
-        alcohol: 'ときどき飲む',
-        smoking: '吸わない',
-        holiday: '土日休み',
-        replyPace: '1日に数回',
-        meetPref: 'まずはメッセージから',
-        bio: `${currentFaculty} ${currentGrade}のキャンパスメンバーです。`,
-      },
-      photos: rawPhotos.map((ph) => ({
-        scene: ph.scene ?? 'campus_coffee',
-        caption: ph.caption ?? '',
-      })),
-      qa: rawQa.map((q) => ({ q: q.q ?? '', a: q.a ?? '' })),
-    };
+    return mapKomaDiscoveryProfile({ ...kp, nickname: accountProfile?.nickname || kp.nickname, faculty: accountProfile?.faculty || kp.faculty, grade: accountProfile?.grade || kp.grade, doodle_no: accountProfile?.doodle_no ?? kp.doodle_no, custom_photo_key: accountProfile?.custom_photo_key, liked: komaLikedSet.has(kp.user_id), createdOrder: idx + 1 });
   });
 
   return {
@@ -1554,23 +1528,27 @@ export async function submitRemotePostReport(
       };
     }
   } catch {
-    // Fallback below
+    // The compatibility insert below is the only fallback.
   }
-  await supabase.from('post_reports').insert({
+  const { error: insertError } = await supabase.from('post_reports').insert({
     post_id: postId,
     reporter_id: userId,
     ip_hash: `web-${userId.slice(0, 12)}`,
     reason: 'community_report',
   });
-  const { data } = await supabase
+  if (insertError) throw new Error(insertError.message || '投稿の通報を保存できませんでした。');
+  const { data, error: selectError } = await supabase
     .from('posts')
     .select('report_count, is_blinded')
     .eq('id', postId)
     .maybeSingle();
+  if (selectError) throw new Error(selectError.message || '通報状態を確認できませんでした。');
+  if (!data) throw new Error('通報状態を確認できませんでした。再試行してください。');
   const cnt = Number(data?.report_count ?? 1);
   const shouldBlind = Boolean(data?.is_blinded) || cnt >= 3;
   if (shouldBlind && !data?.is_blinded) {
-    await supabase.from('posts').update({ is_blinded: true }).eq('id', postId);
+    const { error: blindError } = await supabase.from('posts').update({ is_blinded: true }).eq('id', postId);
+    if (blindError) throw new Error(blindError.message || '投稿を非表示にできませんでした。');
   }
   return data ? { reportCount: cnt, blinded: shouldBlind } : null;
 }
@@ -1953,45 +1931,16 @@ export async function createRemoteChatRoom(params: {
   const cleanTitle = params.title.trim().slice(0, 48) || 'キャンパスチャット';
   const dbRoomType = params.roomType === 'friend' ? 'dm' : 'circle';
   const encodedBadge = encodeRemoteCircleBadge(params.circleBadge);
-  let roomErr = (
-    await supabase.from('chat_rooms').insert({
-      id: roomId,
-      university_id: params.universityId,
-      room_type: dbRoomType,
-      title: cleanTitle,
-      circle_badge: encodedBadge ?? 'none',
-    })
-  ).error;
-  if (roomErr && encodedBadge && encodedBadge !== 'none') {
-    roomErr = (
-      await supabase.from('chat_rooms').insert({
-        id: roomId,
-        university_id: params.universityId,
-        room_type: dbRoomType,
-        title: cleanTitle,
-        circle_badge: 'none',
-      })
-    ).error;
-  }
-  if (roomErr) {
-    return { ok: false, error: roomErr.message };
-  }
-  const { error: memErr } = await supabase.from('chat_members').insert({
-    room_id: roomId,
-    user_id: params.creatorId,
-    role: 'owner',
+  const { error: roomErr } = await supabase.rpc('create_chat_room_secure', {
+    p_room_id: roomId, p_university_id: params.universityId, p_room_type: dbRoomType,
+    p_title: cleanTitle, p_circle_badge: encodedBadge ?? 'none',
   });
-  if (memErr) {
-    return { ok: false, error: memErr.message };
-  }
+  if (roomErr) return { ok: false, error: roomErr.message };
   const peerIds = Array.from(new Set(params.memberUserIds ?? [])).filter(
     (uid) => REMOTE_UUID_RE.test(uid) && uid !== params.creatorId
   );
-  if (peerIds.length > 0) {
-    await supabase
-      .from('chat_members')
-      .insert(peerIds.map((uid) => ({ room_id: roomId, user_id: uid, role: 'member' })))
-      .then(() => undefined, () => undefined);
+  if (peerIds.length && !(await inviteRemoteChatMembers(roomId, peerIds))) {
+    return { ok: false, roomId, error: 'CHAT_INVITE_FAILED' };
   }
   if (params.initialSystemText?.trim()) {
     await sendRemoteDmMessage(roomId, params.creatorId, params.initialSystemText.trim(), {
@@ -2022,13 +1971,32 @@ export async function inviteRemoteChatMembers(roomId: string, userIds: string[])
   if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId)) return false;
   const valid = Array.from(new Set(userIds)).filter((id) => REMOTE_UUID_RE.test(id));
   if (valid.length === 0) return false;
-  const { error } = await supabase
-    .from('chat_members')
-    .upsert(valid.map((uid) => ({ room_id: roomId, user_id: uid, role: 'member' })), {
-      onConflict: 'room_id,user_id',
-      ignoreDuplicates: true,
-    });
+  const { error } = await supabase.rpc('invite_chat_members_secure', { p_room_id: roomId, p_user_ids: valid });
   return !error;
+}
+
+export async function listRemoteChatInvitations(): Promise<Array<{ room_id: string; title: string | null; created_at: string }>> {
+  if (!isSupabaseConfigured || !supabase) return [];
+  const { data, error } = await supabase.rpc('list_my_chat_invitations');
+  return error ? [] : (data ?? []);
+}
+
+export async function declineRemoteChatInvitation(roomId: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId)) return false;
+  const { error } = await supabase.from('chat_invitations').delete().eq('room_id', roomId);
+  return !error;
+}
+
+export async function acceptRemoteChatInvitation(roomId: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId)) return false;
+  const { error } = await supabase.rpc('accept_chat_invitation', { p_room_id: roomId });
+  return !error;
+}
+
+export async function listRemoteCourseReviews(courseId: string) {
+  if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(courseId)) return [];
+  const { data, error } = await supabase.rpc('list_public_course_reviews', { p_course_ids: [courseId] });
+  return error ? [] : (data ?? []);
 }
 
 export async function leaveRemoteChatRoom(roomId: string, userId: string): Promise<boolean> {
@@ -2388,6 +2356,7 @@ export async function fetchRemoteDmRoomMessages(
     const isSystem = decoded.extra.from === 'system';
     return {
       id: row.id,
+      senderId: row.sender_id,
       text: decoded.text,
       ...decoded.extra,
       from: isSystem ? 'system' : row.sender_id === userId ? 'me' : 'them',
@@ -2565,16 +2534,37 @@ export async function submitRemoteTakedownReport(params: {
   target: string;
   detail: string;
   contactEmail?: string;
-}): Promise<void> {
-  if (!isSupabaseConfigured || !supabase) return;
-  await supabase.from('content_takedown_reports').insert({
-    reporter_user_id: params.userId,
+}): Promise<string> {
+  if (!isSupabaseConfigured || !supabase) throw new Error(' 신고 서버에 연결할 수 없습니다. support@komanavi.app までご連絡ください。');
+  const { data, error } = await supabase.from('content_takedown_reports').insert({
+    user_id: params.userId,
     university_id: getUniversityId(params.uni),
     category: params.category,
-    target_ref: params.target,
+    target: params.target,
     detail: params.detail,
     contact_email: params.contactEmail || null,
-  });
+  }).select('id').single();
+  if (error || !data?.id) throw new Error(error?.message || '申告を保存できませんでした。support@komanavi.app までご連絡ください。');
+  return String(data.id);
+}
+
+export async function submitChatSafetyReport(params: {
+  reporterId: string;
+  targetUserId: string;
+  universityId: string;
+  messageId: string;
+  messageText: string;
+}): Promise<string> {
+  if (!isSupabaseConfigured || !supabase) throw new Error('通報を送信できません。通信状態を確認して再試行してください。');
+  const { data, error } = await supabase.from('content_takedown_reports').insert({
+    user_id: params.reporterId,
+    university_id: params.universityId,
+    category: 'チャットメッセージの通報',
+    target: `message:${params.messageId}; user:${params.targetUserId}`,
+    detail: params.messageText.slice(0, 1500) || '本文なしのメッセージ',
+  }).select('id').single();
+  if (error || !data?.id) throw new Error(error?.message || '通報を保存できませんでした。再試行してください。');
+  return String(data.id);
 }
 
 export async function applyRemoteOfficialAccount(params: {
@@ -2673,6 +2663,7 @@ export interface LiveCourseV6 {
   workload_rating: number | null;
   syllabus_url?: string | null;
   course_ai_tips?: LiveCourseAiTipsV6 | LiveCourseAiTipsV6[] | null;
+  public_reviews?: CourseUserReview[];
 }
 
 export interface LiveV6DirectorySnapshot {
@@ -2746,15 +2737,8 @@ export async function fetchLiveV6CoursesByUniversity(
         .range(0, 999);
       return withYear && options.academicYear ? q.ilike('academic_year', `${options.academicYear}%`) : q;
     };
-    let { data, error } = await makeQuery(Boolean(options.academicYear));
-    let rows = (data as LiveCourseV6[] | null) ?? [];
-    if (!error && rows.length === 0 && options.academicYear) {
-      const fallbackRes = await makeQuery(false);
-      if (!fallbackRes.error) {
-        rows = (fallbackRes.data as LiveCourseV6[] | null) ?? [];
-      }
-      error = fallbackRes.error;
-    }
+    const { data, error } = await makeQuery(Boolean(options.academicYear));
+    const rows = (data as LiveCourseV6[] | null) ?? [];
     return {
       courses: rows,
       count: rows.length,
@@ -2772,8 +2756,23 @@ export async function fetchLiveV6CoursesByUniversity(
     .order('course_code', { ascending: true })
     .range(0, 999);
 
+  const courses = (data as LiveCourseV6[] | null) ?? [];
+  if (!error && courses.length) {
+    const reviews = await sb.rpc('list_public_course_reviews', { p_course_ids: courses.map((course) => course.id) });
+    for (const course of courses) {
+      course.public_reviews = (reviews.error ? [] : reviews.data ?? [])
+        .filter((row: Record<string, unknown>) => row.course_id === course.id)
+        .map((row: Record<string, unknown>): CourseUserReview => ({
+          id: String(row.id), authorLabel: '匿名', isMine: row.is_mine === true,
+          overall: Number(row.overall_rating), easiness: Number(row.easiness_rating),
+          fulfillment: Number(row.fulfillment_rating), workload: Number(row.workload_rating),
+          attendance: String(row.attendance_policy), examFormat: String(row.exam_format),
+          comment: String(row.comment), createdAt: String(row.created_at),
+        }));
+    }
+  }
   return {
-    courses: (data as LiveCourseV6[] | null) ?? [],
+    courses,
     count: count ?? (data?.length ?? 0),
     ...(error ? { error: error.message } : {}),
   };
@@ -2839,7 +2838,7 @@ export function mapLiveCoursesToCatalogItems(
         : '未生成 · 初回クリックでAI生成',
       copyrightSafeNotice:
         rawTips?.copyright_safe_notice ?? '公開シラバス構造化データ · 著作物転載なし',
-      userReviews: [],
+      userReviews: c.public_reviews ?? [],
     };
   });
 }

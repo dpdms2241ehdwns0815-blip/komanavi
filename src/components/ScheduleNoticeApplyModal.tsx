@@ -261,13 +261,13 @@ export function ScheduleNoticeApplyModal({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11.5px] font-bold text-[var(--kn-text-secondary)]">対象プラン</span>
-                <div className="inline-flex items-center gap-1 bg-[var(--kn-surface-subtle)] p-0.5 rounded-full">
+                <div className="inline-flex items-center gap-1 bg-[var(--kn-surface-subtle)] p-0.5 rounded-[var(--kn-radius-sm)]">
                   {(['A', 'B', 'C'] as const).map((p) => (
                     <button
                       key={p}
                       type="button"
                       onClick={() => handlePlanChange(p)}
-                      className={`px-2.5 py-1 rounded-full font-num text-[11px] font-bold transition-colors smooth-tap ${
+                      className={`px-2.5 py-1 kn-control font-num text-[11px] font-bold transition-colors smooth-tap ${
                         selectedPlan === p
                           ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                           : 'text-[var(--kn-text-secondary)]'
@@ -341,7 +341,7 @@ export function ScheduleNoticeApplyModal({
                                 {c.name}
                               </span>
                               {isAutoMatched && (
-                                <span className="px-1.5 py-[1px] rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[10px] font-bold shrink-0">
+                                <span className="px-1.5 py-[1px] kn-tag bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] shrink-0">
                                   自動一致
                                 </span>
                               )}

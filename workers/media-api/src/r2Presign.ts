@@ -164,6 +164,21 @@ function escapeXml(str: string): string {
 /**
  * Deletes up to 1,000 objects per S3 `DeleteObjects` batch via SigV4 when R2 binding isn't used.
  */
+export function parseDeleteObjectsResult(xml: string, requested: string[]): { deletedKeys: string[]; failedKeys: string[] } {
+  if (!/<DeleteResult(?:\s[^>]*)?>[\s\S]*<\/DeleteResult>/.test(xml)) throw new Error('R2_DELETE_INVALID_XML');
+  const decode = (value: string) => value.replace(/&#x([0-9a-f]+);|&#(\d+);|&(amp|lt|gt|quot|apos);/gi,
+    (_, hex, dec, entity) => hex ? String.fromCodePoint(parseInt(hex, 16)) : dec ? String.fromCodePoint(Number(dec)) :
+      ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" } as Record<string, string>)[entity.toLowerCase()]);
+  const keys = (tag: string) => [...xml.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))]
+    .map((match) => /<Key>([\s\S]*?)<\/Key>/.exec(match[1]))
+    .filter((match) => match !== null).map((match) => decode(match![1]));
+  const failed = new Set(keys('Error'));
+  const deleted = new Set(keys('Deleted'));
+  const deletedKeys = requested.filter((key) => deleted.has(key) && !failed.has(key));
+  const successful = new Set(deletedKeys);
+  return { deletedKeys, failedKeys: requested.filter((key) => !successful.has(key)) };
+}
+
 export async function deleteR2ObjectsViaS3(params: {
   accountId: string;
   accessKeyId: string;
@@ -171,15 +186,17 @@ export async function deleteR2ObjectsViaS3(params: {
   bucket: string;
   keys: string[];
   fetcher?: typeof fetch;
-}): Promise<{ deletedCount: number; batches: number }> {
+}): Promise<{ deletedCount: number; batches: number; deletedKeys: string[]; failedKeys: string[] }> {
   const fetcher = params.fetcher ?? fetch;
   const chunks = chunkKeysForDelete(params.keys, 1000);
   let deletedCount = 0;
+  const deletedKeys: string[] = [];
+  const failedKeys: string[] = [];
 
   for (const chunk of chunks) {
     const xml =
       `<?xml version="1.0" encoding="UTF-8"?>` +
-      `<Delete><Quiet>true</Quiet>` +
+      `<Delete><Quiet>false</Quiet>` +
       chunk.map((k) => `<Object><Key>${escapeXml(k)}</Key></Object>`).join('') +
       `</Delete>`;
     const bodyBytes = textEncoder.encode(xml);
@@ -231,8 +248,11 @@ export async function deleteR2ObjectsViaS3(params: {
     if (!resp.ok) {
       throw new Error(`R2_DELETE_OBJECTS_HTTP_${resp.status}`);
     }
-    deletedCount += chunk.length;
+    const result = parseDeleteObjectsResult(await resp.text(), chunk);
+    deletedKeys.push(...result.deletedKeys);
+    failedKeys.push(...result.failedKeys);
+    deletedCount += result.deletedKeys.length;
   }
 
-  return { deletedCount, batches: chunks.length };
+  return { deletedCount, batches: chunks.length, deletedKeys, failedKeys };
 }

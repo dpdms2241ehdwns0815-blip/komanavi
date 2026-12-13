@@ -1,6 +1,7 @@
 name = "komanavi-media-api"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
 # Public media bucket (avatars, board posts, course notes — Zero Egress via public R2 domain)

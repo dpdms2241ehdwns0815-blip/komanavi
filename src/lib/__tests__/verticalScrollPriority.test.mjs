@@ -223,4 +223,12 @@ test('Chapter direction lock survives a vertical gesture turning horizontal, the
   assert.match(track.style.transform, /translate3d/);
   handlers.onTouchEnd();
   assert.deepEqual(switched, [2]);
+  let preventedClicks = 0;
+  const click = { preventDefault: () => preventedClicks++, stopPropagation() {} };
+  handlers.onClickCapture(click);
+  assert.equal(preventedClicks, 1, 'Only the synthetic click after a swipe is suppressed');
+  handlers.onTouchStart(event(180, 100));
+  handlers.onTouchEnd();
+  handlers.onClickCapture(click);
+  assert.equal(preventedClicks, 1, 'The next intentional tap remains available');
 });

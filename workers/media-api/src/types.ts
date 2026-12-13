@@ -40,6 +40,8 @@ export interface PresignRequestBody {
   width?: number;
   height?: number;
   thumbBytes?: number;
+  thumbWidth?: number;
+  thumbHeight?: number;
   thumbContentType?: string;
   threadId?: string;
 }
@@ -54,6 +56,9 @@ export interface MediaAssetRow {
   thumb_key: string | null;
   sha256: string;
   bytes: number;
+  content_type?: string | null;
+  thumb_content_type?: string | null;
+  thumb_bytes?: number | null;
   width: number | null;
   height: number | null;
   status: 'pending' | 'attached' | 'deleted' | 'purged';

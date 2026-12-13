@@ -71,6 +71,7 @@ export function useUnreadPreferencesState({
   const [komaWatermarks, setKomaWatermarks] = useState<Record<string, RoomReadWatermark>>({});
   const [dmPrefs, setDmPrefs] = useState<DmThreadPrefs>({ pinned: [], muted: [], deleted: [] });
   const [komaPrefs, setKomaPrefs] = useState<DmThreadPrefs>({ pinned: [], muted: [], deleted: [] });
+  const [seenKomaRequests, setSeenKomaRequests] = useState<string[]>([]);
   const [komaRespondedRequests, setKomaRespondedRequests] = useState<Record<string, 'accepted' | 'declined'>>({});
 
   const dmReadGuardRef = useRef(new MonotonicRoomReadGuard());
@@ -103,6 +104,8 @@ export function useUnreadPreferencesState({
           deleted: Array.isArray(parsedKoma.deleted) ? parsedKoma.deleted : [],
         });
       }
+      const seen = readCachedJson<string[]>(`komanavi_koma_req_seen_v1_${sessionUserId ?? 'anon'}`, []);
+      setSeenKomaRequests(Array.isArray(seen) ? seen : []);
       const reqStatus = readCachedJson<Record<string, 'accepted' | 'declined'>>(
         `komanavi_koma_req_status_${sessionUserId ?? 'anon'}`,
         {}
@@ -197,8 +200,8 @@ export function useUnreadPreferencesState({
         blockedIds: blockedAuthors,
         respondedRequestIds: komaRespondedRequests,
         allowDemoFallback: IS_DEMO_SEED_ENABLED,
-      }).map((r) => r.id),
-    [komaProfiles, komaThreads, komaPrefs.deleted, blockedAuthors, komaRespondedRequests]
+      }).filter((r) => !seenKomaRequests.includes(r.id)).map((r) => r.id),
+    [komaProfiles, komaThreads, komaPrefs.deleted, blockedAuthors, komaRespondedRequests, seenKomaRequests]
   );
 
   const unreadSummary = useMemo(

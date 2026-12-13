@@ -6,6 +6,7 @@ import { AppHeader } from '@/components/ui/AppHeader';
 import { ModalPortal } from '@/components/ModalPortal';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { searchBodyPreview, searchHomeContent, splitSearchHighlight } from '@/lib/homeBoardSearch';
+import { cleanSearchInput } from '@/lib/searchInput';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import type { BoardDirectoryItem, PostItem } from '@/types/komanavi';
 
@@ -43,7 +44,7 @@ export function HomeSearchOverlay(props: HomeSearchOverlayProps) {
   useEffect(() => { inputRef.current?.focus(); }, []);
 
   const changeQuery = (value: string) => {
-    props.onQueryChange(value);
+    props.onQueryChange(cleanSearchInput(value));
     setSubmitted(false);
     setFilter('all');
     setPostLimit(20);
@@ -70,7 +71,8 @@ export function HomeSearchOverlay(props: HomeSearchOverlayProps) {
             inputRef.current?.blur();
           }}>
           <div className="relative flex-1 min-w-0">
-            <input ref={inputRef} type="search" enterKeyHint="search" aria-label="検索キーワード"
+            <input ref={inputRef} type="search" name="komanavi-home-search" autoComplete="new-password" enterKeyHint="search" aria-label="検索キーワード"
+              onFocus={(event) => { if (event.currentTarget.value.trim() && cleanSearchInput(event.currentTarget.value) === '') changeQuery(''); }}
               value={props.query} onChange={(event) => changeQuery(event.target.value)}
               placeholder="掲示板・投稿を検索"
               className="kn-input w-full min-w-0 h-10 pl-3 pr-10 text-[16px] [&::-webkit-search-cancel-button]:appearance-none" />

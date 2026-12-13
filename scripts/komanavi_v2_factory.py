@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import argparse
 import html
 import json
@@ -75,15 +76,21 @@ def summary(markdown: str) -> None:
         print(markdown)
 
 
+def factory_academic_year(now: datetime | None = None) -> str:
+    jst = timezone(timedelta(hours=9))
+    jst_now = (now or datetime.now(jst)).astimezone(jst)
+    return str(jst_now.year - (jst_now.month < 3))
+
+
 def prepare(env: dict[str, str]) -> dict:
-    year = env.get("FACTORY_YEAR", "2026")
+    year = (env.get("FACTORY_YEAR") or "").strip() or factory_academic_year()
     mode = env.get("FACTORY_CRAWL_MODE", "incremental")
     track_b = env.get("FACTORY_TRACK_B_MODE", "auto")
     heal = env.get("FACTORY_AUTO_HEAL_MODE", "pr_and_issue")
     seconds = env.get("FACTORY_MAX_SECONDS", "5400")
     relay_raw = (env.get("FACTORY_RELAY_DEPTH", "0") or "0").strip()
-    if year not in SUPPORTED_YEARS:
-        raise ValueError("academic_year must be 2026 or 2027")
+    if not re.fullmatch(r"20[0-9]{2}", year):
+        raise ValueError("academic_year must be a four-digit year from 2000 to 2099")
     if mode not in {"incremental", "full", "smoke_dry_run"}:
         raise ValueError("crawl_mode must be incremental, full or smoke_dry_run")
     if track_b not in {"auto", "skip"} or heal not in {"pr_and_issue", "report_only"}:

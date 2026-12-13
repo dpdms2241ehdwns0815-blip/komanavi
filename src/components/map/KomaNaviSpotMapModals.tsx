@@ -172,7 +172,7 @@ export function KomaNaviSpotPickerModal({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[60]')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/45 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
@@ -212,7 +212,9 @@ export function KomaNaviSpotPickerModal({
             {/* Worldwide Place Search */}
             <div className="space-y-1.5 shrink-0">
               <div className="flex items-center gap-1.5">
-                <input
+                    <input
+                      name="komanavi-map-search"
+                      autoComplete="off"
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -250,7 +252,7 @@ export function KomaNaviSpotPickerModal({
                         setLabelManuallyEdited(true);
                         setStatusNote(null);
                       }}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border shrink-0 transition smooth-tap ${
+                      className={`px-2.5 py-1 kn-control text-[11px] font-semibold border shrink-0 transition smooth-tap ${
                         spotLabel.trim() === preset
                           ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'bg-[var(--kn-surface-subtle)] border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] hover:border-[var(--kn-border-strong)]'
@@ -332,7 +334,7 @@ export function KomaNaviSpotPickerModal({
                   title="現在地へ移動"
                   disabled={locatingGps}
                   onClick={handleMoveToCurrentLocation}
-                  className="px-2.5 h-8 rounded-full bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[#111111] font-bold text-[10.5px] shadow-md flex items-center justify-center gap-1 disabled:opacity-50 smooth-tap"
+                  className="px-2.5 h-8 kn-control bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary font-bold text-[11px] shadow-md flex items-center justify-center gap-1 disabled:opacity-50 smooth-tap"
                 >
                   <AppIcon name="target" className="w-3.5 h-3.5 shrink-0" />
                   <span>{locatingGps ? '取得中' : '現在地'}</span>
@@ -345,7 +347,7 @@ export function KomaNaviSpotPickerModal({
                     setPickedPin(defaultCenter);
                     mapRef.current?.setView(defaultCenter[0], defaultCenter[1], 16);
                   }}
-                  className="w-8 h-8 self-end rounded-full bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[#111111] shadow-md flex items-center justify-center smooth-tap"
+                  className="w-8 h-8 self-end rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary shadow-md flex items-center justify-center smooth-tap"
                 >
                   <AppIcon name="pin" className="w-3.5 h-3.5" />
                 </button>
@@ -353,7 +355,7 @@ export function KomaNaviSpotPickerModal({
                   type="button"
                   aria-label="マップを拡大"
                   onClick={() => mapRef.current?.zoomIn()}
-                  className="w-8 h-8 self-end rounded-full bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[#111111] font-bold text-[15px] shadow-md flex items-center justify-center smooth-tap"
+                  className="w-8 h-8 self-end rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center smooth-tap"
                 >
                   +
                 </button>
@@ -361,7 +363,7 @@ export function KomaNaviSpotPickerModal({
                   type="button"
                   aria-label="マップを縮小"
                   onClick={() => mapRef.current?.zoomOut()}
-                  className="w-8 h-8 self-end rounded-full bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[#111111] font-bold text-[15px] shadow-md flex items-center justify-center smooth-tap"
+                  className="w-8 h-8 self-end rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center smooth-tap"
                 >
                   −
                 </button>
@@ -446,7 +448,7 @@ export function KomaNaviSpotViewerModal({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[60]')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/45 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
@@ -512,7 +514,7 @@ export function KomaNaviSpotViewerModal({
                   type="button"
                   aria-label="スポット位置へ戻る"
                   onClick={() => mapRef.current?.setView(targetCenter[0], targetCenter[1], 16)}
-                  className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[#111111] shadow-md flex items-center justify-center smooth-tap"
+                  className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary shadow-md flex items-center justify-center smooth-tap"
                 >
                   <AppIcon name="pin" className="w-3.5 h-3.5" />
                 </button>
@@ -520,7 +522,7 @@ export function KomaNaviSpotViewerModal({
                   type="button"
                   aria-label="マップを拡大"
                   onClick={() => mapRef.current?.zoomIn()}
-                  className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[#111111] font-bold text-[15px] shadow-md flex items-center justify-center smooth-tap"
+                  className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center smooth-tap"
                 >
                   +
                 </button>
@@ -528,7 +530,7 @@ export function KomaNaviSpotViewerModal({
                   type="button"
                   aria-label="マップを縮小"
                   onClick={() => mapRef.current?.zoomOut()}
-                  className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-[#E4E4E7] text-[#111111] font-bold text-[15px] shadow-md flex items-center justify-center smooth-tap"
+                  className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center smooth-tap"
                 >
                   −
                 </button>

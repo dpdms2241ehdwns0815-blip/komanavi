@@ -1,3 +1,4 @@
+import { readBoundedBytes, hasOnlyPublicAddresses } from '../_shared/boundedFetch.ts';
 // =============================================================================
 // KomaNavi v12 — Hardened Supabase Edge Function: course-ai-tips
 //   Security & Cost Upgrades:
@@ -168,7 +169,7 @@ interface AiTipsPayloadJP {
 async function gunzipBlobToText(blob: Blob): Promise<string> {
   const ds = new DecompressionStream("gzip");
   const decompressedStream = blob.stream().pipeThrough(ds);
-  return await new Response(decompressedStream).text();
+  return new TextDecoder().decode(await readBoundedBytes(new Response(decompressedStream), 8 * 1024 * 1024));
 }
 
 function stripHtmlToText(html: string): string {
@@ -189,8 +190,15 @@ async function resolveFullSyllabusText(
   const courseCode = typeof course.course_code === "string" ? course.course_code : "";
   if (storagePath && courseCode) {
     try {
-      const { data: blob, error } = await supabase.storage.from(STORAGE_BUCKET).download(storagePath);
-      if (!error && blob) {
+      const { data: signed, error } = await supabase.storage.from(STORAGE_BUCKET).createSignedUrl(storagePath, 60);
+      if (!error && signed?.signedUrl) {
+        if (new URL(signed.signedUrl).origin !== new URL(Deno.env.get('SUPABASE_URL') ?? '').origin) {
+          throw new Error('STORAGE_ORIGIN_MISMATCH');
+        }
+        const response = await fetch(signed.signedUrl, { redirect: 'error', signal: AbortSignal.timeout(6000) });
+        if (!response.ok) throw new Error('STORAGE_FETCH_FAILED');
+        const compressed = await readBoundedBytes(response, 8 * 1024 * 1024);
+        const blob = new Blob([new Uint8Array(compressed)]);
         const jsonText = await gunzipBlobToText(blob);
         const bundle = JSON.parse(jsonText) as Record<string, { raw_syllabus_text?: string }>;
         const fullRaw = bundle?.[courseCode]?.raw_syllabus_text;
@@ -213,20 +221,24 @@ async function resolveFullSyllabusText(
   const syllabusUrl = typeof course.syllabus_url === "string" ? course.syllabus_url.trim() : "";
   if (syllabusUrl && isSafeAcademicUrl(syllabusUrl)) {
     try {
+      const sourceUrl = new URL(syllabusUrl);
+      if (sourceUrl.username || sourceUrl.password || sourceUrl.port ||
+        !await hasOnlyPublicAddresses(sourceUrl.hostname)) throw new Error('SYLLABUS_ADDRESS_BLOCKED');
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 6000);
+      try {
       const resp = await fetch(syllabusUrl, {
         signal: controller.signal,
         redirect: "manual",
         headers: { "User-Agent": "KomaNaviBot/11.0 (+https://komanavi.app)" },
       });
-      clearTimeout(timer);
       if (resp.ok) {
-        const cleaned = stripHtmlToText(await resp.text());
+        const cleaned = stripHtmlToText(new TextDecoder().decode(await readBoundedBytes(resp, 2 * 1024 * 1024)));
         if (cleaned.length > 80) {
           return { text: cleaned.slice(0, 6000), source: "live_url" };
         }
       }
+      } finally { clearTimeout(timer); }
     } catch {
       logStructured('warn', 'syllabus_live_fetch_failed', { requestType: 'syllabus_fetch', count: 1 });
     }

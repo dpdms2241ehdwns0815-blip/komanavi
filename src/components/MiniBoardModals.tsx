@@ -121,7 +121,7 @@ export function MiniBoardApplyModal({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-50')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
@@ -139,7 +139,7 @@ export function MiniBoardApplyModal({
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="kn-title inline-flex items-center gap-1.5">
-                  <AppIcon name="boardM" className="w-4 h-4 text-[#3182F6] shrink-0" />
+                  <AppIcon name="boardM" className="w-4 h-4 text-brand shrink-0" />
                   <span className="truncate">ミニ板を作成</span>
                 </h3>
                 <p className="kn-caption mt-0.5 text-[var(--kn-text-secondary)] font-medium">
@@ -191,7 +191,7 @@ export function MiniBoardApplyModal({
                       app.status === 'approved'
                         ? 'crayon-green-badge'
                         : app.status === 'rejected'
-                          ? 'bg-[#FEF2F2] text-[#DC2626]'
+                          ? 'bg-[#FFEEEE] text-[#D22030]'
                           : 'crayon-yellow-badge';
                     const statusLabel =
                       app.status === 'approved' ? '開設済み' : app.status === 'rejected' ? '閉鎖・停止' : '有効化待ち';
@@ -202,16 +202,16 @@ export function MiniBoardApplyModal({
                             <span className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">
                               {app.name}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">
+                            <span className="px-2 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0">
                               {app.visibility === 'private' ? '非公開' : '公開'}
                             </span>
                             {app.memberOnly && (
-                              <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">
+                              <span className="px-2 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0">
                                 メンバー承認制
                               </span>
                             )}
                           </div>
-                          <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${badgeCls}`}>
+                          <span className={`px-2.5 py-0.5 kn-tag shrink-0 ${badgeCls}`}>
                             {statusLabel}
                           </span>
                         </div>
@@ -219,7 +219,7 @@ export function MiniBoardApplyModal({
                           {app.category} · {app.reason}
                         </div>
                         {app.status === 'rejected' && app.rejectReason && (
-                          <p className="text-[12px] font-medium text-[#DC2626]">
+                          <p className="text-[12px] font-medium text-[#D22030]">
                             停止理由: {app.rejectReason}
                           </p>
                         )}
@@ -273,7 +273,7 @@ export function MiniBoardApplyModal({
                         key={cat}
                         type="button"
                         onClick={() => setCategory(cat)}
-                        className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
+                        className={`px-3 py-1.5 kn-control text-[12px] font-semibold transition-colors smooth-tap ${
                           category === cat
                             ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                             : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -358,7 +358,7 @@ export function MiniBoardApplyModal({
                           type="checkbox"
                           checked={privateMemberView}
                           onChange={(e) => setPrivateMemberView(e.target.checked)}
-                          className="accent-[#111111]"
+                          className="accent-[#191F28]"
                         />
                         <span>メンバー以外の閲覧も制限する</span>
                       </label>
@@ -410,7 +410,7 @@ export function MiniBoardApplyModal({
                     type="checkbox"
                     checked={agreedGuideline}
                     onChange={(e) => setAgreedGuideline(e.target.checked)}
-                    className="mt-0.5 accent-[#111111] shrink-0"
+                    className="mt-0.5 accent-[#191F28] shrink-0"
                   />
                   <span className="text-[11px] text-[var(--kn-text-secondary)] leading-[1.55]">
                     誹謗中傷・違法行為・営利勧誘・個人情報収集を行わないことに同意します（管理責任は開設マネージャーに帰属します）。
@@ -418,7 +418,7 @@ export function MiniBoardApplyModal({
                 </label>
 
                 {formError && (
-                  <p role="alert" className="px-1 text-[12px] font-semibold text-[#DC2626]">
+                  <p role="alert" className="px-1 text-[12px] font-semibold text-[#D22030]">
                     {formError}
                   </p>
                 )}
@@ -576,7 +576,7 @@ export function MiniBoardManagerModal({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-50')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/35 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
@@ -594,11 +594,11 @@ export function MiniBoardManagerModal({
               <div className="min-w-0">
                 <h3 className="kn-title truncate">ミニ板 運営・スタッフ管理</h3>
                 <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                  <span className="px-2 py-0.5 rounded-full bg-[#FFF7ED] text-[#EA580C] border border-[#FED7AA] text-[10.5px] font-bold">
+                  <span className="px-2 py-0.5 kn-tag crayon-amber-badge">
                     主マネ · {meta.managerName}
                   </span>
                   {subManagerNames.length > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#FEF9C3] text-[#854D0E] border border-[#FDE047] text-[10.5px] font-bold">
+                    <span className="px-2 py-0.5 kn-tag crayon-yellow-badge">
                       副マネ {subManagerNames.length}名
                     </span>
                   )}
@@ -618,13 +618,13 @@ export function MiniBoardManagerModal({
           <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar bg-[var(--kn-bg)] p-3.5 safe-sheet-pb space-y-3">
             <div className="kn-section-card p-4 space-y-2.5">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="px-2.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)]">
+                <span className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]">
                   {meta.visibility === 'private' ? '非公開' : '公開'}
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)]">
+                <span className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">
                   {meta.memberOnly ? 'メンバー承認制' : '自由投稿'}
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)]">
+                <span className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">
                   {meta.category}
                 </span>
               </div>
@@ -636,13 +636,13 @@ export function MiniBoardManagerModal({
 
               {/* Active Manager / Sub-Manager Roster */}
               <div className="pt-2 border-t border-[var(--kn-border-subtle)] flex items-center gap-1.5 flex-wrap">
-                <span className="px-2.5 py-0.5 rounded-full bg-[#FFF7ED] text-[#EA580C] border border-[#FED7AA] text-[11px] font-bold">
+                <span className="px-2.5 py-0.5 kn-tag crayon-amber-badge">
                   ★ 主マネ: {meta.managerName}
                 </span>
                 {subManagerNames.map((subName) => (
                   <span
                     key={subName}
-                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FEF9C3] text-[#854D0E] border border-[#FDE047] text-[11px] font-bold"
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 kn-tag crayon-yellow-badge"
                   >
                     <span>◆ 副マネ: {subName}</span>
                     {isManager && (
@@ -670,7 +670,7 @@ export function MiniBoardManagerModal({
                 <button
                   type="button"
                   onClick={handleCopyUrl}
-                  className="px-3 py-1.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0 smooth-tap"
+                  className="px-3 py-1.5 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0 smooth-tap"
                 >
                   リンクコピー
                 </button>
@@ -733,7 +733,7 @@ export function MiniBoardManagerModal({
                             type="checkbox"
                             checked={meta.privateMemberView}
                             onChange={(e) => onUpdateMeta({ ...meta, privateMemberView: e.target.checked })}
-                            className="accent-[#111111]"
+                            className="accent-[#191F28]"
                           />
                           <span>メンバー以外の閲覧も制限する</span>
                         </label>
@@ -754,7 +754,7 @@ export function MiniBoardManagerModal({
                         <button
                           type="button"
                           onClick={handleAddSubManager}
-                          className="px-3.5 py-2 rounded-[var(--kn-radius-sm)] bg-[#FEF9C3] text-[#854D0E] border border-[#FDE047] text-[12px] font-bold shrink-0 smooth-tap"
+                          className="px-3.5 py-2 rounded-[var(--kn-radius-sm)] bg-[#FFF9E7] text-[#333D4B] border border-[#FFE69B] text-[12px] font-bold shrink-0 smooth-tap"
                         >
                           副マネ任命
                         </button>
@@ -811,7 +811,7 @@ export function MiniBoardManagerModal({
                         <button
                           type="button"
                           onClick={handleTransferManager}
-                          className="px-3.5 py-2 rounded-[var(--kn-radius-sm)] bg-[#FFF7ED] text-[#EA580C] border border-[#FED7AA] text-[12px] font-bold shrink-0 smooth-tap"
+                          className="px-3.5 py-2 rounded-[var(--kn-radius-sm)] bg-[#FFF3E0] text-[#E45600] border border-[#FFE0B0] text-[12px] font-bold shrink-0 smooth-tap"
                         >
                           権限委譲
                         </button>
@@ -837,7 +837,7 @@ export function MiniBoardManagerModal({
                             });
                             onToast(`${name}さんの書込制限を解除しました`);
                           }}
-                          className="px-2.5 py-1 rounded-full bg-[#FEF2F2] text-[#DC2626] text-[11px] font-bold inline-flex items-center gap-1"
+                          className="px-2.5 py-1 kn-control bg-[#FFEEEE] text-[#D22030] text-[11px] font-bold inline-flex items-center gap-1"
                         >
                           <span>{name}</span>
                           <span>×解除</span>
@@ -879,7 +879,7 @@ export function MiniBoardManagerModal({
                                 });
                                 onToast(`${req.name}さんを承認しました`);
                               }}
-                              className="px-3 py-1.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold smooth-tap"
+                              className="px-3 py-1.5 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold smooth-tap"
                             >
                               承認
                             </button>
@@ -894,7 +894,7 @@ export function MiniBoardManagerModal({
                                 });
                                 onToast(`${req.name}さんの申請を見送りました`);
                               }}
-                              className="px-3 py-1.5 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] text-[11px] font-semibold smooth-tap"
+                              className="px-3 py-1.5 kn-control bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] text-[11px] font-semibold smooth-tap"
                             >
                               見送り
                             </button>

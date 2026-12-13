@@ -72,8 +72,70 @@ test('Repeated community bottom-tab taps never open the menu; changing tabs stil
   assert.deepEqual(selected, ['talk']);
 });
 
-test('Light and dark accent tokens share Toss blue', () => {
+test('Light and dark accent tokens match the KomaNavi logo blue', () => {
   const css = source('../../app/globals.css');
-  assert.equal((css.match(/--kn-brand: #3182F6;/g) ?? []).length, 2);
-  assert.equal((css.match(/--brand-primary-rgb: 49 130 246;/g) ?? []).length, 2);
+  assert.equal((css.match(/--kn-brand: #0055FE;/g) ?? []).length, 2);
+  assert.equal((css.match(/--brand-primary-rgb: 0 85 254;/g) ?? []).length, 2);
+});
+
+test('Received requests open by tab, swipe and direct navigation even with outbound requests off', () => {
+  const flags = { enableKomaPersonalRequests: false };
+  const inbox = ast('../../components/koma/KomaInboxModal.tsx');
+  const chapter = ast('../../components/KomaTomoChapter.tsx');
+  function binding(tree, name, globals) {
+    const variable = findNode(tree, node => ts.isVariableDeclaration(node) && node.name.getText(tree) === name);
+    return evaluate(variable.initializer.getText(tree), { FIRST_RELEASE_FEATURE_FLAGS: flags, ...globals });
+  }
+  const events = [];
+  const switchInboxTab = binding(inbox, 'switchInboxTab', {
+    activeTab: 'threads', setTabAnimClass() {}, setActiveTab: v => events.push(v),
+    onTabChange: v => events.push(v),
+  });
+  switchInboxTab('requests');
+  binding(inbox, 'swipeToRequests', { activeTab: 'threads', hapticLight() {}, switchInboxTab })();
+  const props = { isGuest: false, onRequireAuthGate: () => events.push('auth') };
+  const open = binding(chapter, 'selectCommunityTab', {
+    props, setSearchTab() {}, setInboxTab: v => events.push(v), setInboxOpen: v => events.push(v),
+  });
+  open('talk', 'requests');
+  props.isGuest = true;
+  open('talk', 'requests');
+  assert.deepEqual(events, ['requests', 'requests', 'requests', 'requests', 'requests', true, 'auth']);
+});
+
+test('Unread filter and dots agree on visible unmuted conversations, including photo-only messages', () => {
+  const tree = ast('../../components/MessagesChapter.tsx');
+  const selected = (name, globals) => evaluate(findNode(tree, node =>
+    ts.isVariableDeclaration(node) && node.name.getText(tree) === name).initializer.getText(tree), globals);
+  const hasReadableUnread = selected('hasReadableUnread', {
+    threadPrefs: { muted: ['muted'] }, props: { activeThreadId: 'active' },
+  });
+  const allThreads = ['photo', 'muted', 'active', 'read'].map(id =>
+    ({ id, unread: id !== 'read', messages: [{ mediaType: 'image', text: '' }] }));
+  const unreadThreads = selected('unreadThreads', { allThreads, hasReadableUnread });
+  const filter = threadFilter => selected('filtered', { allThreads, unreadThreads, threadFilter });
+  assert.deepEqual(filter('unread').map(t => t.id), ['photo']);
+  assert.equal(filter('all'), allThreads);
+});
+
+test('Accepting a request preserves the sender and does not echo the text to the network', async () => {
+  const tree = ast('../../app/page.tsx');
+  const attr = findNode(tree, node => ts.isJsxAttribute(node) && node.name.getText(tree) === 'onStartChat'
+    && node.getText(tree).includes('receivedRequest'));
+  const state = {
+    komaThreads: [], komaProfiles: [], uni: 'test', sessionUserId: 'self',
+    getUniversityId: () => 'uni', UUID_RE: { test: () => true },
+    komaTempIdMapRef: { current: new Map() }, pendingKomaCreationRef: { current: new Map() },
+    createOrGetLiveKomaThread: async () => 'remote',
+    sendLiveKomaMessageRemote: () => assert.fail('Unexpected outgoing message'),
+    setKomaThreads: update => { state.komaThreads = update(state.komaThreads); },
+  };
+  const start = evaluate(attr.initializer.expression.getText(tree), state);
+  const received = { receivedRequest: 'こんにちは' };
+  const id = start('sender', received);
+  await state.pendingKomaCreationRef.current.get(id);
+  assert.equal(state.komaThreads[0].messages[0].from, 'them');
+  assert.equal(state.komaThreads[0].messages[0].text, received.receivedRequest);
+  assert.equal(start('sender', received), 'remote');
+  assert.equal(state.komaThreads[0].messages.length, 1);
 });

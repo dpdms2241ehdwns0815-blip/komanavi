@@ -186,7 +186,7 @@ function mountSheet(name, { reduced = false, initialState = 'default' } = {}) {
     listeners = new Map();
     classList = { contains: () => false };
     hasAttribute() { return false; }
-    closest(selector) { return this.grabber && selector === '[data-sheet-grabber]' ? this : null; }
+    closest(selector) { return (this.control && selector.includes(this.control)) || (this.grabber && selector === '[data-sheet-grabber]') ? this : null; }
     contains(target) { return target === this; }
     getBoundingClientRect() { return { height: this.height, left: 0 }; }
     addEventListener(name, callback) { this.listeners.set(name, callback); }
@@ -288,6 +288,17 @@ function dragBody(harness) {
   harness.advance(16);
   return handlers;
 }
+
+test('Sheet list buttons retain top-edge swipe while nickname and API inputs remain native', () => {
+  for (const control of ['button', 'input']) {
+    const h = mountSheet('useExpandableSheet');
+    const event = h.touch(100);
+    event.target.control = control;
+    h.scroller.listeners.get('touchstart')(event);
+    assert.equal(h.scroller.listeners.has('touchmove'), control === 'button');
+    h.unmount();
+  }
+});
 
 test('Sheet native touch listeners leave in-content and upward scrolls unblocked; only a top-edge pull cancels', () => {
   const h = mountSheet('useExpandableSheet');

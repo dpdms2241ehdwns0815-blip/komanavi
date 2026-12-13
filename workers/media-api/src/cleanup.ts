@@ -75,6 +75,8 @@ export async function runWeeklyMediaCleanup(
   let privateKeysDeleted = 0;
   let storageObjectsDeleted = 0;
   let successCount = 0;
+  const deletedKeys: Record<BucketKind, Set<string>> = { public: new Set(), chat_private: new Set() };
+  const storageCompleted = new Set<string>();
   try {
   const keysByBucket: Record<BucketKind, string[]> = {
     public: [],
@@ -110,6 +112,7 @@ export async function runWeeklyMediaCleanup(
     );
     if (!response.ok) throw new Error(`STORAGE_PURGE_FAILED:${response.status}`);
     storageObjectsDeleted += keys.length;
+    storageCompleted.add(row.id);
     batches += 1;
   }
 
@@ -118,8 +121,9 @@ export async function runWeeklyMediaCleanup(
   for (const chunk of publicChunks) {
     if (env.R2_MEDIA) {
       await env.R2_MEDIA.delete(chunk);
+      chunk.forEach((key) => deletedKeys.public.add(key));
     } else {
-      await deleteR2ObjectsViaS3({
+      const result = await deleteR2ObjectsViaS3({
         accountId: env.R2_ACCOUNT_ID,
         accessKeyId: env.R2_ACCESS_KEY_ID,
         secretAccessKey: env.R2_SECRET_ACCESS_KEY,
@@ -127,9 +131,10 @@ export async function runWeeklyMediaCleanup(
         keys: chunk,
         fetcher: options?.fetcher,
       });
+      result.deletedKeys.forEach((key) => deletedKeys.public.add(key));
     }
     batches += 1;
-    publicKeysDeleted += chunk.length;
+    publicKeysDeleted = deletedKeys.public.size;
   }
 
   // Delete private chat keys (R2_BUCKET_CHAT_PRIVATE)
@@ -137,8 +142,9 @@ export async function runWeeklyMediaCleanup(
   for (const chunk of privateChunks) {
     if (env.R2_CHAT_PRIVATE) {
       await env.R2_CHAT_PRIVATE.delete(chunk);
+      chunk.forEach((key) => deletedKeys.chat_private.add(key));
     } else {
-      await deleteR2ObjectsViaS3({
+      const result = await deleteR2ObjectsViaS3({
         accountId: env.R2_ACCOUNT_ID,
         accessKeyId: env.R2_ACCESS_KEY_ID,
         secretAccessKey: env.R2_SECRET_ACCESS_KEY,
@@ -146,17 +152,21 @@ export async function runWeeklyMediaCleanup(
         keys: chunk,
         fetcher: options?.fetcher,
       });
+      result.deletedKeys.forEach((key) => deletedKeys.chat_private.add(key));
     }
     batches += 1;
-    privateKeysDeleted += chunk.length;
+    privateKeysDeleted = deletedKeys.chat_private.size;
   }
 
-  const ids = rows.map((r) => r.id);
+  const complete = (kind: BucketKind, main: string, thumb: string | null) =>
+    (!main || deletedKeys[kind].has(main)) && (!thumb || deletedKeys[kind].has(thumb));
+  const ids = rows.filter((r) => complete(r.bucket_kind, r.object_key, r.thumb_key)).map((r) => r.id);
   if (ids.length > 0) {
     await store.markAssetsPurged(ids);
     successCount += ids.length;
   }
-  const queuedIds = queuedRows.map((r) => r.id);
+  const queuedIds = queuedRows.filter((r) => r.storage_bucket ? storageCompleted.has(r.id) :
+    complete(r.bucket_type, r.object_key, r.thumb_key)).map((r) => r.id);
   if (queuedIds.length > 0 && store.deleteQueuedAccountPurges) {
     await store.deleteQueuedAccountPurges(queuedIds);
     successCount += queuedIds.length;
@@ -171,7 +181,7 @@ export async function runWeeklyMediaCleanup(
     storageObjectsDeleted,
     processedCount: rows.length + queuedRows.length,
     successCount,
-    failureCount: 0,
+    failureCount: rows.length + queuedRows.length - successCount,
     maxWaitMs,
     lastSuccessAt,
   };

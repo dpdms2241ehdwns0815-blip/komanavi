@@ -110,17 +110,17 @@ export function ClubDetailView({
   return (
     <div className="absolute inset-0 z-50 w-full max-w-full overflow-x-hidden bg-[#FFFFFF] flex flex-col anim-slide">
       {/* Top Sticky Navigation Bar */}
-      <header className="px-3.5 sm:px-4 py-3 border-b border-[#EFEFEF] bg-[#FFFFFF] flex items-center justify-between gap-2 shrink-0">
+      <header className="px-3.5 sm:px-4 py-3 border-b border-[#F2F4F6] bg-[#FFFFFF] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBack}
             aria-label="一覧へ戻る"
-            className="w-8 h-8 rounded-full bg-[#F4F4F5] text-[#111111] flex items-center justify-center shrink-0 smooth-tap"
+            className="w-8 h-8 rounded-full bg-surface-subtle text-ink-primary flex items-center justify-center shrink-0 smooth-tap"
           >
             <AppIcon name="chevronLeft" className="w-4 h-4" />
           </button>
-          <span className="text-[13.5px] font-bold text-[#111111] leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">{room.title}</span>
+          <span className="text-[13.5px] font-bold text-ink-primary leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">{room.title}</span>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -129,7 +129,7 @@ export function ClubDetailView({
               type="button"
               onClick={onShareClub}
               aria-label="グループを共有"
-              className="w-8 h-8 rounded-full bg-[#F4F4F5] text-[#111111] flex items-center justify-center smooth-tap"
+              className="w-8 h-8 rounded-full bg-surface-subtle text-ink-primary flex items-center justify-center smooth-tap"
             >
               <AppIcon name="externalLink" className="w-4 h-4" />
             </button>
@@ -138,11 +138,11 @@ export function ClubDetailView({
             <button
               type="button"
               onClick={onOpenManager}
-              className="relative px-3 py-1.5 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold smooth-tap"
+              className="relative px-3 py-1.5 kn-control bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold smooth-tap"
             >
               <span>管理</span>
               {(room.pendingRequests?.length ?? 0) > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#EF4444] ring-2 ring-[#FFFFFF]" />
+                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#F04452] ring-2 ring-[#FFFFFF]" />
               )}
             </button>
           )}
@@ -150,7 +150,7 @@ export function ClubDetailView({
             <button
               type="button"
               onClick={onLeaveClub}
-              className="px-2.5 py-1.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-semibold text-[#71717A] hover:text-[#111111]"
+              className="px-2.5 py-1.5 kn-control bg-[var(--kn-surface-subtle)] border border-line-subtle text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-ink-primary"
             >
               退出
             </button>
@@ -173,11 +173,11 @@ export function ClubDetailView({
           refreshing={detailPull.refreshing}
           armed={detailPull.armed}
         />
-        <div ref={detailPull.contentRef} style={detailPull.contentStyle} className={`divide-y divide-[#F4F4F5] ${detailPull.contentClassName}`}>
+        <div ref={detailPull.contentRef} style={detailPull.contentStyle} className={`divide-y divide-[#F2F4F6] ${detailPull.contentClassName}`}>
           {/* Section 1: Header · Intro · Activity Location/Time */}
           <section className="p-4 space-y-3.5">
             <div className="flex items-start gap-3">
-              <div className="relative w-16 h-16 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] overflow-hidden shrink-0 flex items-center justify-center">
+              <div className="relative w-16 h-16 rounded-2xl bg-surface-subtle border border-line-subtle overflow-hidden shrink-0 flex items-center justify-center">
                 {room.coverImageUrl ? (
                   <Image
                     src={room.coverImageUrl}
@@ -196,44 +196,44 @@ export function ClubDetailView({
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <h1 className="text-[16px] font-bold text-[#111111] leading-snug line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">{room.title}</h1>
+                  <h1 className="text-[16px] font-bold text-ink-primary leading-snug line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">{room.title}</h1>
                   {room.circleBadge?.label && (
-                    <span className={`${getCircleBadgeClass(room.circleBadge.tone)} px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0`}>
+                    <span className={`${getCircleBadgeClass(room.circleBadge.tone)} px-2 py-0.5 kn-tag shrink-0`}>
                       {room.circleBadge.label}
                     </span>
                   )}
                   {room.recruitmentClosed && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-bold text-[#71717A] shrink-0">
+                    <span className="px-2 py-0.5 kn-tag crayon-neutral-badge shrink-0">
                       新規募集終了
                     </span>
                   )}
                 </div>
-                <div className="text-[12px] text-[#71717A] mt-0.5 font-medium break-words [word-break:normal] leading-snug">
+                <div className="text-[12px] text-[var(--kn-text-muted)] mt-0.5 font-medium break-words [word-break:normal] leading-snug">
                   {room.universityName} · メンバー {members.length}名
                   {!room.isUnlimited && room.maxMembers > 0 ? ` / 定員${room.maxMembers}名` : ''}
                 </div>
               </div>
             </div>
 
-            <p className="text-[13px] text-[#111111] leading-relaxed whitespace-pre-line break-words [overflow-wrap:anywhere] [word-break:normal]">
+            <p className="text-[13px] text-ink-primary leading-relaxed whitespace-pre-line break-words [overflow-wrap:anywhere] [word-break:normal]">
               {room.description}
             </p>
 
-            <div className="space-y-1.5 text-[12px] text-[#3F3F46]">
+            <div className="space-y-1.5 text-[12px] text-[#333D4B]">
               <div className="flex items-start gap-2 min-w-0">
-                <AppIcon name="pin" className="w-4 h-4 text-[#71717A] shrink-0 mt-0.5" />
+                <AppIcon name="pin" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0 mt-0.5" />
                 <span className="break-words [overflow-wrap:anywhere] [word-break:normal] leading-snug min-w-0">活動場所：{room.campusSpot || 'キャンパス内'}</span>
               </div>
               <div className="flex items-start gap-2 min-w-0">
-                <AppIcon name="clock" className="w-4 h-4 text-[#71717A] shrink-0 mt-0.5" />
+                <AppIcon name="clock" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0 mt-0.5" />
                 <span className="break-words [overflow-wrap:anywhere] [word-break:normal] leading-snug min-w-0">活動時間：{room.scheduleLabel || room.establishedLabel || '相談して決定'}</span>
               </div>
               <div className="flex items-start gap-2 min-w-0">
-                <AppIcon name="users" className="w-4 h-4 text-[#71717A] shrink-0 mt-0.5" />
+                <AppIcon name="users" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0 mt-0.5" />
                 <span className="break-words [overflow-wrap:anywhere] [word-break:normal] leading-snug min-w-0">{room.targetConditionLabel || '全学部歓迎'}</span>
               </div>
               <div className="flex items-start gap-2 min-w-0">
-                <AppIcon name="shield" className="w-4 h-4 text-[#71717A] shrink-0 mt-0.5" />
+                <AppIcon name="shield" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0 mt-0.5" />
                 <span className="break-words [overflow-wrap:anywhere] [word-break:normal] leading-snug min-w-0">
                   在学メール認証必須 · {room.genderPolicy === 'mixed_3plus' ? '男女混合(3名以上)' : '同性限定'}
                   {room.joinApprovalRequired ? ' · 承認制' : ''}
@@ -242,20 +242,20 @@ export function ClubDetailView({
             </div>
 
             <div className="flex items-center justify-between gap-2 pt-0.5">
-              <span className="px-2.5 py-1 rounded-lg bg-[#F4F4F5] text-[11px] font-semibold text-[#52525B]">
+              <span className="px-2.5 py-1 rounded-lg bg-surface-subtle text-[11px] font-semibold text-ink-secondary">
                 {room.category}
               </span>
-              <span className="font-num text-[11px] text-[#71717A]">
+              <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
                 日程 {schedules.length} · 関心 {interestCount}
               </span>
             </div>
 
             {room.pinnedAnnouncement && (
-              <div className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-start gap-2">
-                <AppIcon name="bell" className="w-4 h-4 text-[#111111] shrink-0 mt-0.5" />
+              <div className="p-3 rounded-2xl bg-[#F9FAFB] border border-line-subtle flex items-start gap-2">
+                <AppIcon name="bell" className="w-4 h-4 text-ink-primary shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[10.5px] font-bold text-[#71717A]">お知らせ</div>
-                  <p className="text-[12px] font-medium text-[#111111] leading-relaxed mt-0.5 break-words">
+                  <div className="text-[10.5px] font-bold text-[var(--kn-text-muted)]">お知らせ</div>
+                  <p className="text-[12px] font-medium text-ink-primary leading-relaxed mt-0.5 break-words">
                     {room.pinnedAnnouncement}
                   </p>
                 </div>
@@ -266,14 +266,14 @@ export function ClubDetailView({
           {/* Section 2: Members */}
           <section className="p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[14.5px] font-bold text-[#111111]">
-                メンバー <span className="font-num text-[#71717A] ml-0.5">{members.length}</span>
+              <h2 className="text-[14.5px] font-bold text-ink-primary">
+                メンバー <span className="font-num text-[var(--kn-text-muted)] ml-0.5">{members.length}</span>
               </h2>
               {room.joined && isManager && (
                 <button
                   type="button"
                   onClick={onOpenManager}
-                  className="text-[11px] font-semibold text-[#52525B] hover:text-[#111111] shrink-0"
+                  className="text-[11px] font-semibold text-ink-secondary hover:text-ink-primary shrink-0"
                 >
                   メンバー管理 ›
                 </button>
@@ -287,21 +287,21 @@ export function ClubDetailView({
                     <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={av.photoUrl} sizeClass="w-9 h-9 mt-0.5" />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[12.5px] font-bold text-[#111111] truncate">{m.name}</span>
-                        <span className="text-[11px] text-[#71717A] truncate">{m.campusMeta}</span>
+                        <span className="text-[12.5px] font-bold text-ink-primary truncate">{m.name}</span>
+                        <span className="text-[11px] text-[var(--kn-text-muted)] truncate">{m.campusMeta}</span>
                         {m.role === 'manager' && (
                           <span className="px-1.5 py-[1px] rounded bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[9px] font-bold shrink-0">
                             マネージャー
                           </span>
                         )}
                         {m.role === 'sub_manager' && (
-                          <span className="px-1.5 py-[1px] rounded bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[9px] font-bold shrink-0">
+                          <span className="px-1.5 py-[1px] rounded bg-surface-subtle border border-line-subtle text-ink-primary text-[9px] font-bold shrink-0">
                             副マネージャー
                           </span>
                         )}
                       </div>
                       {m.intro && (
-                        <p className="text-[11.5px] text-[#52525B] line-clamp-1 mt-0.5">{m.intro}</p>
+                        <p className="text-[11.5px] text-ink-secondary line-clamp-1 mt-0.5">{m.intro}</p>
                       )}
                     </div>
                   </div>
@@ -312,7 +312,7 @@ export function ClubDetailView({
               <button
                 type="button"
                 onClick={() => setAllMembersOpen(true)}
-                className="w-full py-2.5 rounded-xl bg-[#F4F4F5] text-[12px] font-bold text-[#111111] hover:bg-[#EBEBEF] smooth-tap"
+                className="w-full py-2.5 rounded-xl bg-surface-subtle text-[12px] font-bold text-ink-primary hover:bg-[#E5E8EB] smooth-tap"
               >
                 すべて見る ({members.length}名) ›
               </button>
@@ -322,14 +322,14 @@ export function ClubDetailView({
           {/* Section 3: Schedules & Meetups */}
           <section className="p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[14.5px] font-bold text-[#111111]">
-                日程・集合予定 <span className="font-num text-[#71717A] ml-0.5">{schedules.length}</span>
+              <h2 className="text-[14.5px] font-bold text-ink-primary">
+                日程・集合予定 <span className="font-num text-[var(--kn-text-muted)] ml-0.5">{schedules.length}</span>
               </h2>
               {room.joined && (
                 <button
                   type="button"
                   onClick={() => setCreateScheduleOpen(true)}
-                  className="px-3 py-1 rounded-full bg-[#111111] text-[#FFFFFF] text-[11px] font-bold shrink-0 smooth-tap"
+                  className="px-3 py-1 kn-control bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold shrink-0 smooth-tap"
                 >
                   ＋ 日程を作る
                 </button>
@@ -337,9 +337,9 @@ export function ClubDetailView({
             </div>
 
             {schedules.length === 0 ? (
-              <div className="p-4 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] text-center space-y-1.5">
-                <div className="text-[12px] font-bold text-[#111111]">まだ予定がありません</div>
-                <p className="text-[11px] text-[#71717A]">
+              <div className="p-4 rounded-2xl bg-[#F9FAFB] border border-line-subtle text-center space-y-1.5">
+                <div className="text-[12px] font-bold text-ink-primary">まだ予定がありません</div>
+                <p className="text-[11px] text-[var(--kn-text-muted)]">
                   空きコマや放課後に会いたい日時を「＋ 日程を作る」から提案できます。
                 </p>
               </div>
@@ -352,25 +352,25 @@ export function ClubDetailView({
                   return (
                     <div
                       key={sch.id}
-                      className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center gap-3"
+                      className="p-3 rounded-2xl bg-[#F9FAFB] border border-line-subtle flex items-center gap-3"
                     >
-                      <div className="w-12 py-1.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] text-center shrink-0">
-                        <div className="text-[9px] font-bold text-[#71717A]">{sch.dateMonth}</div>
-                        <div className="font-num text-[15px] font-extrabold text-[#111111] leading-tight">
+                      <div className="w-12 py-1.5 rounded-xl bg-[#FFFFFF] border border-line-subtle text-center shrink-0">
+                        <div className="text-[9px] font-bold text-[var(--kn-text-muted)]">{sch.dateMonth}</div>
+                        <div className="font-num text-[15px] font-extrabold text-ink-primary leading-tight">
                           {sch.dateDay}
                         </div>
-                        <div className="text-[9px] font-semibold text-[#71717A]">{sch.dateWeekday}</div>
+                        <div className="text-[9px] font-semibold text-[var(--kn-text-muted)]">{sch.dateWeekday}</div>
                       </div>
                       <div className="flex-1 min-w-0 space-y-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-[13px] font-bold text-[#111111] truncate">{sch.title}</span>
+                          <span className="text-[13px] font-bold text-ink-primary truncate">{sch.title}</span>
                         </div>
-                        <div className="text-[11px] text-[#71717A] flex items-center gap-2 flex-wrap">
+                        <div className="text-[11px] text-[var(--kn-text-muted)] flex items-center gap-2 flex-wrap">
                           <span>{sch.timeLabel}</span>
                           <span>·</span>
                           <span className="truncate">{sch.location}</span>
                           <span>·</span>
-                          <span className="font-num font-semibold text-[#111111]">
+                          <span className="font-num font-semibold text-ink-primary">
                             {sch.participants.length}/{sch.maxParticipants}名
                           </span>
                         </div>
@@ -378,10 +378,10 @@ export function ClubDetailView({
                           <span
                             className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
                               isEnded
-                                ? 'bg-[#E4E4E7] text-[#52525B]'
+                                ? 'bg-[#E5E8EB] text-ink-secondary'
                                 : isFull
-                                  ? 'bg-[#F4F4F5] text-[#71717A]'
-                                  : 'bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111]'
+                                  ? 'bg-surface-subtle text-[var(--kn-text-muted)]'
+                                  : 'bg-[#FFFFFF] border border-line-subtle text-ink-primary'
                             }`}
                           >
                             {isEnded ? '終了' : isFull ? '満員' : '参加募集中'}
@@ -390,7 +390,7 @@ export function ClubDetailView({
                             <button
                               type="button"
                               onClick={() => onToggleEndSchedule(sch.id)}
-                              className="text-[10px] font-semibold text-[#71717A] underline hover:text-[#111111]"
+                              className="text-[10px] font-semibold text-[var(--kn-text-muted)] underline hover:text-ink-primary"
                             >
                               {isEnded ? '再開' : '終了にする'}
                             </button>
@@ -402,10 +402,10 @@ export function ClubDetailView({
                           type="button"
                           disabled={isFull}
                           onClick={() => onToggleJoinSchedule(sch.id)}
-                          className={`px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 disabled:opacity-40 smooth-tap ${
+                          className={`px-3 py-1.5 kn-control text-[11px] font-bold shrink-0 disabled:opacity-40 smooth-tap ${
                             isJoinedSch
-                              ? 'bg-[#FFFFFF] border border-[#111111] text-[#111111]'
-                              : 'bg-[#111111] text-[#FFFFFF]'
+                              ? 'bg-[#FFFFFF] border border-[#191F28] text-ink-primary'
+                              : 'bg-[#191F28] text-[#FFFFFF]'
                           }`}
                         >
                           {isJoinedSch ? '参加中' : '参加'}
@@ -421,15 +421,15 @@ export function ClubDetailView({
       </div>
 
       {/* Fixed Bottom Action Bar */}
-      <div className="p-3.5 border-t border-[#E4E4E7] bg-[#FFFFFF] flex items-center gap-3 shrink-0 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))]">
+      <div className="p-3.5 border-t border-line-subtle bg-[#FFFFFF] flex items-center gap-3 shrink-0 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))]">
         <button
           type="button"
           onClick={onToggleInterest}
           aria-label="関心グループに追加"
           className={`px-3 py-2.5 rounded-2xl border flex flex-col items-center justify-center min-w-[56px] shrink-0 smooth-tap ${
             room.interestedByMe
-              ? 'bg-[#FAFAFA] border-[#111111] text-[#111111]'
-              : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'
+              ? 'bg-[#F9FAFB] border-[#191F28] text-ink-primary'
+              : 'bg-[#FFFFFF] border-line-subtle text-[var(--kn-text-muted)]'
           }`}
         >
           <AppIcon name="bookmark" className="w-4 h-4" />
@@ -448,7 +448,7 @@ export function ClubDetailView({
           <button
             type="button"
             disabled
-            className="flex-1 min-w-0 py-3.5 rounded-2xl bg-[#F4F4F5] text-[#71717A] text-[13px] font-bold"
+            className="flex-1 min-w-0 py-3.5 rounded-2xl bg-surface-subtle text-[var(--kn-text-muted)] text-[13px] font-bold"
           >
             マネージャーにより新規募集終了
           </button>
@@ -456,7 +456,7 @@ export function ClubDetailView({
           <button
             type="button"
             disabled
-            className="flex-1 min-w-0 py-3.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[#52525B] text-[13px] font-bold"
+            className="flex-1 min-w-0 py-3.5 rounded-2xl bg-surface-subtle border border-line-subtle text-ink-secondary text-[13px] font-bold"
           >
             参加申請中（承認待ち）
           </button>
@@ -487,14 +487,14 @@ export function ClubDetailView({
       {/* Sub-modal: All Members Sheet */}
       {allMembersOpen && (
         <div className="absolute inset-0 z-20 flex items-end justify-center">
-          <div onClick={() => setAllMembersOpen(false)} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
+          <div onClick={() => setAllMembersOpen(false)} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
           <div className="relative w-full max-w-full max-h-[75dvh] bg-[#FFFFFF] rounded-t-3xl flex flex-col overflow-hidden anim-up">
-            <div className="px-5 py-3.5 border-b border-[#E4E4E7] flex items-center justify-between">
-              <h3 className="text-[14.5px] font-bold text-[#111111]">メンバー ({members.length}名)</h3>
+            <div className="px-5 py-3.5 border-b border-line-subtle flex items-center justify-between">
+              <h3 className="text-[14.5px] font-bold text-ink-primary">メンバー ({members.length}名)</h3>
               <button
                 type="button"
                 onClick={() => setAllMembersOpen(false)}
-                className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[12px] text-[#52525B]"
+                className="w-7 h-7 rounded-full bg-surface-subtle text-[12px] text-ink-secondary"
               >
                 ✕
               </button>
@@ -507,20 +507,20 @@ export function ClubDetailView({
                     <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={av.photoUrl} sizeClass="w-9 h-9" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[12.5px] font-bold text-[#111111]">{m.name}</span>
-                        <span className="text-[11px] text-[#71717A]">{m.campusMeta}</span>
+                        <span className="text-[12.5px] font-bold text-ink-primary">{m.name}</span>
+                        <span className="text-[11px] text-[var(--kn-text-muted)]">{m.campusMeta}</span>
                         {m.role === 'manager' && (
                           <span className="px-1.5 py-[1px] rounded bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[9px] font-bold">
                             マネージャー
                           </span>
                         )}
                         {m.role === 'sub_manager' && (
-                          <span className="px-1.5 py-[1px] rounded bg-[#F4F4F5] border border-[#E4E4E7] text-[#111111] text-[9px] font-bold">
+                          <span className="px-1.5 py-[1px] rounded bg-surface-subtle border border-line-subtle text-ink-primary text-[9px] font-bold">
                             副マネージャー
                           </span>
                         )}
                       </div>
-                      {m.intro && <p className="text-[11.5px] text-[#52525B] mt-0.5">{m.intro}</p>}
+                      {m.intro && <p className="text-[11.5px] text-ink-secondary mt-0.5">{m.intro}</p>}
                     </div>
                   </div>
                 );
@@ -533,14 +533,14 @@ export function ClubDetailView({
       {/* Sub-modal: Create Schedule / Meetup */}
       {createScheduleOpen && (
         <div className="absolute inset-0 z-20 flex items-end justify-center">
-          <div onClick={() => setCreateScheduleOpen(false)} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
+          <div onClick={() => setCreateScheduleOpen(false)} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
           <div className="relative w-full max-w-full bg-[#FFFFFF] rounded-t-3xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] space-y-3 anim-up">
             <div className="flex items-center justify-between">
-              <h3 className="text-[15px] font-bold text-[#111111]">日程・集合予定を作る</h3>
+              <h3 className="text-[15px] font-bold text-ink-primary">日程・集合予定を作る</h3>
               <button
                 type="button"
                 onClick={() => setCreateScheduleOpen(false)}
-                className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[12px] text-[#52525B]"
+                className="w-7 h-7 rounded-full bg-surface-subtle text-[12px] text-ink-secondary"
               >
                 ✕
               </button>
@@ -556,8 +556,8 @@ export function ClubDetailView({
                   onClick={() => setSchKind(k.id)}
                   className={`py-2 rounded-xl text-[11.5px] font-bold border ${
                     schKind === k.id
-                      ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                      : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#52525B]'
+                      ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
+                      : 'bg-[#F9FAFB] border-line-subtle text-ink-secondary'
                   }`}
                 >
                   {k.label}

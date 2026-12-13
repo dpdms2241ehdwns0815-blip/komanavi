@@ -22,6 +22,7 @@ import { runWeeklyMediaCleanup, type CleanupStoreAdapter } from './cleanup.ts';
 import { verifySupabaseJwt } from './jwks.ts';
 import { createR2PresignedPutUrl } from './r2Presign.ts';
 import { UserUploadRateLimiter } from './rateLimit.ts';
+import { validateUploadedObject } from './uploadValidation.ts';
 import { parseSesSnsWebhookPayload, recordSesSuppressionsToSupabase } from './sesWebhook.ts';
 import type {
   BucketKind,
@@ -43,7 +44,7 @@ export const STRICT_BYTE_CAPS = {
 
 const VALID_PURPOSES = new Set<MediaPurpose>(['avatar', 'board', 'chat', 'course_note']);
 const VALID_MODES = new Set<MediaQualityMode>(['standard', 'hd']);
-const VALID_CONTENT_TYPES = new Set(['image/webp', 'image/jpeg']);
+const VALID_CONTENT_TYPES = new Set(['image/webp', 'image/jpeg', 'image/png', 'image/heic']);
 const SHA256_RE = /^[a-f0-9]{64}$/i;
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,80}$/;
 
@@ -57,6 +58,7 @@ export interface MediaStoreAdapter extends CleanupStoreAdapter {
   }): Promise<MediaAssetRow | null>;
   insertPendingAsset(row: Omit<MediaAssetRow, 'id' | 'created_at'>): Promise<MediaAssetRow>;
   confirmAsset(assetId: string, ownerId: string): Promise<boolean>;
+  getPendingAsset(assetId: string, ownerId: string): Promise<MediaAssetRow | null>;
   markAssetDeleted(assetId: string, ownerId: string): Promise<boolean>;
   isThreadParticipant(threadId: string, userId: string): Promise<boolean>;
 }
@@ -108,7 +110,7 @@ function randomHex(byteLen: number): string {
 export function buildMediaObjectKeys(params: {
   purpose: MediaPurpose;
   userId: string;
-  ext: 'webp' | 'jpg';
+  ext: 'webp' | 'jpg' | 'png' | 'heic';
   threadId?: string;
   now?: Date;
 }): { bucketKind: BucketKind; objectKey: string; thumbKey: string } {
@@ -171,8 +173,16 @@ export function validatePresignPayload(
   if (body.bytes > maxBytes) {
     return { ok: false, error: `BYTES_EXCEED_CAP:${maxBytes}` };
   }
+  const maxSide = body.purpose === 'avatar' ? 800 : body.mode === 'hd' ? 1920 : 1200;
+  if ([body.width, body.height].some((value) => value !== undefined && (!Number.isSafeInteger(value) || value <= 0 || value > maxSide))) {
+    return { ok: false, error: 'DIMENSIONS_EXCEED_CAP' };
+  }
 
   if (body.thumbBytes !== undefined) {
+    const thumbMaxSide = body.purpose === 'avatar' ? 160 : 320;
+    if ([body.thumbWidth, body.thumbHeight].some((value) => value !== undefined && (!Number.isSafeInteger(value) || value <= 0 || value > thumbMaxSide))) {
+      return { ok: false, error: 'THUMB_DIMENSIONS_EXCEED_CAP' };
+    }
     const thumbCap =
       body.purpose === 'avatar' ? STRICT_BYTE_CAPS.thumbAvatar : STRICT_BYTE_CAPS.thumbDefault;
     if (
@@ -253,6 +263,12 @@ export function createSupabaseRestMediaStore(
         throw new Error('SUPABASE_INSERT_MEDIA_EMPTY');
       }
       return inserted[0];
+    },
+
+    async getPendingAsset(assetId, ownerId) {
+      const response = await fetcher(`${baseUrl}/rest/v1/media_assets?select=*&id=eq.${encodeURIComponent(assetId)}&owner_id=eq.${encodeURIComponent(ownerId)}&status=eq.pending&limit=1`, { headers: authHeaders });
+      if (!response.ok) return null;
+      return ((await response.json()) as MediaAssetRow[])[0] ?? null;
     },
 
     async confirmAsset(assetId, ownerId) {
@@ -573,7 +589,7 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
         );
       }
 
-      const ext = data.contentType === 'image/jpeg' ? 'jpg' : 'webp';
+      const ext = data.contentType === 'image/jpeg' ? 'jpg' : data.contentType === 'image/png' ? 'png' : data.contentType === 'image/heic' ? 'heic' : 'webp';
       const { bucketKind, objectKey, thumbKey } = buildMediaObjectKeys({
         purpose: data.purpose,
         userId: auth.userId,
@@ -592,6 +608,9 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
         thumb_key: data.thumbBytes ? thumbKey : null,
         sha256: data.sha256.toLowerCase(),
         bytes: data.bytes,
+        content_type: data.contentType,
+        thumb_content_type: data.thumbBytes ? data.thumbContentType || data.contentType : null,
+        thumb_bytes: data.thumbBytes ?? null,
         width: data.width ?? null,
         height: data.height ?? null,
         status: 'pending',
@@ -661,6 +680,22 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
         return jsonResponse({ ok: false, error: 'ASSET_ID_REQUIRED' }, 400, cors);
       }
 
+      const asset = await store.getPendingAsset(body.assetId, auth.userId);
+      if (!asset) return jsonResponse({ ok: false, error: 'ASSET_NOT_FOUND_OR_FORBIDDEN' }, 404, cors);
+      if (asset.purpose === 'chat' && (!asset.thread_id || !await store.isThreadParticipant(asset.thread_id, auth.userId))) {
+        return jsonResponse({ ok: false, error: 'FORBIDDEN_THREAD' }, 403, cors);
+      }
+      const bucket = asset.bucket_kind === 'chat_private' ? env.R2_CHAT_PRIVATE : env.R2_MEDIA;
+      if (!bucket) return jsonResponse({ ok: false, error: 'BUCKET_UNAVAILABLE' }, 503, cors);
+      const cap = asset.purpose === 'avatar' ? STRICT_BYTE_CAPS.avatar : asset.mode === 'hd' ? STRICT_BYTE_CAPS.hd : STRICT_BYTE_CAPS.standard;
+      const mainValid = await validateUploadedObject(await bucket.get(asset.object_key), asset.content_type, asset.bytes, cap);
+      const thumbValid = !asset.thumb_key || await validateUploadedObject(await bucket.get(asset.thumb_key), asset.thumb_content_type,
+        asset.thumb_bytes, asset.purpose === 'avatar' ? STRICT_BYTE_CAPS.thumbAvatar : STRICT_BYTE_CAPS.thumbDefault);
+      if (!mainValid || !thumbValid) {
+        await bucket.delete([asset.object_key, ...(asset.thumb_key ? [asset.thumb_key] : [])]);
+        await store.markAssetDeleted(asset.id, auth.userId);
+        return jsonResponse({ ok: false, error: 'UPLOAD_CONTENT_MISMATCH' }, 400, cors);
+      }
       const updated = await store.confirmAsset(body.assetId, auth.userId);
       if (!updated) {
         return jsonResponse({ ok: false, error: 'ASSET_NOT_FOUND_OR_FORBIDDEN' }, 404, cors);
@@ -692,12 +727,13 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
     // -------------------------------------------------------------------------
     if (req.method === 'POST' && pathname === '/webhooks/ses') {
       const rawBody = await req.text();
-      const parsed = await parseSesSnsWebhookPayload(rawBody, env.SES_SNS_TOPIC_ARN);
+      const parsed = await parseSesSnsWebhookPayload(rawBody, env.SES_SNS_TOPIC_ARN, fetcher);
       if (!parsed.ok) {
         return jsonResponse({ ok: false, error: parsed.error }, parsed.status, cors);
       }
       if (parsed.kind === 'subscription_confirmation' && parsed.subscribeUrl) {
-        await fetcher(parsed.subscribeUrl).catch(() => undefined);
+        const confirmation = await fetcher(parsed.subscribeUrl, { redirect: 'error', signal: AbortSignal.timeout(5000) });
+        if (!confirmation.ok) return jsonResponse({ ok: false, error: 'SNS_CONFIRMATION_FAILED' }, 502, cors);
         return jsonResponse({ ok: true, confirmed: true }, 200, cors);
       }
       if (parsed.suppressions.length > 0 && env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -731,7 +767,7 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
         count: summary.scanned,
         processedCount: summary.processedCount,
         successCount: summary.successCount,
-        failureCount: 0,
+        failureCount: summary.failureCount,
         maxWaitMs: summary.maxWaitMs,
         lastSuccessAt: summary.lastSuccessAt,
       }));

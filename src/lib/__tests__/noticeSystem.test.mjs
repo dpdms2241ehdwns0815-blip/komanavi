@@ -484,7 +484,7 @@ test('9. Faculty-to-campus mapping, adaptive popular comments, multi-transit ale
 
   // Static UI & Group contracts
   const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
-  assert.ok(msgSrc.includes('note-twinkle-1') && msgSrc.includes('text-[#111111]'), 'Unread sparkle stars must be crisp black');
+  assert.ok(msgSrc.includes('bg-[var(--kn-brand)]') && msgSrc.includes('aria-label="未読"'), 'Unread status uses the current compact brand marker');
   const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
   assert.ok(homeSrc.includes('crayon-yellow-badge') && homeSrc.includes('name="train"'), 'Board/popular badges must use pastel yellow crayon and train icon');
   assert.equal(homeSrc.includes('bg-[#FEFCE8]/55'), false, 'Pale yellow popular comment box must be removed');

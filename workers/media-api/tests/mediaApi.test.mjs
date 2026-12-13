@@ -138,6 +138,10 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
         a.status = 'attached';
         return true;
       },
+      async getPendingAsset(assetId, ownerId) {
+        const asset = assets.get(assetId);
+        return asset?.owner_id === ownerId && asset.status === 'pending' ? asset : null;
+      },
       async markAssetDeleted(assetId, ownerId) {
         const a = assets.get(assetId);
         if (!a || a.owner_id !== ownerId) return false;
@@ -188,6 +192,30 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
 
     return { env, store, worker, assets, privateObjects, deletedPublicKeys, deletedPrivateKeys, threadMembers };
   }
+
+  it('confirms only validated R2 uploads and deletes mismatched main or thumbnail objects', async () => {
+    const { env, worker, assets, privateObjects, deletedPrivateKeys } = createHarness();
+    const token = await signEs256Jwt(keyPair.privateKey, kid, { sub: 'user_1', iss: ISSUER, aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 300 });
+    const webp = new Uint8Array([82,73,70,70,4,0,0,0,87,69,66,80]);
+    const request = (id) => worker.fetch(new Request('https://worker.test/media/confirm', {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ assetId: id }),
+    }), env);
+    for (const variant of ['valid', 'main', 'thumb', 'size', 'missing']) {
+      const id = `asset_${variant}`;
+      const main = `chat/thread_alpha/user_1/${id}.webp`, thumb = `${main}_thumb.webp`;
+      assets.set(id, { id, owner_id: 'user_1', purpose: 'chat', mode: 'standard', bucket_kind: 'chat_private',
+        object_key: main, thumb_key: thumb, bytes: 12, content_type: 'image/webp', thumb_bytes: 12, thumb_content_type: 'image/webp',
+        thread_id: 'thread_alpha', status: 'pending' });
+      const object = (valid) => ({ body: valid ? webp : new Uint8Array(12), size: 12, httpMetadata: { contentType: 'image/webp' } });
+      if (variant !== 'missing') privateObjects.set(main, { ...object(variant !== 'main'), ...(variant === 'size' ? { size: 13 } : {}) });
+      privateObjects.set(thumb, object(variant !== 'thumb'));
+      const response = await request(id);
+      assert.equal(response.status, variant === 'valid' ? 200 : 400);
+      assert.equal(assets.get(id).status, variant === 'valid' ? 'attached' : 'deleted');
+      if (variant !== 'valid') assert.ok(deletedPrivateKeys.includes(main) && deletedPrivateKeys.includes(thumb));
+    }
+    assert.equal((await request('unknown_asset')).status, 404);
+  });
 
   it('verifies Supabase JWKS ECC P-256 JWTs and rejects expired/wrong-aud/tampered tokens', async () => {
     const { env, worker } = createHarness();

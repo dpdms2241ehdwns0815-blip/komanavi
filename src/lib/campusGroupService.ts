@@ -59,6 +59,7 @@ function mapMessageRow(row: LastMessageRow, viewerId: string): CampusOpenChatMes
   const isSystem = Boolean(row.is_safety_checkin || decoded.extra.from === 'system');
   return {
     id: row.id,
+    senderId: row.sender_id,
     senderName: row.is_safety_checkin ? '安全チェックイン' : isSystem ? 'システム' : row.sender_name,
     senderMeta: row.is_safety_checkin ? 'システム' : isSystem ? 'グループチャット' : '',
     text: decoded.text,

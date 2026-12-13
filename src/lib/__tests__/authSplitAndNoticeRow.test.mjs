@@ -104,7 +104,8 @@ test('MessagesChapter removes left avatar only on official university notice row
   assert.ok(officialBranch.includes('w-1.5 h-1.5 rounded-full shrink-0'));
   assert.ok(officialBranch.includes('非公式・参考要約'));
   assert.ok(officialBranch.includes('formatNoticeRelativeDate'));
-  assert.ok(officialBranch.includes('w-2 h-2 rounded-full bg-[#EF4444] shrink-0'));
+  assert.ok(officialBranch.includes('w-1.5 h-1.5 rounded-full shrink-0'));
+  assert.ok(officialBranch.includes('getUniversitySchoolColor(props.uni)'), 'Official marker uses the current university accent');
 });
 
 test('admin login stays in the app while browser /admin and MyPage admin tools remain available', () => {

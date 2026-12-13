@@ -1,3 +1,4 @@
+import { readBoundedBytes, isTrustedImageUrl, hasOnlyPublicAddresses } from '../_shared/boundedFetch.ts';
 // Supabase Edge Function: timetable-ocr-import (v11.0 Hardened User Function)
 // Legally crowdsources timetable data for login-required universities
 // Security Upgrades:
@@ -45,28 +46,12 @@ async function sha256Short8(input: string): Promise<string> {
 }
 
 function isSafePublicHttpsUrl(rawUrl: string): boolean {
-  try {
-    const u = new URL(rawUrl);
-    if (u.protocol !== 'https:') return false;
-    const h = u.hostname.toLowerCase();
-    if (
-      h === 'localhost' ||
-      h === '127.0.0.1' ||
-      h === '::1' ||
-      h === '0.0.0.0' ||
-      h.startsWith('10.') ||
-      h.startsWith('192.168.') ||
-      h.startsWith('169.254.') ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(h) ||
-      h.endsWith('.internal') ||
-      h.endsWith('.local')
-    ) {
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
+  const hosts = (Deno.env.get('OCR_ALLOWED_IMAGE_HOSTNAMES') ?? '').split(',');
+  for (const name of ['R2_PUBLIC_MEDIA_URL', 'NEXT_PUBLIC_R2_PUBLIC_MEDIA_URL', 'SUPABASE_URL']) {
+    const base = Deno.env.get(name);
+    if (base) { try { hosts.push(new URL(base).hostname); } catch { /* invalid config stays denied */ } }
   }
+  return isTrustedImageUrl(rawUrl, hosts);
 }
 
 async function resolveImageBase64(
@@ -81,18 +66,20 @@ async function resolveImageBase64(
     return { mimeType: m[1].toLowerCase(), data: cleanB64 };
   }
   if (imageUrl && isSafePublicHttpsUrl(imageUrl)) {
+    if (!await hasOnlyPublicAddresses(new URL(imageUrl).hostname)) return null;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
+    try {
     const resp = await fetch(imageUrl, { signal: controller.signal, redirect: 'manual' });
-    clearTimeout(timer);
     if (!resp.ok) return null;
     const mimeType = (resp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     if (!mimeType.startsWith('image/')) return null;
-    const bytes = new Uint8Array(await resp.arrayBuffer());
+    const bytes = await readBoundedBytes(resp, MAX_IMAGE_BYTES);
     if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) return null;
     let binary = '';
     for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
     return { mimeType, data: btoa(binary) };
+    } finally { clearTimeout(timer); }
   }
   return null;
 }

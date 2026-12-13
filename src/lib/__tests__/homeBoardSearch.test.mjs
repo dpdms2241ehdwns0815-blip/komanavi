@@ -62,6 +62,7 @@ function mount(initialQuery = '映画') {
     '@/components/ModalPortal': { ModalPortal: ({ children }) => children },
     '@/lib/noticeDate': { formatNoticeRelativeDate: () => '今' },
     '@/lib/homeBoardSearch': search,
+    '@/lib/searchInput': load('../searchInput.ts'),
     '@/lib/overlayNavigation': { useOverlayLock: () => {} },
   });
   const props = {

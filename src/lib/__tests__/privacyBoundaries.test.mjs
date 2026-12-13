@@ -110,7 +110,8 @@ test('Edge administrator checks use trusted app_metadata, and guest IP quota ide
   assert.match(edgeSecurity, /data\.user\.app_metadata\?\.role === 'admin'/);
   assert.doesNotMatch(aiQuotaSecurity, /isMasterUniversityEmail|sha256Hex\(`komanavi-ip:/);
   assert.match(aiQuotaSecurity, /AI_GUEST_IP_HMAC_SECRET/);
-  assert.match(aiQuotaSecurity, /OTP_PEPPER/);
+  assert.match(aiQuotaSecurity, /AI_GUEST_IP_PEPPER/);
+  assert.doesNotMatch(aiQuotaSecurity, /OTP_PEPPER/);
   const first = await hmacGuestIpHash('203.0.113.42', 'test-secret-a');
   const repeat = await hmacGuestIpHash('203.0.113.42', 'test-secret-a');
   const rotated = await hmacGuestIpHash('203.0.113.42', 'test-secret-b');

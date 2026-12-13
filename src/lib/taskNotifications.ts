@@ -281,3 +281,16 @@ export async function cancelTaskReminderNotifications(taskIds: readonly string[]
     // Ignore native cancellation failures
   }
 }
+
+export async function cancelAllTaskReminderNotifications(): Promise<void> {
+  if (!isNativeNotificationAvailable()) return;
+  try {
+    const pending = await LocalNotifications.getPending();
+    const ids = pending.notifications
+      .filter((notification) => notification.extra?.type === 'task_reminder')
+      .map((notification) => notification.id);
+    if (ids.length) await LocalNotifications.cancel({ notifications: ids.map((id) => ({ id })) });
+  } catch {
+    // Account cleanup should continue if the OS notification service is unavailable.
+  }
+}

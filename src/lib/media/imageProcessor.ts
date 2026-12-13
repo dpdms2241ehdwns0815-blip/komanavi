@@ -35,9 +35,9 @@ export const MEDIA_TIER_SPEC: Record<MediaPurpose, PurposeTierPolicy> = {
   },
   board: {
     allowHd: true,
-    standard: { maxSide: 1200, initialQuality: 0.84, hardCapBytes: 220_000 }, // 220 KB
+    standard: { maxSide: 1200, initialQuality: 0.84, hardCapBytes: 204_800 }, // 200 KB
     hd: { maxSide: 1920, initialQuality: 0.88, hardCapBytes: 512_000 }, // 500 KB
-    thumb: { maxSide: 960, initialQuality: 0.85, hardCapBytes: 140_000 }, // Crisp high-DPR feed thumbnail
+    thumb: { maxSide: 320, initialQuality: 0.85, hardCapBytes: 40_960 }, // 40 KB
   },
   chat: {
     allowHd: true,
@@ -283,6 +283,7 @@ self.onmessage = async (event) => {
     }
 
     if (!bestBlob) throw new Error('Encoding produced empty blob');
+    if (bestBlob.size > hardCapBytes) throw new Error('IMAGE_BYTES_EXCEED_CAP');
     const buf = await bestBlob.arrayBuffer();
     const mimeType = bestBlob.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
     self.postMessage(
@@ -479,6 +480,7 @@ async function encodeWithMainThreadCanvas(
   if (!bestBlob) {
     throw new Error('Failed to encode image on canvas');
   }
+  if (bestBlob.size > spec.hardCapBytes) throw new Error('IMAGE_BYTES_EXCEED_CAP');
 
   return {
     blob: bestBlob,

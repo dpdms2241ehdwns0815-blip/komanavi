@@ -38,11 +38,11 @@ export function AuthGateSheet({
         aria-labelledby="auth-gate-sheet-title"
         className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
       >
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/45 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
         <div className="relative w-full max-w-[min(100%,360px)] rounded-3xl bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-4 anim-up">
           <div className="flex items-start justify-between gap-2.5">
             <div className="min-w-0 flex-1 space-y-1">
-              <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[10.5px] font-bold text-[var(--kn-text-secondary)]">
+              <span className="inline-block px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">
                 在学生認証（.ac.jp）限定
               </span>
               <h2
@@ -56,7 +56,7 @@ export function AuthGateSheet({
               type="button"
               aria-label="閉じる"
               onClick={onClose}
-              className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[12px] flex items-center justify-center shrink-0"
+              className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[12px] flex items-center justify-center shrink-0"
             >
               ✕
             </button>
@@ -151,7 +151,7 @@ export function GuestTurnstileHost({ disabled = false }: { disabled?: boolean })
         aria-label="セキュリティ確認"
         className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
       >
-        <div onClick={() => finish(null)} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
+        <div onClick={() => finish(null)} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
         <div className="relative w-full max-w-[min(100%,350px)] rounded-3xl bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-3.5 anim-up">
           <div className="flex items-center justify-between gap-2">
             <div>
@@ -166,7 +166,7 @@ export function GuestTurnstileHost({ disabled = false }: { disabled?: boolean })
               type="button"
               onClick={() => finish(null)}
               aria-label="キャンセル"
-              className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[12px] flex items-center justify-center shrink-0"
+              className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[12px] flex items-center justify-center shrink-0"
             >
               ✕
             </button>
@@ -206,10 +206,10 @@ export function GuestMigrationConflictModal({
         aria-labelledby="guest-migration-conflict-title"
         className="fixed inset-0 z-[65] flex items-end sm:items-center justify-center p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
       >
-        <div className="absolute inset-0 bg-[#111111]/45 anim-fade" />
+        <div className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
         <div className="relative w-full max-w-[min(100%,360px)] rounded-3xl bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-4 anim-up">
           <div className="space-y-1">
-            <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[10.5px] font-bold text-[var(--kn-text-secondary)]">
+            <span className="inline-block px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">
               時間割データの引き継ぎ
             </span>
             <h2

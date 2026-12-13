@@ -96,7 +96,7 @@ export function KomaCardPhotoOverlay({
         className="pointer-events-none absolute inset-x-0 bottom-0 h-[40%]"
         style={{
           background:
-            'linear-gradient(to top, rgba(9, 9, 11, 0.90) 0%, rgba(9, 9, 11, 0.68) 48%, rgba(9, 9, 11, 0.24) 80%, rgba(9, 9, 11, 0) 100%)',
+            'linear-gradient(to top, rgba(25, 31, 40, 0.90) 0%, rgba(25, 31, 40, 0.68) 48%, rgba(25, 31, 40, 0.24) 80%, rgba(25, 31, 40, 0) 100%)',
         }}
       />
       <div

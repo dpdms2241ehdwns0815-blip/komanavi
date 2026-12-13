@@ -48,6 +48,7 @@ export type CampusOpenChatMsgType =
 
 export interface CampusOpenChatMessage {
   id: string;
+  senderId?: string;
   senderName: string;
   senderMeta: string;
   text: string;
@@ -213,6 +214,7 @@ export function getCircleBadgeClass(tone?: CircleBadgeTone): string {
 
 export interface ClubExtrasData {
   isPersistentClub?: boolean;
+  recruitmentRadiusKm?: number;
   establishedLabel?: string;
   targetConditionLabel?: string;
   joinApprovalRequired?: boolean;
@@ -338,11 +340,11 @@ export function validateCampusGroupDraft(
       error: '募集タイトルは4〜48文字で入力してください。',
     };
   }
-  if (desc.length < 8 || desc.length > 260) {
+  if (desc.length < 8 || desc.length > 500) {
     return {
       ok: false,
       code: 'INVALID_DESC_LENGTH',
-      error: '募集内容・活動メモは8〜260文字で入力してください。',
+      error: '모임 소개는 8~500자로 입력해주세요.',
     };
   }
 

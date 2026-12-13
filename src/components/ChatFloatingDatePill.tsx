@@ -21,7 +21,7 @@ export function ChatFloatingDatePill({ label, visible }: ChatFloatingDatePillPro
         opacity: visible ? 1 : 0,
         willChange: 'transform, opacity',
       }}
-      className="pointer-events-none select-none absolute top-2.5 left-1/2 z-20 px-3 py-1 rounded-full bg-[#111111]/82 text-[#FFFFFF] text-[11px] font-semibold tracking-tight shadow-[0_4px_14px_rgba(17,17,17,0.16)] transition-[opacity,transform] duration-200 ease-out"
+      className="pointer-events-none select-none absolute top-2.5 left-1/2 z-20 px-3 py-1 kn-control bg-[#191F28]/82 text-[#FFFFFF] text-[11px] font-semibold tracking-tight shadow-[0_4px_14px_rgba(25,31,40,0.16)] transition-[opacity,transform] duration-200 ease-out"
     >
       {label}
     </div>
@@ -36,7 +36,7 @@ interface ChatInlineDateDividerProps {
 export function ChatInlineDateDivider({ label }: ChatInlineDateDividerProps) {
   return (
     <div className="w-full self-stretch flex justify-center my-2 select-none" data-chat-date-divider="true">
-      <span className="px-3 py-0.5 rounded-full bg-[#111111]/45 text-[#FFFFFF] text-[10.5px] font-semibold tracking-tight shadow-[0_1px_2px_rgba(17,17,17,0.06)]">
+      <span className="px-3 py-0.5 kn-tag bg-[#191F28]/45 text-[#FFFFFF] tracking-tight shadow-[0_1px_2px_rgba(25,31,40,0.06)]">
         {label}
       </span>
     </div>

@@ -24,7 +24,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocTab, LegalDocumentDef> = {
     sections: [
       {
         heading: '第1条（適用・利用資格・非営利運営）',
-        body: '本規約は、コマナビ運営責任者（以下「運営」）が提供するキャンパス学習・学生生活コミュニティ「コマナビ」（以下「本サービス」）の利用条件を定めるものです。本サービスは対象大学の有効な学生メールアドレス（.ac.jp 等）により在籍認証を完了した満18歳以上の在学生・関係者のみが利用できます。',
+        body: '本規約は、コマナビ運営責任者（以下「運営」）が提供するキャンパス学習・学生生活コミュニティ「コマナビ」（以下「本サービス」）の利用条件を定めるものです。非ログインのゲストは、公開された大学情報の閲覧、端末内に保存する個人時間割・学習補助機能など、ゲスト向けに表示された範囲を利用できます。掲示板への投稿、募集、コマ友・トークなどの交流機能は、対象大学の在籍認証を完了した満18歳以上の会員に限ります。',
       },
       {
         heading: '第2条（非公式サービスの明示と認証アカウント）',
@@ -65,11 +65,11 @@ export const LEGAL_DOCUMENTS: Record<LegalDocTab, LegalDocumentDef> = {
       },
       {
         heading: '第4条（端末権限の利用目的）',
-        body: 'カメラ・写真は時間割の読み取りと任意のプロフィール画像設定、マイクは任意の音声プロフィール、位置情報は利用者が有効にしたライブ共有、通知は時間割リマインダー・休講・DM等の配信に利用します。権限はOSまたはアプリ設定から拒否・撤回できます。',
+        body: 'カメラ・写真は時間割の読み取りと任意のプロフィール画像設定、通知は時間割リマインダー・休講・DM等の配信に利用します。マイクを使う音声自己紹介・音声DMと、バックグラウンドを含むライブ位置共有は初回リリースでは停止しています。権限はOSまたはアプリ設定から拒否・撤回できます。',
       },
       {
         heading: '第5条（アカウント削除とメディア削除キュー）',
-        body: 'アカウント削除時は、認証・プロフィール等の関連データを削除し、R2・Supabase Storageにある画像・音声をmedia_purge_queueへ記録して外部ストレージから削除します。キューは定期処理で処理され、失敗した項目はキューに残して再試行します。外部ストレージの削除完了まで時間がかかる場合があります。再登録制限に使うメール由来ハッシュは最大30日保持します。',
+        body: 'アカウント削除時は、認証・プロフィール等の関連データを削除し、R2・Supabase Storageにある画像・音声をmedia_purge_queueへ記録して外部ストレージから削除します。キューは定期処理で処理され、失敗した項目はキューに残して再試行します。外部ストレージの削除完了まで時間がかかる場合があります。退会後30日間の再登録制限には、登録メールアドレスから生成したSHA-256等のハッシュ（復元せず、同一性照合と不正な短期再登録防止だけに使用）を用い、制限期間の終了後に削除します。',
       },
       {
         heading: '第6条（アプリのログと障害・不正利用対応）',
@@ -77,11 +77,11 @@ export const LEGAL_DOCUMENTS: Record<LegalDocTab, LegalDocumentDef> = {
       },
       {
         heading: '第7条（外部送信規律・送信先・目的・送信内容）',
-        body: 'Supabaseは認証、プロフィール・投稿・位置共有・同期データ、Storageメディアを処理します。Cloudflare Workers・R2・TurnstileはAPI要求、画像・音声、認証チャレンジを配信・不正利用防止のため処理します。Resendは設定時に認証・サポートメールの宛先、本文、配信状態を処理します。Google Geminiには利用者がAI機能を実行した場合に質問・講義資料等と、設定時のBYOK認証情報を送信して回答を生成します。アプリはBYOKキーをログやDBに保存しません。Firebase Cloud MessagingとApple APNsはプッシュトークン、通知内容、配信状態を通知配信に使います。送信は各機能の利用時に行われます。',
+        body: '外部送信は機能の利用時だけ行います。Supabase（日本・東京リージョン）は認証情報、プロフィール、投稿、同期データ、位置共有データ、Storageメディアを、認証・保存・同期のために処理します。Cloudflare Workers・R2・Turnstile（米国法人のグローバルネットワーク）はAPI要求、画像・音声、認証チャレンジを、配信・ストレージ・不正利用防止のために処理します。Resend（米国）またはAmazon SES（AWSの設定リージョンおよび米国を含む処理拠点）は認証・サポートメールの宛先、本文、配信状態を送信します。Google Gemini（米国を含むGoogleの処理拠点）にはAI機能を実行した場合だけ質問・講義資料等を送り、設定時のBYOK認証情報は回答生成の要求にのみ使用します。BYOKキーはログやDBに保存しません。Firebase Cloud Messaging（Googleのグローバル処理拠点）はプッシュトークン、通知内容、配信状態を、Apple APNs（米国を含むAppleのグローバル処理拠点）はプッシュトークン、通知内容、配信状態を通知配信のために処理します。OpenStreetMapタイルサーバー（表示範囲のタイル要求）およびNominatim（OpenStreetMap Foundationの検索サービス）には、施設検索時の検索語と利用者が選択した座標を、地図表示・施設検索のために送信します。これらの外部サービスには、必要な要求だけをTLS等の通信経路で送り、認証情報や不要な利用者識別子は付加しません。',
       },
       {
         heading: '第8条（国外での処理・委託先情報）',
-        body: 'Supabase本番プロジェクトの現在の保存リージョンは東京（ap-northeast-1）です。運用・サポートや再委託に伴い、データが他地域で処理される場合があります。Cloudflare Workersはグローバルネットワークで処理され、wrangler設定ではR2の法的管轄を固定していないため、実際の保存場所は運営者がDashboardで確認します。Resendの公開資料は米国内でのデータ処理を示しています。Google・Firebase・Appleの処理地域は各サービスと契約設定によります。国外で個人データを処理・移転する場合の根拠、本人への情報提供、継続的な保護措置は運営者が確認・管理します。事業者資料: Supabase再委託先 https://supabase.com/legal/customer-resources/subprocessor-list ・DPA https://supabase.com/legal/customer-resources/data-processing-addendum 、Cloudflare再委託先 https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services/ ・DPA https://www.cloudflare.com/cloudflare-customer-dpa/ 、Resend処理場所 https://resend.com/security/gdpr ・再委託先 https://resend.com/legal/subprocessors 。日本の個人情報保護委員会による外国移転ガイドライン: https://www.ppc.go.jp/personalinfo/legal/guidelines_offshore/ 。契約・事業者資料は更新されるため、運営者が利用時点の内容を確認します。',
+        body: '国外処理を伴う委託先と保護措置は次のとおりです。Supabaseは日本（東京 ap-northeast-1）を主な保存先とし、暗号化通信、保存時暗号化、認証、行レベルアクセス制御を用います。Cloudflareは米国法人のグローバルネットワーク、R2は契約・バケット設定に応じた地域で処理し、暗号化、アクセス制御、短期の認証チャレンジを用います。Resendは米国、Amazon SESは利用するAWSリージョンとAWSの再委託先で処理し、送信時暗号化と配信権限管理を用います。Google Gemini、FirebaseはGoogleの米国を含む処理拠点、Apple APNsはAppleの米国を含む処理拠点で処理され、各社の暗号化、認証、アクセス制御および契約上のデータ保護措置が適用されます。OpenStreetMapタイルサーバーとNominatimはOpenStreetMap Foundationの公開サービス（英国・欧州等の運用拠点を含む）で、地図表示範囲、検索語、選択座標だけを送信します。事業者資料: Supabase https://supabase.com/legal/customer-resources/subprocessor-list ・https://supabase.com/legal/customer-resources/data-processing-addendum 、Cloudflare https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services/ ・https://www.cloudflare.com/cloudflare-customer-dpa/ 、Resend https://resend.com/security/gdpr ・https://resend.com/legal/subprocessors 、OpenStreetMap https://osmfoundation.org/wiki/Privacy_Policy 。日本国外の委託先への提供は、利用目的に必要な範囲に限定し、契約上の秘密保持・安全管理、暗号化、アクセス制御を講じます。',
       },
       {
         heading: '第9条（開示・訂正・削除等の請求）',
@@ -89,7 +89,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocTab, LegalDocumentDef> = {
       },
       {
         heading: '第10条（機能別の送信停止）',
-        body: '位置共有・AI・画像・音声・Turnstile・プッシュ通知は該当機能を使わないか、アプリ・OSの権限や通知設定を停止することで送信を止められます。Turnstileを使う認証で送信を停止すると登録・認証を完了できない場合があります。認証・同期に必要なSupabase通信を停止するにはログアウトし、アカウント削除を申請してください。',
+        body: '位置共有（初回リリースでは停止中）・AI・画像・音声・Turnstile・プッシュ通知・地図・場所検索は、該当機能を使わないか、アプリ・OSの権限や通知設定を停止することで外部送信を止められます。地図・場所検索を使わない場合はOpenStreetMapタイルとNominatimへの送信はありません。Turnstileを使う認証で送信を停止すると登録・認証を完了できない場合があります。認証・同期に必要なSupabase通信を停止するにはログアウトし、アカウント削除を申請してください。',
       },
     ],
   },
@@ -191,6 +191,10 @@ export const LEGAL_DOCUMENTS: Record<LegalDocTab, LegalDocumentDef> = {
       {
         heading: '地図表示ライブラリ（BSD 2-Clause License）',
         body: 'Leaflet (Volodymyr Agafonkin & contributors / BSD 2-Clause "Simplified" License). 原著作権表示および免責条項を保持しています。',
+      },
+      {
+        heading: 'フォント（SIL Open Font License 1.1）',
+        body: 'Noto Sans JP / Noto Serif JP (The Noto Project, Google / SIL Open Font License 1.1). 著作権表示とライセンス本文を保持し、フォントの再配布条件・予約フォント名の条件に従って利用しています。ライセンス本文: https://scripts.sil.org/OFL 。',
       },
     ],
   },

@@ -21,18 +21,18 @@ test('resolveChapterSystemBarTheme matches each chapter edge color in Light and 
     { dark: false, topColor: '#F2F4F6', bottomColor: '#F2F4F6' }
   );
 
-  // Light mode chapters: 0/2/4 have #F2F4F6 top, 1/3 have #FFFFFF top; all share #FFFFFF bottom nav bar
+  // Light mode chapters: 0/1/4 have #F2F4F6 top, 2/3 have #FFFFFF top; all share #FFFFFF bottom nav bar
   assert.deepEqual(
     resolveChapterSystemBarTheme({ dark: false, onboarded: true, splashActive: false, activeChapter: 0 }),
     { dark: false, topColor: '#F2F4F6', bottomColor: '#FFFFFF' }
   );
   assert.deepEqual(
     resolveChapterSystemBarTheme({ dark: false, onboarded: true, splashActive: false, activeChapter: 1 }),
-    { dark: false, topColor: '#FFFFFF', bottomColor: '#FFFFFF' }
+    { dark: false, topColor: '#F2F4F6', bottomColor: '#FFFFFF' }
   );
   assert.deepEqual(
     resolveChapterSystemBarTheme({ dark: false, onboarded: true, splashActive: false, activeChapter: 2 }),
-    { dark: false, topColor: '#F2F4F6', bottomColor: '#FFFFFF' }
+    { dark: false, topColor: '#FFFFFF', bottomColor: '#FFFFFF' }
   );
   assert.deepEqual(
     resolveChapterSystemBarTheme({ dark: false, onboarded: true, splashActive: false, activeChapter: 3 }),
@@ -54,7 +54,7 @@ test('resolveChapterSystemBarTheme matches each chapter edge color in Light and 
   );
   assert.deepEqual(
     resolveChapterSystemBarTheme({ dark: true, onboarded: true, splashActive: false, activeChapter: 1 }),
-    { dark: true, topColor: '#181C26', bottomColor: '#181C26' }
+    { dark: true, topColor: '#141720', bottomColor: '#181C26' }
   );
 });
 

@@ -182,6 +182,7 @@ export function useChapterSwipe({
         }
       },
       onTouchStart: (e: React.TouchEvent<HTMLElement>) => {
+        didSwipeDragRef.current = false;
         if (e.touches.length !== 1 || overlayBlocked || isOverlaySwipeBlocked()) return;
         const rect = e.currentTarget.getBoundingClientRect();
         const relX = e.touches[0].clientX - rect.left;
@@ -229,6 +230,7 @@ export function useChapterSwipe({
               return;
             }
             st.mode = 'horizontal';
+            didSwipeDragRef.current = true;
             st.sx = e.touches[0].clientX;
             st.t0 = Date.now();
             if (trackRef.current) {
@@ -285,6 +287,7 @@ export function useChapterSwipe({
         switchChapter(activeChapter);
       },
       onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+        didSwipeDragRef.current = false;
         if (e.pointerType === 'touch' || e.button !== 0 || overlayBlocked || isOverlaySwipeBlocked()) return;
         const rect = e.currentTarget.getBoundingClientRect();
         const relX = e.clientX - rect.left;

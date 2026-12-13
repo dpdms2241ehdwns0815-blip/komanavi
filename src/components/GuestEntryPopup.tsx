@@ -110,13 +110,13 @@ export function GuestEntryPopup({
             if (isEntry) onClose?.();
             else onContinueGuest();
           }}
-          className="absolute inset-0 bg-[#111111]/45 anim-fade cursor-pointer"
+          className="absolute inset-0 bg-[#191F28]/45 anim-fade cursor-pointer"
         />
 
         {isEntry && subStep === 'uni_picker' ? (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-[min(100%,352px)] max-h-[86dvh] flex flex-col rounded-[26px] bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] gap-3.5 anim-pop-burst"
+            className="relative w-full max-w-[min(100%,352px)] max-h-[86dvh] flex flex-col rounded-[var(--kn-radius-sheet)] bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] gap-3.5 anim-pop-burst"
           >
             <div className="flex items-center justify-between gap-2 shrink-0">
               <button
@@ -132,7 +132,7 @@ export function GuestEntryPopup({
               >
                 ← 戻る
               </button>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#ECFDF5] text-[10.5px] font-bold text-[#047857]">
+              <span className="text-[12px] font-medium text-[var(--kn-text-secondary)]">
                 ゲスト · 登録不要
               </span>
             </div>
@@ -179,7 +179,7 @@ export function GuestEntryPopup({
                 >
                   大学
                 </label>
-                <span className="font-num text-[10.5px] text-[var(--kn-text-muted)]">
+                <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
                   {isSearchingUni ? `検索結果 ${visibleUnis.length}校` : '全55校検索可'}
                 </span>
               </div>
@@ -209,7 +209,7 @@ export function GuestEntryPopup({
                 )}
               </div>
 
-              <div className="flex-1 min-h-[150px] max-h-[220px] overflow-y-auto no-scrollbar space-y-1.5 pr-0.5">
+              <div className="flex-1 min-h-[150px] max-h-[220px] overflow-y-auto no-scrollbar divide-y divide-[var(--kn-border-subtle)]">
                 {visibleUnis.length === 0 ? (
                   <p className="px-4 py-6 text-center text-xs text-[var(--kn-text-secondary)]">
                     該当する大学が見つかりませんでした
@@ -223,11 +223,12 @@ export function GuestEntryPopup({
                       <button
                         key={uMeta.id}
                         type="button"
+                        aria-pressed={isSel}
                         onClick={() => setPickedUni(uMeta.name)}
-                        className={`w-full rounded-2xl px-3.5 py-2.5 text-left flex items-center justify-between gap-2.5 border transition-colors smooth-tap ${
+                        className={`w-full px-2 py-3 text-left flex items-center justify-between gap-2.5 transition-colors smooth-tap ${
                           isSel
-                            ? 'border-[#059669] bg-[#ECFDF5]'
-                            : 'border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)]'
+                            ? 'crayon-blue-badge'
+                            : 'bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)]'
                         }`}
                       >
                         <div className="min-w-0 flex items-center gap-2.5">
@@ -240,13 +241,13 @@ export function GuestEntryPopup({
                             <div className="text-[13px] font-semibold text-[var(--kn-text-primary)] truncate">
                               {uMeta.name}
                             </div>
-                            <div className="text-[10.5px] text-[var(--kn-text-secondary)] truncate">
+                            <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">
                               {campusSummary}
                             </div>
                           </div>
                         </div>
                         {isSel && (
-                          <span className="text-[11px] font-bold text-[#047857] shrink-0">選択中</span>
+                          <span className="text-[11px] font-bold text-[var(--kn-link)] shrink-0">選択中</span>
                         )}
                       </button>
                     );
@@ -269,7 +270,7 @@ export function GuestEntryPopup({
                   grade,
                 });
               }}
-              className="w-full py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-[var(--kn-shadow-sm)] disabled:opacity-40 disabled:cursor-not-allowed smooth-tap shrink-0"
+              className="w-full py-3.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-40 disabled:cursor-not-allowed smooth-tap shrink-0"
             >
               この大学で始める
             </button>
@@ -277,7 +278,7 @@ export function GuestEntryPopup({
         ) : (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-[min(100%,352px)] rounded-[26px] bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-4 anim-pop-burst"
+            className="relative w-full max-w-[min(100%,352px)] rounded-[var(--kn-radius-sheet)] bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-4 anim-pop-burst"
           >
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -329,14 +330,14 @@ export function GuestEntryPopup({
               <div className="rounded-2xl bg-[var(--kn-surface-subtle)] p-3.5 space-y-2.5">
                 {GUEST_ENTRY_HIGHLIGHTS.map((item) => (
                   <div key={item.title} className="flex items-start gap-2.5">
-                    <div className="w-7 h-7 rounded-xl bg-[var(--kn-surface)] text-[#059669] flex items-center justify-center shrink-0 shadow-[var(--kn-shadow-xs)]">
+                    <div className="w-7 h-7 rounded-xl bg-[var(--kn-surface)] text-[#029359] flex items-center justify-center shrink-0 shadow-[var(--kn-shadow-xs)]">
                       <AppIcon name={item.icon} className="w-3.5 h-3.5" />
                     </div>
                     <div className="min-w-0">
                       <div className="text-[12px] font-bold text-[var(--kn-text-primary)] leading-snug">
                         {item.title}
                       </div>
-                      <div className="text-[10.5px] text-[var(--kn-text-secondary)] leading-snug mt-0.5">
+                      <div className="text-[11px] text-[var(--kn-text-secondary)] leading-snug mt-0.5">
                         {item.sub}
                       </div>
                     </div>
@@ -347,7 +348,7 @@ export function GuestEntryPopup({
               <div className="rounded-2xl bg-[var(--kn-surface-subtle)] p-3.5 space-y-2">
                 {GUEST_POST_TUTORIAL_BENEFITS.map((item, idx) => (
                   <div key={item} className="flex items-start gap-2.5 text-[12px] text-[var(--kn-text-primary)] leading-snug">
-                    <span className="w-4 h-4 rounded-full bg-[#059669] text-[#FFFFFF] text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5 font-num">
+                    <span className="w-4 h-4 rounded-full bg-[#029359] text-[#FFFFFF] text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5 font-num">
                       {idx + 1}
                     </span>
                     <span className="font-medium">{item}</span>
@@ -368,7 +369,7 @@ export function GuestEntryPopup({
                     year: yrNum ? deriveGradeFromAdmissionYear(yrNum, targetUni) : '',
                   });
                 }}
-                className="w-full py-3.5 px-4 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-[var(--kn-shadow-sm)] smooth-tap"
+                className="w-full py-3.5 px-4 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold smooth-tap"
               >
                 {isEntry ? '会員登録・ログイン' : '会員登録する（.ac.jp認証）'}
               </button>

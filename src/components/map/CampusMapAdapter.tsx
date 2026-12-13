@@ -116,16 +116,16 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           className: 'komanavi-zone-marker',
           html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-58%);cursor:pointer;">
             <div style="width:32px;height:32px;border-radius:9999px;background:#ffffff;border:2px solid ${
-              isSel ? '#111111' : '#10B981'
+              isSel ? '#191F28' : '#03B26C'
             };box-shadow:0 3px 8px rgba(0,0,0,0.22);display:flex;align-items:center;justify-content:center;overflow:hidden;">
               <img src="/assets/doodles/doodle_${doodle.no}.png" alt="${safeName}" loading="lazy" decoding="async" style="width:24px;height:24px;object-fit:contain;" />
             </div>
             <div style="margin-top:3px;padding:1px 7px;border-radius:9999px;background:${
-              isSel ? '#111111' : '#ffffff'
+              isSel ? '#191F28' : '#ffffff'
             };border:1px solid ${
-              isSel ? '#111111' : '#d4d4d8'
+              isSel ? '#191F28' : '#D1D6DB'
             };font-size:10px;font-weight:700;color:${
-              isSel ? '#ffffff' : '#111111'
+              isSel ? '#ffffff' : '#191F28'
             };white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.12);">${safeName}</div>
           </div>`,
           iconSize: [0, 0],
@@ -151,9 +151,9 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       const pIcon = L.divIcon({
         className: 'komanavi-picker-marker',
         html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:none;">
-          <div style="padding:3px 9px;border-radius:9999px;background:#111111;color:#ffffff;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 4px 10px rgba(0,0,0,0.28);">待ち合わせピン</div>
+          <div style="padding:3px 9px;border-radius:9999px;background:#191F28;color:#ffffff;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 4px 10px rgba(0,0,0,0.28);">待ち合わせピン</div>
           <svg width="28" height="30" viewBox="0 0 24 24" style="display:block;margin-top:2px;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.28));overflow:visible;" aria-hidden="true">
-            <path d="M12 21.4c-.45 0-.88-.2-1.18-.52C8.35 18.2 5.2 14.3 5.2 10.2a6.8 6.8 0 1 1 13.6 0c0 4.1-3.15 8-5.62 10.68-.3.32-.73.52-1.18.52Z" fill="#EF4444" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M12 21.4c-.45 0-.88-.2-1.18-.52C8.35 18.2 5.2 14.3 5.2 10.2a6.8 6.8 0 1 1 13.6 0c0 4.1-3.15 8-5.62 10.68-.3.32-.73.52-1.18.52Z" fill="#F04452" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             <circle cx="12" cy="10.2" r="2.5" fill="#ffffff" />
           </svg>
         </div>`,
@@ -243,10 +243,10 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           if (!props.freeZoom && props.radiusMeters > 0) {
             L.circle([centerLat, centerLng], {
               radius: props.radiusMeters,
-              color: '#111111',
+              color: '#191F28',
               weight: 1.8,
               dashArray: '6 5',
-              fillColor: '#10B981',
+              fillColor: '#03B26C',
               fillOpacity: 0.05,
               interactive: false,
             }).addTo(circleLayer);
@@ -358,7 +358,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
         style={{
           touchAction: 'none',
           backgroundImage:
-            'linear-gradient(to right, rgba(228,228,231,0.5) 1px, transparent 1px), linear-gradient(to bottom, rgba(228,228,231,0.5) 1px, transparent 1px)',
+            'linear-gradient(to right, rgba(229,232,235,0.5) 1px, transparent 1px), linear-gradient(to bottom, rgba(229,232,235,0.5) 1px, transparent 1px)',
           backgroundSize: '28px 28px',
         }}
       />

@@ -67,13 +67,13 @@ interface StepperControlProps {
 }
 
 const BORDER_PRESET_COLORS = [
-  { label: '黒', hex: '#111111' },
-  { label: '薄グレー', hex: '#E4E4E7' },
-  { label: '濃グレー', hex: '#71717A' },
-  { label: '青', hex: '#3182F6' },
-  { label: '赤', hex: '#EF4444' },
-  { label: '緑', hex: '#10B981' },
-  { label: 'オレンジ', hex: '#F59E0B' },
+  { label: '黒', hex: '#191F28' },
+  { label: '薄グレー', hex: '#E5E8EB' },
+  { label: '濃グレー', hex: '#6B7684' },
+  { label: '青', hex: '#0055FE' },
+  { label: '赤', hex: '#F04452' },
+  { label: '緑', hex: '#03B26C' },
+  { label: 'オレンジ', hex: '#FE9800' },
 ];
 
 /**
@@ -94,7 +94,7 @@ function PixelStepperControl({
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-2 text-[11.5px]">
-        <span className="text-[#E4E4E7] font-medium">{label}</span>
+        <span className="text-[#E5E8EB] font-medium">{label}</span>
         <div className="flex items-center gap-1">
           {onResetAuto && !isAuto && (
             <button
@@ -103,7 +103,7 @@ function PixelStepperControl({
                 onChangeStart();
                 onResetAuto();
               }}
-              className="px-1.5 py-0.5 text-[10px] rounded bg-[#27272A] hover:bg-[#3F3F46] text-[#A1A1AA] hover:text-white transition-colors"
+              className="px-1.5 py-0.5 text-[10px] rounded bg-[#191F28] hover:bg-[#333D4B] text-[#8B95A1] hover:text-white transition-colors"
             >
               自動
             </button>
@@ -115,11 +115,11 @@ function PixelStepperControl({
               onChangeStart();
               onChange(Math.max(min, clamped - 1));
             }}
-            className="w-6 h-5 rounded bg-[#27272A] hover:bg-[#3F3F46] active:scale-95 text-[#F4F4F5] font-bold text-[12px] flex items-center justify-center border border-[#3F3F46]"
+            className="w-6 h-5 rounded bg-[#191F28] hover:bg-[#333D4B] active:scale-95 text-[#F2F4F6] font-bold text-[12px] flex items-center justify-center border border-[#333D4B]"
           >
             -
           </button>
-          <span className="min-w-[46px] text-center font-mono text-[11px] text-[#F4F4F5] bg-[#18181B] px-1.5 py-0.5 rounded border border-[#27272A]">
+          <span className="min-w-[46px] text-center font-mono text-[11px] text-[#F2F4F6] bg-[#191F28] px-1.5 py-0.5 rounded border border-[#191F28]">
             {isAuto ? `自動(${clamped})` : `${clamped}${unit}`}
           </span>
           <button
@@ -129,7 +129,7 @@ function PixelStepperControl({
               onChangeStart();
               onChange(Math.min(max, clamped + 1));
             }}
-            className="w-6 h-5 rounded bg-[#27272A] hover:bg-[#3F3F46] active:scale-95 text-[#F4F4F5] font-bold text-[12px] flex items-center justify-center border border-[#3F3F46]"
+            className="w-6 h-5 rounded bg-[#191F28] hover:bg-[#333D4B] active:scale-95 text-[#F2F4F6] font-bold text-[12px] flex items-center justify-center border border-[#333D4B]"
           >
             +
           </button>
@@ -142,7 +142,7 @@ function PixelStepperControl({
         value={clamped}
         onPointerDown={onChangeStart}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full h-1.5 accent-[#3182F6] bg-[#27272A] rounded-lg cursor-pointer"
+        className="w-full h-1.5 accent-brand bg-[#191F28] rounded-lg cursor-pointer"
       />
     </div>
   );
@@ -372,7 +372,7 @@ function VisualEditorOverlay() {
         fontWeight: cs.fontWeight || '400',
         fontFamily: cs.fontFamily || 'inherit',
         textAlign: cs.textAlign || 'left',
-        color: cs.color || '#111111',
+        color: cs.color || '#191F28',
         backgroundColor:
           cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)'
             ? cs.backgroundColor
@@ -636,7 +636,7 @@ function VisualEditorOverlay() {
           }
           if (!nextPatch.borderColor && !selectedRecord.baseline.initialInlineCss.borderColor) {
             const curColor = cssColorToHex(cs.borderColor);
-            nextPatch.borderColor = curColor || '#111111';
+            nextPatch.borderColor = curColor || '#191F28';
           }
         }
       }
@@ -943,9 +943,9 @@ function VisualEditorOverlay() {
             top: hoverRect.rect.top,
             width: hoverRect.rect.width,
             height: hoverRect.rect.height,
-            border: '1.5px dashed #3182F6',
+            border: '1.5px dashed #0055FE',
             borderRadius: '4px',
-            backgroundColor: 'rgba(49, 130, 246, 0.06)',
+            backgroundColor: 'rgba(0, 85, 254, 0.06)',
             pointerEvents: 'none',
             zIndex: 2147483001,
           }}
@@ -955,7 +955,7 @@ function VisualEditorOverlay() {
               position: 'absolute',
               top: -20,
               left: 0,
-              backgroundColor: '#3182F6',
+              backgroundColor: '#0055FE',
               color: '#FFFFFF',
               fontSize: '10px',
               fontWeight: 600,
@@ -978,7 +978,7 @@ function VisualEditorOverlay() {
             top: selectedRect.top,
             width: selectedRect.width,
             height: selectedRect.height,
-            border: '2px solid #3182F6',
+            border: '2px solid #0055FE',
             borderRadius: '4px',
             boxShadow: '0 0 0 1px rgba(255,255,255,0.8)',
             pointerEvents: 'none',
@@ -990,7 +990,7 @@ function VisualEditorOverlay() {
               position: 'absolute',
               top: -22,
               left: 0,
-              backgroundColor: '#3182F6',
+              backgroundColor: '#0055FE',
               color: '#FFFFFF',
               fontSize: '10.5px',
               fontWeight: 700,
@@ -1017,7 +1017,7 @@ function VisualEditorOverlay() {
             zIndex: 2147483020,
             pointerEvents: 'auto',
           }}
-          className="bg-[#18181B] border-2 border-[#3182F6] rounded-lg p-1.5 shadow-2xl"
+          className="bg-[#191F28] border-2 border-brand rounded-lg p-1.5 shadow-2xl"
         >
           <textarea
             ref={inlineTextareaRef}
@@ -1043,22 +1043,22 @@ function VisualEditorOverlay() {
               fontFamily: inlineEditor.fontFamily,
               textAlign: inlineEditor.textAlign as React.CSSProperties['textAlign'],
             }}
-            className="w-full min-h-[44px] bg-[#FFFFFF] text-[#111111] rounded px-2 py-1 outline-none resize-y"
+            className="w-full min-h-[44px] bg-[#FFFFFF] text-ink-primary rounded px-2 py-1 outline-none resize-y"
           />
-          <div className="flex items-center justify-between gap-2 mt-1 text-[10px] text-[#D4D4D8] px-0.5">
+          <div className="flex items-center justify-between gap-2 mt-1 text-[10px] text-[#D1D6DB] px-0.5">
             <span>Enter = 改行</span>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => setInlineEditor(null)}
-                className="px-2 py-0.5 rounded bg-[#27272A] hover:bg-[#3F3F46] text-[#D4D4D8]"
+                className="px-2 py-0.5 rounded bg-[#191F28] hover:bg-[#333D4B] text-[#D1D6DB]"
               >
                 キャンセル
               </button>
               <button
                 type="button"
                 onClick={() => commitInlineEditor()}
-                className="px-2 py-0.5 rounded bg-[#3182F6] hover:bg-[#3182F6] text-white font-semibold"
+                className="px-2 py-0.5 rounded bg-brand hover:bg-brand text-white font-semibold"
               >
                 適用
               </button>
@@ -1081,30 +1081,30 @@ function VisualEditorOverlay() {
             pointerEvents: 'auto',
             zIndex: 2147483010,
           }}
-          className="bg-[#18181B]/95 text-[#F4F4F5] border border-[#3F3F46] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+          className="bg-[#191F28]/95 text-[#F2F4F6] border border-[#333D4B] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Panel Header */}
-          <div className="px-3.5 py-2.5 border-b border-[#27272A] bg-[#09090B]/70 flex items-center justify-between gap-2 shrink-0">
+          <div className="px-3.5 py-2.5 border-b border-[#191F28] bg-[#191F28]/70 flex items-center justify-between gap-2 shrink-0">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="text-[12.5px] font-bold text-white">画面編集パネル</span>
-                <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-[#3182F6]/20 text-[#3182F6] border border-[#3182F6]/40">
+                <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-brand/20 text-brand border border-brand/40">
                   {computedValues.label}
                 </span>
                 {selectedRecord.isClone && (
-                  <span className="px-1.5 py-0.5 text-[10px] rounded bg-[#10B981]/20 text-[#6EE7B7]">
+                  <span className="px-1.5 py-0.5 text-[10px] rounded bg-[#03B26C]/20 text-[#76E4B8]">
                     複製
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-[#A1A1AA]">
+              <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-[#8B95A1]">
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
                     apiConnected === true
-                      ? 'bg-[#10B981]'
+                      ? 'bg-[#03B26C]'
                       : apiConnected === false
-                        ? 'bg-[#EF4444]'
-                        : 'bg-[#F59E0B]'
+                        ? 'bg-[#F04452]'
+                        : 'bg-[#FE9800]'
                   }`}
                 />
                 <span>
@@ -1119,25 +1119,25 @@ function VisualEditorOverlay() {
             <button
               type="button"
               onClick={() => setSelectedUid(null)}
-              className="px-2 py-1 text-[11px] rounded-lg bg-[#27272A] hover:bg-[#3F3F46] text-[#D4D4D8] shrink-0"
+              className="px-2 py-1 text-[11px] rounded-lg bg-[#191F28] hover:bg-[#333D4B] text-[#D1D6DB] shrink-0"
             >
               閉じる
             </button>
           </div>
 
           {/* Primary Action Bar */}
-          <div className="px-3 py-2 border-b border-[#27272A] bg-[#18181B] flex flex-wrap items-center gap-1.5 shrink-0">
+          <div className="px-3 py-2 border-b border-[#191F28] bg-[#191F28] flex flex-wrap items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={handleDuplicateSelected}
-              className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-[#27272A] hover:bg-[#3F3F46] text-white border border-[#3F3F46]"
+              className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-[#191F28] hover:bg-[#333D4B] text-white border border-[#333D4B]"
             >
               複製
             </button>
             <button
               type="button"
               onClick={handleHideSelected}
-              className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-[#27272A] hover:bg-[#7F1D1D] text-white border border-[#3F3F46]"
+              className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-[#191F28] hover:bg-[#A51926] text-white border border-[#333D4B]"
             >
               非表示
             </button>
@@ -1147,8 +1147,8 @@ function VisualEditorOverlay() {
               onClick={handleUndo}
               className={`px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border ${
                 undoCount > 0
-                  ? 'bg-[#27272A] hover:bg-[#3F3F46] text-white border-[#3F3F46]'
-                  : 'bg-[#18181B] text-[#52525B] border-[#27272A] cursor-not-allowed'
+                  ? 'bg-[#191F28] hover:bg-[#333D4B] text-white border-[#333D4B]'
+                  : 'bg-[#191F28] text-ink-secondary border-[#191F28] cursor-not-allowed'
               }`}
             >
               元に戻す (Ctrl+Z){undoCount > 0 ? ` · ${undoCount}` : ''}
@@ -1159,8 +1159,8 @@ function VisualEditorOverlay() {
               onClick={handleSaveToSource}
               className={`ml-auto px-3 py-1.5 text-[11.5px] font-bold rounded-lg transition-colors ${
                 pendingOpsCount > 0 && !saving
-                  ? 'bg-[#3182F6] hover:bg-[#3182F6] text-white shadow'
-                  : 'bg-[#27272A] text-[#71717A] cursor-not-allowed'
+                  ? 'bg-brand hover:bg-brand text-white shadow'
+                  : 'bg-[#191F28] text-[var(--kn-text-muted)] cursor-not-allowed'
               }`}
             >
               {saving ? '保存中...' : `保存${pendingOpsCount > 0 ? ` (${pendingOpsCount})` : ''}`}
@@ -1172,10 +1172,10 @@ function VisualEditorOverlay() {
             <div
               className={`px-3 py-2 text-[11px] leading-snug border-b shrink-0 ${
                 statusMessage.type === 'ok'
-                  ? 'bg-[#064E3B]/50 border-[#10B981]/40 text-[#A7F3D0]'
+                  ? 'bg-[#027648]/50 border-[#03B26C]/40 text-[#AEEFD5]'
                   : statusMessage.type === 'warn'
-                    ? 'bg-[#78350F]/40 border-[#F59E0B]/40 text-[#FDE68A]'
-                    : 'bg-[#7F1D1D]/50 border-[#EF4444]/40 text-[#FECACA]'
+                    ? 'bg-[#333D4B]/40 border-[#FE9800]/40 text-[#FFEFBF]'
+                    : 'bg-[#A51926]/50 border-[#F04452]/40 text-[#FFD4D6]'
               }`}
             >
               {statusMessage.text}
@@ -1184,11 +1184,11 @@ function VisualEditorOverlay() {
 
           {/* Hidden Elements Recovery Bar */}
           {hiddenRecords.length > 0 && (
-            <div className="px-3 py-1.5 bg-[#27272A]/60 border-b border-[#27272A] text-[11px] shrink-0">
+            <div className="px-3 py-1.5 bg-[#191F28]/60 border-b border-[#191F28] text-[11px] shrink-0">
               <button
                 type="button"
                 onClick={() => setShowHiddenDrawer((v) => !v)}
-                className="w-full flex items-center justify-between text-[#FDE68A]"
+                className="w-full flex items-center justify-between text-[#FFEFBF]"
               >
                 <span>非表示要素 {hiddenRecords.length}件</span>
                 <span>{showHiddenDrawer ? '閉じる' : '一覧を見る'}</span>
@@ -1196,14 +1196,14 @@ function VisualEditorOverlay() {
               {showHiddenDrawer && (
                 <div className="mt-1.5 space-y-1 max-h-24 overflow-y-auto">
                   {hiddenRecords.map((hr) => (
-                    <div key={hr.uid} className="flex items-center justify-between gap-2 bg-[#18181B] px-2 py-1 rounded">
-                      <span className="truncate text-[#E4E4E7]">
+                    <div key={hr.uid} className="flex items-center justify-between gap-2 bg-[#191F28] px-2 py-1 rounded">
+                      <span className="truncate text-[#E5E8EB]">
                         {getKoreanElementLabel(hr.el)} · {(hr.baseline.initialText || '要素').slice(0, 16)}
                       </span>
                       <button
                         type="button"
                         onClick={() => handleRestoreHidden(hr.uid)}
-                        className="px-1.5 py-0.5 text-[10px] rounded bg-[#3182F6] text-white shrink-0"
+                        className="px-1.5 py-0.5 text-[10px] rounded bg-brand text-white shrink-0"
                       >
                         再表示
                       </button>
@@ -1219,15 +1219,15 @@ function VisualEditorOverlay() {
             {/* Section 1: Text & Line Breaks */}
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <h4 className="text-[11.5px] font-bold text-[#3182F6]">テキスト · 改行</h4>
-                <span className="text-[10px] text-[#A1A1AA]">画面ダブルクリック可</span>
+                <h4 className="text-[11.5px] font-bold text-brand">テキスト · 改行</h4>
+                <span className="text-[10px] text-[#8B95A1]">画面ダブルクリック可</span>
               </div>
               <textarea
                 value={computedValues.text}
                 onChange={(e) => handlePanelTextChange(e.target.value)}
                 rows={Math.max(2, Math.min(5, computedValues.text.split('\n').length))}
                 placeholder="テキストを入力してEnterで改行"
-                className="w-full rounded-lg bg-[#09090B] border border-[#3F3F46] px-2.5 py-1.5 text-[12px] text-white focus:border-[#3182F6] outline-none resize-y"
+                className="w-full rounded-lg bg-[#191F28] border border-[#333D4B] px-2.5 py-1.5 text-[12px] text-white focus:border-brand outline-none resize-y"
               />
               <PixelStepperControl
                 label="文字サイズ"
@@ -1246,7 +1246,7 @@ function VisualEditorOverlay() {
                 onChange={(v) => updateSelectedStyle({ lineHeight: `${v}px` })}
               />
               <div className="space-y-1">
-                <span className="text-[11px] text-[#D4D4D8]">改行モード</span>
+                <span className="text-[11px] text-[#D1D6DB]">改行モード</span>
                 <div className="grid grid-cols-3 gap-1">
                   {[
                     { id: 'default', label: '標準', ws: 'normal', wb: 'normal' },
@@ -1269,8 +1269,8 @@ function VisualEditorOverlay() {
                         }}
                         className={`py-1 px-1.5 rounded-lg text-[10.5px] font-medium border ${
                           active
-                            ? 'bg-[#3182F6] border-[#3182F6] text-white'
-                            : 'bg-[#27272A] border-[#3F3F46] text-[#D4D4D8] hover:bg-[#3F3F46]'
+                            ? 'bg-brand border-brand text-white'
+                            : 'bg-[#191F28] border-[#333D4B] text-[#D1D6DB] hover:bg-[#333D4B]'
                         }`}
                       >
                         {mode.label}
@@ -1281,11 +1281,11 @@ function VisualEditorOverlay() {
               </div>
             </section>
 
-            <hr className="border-[#27272A]" />
+            <hr className="border-[#191F28]" />
 
             {/* Section 2: Size */}
             <section className="space-y-2.5">
-              <h4 className="text-[11.5px] font-bold text-[#3182F6]">サイズ (幅 / 高さ)</h4>
+              <h4 className="text-[11.5px] font-bold text-brand">サイズ (幅 / 高さ)</h4>
               <PixelStepperControl
                 label="幅"
                 value={computedValues.width}
@@ -1308,11 +1308,11 @@ function VisualEditorOverlay() {
               />
             </section>
 
-            <hr className="border-[#27272A]" />
+            <hr className="border-[#191F28]" />
 
             {/* Section 3: Inner Padding */}
             <section className="space-y-2.5">
-              <h4 className="text-[11.5px] font-bold text-[#3182F6]">内側余白 (上下左右)</h4>
+              <h4 className="text-[11.5px] font-bold text-brand">内側余白 (上下左右)</h4>
               <PixelStepperControl
                 label="上パディング"
                 value={computedValues.paddingTop}
@@ -1347,11 +1347,11 @@ function VisualEditorOverlay() {
               />
             </section>
 
-            <hr className="border-[#27272A]" />
+            <hr className="border-[#191F28]" />
 
             {/* Section 4: Outer Margin */}
             <section className="space-y-2.5">
-              <h4 className="text-[11.5px] font-bold text-[#3182F6]">外側余白 (上下左右)</h4>
+              <h4 className="text-[11.5px] font-bold text-brand">外側余白 (上下左右)</h4>
               <PixelStepperControl
                 label="上マージン"
                 value={computedValues.marginTop}
@@ -1386,11 +1386,11 @@ function VisualEditorOverlay() {
               />
             </section>
 
-            <hr className="border-[#27272A]" />
+            <hr className="border-[#191F28]" />
 
             {/* Section 5: Border Radius & Border */}
             <section className="space-y-2.5 pb-2">
-              <h4 className="text-[11.5px] font-bold text-[#3182F6]">角丸 · 枠線</h4>
+              <h4 className="text-[11.5px] font-bold text-brand">角丸 · 枠線</h4>
               <PixelStepperControl
                 label="角丸半径"
                 value={computedValues.borderRadius}
@@ -1409,7 +1409,7 @@ function VisualEditorOverlay() {
               />
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[11.5px]">
-                  <span className="text-[#E4E4E7] font-medium">枠線カラー</span>
+                  <span className="text-[#E5E8EB] font-medium">枠線カラー</span>
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
@@ -1417,9 +1417,9 @@ function VisualEditorOverlay() {
                       value={computedValues.borderColor}
                       onPointerDown={beginDiscreteStyleChange}
                       onChange={(e) => updateSelectedStyle({ borderColor: e.target.value })}
-                      className="w-7 h-6 rounded cursor-pointer bg-transparent border border-[#3F3F46]"
+                      className="w-7 h-6 rounded cursor-pointer bg-transparent border border-[#333D4B]"
                     />
-                    <span className="font-mono text-[10.5px] text-[#A1A1AA]">
+                    <span className="font-mono text-[10.5px] text-[#8B95A1]">
                       {computedValues.borderColor.toUpperCase()}
                     </span>
                   </div>
@@ -1450,13 +1450,13 @@ function VisualEditorOverlay() {
 
           {/* Optional Revert Last Disk Save Footer */}
           {canRevertLastSave && (
-            <div className="px-3.5 py-2 border-t border-[#27272A] bg-[#09090B]/70 flex items-center justify-between text-[10.5px] shrink-0">
-              <span className="text-[#A1A1AA]">ファイルに保存済み</span>
+            <div className="px-3.5 py-2 border-t border-[#191F28] bg-[#191F28]/70 flex items-center justify-between text-[10.5px] shrink-0">
+              <span className="text-[#8B95A1]">ファイルに保存済み</span>
               <button
                 type="button"
                 disabled={saving}
                 onClick={handleRevertLastSave}
-                className="px-2 py-1 rounded bg-[#27272A] hover:bg-[#3F3F46] text-[#FDE68A] font-medium"
+                className="px-2 py-1 rounded bg-[#191F28] hover:bg-[#333D4B] text-[#FFEFBF] font-medium"
               >
                 直前の保存を元に戻す
               </button>
@@ -1476,21 +1476,21 @@ function VisualEditorOverlay() {
             pointerEvents: 'auto',
             zIndex: 2147483010,
           }}
-          className="max-w-[300px] bg-[#18181B]/95 text-[#F4F4F5] border border-[#3F3F46] rounded-xl px-3.5 py-2.5 shadow-xl space-y-2"
+          className="max-w-[300px] bg-[#191F28]/95 text-[#F2F4F6] border border-[#333D4B] rounded-xl px-3.5 py-2.5 shadow-xl space-y-2"
         >
           <div className="text-[11.5px] leading-relaxed">
-            <strong className="text-[#3182F6] block mb-0.5">編集モード ON（操作一時停止）</strong>
+            <strong className="text-brand block mb-0.5">編集モード ON（操作一時停止）</strong>
             画面上のボタンや文字を<strong>クリック</strong>してください。
             <br />
             文字を<strong>ダブルクリック</strong>すると直接編集できます。
           </div>
           {(pendingOpsCount > 0 || undoCount > 0 || hiddenRecords.length > 0 || canRevertLastSave) && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#27272A]">
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#191F28]">
               {undoCount > 0 && (
                 <button
                   type="button"
                   onClick={handleUndo}
-                  className="px-2 py-1 text-[10.5px] rounded bg-[#27272A] hover:bg-[#3F3F46] text-white"
+                  className="px-2 py-1 text-[10.5px] rounded bg-[#191F28] hover:bg-[#333D4B] text-white"
                 >
                   元に戻す ({undoCount})
                 </button>
@@ -1499,7 +1499,7 @@ function VisualEditorOverlay() {
                 <button
                   type="button"
                   onClick={() => handleRestoreHidden(hiddenRecords[hiddenRecords.length - 1].uid)}
-                  className="px-2 py-1 text-[10.5px] rounded bg-[#27272A] hover:bg-[#3F3F46] text-[#FDE68A]"
+                  className="px-2 py-1 text-[10.5px] rounded bg-[#191F28] hover:bg-[#333D4B] text-[#FFEFBF]"
                 >
                   非表示要素を復元
                 </button>
@@ -1509,7 +1509,7 @@ function VisualEditorOverlay() {
                   type="button"
                   disabled={saving}
                   onClick={handleSaveToSource}
-                  className="ml-auto px-2.5 py-1 text-[11px] font-bold rounded bg-[#3182F6] hover:bg-[#3182F6] text-white"
+                  className="ml-auto px-2.5 py-1 text-[11px] font-bold rounded bg-brand hover:bg-brand text-white"
                 >
                   {saving ? '保存中...' : `保存 (${pendingOpsCount})`}
                 </button>
@@ -1519,7 +1519,7 @@ function VisualEditorOverlay() {
                   type="button"
                   disabled={saving}
                   onClick={handleRevertLastSave}
-                  className="px-2 py-1 text-[10.5px] rounded bg-[#27272A] hover:bg-[#3F3F46] text-[#FDE68A]"
+                  className="px-2 py-1 text-[10.5px] rounded bg-[#191F28] hover:bg-[#333D4B] text-[#FFEFBF]"
                 >
                   直前の保存を元に戻す
                 </button>
@@ -1530,10 +1530,10 @@ function VisualEditorOverlay() {
             <div
               className={`text-[10.5px] px-2 py-1 rounded ${
                 statusMessage.type === 'ok'
-                  ? 'bg-[#064E3B]/60 text-[#A7F3D0]'
+                  ? 'bg-[#027648]/60 text-[#AEEFD5]'
                   : statusMessage.type === 'warn'
-                    ? 'bg-[#78350F]/50 text-[#FDE68A]'
-                    : 'bg-[#7F1D1D]/60 text-[#FECACA]'
+                    ? 'bg-[#333D4B]/50 text-[#FFEFBF]'
+                    : 'bg-[#A51926]/60 text-[#FFD4D6]'
               }`}
             >
               {statusMessage.text}
@@ -1565,13 +1565,13 @@ function VisualEditorOverlay() {
         }}
         className={`hidden md:flex items-center gap-2 px-3.5 py-2 rounded-full text-[12px] font-bold whitespace-nowrap shrink-0 shadow-lg border transition-[transform,opacity,background-color,border-color] active:scale-95 ${
           editMode
-            ? 'bg-[#3182F6] hover:bg-[#3182F6] text-white border-[#3182F6]'
-            : 'bg-[#18181B]/90 hover:bg-[#27272A] text-[#F4F4F5] border-[#3F3F46]'
+            ? 'bg-brand hover:bg-brand text-white border-brand'
+            : 'bg-[#191F28]/90 hover:bg-[#191F28] text-[#F2F4F6] border-[#333D4B]'
         }`}
       >
         <span
           className={`w-2 h-2 rounded-full ${
-            editMode ? 'bg-[#4ADE80] animate-pulse' : 'bg-[#71717A]'
+            editMode ? 'bg-[#76E4B8] animate-pulse' : 'bg-[#6B7684]'
           }`}
         />
         <span>{editMode ? '編集モード ON' : '編集モード OFF'}</span>

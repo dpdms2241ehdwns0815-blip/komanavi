@@ -7,6 +7,8 @@ import type { CourseCatalogItem } from '@/data/courseCatalog';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
 import {
   createIndexedDbCatalogBackend,
+  catalogCacheKey,
+  getCatalogAcademicYear,
   saveLocalCatalogSnapshotToCache,
 } from '@/lib/catalog/catalogCache';
 import {
@@ -107,6 +109,7 @@ export async function loadPrioritizedCatalogForUniversity(params: {
   universityName: UniversityName;
   existingCatalog: CourseCatalogItem[];
   forceRefresh?: boolean;
+  academicYear?: number;
 }): Promise<{
   catalog: CourseCatalogItem[];
   catalogIndex: PreparedCatalogIndex;
@@ -120,10 +123,12 @@ export async function loadPrioritizedCatalogForUniversity(params: {
     return { catalog: [], catalogIndex: prepareCatalogIndex([]), source: 'seed-catalog' };
   }
   const { id: uniId, name: universityName } = university;
+  const academicYear = params.academicYear ?? getCatalogAcademicYear();
+  const cacheKey = catalogCacheKey(uniId, academicYear);
   const aliasIds = getUniversityCatalogAliasIds(uniId);
   const aliasSet = new Set(aliasIds.map((id) => id.toLowerCase()));
 
-  const cachedHit = !forceRefresh ? catalogSessionCache.get(uniId) : undefined;
+  const cachedHit = !forceRefresh ? catalogSessionCache.get(cacheKey) : undefined;
   if (cachedHit && cachedHit.catalog.length > 0 && Date.now() - cachedHit.loadedAt < 60_000) {
     const ms = Number(((typeof performance !== 'undefined' ? performance.now() : Date.now()) - loadStartMs).toFixed(2));
     return {
@@ -140,15 +145,18 @@ export async function loadPrioritizedCatalogForUniversity(params: {
 
   try {
     const backend = createIndexedDbCatalogBackend();
-    const cachedRecords = await Promise.all(aliasIds.map((id) => backend.get(id).catch(() => null)));
+    const cachedRecords = await Promise.all(aliasIds.map((id) => backend.get(id, academicYear).catch(() => null)));
     for (const cached of cachedRecords) {
-      if (cached?.universityName === universityName && Array.isArray(cached.courses) && cached.courses.length > 0) {
+      if (cached?.universityName === universityName && cached.academicYear === academicYear && Array.isArray(cached.courses) && cached.courses.length > 0) {
         cached.courses.forEach((raw, idx) => {
           const rowId = raw.universityId ?? raw.university_id;
           if (typeof rowId === 'string' && !aliasSet.has(rowId.toLowerCase())) return;
           if (raw.universityName != null && raw.universityName !== universityName) return;
           const item = coerceCompactCachedRecordToCatalogItem(raw, universityName, uniId, idx);
-          if (item) merged.set(`${item.courseCode}|${item.title}|${item.professor}`, item);
+          if (item) {
+            item.academicYear = String(academicYear);
+            merged.set(`${item.courseCode}|${item.title}|${item.professor}`, item);
+          }
         });
       }
     }
@@ -161,6 +169,7 @@ export async function loadPrioritizedCatalogForUniversity(params: {
   }
 
   for (const item of existingCatalog) {
+    if (item.academicYear && !item.academicYear.startsWith(String(academicYear))) continue;
     const itemUniId = normalizeUniversityCatalogId(item.universityId ?? item.universityName ?? '');
     if (item.universityName === universityName || aliasSet.has(itemUniId.toLowerCase())) {
       const k = `${item.courseCode}|${item.title}|${item.professor}`;
@@ -170,7 +179,7 @@ export async function loadPrioritizedCatalogForUniversity(params: {
 
   if (source !== 'r2-indexeddb' && merged.size < 8) {
     try {
-      const currentYear = String(new Date().getFullYear());
+      const currentYear = String(academicYear);
       const live = await fetchLiveV6CoursesByUniversity(uniId, {
         lightweight: true,
         academicYear: currentYear,
@@ -184,6 +193,7 @@ export async function loadPrioritizedCatalogForUniversity(params: {
         tier = 'supabase';
         void saveLocalCatalogSnapshotToCache({
           uniId,
+          academicYear,
           universityName,
           updatedAt: new Date().toISOString(),
           courses: live.courses as unknown as Record<string, unknown>[],
@@ -198,7 +208,7 @@ export async function loadPrioritizedCatalogForUniversity(params: {
   const catalogIndex = prepareCatalogIndex(list);
   const loadMs = Number(((typeof performance !== 'undefined' ? performance.now() : Date.now()) - loadStartMs).toFixed(2));
   const result = { catalog: list, catalogIndex, source };
-  catalogSessionCache.set(uniId, { ...result, loadedAt: Date.now() });
+  catalogSessionCache.set(cacheKey, { ...result, loadedAt: Date.now() });
   return {
     ...result,
     perf: { catalog_load_ms: loadMs, source_tier: tier, course_count: list.length },

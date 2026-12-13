@@ -9,6 +9,7 @@
     "build:release": "node scripts/run-next-env.mjs production build",
     "start": "serve out --no-clipboard",
     "lint": "eslint src",
+    "test": "node --test src/lib/__tests__/*.test.mjs src/lib/media/__tests__/*.test.mjs src/lib/catalog/__tests__/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "cap:sync": "pnpm build:release && node scripts/mobile-release.mjs strip-build-admin && node scripts/mobile-release.mjs verify-build-admin && npx cap sync && node scripts/mobile-release.mjs strip-mobile-admin && node scripts/mobile-release.mjs verify-mobile-bundle",
     "build:mobile": "node scripts/mobile-release.mjs prepare-release",

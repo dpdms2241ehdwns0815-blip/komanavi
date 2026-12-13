@@ -129,7 +129,7 @@ export function BoardFeedMediaStrip({
               </span>
             )}
             {showTotalBadge && (
-              <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-full bg-black/65 text-white font-num text-[10px] font-bold">
+              <span className="absolute bottom-1 right-1 px-1.5 py-0.5 kn-tag bg-black/65 text-white font-num">
                 {images.length}枚
               </span>
             )}
@@ -229,7 +229,7 @@ export function BoardExternalEmbedCard({
           compact ? 'max-w-full' : 'w-full'
         }`}
       >
-        <div className="relative w-full aspect-video bg-[#0F172A]">
+        <div className="relative w-full aspect-video bg-[#191F28]">
           {iframeActive && !compact ? (
             <iframe
               src={parsed.embedIframeUrl}
@@ -268,7 +268,7 @@ export function BoardExternalEmbedCard({
                   <AppIcon name="play" className="w-5 h-5 translate-x-0.5" />
                 </span>
               </span>
-              <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/70 text-white text-[10.5px] font-bold">
+              <span className="absolute top-2 left-2 px-2 py-0.5 kn-tag bg-black/70 text-white">
                 {parsed.label}
               </span>
             </button>

@@ -18,44 +18,44 @@ const SCENE_STYLES: Record<
   { bg: string; glow: string; ink: string; icon: AppIconName; label: string }
 > = {
   matcha_film: {
-    bg: 'from-[#ECEFE8] via-[#E3E9DF] to-[#D6DFD1]',
-    glow: 'bg-[#7DA17E]/20',
-    ink: 'text-[#2D4732]',
+    bg: 'from-[#F0FAF6] via-[#F0FAF6] to-[#AEEFD5]',
+    glow: 'bg-[#03B26C]/20',
+    ink: 'text-[#027648]',
     icon: 'camera',
     label: 'カフェ・フィルム',
   },
   kyoto_walk: {
-    bg: 'from-[#E8EEF3] via-[#EEF2F5] to-[#DFDFDF]',
-    glow: 'bg-[#7A9BB8]/20',
-    ink: 'text-[#2E465C]',
+    bg: 'from-[#EBF1FF] via-[#F2F4F6] to-[#D1D6DB]',
+    glow: 'bg-brand/20',
+    ink: 'text-[#003AAD]',
     icon: 'sunset',
     label: 'キャンパス散歩',
   },
   library_desk: {
-    bg: 'from-[#F1EFEA] via-[#EBE8E1] to-[#E0DCD3]',
-    glow: 'bg-[#A68B6B]/20',
-    ink: 'text-[#4B3F33]',
+    bg: 'from-[#FFF9E7] via-[#FFF9E7] to-[#FFE69B]',
+    glow: 'bg-[#FFC342]/20',
+    ink: 'text-[#333D4B]',
     icon: 'book',
     label: '図書館・自習',
   },
   vinyl_corner: {
-    bg: 'from-[#EAECEF] via-[#E2E5EC] to-[#D8DBE3]',
-    glow: 'bg-[#6A759B]/20',
-    ink: 'text-[#313850]',
+    bg: 'from-[#E5E8EB] via-[#E5E8EB] to-[#D1D6DB]',
+    glow: 'bg-[#6B7684]/20',
+    ink: 'text-ink-primary',
     icon: 'music',
     label: '音楽・レコード',
   },
   campus_coffee: {
-    bg: 'from-[#F2ECE6] via-[#EBE2D8] to-[#E1D4C6]',
-    glow: 'bg-[#B38867]/20',
-    ink: 'text-[#523925]',
+    bg: 'from-[#FFF3E0] via-[#FFF3E0] to-[#FFE0B0]',
+    glow: 'bg-[#FE9800]/20',
+    ink: 'text-[#333D4B]',
     icon: 'coffee',
     label: 'コーヒーブレイク',
   },
   evening_sky: {
-    bg: 'from-[#E5EAF4] via-[#F2E9EA] to-[#EAE5EB]',
-    glow: 'bg-[#B5838D]/20',
-    ink: 'text-[#44384E]',
+    bg: 'from-[#EBF1FF] via-[#FFEEEE] to-[#FFD4D6]',
+    glow: 'bg-[#F04452]/20',
+    ink: 'text-[#333D4B]',
     icon: 'sunset',
     label: '放課後の空',
   },
@@ -105,7 +105,7 @@ export function EditorialPhoto({ scene, caption, customUrl }: EditorialPhotoProp
         </div>
       )}
       {caption && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 max-w-[85%] truncate text-center px-3.5 py-1.5 rounded-full bg-surface-card border border-line-subtle shadow-sm text-[11px] font-semibold text-ink-primary">
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 max-w-[85%] truncate text-center px-3.5 py-1.5 kn-control bg-surface-card border border-line-subtle shadow-sm text-[11px] font-semibold text-ink-primary">
           {caption}
         </div>
       )}
@@ -135,7 +135,7 @@ export function KomaPhotoAvatar({
 
   if (photo?.customUrl && !customFailed) {
     return (
-      <div className={`${sizeClass} relative rounded-full overflow-hidden ring-1 ring-[#E4E4E7] shrink-0 bg-surface-card komanavi-white-surface-dark`}>
+      <div className={`${sizeClass} relative rounded-full overflow-hidden shrink-0 bg-surface-subtle`}>
         <Image
           src={photo.customUrl}
           alt={name ? `${name}のプロフィール写真` : 'プロフィール写真'}

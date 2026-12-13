@@ -10,39 +10,10 @@ import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
 import type { CampusMapData, UniversityName } from '@/types/komanavi';
+import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 
-const INITIAL_SETUP_DONE_PREFIX = 'komanavi_initial_setup_done_v1_';
-
-export function getInitialSetupDoneKey(scope: string): string {
-  return `${INITIAL_SETUP_DONE_PREFIX}${scope || 'local'}`;
-}
-
-export function isInitialSetupDone(scope: string): boolean {
-  if (typeof window === 'undefined') return true;
-  try {
-    return window.localStorage.getItem(getInitialSetupDoneKey(scope)) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-export function markInitialSetupDone(scope: string): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(getInitialSetupDoneKey(scope), 'true');
-  } catch {
-    // Ignore storage failures
-  }
-}
-
-export function clearInitialSetupDone(scope: string): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.removeItem(getInitialSetupDoneKey(scope));
-  } catch {
-    // Ignore storage failures
-  }
-}
+// Preserve existing komanavi_initial_setup_done_v1_ records across auth restoration.
+export { getInitialSetupDoneKey, isInitialSetupDone, markInitialSetupDone, clearInitialSetupDone } from '@/lib/initialSetupState';
 
 interface InitialSetupModalProps {
   open: boolean;
@@ -247,7 +218,7 @@ export function InitialSetupModal({
       onReplaceTransitFavorites(draftStations, draftLines);
     }
     onSetFirstPeriodReminder(draftFirstPeriodReminder);
-    if (!isGuest) {
+    if (!isGuest && FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation) {
       onSetLocationSharing(draftLocationSharing);
     }
     setSaving(true);
@@ -273,7 +244,7 @@ export function InitialSetupModal({
           {/* Header */}
           <div className="px-5 pt-5 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0">
             <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="crayon-blue-badge px-2.5 py-0.5 rounded-full text-[11px] font-bold">
+              <span className="crayon-blue-badge px-2.5 py-0.5 kn-tag">
                 初期設定 {step} / 2
               </span>
               <span className="text-[11px] font-semibold text-[var(--kn-text-muted)] truncate">
@@ -315,7 +286,7 @@ export function InitialSetupModal({
                               onSelectCampus(camp.name);
                               if (step1Error && totalFavs > 0) setStep1Error(null);
                             }}
-                            className={`px-3 py-1.5 rounded-full text-[12px] font-bold smooth-tap transition-colors ${
+                            className={`px-3 py-1.5 kn-control text-[12px] font-bold smooth-tap transition-colors ${
                               selected
                                 ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                                 : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -344,7 +315,7 @@ export function InitialSetupModal({
                     <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">
                       お気に入り駅・路線
                     </span>
-                    <span className="font-num px-2 py-0.5 rounded-full bg-[var(--kn-surface)] text-[11px] font-bold text-[var(--kn-text-primary)]">
+                    <span className="font-num px-2 py-0.5 kn-tag bg-[var(--kn-surface)] text-[var(--kn-text-primary)]">
                       ★ {totalFavs}件選択
                     </span>
                   </div>
@@ -375,7 +346,7 @@ export function InitialSetupModal({
                                   addTransitFavorite('station', st);
                                 }
                               }}
-                              className={`min-h-[36px] px-3 py-1 rounded-full text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1 ${
+                              className={`min-h-[36px] px-3 py-1 kn-control text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1 ${
                                 active
                                   ? 'crayon-yellow-badge'
                                   : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -383,7 +354,7 @@ export function InitialSetupModal({
                             >
                               <AppIcon
                                 name="star"
-                                className={`w-3 h-3 ${active ? 'text-[#D97706]' : 'text-[var(--kn-text-muted)]'}`}
+                                className={`w-3 h-3 ${active ? 'text-[#E45600]' : 'text-[var(--kn-text-muted)]'}`}
                               />
                               <span>{st}</span>
                             </button>
@@ -394,9 +365,9 @@ export function InitialSetupModal({
                             key={`setup_cst_${st}`}
                             type="button"
                             onClick={() => setDraftStations((prev) => prev.filter((x) => x !== st))}
-                            className="crayon-yellow-badge min-h-[36px] px-3 py-1 rounded-full text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1"
+                            className="crayon-yellow-badge min-h-[36px] px-3 py-1 kn-control text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1"
                           >
-                            <AppIcon name="star" className="w-3 h-3 text-[#D97706]" />
+                            <AppIcon name="star" className="w-3 h-3 text-[#E45600]" />
                             <span>{st}</span>
                           </button>
                         ))}
@@ -424,7 +395,7 @@ export function InitialSetupModal({
                                   addTransitFavorite('line', ln);
                                 }
                               }}
-                              className={`min-h-[36px] px-3 py-1 rounded-full text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1 ${
+                              className={`min-h-[36px] px-3 py-1 kn-control text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1 ${
                                 active
                                   ? 'crayon-yellow-badge'
                                   : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -432,7 +403,7 @@ export function InitialSetupModal({
                             >
                               <AppIcon
                                 name="star"
-                                className={`w-3 h-3 ${active ? 'text-[#D97706]' : 'text-[var(--kn-text-muted)]'}`}
+                                className={`w-3 h-3 ${active ? 'text-[#E45600]' : 'text-[var(--kn-text-muted)]'}`}
                               />
                               <span>{ln}</span>
                             </button>
@@ -443,9 +414,9 @@ export function InitialSetupModal({
                             key={`setup_cln_${ln}`}
                             type="button"
                             onClick={() => setDraftLines((prev) => prev.filter((x) => x !== ln))}
-                            className="crayon-yellow-badge min-h-[36px] px-3 py-1 rounded-full text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1"
+                            className="crayon-yellow-badge min-h-[36px] px-3 py-1 kn-control text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1"
                           >
-                            <AppIcon name="star" className="w-3 h-3 text-[#D97706]" />
+                            <AppIcon name="star" className="w-3 h-3 text-[#E45600]" />
                             <span>{ln}</span>
                           </button>
                         ))}
@@ -466,7 +437,7 @@ export function InitialSetupModal({
                         addTransitFavorite(clean.endsWith('駅') ? 'station' : 'line', clean);
                       }}
                       placeholder="他の駅・路線を追加（例: 阪急京都線）"
-                      className="flex-1 min-w-0 bg-[var(--kn-surface)] rounded-full px-3 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)]"
+                      className="flex-1 min-w-0 bg-[var(--kn-surface)] kn-control px-3 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)]"
                     />
                     <button
                       type="button"
@@ -475,7 +446,7 @@ export function InitialSetupModal({
                         if (!clean) return;
                         addTransitFavorite(clean.endsWith('駅') ? 'station' : 'line', clean);
                       }}
-                      className="px-3.5 py-2 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold shrink-0 smooth-tap"
+                      className="px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold shrink-0 smooth-tap"
                     >
                       追加
                     </button>
@@ -534,7 +505,7 @@ export function InitialSetupModal({
                               setDraftYear(active ? '' : g);
                               if (step2Error && draftFaculty && !active) setStep2Error(null);
                             }}
-                            className={`py-1.5 rounded-full text-[11px] font-bold text-center whitespace-nowrap smooth-tap transition-colors ${
+                            className={`py-1.5 kn-control text-[11px] font-bold text-center whitespace-nowrap smooth-tap transition-colors ${
                               active
                                 ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                                 : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -584,10 +555,10 @@ export function InitialSetupModal({
                   <div className="py-2.5 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">
-                        大学公式・休講・遅延プッシュ
+                        対応範囲内の大学公式・休講・遅延通知
                       </div>
                       <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
-                        休講・補講・教室変更・お気に入り路線の遅延
+                        対応している情報源から取得できた休講・補講・教室変更・路線情報
                       </div>
                     </div>
                     <button
@@ -608,7 +579,7 @@ export function InitialSetupModal({
                     </button>
                   </div>
 
-                  {!isGuest ? (
+                  {FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation && (!isGuest ? (
                     <div className="pt-2.5 flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">
@@ -639,7 +610,7 @@ export function InitialSetupModal({
                     <div className="pt-2.5 text-[11px] text-[var(--kn-text-muted)]">
                       ※ キャンパスマップ位置共有は .ac.jp 会員登録後に設定できます
                     </div>
-                  )}
+                  ))}
                 </div>
               </>
             )}
@@ -650,7 +621,7 @@ export function InitialSetupModal({
             {step === 1 ? (
               <>
                 {step1Error && (
-                  <p role="alert" className="text-[12px] font-semibold text-[#DC2626] mb-2 text-center">
+                  <p role="alert" className="text-[12px] font-semibold text-[#D22030] mb-2 text-center">
                     {step1Error}
                   </p>
                 )}
@@ -676,7 +647,7 @@ export function InitialSetupModal({
             ) : (
               <>
                 {step2Error && (
-                  <p role="alert" className="text-[12px] font-semibold text-[#DC2626] mb-2 text-center">
+                  <p role="alert" className="text-[12px] font-semibold text-[#D22030] mb-2 text-center">
                     {step2Error}
                   </p>
                 )}

@@ -8,6 +8,7 @@ import {
 } from '../courseSearchEngine.ts';
 import {
   decideCatalogSyncAction,
+  catalogCacheKey,
   syncUniversityCatalogFromR2,
 } from '../catalogCache.ts';
 
@@ -15,14 +16,14 @@ function createMemoryBackend() {
   const map = new Map();
   return {
     map,
-    async get(key) {
-      return map.get(key) ?? null;
+    async get(key, year) {
+      return map.get(`${key}:${year}`) ?? null;
     },
     async set(rec) {
-      map.set(rec.uniId, rec);
+      map.set(`${rec.uniId}:${rec.academicYear}`, rec);
     },
-    async delete(key) {
-      map.delete(key);
+    async delete(key, year) {
+      map.delete(`${key}:${year}`);
     },
   };
 }
@@ -153,6 +154,33 @@ describe('Phase A2 Offline Search Engine (Japanese NFKC/Kana + 10k Benchmark)', 
 });
 
 describe('Phase A2 R2 Static Catalog SHA-256 Delta Sync & Gzip Cache', () => {
+  it('isolates academic years even with identical hashes, aliases and offline fallback', async () => {
+    const backend = createMemoryBackend();
+    const params = { uniId: 'ritsumeikan', universityName: '立命館大学', backend, r2CatalogBaseUrl: 'https://catalog.example.org' };
+    const fetcher = async (url) => {
+      const year = Number(/catalog\/(\d{4})\//.exec(url)?.[1]);
+      if (url.endsWith('manifest.json')) return Response.json({ universities: {
+        ritsumei: { sha256: 'same-hash', file: `catalog/${year}/courses.json` },
+      } });
+      return Response.json([{ code: String(year), title: `Year ${year}`, university_id: 'ritsumei' }]);
+    };
+    const first = await syncUniversityCatalogFromR2({ ...params, academicYear: 2026, fetcher });
+    const second = await syncUniversityCatalogFromR2({ ...params, academicYear: 2027, fetcher });
+    assert.equal(first.record.academicYear, 2026);
+    assert.equal(second.record.academicYear, 2027);
+    assert.equal(second.status, 'r2-updated');
+    assert.equal(second.record.courses[0].courseCode, '2027');
+    assert.ok(backend.map.has(catalogCacheKey('ritsumei', 2026)));
+    assert.ok(backend.map.has(catalogCacheKey('ritsumei', 2027)));
+    const offline = await syncUniversityCatalogFromR2({ ...params, academicYear: 2028, fetcher: async () => { throw new Error('offline'); } });
+    assert.equal(offline.record, null);
+    const hit = await syncUniversityCatalogFromR2({ ...params, academicYear: 2026, fetcher });
+    assert.equal(hit.status, 'cache-hit-unchanged');
+    // A legacy backend returning a different year is rejected before a hash comparison.
+    const legacy = await syncUniversityCatalogFromR2({ ...params, academicYear: 2027,
+      backend: { ...backend, get: async () => first.record }, fetcher: async () => { throw new Error('offline'); } });
+    assert.equal(legacy.record, null);
+  });
   it('decides skip-unchanged vs fetch-r2 vs fallback-local accurately', () => {
     assert.equal(
       decideCatalogSyncAction({

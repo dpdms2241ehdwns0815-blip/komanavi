@@ -6,14 +6,28 @@
  *   disables/hides paid like packs (IAP / RevenueCat), and hides commercial review-boost reward banners.
  *
  * - Commercial Mode (`commercialEnabled: true` or `NEXT_PUBLIC_COMMERCIAL_MODE=true`):
- *   Restores full monetization immediately (AdMob 320x50 & Adaptive Banners, iOS ATT,
- *   RevenueCat / StoreKit / Google Play Billing IAP like packs, daily 5-like limit,
- *   and first-time 50-char review +10 like boost rewards).
+ *   Enables code paths for a separately reviewed future paid release. The first release
+ *   keeps the non-profit default and does not activate AdMob, IAP, or ATT automatically.
  */
 export const APP_COMMERCIAL_CONFIG = {
   commercialEnabled: false,
   nonProfitDefault: true,
 } as const;
+
+/** First-release capability gate. Keep disabled capabilities in the codebase so they can be re-enabled deliberately. */
+export const FIRST_RELEASE_FEATURE_FLAGS = {
+  enableRealtimeLocation: false,
+  enableKomaPersonalRequests: false,
+  enableVoiceFeatures: false,
+  enableCampusSocialFeed: true,
+  enableFleaMarket: false,
+} as const;
+
+export type FirstReleaseFeature = keyof typeof FIRST_RELEASE_FEATURE_FLAGS;
+
+export function isFirstReleaseFeatureEnabled(feature: FirstReleaseFeature): boolean {
+  return FIRST_RELEASE_FEATURE_FLAGS[feature];
+}
 
 let emergencyReadOnlyRuntimeOverride: boolean | null = null;
 
@@ -47,11 +61,18 @@ export function isIapEnabled(): boolean {
   return isCommercialMode();
 }
 
-export const DEFAULT_CURRENT_SEMESTER = '2026-spring';
+export function getJstAcademicSemester(now = new Date()): string {
+  const year = Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Tokyo', year: 'numeric' }).format(now));
+  const month = Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Tokyo', month: 'numeric' }).format(now));
+  const academicYear = month < 4 ? year - 1 : year;
+  return `${academicYear}-${month >= 4 && month <= 9 ? 'spring' : 'fall'}`;
+}
+
+export const DEFAULT_CURRENT_SEMESTER = getJstAcademicSemester();
 
 export function getCurrentSemester(): string {
   const raw = (process.env.NEXT_PUBLIC_CURRENT_SEMESTER ?? '').trim();
-  return raw || DEFAULT_CURRENT_SEMESTER;
+  return raw || getJstAcademicSemester();
 }
 
 export function isReviewBoostEnabled(): boolean {

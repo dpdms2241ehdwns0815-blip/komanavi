@@ -5,6 +5,7 @@ import type { BackgroundGeolocationPlugin } from '@capacitor-community/backgroun
 import { Clipboard } from '@capacitor/clipboard';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { logSafeError } from '@/lib/safeLogger';
+import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { getClassHours } from '@/data/classHours';
 import { hapticLight } from '@/lib/haptics';
@@ -18,6 +19,11 @@ interface TimetableWidgetPlugin {
 
 const TimetableWidget = registerPlugin<TimetableWidgetPlugin>('TimetableWidget');
 const BackgroundGeolocation = registerPlugin<BackgroundGeolocationPlugin>('BackgroundGeolocation');
+
+export async function clearTimetableWidgetSnapshot(): Promise<void> {
+  if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable('TimetableWidget')) return;
+  await TimetableWidget.clearSnapshot();
+}
 
 export {
   checkRealOsPermissions,
@@ -294,7 +300,12 @@ export function startCampusGeofenceWatch(params: {
   totalRadiusMeters: number;
   onUpdate: (snap: GeofenceWatchSnapshot) => void;
 }): () => void {
-  if (!params.enabled || typeof window === 'undefined' || !('geolocation' in navigator)) {
+  if (
+    !FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation ||
+    !params.enabled ||
+    typeof window === 'undefined' ||
+    !('geolocation' in navigator)
+  ) {
     return () => {};
   }
 

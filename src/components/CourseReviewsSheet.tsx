@@ -59,32 +59,32 @@ export function StarRatingPickerModal({
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-[70] flex items-end justify-center p-0">
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.sheetHandlers}
-          className="relative w-full max-w-full bg-[#FFFFFF] rounded-t-3xl border border-[#E4E4E7] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-3.5 shadow-2xl anim-up"
+          className="relative w-full max-w-full bg-[#FFFFFF] rounded-t-3xl border border-line-subtle p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-3.5 shadow-2xl anim-up"
         >
-          <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E4E4E7] rounded-full mx-auto cursor-grab" />
+          <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E5E8EB] rounded-full mx-auto cursor-grab" />
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h4 className="text-[15px] font-bold text-[#111111]">星評価を選択</h4>
-              <p className="text-[10.5px] text-[#71717A]">大きなボタンで4項目を正確に入力できます</p>
+              <h4 className="text-[15px] font-bold text-ink-primary">星評価を選択</h4>
+              <p className="text-[10.5px] text-[var(--kn-text-muted)]">大きなボタンで4項目を正確に入力できます</p>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px]"
+              className="w-7 h-7 rounded-full bg-surface-subtle border border-line-subtle text-[var(--kn-text-muted)] text-[12px]"
             >
               ✕
             </button>
           </div>
           <div className="space-y-2.5">
             {rows.map((row) => (
-              <div key={row.key} className="p-3 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
+              <div key={row.key} className="p-3 rounded-2xl bg-[#F9FAFB] border border-line-subtle space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[12px] font-bold text-[#111111]">{row.label}</span>
-                  <span className="text-[10px] text-[#71717A]">{row.hint}</span>
+                  <span className="text-[12px] font-bold text-ink-primary">{row.label}</span>
+                  <span className="text-[10px] text-[var(--kn-text-muted)]">{row.hint}</span>
                 </div>
                 <div className="grid grid-cols-5 gap-1.5">
                   {[1, 2, 3, 4, 5].map((star) => (
@@ -94,8 +94,8 @@ export function StarRatingPickerModal({
                       onClick={() => update(row.key, star)}
                       className={`py-2 rounded-xl border font-num text-[13px] font-bold smooth-tap ${
                         star <= row.val
-                          ? 'bg-[#111111] border-[#111111] text-[#FFFFFF]'
-                          : 'bg-[#FFFFFF] border-[#E4E4E7] text-[#71717A]'
+                          ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
+                          : 'bg-[#FFFFFF] border-line-subtle text-[var(--kn-text-muted)]'
                       }`}
                     >
                       ★{star}
@@ -108,7 +108,7 @@ export function StarRatingPickerModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-3 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
+            className="w-full py-3 rounded-2xl bg-[#191F28] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
           >
             この評価で決定
           </button>
@@ -172,7 +172,7 @@ export function AllCourseReviewsModal({
   return (
     <ModalPortal>
       <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-[65]')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
@@ -181,22 +181,22 @@ export function AllCourseReviewsModal({
           <div
             ref={swipe.headerDragZoneRef}
             {...swipe.headerHandlers}
-            className="p-4 pb-3 border-b border-[#E4E4E7] shrink-0 cursor-grab active:cursor-grabbing select-none"
+            className="p-4 pb-3 border-b border-line-subtle shrink-0 cursor-grab active:cursor-grabbing select-none"
           >
             <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-[15px] font-bold text-[#111111] truncate">
+                <h3 className="text-[15px] font-bold text-ink-primary truncate">
                   在学生レビュー全件 · {reviews.length}件
                 </h3>
-                <p className="text-[10.5px] text-[#71717A] truncate">
+                <p className="text-[10.5px] text-[var(--kn-text-muted)] truncate">
                   {courseTitle} · {professor}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                className="w-7 h-7 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[#71717A] text-[12px] shrink-0"
+                className="w-7 h-7 rounded-full bg-surface-subtle border border-line-subtle text-[var(--kn-text-muted)] text-[12px] shrink-0"
               >
                 ✕
               </button>
@@ -205,10 +205,10 @@ export function AllCourseReviewsModal({
 
           <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 space-y-3.5">
             {/* AI 5-Criterion Summary */}
-            <div className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+            <div className="p-3.5 rounded-2xl bg-[#F9FAFB] border border-line-subtle space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11.5px] font-bold text-[#111111]">AI 5基準レビュー要約</span>
-                <span className="font-num text-[9.5px] px-2 py-0.5 rounded-full bg-[#111111] text-[#FFFFFF]">
+                <span className="text-[11.5px] font-bold text-ink-primary">AI 5基準レビュー要約</span>
+                <span className="font-num px-2 py-0.5 kn-tag bg-[#191F28] text-[#FFFFFF]">
                   {loadingSummary ? '解析中...' : `${reviews.length}件集計`}
                 </span>
               </div>
@@ -217,9 +217,9 @@ export function AllCourseReviewsModal({
                   <SkeletonLoader variant="reviewsSummary" />
                 ) : (
                   summaryItems.map((item) => (
-                    <div key={item.label} className="p-2.5 rounded-xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-0.5">
-                      <div className="text-[10.5px] font-bold text-[#111111]">{item.label}</div>
-                      <div className="text-[11px] text-[#3F3F46] leading-relaxed">{item.body}</div>
+                    <div key={item.label} className="p-2.5 rounded-xl bg-[#FFFFFF] border border-line-subtle space-y-0.5">
+                      <div className="text-[10.5px] font-bold text-ink-primary">{item.label}</div>
+                      <div className="text-[11px] text-[#333D4B] leading-relaxed">{item.body}</div>
                     </div>
                   ))
                 )}
@@ -228,13 +228,13 @@ export function AllCourseReviewsModal({
 
             {/* All Individual Reviews */}
             <div className="space-y-2">
-              <div className="text-[11.5px] font-bold text-[#111111]">投稿されたレビュー・過去問メモ</div>
+              <div className="text-[11.5px] font-bold text-ink-primary">投稿されたレビュー・過去問メモ</div>
               {reviews.map((rev) => {
                 const canDelete = Boolean(onDeleteReview && (rev.isMine || (currentUserId && rev.authorUserId === currentUserId)));
                 return (
-                  <div key={rev.id} className="p-3 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-[10px] text-[#71717A] font-num">
-                      <span className="font-semibold text-[#111111] truncate">{rev.authorLabel}</span>
+                  <div key={rev.id} className="p-3 rounded-2xl bg-[#FFFFFF] border border-line-subtle space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--kn-text-muted)] font-num">
+                      <span className="font-semibold text-ink-primary truncate">{rev.authorLabel}</span>
                       <div className="flex items-center gap-2 shrink-0">
                         <span>
                           総合★{rev.overall} · 楽単★{rev.easiness} · {rev.examFormat}
@@ -243,15 +243,15 @@ export function AllCourseReviewsModal({
                           <button
                             type="button"
                             onClick={() => setPendingDeleteId(rev.id)}
-                            className="text-[#EF4444] font-bold underline"
+                            className="text-[#F04452] font-bold underline"
                           >
                             削除
                           </button>
                         )}
                       </div>
                     </div>
-                    <p className="text-[12px] text-[#111111] leading-relaxed">{rev.comment}</p>
-                    <div className="text-[9.5px] text-[#71717A]">
+                    <p className="text-[12px] text-ink-primary leading-relaxed">{rev.comment}</p>
+                    <div className="text-[9.5px] text-[var(--kn-text-muted)]">
                       出席: {rev.attendance} · {rev.createdAt}
                     </div>
                   </div>

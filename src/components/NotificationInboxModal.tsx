@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { ChatInvitationInbox } from '@/components/ChatInvitationInbox';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
@@ -22,14 +23,14 @@ interface NotificationInboxModalProps {
 }
 
 const KIND_BADGE: Record<AppNotificationItem['kind'], { label: string; cls: string }> = {
-  reply: { label: 'コメント', cls: 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]' },
-  match: { label: 'グループチャット', cls: 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]' },
-  like: { label: 'リクエスト', cls: 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]' },
-  footprint: { label: 'フィード', cls: 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]' },
-  koma_msg: { label: 'メッセージ', cls: 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]' },
-  cancel: { label: '休講・授業', cls: 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]' },
-  verify: { label: 'お知らせ', cls: 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]' },
-  system: { label: 'お知らせ', cls: 'bg-[#F4F4F5] text-[#52525B] border-[#E4E4E7]' },
+  reply: { label: 'コメント', cls: 'bg-surface-subtle text-ink-secondary border-line-subtle' },
+  match: { label: 'グループチャット', cls: 'bg-surface-subtle text-ink-secondary border-line-subtle' },
+  like: { label: 'リクエスト', cls: 'bg-surface-subtle text-ink-secondary border-line-subtle' },
+  footprint: { label: 'フィード', cls: 'bg-surface-subtle text-ink-secondary border-line-subtle' },
+  koma_msg: { label: 'メッセージ', cls: 'bg-surface-subtle text-ink-secondary border-line-subtle' },
+  cancel: { label: '休講・授業', cls: 'bg-surface-subtle text-ink-secondary border-line-subtle' },
+  verify: { label: 'お知らせ', cls: 'bg-surface-subtle text-ink-secondary border-line-subtle' },
+  system: { label: 'お知らせ', cls: 'bg-surface-subtle text-ink-secondary border-line-subtle' },
 };
 
 export function NotificationInboxModal({
@@ -48,7 +49,7 @@ export function NotificationInboxModal({
   return (
     <ModalPortal>
       <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-[58]')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#111111]/30 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/30 anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
@@ -72,7 +73,7 @@ export function NotificationInboxModal({
                   <button
                     type="button"
                     onClick={onMarkAllRead}
-                    className="px-3 py-1 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[10.5px] font-bold smooth-tap"
+                    className="px-3 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold smooth-tap"
                   >
                     すべて既読
                   </button>
@@ -89,6 +90,7 @@ export function NotificationInboxModal({
           </div>
 
           <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pt-1 pb-6 bg-[var(--kn-bg)]">
+            <ChatInvitationInbox />
             {items.length === 0 ? (
               <div className="kn-section-card py-14 text-center text-[12.5px] text-[var(--kn-text-secondary)]">
                 新しい通知はありません
@@ -103,7 +105,7 @@ export function NotificationInboxModal({
                       type="button"
                       onClick={() => onSelectItem(item)}
                       className={`w-full text-left px-4 py-3.5 transition-colors space-y-1 ${
-                        item.read ? 'bg-[var(--kn-surface)] hover:bg-[#FAFAFA]' : 'bg-[#F8F9FB]'
+                        item.read ? 'bg-[var(--kn-surface)] hover:bg-[#F9FAFB]' : 'bg-[#F9FAFB]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">

@@ -1,6 +1,7 @@
 node_modules/
 .next/
 .next-dev/
+.next-dev-*/
 out/
 *.tsbuildinfo
 .env
@@ -37,11 +38,17 @@ android/app/src/main/java/jp/komanavi/*
 !android/app/src/main/java/jp/komanavi/app/
 android/app/src/main/java/jp/komanavi/app/*
 !android/app/src/main/java/jp/komanavi/app/DeviceFontPlugin.java
+!android/app/src/main/java/jp/komanavi/app/TimetableWidgetPlugin.java
+!android/app/src/main/java/jp/komanavi/app/TimetableWidgetProvider.java
 !android/app/src/main/res/
 android/app/src/main/res/*
 !android/app/src/main/res/drawable*/
 android/app/src/main/res/drawable*/*
 !android/app/src/main/res/drawable*/splash.png
+!android/app/src/main/res/xml/
+android/app/src/main/res/xml/*
+!android/app/src/main/res/xml/timetable_widget_info.xml
+!android/app/src/main/res/xml/file_paths.xml
 !android/app/src/main/res/drawable/ic_stat_komanavi.xml
 !android/app/src/main/res/mipmap*/
 android/app/src/main/res/mipmap*/*

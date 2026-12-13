@@ -303,7 +303,7 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     speech: 'ピンから位置情報を、添付メニューから写真やファイルを送れます。',
     speechAfter: '待ち合わせ場所カードを送信しました。学事お知らせ行や吹き出し長押しでのリアクション・返信・お知らせ上部固定も使えます。',
     explainLines: [
-      '一覧画面では上段の60分メモ、大学別の学事お知らせ、\n友だち・グループトークをすっきり見渡せます。',
+      '「すべて」には友だちやグループ、大学からのお知らせが並びます。\n「未読」で未読のトークだけを確認できます。',
       '入力欄の引き出しから世界対応マップの位置情報、\nギャラリー画像・ファイルもそのまま送信できます。',
     ],
     mode: 'action',
@@ -377,7 +377,7 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     speech: '募集やキャンパスフィードを利用できます。',
     speechAfter: 'コマ友画面が開きました！初期プロフィール登録を完了すると、グループチャット作成・キャンパスフィード＆ユーザー検索・プロフィール機能の実演ツアーが自動で始まります。これで全10ステップ完了です。',
     explainLines: [
-      'コマ友は同じ大学の学生限定の安心コミュニティです。\n3名以上のグループチャットやキャンパスフィードを楽しめます。',
+      'コマ友は同じ大学の学生向けコミュニティです。\n3名以上のグループチャットやキャンパスフィードを利用できます。',
       '初期登録を終えるとすぐ実演ツアーが始まります。\n以上で全10ステップの体験ガイドは完了です！',
     ],
     mode: 'action',
@@ -405,15 +405,15 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-koma-tab-groups',
     tag: '男女混合3名以上・安全ルール',
     title: '① 募集・グループチャット（男女混合は3名以上限定）',
-    speech: '募集・グループチャットでは、安全のため男女混合グループを3名以上に限定しています。',
+    speech: '募集・グループチャットでは、男女混合グループを3名以上に設定しています。',
     speechAfter: 'グループ一覧では空きコマに合う募集が優先表示され、カバー画像や参加メンバーのアバターを見ながら参加できます（上から下に引っ張って更新も可）。',
     explainLines: [
-      '安全のため「男女混合は3名以上限定（男女2名募集は不可）」という\n健全コミュニティルールで運営されています。',
+      '「男女混合は3名以上限定（男女2名募集は不可）」という\nコミュニティルールで運営されています。',
       'カバー画像や参加メンバーのアバター一覧で雰囲気を確認でき、\n画面を下に引っ張るだけで最新グループへ更新できます。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
-    whatIsIt: '男女混合は3名以上限定（男女2名募集不可）の安心設計。カバー画像や参加メンバー表示付きで空きコマ一致順に表示されます。',
+    whatIsIt: '男女混合は3名以上限定（男女2名募集不可）。カバー画像や参加メンバー表示付きで空きコマ一致順に表示されます。',
     subActions: [
       {
         targetId: 'tutorial-koma-tab-groups',
@@ -566,7 +566,7 @@ const GUEST_STEP_OVERRIDES: Record<string, { speech: string; speechAfter?: strin
     speech: '募集やキャンパスフィードの利用には、在学生認証が必要です。',
     speechAfter: '募集やキャンパスフィードは在学生認証後に利用できます。',
     explainLines: [
-      'コマ友では安全のため、同じ大学の.ac.jp在学生のみが\n3名以上の募集やキャンパスフィードに参加できます。',
+      '同じ大学の.ac.jp在学生のみが\n3名以上の募集やキャンパスフィードに参加できます。',
       '在学生認証後、募集やキャンパスフィードを利用できます。',
     ],
   },
@@ -618,7 +618,7 @@ export function getInteractiveTutorialSteps(isGuest: boolean): TutorialStepDef[]
 function SequentialLineReveal({
   text,
   revealKey,
-  className = 'text-[11.5px] font-semibold text-[#111111] leading-[1.58]',
+  className = 'text-[11.5px] font-semibold text-ink-primary leading-[1.58]',
 }: {
   text: string;
   revealKey: string;
@@ -819,16 +819,16 @@ export function TutorialOverlay({
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-50 flex items-center justify-center p-4" data-tutorial-hud="true">
-        <div onClick={() => popOut(onFinish, { lockKey: 'intro:close' })} className={`absolute inset-0 bg-[#111111]/45 ${exiting ? 'tutorial-mask-leave' : 'anim-fade'}`} />
+        <div onClick={() => popOut(onFinish, { lockKey: 'intro:close' })} className={`absolute inset-0 bg-[#191F28]/45 ${exiting ? 'tutorial-mask-leave' : 'anim-fade'}`} />
         <div onAnimationEnd={onAnimationEnd} className={`relative w-full max-w-[390px] bg-[var(--kn-surface)] rounded-3xl border border-[var(--kn-border-subtle)] p-5 shadow-[var(--kn-shadow-sheet)] max-h-[88dvh] overflow-y-auto no-scrollbar ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}>
           <div className="flex items-center justify-between">
-            <span className="crayon-yellow-badge font-num text-[11px] font-semibold px-2.5 py-0.5 rounded-full">
+            <span className="crayon-yellow-badge font-num px-2.5 py-0.5 kn-tag">
               {isGuest ? 'ゲスト向けガイド' : '使い方ガイド'} · 全{stepList.length}ステップ
             </span>
             <button
               type="button"
               onClick={() => popOut(onFinish, { lockKey: 'intro:close' })}
-              className="px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
+              className="px-3 py-1 kn-control bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
             >
               スキップ
             </button>
@@ -876,7 +876,7 @@ export function TutorialOverlay({
             <div className="p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">{activeStep.title}</span>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] shrink-0">
+                <span className="px-2 py-0.5 kn-tag crayon-neutral-badge shrink-0">
                   {activeStep.chapterTag}
                 </span>
               </div>
@@ -1411,12 +1411,12 @@ export function TutorialLiveCoachHud({
           >
 
             {[
-              ['-top-2 -right-2', '#10B981'],
-              ['-bottom-2 -left-2', '#FBBF24'],
-              ['-top-2 -left-2', '#34D399'],
-              ['-bottom-2 -right-2', '#34D399'],
-              ['-top-2 left-1/4', '#FBBF24'],
-              ['-bottom-2 right-1/4', '#3182F6'],
+              ['-top-2 -right-2', '#03B26C'],
+              ['-bottom-2 -left-2', '#FFC342'],
+              ['-top-2 -left-2', '#3FD599'],
+              ['-bottom-2 -right-2', '#3FD599'],
+              ['-top-2 left-1/4', '#FFC342'],
+              ['-bottom-2 right-1/4', '#0055FE'],
             ].map(([position, color], index) => (
               <svg
                 key={position}
@@ -1430,15 +1430,15 @@ export function TutorialLiveCoachHud({
               </svg>
             ))}
             <span
-              className="absolute top-[calc(50%-3px)] -right-2 w-1.5 h-1.5 rounded-full bg-[#10B981] tutorial-orbit-dot"
+              className="absolute top-[calc(50%-3px)] -right-2 w-1.5 h-1.5 rounded-full bg-[#03B26C] tutorial-orbit-dot"
               style={{ animationDelay: '100ms, 100ms' }}
             />
             <span
-              className="absolute -bottom-1.5 right-3 w-1.5 h-1.5 rounded-full bg-[#3182F6] tutorial-orbit-dot"
+              className="absolute -bottom-1.5 right-3 w-1.5 h-1.5 rounded-full bg-brand tutorial-orbit-dot"
               style={{ animationDelay: '180ms, 180ms' }}
             />
             <span
-              className="absolute -top-1 right-4 w-1.5 h-1.5 rounded-full bg-[#34D399] tutorial-orbit-dot"
+              className="absolute -top-1 right-4 w-1.5 h-1.5 rounded-full bg-[#3FD599] tutorial-orbit-dot"
               style={{ animationDelay: '260ms, 260ms' }}
             />
           </div>
@@ -1493,7 +1493,7 @@ export function TutorialLiveCoachHud({
             <div onAnimationEnd={onAnimationEnd} className={`pointer-events-auto w-full max-w-[366px] rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-sheet)] px-3.5 py-3 space-y-2 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="crayon-yellow-badge font-num text-[11px] font-semibold px-2.5 py-0.5 rounded-full shrink-0">
+                  <span className="crayon-yellow-badge font-num px-2.5 py-0.5 kn-tag shrink-0">
                     ステップ {stepIdx + 1}/{effectiveSteps.length}
                   </span>
                   <span className="font-num text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0">
@@ -1506,7 +1506,7 @@ export function TutorialLiveCoachHud({
                 <button
                   type="button"
                   onClick={() => popOut(onSkip, { lockKey: 'hud:skip', force: true })}
-                  className="px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0 smooth-tap"
+                  className="px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0 smooth-tap"
                 >
                   終了
                 </button>
@@ -1550,7 +1550,7 @@ export function TutorialLiveCoachHud({
                     key={st.id}
                     className={`h-1 flex-1 rounded-full transition-colors duration-300 ${
                       idx < stepIdx
-                        ? 'bg-[#10B981]'
+                        ? 'bg-[#03B26C]'
                         : idx === stepIdx
                           ? 'bg-[var(--kn-brand)]'
                           : 'bg-[var(--kn-border-subtle)]'
@@ -1576,7 +1576,7 @@ export function TutorialLiveCoachHud({
             <button
               type="button"
               onClick={() => onRecoverStepContext(step.id)}
-              className="pointer-events-auto px-4 py-2 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold shadow-lg smooth-tap"
+              className="pointer-events-auto px-4 py-2 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold shadow-lg smooth-tap"
             >
               対象画面を開く ›
             </button>
@@ -1586,7 +1586,7 @@ export function TutorialLiveCoachHud({
         {phase === 'explain_popup' && !peekScreen && (
           <div
             data-tutorial-hud="true"
-            className={`absolute inset-0 bg-[#111111]/35 flex items-center justify-center p-4 pt-[max(1rem,var(--sat))] pb-[max(1rem,var(--sab))] pointer-events-auto ${maskExiting ? 'tutorial-mask-leave' : 'tutorial-mask-reveal'}`}
+            className={`absolute inset-0 bg-[#191F28]/35 flex items-center justify-center p-4 pt-[max(1rem,var(--sat))] pb-[max(1rem,var(--sab))] pointer-events-auto ${maskExiting ? 'tutorial-mask-leave' : 'tutorial-mask-reveal'}`}
           >
             <div
               key={`popup:${step.id}`}
@@ -1598,14 +1598,14 @@ export function TutorialLiveCoachHud({
                   <span className="font-num text-[11px] font-bold text-[var(--kn-text-primary)]">
                     {activeSubPopup ? activeSubPopup.badge : '✓ 操作完了'}
                   </span>
-                  <span className="crayon-yellow-badge font-num text-[11px] font-semibold px-2.5 py-0.5 rounded-full">
+                  <span className="crayon-yellow-badge font-num px-2.5 py-0.5 kn-tag">
                     STEP {stepIdx + 1} / {effectiveSteps.length}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => popOut(onSkip, { lockKey: 'popup:skip', force: true })}
-                  className="px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] smooth-tap"
+                  className="px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] smooth-tap"
                 >
                   終了
                 </button>
@@ -1705,7 +1705,7 @@ export function TutorialLiveCoachHud({
                   cancelBeatPop();
                   setPeekScreen(false);
                 }}
-                className="px-3 py-1.5 rounded-xl bg-[#27272A] text-[11px] font-bold text-[#FFFFFF] shrink-0 smooth-tap"
+                className="px-3 py-1.5 rounded-xl bg-[#191F28] text-[11px] font-bold text-[#FFFFFF] shrink-0 smooth-tap"
               >
                 説明に戻る
               </button>

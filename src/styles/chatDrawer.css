@@ -12,7 +12,7 @@
 
 [data-chat-drawer] aside > :first-child button[aria-pressed="true"] {
   color: var(--kn-brand);
-  background: #E8F3FF;
+  background: #EBF1FF;
 }
 
 [data-chat-drawer] aside > :first-child button[aria-pressed="false"] {
@@ -96,7 +96,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-[data-chat-drawer="dm"] aside > :last-child > :nth-child(2) .bg-\[\#FAF9F6\] {
+[data-chat-drawer="dm"] aside > :last-child > :nth-child(2) .bg-\[\#F9FAFB\] {
   background: var(--kn-surface-subtle);
   overflow-wrap: anywhere;
 }
@@ -157,7 +157,7 @@
 }
 
 [data-chat-drawer] aside button[role="switch"][aria-checked="true"] > span:last-child {
-  background: #10b981;
+  background: #03B26C;
 }
 
 [data-chat-drawer] aside button[role="switch"] > span:last-child > span {

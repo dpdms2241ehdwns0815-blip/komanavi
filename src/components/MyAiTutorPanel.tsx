@@ -362,11 +362,11 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
   return (
     <div
       data-tutorial-target="tutorial-my-ai-tutor"
-      className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5"
+      className="p-3.5 rounded-2xl bg-[#F9FAFB] border border-line-subtle space-y-2.5"
     >
       {/* Clean Header (Full Title Visible, Zero Clutter Badges) */}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[12.5px] font-bold text-[#111111] whitespace-nowrap">マイAIチューター</span>
+        <span className="text-[12.5px] font-bold text-ink-primary whitespace-nowrap">マイAIチューター</span>
 
         {!tutorialActive && (
           <button
@@ -378,7 +378,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
                 setApiKeyGateOpen(true);
               }
             }}
-            className="px-2.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] hover:border-[#111111] text-[10px] font-bold text-[#111111] whitespace-nowrap shrink-0 inline-flex items-center gap-1 smooth-tap"
+            className="px-2.5 py-1 kn-control bg-[#FFFFFF] border border-line-subtle hover:border-[#191F28] text-[11px] font-bold text-ink-primary whitespace-nowrap shrink-0 inline-flex items-center gap-1 smooth-tap"
           >
             <AppIcon name="key" className="w-3 h-3" />
             <span>{hasUserApiKey ? 'API設定' : 'APIキー設定'}</span>
@@ -396,7 +396,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
             onClick={() => {
               setQaInput(tpl.prompt);
             }}
-            className="px-2.5 py-1 rounded-full bg-surface-card border border-line-subtle hover:border-line-strong text-[11px] font-semibold text-ink-primary smooth-tap"
+            className="px-2.5 py-1 kn-control bg-surface-card border border-line-subtle hover:border-line-strong text-[11px] font-semibold text-ink-primary smooth-tap"
           >
             + {tpl.label}
           </button>
@@ -418,7 +418,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
                   width={28}
                   height={28}
                   unoptimized
-                  className="w-7 h-7 rounded-lg object-cover border border-[#E4E4E7] shrink-0"
+                  className="w-7 h-7 rounded-lg object-cover border border-line-subtle shrink-0"
                 />
               ) : att.mediaType === 'audio' ? (
                 <audio src={att.dataUrl} controls preload="metadata" className="h-7 max-w-[165px]" />
@@ -435,7 +435,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
                 type="button"
                 aria-label={`${att.name}を削除`}
                 onClick={() => setAttachments((prev) => prev.filter((item) => item.id !== att.id))}
-                className="w-4 h-4 rounded-full bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#52525B] text-[9px] flex items-center justify-center shrink-0"
+                className="w-4 h-4 rounded-full bg-surface-subtle hover:bg-[#E5E8EB] text-ink-secondary text-[9px] flex items-center justify-center shrink-0"
               >
                 ✕
               </button>
@@ -445,23 +445,23 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
       )}
 
       {attachError && (
-        <div role="alert" className="text-[11px] font-semibold text-[#B91C1C] px-1">
+        <div role="alert" className="text-[11px] font-semibold text-[#BC1B2A] px-1">
           {attachError}
         </div>
       )}
 
       {/* Always-Open DM-Style Multimodal Search / Question Input Bar */}
       {recording ? (
-        <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-[26px] bg-surface-card border border-[#EF4444]/40">
+        <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-[26px] bg-surface-card border border-[#F04452]/40">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#EF4444] animate-pulse shrink-0" />
-            <span className="font-num text-[12px] font-bold text-[#111111] truncate">録音中 {recordSec}s</span>
+            <span className="w-2.5 h-2.5 rounded-full bg-[#F04452] animate-pulse shrink-0" />
+            <span className="font-num text-[12px] font-bold text-ink-primary truncate">録音中 {recordSec}s</span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => void stopVoiceRecording(false)}
-              className="px-2.5 py-1 rounded-full bg-[#F4F4F5] border border-[#E4E4E7] text-[11px] font-semibold text-[#52525B] smooth-tap"
+              className="px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] border border-line-subtle text-[11px] font-semibold text-[var(--kn-text-secondary)] smooth-tap"
             >
               キャンセル
             </button>
@@ -469,7 +469,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
               type="button"
               onClick={() => void stopVoiceRecording(true)}
               aria-label="録音を完了してAIに質問"
-              className="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] flex items-center justify-center smooth-tap"
+              className="w-8 h-8 rounded-full bg-[#191F28] text-[#FFFFFF] flex items-center justify-center smooth-tap"
             >
               <svg className="w-[15px] h-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <line x1="12" y1="19" x2="12" y2="5" />
@@ -485,7 +485,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
             disabled={qaLoading}
             onClick={() => setAttachSheetOpen(true)}
             aria-label="ギャラリー・ファイル・アーティクルを添付"
-            className="w-7 h-7 rounded-full bg-[#F4F4F5] hover:bg-[#E4E4E7] border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0 disabled:opacity-45 smooth-tap"
+            className="w-7 h-7 rounded-full bg-surface-subtle hover:bg-[#E5E8EB] border border-line-subtle text-ink-primary flex items-center justify-center shrink-0 disabled:opacity-45 smooth-tap"
           >
             <svg className="w-[15px] h-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
@@ -511,7 +511,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
             disabled={qaLoading}
             onClick={() => void startVoiceRecording()}
             aria-label="リアルタイム音声録音"
-            className="w-7 h-7 rounded-full bg-[#F4F4F5] hover:bg-[#E4E4E7] border border-[#E4E4E7] text-[#111111] flex items-center justify-center shrink-0 disabled:opacity-45 smooth-tap"
+            className="w-7 h-7 rounded-full bg-surface-subtle hover:bg-[#E5E8EB] border border-line-subtle text-ink-primary flex items-center justify-center shrink-0 disabled:opacity-45 smooth-tap"
           >
             <svg className="w-[14.5px] h-[14.5px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
@@ -536,7 +536,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
                   : QUICK_QUESTION_TEMPLATES[0].prompt;
               void handleAskTutor(qaInput.trim() || defaultPrompt);
             }}
-            className="px-3 py-1.5 rounded-full bg-brand hover:bg-brand-hover text-white text-[11px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
+            className="px-3 py-1.5 kn-control bg-brand hover:bg-brand-hover text-white text-[11px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
           >
             {qaLoading ? '応答中...' : '質問する'}
           </button>
@@ -567,21 +567,21 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
           <div className="absolute inset-0 z-[140] flex items-center justify-center p-5">
             <div
               onClick={() => setApiKeyGateOpen(false)}
-              className="absolute inset-0 bg-[#111111]/45 anim-fade"
+              className="absolute inset-0 bg-[#191F28]/45 anim-fade"
             />
-            <div className="relative w-full max-w-[340px] bg-[#FFFFFF] rounded-3xl border border-[#E4E4E7] p-5 shadow-xl anim-pop space-y-3 text-center">
-              <div className="w-10 h-10 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] mx-auto flex items-center justify-center text-[#111111]">
+            <div className="relative w-full max-w-[340px] bg-[#FFFFFF] rounded-3xl border border-line-subtle p-5 shadow-xl anim-pop space-y-3 text-center">
+              <div className="w-10 h-10 rounded-2xl bg-surface-subtle border border-line-subtle mx-auto flex items-center justify-center text-ink-primary">
                 <AppIcon name="key" className="w-5 h-5" />
               </div>
-              <h3 className="text-[15px] font-bold text-[#111111]">APIキーが未登録です</h3>
-              <p className="text-[11.5px] text-[#71717A] leading-relaxed">
+              <h3 className="text-[15px] font-bold text-ink-primary">APIキーが未登録です</h3>
+              <p className="text-[11.5px] text-[var(--kn-text-muted)] leading-relaxed">
                 利用にはGeminiまたはChatGPTのAPIキーが必要です。マイページで設定してください。
               </p>
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setApiKeyGateOpen(false)}
-                  className="py-2.5 rounded-2xl bg-[#F4F4F5] border border-[#E4E4E7] text-[12px] font-semibold text-[#71717A] smooth-tap"
+                  className="py-2.5 rounded-2xl bg-surface-subtle border border-line-subtle text-[12px] font-semibold text-[var(--kn-text-muted)] smooth-tap"
                 >
                   とじる
                 </button>
@@ -591,7 +591,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
                     setApiKeyGateOpen(false);
                     onNavigateToAiSettings?.();
                   }}
-                  className="py-2.5 rounded-2xl bg-[#111111] text-[#FFFFFF] text-[12px] font-bold smooth-tap"
+                  className="py-2.5 rounded-2xl bg-[#191F28] text-[#FFFFFF] text-[12px] font-bold smooth-tap"
                 >
                   API登録ページへ ›
                 </button>

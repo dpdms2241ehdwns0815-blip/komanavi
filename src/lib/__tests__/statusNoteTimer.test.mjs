@@ -115,7 +115,7 @@ test('statusNoteTimer computes real-time 12h countdown, sub-minute formatting, a
   assert.equal(delayInFinalMinute, 12_050);
 });
 
-test('status note real-time timer wiring is present across store, page, components, and live service', () => {
+test('stored notes expire for compatibility without exposing status messages in the inbox or map', () => {
   const storeSrc = fs.readFileSync(path.join(repoRoot, 'src/stores/communityFeedStore.ts'), 'utf8');
   assert.ok(storeSrc.includes('myNoteExpiresAt'));
   assert.ok(storeSrc.includes('setMyNoteExpiresAt'));
@@ -124,15 +124,13 @@ test('status note real-time timer wiring is present across store, page, componen
   assert.ok(pageSrc.includes('resolveMyStatusNoteState'));
   assert.ok(pageSrc.includes('reconcileFriendNotesWithClock'));
   assert.ok(pageSrc.includes('getNextStatusNoteTickDelayMs'));
-  assert.ok(pageSrc.includes('myNoteExpiresAt={myNoteExpiresAt}'));
+  assert.ok(!pageSrc.includes('onUpdateMyNote='));
 
   const messagesSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
-  assert.ok(messagesSrc.includes('formatStatusNoteRemainingLabel'));
-  assert.ok(messagesSrc.includes('hasSubMinuteNote'));
+  assert.doesNotMatch(messagesSrc, /tutorial-my-note|hasSubMinuteNote|editingNote|activeViewingNote/);
 
   const mapSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
-  assert.ok(mapSrc.includes('computeStatusNoteRemainingDetails'));
-  assert.ok(mapSrc.includes('formatStatusNoteRemainingLabel'));
+  assert.doesNotMatch(mapSrc, /findFriendMemoText|myStatusText/);
 
   const liveSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/liveSocialService.ts'), 'utf8');
   assert.ok(liveSrc.includes('fetchMyStatusNoteRemote'));

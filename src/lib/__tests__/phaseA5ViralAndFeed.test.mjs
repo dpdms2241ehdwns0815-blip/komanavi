@@ -39,7 +39,7 @@ const {
   isGroupAutoArchived,
   rankCampusGroupsForStudent,
 } = await import('../campusGroups.ts');
-const { parseSesSnsWebhookPayload } = await import('../../../workers/media-api/src/sesWebhook.ts');
+import { parseSignedTestPayload as parseSesSnsWebhookPayload } from '../../../workers/media-api/tests/snsTestHelper.mjs';
 
 test('Phase A5 Viral Engine builds all 6 zero-cost viral loop cards and deep links (#1, #4, #5, #6, #8, #9)', () => {
   assert.equal(VIRAL_LOOP_IDS.length, 6);
@@ -335,7 +335,7 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   const komaChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
   const komaInboxCheckSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaInboxModal.tsx'), 'utf8');
   assert.equal(komaChapterSrc.includes('w-2 h-2 rounded-full bg-[#FFFFFF]'), false, 'KomaTomo message unread dot must not be white');
-  assert.ok(komaChapterSrc.includes('bg-[#EF4444]') && komaInboxCheckSrc.includes('w-2 h-2 rounded-full bg-[#EF4444]'), 'KomaTomo & inbox unread dots must be red');
+  assert.ok(komaChapterSrc.includes('bg-[#F04452]') && komaInboxCheckSrc.includes('w-2 h-2 rounded-full bg-[#F04452]'), 'KomaTomo & inbox unread dots must be red');
 
   const campusGroupsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
   assert.equal(campusGroupsSrc.includes('男女混合 · 3名以上'), false, 'Main group cards must omit 男女混合 · 3名以上 label');
@@ -360,7 +360,7 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.equal(feedComp.includes('w-18'), false, 'Invalid Tailwind w-18 must not exist (prevents giant avatar)');
   assert.equal(feedComp.includes('w-13'), false, 'Invalid Tailwind w-13 must not exist (prevents giant avatar)');
   assert.equal(feedComp.includes('ストーリーズ'), false, 'Stories feature must be completely removed');
-  assert.equal(feedComp.includes('fixed inset-0'), false, 'Modals must use absolute inset-0 inside phone frame');
+  assert.ok(feedComp.includes('fixed inset-0 z-[100] bg-[var(--kn-bg)]'), 'Composer now intentionally uses a full viewport portal layer');
   assert.ok(feedComp.includes('sticky top-0'), 'Feed search bar must dock cleanly under fixed KomaTomo header');
   assert.ok(feedComp.includes('externalCloseModalsSignal'), 'CampusInstagramFeed must close demo modals cleanly on tour transitions');
 

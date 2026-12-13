@@ -167,7 +167,7 @@ test('preset transit chip confirmation and post-tutorial mandatory InitialSetupM
   assert.ok(setupSrc.includes('所属学部と学年を選択してください'));
   assert.ok(setupSrc.includes("const [draftFaculty, setDraftFaculty] = useState('');"));
   assert.ok(setupSrc.includes("const [draftYear, setDraftYear] = useState('');"));
-  assert.ok(setupSrc.includes('text-[#DC2626]'));
+  assert.ok(setupSrc.includes('text-[#D22030]'));
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   assert.ok(pageSrc.includes('InitialSetupModal'));

@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 
 interface ModalPortalProps {
@@ -18,6 +18,28 @@ const getServerSnapshot = () => null;
  */
 export function ModalPortal({ children }: ModalPortalProps) {
   const container = useSyncExternalStore(emptySubscribe, getModalContainer, getServerSnapshot);
+  const portalRootRef = useRef<HTMLDivElement | null>(null);
+  const previousActiveElementRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!container || !portalRootRef.current) return;
+    previousActiveElementRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusFrame = window.requestAnimationFrame(() => {
+      const root = portalRootRef.current;
+      const focusTarget = root?.querySelector<HTMLElement>('[data-modal-autofocus], [role="dialog"], button, input, textarea, select, [tabindex]:not([tabindex="-1"])');
+      if (!focusTarget) return;
+      if (focusTarget.getAttribute('role') === 'dialog' && !focusTarget.hasAttribute('tabindex')) {
+        focusTarget.setAttribute('tabindex', '-1');
+      }
+      focusTarget.focus({ preventScroll: true });
+    });
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      previousActiveElementRef.current?.focus({ preventScroll: true });
+      previousActiveElementRef.current = null;
+    };
+  }, [container]);
+
   if (!container) return null;
   const stopBubble = (e: React.SyntheticEvent) => {
     e.stopPropagation();
@@ -25,6 +47,7 @@ export function ModalPortal({ children }: ModalPortalProps) {
   return createPortal(
     <div
       data-komanavi-overlay="true"
+      ref={portalRootRef}
       className="contents"
       onTouchStart={stopBubble}
       onTouchMove={stopBubble}
@@ -54,11 +77,11 @@ export function SheetGrabberBar({
       <button
         {...grabberProps}
         type="button"
-        className="min-w-[44px] min-h-[44px] px-7 rounded-full flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--kn-border-focus)]"
+        className="min-w-[44px] min-h-[44px] px-7 kn-control flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--kn-border-focus)]"
       >
         <span
           className={`h-1 rounded-full block ${
-            isFullscreen ? 'w-12 bg-[#A1A1AA]' : 'w-10 bg-[#D4D4D8]'
+            isFullscreen ? 'w-12 bg-[#8B95A1]' : 'w-10 bg-[#D1D6DB]'
           }`}
         />
       </button>

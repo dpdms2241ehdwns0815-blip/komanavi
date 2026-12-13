@@ -6,7 +6,7 @@ import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
 import { useCommunitySwipe } from './useCommunitySwipe';
 import { hapticLight } from '@/lib/haptics';
-import { formatMeetupPreview, getChatListMediaPreview } from '@/lib/meetupMessage';
+import { ChatListMessagePreview } from '@/components/chat/ChatListMessagePreview';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
@@ -44,12 +44,13 @@ interface KomaInboxModalProps {
   onAcceptRequest?: (req: KomaIncomingTalkRequest) => void;
   onDeclineRequest?: (req: KomaIncomingTalkRequest) => void;
   onBlockRequest?: (req: KomaIncomingTalkRequest) => void;
-  onReportRequest?: (req: KomaIncomingTalkRequest) => void;
+  onReportRequest?: (req: KomaIncomingTalkRequest) => Promise<void>;
   onInspectProfile?: (profile: KomaProfile) => void;
   onRefresh?: () => Promise<void>;
   onCloseInbox: () => void;
   onOpenThread: (kthId: string) => void;
-  onRequestsViewed?: () => void;
+  seenRequestIds: string[];
+  onRequestsViewed: (ids: string[]) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -76,6 +77,7 @@ export function KomaInboxModal({
   onRefresh,
   onCloseInbox,
   onOpenThread,
+  seenRequestIds,
   onRequestsViewed,
   onToast,
 }: KomaInboxModalProps) {
@@ -84,8 +86,8 @@ export function KomaInboxModal({
   const threads = useMemo(() => term ? allThreads.filter((thread) =>
     [thread.name, profiles.find((p) => p.id === thread.profileId)?.name, ...thread.messages.map((m) => m.text)]
       .some((text) => text?.toLowerCase().includes(term))) : allThreads, [allThreads, profiles, term]);
-  const incomingRequests = term ? allRequests.filter((r) =>
-    [r.profile.name, r.message].some((text) => text.toLowerCase().includes(term))) : allRequests;
+  const incomingRequests = useMemo(() => term ? allRequests.filter((r) =>
+    [r.profile.name, r.message].some((text) => text.toLowerCase().includes(term))) : allRequests, [allRequests, term]);
   const chatNowMs = useChatClockTick();
   const [activeTab, setActiveTab] = useState<'threads' | 'requests'>(initialTab);
   const [tabAnimClass, setTabAnimClass] = useState(
@@ -120,13 +122,16 @@ export function KomaInboxModal({
     setOpenMenuReqId(null);
   }, [activeTab]);
 
-  // Viewing the request list counts as "seen" so the red unread dot clears
+  // A search can hide pending requests. Only mark the displayed subset as seen.
+  const unseenRequests = useMemo(() => {
+    const seen = new Set(seenRequestIds);
+    return incomingRequests.filter((request) => !seen.has(request.id));
+  }, [incomingRequests, seenRequestIds]);
   useEffect(() => {
-    if (activeTab === 'requests' && incomingRequests.length > 0) {
-      onRequestsViewed?.();
+    if (activeTab === 'requests' && unseenRequests.length) {
+      onRequestsViewed(unseenRequests.map((request) => request.id));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, incomingRequests.length]);
+  }, [activeTab, unseenRequests, onRequestsViewed]);
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -196,46 +201,44 @@ export function KomaInboxModal({
           {searchOpen && (
             <div className="mx-4 flex items-center gap-1 pb-2">
               <button type="button" aria-label="戻る" title="検索を閉じる" onClick={onCloseSearch} className="kn-press w-[44px] h-[44px]">←</button>
-              <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} aria-label="トーク検索"
-                placeholder="名前・メッセージを検索" className="min-w-0 flex-1 bg-white rounded-2xl px-3 min-h-[44px] text-base" />
+              <input name="komanavi-inbox-search" autoComplete="off" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} aria-label="トーク検索"
+                placeholder="名前・メッセージを検索" className="min-w-0 flex-1 bg-[var(--kn-surface)] rounded-2xl px-3 min-h-[44px] text-base" />
             </div>
           )}
-          {(
-            <div className="px-3.5 pb-2.5 bg-[var(--kn-bg)] shrink-0">
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-[#E5E8EC]">
-                <button
-                  type="button"
-                  aria-pressed={activeTab === 'threads'}
-                  onClick={() => switchInboxTab('threads')}
-                  className={`min-h-[36px] px-1 rounded-[11px] text-[12px] tracking-tight font-bold transition-colors inline-flex items-center justify-center gap-1 smooth-tap ${
-                    activeTab === 'threads'
-                      ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                      : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                  }`}
-                >
-                  <span>トーク ({sortedThreads.length})</span>
-                  {hasUnreadThreads && (
-                    <span className="w-2 h-2 rounded-full bg-[#EF4444]" aria-label="未読トークあり" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={activeTab === 'requests'}
-                  onClick={() => switchInboxTab('requests')}
-                  className={`min-h-[36px] px-1 rounded-[11px] text-[12px] tracking-tight font-bold transition-colors inline-flex items-center justify-center gap-1 smooth-tap ${
-                    activeTab === 'requests'
-                      ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                      : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                  }`}
-                >
-                  <span>メッセージリクエスト</span>
-                  {incomingRequests.length > 0 && (
-                    <span className="w-2 h-2 rounded-full bg-[#EF4444]" aria-label="受信リクエストあり" />
-                  )}
-                </button>
-              </div>
+          <div className="px-3.5 pb-2.5 bg-[var(--kn-bg)] shrink-0">
+            <div className="grid grid-cols-[0.85fr_1.15fr] gap-1 p-1 rounded-full bg-[var(--kn-surface-hover)]">
+              <button
+                type="button"
+                aria-pressed={activeTab === 'threads'}
+                onClick={() => switchInboxTab('threads')}
+                className={`min-h-[40px] px-1 rounded-full text-[12px] whitespace-nowrap tracking-tight font-semibold transition-colors inline-flex items-center justify-center gap-1 smooth-tap ${
+                  activeTab === 'threads'
+                    ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
+                    : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                }`}
+              >
+                <span>トーク ({sortedThreads.length})</span>
+                {hasUnreadThreads && (
+                  <span className="w-2 h-2 rounded-full bg-[#F04452]" aria-label="未読トークあり" />
+                )}
+              </button>
+              <button
+                type="button"
+                aria-pressed={activeTab === 'requests'}
+                onClick={() => switchInboxTab('requests')}
+                className={`min-h-[40px] px-1 rounded-full text-[12px] whitespace-nowrap tracking-tight font-semibold transition-colors inline-flex items-center justify-center gap-1 smooth-tap ${
+                  activeTab === 'requests'
+                    ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
+                    : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                }`}
+              >
+                <span>メッセージリクエスト</span>
+                {unseenRequests.length > 0 && (
+                  <span className="w-2 h-2 rounded-full bg-[#F04452]" aria-label="受信リクエストあり" />
+                )}
+              </button>
             </div>
-          )}
+          </div>
 
           <div key={activeTab} data-community-panel className={`flex flex-col flex-1 min-h-0 ${tabAnimClass}`}>
           {activeTab === 'requests' ? (
@@ -260,17 +263,18 @@ export function KomaInboxModal({
               <div
                 className="px-3.5 pt-1 pb-[calc(7rem+var(--sab))] space-y-3 min-h-full"
               >
-              <div className="px-1 py-0.5 text-[var(--kn-text-secondary)] text-[12px] font-medium flex items-center gap-1.5">
-                <AppIcon name="shield" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] shrink-0" />
-                <span>承認するまで返信できず、辞退しても通知されません</span>
-              </div>
+              {incomingRequests.length > 0 && (
+                <p className="px-1 text-[12px] text-[var(--kn-text-secondary)] flex items-center gap-1.5">
+                  <AppIcon name="shield" className="w-4 h-4 shrink-0" />
+                  辞退しても相手には通知されません
+                </p>
+              )}
 
               {incomingRequests.length === 0 ? (
-                <div className="py-16 px-6 text-center kn-section-card space-y-1.5">
-                  <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">新しいリクエストはありません</div>
-                  <p className="text-[12px] text-[var(--kn-text-secondary)]">
-                    届いたリクエストはここに表示されます
-                  </p>
+                <div className="py-14 px-4 text-center kn-section-card" role="status">
+                  <AppIcon name={term ? 'search' : 'mail'} className="w-8 h-8 mx-auto mb-4 text-[var(--kn-text-muted)]" />
+                  <div className="kn-title">{term ? '該当するリクエストはありません' : '新しいリクエストはありません'}</div>
+                  <p className="kn-sub mt-1.5">{term ? '別の名前やキーワードで検索してください' : '届いたリクエストはここに表示されます'}</p>
                 </div>
               ) : (
                 incomingRequests.map((req) => (
@@ -296,7 +300,7 @@ export function KomaInboxModal({
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                             <span className="text-[15px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate">{req.profile.name}</span>
-                            <span className="px-2.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[10.5px] font-semibold text-[var(--kn-text-secondary)] shrink-0">
+                            <span className="px-2.5 py-0.5 kn-tag crayon-blue-badge truncate max-w-full">
                               {req.purposeTag}
                             </span>
                           </div>
@@ -308,11 +312,11 @@ export function KomaInboxModal({
 
                       <div className="flex items-center gap-1 shrink-0 relative pt-0.5">
                         {reportedRequestIds.includes(req.id) && (
-                          <span className="px-2 py-0.5 rounded-full bg-[#FEF2F2] text-[#DC2626] text-[10px] font-semibold">
+                          <span className="px-2 py-0.5 kn-tag crayon-pink-badge">
                             通報済
                           </span>
                         )}
-                        <span className="font-num px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[10.5px] font-semibold">
+                        <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
                           {formatNoticeRelativeDate(req.createdAtIso || req.receivedAt, { now: chatNowMs })}
                         </span>
                         <button
@@ -323,7 +327,7 @@ export function KomaInboxModal({
                             e.stopPropagation();
                             setOpenMenuReqId((prev) => (prev === req.id ? null : req.id));
                           }}
-                          className="w-7 h-7 rounded-full hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center text-[#8E8E93] text-xs font-bold smooth-tap"
+                          className="w-7 h-7 rounded-full hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center text-[#8B95A1] text-xs font-bold smooth-tap"
                         >
                           •••
                         </button>
@@ -341,31 +345,37 @@ export function KomaInboxModal({
                                   void hapticLight();
                                   onBlockRequest(req);
                                 }}
-                                className="w-full px-3.5 py-2.5 text-left text-[12px] font-semibold text-[#DC2626] hover:bg-[var(--kn-surface-subtle)]"
+                                className="w-full px-3.5 py-2.5 text-left text-[12px] font-semibold text-[#D22030] hover:bg-[var(--kn-surface-subtle)]"
                               >
                                 ブロック
                               </button>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenMenuReqId(null);
-                                setReportedRequestIds((prev) => (prev.includes(req.id) ? prev : [...prev, req.id]));
-                                void hapticLight();
-                                onReportRequest?.(req);
-                                onToast?.(`${req.profile.name}さんのリクエストを通報しました`);
-                              }}
-                              className="w-full px-3.5 py-2.5 text-left text-[12px] font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)]"
-                            >
-                              通報
-                            </button>
+                            {onReportRequest && !reportedRequestIds.includes(req.id) && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  setOpenMenuReqId(null);
+                                  void hapticLight();
+                                  try {
+                                    await onReportRequest(req);
+                                    setReportedRequestIds((prev) => [...prev, req.id]);
+                                    onToast?.(`${req.profile.name}さんのリクエストを通報しました`);
+                                  } catch {
+                                    onToast?.('通報できませんでした。もう一度お試しください。');
+                                  }
+                                }}
+                                className="w-full px-3.5 py-2.5 text-left text-[12px] font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)]"
+                              >
+                                通報
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
                     </div>
 
                     <div className="space-y-3">
-                      <p className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] text-[13px] text-[var(--kn-text-primary)] leading-[1.6] break-words">
+                      <p className="py-1 text-[14px] text-[var(--kn-text-primary)] leading-[1.6] break-words">
                         {req.message}
                       </p>
 
@@ -376,7 +386,7 @@ export function KomaInboxModal({
                             void hapticLight();
                             onDeclineRequest?.(req);
                           }}
-                          className="px-4 h-10 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12.5px] font-semibold text-[var(--kn-text-secondary)] whitespace-nowrap transition-colors smooth-tap"
+                          className="px-5 h-[44px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[13px] font-semibold text-[var(--kn-text-secondary)] whitespace-nowrap transition-colors smooth-tap"
                         >
                           辞退
                         </button>
@@ -386,7 +396,7 @@ export function KomaInboxModal({
                             void hapticLight();
                             onAcceptRequest?.(req);
                           }}
-                          className="flex-1 h-10 px-4 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12.5px] font-bold whitespace-nowrap transition-colors smooth-tap"
+                          className="flex-1 h-[44px] px-4 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold whitespace-nowrap transition-colors smooth-tap"
                         >
                           承認してトーク
                         </button>
@@ -420,7 +430,7 @@ export function KomaInboxModal({
                     <button
                       type="button"
                       onClick={() => switchInboxTab('requests')}
-                      className="px-4 py-2.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12.5px] font-bold smooth-tap"
+                      className="px-4 py-2.5 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
                     >
                       受信リクエストを確認
                     </button>
@@ -445,7 +455,7 @@ export function KomaInboxModal({
               />
               <div ref={inboxPull.contentRef} className="min-h-full px-3.5 pt-1 pb-[calc(7rem+var(--sab))]">
               <div
-                className="rounded-[20px] bg-[#FFFFFF] divide-y divide-[var(--kn-border-subtle)] overflow-hidden"
+                className="kn-inbox-list rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] overflow-hidden"
               >
               {sortedThreads.map((kth) => {
                 const profMatch = profiles.find((p) => p.id === kth.profileId);
@@ -453,8 +463,6 @@ export function KomaInboxModal({
                 const isPinned = pinnedThreadIds.includes(kth.id);
                 const isMuted = mutedThreadIds.includes(kth.id);
                 const isUnread = Boolean(kth.unread && !isMuted);
-                const mediaBadge = getChatListMediaPreview(last);
-                const previewText = last ? formatMeetupPreview(last.text ?? '') : '';
                 return (
                   <div
                     key={kth.id}
@@ -486,18 +494,18 @@ export function KomaInboxModal({
                       }
                       onOpenThread(kth.id);
                     }}
-                    className="px-3.5 py-3 flex items-center gap-3 cursor-pointer hover:bg-[var(--kn-surface-subtle)] transition-colors select-none"
+                    className="kn-inbox-row px-4 py-4 flex items-center gap-3.5 cursor-pointer hover:bg-[var(--kn-surface-subtle)] transition-colors select-none"
                   >
                     <KomaPhotoAvatar
                       photo={profMatch ? getKomaAccountAvatarPhoto(profMatch) : undefined}
                       doodleIdx={profMatch?.doodleIdx}
                       name={kth.name}
-                      sizeClass="w-[44px] h-[44px] shrink-0"
+                      sizeClass="w-12 h-12 shrink-0"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2 min-w-0">
                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                          <span className={`text-[14px] font-bold text-[#191F28] truncate`}>
+                          <span className={`text-[15px] font-semibold text-[var(--kn-text-primary)] truncate`}>
                             {kth.name}
                           </span>
                           {isPinned && (
@@ -511,29 +519,13 @@ export function KomaInboxModal({
                             </span>
                           )}
                         </div>
-                        <span className={`font-num text-[11px] shrink-0 ${isUnread ? 'font-bold text-[var(--kn-text-primary)]' : 'text-[var(--kn-text-muted)]'}`}>
+                        <span className="font-num text-[11px] font-normal shrink-0 text-[var(--kn-text-muted)]">
                           {formatNoticeRelativeDate(last?.createdAtIso ?? last?.time ?? kth.time, { now: chatNowMs })}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2 mt-1 min-w-0">
-                        {mediaBadge ? (
-                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
-                              isUnread ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
-                            }`}>
-                              <AppIcon name={mediaBadge.icon} className="w-3 h-3" />
-                              <span>{mediaBadge.label}</span>
-                            </span>
-                            <span className={`text-[12.5px] truncate min-w-0 ${isUnread ? 'font-semibold text-[var(--kn-text-primary)]' : 'text-[var(--kn-text-secondary)]'}`}>
-                              {mediaBadge.text}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className={`text-[12.5px] truncate min-w-0 flex-1 ${isUnread ? 'font-semibold text-[var(--kn-text-primary)]' : 'text-[var(--kn-text-secondary)]'}`}>
-                            {previewText}
-                          </span>
-                        )}
-                        {isUnread && <span className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0" aria-label="未読" />}
+                        <ChatListMessagePreview message={last} />
+                        {isUnread && <span className="w-[7px] h-[7px] rounded-full bg-[var(--kn-brand)] shrink-0" aria-label="未読" />}
                       </div>
                     </div>
                   </div>
@@ -556,7 +548,7 @@ export function KomaInboxModal({
                 className="w-full max-w-full space-y-2 anim-up"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="rounded-[20px] bg-[#FFFFFF] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                <div className="kn-inbox-list rounded-[20px] bg-[var(--kn-surface)] overflow-hidden">
                   <div className="px-4 py-2.5 text-center text-[11.5px] font-semibold text-[var(--kn-text-secondary)] truncate">
                     {actionSheetThread.name}
                   </div>
@@ -586,7 +578,7 @@ export function KomaInboxModal({
                       onDeleteThread?.(actionSheetThread.id);
                       setActionSheetThread(null);
                     }}
-                    className="w-full px-4 py-3.5 text-center text-[14px] font-bold text-[#EF4444] hover:bg-[#FEF2F2] transition-colors"
+                    className="w-full px-4 py-3.5 text-center text-[14px] font-bold text-[#F04452] hover:bg-[#FFEEEE] transition-colors"
                   >
                     トークを削除
                   </button>

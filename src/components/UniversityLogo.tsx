@@ -12,29 +12,29 @@ interface UniversityLogoProps {
 const UNIVERSITY_MONOGRAM_COLORS: Record<string, { bg: string; fg: string; ring: string }> = {
   ritsumei: { bg: '#8B1D24', fg: '#FFFFFF', ring: '#71161C' },
   doshisha: { bg: '#5B2B82', fg: '#FFFFFF', ring: '#482069' },
-  kwangaku: { bg: '#3182F6', fg: '#FFFFFF', ring: '#3182F6' },
-  kansai: { bg: '#3182F6', fg: '#FFFFFF', ring: '#3182F6' },
-  utokyo: { bg: '#3182F6', fg: '#FFFFFF', ring: '#3182F6' },
-  kyoto: { bg: '#3182F6', fg: '#FFFFFF', ring: '#3182F6' },
-  osaka: { bg: '#3182F6', fg: '#FFFFFF', ring: '#3182F6' },
+  kwangaku: { bg: 'var(--kn-brand)', fg: '#FFFFFF', ring: 'var(--kn-brand)' },
+  kansai: { bg: 'var(--kn-brand)', fg: '#FFFFFF', ring: 'var(--kn-brand)' },
+  utokyo: { bg: 'var(--kn-brand)', fg: '#FFFFFF', ring: 'var(--kn-brand)' },
+  kyoto: { bg: 'var(--kn-brand)', fg: '#FFFFFF', ring: 'var(--kn-brand)' },
+  osaka: { bg: 'var(--kn-brand)', fg: '#FFFFFF', ring: 'var(--kn-brand)' },
   waseda: { bg: '#7A1C1C', fg: '#FFFFFF', ring: '#5E1515' },
-  keio: { bg: '#3182F6', fg: '#FFFFFF', ring: '#3182F6' },
+  keio: { bg: 'var(--kn-brand)', fg: '#FFFFFF', ring: 'var(--kn-brand)' },
   meiji: { bg: '#4C1D95', fg: '#FFFFFF', ring: '#3B0764' },
   aogaku: { bg: '#065F46', fg: '#FFFFFF', ring: '#064E3B' },
   rikkyo: { bg: '#6D28D9', fg: '#FFFFFF', ring: '#5B21B6' },
-  chuo: { bg: '#3182F6', fg: '#FFFFFF', ring: '#3182F6' },
+  chuo: { bg: 'var(--kn-brand)', fg: '#FFFFFF', ring: 'var(--kn-brand)' },
   hosei: { bg: '#C2410C', fg: '#FFFFFF', ring: '#9A3412' },
-  kindai: { bg: '#3182F6', fg: '#FFFFFF', ring: '#3182F6' },
+  kindai: { bg: 'var(--kn-brand)', fg: '#FFFFFF', ring: 'var(--kn-brand)' },
   sophia: { bg: '#7F1D1D', fg: '#FFFFFF', ring: '#631717' },
 };
 
 const FALLBACK_MONOGRAM_PALETTE = [
-  { bg: '#3182F6', fg: '#FFFFFF', ring: '#3182F6' },
+  { bg: 'var(--kn-brand)', fg: '#FFFFFF', ring: 'var(--kn-brand)' },
   { bg: '#374151', fg: '#FFFFFF', ring: '#1F2937' },
   { bg: '#0F766E', fg: '#FFFFFF', ring: '#115E59' },
-  { bg: '#3182F6', fg: '#FFFFFF', ring: '#3182F6' },
+  { bg: 'var(--kn-brand)', fg: '#FFFFFF', ring: 'var(--kn-brand)' },
   { bg: '#9F1239', fg: '#FFFFFF', ring: '#881337' },
-  { bg: '#3182F6', fg: '#FFFFFF', ring: '#3182F6' },
+  { bg: 'var(--kn-brand)', fg: '#FFFFFF', ring: 'var(--kn-brand)' },
 ] as const;
 
 function pickMonogramColors(uniId: string) {

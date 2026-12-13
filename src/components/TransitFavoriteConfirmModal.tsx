@@ -42,7 +42,7 @@ export function TransitFavoriteConfirmModal({
                 「{draft.value}」を追加しますか？
               </h3>
               <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed">
-                お気に入りの{kindLabel}に登録すると、遅延・運転見合わせ発生時にプッシュ通知でお知らせします。
+                対応している{kindLabel}に登録すると、遅延・運転見合わせ情報を取得できた場合にプッシュ通知でお知らせします。
               </p>
             </div>
           </div>

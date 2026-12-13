@@ -360,7 +360,7 @@ export function TelegramAttachSheetModal({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[70]')}>
-        <div onClick={() => onChangeTab(null)} className="absolute inset-0 bg-[#111111]/40 anim-fade" />
+        <div onClick={() => onChangeTab(null)} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
@@ -383,14 +383,14 @@ export function TelegramAttachSheetModal({
             <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="w-7" />
-              <h4 className="text-[14.5px] font-bold text-[#111111] tracking-tight">
+              <h4 className="text-[14.5px] font-bold text-ink-primary tracking-tight">
                 {openTab === 'gallery' ? 'ギャラリー' : openTab === 'file' ? 'ファイル' : '位置情報'}
               </h4>
               <button
                 type="button"
                 aria-label="閉じる"
                 onClick={() => onChangeTab(null)}
-                className="w-7 h-7 rounded-full bg-[#F4F4F5] text-[#52525B] text-[12px] flex items-center justify-center shrink-0"
+                className="w-7 h-7 rounded-full bg-surface-subtle text-ink-secondary text-[12px] flex items-center justify-center shrink-0"
               >
                 ✕
               </button>
@@ -405,7 +405,7 @@ export function TelegramAttachSheetModal({
                     <button
                       type="button"
                       onClick={captureCameraFrame}
-                      className="row-span-2 relative rounded-[10px] overflow-hidden bg-[#18181B] min-h-[210px] smooth-tap"
+                      className="row-span-2 relative rounded-[10px] overflow-hidden bg-[#191F28] min-h-[210px] smooth-tap"
                     >
                       <video
                         ref={cameraVideoRef}
@@ -416,7 +416,7 @@ export function TelegramAttachSheetModal({
                           cameraReady ? 'opacity-100' : 'opacity-0'
                         }`}
                       />
-                      <span className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-[#111111]/45 text-[#FFFFFF] flex items-center justify-center">
+                      <span className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-[#191F28]/45 text-[#FFFFFF] flex items-center justify-center">
                         <AppIcon name="camera" className="w-4 h-4" />
                       </span>
                       {!cameraReady && (
@@ -429,13 +429,13 @@ export function TelegramAttachSheetModal({
                     {stagedPhotos
                       .filter((item) => !item.id.startsWith('dev_'))
                       .map((item, idx) => (
-                        <div key={item.id} className="relative aspect-square rounded-[4px] overflow-hidden bg-[#F4F4F5]">
+                        <div key={item.id} className="relative aspect-square rounded-[4px] overflow-hidden bg-surface-subtle">
                           <Image src={item.previewUrl} alt={item.file.name} fill unoptimized sizes="150px" className="object-cover" />
                           <button
                             type="button"
                             aria-label="選択を解除"
                             onClick={() => setStagedPhotos((prev) => prev.filter((p) => p.id !== item.id))}
-                            className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[#111111] text-[#FFFFFF] font-num text-[11px] font-bold ring-2 ring-[#FFFFFF] flex items-center justify-center shadow"
+                            className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[#191F28] text-[#FFFFFF] font-num text-[11px] font-bold ring-2 ring-[#FFFFFF] flex items-center justify-center shadow"
                           >
                             {idx + 1}
                           </button>
@@ -470,14 +470,14 @@ export function TelegramAttachSheetModal({
                               ].slice(0, 8)
                             );
                           }}
-                          className="relative aspect-square rounded-[4px] overflow-hidden bg-[#F4F4F5] smooth-tap"
+                          className="relative aspect-square rounded-[4px] overflow-hidden bg-surface-subtle smooth-tap"
                         >
                           <Image src={photo.previewUrl} alt={photo.fileName} fill unoptimized sizes="150px" className="object-cover" />
                           <span
                             className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full font-num text-[11px] font-bold flex items-center justify-center shadow ${
                               stagedIdx >= 0
-                                ? 'bg-[#111111] text-[#FFFFFF] ring-2 ring-[#FFFFFF]'
-                                : 'bg-[#111111]/25 ring-[1.5px] ring-[#FFFFFF]/90 text-transparent'
+                                ? 'bg-[#191F28] text-[#FFFFFF] ring-2 ring-[#FFFFFF]'
+                                : 'bg-[#191F28]/25 ring-[1.5px] ring-[#FFFFFF]/90 text-transparent'
                             }`}
                           >
                             {stagedIdx >= 0 ? stagedIdx + 1 : '✓'}
@@ -499,7 +499,7 @@ export function TelegramAttachSheetModal({
                           });
                           onChangeTab(null);
                         }}
-                        className="relative aspect-square rounded-[4px] overflow-hidden bg-[#F4F4F5]"
+                        className="relative aspect-square rounded-[4px] overflow-hidden bg-surface-subtle"
                       >
                         <Image src={img.url} alt={img.fileName || '写真'} fill unoptimized sizes="150px" className="object-cover" />
                       </button>
@@ -508,17 +508,17 @@ export function TelegramAttachSheetModal({
                 </div>
 
                 {stagedPhotos.length > 0 && (
-                  <div className="absolute inset-x-3 bottom-[76px] z-20 p-2.5 rounded-[22px] bg-[#FFFFFF] border border-[#E4E4E7] shadow-[0_8px_24px_rgba(17,17,17,0.14)] space-y-2">
-                    <div className="flex items-center justify-between text-[10.5px] text-[#71717A] px-1">
+                  <div className="absolute inset-x-3 bottom-[76px] z-20 p-2.5 rounded-[22px] bg-[#FFFFFF] border border-line-subtle shadow-[0_8px_24px_rgba(25,31,40,0.14)] space-y-2">
+                    <div className="flex items-center justify-between text-[10.5px] text-[var(--kn-text-muted)] px-1">
                       <span>画質</span>
-                      <div className="flex items-center gap-1 bg-[#F4F4F5] p-0.5 rounded-full">
+                      <div className="flex items-center gap-1 bg-surface-subtle p-0.5 rounded-[var(--kn-radius-sm)]">
                         {(['standard', 'hd'] as const).map((mode) => (
                           <button
                             key={mode}
                             type="button"
                             onClick={() => setPendingQualityMode(mode)}
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold transition ${
-                              pendingQualityMode === mode ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#71717A]'
+                            className={`px-2.5 py-0.5 kn-tag transition ${
+                              pendingQualityMode === mode ? 'bg-[#191F28] text-[#FFFFFF]' : 'text-[var(--kn-text-muted)]'
                             }`}
                           >
                             {mode === 'standard' ? '標準' : '高画質'}
@@ -532,14 +532,14 @@ export function TelegramAttachSheetModal({
                         value={caption}
                         onChange={(e) => setCaption(e.target.value)}
                         placeholder="キャプションを追加..."
-                        className="flex-1 rounded-full bg-[#F4F4F5] px-3.5 py-1.5 text-[12.5px] text-[#111111] placeholder:text-[#8E8E93] outline-none"
+                        className="flex-1 kn-control bg-[var(--kn-surface-subtle)] px-3.5 py-1.5 text-[12.5px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
                       />
                       <button
                         type="button"
                         disabled={uploading}
                         onClick={() => void handleSendStagedPhotos()}
                         aria-label="写真を送信"
-                        className="w-8 h-8 rounded-full bg-[#111111] text-[#FFFFFF] flex items-center justify-center shrink-0 disabled:opacity-45 smooth-tap"
+                        className="w-8 h-8 rounded-full bg-[#191F28] text-[#FFFFFF] flex items-center justify-center shrink-0 disabled:opacity-45 smooth-tap"
                       >
                         <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                           <line x1="12" y1="19" x2="12" y2="5" />
@@ -554,20 +554,20 @@ export function TelegramAttachSheetModal({
 
             {openTab === 'file' && (
               <div className="flex-1 min-h-0 flex flex-col overflow-y-auto no-scrollbar p-3 pb-[88px] gap-3">
-                <div className="rounded-[20px] bg-[#FAF9F6] border border-[#E4E4E7] divide-y divide-[#EFEFEF] overflow-hidden shrink-0">
+                <div className="rounded-[20px] bg-[#F9FAFB] border border-line-subtle divide-y divide-[#F2F4F6] overflow-hidden shrink-0">
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full px-4 py-3 hover:bg-[#F4F4F5] flex items-center gap-3 text-left transition smooth-tap"
+                    className="w-full px-4 py-3 hover:bg-surface-subtle flex items-center gap-3 text-left transition smooth-tap"
                   >
-                    <div className="w-9 h-9 rounded-full bg-[#111111] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-[#191F28] text-[#FFFFFF] flex items-center justify-center shrink-0">
                       <AppIcon name="folder" className="w-4 h-4" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[13.5px] font-bold text-[#111111]">内部ストレージ・ファイル</div>
-                      <div className="text-[11px] text-[#71717A]">PDF · Office資料 · ZIP（最大25MB）</div>
+                      <div className="text-[13.5px] font-bold text-ink-primary">内部ストレージ・ファイル</div>
+                      <div className="text-[11px] text-[var(--kn-text-muted)]">PDF · Office資料 · ZIP（最大25MB）</div>
                     </div>
-                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#A1A1AA] shrink-0" />
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
                   </button>
 
                   <button
@@ -576,16 +576,16 @@ export function TelegramAttachSheetModal({
                       setPendingQualityMode('hd');
                       galleryInputRef.current?.click();
                     }}
-                    className="w-full px-4 py-3 hover:bg-[#F4F4F5] flex items-center gap-3 text-left transition smooth-tap"
+                    className="w-full px-4 py-3 hover:bg-surface-subtle flex items-center gap-3 text-left transition smooth-tap"
                   >
-                    <div className="w-9 h-9 rounded-full bg-[#F59E0B] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-[#FE9800] text-[#FFFFFF] flex items-center justify-center shrink-0">
                       <AppIcon name="image" className="w-4 h-4" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[13.5px] font-bold text-[#111111]">ギャラリー（無圧縮・高画質）</div>
-                      <div className="text-[11px] text-[#71717A]">写真・動画を高画質で送信</div>
+                      <div className="text-[13.5px] font-bold text-ink-primary">ギャラリー（無圧縮・高画質）</div>
+                      <div className="text-[11px] text-[var(--kn-text-muted)]">写真・動画を高画質で送信</div>
                     </div>
-                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#A1A1AA] shrink-0" />
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
                   </button>
 
                   <button
@@ -594,31 +594,31 @@ export function TelegramAttachSheetModal({
                       onChangeTab(null);
                       onStartVoiceRecording();
                     }}
-                    className="w-full px-4 py-3 hover:bg-[#F4F4F5] flex items-center gap-3 text-left transition smooth-tap"
+                    className="w-full px-4 py-3 hover:bg-surface-subtle flex items-center gap-3 text-left transition smooth-tap"
                   >
-                    <div className="w-9 h-9 rounded-full bg-[#3182F6] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-brand text-[#FFFFFF] flex items-center justify-center shrink-0">
                       <AppIcon name="mic" className="w-4 h-4" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[13.5px] font-bold text-[#111111]">ボイスメッセージを録音</div>
-                      <div className="text-[11px] text-[#71717A]">その場で録音してトークへ送信</div>
+                      <div className="text-[13.5px] font-bold text-ink-primary">ボイスメッセージを録音</div>
+                      <div className="text-[11px] text-[var(--kn-text-muted)]">その場で録音してトークへ送信</div>
                     </div>
-                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#A1A1AA] shrink-0" />
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
                   </button>
                 </div>
 
-                <div className="flex-1 flex flex-col rounded-[20px] bg-[#FAF9F6] border border-[#E4E4E7] p-3.5 space-y-2">
-                  <div className="text-[11.5px] font-bold text-[#3182F6] px-0.5">最近のファイル</div>
+                <div className="flex-1 flex flex-col rounded-[20px] bg-[#F9FAFB] border border-line-subtle p-3.5 space-y-2">
+                  <div className="text-[11.5px] font-bold text-brand px-0.5">最近のファイル</div>
                   {mergedRecent.length === 0 ? (
                     <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
-                      <div className="w-10 h-10 rounded-2xl bg-[#FFFFFF] border border-[#E4E4E7] flex items-center justify-center text-[#A1A1AA] mb-2">
+                      <div className="w-10 h-10 rounded-2xl bg-[#FFFFFF] border border-line-subtle flex items-center justify-center text-[#8B95A1] mb-2">
                         <AppIcon name="folder" className="w-5 h-5" />
                       </div>
-                      <div className="text-[12px] font-semibold text-[#52525B]">最近のファイルはありません</div>
-                      <div className="text-[10.5px] text-[#8E8E93] mt-0.5">送信した資料や画像がここに表示されます</div>
+                      <div className="text-[12px] font-semibold text-ink-secondary">最近のファイルはありません</div>
+                      <div className="text-[10.5px] text-[#8B95A1] mt-0.5">送信した資料や画像がここに表示されます</div>
                     </div>
                   ) : (
-                    <div className="divide-y divide-[#EFEFEF]">
+                    <div className="divide-y divide-[#F2F4F6]">
                       {mergedRecent.slice(0, 12).map((rf) => {
                         const badge = getFileExtensionBadge(rf.name);
                         return (
@@ -649,8 +649,8 @@ export function TelegramAttachSheetModal({
                               {badge.label}
                             </div>
                             <div className="flex-1 min-w-0">
-                              <div className="text-[12.5px] font-bold text-[#111111] truncate">{rf.name}</div>
-                              <div className="font-num text-[10.5px] text-[#71717A]">
+                              <div className="text-[12.5px] font-bold text-ink-primary truncate">{rf.name}</div>
+                              <div className="font-num text-[10.5px] text-[var(--kn-text-muted)]">
                                 {rf.size > 0 ? formatFileSizeLabel(rf.size) : '履歴ファイル'}
                               </div>
                             </div>
@@ -700,19 +700,19 @@ export function TelegramAttachSheetModal({
                         }
                       }}
                       placeholder="場所・スポットを検索..."
-                      className="flex-1 min-w-0 px-3.5 py-2 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] shadow-[0_4px_14px_rgba(17,17,17,0.12)] text-[12px] text-[#111111] placeholder:text-[#8E8E93] outline-none"
+                      className="flex-1 min-w-0 px-3.5 py-2 kn-control bg-[#FFFFFF] border border-line-subtle shadow-[0_4px_14px_rgba(25,31,40,0.12)] text-[12px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
                     />
                     <button
                       type="button"
                       disabled={placeSearching}
                       onClick={() => void handleSearchPlaces()}
-                      className="px-3.5 py-2 rounded-full bg-[#111111] text-[#FFFFFF] text-[11.5px] font-bold shadow-[0_4px_14px_rgba(17,17,17,0.16)] shrink-0 disabled:opacity-50 smooth-tap"
+                      className="px-3.5 py-2 kn-control bg-[#191F28] text-[#FFFFFF] text-[11.5px] font-bold shadow-[0_4px_14px_rgba(25,31,40,0.16)] shrink-0 disabled:opacity-50 smooth-tap"
                     >
                       {placeSearching ? '検索中' : '検索'}
                     </button>
                   </div>
                   {placeSearchResults.length > 0 && (
-                    <div className="max-h-[120px] overflow-y-auto no-scrollbar space-y-1 p-1.5 rounded-[18px] bg-[#FFFFFF] border border-[#E4E4E7] shadow-[0_8px_24px_rgba(17,17,17,0.14)] pointer-events-auto">
+                    <div className="max-h-[120px] overflow-y-auto no-scrollbar space-y-1 p-1.5 rounded-[18px] bg-[#FFFFFF] border border-line-subtle shadow-[0_8px_24px_rgba(25,31,40,0.14)] pointer-events-auto">
                       {placeSearchResults.map((res) => (
                         <button
                           key={res.id}
@@ -723,14 +723,14 @@ export function TelegramAttachSheetModal({
                             meetupMapRef.current?.panTo(res.lat, res.lng);
                             setPlaceSearchResults([]);
                           }}
-                          className="w-full px-3 py-2 rounded-[12px] bg-[#FAF9F6] hover:bg-[#F4F4F5] flex items-center justify-between gap-2 text-left smooth-tap"
+                          className="w-full px-3 py-2 rounded-[12px] bg-[#F9FAFB] hover:bg-surface-subtle flex items-center justify-between gap-2 text-left smooth-tap"
                         >
                           <div className="min-w-0">
-                            <div className="text-[11.5px] font-bold text-[#111111] truncate inline-flex items-center gap-1">
+                            <div className="text-[11.5px] font-bold text-ink-primary truncate inline-flex items-center gap-1">
                               <AppIcon name="pin" className="w-3 h-3 shrink-0" />
                               <span className="truncate">{res.name}</span>
                             </div>
-                            <div className="text-[10px] text-[#71717A] truncate">{res.subtitle}</div>
+                            <div className="text-[10px] text-[var(--kn-text-muted)] truncate">{res.subtitle}</div>
                           </div>
                         </button>
                       ))}
@@ -746,7 +746,7 @@ export function TelegramAttachSheetModal({
                       setPickedPin(mapCenter);
                       meetupMapRef.current?.panTo(mapCenter[0], mapCenter[1]);
                     }}
-                    className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] shadow-md flex items-center justify-center smooth-tap"
+                    className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-line-subtle text-ink-primary shadow-md flex items-center justify-center smooth-tap"
                   >
                     <AppIcon name="pin" className="w-3.5 h-3.5" />
                   </button>
@@ -754,7 +754,7 @@ export function TelegramAttachSheetModal({
                     type="button"
                     aria-label="マップを拡大"
                     onClick={() => meetupMapRef.current?.zoomIn()}
-                    className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] font-bold text-[15px] shadow-md flex items-center justify-center"
+                    className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center"
                   >
                     +
                   </button>
@@ -762,7 +762,7 @@ export function TelegramAttachSheetModal({
                     type="button"
                     aria-label="マップを縮小"
                     onClick={() => meetupMapRef.current?.zoomOut()}
-                    className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] text-[#111111] font-bold text-[15px] shadow-md flex items-center justify-center"
+                    className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center"
                   >
                     −
                   </button>
@@ -770,16 +770,16 @@ export function TelegramAttachSheetModal({
 
                 <div
                   data-no-sheet-drag="true"
-                  className="absolute inset-x-3 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom,0px))+50px)] z-[420] p-1 pl-3 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] shadow-[0_6px_22px_rgba(17,17,17,0.16)] flex items-center gap-2"
+                  className="absolute inset-x-3 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom,0px))+50px)] z-[420] p-1 pl-3 rounded-full bg-[#FFFFFF] border border-line-subtle shadow-[0_6px_22px_rgba(25,31,40,0.16)] flex items-center gap-2"
                 >
-                  <AppIcon name="pin" className="w-3.5 h-3.5 text-[#111111] shrink-0" />
+                  <AppIcon name="pin" className="w-3.5 h-3.5 text-ink-primary shrink-0" />
                   <input
                     type="text"
                     value={pickedPinLabel}
                     onChange={(e) => setPickedPinLabel(e.target.value)}
                     maxLength={40}
                     placeholder="場所名を入力（任意）"
-                    className="flex-1 min-w-0 bg-transparent py-1 text-[11.5px] font-medium text-[#111111] placeholder:text-[#8E8E93] outline-none"
+                    className="flex-1 min-w-0 bg-transparent py-1 text-[11.5px] font-medium text-ink-primary placeholder:text-[#8B95A1] outline-none"
                   />
                   <button
                     type="button"
@@ -794,7 +794,7 @@ export function TelegramAttachSheetModal({
                       setPlaceSearchResults([]);
                       onChangeTab(null);
                     }}
-                    className="crayon-blue-badge px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 smooth-tap"
+                    className="crayon-blue-badge px-3 py-1.5 kn-control text-[11px] font-bold shrink-0 smooth-tap"
                   >
                     この位置を送信
                   </button>
@@ -802,7 +802,7 @@ export function TelegramAttachSheetModal({
               </div>
             )}
 
-            <div className="absolute inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] z-[430] px-1.5 py-1 rounded-full bg-[#FFFFFF] border border-[#E4E4E7] shadow-[0_8px_28px_rgba(17,17,17,0.16)] grid grid-cols-3 gap-1">
+            <div className="absolute inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] z-[430] px-1.5 py-1 kn-control bg-[#FFFFFF] border border-line-subtle shadow-[0_8px_28px_rgba(25,31,40,0.16)] grid grid-cols-3 gap-1">
               {(
                 [
                   { id: 'gallery', label: 'ギャラリー', icon: 'image' },
@@ -816,8 +816,8 @@ export function TelegramAttachSheetModal({
                     key={tab.id}
                     type="button"
                     onClick={() => onChangeTab(tab.id)}
-                    className={`py-1.5 rounded-full flex items-center justify-center gap-1.5 transition smooth-tap ${
-                      active ? 'bg-[#111111] text-[#FFFFFF]' : 'text-[#52525B] hover:bg-[#F4F4F5]'
+                    className={`py-1.5 kn-control flex items-center justify-center gap-1.5 transition smooth-tap ${
+                      active ? 'bg-[#191F28] text-[#FFFFFF]' : 'text-ink-secondary hover:bg-surface-subtle'
                     }`}
                   >
                     <AppIcon name={tab.icon as AppIconName} className="w-3.5 h-3.5 shrink-0" />

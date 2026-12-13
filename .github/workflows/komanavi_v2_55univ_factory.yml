@@ -6,22 +6,19 @@ on:
     - cron: '30 0 1,20 3 *'
     - cron: '30 0 10 4 *'
     - cron: '30 0 5 9 *'
-    # One-time Dec 9 run at 09:30 JST/KST.
-    - cron: '30 0 9 12 *'
   workflow_dispatch:
     inputs:
       academic_year:
         description: Academic year
-        type: choice
-        options: ['2026', '2027']
-        default: '2026'
+        type: string
+        default: ''
       crawl_mode:
         description: Incremental sync, full recrawl, or dry-run smoke healthcheck
         type: choice
         options: [incremental, full, smoke_dry_run]
         default: incremental
       target_univs:
-        description: Optional comma-separated Track A IDs. Blank selects all 49.
+        description: Optional comma-separated Track A IDs. Blank selects all 47.
         type: string
         default: ''
       track_b_mode:
@@ -46,7 +43,7 @@ on:
     inputs:
       academic_year:
         type: string
-        default: '2026'
+        default: ''
       crawl_mode:
         type: string
         default: incremental
@@ -67,7 +64,7 @@ on:
         default: pr_and_issue
 
 concurrency:
-  group: komanavi-v2-factory-${{ inputs.academic_year || '2026' }}
+  group: komanavi-v2-factory-${{ inputs.academic_year || 'auto' }}
   cancel-in-progress: false
 
 permissions:
@@ -105,7 +102,7 @@ jobs:
       - name: Validate factory inputs
         id: config
         env:
-          FACTORY_YEAR: ${{ inputs.academic_year || '2026' }}
+          FACTORY_YEAR: ${{ inputs.academic_year }}
           FACTORY_CRAWL_MODE: ${{ inputs.crawl_mode || 'incremental' }}
           FACTORY_TARGETS: ${{ inputs.target_univs }}
           FACTORY_MAX_SECONDS: ${{ inputs.max_univ_seconds || '5400' }}

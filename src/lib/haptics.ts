@@ -1,7 +1,7 @@
 
 
 import { Capacitor } from '@capacitor/core';
-import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { Haptics, ImpactStyle } from '@capacitor/haptics';
 
 /**
  * Lightweight native-safe haptics wrapper for Capacitor (iOS / Android).
@@ -16,8 +16,8 @@ function isNativeHapticsSupported(): boolean {
   }
 }
 
-export async function hapticLight(): Promise<void> {
-  if (!isNativeHapticsSupported()) return;
+export async function hapticLight(source?: 'age-wheel-scroll'): Promise<void> {
+  if (source !== 'age-wheel-scroll' || !isNativeHapticsSupported()) return;
   try {
     await Haptics.impact({ style: ImpactStyle.Light });
   } catch {
@@ -26,28 +26,13 @@ export async function hapticLight(): Promise<void> {
 }
 
 export async function hapticMedium(): Promise<void> {
-  if (!isNativeHapticsSupported()) return;
-  try {
-    await Haptics.impact({ style: ImpactStyle.Medium });
-  } catch {
-    // Ignore on emulators or unsupported devices
-  }
+  // Feedback is reserved for age-wheel scrolling.
 }
 
 export async function hapticSuccess(): Promise<void> {
-  if (!isNativeHapticsSupported()) return;
-  try {
-    await Haptics.notification({ type: NotificationType.Success });
-  } catch {
-    // Ignore on emulators or unsupported devices
-  }
+  // Feedback is reserved for age-wheel scrolling.
 }
 
 export async function hapticWarning(): Promise<void> {
-  if (!isNativeHapticsSupported()) return;
-  try {
-    await Haptics.notification({ type: NotificationType.Warning });
-  } catch {
-    // Ignore on emulators or unsupported devices
-  }
+  // Feedback is reserved for age-wheel scrolling.
 }

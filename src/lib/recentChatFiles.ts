@@ -47,12 +47,12 @@ export function recordRecentChatFile(entry: Omit<RecentChatFileRecord, 'id' | 'a
 
 export function getFileExtensionBadge(filename: string): { label: string; bg: string; fg: string } {
   const ext = (filename.split('.').pop() || '').toLowerCase();
-  if (ext === 'pdf') return { label: 'PDF', bg: '#FEE2E2', fg: '#B91C1C' };
-  if (['doc', 'docx'].includes(ext)) return { label: 'DOC', bg: '#E8F3FF', fg: '#3182F6' };
-  if (['xls', 'xlsx', 'csv'].includes(ext)) return { label: 'XLS', bg: '#DCFCE7', fg: '#15803D' };
-  if (['ppt', 'pptx'].includes(ext)) return { label: 'PPT', bg: '#FFEDD5', fg: '#C2410C' };
-  if (['zip', 'rar', '7z'].includes(ext)) return { label: 'ZIP', bg: '#FEF3C7', fg: '#B45309' };
-  if (['mp3', 'm4a', 'wav', 'webm', 'ogg'].includes(ext)) return { label: 'AUD', bg: '#EDE9FE', fg: '#6D28D9' };
-  if (['png', 'jpg', 'jpeg', 'webp', 'heic'].includes(ext)) return { label: 'IMG', bg: '#E8F3FF', fg: '#3182F6' };
-  return { label: ext ? ext.slice(0, 3).toUpperCase() : 'FILE', bg: '#F4F4F5', fg: '#3F3F46' };
+  if (ext === 'pdf') return { label: 'PDF', bg: '#FFEEEE', fg: '#BC1B2A' };
+  if (['doc', 'docx'].includes(ext)) return { label: 'DOC', bg: '#EBF1FF', fg: '#0055FE' };
+  if (['xls', 'xlsx', 'csv'].includes(ext)) return { label: 'XLS', bg: '#F0FAF6', fg: '#027648' };
+  if (['ppt', 'pptx'].includes(ext)) return { label: 'PPT', bg: '#FFF3E0', fg: '#4E5968' };
+  if (['zip', 'rar', '7z'].includes(ext)) return { label: 'ZIP', bg: '#FFF9E7', fg: '#4E5968' };
+  if (['mp3', 'm4a', 'wav', 'webm', 'ogg'].includes(ext)) return { label: 'AUD', bg: '#F9F0FC', fg: '#8222A2' };
+  if (['png', 'jpg', 'jpeg', 'webp', 'heic'].includes(ext)) return { label: 'IMG', bg: '#EBF1FF', fg: '#0055FE' };
+  return { label: ext ? ext.slice(0, 3).toUpperCase() : 'FILE', bg: '#F2F4F6', fg: '#333D4B' };
 }

@@ -188,6 +188,9 @@ export async function loadAndMergeUniversityDatabase(
       localCuratedCourses.length > 0 && payload !== null && hasR2Catalog
         ? [...localCuratedCourses, ...r2IncomingCourses]
         : r2IncomingCourses;
+    const quarantineUnverifiedLocalCourses = hasR2Catalog || !IS_DEMO_SEED_ENABLED;
+    const isUnverifiedPlaceholderProfessor = (course: CourseCatalogItem) =>
+      /^(担当教員|担当教員未設定|未設定|不明)$/u.test(String(course.professor ?? '').trim());
 
     // Strict per-university isolation: merge only courses belonging to activeUni
     const sanitizeCatalogItem = (c: CourseCatalogItem): CourseCatalogItem => {
@@ -215,8 +218,13 @@ export async function loadAndMergeUniversityDatabase(
     };
 
     const byCode = new Map<string, CourseCatalogItem>();
-    for (const c of ownBaseCatalog) byCode.set(c.courseCode, sanitizeCatalogItem(c));
+    for (const c of ownBaseCatalog) {
+      if (!quarantineUnverifiedLocalCourses || !isUnverifiedPlaceholderProfessor(c)) {
+        byCode.set(c.courseCode, sanitizeCatalogItem(c));
+      }
+    }
     for (const c of incomingCourses) {
+      if (quarantineUnverifiedLocalCourses && isUnverifiedPlaceholderProfessor(c) && (!hasR2Catalog || localCuratedCourses.includes(c))) continue;
       byCode.set(c.courseCode, sanitizeCatalogItem(c));
     }
     const isolatedCatalog = Array.from(byCode.values());

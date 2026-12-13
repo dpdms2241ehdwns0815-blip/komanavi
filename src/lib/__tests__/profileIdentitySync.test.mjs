@@ -13,14 +13,15 @@ const inbox = read('../../components/koma/KomaInboxModal.tsx');
 
 test('KomaTomo profiles render current account identity from the public profile RPC', () => {
   assert.match(liveSocial, /publicProfileById\.get\(kp\.user_id\)/);
-  assert.match(liveSocial, /name: accountProfile\?\.nickname \|\| kp\.nickname/);
-  assert.match(liveSocial, /avatarUrl: accountProfile\?\.custom_photo_key/);
+  assert.match(liveSocial, /mapKomaDiscoveryProfile\(\{ \.\.\.kp, nickname: accountProfile\?\.nickname \|\| kp\.nickname/);
+  const profileMapper = read('../komaProfileMapper.ts');
+  assert.match(profileMapper, /name: row\.nickname\?\.trim\(\)/);
+  assert.match(profileMapper, /avatarUrl: row\.custom_photo_key/);
   assert.match(liveSocial, /accountProfile\?\.doodle_no/);
   assert.match(shared, /if \(profile\.avatarUrl\)/);
   assert.match(shared, /return profile\.photos\.find/);
   assert.match(identityService, /const komaPublicProfileById = new Map\(komaPublicProfiles\.map/);
-  assert.match(identityService, /name: accountProfile\?\.nickname \|\| kp\.nickname/);
-  assert.match(identityService, /avatarUrl: accountProfile\?\.custom_photo_key/);
+  assert.match(identityService, /mapKomaDiscoveryProfile\(\{ \.\.\.kp, nickname: accountProfile\?\.nickname/);
 });
 
 test('DM participant self row refreshes nickname, doodle, and photo by authenticated user ID', () => {
