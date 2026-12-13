@@ -12,7 +12,7 @@
  *    - Hybrid bucket isolation:
  *        public (`R2_BUCKET_MEDIA`): avatar/{uid}/{uuid}.webp, board/{yyyy-mm}/{uuid}.webp, course_note/{yyyy-mm}/{uuid}.webp
  *        private (`R2_BUCKET_CHAT_PRIVATE`): chat/{thread_id}/{uid}/{uuid}-{rand16}.webp
- *        `GET /media/chat/{key}` verifies JWT + thread participant (`chat_members`/`komatomo_threads`),
+ *        `GET /media/chat/{key}` verifies JWT + thread participant (`chat_members`/`komatomo_threads`/`campus_group_members`),
  *        streaming with `Cache-Control: private, no-store`
  * 3) Strictly NEVER accesses `R2_BUCKET_RAW` (`komanavi-raw-syllabi`)
  * 4) Weekly Cron Trigger purges orphan `pending > 24h` & `deleted` assets in batches up to 1,000
@@ -300,6 +300,38 @@ export function createSupabaseRestMediaStore(
     },
 
     async isThreadParticipant(threadId, userId) {
+      const checkCampusGroupMember = async (groupId: string): Promise<boolean> => {
+        if (!SAFE_ID_RE.test(groupId)) return false;
+        const memberResp = await fetcher(
+          `${baseUrl}/rest/v1/campus_group_members?select=user_id&group_id=eq.${encodeURIComponent(groupId)}&user_id=eq.${encodeURIComponent(userId)}&is_active=eq.true&limit=1`,
+          { headers: authHeaders }
+        );
+        if (!memberResp.ok) return false;
+        const memberRows = (await memberResp.json()) as Array<{ user_id: string }>;
+        if (memberRows.length === 0) return false;
+
+        const groupResp = await fetcher(
+          `${baseUrl}/rest/v1/campus_groups?select=id,extras&id=eq.${encodeURIComponent(groupId)}&limit=1`,
+          { headers: authHeaders }
+        );
+        if (!groupResp.ok) return false;
+        const groupRows = (await groupResp.json()) as Array<{
+          id: string;
+          extras?: { bannedUserIds?: unknown } | null;
+        }>;
+        if (groupRows.length === 0) return false;
+        const banned = groupRows[0]?.extras?.bannedUserIds;
+        if (Array.isArray(banned) && banned.includes(userId)) {
+          return false;
+        }
+        return true;
+      };
+
+      // Open chat / campus groups pass `group_<groupId>`
+      if (threadId.startsWith('group_')) {
+        return checkCampusGroupMember(threadId.slice('group_'.length));
+      }
+
       // Check standard chat_members table first
       const dmResp = await fetcher(
         `${baseUrl}/rest/v1/chat_members?select=user_id&room_id=eq.${encodeURIComponent(threadId)}&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
@@ -310,16 +342,32 @@ export function createSupabaseRestMediaStore(
         if (rows.length > 0) return true;
       }
 
-      // Check komatomo_threads (user_a or user_b)
+      // Check komatomo_threads (user_a or user_b) and exclude blocked pairs
       const komaResp = await fetcher(
-        `${baseUrl}/rest/v1/komatomo_threads?select=id&id=eq.${encodeURIComponent(threadId)}&or=(user_a.eq.${encodeURIComponent(userId)},user_b.eq.${encodeURIComponent(userId)})&limit=1`,
+        `${baseUrl}/rest/v1/komatomo_threads?select=id,user_a,user_b&id=eq.${encodeURIComponent(threadId)}&or=(user_a.eq.${encodeURIComponent(userId)},user_b.eq.${encodeURIComponent(userId)})&limit=1`,
         { headers: authHeaders }
       );
       if (komaResp.ok) {
-        const rows = (await komaResp.json()) as Array<{ id: string }>;
-        if (rows.length > 0) return true;
+        const rows = (await komaResp.json()) as Array<{ id: string; user_a?: string; user_b?: string }>;
+        if (rows.length > 0) {
+          const row = rows[0];
+          const peerId = row.user_a === userId ? row.user_b : row.user_a;
+          if (peerId) {
+            const blockResp = await fetcher(
+              `${baseUrl}/rest/v1/user_blocks?select=id&or=(and(blocker_id.eq.${encodeURIComponent(userId)},blocked_user_id.eq.${encodeURIComponent(peerId)}),and(blocker_id.eq.${encodeURIComponent(peerId)},blocked_user_id.eq.${encodeURIComponent(userId)}))&limit=1`,
+              { headers: authHeaders }
+            );
+            if (blockResp.ok) {
+              const blockRows = (await blockResp.json()) as Array<{ id: string }>;
+              if (blockRows.length > 0) return false;
+            }
+          }
+          return true;
+        }
       }
-      return false;
+
+      // Fallback: bare campus_groups UUID without `group_` prefix
+      return checkCampusGroupMember(threadId);
     },
 
     async listOrphanAndDeletedAssets(cutoffIso, limit) {

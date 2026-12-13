@@ -715,3 +715,161 @@ it('keeps account media purge entries queued when storage deletion fails', async
   );
   assert.equal(queueDeleteCalls, 0);
 });
+
+it('authorizes active campus group / open-chat members (group_ prefix and bare UUID) while returning 403 for outsiders, inactive/kicked, banned, and blocked users', async () => {
+  clearJwksCacheForTests();
+  const kp = await crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify']
+  );
+  const jwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+  jwk.kid = 'group-test-key';
+  jwk.alg = 'ES256';
+  jwk.use = 'sig';
+
+  const groupId = '11111111-1111-4111-8111-111111111111';
+  const komaThreadId = '22222222-2222-4222-8222-222222222222';
+  const activeMembers = new Set(['user_active', 'user_banned_in_extras']);
+  const bannedUsers = new Set(['user_banned_in_extras']);
+  const blockedPairs = new Set(['user_koma_a:user_koma_b']);
+
+  const env = {
+    SUPABASE_URL: 'https://test-proj.supabase.co',
+    SUPABASE_JWKS_URL: JWKS_URL,
+    SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
+    R2_ACCOUNT_ID: 'acc123456',
+    R2_ACCESS_KEY_ID: 'AKIA_TEST_KEY',
+    R2_SECRET_ACCESS_KEY: 'SECRET_TEST_KEY',
+    R2_BUCKET_MEDIA: 'komanavi-media',
+    R2_BUCKET_CHAT_PRIVATE: 'komanavi-chat-private',
+    R2_MEDIA: { async get() { return null; }, async delete() {} },
+    R2_CHAT_PRIVATE: {
+      async get() {
+        return { body: new Uint8Array([0x52, 0x49, 0x46, 0x46]), httpMetadata: { contentType: 'image/webp' } };
+      },
+      async delete() {},
+    },
+  };
+
+  const mockFetcher = async (url) => {
+    const raw = String(url);
+    if (raw === JWKS_URL) {
+      return Response.json({ keys: [jwk] });
+    }
+    const parsed = new URL(raw);
+    const sp = parsed.searchParams;
+    if (parsed.pathname.endsWith('/chat_members')) {
+      return Response.json([]);
+    }
+    if (parsed.pathname.endsWith('/komatomo_threads')) {
+      if (sp.get('id') === `eq.${komaThreadId}`) {
+        return Response.json([{ id: komaThreadId, user_a: 'user_koma_a', user_b: 'user_koma_b' }]);
+      }
+      return Response.json([]);
+    }
+    if (parsed.pathname.endsWith('/user_blocks')) {
+      return Response.json(blockedPairs.has('user_koma_a:user_koma_b') ? [{ id: 'blk-1' }] : []);
+    }
+    if (parsed.pathname.endsWith('/campus_group_members')) {
+      const gid = sp.get('group_id')?.replace(/^eq\./, '');
+      const uid = sp.get('user_id')?.replace(/^eq\./, '');
+      assert.equal(sp.get('is_active'), 'eq.true');
+      return Response.json(gid === groupId && activeMembers.has(uid) ? [{ user_id: uid }] : []);
+    }
+    if (parsed.pathname.endsWith('/campus_groups')) {
+      const gid = sp.get('id')?.replace(/^eq\./, '');
+      return Response.json(gid === groupId ? [{ id: groupId, extras: { bannedUserIds: [...bannedUsers] } }] : []);
+    }
+    if (parsed.pathname.endsWith('/rpc/check_rate_limit_v10')) {
+      return Response.json({ allowed: true, count: 1 });
+    }
+    if (parsed.pathname.endsWith('/media_assets') && raw.includes('status=eq.attached')) {
+      return Response.json([]);
+    }
+    if (parsed.pathname.endsWith('/media_assets')) {
+      return Response.json([{
+        id: 'asset_group_1',
+        owner_id: 'user_active',
+        purpose: 'chat',
+        mode: 'standard',
+        bucket_kind: 'chat_private',
+        object_key: `chat/group_${groupId}/user_active/file.webp`,
+        thumb_key: null,
+        sha256: VALID_SHA256,
+        bytes: 1024,
+        status: 'pending',
+        thread_id: `group_${groupId}`,
+        created_at: new Date().toISOString(),
+      }]);
+    }
+    throw new Error(`Unexpected fetch in group media test: ${raw}`);
+  };
+
+  const store = createSupabaseRestMediaStore(env, mockFetcher);
+  assert.equal(await store.isThreadParticipant(`group_${groupId}`, 'user_active'), true);
+  assert.equal(await store.isThreadParticipant(groupId, 'user_active'), true);
+  assert.equal(await store.isThreadParticipant(`group_${groupId}`, 'user_outsider'), false);
+  assert.equal(await store.isThreadParticipant(`group_${groupId}`, 'user_banned_in_extras'), false);
+  assert.equal(await store.isThreadParticipant(komaThreadId, 'user_koma_b'), false);
+
+  const worker = createMediaApiHandler({
+    fetcher: mockFetcher,
+    storeFactory: () => store,
+  });
+  const now = Math.floor(Date.now() / 1000);
+  const sign = (sub) => signEs256Jwt(kp.privateKey, 'group-test-key', { sub, iss: ISSUER, aud: 'authenticated', exp: now + 300 });
+
+  // Active open-chat member can presign and read private media
+  const activeJwt = await sign('user_active');
+  const presignOk = await worker.fetch(new Request('https://worker.test/media/presign', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${activeJwt}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      purpose: 'chat',
+      mode: 'standard',
+      contentType: 'image/webp',
+      bytes: 1024,
+      sha256: VALID_SHA256,
+      threadId: `group_${groupId}`,
+    }),
+  }), env);
+  assert.equal(presignOk.status, 200);
+
+  const getOk = await worker.fetch(new Request(`https://worker.test/media/chat/chat%2Fgroup_${groupId}%2Fuser_active%2Ffile.webp`, {
+    headers: { Authorization: `Bearer ${activeJwt}` },
+  }), env);
+  assert.equal(getOk.status, 200);
+
+  // Outsider, kicked (removed from activeMembers), and banned users receive 403
+  for (const deniedUser of ['user_outsider', 'user_banned_in_extras']) {
+    const deniedJwt = await sign(deniedUser);
+    const deniedPresign = await worker.fetch(new Request('https://worker.test/media/presign', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${deniedJwt}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        purpose: 'chat',
+        mode: 'standard',
+        contentType: 'image/webp',
+        bytes: 1024,
+        sha256: VALID_SHA256,
+        threadId: `group_${groupId}`,
+      }),
+    }), env);
+    assert.equal(deniedPresign.status, 403);
+    assert.equal((await deniedPresign.json()).error, 'FORBIDDEN_THREAD');
+
+    const deniedGet = await worker.fetch(new Request(`https://worker.test/media/chat/chat%2Fgroup_${groupId}%2Fuser_active%2Ffile.webp`, {
+      headers: { Authorization: `Bearer ${deniedJwt}` },
+    }), env);
+    assert.equal(deniedGet.status, 403);
+    assert.equal((await deniedGet.json()).error, 'FORBIDDEN_CHAT_MEDIA');
+  }
+
+  // Kicked/left user immediately gets 403 on subsequent fetch
+  activeMembers.delete('user_active');
+  const kickedGet = await worker.fetch(new Request(`https://worker.test/media/chat/chat%2Fgroup_${groupId}%2Fuser_active%2Ffile.webp`, {
+    headers: { Authorization: `Bearer ${activeJwt}` },
+  }), env);
+  assert.equal(kickedGet.status, 403);
+});

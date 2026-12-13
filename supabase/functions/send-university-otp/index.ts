@@ -121,30 +121,102 @@ function buildKomaNaviAuthEmailHtml(params: {
 </div>`;
 }
 
-async function isWhitelistedUniversityEmail(admin: SupabaseClient, email: string): Promise<boolean> {
-  if (isNonAcJpDevBypassEnabled()) return true;
+const UNIVERSITY_ID_ALIASES: Record<string, string> = {
+  aoyama: 'aogaku',
+  kwansei: 'kwangaku',
+  ritsumeikan: 'ritsumei',
+  tokyo: 'utokyo',
+  todai: 'utokyo',
+  kyodai: 'kyoto',
+  handai: 'osaka',
+  titech: 'isct',
+};
+
+function matchesListedDomain(emailDomain: string, listedDomain: string): boolean {
+  const listed = normalizeListedDomain(listedDomain);
+  if (!listed) return false;
+  return emailDomain === listed || emailDomain.endsWith(`.${listed}`);
+}
+
+async function isWhitelistedUniversityEmail(
+  admin: SupabaseClient,
+  email: string,
+  options?: { universityId?: string; universityName?: string; requireUniversityMatch?: boolean }
+): Promise<{ ok: true } | { ok: false; code: 'INVALID_DOMAIN' | 'UNIVERSITY_DOMAIN_MISMATCH'; error: string }> {
+  if (isNonAcJpDevBypassEnabled()) return { ok: true };
   const normalized = email.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return false;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+    return { ok: false, code: 'INVALID_DOMAIN', error: '対応大学の公式メールアドレス（.ac.jp 等）を入力してください。' };
+  }
 
   const emailDomain = extractEmailDomain(normalized);
-  if (!emailDomain) return false;
+  if (!emailDomain) {
+    return { ok: false, code: 'INVALID_DOMAIN', error: '対応大学の公式メールアドレス（.ac.jp 等）を入力してください。' };
+  }
 
-  const { data: rows, error } = await admin.from('universities').select('domain');
+  const { data: rows, error } = await admin.from('universities').select('id, name, short_name, domain');
   if (error || !rows || rows.length === 0) {
     logStructured('error', 'otp_university_lookup_failed', {
       requestType: 'otp_university_lookup', errorCode: error?.code ?? 'INVALID_RESPONSE', outcome: 'unavailable', count: 1,
     });
-    return false;
+    return { ok: false, code: 'INVALID_DOMAIN', error: '対応大学の公式メールアドレス（.ac.jp 等）を入力してください。' };
   }
 
-  for (const row of rows as Array<{ domain?: string | null }>) {
-    const listed = normalizeListedDomain(row.domain ?? '');
-    if (!listed) continue;
-    if (emailDomain === listed || emailDomain.endsWith(`.${listed}`)) {
-      return true;
+  const uniRows = rows as Array<{
+    id?: string | null;
+    name?: string | null;
+    short_name?: string | null;
+    domain?: string | null;
+  }>;
+
+  const rawUniId = (options?.universityId ?? '').trim().toLowerCase();
+  const canonicalUniId = UNIVERSITY_ID_ALIASES[rawUniId] ?? rawUniId;
+  const rawUniName = (options?.universityName ?? '').trim();
+  const explicitName = rawUniName && rawUniName !== '大学' && rawUniName !== PASSWORD_RESET_SCOPE ? rawUniName : '';
+
+  if (options?.requireUniversityMatch && !canonicalUniId && !explicitName) {
+    return {
+      ok: false,
+      code: 'UNIVERSITY_DOMAIN_MISMATCH',
+      error: '大学を選択したうえで、その大学の公式メールアドレス（.ac.jp 等）を入力してください。',
+    };
+  }
+
+  if (canonicalUniId || explicitName) {
+    const matchedUniversities = uniRows.filter((row) => {
+      const rowId = (row.id ?? '').trim().toLowerCase();
+      const rowName = (row.name ?? '').trim();
+      const rowShort = (row.short_name ?? '').trim();
+      if (canonicalUniId && (rowId === canonicalUniId || rowId === rawUniId)) return true;
+      if (explicitName && (rowName === explicitName || rowShort === explicitName)) return true;
+      return false;
+    });
+
+    if (matchedUniversities.length === 0) {
+      return {
+        ok: false,
+        code: 'UNIVERSITY_DOMAIN_MISMATCH',
+        error: '選択した大学が登録対象外です。一覧から大学を選び直してください。',
+      };
+    }
+
+    const domainMatched = matchedUniversities.some((row) => matchesListedDomain(emailDomain, row.domain ?? ''));
+    if (!domainMatched) {
+      return {
+        ok: false,
+        code: 'UNIVERSITY_DOMAIN_MISMATCH',
+        error: '選択した大学の公式メールアドレス（ドメイン）と一致しません。',
+      };
+    }
+    return { ok: true };
+  }
+
+  for (const row of uniRows) {
+    if (matchesListedDomain(emailDomain, row.domain ?? '')) {
+      return { ok: true };
     }
   }
-  return false;
+  return { ok: false, code: 'INVALID_DOMAIN', error: '対応大学の公式メールアドレス（.ac.jp 等）を入力してください。' };
 }
 
 function generateSixDigitOtp(): string {
@@ -333,6 +405,7 @@ Deno.serve(async (req) => {
     const body = (await req.json().catch(() => ({}))) as {
       action?: OtpAction;
       email?: string;
+      universityId?: string;
       universityName?: string;
       code?: string;
       newPassword?: string;
@@ -346,6 +419,7 @@ Deno.serve(async (req) => {
         ? body.action
         : 'send';
     const email = (body.email ?? '').trim().toLowerCase();
+    const universityId = (body.universityId ?? '').trim().slice(0, 60);
     const universityName = (body.universityName ?? '大学').trim().slice(0, 60);
     const isSendAction = action === 'send' || action === 'send_reset';
 
@@ -422,17 +496,24 @@ Deno.serve(async (req) => {
       }
     }
 
-    // 2.1. Strict `universities.domain` DB whitelist validation (bypassed only for explicit SHA-256 admin/QA exemptions)
-    const allowedDomain = isCooldownExempt || (await isWhitelistedUniversityEmail(admin, email));
-    if (!allowedDomain) {
-      return jsonResponse(
-        {
-          ok: false,
-          code: 'INVALID_DOMAIN',
-          error: '対応大学の公式メールアドレス（.ac.jp 等）を入力してください。',
-        },
-        400
-      );
+    // 2.1. Strict `universities.domain` DB whitelist validation + requested university binding
+    // (bypassed only for explicit SHA-256 admin/QA exemptions)
+    if (!isCooldownExempt) {
+      const domainCheck = await isWhitelistedUniversityEmail(admin, email, {
+        universityId,
+        universityName: body.universityName,
+        requireUniversityMatch: action === 'send',
+      });
+      if (!domainCheck.ok) {
+        return jsonResponse(
+          {
+            ok: false,
+            code: domainCheck.code,
+            error: domainCheck.error,
+          },
+          400
+        );
+      }
     }
 
     // 2.2. Server-enforced 30-day account deletion cooldown on signup OTP send/verify
@@ -558,38 +639,41 @@ Deno.serve(async (req) => {
         );
       }
 
-      const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
-        type: 'magiclink',
+      // Create user cleanly without overwriting an existing registered account's password
+      const { data: createdData, error: createErr } = await admin.auth.admin.createUser({
         email,
+        password: newPassword,
+        email_confirm: true,
       });
-      if (linkErr || !linkData?.user?.id) {
+      if (createErr || !createdData?.user?.id) {
+        const errCode = (createErr as { code?: string } | null)?.code ?? '';
+        const errStatus = (createErr as { status?: number } | null)?.status ?? 0;
+        const errMsg = createErr?.message ?? '';
+        const alreadyExists =
+          errCode === 'email_exists' ||
+          errStatus === 422 ||
+          /already\s*(?:been\s*)?registered|already\s*exists|email\s*exists/i.test(errMsg);
+        if (alreadyExists) {
+          return jsonResponse(
+            {
+              ok: false,
+              code: 'ACCOUNT_ALREADY_EXISTS',
+              error: 'このメールアドレスは既に登録されています。ログインまたはパスワード再設定をご利用ください。',
+            },
+            409
+          );
+        }
         return jsonResponse(
           {
             ok: false,
             code: 'USER_PROVISION_FAILED',
-            error: linkErr?.message || 'アカウントの作成に失敗しました。時間をおいて再度お試しください。',
+            error: createErr?.message || 'アカウントの作成に失敗しました。時間をおいて再度お試しください。',
           },
           400
         );
       }
 
-      const { error: updateErr } = await admin.auth.admin.updateUserById(linkData.user.id, {
-        password: newPassword,
-        email_confirm: true,
-      });
-      if (updateErr) {
-        return jsonResponse(
-          {
-            ok: false,
-            code: 'PASSWORD_UPDATE_FAILED',
-            error: updateErr.message || 'パスワードの設定に失敗しました。',
-          },
-          400
-        );
-      }
-
-      // Updating the password invalidates the hash created with the initial link.
-      // Generate a fresh, unsent link so the client can exchange its token_hash.
+      // Generate a fresh, unsent magiclink so the client can exchange its token_hash.
       const { data: sessionLinkData } = await admin.auth.admin.generateLink({
         type: 'magiclink',
         email,
@@ -611,75 +695,125 @@ Deno.serve(async (req) => {
     if (action === 'send_reset') {
       const delivery = resendApiKey ? 'resend' : 'supabase-auth';
       try {
-      if (resetDeliverySuppressed) return jsonResponse({ ok: true, delivery }, 200);
-      const { data: linkData } = await admin.auth.admin.generateLink({
-        type: 'recovery',
-        email,
-      });
-      if (!linkData?.user?.id) {
-        return jsonResponse({ ok: true, delivery }, 200);
-      }
-
-      if (resendApiKey) {
-        const resetCode = generateSixDigitOtp();
-        const codeHash = await sha256Hex(`${otpPepper}:reset:${email}:${resetCode}`);
-        const expiresAt = new Date(Date.now() + PASSWORD_RESET_OTP_EXPIRY_MS).toISOString();
-
-        const insertRes = await admin
-          .from('email_verification_codes')
-          .insert({
-            email_hash: emailHash,
-            university_name: PASSWORD_RESET_SCOPE,
-            code_hash: codeHash,
-            expires_at: expiresAt,
-            failed_attempts: 0,
-            locked_until: null,
-          })
-          .select('id')
-          .single();
-
-        if (insertRes.error || !insertRes.data?.id) {
-          logStructured('error', 'password_reset_code_store_failed', {
-            requestType: 'password_reset', errorCode: insertRes.error?.code ?? 'OTP_STORE_FAILED', count: 1,
+        if (resetDeliverySuppressed) return jsonResponse({ ok: true, delivery }, 200);
+        const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
+          type: 'recovery',
+          email,
+        });
+        if (linkErr) {
+          const linkCode = (linkErr as { code?: string } | null)?.code ?? '';
+          const linkStatus = (linkErr as { status?: number } | null)?.status ?? 0;
+          const isMissingUser =
+            linkCode === 'user_not_found' ||
+            linkStatus === 404 ||
+            /user\s*not\s*found/i.test(linkErr.message ?? '');
+          if (isMissingUser) {
+            return jsonResponse({ ok: true, delivery }, 200);
+          }
+          logStructured('error', 'password_reset_lookup_failed', {
+            requestType: 'password_reset', errorCode: linkCode || 'RESET_LOOKUP_FAILED', count: 1,
           });
+          return jsonResponse(
+            {
+              ok: false,
+              code: 'RESET_LOOKUP_FAILED',
+              error: '再設定メールの準備に失敗しました。時間をおいて再度お試しください。',
+            },
+            502
+          );
+        }
+        if (!linkData?.user?.id) {
           return jsonResponse({ ok: true, delivery }, 200);
         }
 
-        const mailRes = await sendResendEmail({
-          resendApiKey,
-          fromEmail,
-          toEmail: email,
-          subject: `【コマナビ】パスワード再設定コード: ${resetCode}`,
-          html: buildKomaNaviAuthEmailHtml({
-            title: 'パスワード再設定',
-            descriptionHtml:
-              'アプリ画面に以下の6桁の確認コードを入力して、<br />新しいパスワードを設定してください。有効期限は10分です。',
-            code: resetCode,
-            helperText: 'コードをコピーしてアプリの「パスワード再設定」画面に貼り付けてください',
-          }),
-        });
-        if (!mailRes.ok) {
+        if (resendApiKey) {
+          const resetCode = generateSixDigitOtp();
+          const codeHash = await sha256Hex(`${otpPepper}:reset:${email}:${resetCode}`);
+          const expiresAt = new Date(Date.now() + PASSWORD_RESET_OTP_EXPIRY_MS).toISOString();
+
+          const insertRes = await admin
+            .from('email_verification_codes')
+            .insert({
+              email_hash: emailHash,
+              university_name: PASSWORD_RESET_SCOPE,
+              code_hash: codeHash,
+              expires_at: expiresAt,
+              failed_attempts: 0,
+              locked_until: null,
+            })
+            .select('id')
+            .single();
+
+          if (insertRes.error || !insertRes.data?.id) {
+            logStructured('error', 'password_reset_code_store_failed', {
+              requestType: 'password_reset', errorCode: insertRes.error?.code ?? 'OTP_STORE_FAILED', count: 1,
+            });
+            return jsonResponse(
+              {
+                ok: false,
+                code: 'RESET_STORE_FAILED',
+                error: '再設定コードの発行に失敗しました。時間をおいて再度お試しください。',
+              },
+              500
+            );
+          }
+
+          const mailRes = await sendResendEmail({
+            resendApiKey,
+            fromEmail,
+            toEmail: email,
+            subject: `【コマナビ】パスワード再設定コード: ${resetCode}`,
+            html: buildKomaNaviAuthEmailHtml({
+              title: 'パスワード再設定',
+              descriptionHtml:
+                'アプリ画面に以下の6桁の確認コードを入力して、<br />新しいパスワードを設定してください。有効期限は10分です。',
+              code: resetCode,
+              helperText: 'コードをコピーしてアプリの「パスワード再設定」画面に貼り付けてください',
+            }),
+          });
+          if (!mailRes.ok) {
+            logStructured('error', 'password_reset_delivery_failed', {
+              requestType: 'password_reset_email', outcome: 'failed', count: 1,
+            });
+            await admin.from('email_verification_codes').delete().eq('id', insertRes.data.id);
+            return jsonResponse(
+              {
+                ok: false,
+                code: 'MAIL_ERROR',
+                error: '再設定メールの送信に失敗しました。時間をおいて再度お試しください。',
+              },
+              502
+            );
+          }
+          return jsonResponse({ ok: true, delivery }, 200);
+        }
+
+        // Siteverify already validated this send action. Do not consume a single-use token twice.
+        const { error: resetErr } = await admin.auth.resetPasswordForEmail(email);
+        if (resetErr) {
           logStructured('error', 'password_reset_delivery_failed', {
             requestType: 'password_reset_email', outcome: 'failed', count: 1,
           });
-          await admin.from('email_verification_codes').delete().eq('id', insertRes.data.id);
-          return jsonResponse({ ok: true, delivery }, 200);
+          return jsonResponse(
+            {
+              ok: false,
+              code: 'RESET_DELIVERY_FAILED',
+              error: '再設定メールの送信に失敗しました。時間をおいて再度お試しください。',
+            },
+            502
+          );
         }
         return jsonResponse({ ok: true, delivery }, 200);
-      }
-
-      // Siteverify already validated this send action. Do not consume a single-use token twice.
-      const { error: resetErr } = await admin.auth.resetPasswordForEmail(email);
-      if (resetErr) {
-        logStructured('error', 'password_reset_delivery_failed', {
-          requestType: 'password_reset_email', outcome: 'failed', count: 1,
-        });
-        return jsonResponse({ ok: true, delivery }, 200);
-      }
-      return jsonResponse({ ok: true, delivery }, 200);
       } catch {
         logStructured('error', 'password_reset_request_failed', { requestType: 'password_reset', errorCode: 'RESET_REQUEST_FAILED', count: 1 });
-        return jsonResponse({ ok: true, delivery }, 200);
+        return jsonResponse(
+          {
+            ok: false,
+            code: 'RESET_REQUEST_FAILED',
+            error: '再設定メールの送信中にエラーが発生しました。時間をおいて再度お試しください。',
+          },
+          500
+        );
       }
     }
 
