@@ -197,6 +197,7 @@ export function filterOutDemoPlans(
 }
 
 export function getInitialReleaseNotifications(): AppNotificationItem[] {
+  if (!IS_DEMO_SEED_ENABLED) return [];
   return [
     {
       id: 'notif_welcome_1',

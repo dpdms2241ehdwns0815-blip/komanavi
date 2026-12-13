@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
+import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { KomaAvatarLightbox } from '@/components/koma/KomaAvatarLightbox';
 import { StarConnectSvg, getKomaAccountAvatarPhoto } from '@/components/koma/komaShared';
@@ -517,61 +518,63 @@ export function KomaProfileDetailModal({
             )}
           </div>
 
-          <div className="px-3.5 pt-2.5 safe-sheet-pb sm:pb-3.5 bg-[var(--kn-surface)] flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => onRequestLike(profile)}
-              className={`flex-1 min-w-0 h-12 px-3 rounded-[16px] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors smooth-tap ${
-                requestCooldownMessage
-                  ? 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)] opacity-70'
-                  : profile.liked
-                    ? 'bg-[var(--kn-surface)] ring-1 ring-inset ring-[var(--kn-text-primary)] text-[var(--kn-text-primary)]'
-                    : 'bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
-              }`}
-            >
-              <StarConnectSvg filled={profile.liked} className={`w-3.5 h-3.5 shrink-0 ${profile.liked ? 'text-[var(--kn-text-primary)]' : ''}`} />
-              <span className="truncate">{requestCooldownMessage ? '申請制限中' : profile.liked ? 'リクエスト済' : 'つながり申請'}</span>
-            </button>
-            {profile.matched ? (
+          {FIRST_RELEASE_FEATURE_FLAGS.enableKomaPersonalRequests && (
+            <div className="px-3.5 pt-2.5 safe-sheet-pb sm:pb-3.5 bg-[var(--kn-surface)] flex items-center gap-2.5 shrink-0">
               <button
                 type="button"
-                onClick={() => {
-                  if (!isMessagingApproved) {
-                    onRequireVerifyToast('事務局による本人確認の承認完了後にメッセージを送信できます');
-                    return;
-                  }
-                  onOpenChat(profile);
-                }}
-                className={`flex-1 min-w-0 h-12 px-3 rounded-[16px] text-[13px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors smooth-tap ${
-                  isMessagingApproved
-                    ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
-                    : 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)]'
+                onClick={() => onRequestLike(profile)}
+                className={`flex-1 min-w-0 h-12 px-3 rounded-[16px] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors smooth-tap ${
+                  requestCooldownMessage
+                    ? 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)] opacity-70'
+                    : profile.liked
+                      ? 'bg-[var(--kn-surface)] ring-1 ring-inset ring-[var(--kn-text-primary)] text-[var(--kn-text-primary)]'
+                      : 'bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                 }`}
               >
-                {!isMessagingApproved && <AppIcon name="lock" className="w-3.5 h-3.5 shrink-0" />}
-                <span className="truncate">{isMessagingApproved ? 'メッセージを送る' : '事務局承認待ち'}</span>
+                <StarConnectSvg filled={profile.liked} className={`w-3.5 h-3.5 shrink-0 ${profile.liked ? 'text-[var(--kn-text-primary)]' : ''}`} />
+                <span className="truncate">{requestCooldownMessage ? '申請制限中' : profile.liked ? 'リクエスト済' : 'つながり申請'}</span>
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isMessagingApproved) {
-                    onRequireVerifyToast('事務局による本人確認の承認完了後にメッセージ付きリクエストを送信できます');
-                    return;
-                  }
-                  onOpenMsgLike(profile);
-                }}
-                className={`flex-[1.25] min-w-0 h-12 px-3 rounded-[16px] text-[13px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors smooth-tap ${
-                  isMessagingApproved
-                    ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
-                    : 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)]'
-                }`}
-              >
-                {!isMessagingApproved && <AppIcon name="lock" className="w-3.5 h-3.5 shrink-0" />}
-                <span className="truncate">{isMessagingApproved ? 'メッセージ付き申請' : '事務局承認待ち'}</span>
-              </button>
-            )}
-          </div>
+              {profile.matched ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!isMessagingApproved) {
+                      onRequireVerifyToast('事務局による本人確認の承認完了後にメッセージを送信できます');
+                      return;
+                    }
+                    onOpenChat(profile);
+                  }}
+                  className={`flex-1 min-w-0 h-12 px-3 rounded-[16px] text-[13px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors smooth-tap ${
+                    isMessagingApproved
+                      ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
+                      : 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)]'
+                  }`}
+                >
+                  {!isMessagingApproved && <AppIcon name="lock" className="w-3.5 h-3.5 shrink-0" />}
+                  <span className="truncate">{isMessagingApproved ? 'メッセージを送る' : '事務局承認待ち'}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!isMessagingApproved) {
+                      onRequireVerifyToast('事務局による本人確認の承認完了後にメッセージ付きリクエストを送信できます');
+                      return;
+                    }
+                    onOpenMsgLike(profile);
+                  }}
+                  className={`flex-[1.25] min-w-0 h-12 px-3 rounded-[16px] text-[13px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors smooth-tap ${
+                    isMessagingApproved
+                      ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
+                      : 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)]'
+                  }`}
+                >
+                  {!isMessagingApproved && <AppIcon name="lock" className="w-3.5 h-3.5 shrink-0" />}
+                  <span className="truncate">{isMessagingApproved ? 'メッセージ付き申請' : '事務局承認待ち'}</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
       <KomaAvatarLightbox

@@ -84,6 +84,7 @@ export async function uploadChatMediaFile(params: {
   let payloadMime = params.mimeType || 'application/octet-stream';
   let payloadName = params.fileName;
   const mode: MediaQualityMode = params.qualityMode ?? 'standard';
+  let hybridError: string | undefined;
 
   if (isStaticRasterImage) {
     try {
@@ -111,15 +112,23 @@ export async function uploadChatMediaFile(params: {
           mode,
         };
       }
+      if (hybrid.error) {
+        hybridError = hybrid.error;
+      }
     } catch {
-      // Fallback safely to original/compressed blob on Supabase chat-media
+      // Fallback to Supabase chat-media upload when configured
     }
   }
 
-  const localUrl = await blobToPersistentPreviewUrl(payloadBlob);
-
   if (!isSupabaseConfigured || !supabase || !params.userId) {
-    return { ok: true, previewUrl: localUrl, size: payloadBlob.size, mimeType: payloadMime, mode };
+    return {
+      ok: false,
+      previewUrl: '',
+      size: payloadBlob.size,
+      mimeType: payloadMime,
+      mode,
+      error: hybridError || 'アップロードするにはログインおよび通信接続が必要です。',
+    };
   }
 
   try {
@@ -133,7 +142,14 @@ export async function uploadChatMediaFile(params: {
       });
 
     if (error) {
-      return { ok: true, previewUrl: localUrl, size: payloadBlob.size, mimeType: payloadMime, mode };
+      return {
+        ok: false,
+        previewUrl: '',
+        size: payloadBlob.size,
+        mimeType: payloadMime,
+        mode,
+        error: error.message || hybridError || 'アップロードに失敗しました。通信状況を確認して再試行してください。',
+      };
     }
 
     const { data: signed } = await supabase.storage
@@ -143,13 +159,20 @@ export async function uploadChatMediaFile(params: {
     return {
       ok: true,
       path: storagePath,
-      previewUrl: signed?.signedUrl || localUrl,
+      previewUrl: signed?.signedUrl || '',
       size: payloadBlob.size,
       mimeType: payloadMime,
       mode,
     };
   } catch {
-    return { ok: true, previewUrl: localUrl, size: payloadBlob.size, mimeType: payloadMime, mode };
+    return {
+      ok: false,
+      previewUrl: '',
+      size: payloadBlob.size,
+      mimeType: payloadMime,
+      mode,
+      error: hybridError || 'アップロードに失敗しました。通信状況を確認して再試行してください。',
+    };
   }
 }
 

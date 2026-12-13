@@ -201,6 +201,7 @@ export function clearPersistedState(): void {
   try {
     const keysToRemove = [
       STORAGE_KEY,
+      ACTIVE_SCOPE_STORAGE_KEY,
       'komanavi_my_koma_qa_v1',
       'komanavi_iine_balance_v2',
       'komanavi_review_iine_reward_v2',
@@ -214,7 +215,8 @@ export function clearPersistedState(): void {
     }
     for (let i = window.localStorage.length - 1; i >= 0; i--) {
       const k = window.localStorage.key(i);
-      if (k && k.startsWith('komanavi_') && k !== DELETION_COOLDOWN_KEY) {
+      if (!k) continue;
+      if ((k.startsWith('komanavi_') && k !== DELETION_COOLDOWN_KEY) || k.startsWith('kn.location.optIn.')) {
         window.localStorage.removeItem(k);
       }
     }
@@ -223,22 +225,49 @@ export function clearPersistedState(): void {
   }
 }
 
+export async function clearDeviceIndexedDbCaches(): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  const dbNames = ['komanavi_device_gallery_v1', 'komanavi_catalog_v3', 'komanavi_catalog_v2'];
+  await Promise.all(
+    dbNames.map(
+      (name) =>
+        new Promise<void>((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            resolve();
+          };
+          const timer = typeof setTimeout !== 'undefined' ? setTimeout(finish, 500) : null;
+          try {
+            const req = indexedDB.deleteDatabase(name);
+            req.onsuccess = () => {
+              if (timer) clearTimeout(timer);
+              finish();
+            };
+            req.onerror = () => {
+              if (timer) clearTimeout(timer);
+              finish();
+            };
+            req.onblocked = () => {
+              if (timer) clearTimeout(timer);
+              finish();
+            };
+          } catch {
+            if (timer) clearTimeout(timer);
+            finish();
+          }
+        })
+    )
+  );
+}
+
 export function getUniversityId(uni: UniversityName): string {
   return normalizeUniversityCatalogId(uni);
 }
 
 export function getUniversityNameById(id: string): UniversityName {
   return getSupportedUniversity(id)?.name ?? id;
-}
-
-function mapCampusCode(code: string): CampusName {
-  if (code === 'bkc') return 'BKC';
-  if (code === 'oic') return 'OIC';
-  for (const u of UNIVERSITIES) {
-    const found = u.campuses.find((c) => c.code.toLowerCase() === code.toLowerCase());
-    if (found) return found.name;
-  }
-  return code || 'メイン';
 }
 
 function mapNoticeCategory(category: string, isImportant: boolean): string {
@@ -414,10 +443,12 @@ export async function requestUniversityEmailOtp(
   }
 
   try {
+    const universityId = universityName ? getUniversityId(universityName) : undefined;
     const { data: fnData, error: fnErr } = await supabase.functions.invoke('send-university-otp', {
       body: {
         action: 'send',
         email: cleanEmail,
+        universityId,
         universityName,
         ...(captchaToken ? { turnstileToken: captchaToken } : {}),
       },
@@ -452,7 +483,8 @@ export async function requestUniversityEmailOtp(
 
 export async function verifyUniversityEmailOtp(
   email: string,
-  token: string
+  token: string,
+  universityName?: UniversityName
 ): Promise<{ ok: boolean; session?: Session | null; error?: string }> {
   const cleanEmail = email.trim().toLowerCase();
   const cleanCode = token.replace(/\D/g, '').slice(0, OTP_LENGTH);
@@ -468,8 +500,14 @@ export async function verifyUniversityEmailOtp(
 
   if (lastOtpDeliveryMode === 'edge-resend') {
     try {
+      const universityId = universityName ? getUniversityId(universityName) : undefined;
       const { data: fnData, error: fnErr } = await supabase.functions.invoke('send-university-otp', {
-        body: { action: 'verify', email: cleanEmail, code: cleanCode },
+        body: {
+          action: 'verify',
+          email: cleanEmail,
+          code: cleanCode,
+          ...(universityName ? { universityName, universityId } : {}),
+        },
       });
       if (!fnErr && fnData?.ok) {
         return { ok: true, session: null };
@@ -676,8 +714,9 @@ export async function confirmUniversityPasswordReset(params: {
 export async function setUniversityAccountPassword(
   password: string,
   fallbackEmail?: string,
-  captchaToken?: string | null
-): Promise<{ ok: boolean; session?: Session | null; sessionRequired?: boolean; error?: string }> {
+  captchaToken?: string | null,
+  universityName?: UniversityName
+): Promise<{ ok: boolean; session?: Session | null; sessionRequired?: boolean; accountAlreadyExists?: boolean; error?: string }> {
   if (password.length < MIN_PASSWORD_LENGTH) {
     return { ok: false, error: `パスワードは${MIN_PASSWORD_LENGTH}文字以上で入力してください。` };
   }
@@ -702,8 +741,14 @@ export async function setUniversityAccountPassword(
   if (cleanEmail) {
     if (lastOtpDeliveryMode === 'edge-resend') {
       try {
+        const universityId = universityName ? getUniversityId(universityName) : undefined;
         const { data: fnData, error: fnErr } = await supabase.functions.invoke('send-university-otp', {
-          body: { action: 'complete_signup', email: cleanEmail, newPassword: password },
+          body: {
+            action: 'complete_signup',
+            email: cleanEmail,
+            newPassword: password,
+            ...(universityName ? { universityName, universityId } : {}),
+          },
         });
         if (!fnErr && fnData?.ok) {
           if (typeof fnData.hashedToken === 'string' && fnData.hashedToken) {
@@ -725,23 +770,46 @@ export async function setUniversityAccountPassword(
           }
           return { ok: false, session: null, sessionRequired: true, error: '登録は完了しましたがログイン状態を確認できません。ログイン画面から再度ログインしてください。' };
         }
-        if (fnData && fnData.ok === false && fnData.error) {
-          return {
-            ok: false,
-            error: formatSupabaseAuthErrorJa(String(fnData.error), 'パスワードの設定に失敗しました。'),
-          };
+        if (fnData && fnData.ok === false) {
+          if (fnData.code === 'ACCOUNT_ALREADY_EXISTS') {
+            return {
+              ok: false,
+              accountAlreadyExists: true,
+              error: 'このメールアドレスは既に登録されています。ログイン画面または「パスワードをお忘れですか？」をご利用ください。',
+            };
+          }
+          if (fnData.error) {
+            return {
+              ok: false,
+              error: formatSupabaseAuthErrorJa(String(fnData.error), 'パスワードの設定に失敗しました。'),
+            };
+          }
         }
         if (fnErr) {
           const errPayload = await readEdgeFunctionErrorPayload(fnErr);
+          if (errPayload?.code === 'ACCOUNT_ALREADY_EXISTS') {
+            return {
+              ok: false,
+              accountAlreadyExists: true,
+              error: 'このメールアドレスは既に登録されています。ログイン画面または「パスワードをお忘れですか？」をご利用ください。',
+            };
+          }
           if (errPayload?.error) {
             return {
               ok: false,
               error: formatSupabaseAuthErrorJa(String(errPayload.error), 'パスワードの設定に失敗しました。'),
             };
           }
+          return {
+            ok: false,
+            error: 'アカウント登録処理に失敗しました。通信状況をご確認のうえ再試行してください。',
+          };
         }
       } catch {
-        // Fallback to direct signUp only if complete_signup endpoint is unavailable
+        return {
+          ok: false,
+          error: '認証サーバーに接続できませんでした。もう一度お試しください。',
+        };
       }
     }
 
@@ -761,6 +829,7 @@ export async function setUniversityAccountPassword(
     ) {
       return {
         ok: false,
+        accountAlreadyExists: true,
         error: 'このメールアドレスは既に登録されています。ログイン画面または「パスワードをお忘れですか？」をご利用ください。',
       };
     }
@@ -879,7 +948,6 @@ export async function fetchRemoteWorkspace(
 
   const uniId = userRow?.university_id ?? getUniversityId(fallbackUni);
   const resolvedUni = getUniversityNameById(uniId);
-  const catalogUniversity = getSupportedUniversity(uniId);
 
   const [
     boardsRes,
@@ -888,7 +956,6 @@ export async function fetchRemoteWorkspace(
     postsRes,
     likesRes,
     reportsRes,
-    coursesRes,
     plansRes,
     roomsRes,
     komaRes,
@@ -914,13 +981,6 @@ export async function fetchRemoteWorkspace(
     }),
     supabase.from('post_likes').select('post_id').eq('user_id', userId),
     supabase.from('post_reports').select('post_id').eq('reporter_id', userId),
-    catalogUniversity ? supabase
-      .from('courses')
-      .select(
-        'id, course_code, title, professor, campus_code, room, day_of_week, period, credits, eval_breakdown, ai_summary_en, ai_tags, exam_info'
-      )
-      .eq('university_id', uniId)
-      .eq('semester', getCurrentSemester()) : Promise.resolve({ data: null }),
     supabase
       .from('timetable_plans')
       .select('id, plan_code')
@@ -1042,31 +1102,7 @@ export async function fetchRemoteWorkspace(
   );
 
   const syllabusCourses: SyllabusCourseEntry[] =
-    (coursesRes.data ?? []).length > 0
-      ? (coursesRes.data ?? []).map((c) => {
-          const evalObj = (c.eval_breakdown ?? {}) as { summary?: string; jp?: string };
-          return {
-            courseCode: c.course_code,
-            day: c.day_of_week,
-            period: c.period,
-            campus: mapCampusCode(c.campus_code),
-            title: c.title,
-            room: c.room,
-            professor: c.professor,
-            credits: Number(c.credits) || 2,
-            evalBreakdown: evalObj.summary ?? 'シラバス基準',
-            examInfo: c.exam_info ?? '期末試験・レポート',
-            tags: c.ai_tags ?? [],
-            summary: {
-              jp: evalObj.jp ?? `${c.title} · ${c.professor}の講義です。`,
-              en: c.ai_summary_en ?? `Course summary for ${c.title}.`,
-            },
-            sampleReview: IS_DEMO_SEED_ENABLED ? '在学生レビューを募集中です。' : '',
-          };
-        })
-      : IS_DEMO_SEED_ENABLED && resolvedUni === '立命館大学'
-        ? RITSUMEI_SYLLABUS
-        : [];
+    IS_DEMO_SEED_ENABLED && resolvedUni === '立命館大学' ? RITSUMEI_SYLLABUS : [];
 
   const planIds: Partial<Record<PlanCode, string>> = {};
   const plans: Record<PlanCode, TimetableCourse[]> = { A: [], B: [], C: [] };
@@ -1084,7 +1120,7 @@ export async function fetchRemoteWorkspace(
   if (remotePlanUuidList.length > 0) {
     const primaryRes = await supabase
       .from('timetable_items')
-      .select('id, plan_id, day_of_week, period, custom_title, custom_room, custom_prof, credits, color_idx, target_grade, actual_grade, absences, course_status')
+      .select('id, plan_id, day_of_week, period, custom_title, custom_room, custom_prof, credits, color_idx, target_grade, actual_grade, absences, course_status, category, pass_fail, color_locked')
       .in('plan_id', remotePlanUuidList);
 
     const itemsData =
@@ -1103,6 +1139,10 @@ export async function fetchRemoteWorkspace(
       const rawStatus = String(item.course_status ?? 'normal');
       const status: TimetableCourse['status'] =
         rawStatus === 'cancelled' || rawStatus === 'makeup' ? rawStatus : 'normal';
+      const rawCat = typeof item.category === 'string' ? item.category : '';
+      const validCat = (['教養', '外国語', '専門必修', '専門選択', '自由'] as const).includes(rawCat as CourseCategory)
+        ? (rawCat as CourseCategory)
+        : undefined;
       plans[code].push({
         id: String(item.id),
         day: Number(item.day_of_week ?? 0),
@@ -1112,8 +1152,11 @@ export async function fetchRemoteWorkspace(
         prof: String(item.custom_prof ?? '担当教員'),
         credits: Number(item.credits) || 2,
         colorIdx: Number(item.color_idx ?? 0),
+        ...(typeof item.color_locked === 'boolean' ? { colorLocked: item.color_locked } : {}),
         grade: (item.target_grade as GradeLabel) ?? 'A+',
         ...(item.actual_grade ? { actualGrade: item.actual_grade as GradeLabel } : {}),
+        ...(validCat ? { category: validCat } : {}),
+        ...(typeof item.pass_fail === 'boolean' ? { passFail: item.pass_fail } : {}),
         absences: Number(item.absences ?? 0),
         status,
         examInfo: '期末試験・レポート',
@@ -1215,6 +1258,7 @@ export async function fetchRemoteWorkspace(
       const directPeer = cat === '友だち' ? roomMembers?.find((member) => member.id !== userId) : undefined;
       return {
         id: r.id,
+        ...(directPeer?.id ? { profileId: directPeer.id } : {}),
         category: cat,
         name: directPeer?.name ?? r.title ?? 'キャンパスチャット',
         avatarUrl: directPeer?.avatarUrl ?? null,
@@ -1468,43 +1512,27 @@ export async function submitRemotePostReport(
   userId: string
 ): Promise<{ reportCount: number; blinded: boolean; authorStrikes?: number } | null> {
   if (!isSupabaseConfigured || !supabase) return null;
-  try {
-    const { data: rpcData, error: rpcErr } = await supabase.rpc('report_board_post_with_strike_v10', {
-      p_post_id: postId,
-      p_reporter_id: userId,
-    });
-    if (!rpcErr && rpcData) {
-      const r = rpcData as { report_count?: number; is_blinded?: boolean; author_strikes?: number };
-      return {
-        reportCount: Number(r.report_count ?? 1),
-        blinded: Boolean(r.is_blinded),
-        authorStrikes: typeof r.author_strikes === 'number' ? r.author_strikes : undefined,
-      };
-    }
-  } catch {
-    // The compatibility insert below is the only fallback.
+  if (!/^[0-9a-f-]{36}$/i.test(postId) || !/^[0-9a-f-]{36}$/i.test(userId)) {
+    throw new Error('通報対象の投稿を確認できませんでした。');
   }
-  const { error: insertError } = await supabase.from('post_reports').insert({
-    post_id: postId,
-    reporter_id: userId,
-    ip_hash: `web-${userId.slice(0, 12)}`,
-    reason: 'community_report',
+  const { data: rpcData, error: rpcErr } = await supabase.rpc('report_board_post_with_strike_v10', {
+    p_post_id: postId,
+    p_reporter_id: userId,
   });
-  if (insertError) throw new Error(insertError.message || '投稿の通報を保存できませんでした。');
-  const { data, error: selectError } = await supabase
-    .from('posts')
-    .select('report_count, is_blinded')
-    .eq('id', postId)
-    .maybeSingle();
-  if (selectError) throw new Error(selectError.message || '通報状態を確認できませんでした。');
-  if (!data) throw new Error('通報状態を確認できませんでした。再試行してください。');
-  const cnt = Number(data?.report_count ?? 1);
-  const shouldBlind = Boolean(data?.is_blinded) || cnt >= 3;
-  if (shouldBlind && !data?.is_blinded) {
-    const { error: blindError } = await supabase.from('posts').update({ is_blinded: true }).eq('id', postId);
-    if (blindError) throw new Error(blindError.message || '投稿を非表示にできませんでした。');
+  if (rpcErr || !rpcData) {
+    throw new Error(
+      formatSupabaseAuthErrorJa(
+        rpcErr?.message ?? '',
+        '投稿の通報を保存できませんでした。通信状態を確認して再試行してください。'
+      )
+    );
   }
-  return data ? { reportCount: cnt, blinded: shouldBlind } : null;
+  const r = rpcData as { report_count?: number; is_blinded?: boolean; author_strikes?: number };
+  return {
+    reportCount: Number(r.report_count ?? 1),
+    blinded: Boolean(r.is_blinded),
+    authorStrikes: typeof r.author_strikes === 'number' ? r.author_strikes : undefined,
+  };
 }
 
 const VALID_TARGET_GRADES = new Set(['A+', 'S', 'A', 'B', 'C', 'D', 'F', 'P']);
@@ -1518,17 +1546,24 @@ function sanitizeRemoteCoursePayload(course: TimetableCourse) {
   const rawAbsences = Math.trunc(Number(course.absences) || 0);
   const rawTargetGrade = typeof course.grade === 'string' ? course.grade.trim() : '';
   const rawActualGrade = typeof course.actualGrade === 'string' ? course.actualGrade.trim() : '';
+  const validCategories: CourseCategory[] = ['教養', '外国語', '専門必修', '専門選択', '自由'];
+  const normalizedCategory: CourseCategory = validCategories.includes(course.category as CourseCategory)
+    ? (course.category as CourseCategory)
+    : '専門選択';
 
   return {
     day_of_week: Number.isInteger(rawDay) ? Math.max(0, Math.min(5, rawDay)) : 0,
-    period: Number.isInteger(rawPeriod) ? Math.max(1, Math.min(6, rawPeriod)) : 1,
+    period: Number.isInteger(rawPeriod) ? Math.max(1, Math.min(14, rawPeriod)) : 1,
     custom_title: String(course.name ?? '').trim() || '講義',
     custom_room: String(course.room ?? '').trim() || '未定',
     custom_prof: String(course.prof ?? '').trim() || '担当教員',
     credits: Number.isFinite(rawCredits) && rawCredits > 0 ? Math.min(12, rawCredits) : 2,
     color_idx: normalizedColor,
+    color_locked: Boolean(course.colorLocked),
     target_grade: VALID_TARGET_GRADES.has(rawTargetGrade) ? rawTargetGrade : 'A+',
     actual_grade: rawActualGrade && VALID_TARGET_GRADES.has(rawActualGrade) ? rawActualGrade : null,
+    category: normalizedCategory,
+    pass_fail: Boolean(course.passFail),
     absences: Math.max(0, Math.min(15, rawAbsences)),
   };
 }
@@ -1538,8 +1573,8 @@ export async function addRemoteTimetableCourse(
   course: Omit<TimetableCourse, 'id'>
 ): Promise<{ id: string; remoteSlotIds?: string[] } | null> {
   if (!isSupabaseConfigured || !supabase || !planId) return null;
-  const coveredPeriods = getCourseCoveredPeriods(course).filter((p) => p >= 1 && p <= 6);
-  const periodsToSync = coveredPeriods.length > 0 ? coveredPeriods : [Math.max(1, Math.min(6, Math.trunc(course.period || 1)))];
+  const coveredPeriods = getCourseCoveredPeriods(course).filter((p) => p >= 1 && p <= 14);
+  const periodsToSync = coveredPeriods.length > 0 ? coveredPeriods : [Math.max(1, Math.min(14, Math.trunc(course.period || 1)))];
 
   const slotIds: string[] = [];
   for (const period of periodsToSync) {
@@ -1556,7 +1591,12 @@ export async function addRemoteTimetableCourse(
       target_grade: normalized.target_grade,
       absences: normalized.absences,
     };
-    const payload: Record<string, unknown> = { ...basePayload };
+    const payload: Record<string, unknown> = {
+      ...basePayload,
+      category: normalized.category,
+      pass_fail: normalized.pass_fail,
+      color_locked: normalized.color_locked,
+    };
     if (normalized.actual_grade) payload.actual_grade = normalized.actual_grade;
     if (course.status && course.status !== 'normal') payload.course_status = course.status;
     let { data, error } = await supabase
@@ -1564,7 +1604,7 @@ export async function addRemoteTimetableCourse(
       .upsert(payload, { onConflict: 'plan_id,day_of_week,period' })
       .select('id')
       .single();
-    if (error && ('actual_grade' in payload || 'course_status' in payload)) {
+    if (error) {
       const fallback = await supabase
         .from('timetable_items')
         .upsert(basePayload, { onConflict: 'plan_id,day_of_week,period' })
@@ -1598,15 +1638,28 @@ export async function updateRemoteTimetableCourse(
   if (patch.prof !== undefined) dbPatch.custom_prof = patch.prof;
   if (patch.credits !== undefined) dbPatch.credits = patch.credits;
   if (patch.colorIdx !== undefined) dbPatch.color_idx = patch.colorIdx;
+  if (patch.colorLocked !== undefined) dbPatch.color_locked = Boolean(patch.colorLocked);
   if (patch.grade !== undefined) dbPatch.target_grade = patch.grade;
   if ('actualGrade' in patch) dbPatch.actual_grade = patch.actualGrade ?? null;
+  if (patch.category !== undefined) dbPatch.category = patch.category;
+  if (patch.passFail !== undefined) dbPatch.pass_fail = Boolean(patch.passFail);
   if (patch.absences !== undefined) dbPatch.absences = patch.absences;
   if (patch.status !== undefined) dbPatch.course_status = patch.status;
   if (Object.keys(dbPatch).length === 0) return;
   const { error } = await supabase.from('timetable_items').update(dbPatch).in('id', targetIds);
-  if (error && ('actual_grade' in dbPatch || 'course_status' in dbPatch)) {
+  if (
+    error &&
+    ('actual_grade' in dbPatch ||
+      'course_status' in dbPatch ||
+      'category' in dbPatch ||
+      'pass_fail' in dbPatch ||
+      'color_locked' in dbPatch)
+  ) {
     delete dbPatch.actual_grade;
     delete dbPatch.course_status;
+    delete dbPatch.category;
+    delete dbPatch.pass_fail;
+    delete dbPatch.color_locked;
     if (Object.keys(dbPatch).length > 0) {
       await supabase.from('timetable_items').update(dbPatch).in('id', targetIds);
     }
@@ -1641,7 +1694,7 @@ export async function replaceRemoteTimetablePlanAtomic(params: {
   const seenRemoteSlots = new Set<string>();
   const sanitizedCourses: ReturnType<typeof sanitizeRemoteCoursePayload>[] = [];
   for (const course of nextCourses) {
-    const periods = getCourseCoveredPeriods(course).filter((p) => p >= 1 && p <= 6);
+    const periods = getCourseCoveredPeriods(course).filter((p) => p >= 1 && p <= 14);
     for (const p of periods) {
       const slotKey = `${course.day}-${p}`;
       if (seenRemoteSlots.has(slotKey)) continue;
@@ -2000,9 +2053,9 @@ export async function submitRemoteCourseReview(params: {
   attendance: string;
   examFormat: string;
   comment: string;
-}): Promise<void> {
-  if (!isSupabaseConfigured || !supabase || !params.courseId) return;
-  await supabase.from('course_reviews').insert({
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured || !supabase || !params.courseId) return { ok: true };
+  const { error } = await supabase.from('course_reviews').insert({
     university_id: getUniversityId(params.uni),
     course_id: params.courseId,
     author_id: params.userId,
@@ -2015,20 +2068,33 @@ export async function submitRemoteCourseReview(params: {
     key_topics: '構造化レビュー',
     comment: params.comment,
   });
+  return error
+    ? { ok: false, error: formatSupabaseAuthErrorJa(error.message, 'レビューを保存できませんでした。') }
+    : { ok: true };
 }
 
 export async function deleteRemotePost(postId: string, userId: string): Promise<boolean> {
   if (!isSupabaseConfigured || !supabase) return true;
-  if (!/^[0-9a-f-]{36}$/i.test(postId) || !/^[0-9a-f-]{36}$/i.test(userId)) return true;
-  const { error } = await supabase.from('posts').delete().eq('id', postId).eq('author_id', userId);
-  return !error;
+  if (!/^[0-9a-f-]{36}$/i.test(postId)) return true;
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) return false;
+  const { data, error } = await supabase
+    .from('posts')
+    .delete()
+    .eq('id', postId)
+    .select('id');
+  return !error && Array.isArray(data) && data.length > 0;
 }
 
 export async function deleteRemotePostComment(commentId: string, userId: string): Promise<boolean> {
   if (!isSupabaseConfigured || !supabase) return true;
-  if (!/^[0-9a-f-]{36}$/i.test(commentId) || !/^[0-9a-f-]{36}$/i.test(userId)) return true;
-  const { error } = await supabase.from('post_comments').delete().eq('id', commentId).eq('author_id', userId);
-  return !error;
+  if (!/^[0-9a-f-]{36}$/i.test(commentId)) return true;
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) return false;
+  const { data, error } = await supabase
+    .from('post_comments')
+    .delete()
+    .eq('id', commentId)
+    .select('id');
+  return !error && Array.isArray(data) && data.length > 0;
 }
 
 export async function deleteRemoteCourseReview(reviewId: string, userId: string): Promise<boolean> {
@@ -2353,19 +2419,31 @@ function mapInAppNotificationRow(row: Record<string, unknown>): AppNotificationI
   const targetPostId = sourceRef.match(/^post:([0-9a-f-]{36}|[^:]+)/i)?.[1];
   const targetThreadId = sourceRef.match(/^dm:([0-9a-f-]{36}|[^:]+)/i)?.[1];
   const targetGroupId = sourceRef.match(/^group:([0-9a-f-]{36}|[^:]+)/i)?.[1];
+  const targetFeedId = sourceRef.match(/^feed:([0-9a-f-]{36}|[^:]+)/i)?.[1];
+  const targetTicketId = sourceRef.match(/^ticket:([0-9a-f-]{36}|[^:]+)/i)?.[1];
   const createdAtIso = row.created_at ? String(row.created_at) : null;
   return {
     id: String(row.id),
+    ...(sourceRef ? { sourceRef } : {}),
     kind,
     title: String(row.title ?? ''),
     body: String(row.body ?? ''),
     time: formatNoticeRelativeDate(createdAtIso),
     createdAtIso,
     read: Boolean(row.is_read),
-    targetTab: typeof row.target_tab === 'number' ? row.target_tab : undefined,
+    targetTab:
+      typeof row.target_tab === 'number'
+        ? row.target_tab
+        : targetFeedId
+          ? 4
+          : targetTicketId
+            ? 0
+            : undefined,
     targetPostId,
     targetThreadId,
     targetGroupId,
+    targetFeedId,
+    targetTicketId,
   };
 }
 
@@ -2398,12 +2476,12 @@ export async function insertInAppNotification(params: {
     if (params.sourceRef) {
       const { data: existing } = await supabase
         .from('in_app_notifications')
-        .select('id')
+        .select('id, kind, title, body, is_read, target_tab, source_ref, created_at')
         .eq('user_id', params.userId)
         .eq('source_ref', params.sourceRef)
         .limit(1)
         .maybeSingle();
-      if (existing?.id) return null;
+      if (existing?.id) return mapInAppNotificationRow(existing as Record<string, unknown>);
     }
     const { data, error } = await supabase
       .from('in_app_notifications')
@@ -2416,7 +2494,7 @@ export async function insertInAppNotification(params: {
         source_ref: params.sourceRef ?? null,
         is_read: false,
       })
-      .select('id, kind, title, body, is_read, target_tab, created_at')
+      .select('id, kind, title, body, is_read, target_tab, source_ref, created_at')
       .single();
     if (error || !data) return null;
     return mapInAppNotificationRow(data as Record<string, unknown>);
@@ -2489,12 +2567,12 @@ export async function submitRemoteTakedownReport(params: {
   detail: string;
   contactEmail?: string;
 }): Promise<string> {
-  if (!isSupabaseConfigured || !supabase) throw new Error(' 신고 서버에 연결할 수 없습니다. support@komanavi.app までご連絡ください。');
+  if (!isSupabaseConfigured || !supabase) throw new Error('申告サーバーに接続できません。support@komanavi.app までご連絡ください。');
   const { data, error } = await supabase.from('content_takedown_reports').insert({
-    user_id: params.userId,
+    reporter_user_id: params.userId,
     university_id: getUniversityId(params.uni),
     category: params.category,
-    target: params.target,
+    target_ref: params.target,
     detail: params.detail,
     contact_email: params.contactEmail || null,
   }).select('id').single();
@@ -2511,10 +2589,10 @@ export async function submitChatSafetyReport(params: {
 }): Promise<string> {
   if (!isSupabaseConfigured || !supabase) throw new Error('通報を送信できません。通信状態を確認して再試行してください。');
   const { data, error } = await supabase.from('content_takedown_reports').insert({
-    user_id: params.reporterId,
+    reporter_user_id: params.reporterId,
     university_id: params.universityId,
     category: 'チャットメッセージの通報',
-    target: `message:${params.messageId}; user:${params.targetUserId}`,
+    target_ref: `message:${params.messageId}; user:${params.targetUserId}`,
     detail: params.messageText.slice(0, 1500) || '本文なしのメッセージ',
   }).select('id').single();
   if (error || !data?.id) throw new Error(error?.message || '通報を保存できませんでした。再試行してください。');
@@ -2530,7 +2608,7 @@ export async function applyRemoteOfficialAccount(params: {
   badgeTier: 'official_verified' | 'club_certified';
 }): Promise<void> {
   if (!isSupabaseConfigured || !supabase) return;
-  await supabase.from('university_official_accounts').insert({
+  const { error } = await supabase.from('university_official_accounts').insert({
     university_id: getUniversityId(params.uni),
     admin_user_id: params.userId,
     organization_name: params.organizationName,
@@ -2538,6 +2616,7 @@ export async function applyRemoteOfficialAccount(params: {
     official_email: params.officialEmail,
     badge_tier: params.badgeTier,
   });
+  if (error) throw new Error(error.message);
 }
 
 export async function publishRemoteKonomiCard(label: string, userId: string | null): Promise<void> {
@@ -2634,7 +2713,10 @@ export async function fetchLiveV6DirectoryData(universityId = 'utokyo'): Promise
   }
   const university = getSupportedUniversity(universityId);
   if (!university) return { universities: [], campuses: [], courses: [], coursesCount: 0 };
-  const supportedIds = UNIVERSITIES.map((u) => u.id);
+  const supportedIds = Array.from(
+    new Set(UNIVERSITIES.flatMap((u) => getUniversityCatalogAliasIds(u.id)))
+  );
+  const courseAliasIds = getUniversityCatalogAliasIds(university.id);
 
   const [univRes, campusRes, courseRes] = await Promise.all([
     supabase
@@ -2654,7 +2736,7 @@ export async function fetchLiveV6DirectoryData(universityId = 'utokyo'): Promise
         'id, university_id, academic_year, semester, course_code, title, faculty_name, campus_name, professor_name, day, period, room, credits, category, eval_breakdown, exam_info, attendance_policy, overall_rating, easiness_rating, fulfillment_rating, workload_rating, syllabus_url, course_ai_tips(summary_jp, tags, ai_study_tips, sample_review, model_name, copyright_safe_notice, last_ai_synced_at, status)',
         { count: 'exact' }
       )
-      .eq('university_id', university.id)
+      .in('university_id', courseAliasIds.length > 0 ? courseAliasIds : [university.id])
       .order('course_code', { ascending: true })
       .range(0, 999),
   ]);
@@ -2679,44 +2761,75 @@ export async function fetchLiveV6CoursesByUniversity(
   }
   const aliasIds = getUniversityCatalogAliasIds(universityId);
   if (!aliasIds.length) return { courses: [], count: 0 };
+  const PAGE_SIZE = 1000;
+  const MAX_COURSES = 20_000;
+
   if (options?.lightweight) {
     const baseCols =
       'id, university_id, course_code, title, professor_name, room, day, period, credits, category, semester, academic_year, campus_name, syllabus_url';
-    const makeQuery = (withYear: boolean) => {
+    const makePageQuery = (offset: number, withYear: boolean) => {
       const q = sb
         .from('courses')
         .select(baseCols)
         .in('university_id', aliasIds)
         .order('course_code', { ascending: true })
-        .range(0, 999);
+        .range(offset, offset + PAGE_SIZE - 1);
       return withYear && options.academicYear ? q.ilike('academic_year', `${options.academicYear}%`) : q;
     };
-    const { data, error } = await makeQuery(Boolean(options.academicYear));
-    const rows = (data as LiveCourseV6[] | null) ?? [];
+    const rows: LiveCourseV6[] = [];
+    let lastError: string | undefined;
+    for (let offset = 0; offset < MAX_COURSES; offset += PAGE_SIZE) {
+      const { data, error } = await makePageQuery(offset, Boolean(options.academicYear));
+      if (error) {
+        lastError = error.message;
+        break;
+      }
+      const chunk = (data as LiveCourseV6[] | null) ?? [];
+      rows.push(...chunk);
+      if (chunk.length < PAGE_SIZE) break;
+    }
     return {
       courses: rows,
       count: rows.length,
-      ...(error ? { error: error.message } : {}),
+      ...(lastError ? { error: lastError } : {}),
     };
   }
 
-  const { data, count, error } = await sb
-    .from('courses')
-    .select(
-      'id, university_id, academic_year, semester, course_code, title, faculty_name, campus_name, professor_name, day, period, room, credits, category, eval_breakdown, exam_info, attendance_policy, overall_rating, easiness_rating, fulfillment_rating, workload_rating, syllabus_url, course_ai_tips(summary_jp, tags, ai_study_tips, sample_review, model_name, copyright_safe_notice, last_ai_synced_at, status)',
-      { count: 'exact' }
-    )
-    .in('university_id', aliasIds)
-    .order('course_code', { ascending: true })
-    .range(0, 999);
+  const selectCols =
+    'id, university_id, academic_year, semester, course_code, title, faculty_name, campus_name, professor_name, day, period, room, credits, category, eval_breakdown, exam_info, attendance_policy, overall_rating, easiness_rating, fulfillment_rating, workload_rating, syllabus_url, course_ai_tips(summary_jp, tags, ai_study_tips, sample_review, model_name, copyright_safe_notice, last_ai_synced_at, status)';
+  const courses: LiveCourseV6[] = [];
+  let totalCount: number | null = null;
+  let lastError: string | undefined;
+  for (let offset = 0; offset < MAX_COURSES; offset += PAGE_SIZE) {
+    const { data, count, error } = await sb
+      .from('courses')
+      .select(selectCols, offset === 0 ? { count: 'exact' } : undefined)
+      .in('university_id', aliasIds)
+      .order('course_code', { ascending: true })
+      .range(offset, offset + PAGE_SIZE - 1);
+    if (error) {
+      lastError = error.message;
+      break;
+    }
+    if (offset === 0 && typeof count === 'number') totalCount = count;
+    const chunk = (data as LiveCourseV6[] | null) ?? [];
+    courses.push(...chunk);
+    if (chunk.length < PAGE_SIZE) break;
+  }
 
-  const courses = (data as LiveCourseV6[] | null) ?? [];
-  if (!error && courses.length) {
-    const reviews = await sb.rpc('list_public_course_reviews', { p_course_ids: courses.map((course) => course.id) });
+  if (!lastError && courses.length) {
+    const reviewRows: Record<string, unknown>[] = [];
+    for (let i = 0; i < courses.length; i += 500) {
+      const idBatch = courses.slice(i, i + 500).map((course) => course.id);
+      const reviews = await sb.rpc('list_public_course_reviews', { p_course_ids: idBatch });
+      if (!reviews.error && Array.isArray(reviews.data)) {
+        reviewRows.push(...(reviews.data as Record<string, unknown>[]));
+      }
+    }
     for (const course of courses) {
-      course.public_reviews = (reviews.error ? [] : reviews.data ?? [])
-        .filter((row: Record<string, unknown>) => row.course_id === course.id)
-        .map((row: Record<string, unknown>): CourseUserReview => ({
+      course.public_reviews = reviewRows
+        .filter((row) => row.course_id === course.id)
+        .map((row): CourseUserReview => ({
           id: String(row.id), authorLabel: '匿名', isMine: row.is_mine === true,
           overall: Number(row.overall_rating), easiness: Number(row.easiness_rating),
           fulfillment: Number(row.fulfillment_rating), workload: Number(row.workload_rating),
@@ -2727,8 +2840,8 @@ export async function fetchLiveV6CoursesByUniversity(
   }
   return {
     courses,
-    count: count ?? (data?.length ?? 0),
-    ...(error ? { error: error.message } : {}),
+    count: totalCount ?? courses.length,
+    ...(lastError ? { error: lastError } : {}),
   };
 }
 
@@ -2747,7 +2860,7 @@ export function mapLiveCoursesToCatalogItems(
       ? (c.category as CourseCategory)
       : '専門選択';
     const dayNum = typeof c.day === 'number' && c.day >= 0 && c.day <= 5 ? c.day : 0;
-    const periodNum = typeof c.period === 'number' && c.period >= 1 && c.period <= 6 ? c.period : 1;
+    const periodNum = typeof c.period === 'number' && c.period >= 1 && c.period <= 14 ? c.period : 1;
     const shortCampus = c.campus_name ? c.campus_name.replace(/キャンパス$/, '').trim() : '';
 
     return {

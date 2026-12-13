@@ -319,25 +319,13 @@ export async function purchaseLikePackNative(params: {
       if (pkg) {
         const res = await Purchases.purchasePackage({ aPackage: pkg });
         const txId = res.transaction?.transactionIdentifier || `rc_${Date.now()}`;
-        let nextStock: number | undefined;
-        if (isSupabaseConfigured && supabase) {
-          const { data } = await supabase.rpc('grant_paid_iine_stock_v10', {
-            p_product_id: params.productId,
-            p_delta: params.likesGranted,
-            p_reason: 'purchase',
-            p_store_tx_id: txId,
-          });
-          if (data && typeof data === 'object' && 'paid_iine_stock' in data) {
-            nextStock = Number((data as { paid_iine_stock?: number }).paid_iine_stock);
-          }
-        }
         await recordLikePackPurchase({
           userId: params.userId,
           productId: params.productId,
           likesGranted: params.likesGranted,
           transactionId: txId,
         });
-        return { ok: true, transactionId: txId, paidIineStock: nextStock };
+        return { ok: true, transactionId: txId };
       }
       return { ok: false, error: '対象の商品が見つかりませんでした。' };
     } catch (err) {
@@ -349,28 +337,8 @@ export async function purchaseLikePackNative(params: {
     }
   }
 
-  // Safe fallback for non-native / unconfigured dev preview
+  // Safe fallback for non-native / unconfigured dev preview (granting happens via server webhook only)
   const txId = `dev_${params.productId}_${Date.now()}`;
-  if (isSupabaseConfigured && supabase) {
-    try {
-      const { data } = await supabase.rpc('grant_paid_iine_stock_v10', {
-        p_product_id: params.productId,
-        p_delta: params.likesGranted,
-        p_reason: 'purchase',
-        p_store_tx_id: txId,
-      });
-      if (data && typeof data === 'object' && 'paid_iine_stock' in data) {
-        return {
-          ok: true,
-          transactionId: txId,
-          paidIineStock: Number((data as { paid_iine_stock?: number }).paid_iine_stock),
-        };
-      }
-    } catch {
-      // ignore and fall back to local
-    }
-  }
-
   const res = await recordLikePackPurchase({
     userId: params.userId,
     productId: params.productId,

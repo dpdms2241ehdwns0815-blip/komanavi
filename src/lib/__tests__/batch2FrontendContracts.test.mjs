@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+
+const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
+const readSrc = (relPath) => fs.readFileSync(path.join(repoRoot, 'src', relPath), 'utf8');
+
+function walkFiles(dir) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === '__tests__' || entry.name === 'node_modules') continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkFiles(full));
+    else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+test('[Batch2-Auth] Onboarding resolves latest uid via getUser(), uploads data: avatar before upsert/identity save, and limits nickname to 12 chars', () => {
+  const pageSrc = readSrc('app/page.tsx');
+  const onboardingSrc = readSrc('components/OnboardingView.tsx');
+  const serviceSrc = readSrc('lib/komanaviService.ts');
+
+  assert.match(pageSrc, /supabase\.auth\.getUser\(\)/);
+  assert.match(pageSrc, /customPhotoUrl\s*&&\s*customPhotoUrl\.startsWith\('data:'\)/);
+  assert.match(pageSrc, /uploadImageToBucket\('avatars',\s*latestUid,\s*customPhotoUrl,\s*'profile'\)/);
+
+  const onCompleteIdx = pageSrc.indexOf('const latestUid =');
+  const uploadIdx = pageSrc.indexOf("uploadImageToBucket('avatars', latestUid", onCompleteIdx);
+  const upsertIdx = pageSrc.indexOf('void upsertRemoteProfile({', onCompleteIdx);
+  const identityIdx = pageSrc.indexOf('const identity = await saveRemoteIdentityProfile({', onCompleteIdx);
+  assert.ok(onCompleteIdx !== -1 && uploadIdx !== -1 && upsertIdx !== -1 && identityIdx !== -1);
+  assert.ok(uploadIdx < upsertIdx && upsertIdx < identityIdx);
+
+  assert.match(onboardingSrc, /maxLength=\{12\}/);
+  assert.match(onboardingSrc, /props\.nickname\.trim\(\)\.length\} \/ 12/);
+  assert.match(onboardingSrc, /verifyUniversityEmailOtp\(props\.email\.trim\(\),\s*digits,\s*props\.uni\)/);
+  assert.match(onboardingSrc, /setUniversityAccountPassword\(signupPassword,\s*props\.email,\s*turnstileToken,\s*props\.uni\)/);
+  assert.match(onboardingSrc, /pwRes\.accountAlreadyExists/);
+  assert.match(onboardingSrc, /submitRemoteTakedownReport/);
+
+  assert.match(serviceSrc, /accountAlreadyExists:\s*true/);
+  assert.match(serviceSrc, /fnData\.code === 'ACCOUNT_ALREADY_EXISTS'/);
+  assert.match(serviceSrc, /errPayload\?\.code === 'ACCOUNT_ALREADY_EXISTS'/);
+});
+
+test('[Batch2-Takedown] content_takedown_reports consistently uses reporter_user_id and target_ref', () => {
+  const serviceSrc = readSrc('lib/komanaviService.ts');
+  const takedownMatch = serviceSrc.match(
+    /export async function submitRemoteTakedownReport[\s\S]*?return String\(data\.id\);\s*\}/
+  );
+  const chatSafetyMatch = serviceSrc.match(
+    /export async function submitChatSafetyReport[\s\S]*?return String\(data\.id\);\s*\}/
+  );
+  assert.ok(takedownMatch && chatSafetyMatch);
+  for (const fn of [takedownMatch[0], chatSafetyMatch[0]]) {
+    const insertMatch = fn.match(/\.insert\(\{[\s\S]*?\}\)/);
+    assert.ok(insertMatch);
+    assert.match(insertMatch[0], /reporter_user_id:/);
+    assert.match(insertMatch[0], /target_ref:/);
+    assert.doesNotMatch(insertMatch[0], /\buser_id:/);
+    assert.doesNotMatch(insertMatch[0], /\btarget:/);
+  }
+});
+
+test('[Batch2-Privacy] Zero dummy personal email is0482kr remains anywhere in src/', () => {
+  const files = walkFiles(path.join(repoRoot, 'src'));
+  for (const file of files) {
+    const content = fs.readFileSync(file, 'utf8');
+    assert.equal(
+      content.includes('is0482kr'),
+      false,
+      `Dummy email fragment is0482kr must not exist in ${path.relative(repoRoot, file)}`
+    );
+  }
+});
+
+test('[Batch2-Cleanup] Logout and account deletion clear active scope, opt-in keys, IndexedDB caches, and BYOK key', () => {
+  const pageSrc = readSrc('app/page.tsx');
+  const serviceSrc = readSrc('lib/komanaviService.ts');
+
+  assert.match(serviceSrc, /ACTIVE_SCOPE_STORAGE_KEY/);
+  assert.match(serviceSrc, /kn\.location\.optIn\./);
+  assert.match(serviceSrc, /komanavi_device_gallery_v1/);
+  assert.match(serviceSrc, /komanavi_catalog_v3/);
+
+  const logoutStart = pageSrc.indexOf('onLogout={() => {');
+  const deleteStart = pageSrc.indexOf('onDeleteAccount={async () => {');
+  const deleteEnd = pageSrc.indexOf('void recordAccountDeletionCooldown', deleteStart);
+  assert.ok(logoutStart !== -1 && deleteStart !== -1 && deleteEnd > deleteStart);
+  const logoutBlock = pageSrc.slice(logoutStart, deleteStart);
+  const deleteBlock = pageSrc.slice(deleteStart, deleteEnd);
+  for (const block of [logoutBlock, deleteBlock]) {
+    assert.match(block, /saveByokApiKey\(''\)/);
+    assert.match(block, /clearPersistedState\(\)/);
+    assert.match(block, /clearDeviceIndexedDbCaches\(\)/);
+  }
+});
+
+test('[Batch2-Timetable-Alias] University aliases, 1..14 periods, ICS Saturday export, and review SSOT error handling are wired', async () => {
+  const universitiesSrc = readSrc('data/universities.ts');
+  const serviceSrc = readSrc('lib/komanaviService.ts');
+  const nativeSrc = readSrc('lib/native.ts');
+  const reviewModalSrc = readSrc('components/ReviewWriteModal.tsx');
+  const pageSrc = readSrc('app/page.tsx');
+
+  assert.match(universitiesSrc, /chibakoudai:\s*'chibatech'/);
+  const { getUniversityCatalogAliasIds } = await import('../../data/universities.ts');
+  assert.deepEqual(new Set(getUniversityCatalogAliasIds('chibakoudai')), new Set(['chibatech', 'chibakoudai']));
+  assert.deepEqual(new Set(getUniversityCatalogAliasIds('aoyama')), new Set(['aogaku', 'aoyama']));
+  assert.deepEqual(new Set(getUniversityCatalogAliasIds('kwansei')), new Set(['kwangaku', 'kwansei']));
+  assert.deepEqual(new Set(getUniversityCatalogAliasIds('ritsumeikan')), new Set(['ritsumei', 'ritsumeikan']));
+
+  assert.match(serviceSrc, /Math\.max\(1,\s*Math\.min\(14,\s*rawPeriod\)\)/);
+  assert.match(serviceSrc, /category:\s*normalized\.category/);
+  assert.match(serviceSrc, /pass_fail:\s*normalized\.pass_fail/);
+  assert.match(serviceSrc, /color_locked:\s*normalized\.color_locked/);
+  assert.match(nativeSrc, /const dayCodes = \['MO', 'TU', 'WE', 'TH', 'FR', 'SA'\];/);
+  assert.match(pageSrc, /targetCourse\.remoteSlotIds \?\? \[targetCourse\.id\]/);
+  assert.match(reviewModalSrc, /catch \(err\)/);
+  assert.match(reviewModalSrc, /persistedRemotely/);
+  assert.match(pageSrc, /if \(sessionUserId && !options\?\.persistedRemotely\)/);
+});
+
+test('[Batch2-DemoSeed] With NEXT_PUBLIC_ENABLE_DEMO_SEED=false, catalog and release notifications return empty arrays', () => {
+  const catalogSrc = readSrc('data/courseCatalog.ts');
+  const seedCoreSrc = readSrc('data/seedCore.ts');
+  assert.match(catalogSrc, /function applyReleaseCatalogPolicy[\s\S]*?if \(IS_DEMO_SEED_ENABLED\) return items;\s*return \[\];/);
+  assert.match(seedCoreSrc, /export function getInitialReleaseNotifications[\s\S]*?if \(!IS_DEMO_SEED_ENABLED\) return \[\];/);
+});
+
+test('[Batch2-ChatMedia] Chat media stores up.path (r2chat:) and never returns ok:true on upload failure', () => {
+  const chatMediaSrc = readSrc('lib/chatMediaService.ts');
+  const richChatSrc = readSrc('components/RichChatThreadView.tsx');
+  const attachSheetSrc = readSrc('components/chat/TelegramAttachSheetModal.tsx');
+  const openChatSrc = readSrc('components/koma/CampusGroupsAndOpenChat.tsx');
+
+  assert.doesNotMatch(chatMediaSrc, /return\s*\{\s*ok:\s*true,\s*previewUrl:\s*localUrl/);
+  assert.match(richChatSrc, /mediaUrl:\s*up\.path/);
+  assert.match(attachSheetSrc, /mediaUrl:\s*up\.path/);
+  assert.match(openChatSrc, /mediaUrl = up\.path/);
+  assert.doesNotMatch(openChatSrc, /if \(up\.ok\) mediaUrl = up\.previewUrl/);
+});
+
+test('[Batch2-Security-Notifications] Official account submit stays pending, client IAP skips RPC, and notifications sync UUID + feed:/ticket:', () => {
+  const pageSrc = readSrc('app/page.tsx');
+  const iapSrc = readSrc('lib/iapService.ts');
+  const alertsSrc = readSrc('hooks/useLiveNoticeAlerts.ts');
+  const serviceSrc = readSrc('lib/komanaviService.ts');
+
+  const officialApplyBlock = pageSrc.slice(
+    pageSrc.indexOf('onApplyOfficialAccount='),
+    pageSrc.indexOf('onOpenThread={(id) => {')
+  );
+  assert.equal(officialApplyBlock.includes('setOfficialAccountVerified(true)'), false);
+  assert.equal(iapSrc.includes('grant_paid_iine_stock_v10'), false);
+  assert.match(alertsSrc, /setNotifications\(\(prev\) => prev\.map\(\(n\) => \(n\.id === sourceRef \? inserted : n\)\)\)/);
+  assert.match(serviceSrc, /sourceRef\.match\(\/\^feed:/);
+  assert.match(serviceSrc, /sourceRef\.match\(\/\^ticket:/);
+  assert.match(pageSrc, /if \(item\.targetFeedId\)/);
+  assert.match(pageSrc, /if \(item\.targetTicketId\)/);
+});
+
+test('[Batch2-HollowCutoffs] Unimplemented UI surfaces stay cleanly gated or removed', () => {
+  const feedSrc = readSrc('components/koma/CampusInstagramFeed.tsx');
+  const feedServiceSrc = readSrc('lib/campusFeedService.ts');
+  const attachSrc = readSrc('components/chat/TelegramAttachSheetModal.tsx');
+  const komaDetailSrc = readSrc('components/koma/KomaProfileDetailModal.tsx');
+  const myPageSrc = readSrc('components/MyPageOverlay.tsx');
+  const boardSrc = readSrc('components/HomeBoardChapter.tsx');
+  const timetableSrc = readSrc('components/TimetableChapter.tsx');
+
+  assert.equal(feedSrc.includes("['フォロー', 'フォロワー']"), false);
+  assert.match(feedServiceSrc, /VALID_CATEGORIES = new Set<CampusFeedCategory>\([\s\S]*?'交流'/);
+  assert.match(attachSrc, /FIRST_RELEASE_FEATURE_FLAGS\.enableVoiceFeatures\s*&&\s*\(/);
+  assert.match(komaDetailSrc, /FIRST_RELEASE_FEATURE_FLAGS\.enableKomaPersonalRequests\s*&&\s*\(/);
+  assert.equal(myPageSrc.includes('showRoleReverifyModal'), false);
+  assert.match(boardSrc, /p\.isMine\s*&&\s*FIRST_RELEASE_FEATURE_FLAGS\.enableFleaMarket/);
+  assert.match(boardSrc, /activePost\.isMine\s*&&\s*FIRST_RELEASE_FEATURE_FLAGS\.enableFleaMarket/);
+  assert.equal(timetableSrc.includes('arch.termGpa'), false);
+});

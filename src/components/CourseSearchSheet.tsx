@@ -94,7 +94,8 @@ interface CourseSearchSheetProps {
       attendance: string;
       examFormat: string;
       comment: string;
-    }
+    },
+    options?: { persistedRemotely?: boolean }
   ) => void;
   onDeleteCourseReview?: (courseCode: string, reviewId: string) => void;
   onUpdateCourseTips?: (
@@ -232,7 +233,8 @@ export function CourseSearchSheet({
     setDetailSpanPeriods(1);
   }, [selectedCode]);
 
-  useOverlayLock(true, onClose);
+  const activeSheetCloseRef = useRef(onClose);
+  activeSheetCloseRef.current = onClose;
   useOverlayLock(Boolean(selectedCode), () => {
     setSelectedCode(null);
     setCrawlNotice(null);
@@ -452,7 +454,7 @@ export function CourseSearchSheet({
     ? activeCourse.syllabusUrl
     : university?.syllabusUrl;
   const hasTimetableSlot = activeCourse && activeCourse.day >= 0 && activeCourse.day <= 5
-    && activeCourse.period >= 1 && activeCourse.period <= 6;
+    && activeCourse.period >= 1 && activeCourse.period <= 14;
 
   const activeCourseCacheKey = activeCourse
     ? buildCourseAiCacheKey(activeCourse.universityName || uni, activeCourse.courseCode)
@@ -690,10 +692,26 @@ export function CourseSearchSheet({
           >
             <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className="kn-title truncate">
-                  {activeCourse ? activeCourse.title : '講義・先生を探す'}
-                </h3>
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeCourse) {
+                      setSelectedCode(null);
+                      setCrawlNotice(null);
+                    } else {
+                      onClose();
+                    }
+                  }}
+                  aria-label={activeCourse ? '検索結果一覧へ戻る' : '検索を閉じる'}
+                  className="w-9 h-9 -ml-1.5 rounded-full text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                >
+                  <AppIcon name="chevronLeft" className="w-4 h-4" />
+                </button>
+                <div className="min-w-0">
+                  <h3 className="kn-title truncate">
+                    {activeCourse ? activeCourse.title : '講義・先生を探す'}
+                  </h3>
                 {activeCourse ? (
                   <div className="text-[12px] text-[var(--kn-text-secondary)] flex items-center gap-2 flex-wrap mt-1">
                     <button
@@ -751,6 +769,7 @@ export function CourseSearchSheet({
                     講義名・先生名・コードでシラバスと評価を検索
                   </p>
                 )}
+                </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 {!activeCourse && (
@@ -1704,9 +1723,9 @@ export function CourseSearchSheet({
         currentStatus={proStatus}
         byokProvider={byokAiProvider}
         byokApiKey={byokApiKey}
-        onSuccess={({ review, nextStatus }) => {
+        onSuccess={({ review, nextStatus, persistedRemotely }) => {
           setProStatus(nextStatus);
-          onAddCourseReview(activeCourse.courseCode, review);
+          onAddCourseReview(activeCourse.courseCode, review, { persistedRemotely });
         }}
         onClose={() => setReviewModalOpen(false)}
       />

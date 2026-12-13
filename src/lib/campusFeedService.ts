@@ -61,6 +61,7 @@ const VALID_SCENES = new Set<NonNullable<CampusFeedPost['photoScene']>>([
 const VALID_FILTERS = new Set<PhotoFilterPreset>(['none', 'mono', 'film', 'vivid']);
 
 const VALID_CATEGORIES = new Set<CampusFeedCategory>([
+  '交流',
   '日常・スナップ',
   'カフェ・学食',
   '勉強・ゼミ',

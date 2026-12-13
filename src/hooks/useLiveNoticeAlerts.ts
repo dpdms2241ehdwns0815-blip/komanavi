@@ -4,9 +4,14 @@ import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IS_DEMO_SEED_ENABLED, shouldPreserveQaDemoData } from '@/data/seedCore';
 import { isAcademicNoticePushWorthy } from '@/lib/academicNoticeFilter';
-import { insertInAppNotification, subscribeInAppNotifications } from '@/lib/komanaviService';
+import { getUniversityId, insertInAppNotification, subscribeInAppNotifications } from '@/lib/komanaviService';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { composeEffectiveNotices, findMatchingEnrolledCourse, getJstDayKey, isSameJstDay } from '@/lib/noticeEngine';
+import {
+  buildAcademicNotificationSourceRef,
+  buildCancelNotificationSourceRef,
+  buildTransitNotificationSourceRef,
+} from '@/lib/noticeSourceRef';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { syncTransitFavoritesToPushTokens } from '@/lib/liveLocationAndPush';
 import { notifyAcademicOrCourseNotice, requestTransitNotificationPermission } from '@/lib/taskNotifications';
@@ -471,6 +476,9 @@ export function useLiveNoticeAlerts({
           body,
           targetTab: 1,
           sourceRef,
+        }).then((inserted) => {
+          if (!inserted) return;
+          setNotifications((prev) => prev.map((n) => (n.id === sourceRef ? inserted : n)));
         });
       }
     };
@@ -498,9 +506,19 @@ export function useLiveNoticeAlerts({
       if (!localAlertedRefsRef.current.has(params.sourceRef)) {
         localAlertedRefsRef.current.add(params.sourceRef);
         setNotifications((prev) => {
-          if (prev.some((n) => n.id === params.sourceRef || n.title === params.title)) return prev;
+          if (
+            prev.some(
+              (n) =>
+                n.id === params.sourceRef ||
+                (n.sourceRef && n.sourceRef === params.sourceRef) ||
+                n.title === params.title
+            )
+          ) {
+            return prev;
+          }
           const item: AppNotificationItem = {
             id: params.sourceRef,
+            sourceRef: params.sourceRef,
             kind: params.inAppKind,
             title: params.title,
             body: params.body,
@@ -521,6 +539,15 @@ export function useLiveNoticeAlerts({
           body: params.body,
           targetTab: params.targetTab,
           sourceRef: params.sourceRef,
+        }).then((inserted) => {
+          if (!inserted) return;
+          setNotifications((prev) => {
+            const existsRemote = prev.some((n) => n.id === inserted.id);
+            if (existsRemote) {
+              return prev.filter((n) => n.id !== params.sourceRef);
+            }
+            return prev.map((n) => (n.id === params.sourceRef ? inserted : n));
+          });
         });
       }
       const isAcademicNativePush =
@@ -570,8 +597,19 @@ export function useLiveNoticeAlerts({
       }
     };
 
+    const uniId = getUniversityId(uni);
+    const resolveDayKey = (isoOrDate?: string | null): string => {
+      if (isoOrDate && /^\d{4}-\d{2}-\d{2}$/.test(isoOrDate.trim())) return isoOrDate.trim();
+      const parsedMs = isoOrDate ? Date.parse(isoOrDate) : Number.NaN;
+      return getJstDayKey(Number.isFinite(parsedMs) ? parsedMs : undefined);
+    };
+
     for (const row of liveCancelNoticeRows) {
       const dateSource = row.created_at || row.target_date || null;
+      const isTodayRow =
+        (row.target_date ? isSameJstDay(row.target_date) : false) ||
+        isSameJstDay(row.created_at);
+      if (!isTodayRow) continue;
       const displayTime = formatNoticeRelativeDate(dateSource);
       if (row.notice_type === 'academic') {
         if (!isImportantAcademicNotice(row.course_title, row.detail)) continue;
@@ -579,7 +617,7 @@ export function useLiveNoticeAlerts({
           continue;
         }
         recordNoticeAlert({
-          sourceRef: `academic_notice_${row.id}`,
+          sourceRef: buildAcademicNotificationSourceRef(resolveDayKey(dateSource), uniId, row.course_title),
           inAppKind: 'system',
           title: '大学のお知らせ',
           body: (row.detail?.trim() || row.course_title).slice(0, 120),
@@ -596,7 +634,7 @@ export function useLiveNoticeAlerts({
       const actionLabel =
         row.notice_type === 'cancelled' ? '休講' : row.notice_type === 'makeup' ? '補講' : '教室変更';
       recordNoticeAlert({
-        sourceRef: `cancel_notice_${row.id}`,
+        sourceRef: buildCancelNotificationSourceRef(row.id),
         inAppKind: 'cancel',
         title: `${actionLabel} · ${matched.name}`,
         body: (row.detail?.trim() || `${row.target_date} ${row.course_title}`).slice(0, 120),
@@ -628,10 +666,11 @@ export function useLiveNoticeAlerts({
       }
       const dateSource = n.publishedAtIso ?? null;
       const displayTime = formatNoticeRelativeDate(dateSource || n.time);
+      const dayKey = resolveDayKey(dateSource);
       recordNoticeAlert(
         isTransitAlert
           ? {
-              sourceRef: `transit_notice_${n.id}_${n.title}`,
+              sourceRef: buildTransitNotificationSourceRef(dayKey, n.title),
               inAppKind: 'system',
               title: n.title,
               body: n.detail,
@@ -641,7 +680,7 @@ export function useLiveNoticeAlerts({
               ...(isFavoriteTransit ? { nativeKind: 'transit_notice' as const } : {}),
             }
           : {
-              sourceRef: `uni_notice_row_${n.id}`,
+              sourceRef: buildAcademicNotificationSourceRef(dayKey, uniId, n.title),
               inAppKind: 'system',
               title: '大学のお知らせ',
               body: (n.detail || n.title).slice(0, 120),
@@ -653,7 +692,7 @@ export function useLiveNoticeAlerts({
             }
       );
     }
-  }, [hydrated, onboarded, isGuest, liveCancelNoticeRows, notices, favoriteLines, favoriteStations, plans, activePlan, sessionUserId, email, academicNoticePush, setNotifications, localAlertedRefsRef, persistedAlertRefsRef]);
+  }, [hydrated, onboarded, isGuest, uni, liveCancelNoticeRows, notices, favoriteLines, favoriteStations, plans, activePlan, sessionUserId, email, academicNoticePush, setNotifications, localAlertedRefsRef, persistedAlertRefsRef]);
 
   return {
     favoriteStations,

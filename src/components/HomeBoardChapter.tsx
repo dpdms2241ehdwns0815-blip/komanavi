@@ -2,7 +2,7 @@
 
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { useDraftText } from '@/hooks/useDraftText';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
@@ -137,7 +137,10 @@ interface HomeBoardChapterProps {
   onTogglePostLike: (id: string) => void;
   onCycleFleaStatus?: (postId: string) => void;
   onReportPost: (id: string) => void;
-  onBlockAuthor?: (authorLabel: string) => void;
+  onBlockAuthor?: (
+    authorLabel: string,
+    meta?: { postId?: string; authorId?: string | null; isAnon?: boolean }
+  ) => void;
   onDeletePost?: (postId: string) => void;
   onDeleteComment?: (postId: string, commentId: string) => void;
   onVoteComment?: (postId: string, commentId: string, dir: 'up' | 'down') => void;
@@ -513,14 +516,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
     setComposeSubmitting(true);
     try {
-      // Transition R2 media_assets from pending -> attached strictly at publish time
-      const assetIds = readyImages
-        .map((img) => img.assetId)
-        .filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
-      if (assetIds.length > 0) {
-        await Promise.all(assetIds.map((assetId) => confirmUploadedMediaAsset(assetId)));
-      }
-
       const published = await props.onCreatePost(
         composeBoard,
         composeAnon,
@@ -536,6 +531,14 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       if (!published) {
         setComposeMediaNotice('投稿できませんでした。入力内容を残しました。接続を確認して再試行してください。');
         return;
+      }
+
+      // Transition R2 media_assets from pending -> attached strictly AFTER DB post save succeeds
+      const assetIds = readyImages
+        .map((img) => img.assetId)
+        .filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
+      if (assetIds.length > 0) {
+        await Promise.allSettled(assetIds.map((assetId) => confirmUploadedMediaAsset(assetId)));
       }
       for (const item of composeImages) {
         try {
@@ -828,7 +831,14 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     setPinnedRecentBoards(nextPinned);
   }, [recentScope, recentStorageKey, pinnedRecentStorageKey]);
 
-  const blockedSet = useMemo(() => new Set(props.blockedAuthors ?? []), [props.blockedAuthors]);
+  const blockedSet = useMemo(
+    () => new Set((props.blockedAuthors ?? []).filter((b) => b && b !== '匿名')),
+    [props.blockedAuthors]
+  );
+  const isPostAuthorBlocked = useCallback(
+    (p: PostItem) => blockedSet.has(p.author) || Boolean(p.authorId && blockedSet.has(p.authorId)),
+    [blockedSet]
+  );
   const officialBoardSet = useMemo(() => new Set<string>(OFFICIAL_BOARDS), []);
   const isMinorBoardName = (boardName: string): boolean => {
     const dirEntry = props.boardDirectory.find((b) => b.name === boardName);
@@ -857,10 +867,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   }, [props.boardDirectory, props.isMasterUser, miniActorId, miniMetaMap]);
   const searchablePosts = useMemo(() => {
     const visibleNames = new Set(searchableBoards.map((board) => board.name));
-    return props.posts.filter((post) => !post.hidden && !post.blinded && !blockedSet.has(post.author)
+    return props.posts.filter((post) => !post.hidden && !post.blinded && !isPostAuthorBlocked(post)
       && visibleNames.has(post.board)
       && canReadMiniBoardPosts(miniMetaMap[post.board], miniActorId, props.isMasterUser));
-  }, [props.posts, props.isMasterUser, blockedSet, searchableBoards, miniActorId, miniMetaMap]);
+  }, [props.posts, props.isMasterUser, isPostAuthorBlocked, searchableBoards, miniActorId, miniMetaMap]);
   const pinnedRecentSet = useMemo(() => new Set(pinnedRecentBoards), [pinnedRecentBoards]);
   const drawerItems = useMemo(() => {
     if (drawerTab === 'favorite') {
@@ -881,7 +891,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     }
 
     const hotBase = props.posts.filter((p) => {
-      if (p.hidden || blockedSet.has(p.author)) return false;
+      if (p.hidden || isPostAuthorBlocked(p)) return false;
       const miniMeta = miniMetaMap[p.board];
       if (miniMeta && !canViewMiniBoardInSearch(miniMeta, miniActorId, props.isMasterUser)) return false;
       if (obogFilterOnly && !isObOg(p)) return false;
@@ -910,7 +920,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       }
       return (a.createdMinutesAgo ?? 0) - (b.createdMinutesAgo ?? 0);
     });
-  }, [blockedSet, hotCategory, miniActorId, miniMetaMap, obogFilterOnly, props.isMasterUser, props.posts, props.uni]);
+  }, [isPostAuthorBlocked, hotCategory, miniActorId, miniMetaMap, obogFilterOnly, props.isMasterUser, props.posts, props.uni]);
 
   const hotTotalPages = Math.max(1, Math.ceil(hotSorted.length / HOT_PAGE_SIZE));
   const clampedHotPage = Math.min(hotPage, hotTotalPages);
@@ -927,7 +937,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       Boolean(p.isObOg || /ob[・/]og|キャリア|内定|先輩/i.test(`${p.authorRankBadge ?? ''} ${p.board} ${p.title}`));
     const pinnedId = miniMetaMap[activeBoardRoom]?.pinnedNoticePostId;
     const raw = props.posts.filter((p) => {
-      if (p.hidden || p.board !== activeBoardRoom || blockedSet.has(p.author)) return false;
+      if (p.hidden || p.board !== activeBoardRoom || isPostAuthorBlocked(p)) return false;
       if (obogFilterOnly && !isObOg(p)) return false;
       return !bq || p.title.toLowerCase().includes(bq) || p.body.toLowerCase().includes(bq);
     });
@@ -936,7 +946,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       sorted.sort((a, b) => (a.id === pinnedId ? -1 : b.id === pinnedId ? 1 : 0));
     }
     return sorted;
-  }, [activeBoardRoom, blockedSet, boardSort, bq, miniMetaMap, obogFilterOnly, props.posts]);
+  }, [activeBoardRoom, isPostAuthorBlocked, boardSort, bq, miniMetaMap, obogFilterOnly, props.posts]);
   const {
     visibleItems: progressiveRoomPosts,
     hasMore: hasMoreRoomPosts,
@@ -1167,21 +1177,33 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 );
                 return (
                   <>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        props.onCycleFleaStatus?.(p.id);
-                      }}
-                      title="手渡しステータスを切替"
-                      className={`px-2 py-0.5 rounded-[var(--kn-radius-xs)] text-[11px] font-semibold shrink-0 smooth-tap bg-[var(--kn-surface-subtle)] ${
-                        p.fleaStatus === '手渡し完了'
-                          ? 'text-[var(--kn-text-secondary)]'
-                          : 'text-[var(--kn-text-primary)]'
-                      }`}
-                    >
-                      {p.fleaStatus ?? '募集中'}
-                    </button>
+                    {p.isMine && FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          props.onCycleFleaStatus?.(p.id);
+                        }}
+                        title="手渡しステータスを切替"
+                        className={`px-2 py-0.5 rounded-[var(--kn-radius-xs)] text-[11px] font-semibold shrink-0 smooth-tap bg-[var(--kn-surface-subtle)] ${
+                          p.fleaStatus === '手渡し完了'
+                            ? 'text-[var(--kn-text-secondary)]'
+                            : 'text-[var(--kn-text-primary)]'
+                        }`}
+                      >
+                        {p.fleaStatus ?? '募集中'}
+                      </button>
+                    ) : (
+                      <span
+                        className={`px-2 py-0.5 rounded-[var(--kn-radius-xs)] text-[11px] font-semibold shrink-0 bg-[var(--kn-surface-subtle)] ${
+                          p.fleaStatus === '手渡し完了'
+                            ? 'text-[var(--kn-text-secondary)]'
+                            : 'text-[var(--kn-text-primary)]'
+                        }`}
+                      >
+                        {p.fleaStatus ?? '募集中'}
+                      </span>
+                    )}
                     <button
                       type="button"
                       onClick={(e) => {
@@ -1416,7 +1438,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             );
           })()}
 
-          <h3 className="kn-readable mt-1 text-[17px] font-bold leading-[1.45]">{p.title}</h3>
+          <h3 className="kn-readable mt-1 text-[15px] font-bold leading-[1.45]">{p.title}</h3>
           <p className="text-[14px] text-[var(--kn-text-secondary)] mt-1.5 line-clamp-2 whitespace-pre-line leading-[1.6]">
             {p.body}
           </p>
@@ -2410,7 +2432,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   );
                   return (
                     <div>
-                      <h3 className="kn-readable kn-h2 leading-[1.4]">{fullTitle}</h3>
+                      <h3 className="kn-readable text-[15.5px] font-bold leading-[1.4]">{fullTitle}</h3>
                       {isLoadingDetail ? (
                         <SkeletonLoader variant="noticeDetail" />
                       ) : excerptDetail ? (
@@ -3004,7 +3026,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
               <div ref={postSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
                 <div>
-                  <h2 className="kn-h2 leading-[1.4]">{activePost.title}</h2>
+                  <h2 className="text-[16px] font-bold leading-[1.4]">{activePost.title}</h2>
                   {activePost.board === 'フリマ・譲ります' && (() => {
                     const detailSpot = parseFleaSpotValue(
                       activePost.fleaSpot,
@@ -3015,13 +3037,19 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       <div className="mt-3 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] border-0 p-3 flex items-center justify-between gap-2.5">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <button
-                              type="button"
-                              onClick={() => props.onCycleFleaStatus?.(activePost.id)}
-                              className="px-2 py-0.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] smooth-tap"
-                            >
-                              {activePost.fleaStatus ?? '募集中'}
-                            </button>
+                            {activePost.isMine && FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket ? (
+                              <button
+                                type="button"
+                                onClick={() => props.onCycleFleaStatus?.(activePost.id)}
+                                className="px-2 py-0.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] smooth-tap"
+                              >
+                                {activePost.fleaStatus ?? '募集中'}
+                              </button>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)]">
+                                {activePost.fleaStatus ?? '募集中'}
+                              </span>
+                            )}
                             <span className="text-[11px] font-bold text-[var(--kn-text-secondary)]">
                               手渡しスポット
                             </span>
@@ -3141,7 +3169,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                               danger: true,
                               onConfirm: () => {
                                 setPendingConfirm(null);
-                                props.onBlockAuthor?.(activePost.author);
+                                props.onBlockAuthor?.(activePost.author, {
+                                  postId: activePost.id,
+                                  authorId: activePost.authorId,
+                                  isAnon: activePost.anon,
+                                });
                                 setDetailPostId(null);
                               },
                             })
@@ -3160,14 +3192,14 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                             danger: true,
                             onConfirm: () => {
                               setPendingConfirm(null);
-                              const willBlind = activePost.reports + 1 >= 30 && !activePost.reportedByMe;
+                              const willBlind = activePost.reports + 1 >= 3 && !activePost.reportedByMe;
                               props.onReportPost(activePost.id);
                               if (willBlind) setDetailPostId(null);
                             },
                           })
                         }
                         className={`px-2 py-1 rounded-[var(--kn-radius-xs)] text-[11px] font-num font-semibold smooth-tap ${
-                          activePost.reports >= 25
+                          activePost.reports >= 3
                             ? 'text-[var(--kn-status-danger)] bg-[#FFEEEE]'
                             : 'text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)]'
                         }`}

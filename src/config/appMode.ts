@@ -64,8 +64,9 @@ export function isIapEnabled(): boolean {
 export function getJstAcademicSemester(now = new Date()): string {
   const year = Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Tokyo', year: 'numeric' }).format(now));
   const month = Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Tokyo', month: 'numeric' }).format(now));
-  const academicYear = month < 4 ? year - 1 : year;
-  return `${academicYear}-${month >= 4 && month <= 9 ? 'spring' : 'fall'}`;
+  // Align with R2 catalog March 1 release rollover: Jan-Feb belong to prior academic year, Mar-Sep=spring, Oct-Feb=fall.
+  const academicYear = month < 3 ? year - 1 : year;
+  return `${academicYear}-${month >= 3 && month <= 9 ? 'spring' : 'fall'}`;
 }
 
 export const DEFAULT_CURRENT_SEMESTER = getJstAcademicSemester();

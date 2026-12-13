@@ -1,10 +1,15 @@
 'use client';
 
 import { useGalleryPreview } from '@/hooks/useGalleryPreview';
-import React, { useEffect, useRef, useState } from 'react';
+import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { AppIcon, type AppIconName } from '@/components/AppIcon';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import {
+  resolveChatMediaDisplayUrl,
+  useResolvedChatMediaUrls,
+} from '@/hooks/useResolvedChatMediaUrls';
 import {
   CHAT_ATTACHMENT_ACCEPT,
   CHAT_VISUAL_MEDIA_ACCEPT,
@@ -113,6 +118,8 @@ export function TelegramAttachSheetModal({
   useOverlayLock(Boolean(openTab), () => onChangeTab(null));
 
   const { videoRef: cameraVideoRef, bindVideo, cameraReady, cameraError, deviceGalleryPhotos } = useGalleryPreview(openTab === 'gallery', userId);
+  const recentImageRefs = useMemo(() => recentImages.slice(0, 9).map((img) => img.url), [recentImages]);
+  const resolvedRecentUrls = useResolvedChatMediaUrls(recentImageRefs);
 
   if (!openTab) return null;
 
@@ -163,14 +170,14 @@ export function TelegramAttachSheetModal({
           mimeType: rawFile.type || 'video/mp4',
         });
         setUploading(false);
-        if (!up.ok) {
+        if (!up.ok || !up.path) {
           onToast?.(up.error ?? '動画アップロードに失敗しました');
           continue;
         }
         onSendAttachment({
           text: `[動画] ${rawFile.name}`,
           mediaType: 'video',
-          mediaUrl: up.previewUrl,
+          mediaUrl: up.path,
           fileName: rawFile.name,
           fileSize: up.size,
           mimeType: rawFile.type || 'video/mp4',
@@ -205,7 +212,7 @@ export function TelegramAttachSheetModal({
           mimeType: item.file.type || 'image/jpeg',
           qualityMode: pendingQualityMode,
         });
-        if (!up.ok) {
+        if (!up.ok || !up.path) {
           onToast?.(up.error ?? 'アップロードに失敗しました');
           return;
         }
@@ -214,12 +221,12 @@ export function TelegramAttachSheetModal({
           size: up.size ?? item.file.size,
           mimeType: up.mimeType || item.file.type || 'image/webp',
           mediaType: 'image',
-          mediaUrl: up.previewUrl,
+          mediaUrl: up.path,
         });
         onSendAttachment({
           text: i === 0 && captionTrim ? captionTrim : `[写真] ${item.file.name || '写真'}`,
           mediaType: 'image',
-          mediaUrl: up.previewUrl,
+          mediaUrl: up.path,
           fileName: item.file.name,
           fileSize: up.size,
           mimeType: up.mimeType || item.file.type || 'image/webp',
@@ -251,8 +258,8 @@ export function TelegramAttachSheetModal({
       mimeType: file.type || 'application/octet-stream',
     });
     setUploading(false);
-    if (!up.ok) {
-      onToast?.(up.error ?? 'ファイルサイズは25MB以下にしてください');
+    if (!up.ok || !up.path) {
+      onToast?.(up.error ?? 'ファイルのアップロードに失敗しました');
       return;
     }
     recordRecentChatFile({
@@ -260,7 +267,7 @@ export function TelegramAttachSheetModal({
       size: up.size ?? file.size,
       mimeType: file.type || 'application/octet-stream',
       mediaType: detectedType,
-      mediaUrl: up.previewUrl,
+      mediaUrl: up.path,
     });
     onSendAttachment({
       text:
@@ -272,7 +279,7 @@ export function TelegramAttachSheetModal({
               ? `[音声] ${file.name}`
               : `[ファイル] ${file.name}`,
       mediaType: detectedType,
-      mediaUrl: up.previewUrl,
+      mediaUrl: up.path,
       fileName: file.name,
       fileSize: up.size,
       mimeType: file.type || 'application/octet-stream',
@@ -358,11 +365,13 @@ export function TelegramAttachSheetModal({
                         </span>
                       )}
                     </button>
-                    <button type="button" aria-label="端末のアルバムを開く" className="kn-gallery-pick col-span-2" onClick={() => galleryInputRef.current?.click()}>
-                      <AppIcon name="image" className="h-6 w-6" />
-                      写真を選ぶ
-                      <span>端末のアルバムを開く</span>
-                    </button>
+                    {deviceGalleryPhotos.length === 0 && (
+                      <button type="button" aria-label="端末のアルバムを開く" className="kn-gallery-pick col-span-2" onClick={() => galleryInputRef.current?.click()}>
+                        <AppIcon name="image" className="h-6 w-6" />
+                        写真を選ぶ
+                        <span>端末のアルバムを開く</span>
+                      </button>
+                    )}
 
                     {stagedPhotos
                       .filter((item) => !item.id.startsWith('dev_'))
@@ -424,24 +433,31 @@ export function TelegramAttachSheetModal({
                       );
                     })}
 
-                    {recentImages.slice(0, 9).map((img) => (
-                      <button
-                        key={img.id}
-                        type="button"
-                        onClick={() => {
-                          onSendAttachment({
-                            text: `[写真] ${img.fileName || '写真'}`,
-                            mediaType: 'image',
-                            mediaUrl: img.url,
-                            fileName: img.fileName || 'image.jpg',
-                          });
-                          onChangeTab(null);
-                        }}
-                        className="relative aspect-square rounded-[4px] overflow-hidden bg-surface-subtle"
-                      >
-                        <Image src={img.url} alt={img.fileName || '写真'} fill unoptimized sizes="150px" className="object-cover" />
-                      </button>
-                    ))}
+                    {recentImages.slice(0, 9).map((img) => {
+                      const displayUrl = resolveChatMediaDisplayUrl(img.url, resolvedRecentUrls);
+                      return (
+                        <button
+                          key={img.id}
+                          type="button"
+                          onClick={() => {
+                            onSendAttachment({
+                              text: `[写真] ${img.fileName || '写真'}`,
+                              mediaType: 'image',
+                              mediaUrl: img.url,
+                              fileName: img.fileName || 'image.jpg',
+                            });
+                            onChangeTab(null);
+                          }}
+                          className="relative aspect-square rounded-[4px] overflow-hidden bg-surface-subtle"
+                        >
+                          {displayUrl ? (
+                            <Image src={displayUrl} alt={img.fileName || '写真'} fill unoptimized sizes="150px" className="object-cover" />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-[10px] text-[var(--kn-text-muted)]">読込中</div>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -526,23 +542,25 @@ export function TelegramAttachSheetModal({
                     <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onChangeTab(null);
-                      onStartVoiceRecording();
-                    }}
-                    className="w-full px-4 py-3 hover:bg-surface-subtle flex items-center gap-3 text-left transition smooth-tap"
-                  >
-                    <div className="w-9 h-9 rounded-full bg-brand text-[#FFFFFF] flex items-center justify-center shrink-0">
-                      <AppIcon name="mic" className="w-4 h-4" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-[13.5px] font-bold text-ink-primary">ボイスメッセージを録音</div>
-                      <div className="text-[11px] text-[var(--kn-text-muted)]">その場で録音してトークへ送信</div>
-                    </div>
-                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
-                  </button>
+                  {FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeTab(null);
+                        onStartVoiceRecording();
+                      }}
+                      className="w-full px-4 py-3 hover:bg-surface-subtle flex items-center gap-3 text-left transition smooth-tap"
+                    >
+                      <div className="w-9 h-9 rounded-full bg-brand text-[#FFFFFF] flex items-center justify-center shrink-0">
+                        <AppIcon name="mic" className="w-4 h-4" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-[13.5px] font-bold text-ink-primary">ボイスメッセージを録音</div>
+                        <div className="text-[11px] text-[var(--kn-text-muted)]">その場で録音してトークへ送信</div>
+                      </div>
+                      <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
+                    </button>
+                  )}
                 </div>
 
                 <div className="flex-1 flex flex-col rounded-[20px] bg-[#F9FAFB] border border-line-subtle p-3.5 space-y-2">

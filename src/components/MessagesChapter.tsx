@@ -84,6 +84,8 @@ interface MessagesChapterProps {
     initialExtra?: Partial<ChatMessage>;
   }) => void;
   onSendDm: (threadId: string, text: string, extra?: Partial<ChatMessage>) => void;
+  blockedAuthors?: string[];
+  universityId?: string;
   onBlockUser?: (userId: string, name: string) => Promise<void> | void;
   onRetryDmMessage?: (threadId: string, msg: ChatMessage) => void;
   readWatermarks?: Record<string, RoomReadWatermark>;
@@ -130,10 +132,14 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   };
 
   const [threadFilter, setThreadFilter] = useState<'all' | 'unread'>('all');
-  const filterSwipe = useCategorySwipe(['all', 'unread'] as const, threadFilter, next => {
+  const [filterAnimClass, setFilterAnimClass] = useState<'koma-subtab-enter-right' | 'koma-subtab-enter-left' | ''>('');
+  const selectThreadFilter = (next: 'all' | 'unread') => {
+    if (next === threadFilter) return;
+    setFilterAnimClass(next === 'unread' ? 'koma-subtab-enter-right' : 'koma-subtab-enter-left');
     setThreadFilter(next);
     msgRootRef.current?.parentElement?.scrollTo({ top: 0 });
-  }, props.swipeEdges);
+  };
+  const filterSwipe = useCategorySwipe(['all', 'unread'] as const, threadFilter, selectThreadFilter, props.swipeEdges);
 
   // Official university portal onboarding modal
   const [officialPortalOpen, setOfficialPortalOpen] = useState(false);
@@ -206,11 +212,16 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   }, [props]);
 
   // The parent reconciles read watermarks, including attachment-only messages.
+  const blockedSet = React.useMemo(() => new Set(props.blockedAuthors ?? []), [props.blockedAuthors]);
   const hasReadableUnread = (thread: DmThread) =>
     thread.unread && !threadPrefs.muted.includes(thread.id) && thread.id !== props.activeThreadId;
   const allThreads = sortThreadsPinnedFirstNewest(
     props.dmThreads.filter(
-      (t) => t.category === '公式・通知' || !locallyDeletedIds.includes(t.id)
+      (t) =>
+        (t.category === '公式・通知' || !locallyDeletedIds.includes(t.id)) &&
+        (t.category !== '友だち' ||
+          (!blockedSet.has(t.profileId ?? '') &&
+            !t.members?.some((m) => m.id !== props.userId && blockedSet.has(m.id))))
     ),
     threadPrefs.pinned,
     chatNowMs
@@ -248,8 +259,10 @@ function MessagesChapterInner(props: MessagesChapterProps) {
     (th.category === '公式・通知' && Boolean(props.officialAccountVerified));
 
   const allInviteCandidates = React.useMemo(() => {
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const candidateMap = new Map<string, { id: string; name: string; sub: string; doodleIdx: number; avatarUrl?: string | null }>();
     for (const prof of props.komaProfiles ?? []) {
+      if (!uuidRe.test(prof.id) || blockedSet.has(prof.id) || prof.id === props.userId) continue;
       candidateMap.set(prof.id, {
         id: prof.id,
         name: prof.name,
@@ -258,32 +271,23 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         avatarUrl: prof.avatarUrl,
       });
     }
-    for (const fn of props.friendNotes) {
-      if (fn.threadId === 'dm8' || fn.threadId === 'dm5' || fn.name.endsWith('部') || fn.name.includes('同好会')) {
-        continue;
-      }
-      if (!Array.from(candidateMap.values()).some((c) => c.name === fn.name)) {
-        candidateMap.set(`fn_${fn.id}`, {
-          id: `fn_${fn.id}`,
-          name: fn.name,
-          sub: '友だち',
-          doodleIdx: fn.doodleIdx,
-        });
-      }
-    }
     for (const th of props.dmThreads) {
       if (th.category !== '友だち') continue;
-      if (!Array.from(candidateMap.values()).some((c) => c.name === th.name)) {
-        candidateMap.set(`dm_${th.id}`, {
-          id: `dm_${th.id}`,
-          name: th.name,
-          sub: th.sub || '友だち',
-          doodleIdx: th.doodleIdx,
+      const peerMember = th.members?.find((m) => m.id !== props.userId && uuidRe.test(m.id));
+      const peerId = (th.profileId && uuidRe.test(th.profileId) ? th.profileId : peerMember?.id) ?? '';
+      if (!peerId || blockedSet.has(peerId) || peerId === props.userId) continue;
+      if (!candidateMap.has(peerId)) {
+        candidateMap.set(peerId, {
+          id: peerId,
+          name: peerMember?.name ?? th.name,
+          sub: peerMember?.sub ?? th.sub ?? '友だち',
+          doodleIdx: peerMember?.doodleIdx ?? th.doodleIdx,
+          avatarUrl: peerMember?.avatarUrl ?? th.avatarUrl,
         });
       }
     }
     return Array.from(candidateMap.values());
-  }, [props.komaProfiles, props.friendNotes, props.dmThreads]);
+  }, [props.komaProfiles, props.dmThreads, props.userId, blockedSet]);
 
   const msgRootRef = useRef<HTMLDivElement | null>(null);
   const msgPull = usePullToRefresh({
@@ -352,7 +356,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         refreshing={msgPull.refreshing}
         armed={msgPull.armed}
       />
-      <div {...filterSwipe} data-no-chapter-swipe="strict" ref={msgPull.contentRef} style={msgPull.contentStyle} className={msgPull.contentClassName}>
+      <div {...filterSwipe} data-no-chapter-swipe="strict" ref={msgPull.contentRef} style={msgPull.contentStyle} className={`${msgPull.contentClassName} touch-pan-y min-h-[calc(100dvh-140px)]`}>
       <AppHeader
         title="メッセージ"
         className="!border-b-0"
@@ -372,7 +376,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               type="button"
               key={filter}
               aria-pressed={threadFilter === filter}
-              onClick={() => setThreadFilter(filter)}
+              onClick={() => selectThreadFilter(filter)}
               className="kn-control kn-press inline-flex min-h-[40px] items-center gap-1.5 px-4 text-[14px] font-bold bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] aria-pressed:bg-[var(--kn-text-primary)] aria-pressed:text-[var(--kn-surface)]"
             >
               {filter === 'all' ? 'すべて' : '未読'}
@@ -384,7 +388,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
             </button>
           ))}
         </div>
-      <div className="overflow-hidden">
+      <div key={threadFilter} data-community-panel className={`overflow-hidden ${filterAnimClass}`}>
         {filtered.length === 0 ? (
           props.isLoadingThreads || msgPull.refreshing ? (
             showThreadsSkeleton ? <SkeletonLoader variant="messagesRows" /> : null
@@ -952,6 +956,8 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                       props.onSendDm(activeThread.id, sendText, extraPayload);
                     }
                   }}
+                  blockedUserIds={props.blockedAuthors}
+                  universityId={props.universityId}
                   onBlockUser={props.onBlockUser}
                   onApplyNoticeToTimetable={
                     currentView.category === '公式・通知' ? props.onApplyCancelNoticeToTimetable : undefined

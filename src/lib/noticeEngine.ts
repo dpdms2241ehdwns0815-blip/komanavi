@@ -265,14 +265,14 @@ export function getJstDayKey(nowMs: number = Date.now()): string {
 }
 
 export function isSameJstDay(dateLike?: string | null, nowMs: number = Date.now()): boolean {
-  if (!dateLike) return true;
+  if (!dateLike) return false;
   const trimmed = dateLike.trim();
-  if (!trimmed) return true;
+  if (!trimmed) return false;
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
     return trimmed === getJstDayKey(nowMs);
   }
   const ms = Date.parse(trimmed);
-  if (!Number.isFinite(ms)) return true;
+  if (!Number.isFinite(ms)) return false;
   return getJstDayKey(ms) === getJstDayKey(nowMs);
 }
 
@@ -382,9 +382,13 @@ export function composeEffectiveNotices(params: {
   for (const row of cancelNotices) {
     const matched = findMatchingEnrolledCourse(enrolledCourses, row.course_title, row.detail);
     if (matched && row.notice_type !== 'academic') {
+      const dateSource = row.created_at || row.target_date || null;
+      const isTodayCancel =
+        (row.target_date ? isSameJstDay(row.target_date, nowMs) : false) ||
+        isSameJstDay(row.created_at, nowMs);
+      if (!isTodayCancel) continue;
       const action = inferNoticeAction(`${row.course_title} ${row.detail}`, row.notice_type);
       const actionLabel = action === 'cancelled' ? '休講' : action === 'makeup' ? '補講' : '教室変更';
-      const dateSource = row.created_at || row.target_date || null;
       cancelMatchedCourseNotices.push({
         id: `cancel_matched_${row.id}`,
         important: action === 'cancelled',

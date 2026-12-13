@@ -27,6 +27,7 @@ import {
   getCourseSpanPeriods,
 } from '@/lib/timetableSpan';
 import { findCatalogEntryForCourse, type CourseCatalogItem } from '@/data/courseCatalog';
+import { getCurrentSemester } from '@/config/appMode';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import { getDefaultCapForUniversity, getSemesterCapForStudent, getUniversityMeta } from '@/data/universities';
@@ -219,7 +220,8 @@ interface TimetableChapterProps {
       attendance: string;
       examFormat: string;
       comment: string;
-    }
+    },
+    options?: { persistedRemotely?: boolean }
   ) => void;
   onDeleteCourseReview?: (courseCode: string, reviewId: string) => void;
   onDeleteCourse: (courseId: string) => void;
@@ -379,13 +381,10 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   const [collectiveSignal, setCollectiveSignal] = useState<CourseExamSignalAggregate | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [gpaModalOpen, setGpaModalOpen] = useState(false);
-  const [semesterArchiveOpen, setSemesterArchiveOpen] = useState(false);
-  const [archiveLabelInput, setArchiveLabelInput] = useState('2026秋学期');
   const [isNativeApp, setIsNativeApp] = useState(false);
   const [isCalendarSyncing, setIsCalendarSyncing] = useState(false);
   const [lastCalendarSync, setLastCalendarSync] = useState<CalendarSyncLastState | null>(null);
   const [calendarSyncPopupResult, setCalendarSyncPopupResult] = useState<CalendarSyncResult | null>(null);
-  const [viewingArchiveId, setViewingArchiveId] = useState<string | null>(null);
   const [enabledPlans, setEnabledPlans] = useState<PlanCode[]>(() =>
     (props.plans.C ?? []).length > 0 || props.activePlan === 'C' ? ['A', 'B', 'C'] : ['A', 'B']
   );
@@ -713,7 +712,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   const courseSheet = useExpandableSheet({ onClose: () => setDetailCourseId(null) });
   const addSlotSheet = useExpandableSheet({ onClose: () => setAddSlot(null) });
   const toolsSwipe = useSwipeToClose({ onClose: () => setToolsMenuOpen(false) });
-  const semesterArchiveSheet = useExpandableSheet({ onClose: () => setSemesterArchiveOpen(false) });
 
   useEffect(() => {
     setExamTipsShowAll(false);
@@ -733,7 +731,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         setArchiveOpen(false);
         setShareOpen(false);
         setGpaModalOpen(false);
-        setSemesterArchiveOpen(false);
         setAddSlot(null);
         return;
       }
@@ -799,10 +796,15 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     if (isCalendarSyncing) return;
     setIsCalendarSyncing(true);
     try {
+      const rawSem = getCurrentSemester();
+      const semMatch = /^(\d{4})-(spring|fall)$/i.exec(rawSem);
+      const activeSemesterLabel = semMatch
+        ? `${semMatch[1]}${semMatch[2].toLowerCase() === 'spring' ? '春学期' : '秋学期'}`
+        : rawSem;
       const result = await syncTimetableToDeviceCalendar({
         uni: props.uni,
         faculty: props.faculty,
-        semester: archiveLabelInput,
+        semester: activeSemesterLabel,
         planName: props.activePlan,
         courses,
         classHours,
@@ -824,7 +826,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   useOverlayLock(toolsMenuOpen, () => setToolsMenuOpen(false));
   useOverlayLock(importOpen, () => setImportOpen(false));
   useOverlayLock(gpaModalOpen, () => setGpaModalOpen(false));
-  useOverlayLock(semesterArchiveOpen, () => setSemesterArchiveOpen(false));
   useOverlayLock(shareOpen, () => setShareOpen(false));
   useOverlayLock(Boolean(detailCourseId), () => setDetailCourseId(null));
   useOverlayLock(Boolean(addSlot), () => setAddSlot(null));
@@ -1190,6 +1191,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         { label: '試算GPA', value: gpa },
         { label: '履修単位', value: `${totalCredits}/${effectiveCapLimit}単位` },
       ],
+      highlightColors: courses.slice(0, 3).map((c) => getTimetableColorSpec(resolveCourseColorIdx(c))),
       highlights: courses.slice(0, 3).map((c) => c.name),
     });
 
@@ -1702,7 +1704,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                     aria-current={isTodayJst ? 'date' : undefined}
                     title={isTodayJst ? '今日' : undefined}
                     className={`inline-grid h-5 min-w-5 px-1 place-items-center rounded-full ${
-                      isTodayJst ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]' : 'text-[var(--kn-text-secondary)]'
+                      isTodayJst ? 'bg-[#ECFDF5] text-[#059669]' : 'text-[var(--kn-text-secondary)]'
                     }`}
                   >{d}</span>
                 </div>
@@ -1721,13 +1723,13 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                 <div
                   style={{ gridColumn: 1, gridRow: rowIdx + 1 }}
                   className={`w-full py-1 flex flex-col items-center justify-center overflow-hidden ${
-                    isCurrentPeriod ? 'bg-brand-soft' : 'bg-[#FFFFFF]'
+                    isCurrentPeriod ? 'bg-[#ECFDF5]' : 'bg-[#FFFFFF]'
                   } ${
                     rowIdx > 0 ? 'border-t border-[#F2F4F6]' : ''
                   }`}
                 >
-                  <span className={`font-num text-[11px] leading-none font-bold ${isCurrentPeriod ? 'text-brand' : 'text-[var(--kn-text-primary)]'}`}>{per.num}</span>
-                  <span className={`font-num text-[9.5px] leading-none tracking-[-0.04em] whitespace-nowrap mt-1 ${isCurrentPeriod ? 'text-brand' : 'text-[var(--kn-text-secondary)]'}`}>
+                  <span className={`font-num text-[11px] leading-none font-bold ${isCurrentPeriod ? 'text-[#059669]' : 'text-[var(--kn-text-primary)]'}`}>{per.num}</span>
+                  <span className={`font-num text-[9.5px] leading-none tracking-[-0.04em] whitespace-nowrap mt-1 ${isCurrentPeriod ? 'text-[#059669]' : 'text-[var(--kn-text-secondary)]'}`}>
                     {per.time}
                   </span>
                 </div>
@@ -1796,10 +1798,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   const routineKey = buildCourseRoutineKey(c, props.uni);
                   const attEval = evaluateAttendanceState(getAttendanceRecord(c));
                   const upcomingTaskCount = countUpcomingTasksWithin7Days(routineStore.tasks, routineKey, liveNowDate);
-                  const isLiveInProgress =
-                    liveTimetableStatus.mode === 'in_progress' && liveTimetableStatus.course?.id === c.id;
-                  const isLiveNextToday =
-                    liveTimetableStatus.mode === 'upcoming_today' && liveTimetableStatus.course?.id === c.id;
 
                   return (
                     <button
@@ -1833,23 +1831,13 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                         className={`${tone} rounded-[10px] border-0 shadow-none relative flex h-full w-full min-w-0 flex-col items-stretch gap-0.5 px-1.5 py-1.5 text-left kn-press transition-opacity duration-150 ${
                           c.status === 'cancelled'
                             ? 'opacity-65 ring-1 ring-[#F04452]/60'
-                            : isLiveInProgress
-                              ? 'ring-[1.5px] ring-[#029359]'
-                              : isLiveNextToday
-                                ? 'ring-1 ring-[#191F28]/30'
-                                : c.status === 'makeup'
-                                  ? 'ring-1 ring-brand/60'
-                                  : ''
+                            : c.status === 'makeup'
+                              ? 'ring-1 ring-brand/60'
+                              : ''
                         } ${isDraggingThis ? 'opacity-25 scale-95 ring-1 ring-dashed ring-[#6B7684]' : ''} ${
                           isHoverTarget ? 'ring-2 ring-[#191F28] shadow-md' : ''
                         }`}
                       >
-                        {isLiveInProgress && (
-                          <span
-                            title="授業中"
-                            className="absolute top-1 left-1.5 w-1.5 h-1.5 rounded-full bg-[#029359] animate-pulse pointer-events-none"
-                          />
-                        )}
                         {(attEval.status !== 'safe' || upcomingTaskCount > 0) && (
                           <div className="absolute top-1 right-1 flex items-center gap-0.5 pointer-events-none">
                             {attEval.status !== 'safe' && (
@@ -1867,7 +1855,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                             )}
                           </div>
                         )}
-                        <div className={`space-y-0.5 ${isLiveInProgress || attEval.status !== 'safe' || upcomingTaskCount > 0 ? 'pt-2' : ''}`}>
+                        <div className={`space-y-0.5 ${attEval.status !== 'safe' || upcomingTaskCount > 0 ? 'pt-2' : ''}`}>
                           {rowSpan > 1 && (
                             <div className="font-num text-[10px] font-bold kn-course-room leading-none text-left">
                               {formatCoursePeriodLabel(c)}
@@ -3355,32 +3343,13 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   </div>
                   <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setToolsMenuOpen(false);
-                    setSemesterArchiveOpen(true);
-                  }}
-                  className="kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors smooth-tap"
-                >
-                  <div className="min-w-0 pr-2">
-                    <div className="text-[13px] font-bold text-[var(--kn-text-primary)] flex items-center gap-2">
-                      <AppIcon name="folder" className="w-4 h-4 shrink-0" />
-                      <span>学期切替・過去学期アーカイブ</span>
-                    </div>
-                    <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 truncate">
-                      履歴保存 · {(props.semesterArchives ?? []).length}学期分を保存済
-                    </div>
-                  </div>
-                  <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-                </button>
                 <div className="border-t border-[#F2F4F6] pt-2">
                   <button
                     type="button"
                     disabled={clearingAll || courses.length === 0}
                     onClick={() => { setToolsMenuOpen(false); requestClearAllCourses(); }}
                     aria-label={`Plan ${props.activePlan} の講義をすべて削除`}
-                    className="w-full min-h-[44px] px-3 text-[#F04452] text-[14px] font-bold inline-flex items-center gap-2 disabled:opacity-40 kn-press"
+                    className="w-full min-h-[44px] px-3 text-[#F04452] text-[14px] font-bold inline-flex items-center justify-center gap-2 disabled:opacity-40 kn-press"
                   >
                     <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M3 6h18" />
@@ -3427,109 +3396,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         onClose={() => setViralShareInput(null)}
         onToast={props.onToast}
       />
-
-      {semesterArchiveOpen && (
-        <ModalPortal>
-          <div ref={semesterArchiveSheet.overlayRef} className={getExpandableSheetOverlayClass(semesterArchiveSheet.isFullscreen, 'z-50')}>
-            <div onClick={() => setSemesterArchiveOpen(false)} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
-            <div
-              ref={semesterArchiveSheet.sheetRef}
-              {...semesterArchiveSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(semesterArchiveSheet.isFullscreen, semesterArchiveSheet.hasSheetInteracted, 'max-h-[84dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
-                semesterArchiveSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
-              }`}
-            >
-              <div
-                ref={semesterArchiveSheet.headerDragZoneRef}
-                {...semesterArchiveSheet.headerHandlers}
-                className="px-4 pt-2 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
-              >
-                <SheetGrabberBar grabberProps={semesterArchiveSheet.grabberProps} isFullscreen={semesterArchiveSheet.isFullscreen} />
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="kn-title truncate">学期アーカイブ・履歴保存</h3>
-                    <p className="kn-meta truncate mt-0.5">現在のPlan {props.activePlan}を過去学期として記録</p>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="閉じる"
-                    onClick={() => setSemesterArchiveOpen(false)}
-                    className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
-                  >
-                    <AppIcon name="close" className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-              <div className="p-4 pb-3 shrink-0">
-              {props.onSaveSemesterArchive && (
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={archiveLabelInput}
-                    onChange={(e) => setArchiveLabelInput(e.target.value)}
-                    placeholder="例: 2026秋学期"
-                    className="kn-input flex-1 min-w-0 px-3 py-2 text-[13px] font-bold"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const lbl = archiveLabelInput.trim() || '2026秋学期';
-                      props.onSaveSemesterArchive?.(lbl);
-                    }}
-                    className="px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 transition-colors smooth-tap"
-                  >
-                    現在を保存
-                  </button>
-                </div>
-              )}
-              </div>
-              <div ref={semesterArchiveSheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 safe-sheet-pb space-y-2.5">
-                {(props.semesterArchives ?? []).length === 0 ? (
-                  <EmptyStateCard icon="folder" title="保存済みの過去学期データはありません" />
-                ) : (
-                  (props.semesterArchives ?? []).map((arch) => {
-                    const expanded = viewingArchiveId === arch.id;
-                    return (
-                      <div key={arch.id} className="kn-card p-3.5 space-y-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setViewingArchiveId(expanded ? null : arch.id)}
-                          className="w-full flex items-center justify-between text-left"
-                        >
-                          <div>
-                            <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">{arch.semesterLabel}</div>
-                            <div className="font-num text-[11px] text-[var(--kn-text-secondary)]">
-                              {arch.courses.length}科目 · {arch.earnedCredits}単位 · GPA {arch.termGpa.toFixed(2)}
-                            </div>
-                          </div>
-                          <AppIcon
-                            name="chevronDown"
-                            className={`w-4 h-4 text-[var(--kn-text-secondary)] transition-transform ${expanded ? 'rotate-180' : ''}`}
-                          />
-                        </button>
-                        {expanded && (
-                          <div className="pt-2.5 border-t border-[var(--kn-border-subtle)] space-y-1.5">
-                            {arch.courses.map((c) => (
-                              <div key={c.id} className="flex items-center justify-between text-[12px] bg-[var(--kn-surface-subtle)] px-3 py-2 rounded-[var(--kn-radius-sm)]">
-                                <span className="font-semibold text-[var(--kn-text-primary)] truncate">
-                                  {DAYS[c.day]}{c.period} {c.name}
-                                </span>
-                                <span className="font-num text-[11px] text-[var(--kn-text-secondary)] shrink-0 ml-2">
-                                  {c.actualGrade ?? c.grade} · {c.credits}単位
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          </div>
-        </ModalPortal>
-      )}
 
       {gpaModalOpen && (
         <GpaSimulatorModal
@@ -3587,11 +3453,11 @@ function TimetableChapterInner(props: TimetableChapterProps) {
           currentStatus={proStatus}
           byokProvider={props.byokAiProvider}
           byokApiKey={getActiveByokKey()}
-          onSuccess={({ review, nextStatus, rewardUnlocked }) => {
+          onSuccess={({ review, nextStatus, persistedRemotely }) => {
             setProStatus(nextStatus);
             const code = activeCourse.courseCode ?? linkedCatalog?.courseCode;
             if (code && props.onAddCourseReview) {
-              props.onAddCourseReview(code, review);
+              props.onAddCourseReview(code, review, { persistedRemotely });
             } else {
               props.onAddReview(activeCourse.id, review.comment);
             }

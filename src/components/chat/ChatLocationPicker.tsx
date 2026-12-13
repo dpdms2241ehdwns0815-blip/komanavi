@@ -1,6 +1,8 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Geolocation } from '@capacitor/geolocation';
 import { CampusMapAdapter, type CampusMapAdapterHandle } from '@/components/map/CampusMapAdapter';
 import { searchCampusNearbyPlaces, type CampusPlaceResult } from '@/lib/campusPlaceSearch';
 
@@ -16,10 +18,60 @@ export function ChatLocationPicker({ center, pin, label, setPin, setLabel, send 
 }) {
   const map = useRef<CampusMapAdapterHandle>(null);
   const request = useRef(0);
+  const userMovedPinRef = useRef(false);
+  const setPinRef = useRef(setPin);
+  setPinRef.current = setPin;
+  const [gpsCenter, setGpsCenter] = useState<Point | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CampusPlaceResult[]>([]);
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState('');
+  const effectiveCenter = gpsCenter ?? center;
+
+  useEffect(() => {
+    let cancelled = false;
+    const applyGps = (lat: number, lng: number) => {
+      if (cancelled || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      const point: Point = [lat, lng];
+      setGpsCenter(point);
+      if (!userMovedPinRef.current) {
+        setPinRef.current(point);
+        if (map.current?.setView) map.current.setView(lat, lng, 16);
+        else map.current?.panTo(lat, lng);
+      }
+    };
+
+    const locate = async () => {
+      try {
+        if (Capacitor.isNativePlatform()) {
+          const perm = await Geolocation.checkPermissions().catch(() => null);
+          if (perm && (perm.location === 'granted' || perm.coarseLocation === 'granted')) {
+            const pos = await Geolocation.getCurrentPosition({
+              enableHighAccuracy: true,
+              timeout: 7000,
+              maximumAge: 60_000,
+            });
+            applyGps(pos.coords.latitude, pos.coords.longitude);
+            return;
+          }
+        }
+      } catch {
+        // Fallback to standard browser geolocation below
+      }
+      if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => applyGps(pos.coords.latitude, pos.coords.longitude),
+        () => { /* Keep default center when GPS is unavailable */ },
+        { enableHighAccuracy: true, timeout: 7000, maximumAge: 60_000 }
+      );
+    };
+
+    void locate();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const clear = () => {
     ++request.current;
     setResults([]);
@@ -43,6 +95,7 @@ export function ChatLocationPicker({ center, pin, label, setPin, setLabel, send 
     }
   };
   const pick = (point: Point, name = '') => {
+    userMovedPinRef.current = true;
     clear();
     setPin(point);
     setLabel(name.slice(0, 40));
@@ -69,11 +122,11 @@ export function ChatLocationPicker({ center, pin, label, setPin, setLabel, send 
         <button disabled={busy || !query.trim()}>{busy ? '検索中' : '検索'}</button>
       </form>
       <div className="relative isolate min-h-0 flex-1 overflow-hidden">
-        <CampusMapAdapter ref={map} center={center} totalRadiusMeters={0} campusEdgeRadiusMeters={0}
+        <CampusMapAdapter ref={map} center={effectiveCenter} totalRadiusMeters={0} campusEdgeRadiusMeters={0}
           radiusMeters={1000} locationSharing={false} pins={[]} activePinId={null} pickerPin={pin}
           freeZoom initialZoom={16} onMapClick={(lat, lng) => pick([lat, lng])} />
         <div className="kn-map-tools">
-          <button type="button" aria-label="元の位置へ戻る" onClick={() => pick(center)}>◎</button>
+          <button type="button" aria-label="現在地・元の位置へ戻る" onClick={() => pick(effectiveCenter)}>◎</button>
           <button type="button" aria-label="拡大" onClick={() => map.current?.zoomIn()}>＋</button>
           <button type="button" aria-label="縮小" onClick={() => map.current?.zoomOut()}>−</button>
         </div>

@@ -383,6 +383,14 @@ export async function requestAllSignupPermissions(): Promise<Record<OsPermission
     const res = await requestRealOsPermission('location');
     states.location = res.state;
   }
+  if (states.camera === 'prompt' && typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia)) {
+    const res = await requestRealOsPermission('camera');
+    states.camera = res.state;
+  }
+  if (states.microphone === 'prompt' && typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia)) {
+    const res = await requestRealOsPermission('microphone');
+    states.microphone = res.state;
+  }
   return states;
 }
 

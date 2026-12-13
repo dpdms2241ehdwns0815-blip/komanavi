@@ -5,7 +5,7 @@ import {
   acceptRemoteChatInvitation, declineRemoteChatInvitation, listRemoteChatInvitations,
 } from '@/lib/komanaviService';
 
-export function ChatInvitationInbox() {
+export function ChatInvitationInbox({ onAccepted }: { onAccepted?: () => void } = {}) {
   const [invitations, setInvitations] = useState<Awaited<ReturnType<typeof listRemoteChatInvitations>>>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -21,7 +21,10 @@ export function ChatInvitationInbox() {
     setError('');
     try {
       const ok = await (accept ? acceptRemoteChatInvitation : declineRemoteChatInvitation)(roomId);
-      if (ok) setInvitations((rows) => rows.filter((row) => row.room_id !== roomId));
+      if (ok) {
+        setInvitations((rows) => rows.filter((row) => row.room_id !== roomId));
+        if (accept) onAccepted?.();
+      }
       else setError('処理できませんでした。もう一度お試しください。');
     } catch {
       setError('処理できませんでした。もう一度お試しください。');

@@ -19,6 +19,7 @@ interface NotificationInboxModalProps {
   subtitle?: string;
   onMarkAllRead: () => void;
   onSelectItem: (item: AppNotificationItem) => void;
+  onGroupInviteAccepted?: () => void;
   onClose: () => void;
 }
 
@@ -39,6 +40,7 @@ export function NotificationInboxModal({
   subtitle,
   onMarkAllRead,
   onSelectItem,
+  onGroupInviteAccepted,
   onClose,
 }: NotificationInboxModalProps) {
   const swipe = useExpandableSheet({ onClose });
@@ -90,7 +92,7 @@ export function NotificationInboxModal({
           </div>
 
           <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pt-1 pb-6 bg-[var(--kn-bg)]">
-            <ChatInvitationInbox />
+            <ChatInvitationInbox onAccepted={onGroupInviteAccepted} />
             {items.length === 0 ? (
               <div className="kn-section-card py-14 text-center text-[12.5px] text-[var(--kn-text-secondary)]">
                 新しい通知はありません

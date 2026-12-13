@@ -447,12 +447,8 @@ export function KomaAvatarLightbox({
               ))}
             </div>
           )}
-          {resolvedCaption ? (
+          {resolvedCaption && (
             <p className="text-xs text-white/90">{resolvedCaption}</p>
-          ) : (
-            <p className="text-[11px] text-white/55">
-              {hasGallery && total > 1 ? '左右にスワイプで写真を切り替え · 背景タップで閉じる' : '背景をタップすると閉じます'}
-            </p>
           )}
         </div>
       </div>

@@ -75,8 +75,8 @@ export function HomeSearchOverlay(props: HomeSearchOverlayProps) {
         className="absolute inset-x-0 top-0 z-[60] w-full min-w-0 max-w-full box-border h-[var(--kn-visual-viewport-height,100dvh)] pt-[var(--sat)] flex flex-col overflow-hidden bg-[var(--kn-bg)] text-[var(--kn-text-primary)]">
         <AppHeader variant="canvas" title="検索" left={
           <button type="button" onClick={props.onClose} aria-label="検索を閉じる"
-            className="w-[22px] h-8 shrink-0 flex items-center justify-center smooth-tap">
-            <AppIcon name="chevronLeft" className="w-4 h-4" />
+            className="w-10 h-10 -ml-2 shrink-0 flex items-center justify-center rounded-full hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] smooth-tap">
+            <AppIcon name="chevronLeft" className="w-5 h-5" />
           </button>
         } />
         <form className="px-4 pt-1 pb-3 flex w-full min-w-0 gap-2 shrink-0"

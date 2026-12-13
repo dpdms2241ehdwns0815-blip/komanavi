@@ -395,16 +395,7 @@ export const NATIONAL_SAMPLE_COURSES: CourseCatalogItem[] = [
 
 function applyReleaseCatalogPolicy(items: CourseCatalogItem[]): CourseCatalogItem[] {
   if (IS_DEMO_SEED_ENABLED) return items;
-  return items.map((item) => ({
-    ...item,
-    sampleReview: '',
-    overallRating: 0,
-    easinessRating: 0,
-    fulfillmentRating: 0,
-    workloadRating: 0,
-    lastAiSyncedAt: '未生成 · 初回クリックでAI生成',
-    userReviews: [],
-  }));
+  return [];
 }
 
 export const ALL_INITIAL_COURSE_CATALOG: CourseCatalogItem[] = applyReleaseCatalogPolicy([

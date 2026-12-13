@@ -141,7 +141,9 @@ function ensureGlobalBackListeners(): void {
       if (overlayStack.length > 0) {
         const top = overlayStack[overlayStack.length - 1];
         if (top) top.close();
-        scheduleWebHistorySentinelSync();
+        setTimeout(() => {
+          scheduleWebHistorySentinelSync();
+        }, 0);
         return;
       }
       if (fallbackBackHandler) {

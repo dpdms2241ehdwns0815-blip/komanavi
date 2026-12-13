@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import ts from 'typescript';
+import vm from 'node:vm';
+
+const repoRoot = process.cwd();
+
+function loadTsModule(relativePath, imports = {}, globals = {}) {
+  const fullPath = path.join(repoRoot, relativePath);
+  const source = fs.readFileSync(fullPath, 'utf8');
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  });
+  const mod = { exports: {} };
+  vm.runInNewContext(outputText, {
+    module: mod,
+    exports: mod.exports,
+    require: (name) => {
+      if (name in imports) return imports[name];
+      if (name.startsWith('@/')) {
+        return new Proxy({}, { get: () => () => ({}) });
+      }
+      throw new Error(`Unexpected import: ${name}`);
+    },
+    process: { env: {} },
+    Blob,
+    FileReader: undefined,
+    URL: { createObjectURL: () => 'blob:unexpected-fallback' },
+    ...globals,
+  });
+  return mod.exports;
+}
+
+test('chatMessageEnvelope encodes and decodes r2chat paths within maxEnvelopeLength 490 without losing metadata', () => {
+  const envelope = loadTsModule('src/lib/chatMessageEnvelope.ts');
+  const r2Path =
+    'r2chat:chat/group_11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/33333333-3333-4333-8333-333333333333-0123456789abcdef.webp';
+
+  const encoded = envelope.encodeRemoteChatBody(
+    '[写真] campus_note_photo_20261214.webp',
+    {
+      from: 'me',
+      mediaType: 'image',
+      mediaUrl: r2Path,
+      fileName: 'campus_note_photo_20261214.webp',
+      fileSize: 84210,
+      mimeType: 'image/webp',
+      replyToId: 'msg-parent-001',
+      replyPreview: '前回の講義ノートを確認したいです。こちらが長めの返信プレビュー文です',
+    },
+    { maxEnvelopeLength: 490 }
+  );
+
+  assert.ok(encoded.startsWith('__KN_CHAT_V1__:'));
+  assert.ok(encoded.length <= 490, `Expected <= 490 chars, got ${encoded.length}`);
+
+  const decoded = envelope.decodeRemoteChatBody(encoded);
+  assert.equal(decoded.extra.mediaType, 'image');
+  assert.equal(decoded.extra.mediaUrl, r2Path);
+  assert.equal(decoded.extra.fileName, 'campus_note_photo_20261214.webp');
+  assert.equal(decoded.extra.fileSize, 84210);
+  assert.equal(decoded.extra.mimeType, 'image/webp');
+  assert.equal(decoded.extra.replyToId, 'msg-parent-001');
+});
+
+test('uploadChatMediaFile fails closed (never returns ok:true with blob URL) when R2/Storage upload fails', async () => {
+  // 1) Upload fails when Supabase is not configured / user is unauthenticated
+  const unconfigured = loadTsModule('src/lib/chatMediaService.ts', {
+    '@/lib/supabase': { isSupabaseConfigured: false, supabase: null },
+    '@/lib/media/mediaUploadClient': {
+      R2_CHAT_KEY_PREFIX: 'r2chat:',
+      resolvePrivateChatMediaUrl: async () => null,
+      uploadImageHybrid: async () => ({ ok: false, via: 'fallback-needed', error: 'WORKER_DOWN' }),
+    },
+  });
+  const blob = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'image/png' });
+  const r1 = await unconfigured.uploadChatMediaFile({
+    threadId: 'group_11111111-1111-4111-8111-111111111111',
+    userId: 'user-1',
+    file: blob,
+    fileName: 'test.png',
+    mimeType: 'image/png',
+  });
+  assert.equal(r1.ok, false);
+  assert.equal(r1.previewUrl, '');
+
+  // 2) Upload fails when Supabase storage returns an error or throws
+  const failingStorageSupabase = {
+    storage: {
+      from: () => ({
+        upload: async () => ({ error: { message: 'STORAGE_FORBIDDEN' } }),
+        createSignedUrl: async () => ({ data: { signedUrl: 'https://should.not/run' } }),
+      }),
+    },
+  };
+  const storageErr = loadTsModule('src/lib/chatMediaService.ts', {
+    '@/lib/supabase': { isSupabaseConfigured: true, supabase: failingStorageSupabase },
+    '@/lib/media/mediaUploadClient': {
+      R2_CHAT_KEY_PREFIX: 'r2chat:',
+      resolvePrivateChatMediaUrl: async () => null,
+      uploadImageHybrid: async () => ({ ok: false, via: 'fallback-needed' }),
+    },
+  });
+  const r2 = await storageErr.uploadChatMediaFile({
+    threadId: 'thread-1',
+    userId: 'user-1',
+    file: blob,
+    fileName: 'doc.pdf',
+    mimeType: 'application/pdf',
+  });
+  assert.equal(r2.ok, false);
+  assert.equal(r2.previewUrl, '');
+  assert.equal(r2.path, undefined);
+
+  // 3) Upload succeeds via R2 returning r2chat:<objectKey>
+  const r2Success = loadTsModule('src/lib/chatMediaService.ts', {
+    '@/lib/supabase': { isSupabaseConfigured: true, supabase: failingStorageSupabase },
+    '@/lib/media/mediaUploadClient': {
+      R2_CHAT_KEY_PREFIX: 'r2chat:',
+      resolvePrivateChatMediaUrl: async () => null,
+      uploadImageHybrid: async () => ({
+        ok: true,
+        via: 'r2-worker',
+        objectKey: 'chat/group_1/user-1/img.webp',
+        processed: { blob: new Blob([new Uint8Array([1, 2])], { type: 'image/webp' }), contentType: 'image/webp', ext: 'webp' },
+      }),
+    },
+  });
+  const r3 = await r2Success.uploadChatMediaFile({
+    threadId: 'group_1',
+    userId: 'user-1',
+    file: blob,
+    fileName: 'photo.jpg',
+    mimeType: 'image/jpeg',
+  });
+  assert.equal(r3.ok, true);
+  assert.equal(r3.path, 'r2chat:chat/group_1/user-1/img.webp');
+});
+
+test('Chat components store up.path (not up.previewUrl), HomeBoardChapter confirms after publish, and SQL guards are intact', () => {
+  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
+  const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
+  const boardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const sql = fs.readFileSync(
+    path.join(repoRoot, 'supabase/migrations/20261214020000_fix_board_rls_rpc_blocks.sql'),
+    'utf8'
+  );
+
+  // No chat attachment flow stores up.previewUrl into mediaUrl
+  assert.equal(richChatSrc.includes('mediaUrl: up.previewUrl'), false);
+  assert.equal(attachSheetSrc.includes('mediaUrl: up.previewUrl'), false);
+  assert.equal(openChatSrc.includes('up.previewUrl'), false);
+  assert.ok(richChatSrc.includes('mediaUrl: up.path'));
+  assert.ok(attachSheetSrc.includes('mediaUrl: up.path'));
+  assert.ok(openChatSrc.includes('mediaUrl = up.path'));
+
+  // HomeBoardChapter confirms uploaded media strictly AFTER props.onCreatePost succeeds
+  const fnStart = boardSrc.indexOf('const handlePublishComposePost = async () =>');
+  const fnEnd = boardSrc.indexOf('setShowCompose(false);', fnStart);
+  const publishFn = boardSrc.slice(fnStart, fnEnd);
+  const createIdx = publishFn.indexOf('props.onCreatePost(');
+  const abortIdx = publishFn.indexOf('if (!published)');
+  const confirmIdx = publishFn.indexOf('confirmUploadedMediaAsset(');
+  assert.ok(createIdx > 0 && abortIdx > createIdx && confirmIdx > abortIdx);
+
+  // SQL migration has DROP FUNCTION IF EXISTS, trigger guard on posts, and AUTH_REQUIRED checks
+  assert.ok(sql.includes('drop function if exists public.get_masked_board_posts(text, uuid, timestamptz, integer);'));
+  assert.match(sql, /create trigger trg_guard_posts_author_update/i);
+  assert.match(sql, /function public\.clear_my_user_blocks[\s\S]*?AUTH_REQUIRED/i);
+});

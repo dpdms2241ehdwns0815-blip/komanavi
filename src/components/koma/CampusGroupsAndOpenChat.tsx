@@ -4,6 +4,11 @@ import { GroupScheduleField } from './GroupScheduleField';
 import { groupSchedule } from '@/lib/groupSchedule';
 import { meetupDate } from '@/lib/meetupDate';
 import { useDraftText } from '@/hooks/useDraftText';
+import {
+  isDirectPlayableMediaUrl,
+  resolveChatMediaDisplayUrl,
+  useResolvedChatMediaUrls,
+} from '@/hooks/useResolvedChatMediaUrls';
 import { WallpaperChoices } from '@/components/chat/WallpaperChoices';
 import { backgroundName } from '@/lib/chatWallpaper';
 import { useReplySwipe, MessageCopy } from '@/components/chat/MessageActions';
@@ -290,6 +295,7 @@ interface CampusGroupsAndOpenChatProps {
   onRegisterRefresh?: (fn: (() => Promise<void>) | null) => void;
   onShareToFeed?: (room: CampusGroupRoom) => void;
   onToast?: (msg: string) => void;
+  blockedUserIds?: string[];
   onBlockUser?: (userId: string, name: string) => Promise<void> | void;
 }
 
@@ -544,9 +550,25 @@ export function CampusGroupsAndOpenChat({
   onRegisterRefresh,
   onShareToFeed,
   onToast,
+  blockedUserIds,
   onBlockUser,
 }: CampusGroupsAndOpenChatProps) {
+  const blockedUserSet = React.useMemo(() => new Set(blockedUserIds ?? []), [blockedUserIds]);
   const remoteUserId = !practice && supabase ? userId : null;
+  const prevCatRef = useRef(catFilter);
+  const [groupCatAnimClass, setGroupCatAnimClass] = useState<'koma-subtab-enter-right' | 'koma-subtab-enter-left' | ''>('');
+  useEffect(() => {
+    if (prevCatRef.current !== catFilter) {
+      const prevIdx = GROUP_FILTERS.indexOf(prevCatRef.current);
+      const nextIdx = GROUP_FILTERS.indexOf(catFilter);
+      setGroupCatAnimClass(
+        nextIdx !== -1 && prevIdx !== -1 && nextIdx < prevIdx
+          ? 'koma-subtab-enter-left'
+          : 'koma-subtab-enter-right'
+      );
+      prevCatRef.current = catFilter;
+    }
+  }, [catFilter]);
   const canUseLocalDemoGroups = IS_DEMO_SEED_ENABLED && !isGuest;
   const [qaTypingGroupPeers, setQaTypingGroupPeers] = useState<Record<string, string>>({});
   const [remoteTypingPeers, setRemoteTypingPeers] = useState<Record<string, string>>({});
@@ -1244,6 +1266,11 @@ export function CampusGroupsAndOpenChat({
         : [],
     [activeRoom, chatNowMs]
   );
+  const openChatMediaRefs = useMemo(
+    () => activeRoomSortedMessages.map((m) => m.mediaUrl),
+    [activeRoomSortedMessages]
+  );
+  const resolvedOpenChatMediaMap = useResolvedChatMediaUrls(openChatMediaRefs);
   const openChatSearchMatchIds = useMemo(
     () => findChatSearchMatchIds(activeRoomSortedMessages.map((m) => ({ ...m, from: m.msgType === 'system' ? ('system' as const) : m.isMe ? ('me' as const) : ('them' as const) })), chatSearchQuery),
     [activeRoomSortedMessages, chatSearchQuery]
@@ -2658,7 +2685,11 @@ export function CampusGroupsAndOpenChat({
         fileName: `voice_${Date.now()}.webm`,
         mimeType: 'audio/webm',
       });
-      if (up.ok) mediaUrl = up.previewUrl;
+      if (!up.ok || !up.path) {
+        onToast?.(up.error ?? '音声アップロードに失敗しました');
+        return;
+      }
+      mediaUrl = up.path;
     }
     handleSendOpenChatAttachment({
       text: `ボイスメッセージ (${dur}秒)`,
@@ -2825,7 +2856,7 @@ export function CampusGroupsAndOpenChat({
     if (remoteUserId) {
       const id = crypto.randomUUID();
       const isRemoteHttpCover = /^https?:\/\//i.test(newCoverImageUrl);
-      const payload: Record<string, string | number> = {
+      const payload: Record<string, string | number | boolean> = {
         category: newCat,
         title: newTitle.trim(),
         description: newDesc.trim(),
@@ -2833,6 +2864,8 @@ export function CampusGroupsAndOpenChat({
         schedule_label: schedule.label,
         gender_policy: newPolicy,
         max_members: effectiveMax,
+        is_persistent: Boolean(initialExtras.isPersistentClub),
+        isPersistentClub: Boolean(initialExtras.isPersistentClub),
       };
       if (isRemoteHttpCover) {
         payload.cover_image_url = newCoverImageUrl;
@@ -3023,12 +3056,25 @@ export function CampusGroupsAndOpenChat({
         </div>
       ) : null}
 
+      <div key={catFilter} className={groupCatAnimClass}>
       {/* Joined Group Chats Quick Access Strip */}
       {joinedRooms.length > 0 && catFilter === 'すべて' && !normalizedQuery && quickFilter === 'all' && (
         <div className="mx-3.5 mt-3.5 px-3.5 sm:px-4 py-3 kn-section-card space-y-2.5 overflow-hidden">
-          <div className="flex items-center justify-between">
-            <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">参加中のグループ</span>
-            <span className="font-num text-[11.5px] font-bold text-brand">{joinedRooms.length}</span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">参加中のグループ</span>
+              <span className="font-num text-[12px] font-bold text-brand">{joinedRooms.length}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                void hapticLight();
+                setQuickFilter('joined');
+              }}
+              className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 transition-colors smooth-tap"
+            >
+              すべて見る
+            </button>
           </div>
           <div
             {...joinedDrag.handlers}
@@ -3247,6 +3293,7 @@ export function CampusGroupsAndOpenChat({
           </div>
         )}
       </div>
+      </div>
 
       {/* Create Group Modal (Strict 3+ rule for mixed-gender) */}
       {createOpen && (
@@ -3286,11 +3333,36 @@ export function CampusGroupsAndOpenChat({
                   <div className="min-w-0 flex-1">
                     <input type="text" maxLength={48} value={newTitle} aria-label="グループ名" placeholder="グループ名"
                       onChange={e => { setNewTitle(e.target.value); setFormError(null); }}
-                      className="w-full text-[21px] font-bold bg-transparent outline-none" />
-                    <select aria-label="グループカテゴリー" value={newCat} className="mt-1 bg-transparent text-[14px] text-[var(--kn-text-secondary)]"
-                      onChange={e => setNewCat(e.target.value as CampusGroupCategory)}>
-                      {GROUP_TOPICS.map((category) => <option key={category} value={category}>{category}</option>)}
-                    </select>
+                      className="w-full text-[18px] font-bold bg-transparent outline-none" />
+                    <p className="mt-0.5 text-[12px] text-[var(--kn-text-secondary)]">
+                      カテゴリー: <strong className="text-[var(--kn-text-primary)]">{newCat}</strong>
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-4">
+                  <div className="text-[12px] font-bold text-[var(--kn-text-secondary)] mb-2">
+                    カテゴリーを選択 <span className="text-[var(--kn-brand)]">必須</span>
+                  </div>
+                  <div role="radiogroup" aria-label="グループカテゴリー" className="flex flex-wrap gap-1.5">
+                    {GROUP_TOPICS.map((category) => {
+                      const active = newCat === category;
+                      return (
+                        <button
+                          key={category}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => setNewCat(category as CampusGroupCategory)}
+                          className={`px-3.5 py-2 rounded-full text-[13px] font-bold transition-colors smooth-tap ${
+                            active
+                              ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] shadow-sm'
+                              : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
+                          }`}
+                        >
+                          {category}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
                 <textarea rows={4} maxLength={500} value={newDesc} aria-label="グループの紹介" placeholder="活動内容や募集したいメンバーについて"
@@ -3792,7 +3864,9 @@ export function CampusGroupsAndOpenChat({
                   );
                 }
 
-                const unblockedChatMessages = activeRoomSortedMessages.filter((msg) => !msg.senderId || !openChatLocallyBlockedIds.includes(msg.senderId));
+                const unblockedChatMessages = activeRoomSortedMessages.filter(
+                  (msg) => !msg.senderId || (!openChatLocallyBlockedIds.includes(msg.senderId) && !blockedUserSet.has(msg.senderId))
+                );
                 const windowed = sliceProgressiveWindow(unblockedChatMessages, openChatEffectiveLimit, 'reverse');
                 const openClusters = computeMessageClusters(
                   windowed.visibleItems.map((m) => ({
@@ -4044,6 +4118,7 @@ export function CampusGroupsAndOpenChat({
                   };
                   const renderBubbleBody = (darkBg: boolean) => {
                     if (msg.mediaType === 'image') {
+                      const resolvedImageUrl = resolveChatMediaDisplayUrl(msg.mediaUrl, resolvedOpenChatMediaMap);
                       return msg.mediaUrl ? (
                         <div className="space-y-1">
                           <button
@@ -4054,14 +4129,20 @@ export function CampusGroupsAndOpenChat({
                             }}
                             className="relative w-[min(64vw,300px)] max-w-full rounded-[18px] overflow-hidden border border-line-subtle bg-[#FFFFFF] block smooth-tap"
                           >
-                            <Image
-                              src={msg.mediaUrl}
-                              alt={msg.fileName || '添付写真'}
-                              width={220}
-                              height={260}
-                              unoptimized
-                              className="w-full h-auto max-h-[260px] object-cover"
-                            />
+                            {resolvedImageUrl ? (
+                              <Image
+                                src={resolvedImageUrl}
+                                alt={msg.fileName || '添付写真'}
+                                width={220}
+                                height={260}
+                                unoptimized
+                                className="w-full h-auto max-h-[260px] object-cover"
+                              />
+                            ) : (
+                              <div className="w-[220px] h-[160px] flex items-center justify-center text-[11px] font-semibold text-[var(--kn-text-muted)] bg-surface-subtle">
+                                画像を読み込み中...
+                              </div>
+                            )}
                           </button>
                           {msg.text && !msg.text.startsWith('[写真]') && msg.text !== 'メディアを送信しました' && (
                             <div
@@ -4086,38 +4167,55 @@ export function CampusGroupsAndOpenChat({
                       );
                     }
                     if (msg.mediaType === 'video') {
+                      const resolvedVideoUrl = resolveChatMediaDisplayUrl(msg.mediaUrl, resolvedOpenChatMediaMap);
                       return (
                         <div
                           onClick={(e) => e.stopPropagation()}
                           className={`rounded-2xl overflow-hidden border ${darkBg ? 'border-[var(--kn-brand)]' : 'border-line-subtle'} bg-[#191F28] w-[min(66vw,320px)] max-w-full`}
                         >
-                          {msg.mediaUrl ? (
+                          {resolvedVideoUrl ? (
                             <video
-                              src={msg.mediaUrl}
+                              src={resolvedVideoUrl}
                               controls
                               playsInline
                               preload="metadata"
                               className="w-full max-h-[260px] object-contain bg-[#191F28]"
                             />
+                          ) : msg.mediaUrl ? (
+                            <div className="w-full h-[140px] flex items-center justify-center text-[11px] text-[#FFFFFF]/70">
+                              動画を読み込み中...
+                            </div>
                           ) : null}
                           <div className="px-3 py-1.5 bg-[#FFFFFF] flex items-center justify-between gap-2 text-[10px]">
                             <span className="font-semibold text-ink-primary truncate">{msg.fileName || '動画'}</span>
                             {msg.mediaUrl && (
                               <a
-                                href={msg.mediaUrl}
+                                href={resolvedVideoUrl || '#'}
                                 download={msg.fileName || 'video.mp4'}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                onClick={(e) => {
+                                onClick={async (e) => {
                                   e.stopPropagation();
-                                  if (isAndroidNativeApp() && msg.mediaUrl) {
+                                  if (!msg.mediaUrl) {
                                     e.preventDefault();
-                                    void saveMediaUrlFile({
-                                      url: msg.mediaUrl,
+                                    return;
+                                  }
+                                  const downloadUrl = isDirectPlayableMediaUrl(msg.mediaUrl)
+                                    ? msg.mediaUrl
+                                    : resolvedVideoUrl || (await getChatMediaSignedUrl(msg.mediaUrl));
+                                  if (isAndroidNativeApp()) {
+                                    e.preventDefault();
+                                    await saveMediaUrlFile({
+                                      url: downloadUrl,
                                       filename: msg.fileName || 'video.mp4',
                                       mimeType: msg.mimeType || 'video/mp4',
                                       showNativeToast: true,
                                     });
+                                    return;
+                                  }
+                                  if (!isDirectPlayableMediaUrl(msg.mediaUrl)) {
+                                    e.preventDefault();
+                                    if (downloadUrl) window.open(downloadUrl, '_blank', 'noopener,noreferrer');
                                   }
                                 }}
                                 className="font-bold text-ink-primary underline shrink-0"
@@ -4130,6 +4228,7 @@ export function CampusGroupsAndOpenChat({
                       );
                     }
                     if (msg.mediaType === 'audio') {
+                      const resolvedAudioUrl = resolveChatMediaDisplayUrl(msg.mediaUrl, resolvedOpenChatMediaMap);
                       return (
                         <div
                           onClick={(e) => e.stopPropagation()}
@@ -4148,8 +4247,8 @@ export function CampusGroupsAndOpenChat({
                               {formatFileSizeLabel(msg.fileSize)}
                             </span>
                           </div>
-                          {msg.mediaUrl && (
-                            <audio src={msg.mediaUrl} controls preload="metadata" className="w-full h-8" />
+                          {resolvedAudioUrl && (
+                            <audio src={resolvedAudioUrl} controls preload="metadata" className="w-full h-8" />
                           )}
                         </div>
                       );
@@ -4998,11 +5097,18 @@ export function CampusGroupsAndOpenChat({
                     </div>
                     {activeRoomSortedMessages.some((message) => message.mediaType === 'image' && Boolean(message.mediaUrl)) ? (
                       <div className="grid grid-cols-4 gap-1.5">
-                        {activeRoomSortedMessages.filter((message) => message.mediaType === 'image' && Boolean(message.mediaUrl)).slice(-4).reverse().map((message) => (
-                          <button key={message.id} type="button" aria-label="共有写真を見る" onClick={() => { setChatDrawerOpen(false); void openOpenChatMediaBubble(message); }} className="aspect-square min-w-0 overflow-hidden rounded-xl bg-[var(--kn-surface-subtle)]">
-                          <Image src={message.mediaUrl!} alt={message.fileName || '共有写真'} width={120} height={120} unoptimized className="h-full w-full object-cover" />
-                          </button>
-                        ))}
+                        {activeRoomSortedMessages.filter((message) => message.mediaType === 'image' && Boolean(message.mediaUrl)).slice(-4).reverse().map((message) => {
+                          const drawerImageUrl = resolveChatMediaDisplayUrl(message.mediaUrl, resolvedOpenChatMediaMap);
+                          return (
+                            <button key={message.id} type="button" aria-label="共有写真を見る" onClick={() => { setChatDrawerOpen(false); void openOpenChatMediaBubble(message); }} className="aspect-square min-w-0 overflow-hidden rounded-xl bg-[var(--kn-surface-subtle)]">
+                              {drawerImageUrl ? (
+                                <Image src={drawerImageUrl} alt={message.fileName || '共有写真'} width={120} height={120} unoptimized className="h-full w-full object-cover" />
+                              ) : (
+                                <div className="h-full w-full flex items-center justify-center text-[10px] text-[var(--kn-text-muted)]">画像</div>
+                              )}
+                            </button>
+                          );
+                        })}
                       </div>
                     ) : (
                       <p className="py-2 text-center text-[12px] text-[var(--kn-text-muted)]">共有された写真はありません</p>

@@ -5,7 +5,7 @@ import test from 'node:test';
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
 const sql = fs.readFileSync(
-  path.join(repoRoot, 'supabase/migrations/20261214010000_fix_e2e_backend_contracts.sql'),
+  path.join(repoRoot, 'supabase/migrations/20261214015000_fix_e2e_backend_contracts.sql'),
   'utf8'
 );
 const otpEdgeSrc = fs.readFileSync(
@@ -21,7 +21,7 @@ test('[QA-001] get_masked_board_posts restores images, embed_url, and flea_* col
   const fnMatch = sql.match(
     /create or replace function public\.get_masked_board_posts\([\s\S]*?\$\$;/i
   );
-  assert.ok(fnMatch, 'get_masked_board_posts must be defined in 20261214010000 migration');
+  assert.ok(fnMatch, 'get_masked_board_posts must be defined in 20261214015000 migration');
   const fn = fnMatch[0];
   for (const col of ['images', 'embed_url', 'flea_status', 'flea_spot', 'flea_lat', 'flea_lng']) {
     assert.ok(fn.includes(col), `get_masked_board_posts must restore ${col}`);

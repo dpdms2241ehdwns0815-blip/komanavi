@@ -28,7 +28,7 @@ export function useCommunitySwipe({ left, right, onLock, disabled }: SwipeOption
   function reset(committed = false) {
     const panel = drag.current?.panel;
     if (panel) {
-      panel.style.transition = committed ? '' : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)';
+      panel.style.transition = committed ? '' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
       panel.style.transform = '';
     }
     drag.current = null;

@@ -204,7 +204,6 @@ async function compressImageFileToDataUrlInternal(file: File, maxDim: number): P
       bitmap = await createImageBitmap(file, {
         imageOrientation: 'from-image',
         resizeWidth: maxDim,
-        resizeHeight: maxDim,
         resizeQuality: 'high',
       });
       const scale = Math.min(1, maxDim / Math.max(1, bitmap.width, bitmap.height));
@@ -408,13 +407,13 @@ export function parseTimetableFromText(rawText: string): ParsedCourseDraft[] {
   const seenSlots = new Set<string>();
 
   for (const line of lines) {
-    const slotMatch = line.match(/(?:^|[\s,|(])([月火水木金土]|Mon|Tue|Wed|Thu|Fri|Sat)\s*[-・/]?\s*([1-6])(?:[-〜~]([1-6]))?(?:限|コマ)?(?=$|[\s,|:：])/i);
+    const slotMatch = line.match(/(?:^|[\s,|(])([月火水木金土]|Mon|Tue|Wed|Thu|Fri|Sat)\s*[-・/]?\s*(1[0-4]|[1-9])(?:[-〜~](1[0-4]|[1-9]))?(?:限|コマ)?(?=$|[\s,|:：])/i);
     if (!slotMatch) continue;
 
     const dayKey = slotMatch[1].toLowerCase();
     const day = DAY_CHAR_TO_IDX[dayKey] ?? 0;
     const period = Number(slotMatch[2]);
-    const endPeriod = slotMatch[3] ? Math.max(period, Math.min(6, Number(slotMatch[3]))) : period;
+    const endPeriod = slotMatch[3] ? Math.max(period, Math.min(14, Number(slotMatch[3]))) : period;
     const spanPeriods = endPeriod - period + 1;
     const slotKey = `${day}-${period}`;
     if (seenSlots.has(slotKey)) continue;

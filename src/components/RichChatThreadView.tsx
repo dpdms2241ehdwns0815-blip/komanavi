@@ -4,7 +4,12 @@ import { WallpaperChoices } from '@/components/chat/WallpaperChoices';
 import { backgroundName } from '@/lib/chatWallpaper';
 import { useReplySwipe, MessageCopy } from '@/components/chat/MessageActions';
 import { useGalleryPreview } from '@/hooks/useGalleryPreview';
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  isDirectPlayableMediaUrl,
+  resolveChatMediaDisplayUrl,
+  useResolvedChatMediaUrls,
+} from '@/hooks/useResolvedChatMediaUrls';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { ChatFloatingDatePill, ChatInlineDateDivider } from '@/components/ChatFloatingDatePill';
 import { ChatEmojiPicker } from '@/components/chat/ChatEmojiPicker';
@@ -170,6 +175,8 @@ interface RichChatThreadViewProps {
   readWatermark?: RoomReadWatermark | null;
   onRetryMessage?: (msg: UnifiedChatMessage) => void;
   onToast?: (msg: string) => void;
+  blockedUserIds?: string[];
+  universityId?: string;
   onBlockUser?: (userId: string, name: string) => Promise<void> | void;
 }
 
@@ -543,33 +550,11 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     setRenameDraft(props.partnerName);
   }, [props.partnerName]);
 
-  const [drawerResolvedUrls, setDrawerResolvedUrls] = useState<Record<string, string>>({});
-  useEffect(() => {
-    if (!drawerOpen) return;
-    let cancelled = false;
-    const targets = localMessages.filter(
-      (m) => m.mediaType === 'image' && m.mediaUrl && !drawerResolvedUrls[m.id]
-    );
-    if (targets.length === 0) return;
-    void Promise.all(
-      targets.map(async (m) => {
-        const url = await getChatMediaSignedUrl(m.mediaUrl!);
-        return [m.id, url] as const;
-      })
-    ).then((entries) => {
-      if (cancelled) return;
-      setDrawerResolvedUrls((prev) => {
-        const next = { ...prev };
-        for (const [id, u] of entries) {
-          if (u) next[id] = u;
-        }
-        return next;
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [drawerOpen, localMessages, drawerResolvedUrls]);
+  const inlineMediaRefs = useMemo(
+    () => localMessages.map((m) => m.mediaUrl),
+    [localMessages]
+  );
+  const resolvedMediaMap = useResolvedChatMediaUrls(inlineMediaRefs);
 
   // Photo pre-send preview
   const [pendingPhoto, setPendingPhoto] = useState<{ file: File; previewUrl: string } | null>(null);
@@ -1044,7 +1029,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         mimeType: rawFile.type || 'video/mp4',
       });
       setUploading(false);
-      if (!up.ok) {
+      if (!up.ok || !up.path) {
         props.onToast?.(up.error ?? '動画アップロードに失敗しました');
         return;
       }
@@ -1052,7 +1037,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         from: 'me',
         text: `[動画] ${rawFile.name}`,
         mediaType: 'video',
-        mediaUrl: up.previewUrl,
+        mediaUrl: up.path,
         fileName: rawFile.name,
         fileSize: up.size,
         mimeType: rawFile.type || 'video/mp4',
@@ -1079,7 +1064,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       qualityMode: pendingQualityMode,
     });
     setUploading(false);
-    if (!up.ok) {
+    if (!up.ok || !up.path) {
       const msg = up.error ?? 'アップロードに失敗しました。通信状況を確認して再試行してください。';
       setPhotoUploadError(msg);
       props.onToast?.(msg);
@@ -1089,7 +1074,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       from: 'me',
       text: `[写真] ${pendingPhoto.file.name || '写真'}`,
       mediaType: 'image',
-      mediaUrl: up.path && up.path.startsWith('r2chat:') ? up.previewUrl : up.previewUrl,
+      mediaUrl: up.path,
       fileName: pendingPhoto.file.name,
       fileSize: up.size,
       mimeType: up.mimeType || pendingPhoto.file.type || 'image/webp',
@@ -1125,7 +1110,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             mimeType: rawFile.type || 'video/mp4',
           });
           setUploading(false);
-          if (!up.ok) {
+          if (!up.ok || !up.path) {
             props.onToast?.(up.error ?? '動画アップロードに失敗しました');
             return;
           }
@@ -1133,7 +1118,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             from: 'me',
             text: `[動画] ${rawFile.name}`,
             mediaType: 'video',
-            mediaUrl: up.previewUrl,
+            mediaUrl: up.path,
             fileName: rawFile.name,
             fileSize: up.size,
             mimeType: rawFile.type || 'video/mp4',
@@ -1171,7 +1156,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           mimeType: item.file.type || 'image/jpeg',
           qualityMode: pendingQualityMode,
         });
-        if (!up.ok) {
+        if (!up.ok || !up.path) {
           props.onToast?.(up.error ?? 'アップロードに失敗しました。');
           return;
         }
@@ -1180,13 +1165,13 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           size: up.size ?? item.file.size,
           mimeType: up.mimeType || item.file.type || 'image/webp',
           mediaType: 'image',
-          mediaUrl: up.previewUrl,
+          mediaUrl: up.path,
         });
         props.onSendMessage({
           from: 'me',
           text: i === 0 && captionTrim ? captionTrim : `[写真] ${item.file.name || '写真'}`,
           mediaType: 'image',
-          mediaUrl: up.previewUrl,
+          mediaUrl: up.path,
           fileName: item.file.name,
           fileSize: up.size,
           mimeType: up.mimeType || item.file.type || 'image/webp',
@@ -1224,8 +1209,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       mimeType: file.type || 'application/octet-stream',
     });
     setUploading(false);
-    if (!up.ok) {
-      props.onToast?.(up.error ?? 'ファイルサイズは25MB以下にしてください');
+    if (!up.ok || !up.path) {
+      props.onToast?.(up.error ?? 'ファイルのアップロードに失敗しました');
       return;
     }
     recordRecentChatFile({
@@ -1233,7 +1218,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       size: up.size ?? file.size,
       mimeType: file.type || 'application/octet-stream',
       mediaType: detectedType,
-      mediaUrl: up.previewUrl,
+      mediaUrl: up.path,
     });
     props.onSendMessage({
       from: 'me',
@@ -1246,7 +1231,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               ? `[音声] ${file.name}`
               : `[ファイル] ${file.name}`,
       mediaType: detectedType,
-      mediaUrl: up.previewUrl,
+      mediaUrl: up.path,
       fileName: file.name,
       fileSize: up.size,
       mimeType: file.type || 'application/octet-stream',
@@ -1311,7 +1296,11 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         fileName: `voice_${Date.now()}.webm`,
         mimeType: 'audio/webm',
       });
-      if (up.ok) mediaUrl = up.previewUrl;
+      if (!up.ok || !up.path) {
+        props.onToast?.(up.error ?? '音声アップロードに失敗しました');
+        return;
+      }
+      mediaUrl = up.path;
     }
     props.onSendMessage({
       from: 'me',
@@ -1363,7 +1352,11 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const searchMatchSet = React.useMemo(() => new Set(searchMatchIds), [searchMatchIds]);
   const [activeSearchIdx, setActiveSearchIdx] = useState(0);
 
-  const visibleMessages = localMessages.filter((message) => !message.senderId || !locallyBlockedIds.includes(message.senderId));
+  const blockedUserSet = React.useMemo(
+    () => new Set([...(props.blockedUserIds ?? []), ...locallyBlockedIds]),
+    [props.blockedUserIds, locallyBlockedIds]
+  );
+  const visibleMessages = localMessages.filter((message) => !message.senderId || !blockedUserSet.has(message.senderId));
   const progressiveInitialCount = chatSearchQuery.trim() && searchMatchIds.length > 0 ? Math.max(80, localMessages.length) : 50;
 
   const {
@@ -1990,7 +1983,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         type="button"
                         onClick={async () => {
                           try {
-                            await submitChatSafetyReport({ reporterId: props.userId!, targetUserId: m.senderId!, universityId: '', messageId: m.id, messageText: m.text });
+                            await submitChatSafetyReport({ reporterId: props.userId!, targetUserId: m.senderId!, universityId: props.universityId ?? '', messageId: m.id, messageText: m.text });
                             setContextMenuMsgId(null);
                             props.onToast?.('メッセージを運営に通報しました');
                           } catch (error) { props.onToast?.(error instanceof Error ? error.message : '通報に失敗しました'); }
@@ -2002,7 +1995,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         onClick={async () => {
                           try {
                             if (props.onBlockUser) await props.onBlockUser(m.senderId!, m.senderName || props.partnerName);
-                            else await blockAuthorRemote(props.userId!, '', m.senderName || props.partnerName, m.senderId);
+                            else await blockAuthorRemote(props.userId!, props.universityId ?? '', m.senderName || props.partnerName, m.senderId);
                             setLocallyBlockedIds((prev) => prev.includes(m.senderId!) ? prev : [...prev, m.senderId!]);
                             setContextMenuMsgId(null);
                             props.onToast?.('ユーザーをブロックしました');
@@ -2073,48 +2066,71 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
                 {m.mediaType === 'image' ? (
                   m.mediaUrl ? (
-                    <div className="space-y-1">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void openMediaBubble(m);
-                        }}
-                        className={`rounded-2xl overflow-hidden block w-[min(66vw,320px)] max-w-full bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)] ${isMe ? 'ring-2 ring-[var(--kn-brand)]' : ''}`}
-                      >
-                        <Image
-                          src={m.mediaUrl}
-                          alt={m.fileName || '送信画像'}
-                          width={460}
-                          height={480}
-                          unoptimized
-                          loading="lazy"
-                          decoding="async"
-                          className="w-full h-auto max-h-[240px] object-cover"
-                        />
-                      </button>
-                      <a
-                        href={m.mediaUrl}
-                        download={m.fileName || 'image.jpg'}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (isAndroidNativeApp() && m.mediaUrl) {
-                            e.preventDefault();
-                            void saveMediaUrlFile({
-                              url: m.mediaUrl,
-                              filename: m.fileName || 'image.png',
-                              mimeType: m.mimeType || 'image/png',
-                              showNativeToast: true,
-                            });
-                          }
-                        }}
-                        className="inline-block text-[10.5px] font-medium text-[var(--kn-text-muted)] hover:text-ink-primary px-1"
-                      >
-                        画像を保存 ({formatFileSizeLabel(m.fileSize)})
-                      </a>
-                    </div>
+                    (() => {
+                      const resolvedMediaUrl = resolveChatMediaDisplayUrl(m.mediaUrl, resolvedMediaMap);
+                      return (
+                        <div className="space-y-1">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void openMediaBubble(m);
+                            }}
+                            className={`rounded-2xl overflow-hidden block w-[min(66vw,320px)] max-w-full bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)] ${isMe ? 'ring-2 ring-[var(--kn-brand)]' : ''}`}
+                          >
+                            {resolvedMediaUrl ? (
+                              <Image
+                                src={resolvedMediaUrl}
+                                alt={m.fileName || '送信画像'}
+                                width={460}
+                                height={480}
+                                unoptimized
+                                loading="lazy"
+                                decoding="async"
+                                className="w-full h-auto max-h-[240px] object-cover"
+                              />
+                            ) : (
+                              <div className="w-[220px] h-[160px] flex items-center justify-center text-[11px] font-semibold text-[var(--kn-text-muted)] bg-surface-subtle">
+                                画像を読み込み中...
+                              </div>
+                            )}
+                          </button>
+                          <a
+                            href={resolvedMediaUrl || '#'}
+                            download={m.fileName || 'image.jpg'}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              if (!m.mediaUrl) {
+                                e.preventDefault();
+                                return;
+                              }
+                              const downloadUrl = isDirectPlayableMediaUrl(m.mediaUrl)
+                                ? m.mediaUrl
+                                : resolvedMediaUrl || (await getChatMediaSignedUrl(m.mediaUrl));
+                              if (isAndroidNativeApp()) {
+                                e.preventDefault();
+                                await saveMediaUrlFile({
+                                  url: downloadUrl,
+                                  filename: m.fileName || 'image.png',
+                                  mimeType: m.mimeType || 'image/png',
+                                  showNativeToast: true,
+                                });
+                                return;
+                              }
+                              if (!isDirectPlayableMediaUrl(m.mediaUrl)) {
+                                e.preventDefault();
+                                if (downloadUrl) window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+                              }
+                            }}
+                            className="inline-block text-[10.5px] font-medium text-[var(--kn-text-muted)] hover:text-ink-primary px-1"
+                          >
+                            画像を保存 ({formatFileSizeLabel(m.fileSize)})
+                          </a>
+                        </div>
+                      );
+                    })()
                   ) : (
                     <button
                       type="button"
@@ -2128,66 +2144,92 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     </button>
                   )
                 ) : m.mediaType === 'video' ? (
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className={`rounded-2xl overflow-hidden border ${isMe ? 'border-[var(--kn-brand)]' : 'border-line-subtle'} bg-[#191F28] w-[min(68vw,320px)] max-w-full`}
-                  >
-                    {m.mediaUrl ? (
-                      <video
-                        src={m.mediaUrl}
-                        controls
-                        playsInline
-                        preload="metadata"
-                        className="w-full max-h-[260px] object-contain bg-[#191F28]"
-                      />
-                    ) : null}
-                    <div className="px-3 py-1.5 bg-[#FFFFFF] flex items-center justify-between gap-2 text-[10px]">
-                      <span className="font-semibold text-ink-primary truncate">{m.fileName || '動画'}</span>
-                      {m.mediaUrl && (
-                        <a
-                          href={m.mediaUrl}
-                          download={m.fileName || 'video.mp4'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (isAndroidNativeApp() && m.mediaUrl) {
-                              e.preventDefault();
-                              void saveMediaUrlFile({
-                                url: m.mediaUrl,
-                                filename: m.fileName || 'video.mp4',
-                                mimeType: m.mimeType || 'video/mp4',
-                                showNativeToast: true,
-                              });
-                            }
-                          }}
-                          className="font-bold text-ink-primary underline shrink-0"
-                        >
-                          保存
-                        </a>
-                      )}
-                    </div>
-                  </div>
+                  (() => {
+                    const resolvedVideoUrl = resolveChatMediaDisplayUrl(m.mediaUrl, resolvedMediaMap);
+                    return (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className={`rounded-2xl overflow-hidden border ${isMe ? 'border-[var(--kn-brand)]' : 'border-line-subtle'} bg-[#191F28] w-[min(68vw,320px)] max-w-full`}
+                      >
+                        {resolvedVideoUrl ? (
+                          <video
+                            src={resolvedVideoUrl}
+                            controls
+                            playsInline
+                            preload="metadata"
+                            className="w-full max-h-[260px] object-contain bg-[#191F28]"
+                          />
+                        ) : m.mediaUrl ? (
+                          <div className="w-full h-[140px] flex items-center justify-center text-[11px] text-[#FFFFFF]/70">
+                            動画を読み込み中...
+                          </div>
+                        ) : null}
+                        <div className="px-3 py-1.5 bg-[#FFFFFF] flex items-center justify-between gap-2 text-[10px]">
+                          <span className="font-semibold text-ink-primary truncate">{m.fileName || '動画'}</span>
+                          {m.mediaUrl && (
+                            <a
+                              href={resolvedVideoUrl || '#'}
+                              download={m.fileName || 'video.mp4'}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                if (!m.mediaUrl) {
+                                  e.preventDefault();
+                                  return;
+                                }
+                                const downloadUrl = isDirectPlayableMediaUrl(m.mediaUrl)
+                                  ? m.mediaUrl
+                                  : resolvedVideoUrl || (await getChatMediaSignedUrl(m.mediaUrl));
+                                if (isAndroidNativeApp()) {
+                                  e.preventDefault();
+                                  await saveMediaUrlFile({
+                                    url: downloadUrl,
+                                    filename: m.fileName || 'video.mp4',
+                                    mimeType: m.mimeType || 'video/mp4',
+                                    showNativeToast: true,
+                                  });
+                                  return;
+                                }
+                                if (!isDirectPlayableMediaUrl(m.mediaUrl)) {
+                                  e.preventDefault();
+                                  if (downloadUrl) window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+                                }
+                              }}
+                              className="font-bold text-ink-primary underline shrink-0"
+                            >
+                              保存
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()
                 ) : m.mediaType === 'audio' ? (
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className={`p-2.5 rounded-2xl border space-y-1.5 w-[min(70vw,320px)] max-w-full ${
-                      isMe ? 'bg-[var(--kn-brand)] border-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]' : 'bg-[#FFFFFF] border-line-subtle text-ink-primary'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                      <span className="font-bold truncate inline-flex items-center gap-1">
-                        <AppIcon name="mic" className="w-3.5 h-3.5" />
-                        <span>{m.fileName || '音声ファイル'}</span>
-                      </span>
-                      <span className="font-num text-[11px] shrink-0 text-ink-secondary">
-                        {formatFileSizeLabel(m.fileSize)}
-                      </span>
-                    </div>
-                    {m.mediaUrl && (
-                      <audio src={m.mediaUrl} controls preload="metadata" className="w-full h-8" />
-                    )}
-                  </div>
+                  (() => {
+                    const resolvedAudioUrl = resolveChatMediaDisplayUrl(m.mediaUrl, resolvedMediaMap);
+                    return (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className={`p-2.5 rounded-2xl border space-y-1.5 w-[min(70vw,320px)] max-w-full ${
+                          isMe ? 'bg-[var(--kn-brand)] border-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]' : 'bg-[#FFFFFF] border-line-subtle text-ink-primary'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                          <span className="font-bold truncate inline-flex items-center gap-1">
+                            <AppIcon name="mic" className="w-3.5 h-3.5" />
+                            <span>{m.fileName || '音声ファイル'}</span>
+                          </span>
+                          <span className="font-num text-[11px] shrink-0 text-ink-secondary">
+                            {formatFileSizeLabel(m.fileSize)}
+                          </span>
+                        </div>
+                        {resolvedAudioUrl && (
+                          <audio src={resolvedAudioUrl} controls preload="metadata" className="w-full h-8" />
+                        )}
+                      </div>
+                    );
+                  })()
                 ) : m.mediaType === 'file' ? (
                   <a
                     href={m.mediaUrl || '#'}
@@ -2964,12 +3006,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                           .slice(-9)
                           .reverse()
                           .map((m) => {
-                            const thumbUrl = drawerResolvedUrls[m.id] || m.mediaUrl!;
-                            const isDirect =
-                              thumbUrl.startsWith('http') ||
-                              thumbUrl.startsWith('blob:') ||
-                              thumbUrl.startsWith('data:');
-                            if (!isDirect) return null;
+                            const thumbUrl = resolveChatMediaDisplayUrl(m.mediaUrl, resolvedMediaMap);
+                            if (!thumbUrl) return null;
                             return (
                               <button
                                 key={`hist-${m.id}`}
@@ -3113,7 +3151,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                             size: m.fileSize ?? 0,
                             mimeType: m.mimeType || 'application/octet-stream',
                             mediaType: (m.mediaType ?? 'file') as ChatMediaType,
-                            mediaUrl: drawerResolvedUrls[m.id] || m.mediaUrl,
+                            mediaUrl: resolveChatMediaDisplayUrl(m.mediaUrl, resolvedMediaMap),
                           }));
                         const mergedRecent = [...globalRecent];
                         for (const rr of roomRecent) {
@@ -3252,7 +3290,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       <AppIcon name="pin" className="w-4 h-4 shrink-0" />
                       <span>コマナビマップで待ち合わせ位置を指定</span>
                     </h4>
-                    <p className="text-[10.5px] text-[var(--kn-text-muted)]">自由にスワイプ・拡大縮小してピンを指定できます</p>
                   </div>
                   <button
                     type="button"
@@ -3639,7 +3676,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 ) : (
                   <div className="grid grid-cols-3 gap-1.5">
                     {drawerMediaImages.map((m) => {
-                      const src = drawerResolvedUrls[m.id] ?? m.mediaUrl;
+                      const src = resolveChatMediaDisplayUrl(m.mediaUrl, resolvedMediaMap);
                       return (
                         <button
                           key={m.id}

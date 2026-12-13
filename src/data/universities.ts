@@ -425,6 +425,10 @@ export const UNIVERSITY_CATALOG_ID_ALIASES: Record<string, string> = {
   ...Object.fromEntries(
     universityManifest.universities.filter((u) => u.id !== u.db_id).map((u) => [u.id, u.db_id])
   ),
+  aoyama: 'aogaku',
+  kwansei: 'kwangaku',
+  ritsumeikan: 'ritsumei',
+  chibakoudai: 'chibatech',
   tokyo: 'utokyo',
   todai: 'utokyo',
   kyodai: 'kyoto',
@@ -447,10 +451,12 @@ export function normalizeUniversityCatalogId(nameOrId: string): string {
 export function getUniversityCatalogAliasIds(nameOrId: string): string[] {
   const university = getSupportedUniversity(nameOrId);
   if (!university) return [];
-  return [
-    university.id,
-    ...Object.keys(UNIVERSITY_CATALOG_ID_ALIASES).filter((alias) => UNIVERSITY_CATALOG_ID_ALIASES[alias] === university.id),
-  ];
+  const aliases = new Set<string>([university.id]);
+  for (const [alias, canonical] of Object.entries(UNIVERSITY_CATALOG_ID_ALIASES)) {
+    if (canonical === university.id) aliases.add(alias);
+    if (alias === university.id) aliases.add(canonical);
+  }
+  return Array.from(aliases);
 }
 
 export function getUniversityMeta(nameOrId: string): UniversityMaster {

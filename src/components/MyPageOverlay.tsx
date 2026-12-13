@@ -9,7 +9,8 @@ import {
   getExpandableSheetOverlayClass,
   useExpandableSheet,
 } from '@/lib/useSwipeToClose';
-import { SheetGrabberBar } from '@/components/ModalPortal';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { compressImageFileToDataUrl } from '@/lib/timetableParser';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { DOODLE_LIST, RANK_POINT_UNIT, UNIS, computeCampusRankProfile, getGradeLabelsForUni } from '@/data/constants';
@@ -386,10 +387,10 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   const [qrLinkInput, setQrLinkInput] = useState('');
   const [qrScanStatus, setQrScanStatus] = useState<string | null>(null);
   const qrVideoRef = useRef<HTMLVideoElement | null>(null);
-  const [showRoleReverifyModal, setShowRoleReverifyModal] = useState(false);
-  const [roleReverifyNote, setRoleReverifyNote] = useState('');
   const [showSupportModal, setShowSupportModal] = useState(false);
+  const [avatarLightboxOpen, setAvatarLightboxOpen] = useState(false);
   const [supportCategory, setSupportCategory] = useState<'bug' | 'feature' | 'account' | 'other'>('bug');
+  const [supportEmail, setSupportEmail] = useState('');
   const [supportSubject, setSupportSubject] = useState('');
   const [supportDetail, setSupportDetail] = useState('');
   const [supportDone, setSupportDone] = useState<string | null>(null);
@@ -403,8 +404,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
     setShowQrModal(false);
   });
   useOverlayLock(showQrModal && qrCameraOn, () => setQrCameraOn(false));
-  useOverlayLock(showRoleReverifyModal, () => setShowRoleReverifyModal(false));
   useOverlayLock(showSupportModal, () => setShowSupportModal(false));
+  useOverlayLock(avatarLightboxOpen, () => setAvatarLightboxOpen(false));
 
   const qrTheme = QR_CARD_THEMES[qrThemeIdx] ?? QR_CARD_THEMES[0];
 
@@ -536,7 +537,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   const yearOptions = getGradeLabelsForUni(props.uni);
 
   const info = UNIS[props.uni] ?? UNIS['立命館大学'];
-  const verifiedEmail = props.email || `is0482kr${info.domain}`;
+  const verifiedEmail = props.email.trim();
+  const effectiveSupportEmail = verifiedEmail || supportEmail.trim();
   const curDoodle = DOODLE_LIST[props.doodleIdx] ?? DOODLE_LIST[0];
 
   useSystemBarOverride(
@@ -545,9 +547,15 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
     { topColor: '#141720', bottomColor: '#141720' }
   );
 
-  const handlePhotoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    const normalized = await compressImageFileToDataUrl(file, 1200).catch(() => '');
+    if (normalized) {
+      props.onUploadPhoto(normalized);
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (ev) => {
       if (typeof ev.target?.result === 'string') props.onUploadPhoto(ev.target.result);
@@ -576,7 +584,14 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         {/* Profile Card */}
         <div className="kn-section-card w-full min-w-0 max-w-full box-border p-4">
           <div className="flex items-center gap-3.5">
-            <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-16 h-16 shrink-0" />
+            <button
+              type="button"
+              onClick={() => setAvatarLightboxOpen(true)}
+              aria-label="プロフィール写真を大きく表示"
+              className="rounded-full shrink-0 cursor-pointer smooth-tap focus-visible:outline-[var(--kn-border-focus)]"
+            >
+              <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-16 h-16 shrink-0" />
+            </button>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[17px] font-bold text-[var(--kn-text-primary)] truncate">
@@ -601,7 +616,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 {props.uni} · {props.faculty || '全学部'} {props.year}
               </div>
               <div className="font-num text-[11px] text-[var(--kn-text-muted)] truncate mt-0.5">
-                {props.isGuest ? 'ゲストモード' : verifiedEmail}
+                {props.isGuest ? 'ゲストモード' : (verifiedEmail || '未設定')}
               </div>
               {!props.isGuest && props.syncStatusLabel && (
                 <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--kn-text-secondary)]">
@@ -705,10 +720,13 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 <label className="block text-[11px] font-semibold text-[var(--kn-text-secondary)] mb-1">学年</label>
                 <select
                   value={props.year}
-                  onChange={(e) => props.onChangeYear?.(e.target.value)}
+                  onChange={(e) => {
+                    if (!e.target.value.trim()) return;
+                    props.onChangeYear?.(e.target.value);
+                  }}
                   className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
                 >
-                  <option value="">選択</option>
+                  <option value="" disabled={Boolean(props.year)}>選択</option>
                   {yearOptions.map((y) => (
                     <option key={y} value={y}>
                       {y}
@@ -910,27 +928,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     props.themeMode === 'dark' ? 'translate-x-5' : 'translate-x-0.5'
                   }`}
                 />
-              </button>
-            </div>
-            <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">利用区分（在学生・卒業生）</div>
-                <div className="text-[11px] text-[var(--kn-text-secondary)]">
-                  現在: <span className="font-semibold text-[var(--kn-text-primary)]">{props.accountRoleMode === 'obog' ? 'OB・OG（卒業生）' : '在学生'}</span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (props.isAdminUser) {
-                    props.onToggleAccountRoleMode();
-                  } else {
-                    setShowRoleReverifyModal(true);
-                  }
-                }}
-                className="px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-semibold shrink-0 smooth-tap"
-              >
-                {props.isAdminUser ? '切替' : '再認証で変更'}
               </button>
             </div>
             {FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation && <div className="px-4 py-3.5 flex items-center justify-between gap-3">
@@ -1665,46 +1662,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         </div>
       )}
 
-      {showRoleReverifyModal && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
-          <div onClick={() => setShowRoleReverifyModal(false)} className="absolute inset-0 bg-black/35" />
-          <div className="relative w-full max-w-[360px] bg-[var(--kn-surface)] rounded-[22px] border-0 p-5 space-y-3 shadow-[var(--kn-shadow-sheet)] anim-pop">
-            <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)]">卒業・在学 再認証手続き</h3>
-            <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed">
-              在学生とOB・OGのコミュニティ区分は分離されています。「{props.accountRoleMode === 'obog' ? '在学生' : 'OB・OG（卒業生）'}」へ変更すると公開設定が自動更新されます。
-            </p>
-            <input
-              type="text"
-              value={roleReverifyNote}
-              onChange={(e) => setRoleReverifyNote(e.target.value)}
-              placeholder={props.accountRoleMode === 'obog' ? '確認: 在学生と入力' : '卒業年度（例: 2026年卒）'}
-              className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-xl px-3 py-2 text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
-            />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setShowRoleReverifyModal(false)}
-                className="flex-1 py-2.5 rounded-xl bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[12px] font-bold"
-              >
-                キャンセル
-              </button>
-              <button
-                type="button"
-                disabled={!roleReverifyNote.trim()}
-                onClick={() => {
-                  props.onToggleAccountRoleMode();
-                  setRoleReverifyNote('');
-                  setShowRoleReverifyModal(false);
-                }}
-                className="flex-1 py-2.5 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold disabled:opacity-40"
-              >
-                再認証して切替
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {showSupportModal && (
         <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
           <div onClick={() => setShowSupportModal(false)} className="absolute inset-0 bg-black/35" />
@@ -1741,6 +1698,15 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 </button>
               ))}
             </div>
+            {!verifiedEmail && (
+              <input
+                type="email"
+                value={supportEmail}
+                onChange={(e) => setSupportEmail(e.target.value)}
+                placeholder="返信先メールアドレス"
+                className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-xl px-3 py-2 text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
+              />
+            )}
             <input
               type="text"
               value={supportSubject}
@@ -1762,13 +1728,13 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             )}
             <button
               type="button"
-              disabled={!supportSubject.trim() || !supportDetail.trim()}
+              disabled={!supportSubject.trim() || !supportDetail.trim() || !effectiveSupportEmail}
               onClick={async () => {
                 const sub = supportSubject;
                 const det = supportDetail;
                 const res = await submitSupportTicket({
                   uni: props.uni,
-                  email: verifiedEmail,
+                  email: effectiveSupportEmail,
                   category: supportCategory,
                   subject: sub,
                   detail: det,
@@ -1790,6 +1756,63 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             </button>
           </div>
         </div>
+      )}
+
+      {avatarLightboxOpen && (
+        <ModalPortal>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="プロフィール写真の拡大表示"
+            onClick={() => setAvatarLightboxOpen(false)}
+            className="absolute inset-0 z-[80] bg-black/92 text-white flex flex-col justify-between anim-fade"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-2 flex items-center justify-between gap-2 shrink-0"
+            >
+              <span className="text-[13px] font-bold truncate">
+                {props.nickname || 'プロフィール写真'}
+              </span>
+              <button
+                type="button"
+                aria-label="閉じる"
+                onClick={() => setAvatarLightboxOpen(false)}
+                className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center smooth-tap"
+              >
+                <AppIcon name="close" className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 flex items-center justify-center p-4">
+              {props.customPhotoUrl ? (
+                <div onClick={(e) => e.stopPropagation()} className="relative max-w-[92vw] max-h-[82dvh] flex items-center justify-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={props.customPhotoUrl}
+                    alt="プロフィール写真"
+                    className="max-w-full max-h-[82dvh] w-auto h-auto object-contain rounded-2xl shadow-2xl select-none"
+                  />
+                </div>
+              ) : (
+                <div onClick={(e) => e.stopPropagation()} className="flex flex-col items-center gap-3">
+                  <div className="w-[240px] h-[240px] sm:w-[280px] sm:h-[280px] rounded-full bg-[#FFFFFF] border-4 border-white/20 shadow-2xl flex items-center justify-center overflow-hidden p-5">
+                    <NextImage
+                      src={`/assets/doodles/doodle_${curDoodle.no}.png`}
+                      alt={`No.${curDoodle.no} ${curDoodle.name}`}
+                      width={260}
+                      height={260}
+                      className="w-full h-full object-contain select-none"
+                    />
+                  </div>
+                  <span className="px-3 py-1 kn-tag bg-white/15 text-white/90 text-[11.5px]">
+                    No.{curDoodle.no} {curDoodle.name}
+                  </span>
+                </div>
+              )}
+            </div>
+            <div className="pb-[max(1rem,env(safe-area-inset-bottom,0px))]" />
+          </div>
+        </ModalPortal>
       )}
     </div>
   );

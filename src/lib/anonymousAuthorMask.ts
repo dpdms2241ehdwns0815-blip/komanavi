@@ -184,6 +184,7 @@ export function mapMaskedPostRow(params: {
     id: row.id,
     board: boardName,
     author,
+    ...(safeAuthorId ? { authorId: safeAuthorId } : {}),
     ...(isAnon ? {} : { authorRankBadge: rankBadge }),
     anon: isAnon,
     isMine,

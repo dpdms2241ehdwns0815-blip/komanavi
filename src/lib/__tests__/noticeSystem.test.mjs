@@ -131,6 +131,7 @@ test('1. Enrolled course matching accurately matches enrolled courses and exclud
       },
     ],
     enrolledCourses: enrolled,
+    nowMs: Date.parse('2026-12-07T09:00:00+09:00'),
   });
 
   // Unrelated courses ('量子力学特論', '西洋史概論') must NOT appear in user's notices

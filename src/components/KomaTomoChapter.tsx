@@ -11,6 +11,7 @@ import {
   KONOMI_CARD_CATALOG,
   PREFECTURES_47,
 } from '@/data/constants';
+import { normalizeUniversityCatalogId } from '@/data/universities';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
 import { triggerLightHaptic } from '@/lib/native';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -554,6 +555,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
   useOverlayLock(komaNotifOpen, () => setKomaNotifOpen(false));
   useOverlayLock(inboxOpen && !activeKthId, () => setInboxOpen(false));
+  useOverlayLock(Boolean(searchTab) && !quickActionOpen && !inboxOpen, () => setSearchTab(null));
   useOverlayLock(Boolean(activeKthId), () => setActiveKthId(null));
   useOverlayLock(Boolean(sheetProfileId), () => setSheetProfileId(null));
   useOverlayLock(myEditOpen, closeMyEdit);
@@ -795,7 +797,12 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       } else {
         if (p.isObOg) return false;
       }
-      if (tabMode === 'free' && p.freeMatch.length === 0) return false;
+      if (tabMode === 'free') {
+        if (p.freeMatch.length === 0) return false;
+        if ((props.myGender === '男性' || props.myGender === '女性') && (!p.showGender || p.gender !== props.myGender)) {
+          return false;
+        }
+      }
       if (tabMode === 'konomi' && getSharedOfficialCards(p).length === 0) return false;
 
       if (excludeSameDeptAndYear && p.faculty === props.myFaculty && p.yearNum === myYearNum) {
@@ -815,6 +822,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     props.profiles,
     getSharedOfficialCards,
     props.myFaculty,
+    props.myGender,
     getCommonCourseMatches,
     blockedSet,
     props.accountRoleMode,
@@ -1494,6 +1502,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
               });
               setKomaMainView('feed');
             } : undefined}
+            blockedUserIds={props.blockedUserIds}
             onBlockUser={props.onBlockProfile}
             onToast={props.onToast}
           />
@@ -1528,6 +1537,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             myInterestTags={[...props.myKonomiCards, ...props.myPrivateCustomCards]}
             myVoiceIntro={voiceIntro}
             komaProfiles={props.profiles}
+            blockedUserIds={props.blockedUserIds}
             externalOpenMyProfileSignal={openMyIgProfileSeq}
             externalOpenComposerSignal={openComposerSeq}
             externalCloseModalsSignal={komaTourCloseModalsSeq}
@@ -2254,6 +2264,8 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                       (activeThread.clientTempId && props.unreadPendingThreadIds?.[activeThread.clientTempId])
                     )}
                     onToast={props.onToast}
+                    blockedUserIds={props.blockedUserIds}
+                    universityId={normalizeUniversityCatalogId(props.uni)}
                     onBlockUser={props.onBlockProfile}
                   />
                 );
@@ -2375,115 +2387,170 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   })()}
                 </div>
               ) : (
-              <div className="grid grid-cols-1 gap-2">
-                <div className="grid grid-cols-2 gap-2 text-[13px] font-bold">
-                  <button className="kn-card-subtle min-h-[44px] kn-press" onClick={() => setMenuPage('mates')}>コマメイト</button>
-                  {FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed && <button className="kn-card-subtle min-h-[44px] kn-press" onClick={() => { leaveMenu(); setKomaMainView('feed'); setSavedSignal((n) => n+1); }}>保存済み</button>}
-                  <button className="kn-card-subtle min-h-[44px] kn-press" onClick={() => setMenuPage('blocked')}>ブロック一覧</button>
-                  <button className="kn-card-subtle min-h-[44px] kn-press" onClick={() => { leaveMenu(); openProfileSettings(); }}>プロフィール設定</button>
-                </div>
-                <button
-                  hidden={!FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed}
-                  type="button"
-                  onClick={() => {
-                    leaveMenu();
-                    setKomaMainView('feed');
-                    setOpenComposerSeq((s) => s + 1);
-                  }}
-                  className="w-full px-3.5 py-3 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-left flex items-center justify-between transition-colors smooth-tap"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-8 h-8 rounded-[var(--kn-radius-sm)] bg-white/15 flex items-center justify-center shrink-0">
-                      <AppIcon name="camera" className="w-4 h-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-bold truncate">キャンパスフィードに新規投稿</div>
-                      <div className="text-[11px] opacity-80 truncate">写真・日常・空きコマ募集をシェア</div>
-                    </div>
-                  </div>
-                  <AppIcon name="chevronRight" className="w-4 h-4 opacity-80 shrink-0" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    leaveMenu();
-                    setKomaMainView('groups');
-                    setOpenCreateGroupSeq((s) => s + 1);
-                  }}
-                  className="kn-card-subtle w-full px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between transition-colors smooth-tap"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-8 h-8 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] flex items-center justify-center shrink-0">
-                      <AppIcon name="users" className="w-4 h-4 text-[var(--kn-text-primary)]" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">募集・グループチャットを作成</div>
-                      <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">勉強・就活・趣味のグループを立ち上げる</div>
-                    </div>
-                  </div>
-                  <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    leaveMenu();
-                    setInboxTab('threads');
-                    setInboxOpen(true);
-                  }}
-                  className="kn-card-subtle w-full px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between transition-colors smooth-tap"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-8 h-8 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] flex items-center justify-center shrink-0">
-                      <AppIcon name="mail" className="w-4 h-4 text-[var(--kn-text-primary)]" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">メッセージ・トーク一覧</div>
-                      <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">やり取り中のキャンパス仲間と話す</div>
-                    </div>
-                  </div>
-                  <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-                </button>
-                <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-4 pb-4">
+                {FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed && (
                   <button
                     type="button"
                     onClick={() => {
                       leaveMenu();
-                      setOpenMyIgProfileSeq((s) => s + 1);
+                      setKomaMainView('feed');
+                      setOpenComposerSeq((s) => s + 1);
                     }}
-                    className="kn-card-subtle px-3 py-2.5 hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-bold flex items-center justify-center gap-1.5 transition-colors smooth-tap"
+                    className="w-full px-4 py-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-left flex items-center justify-between transition-colors smooth-tap"
                   >
-                    <AppIcon name="user" className="w-4 h-4" />
-                    <span>マイプロフィール</span>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <AppIcon name="camera" className="w-5 h-5 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-[13.5px] font-bold truncate">キャンパスフィードに投稿</div>
+                        <div className="text-[11px] opacity-85 truncate">写真やキャンパスの近況をシェア</div>
+                      </div>
+                    </div>
+                    <AppIcon name="chevronRight" className="w-4 h-4 opacity-85 shrink-0" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      leaveMenu();
-                      setKomaNotifOpen(true);
-                    }}
-                    className="kn-card-subtle px-3 py-2.5 hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-bold flex items-center justify-center gap-1.5 transition-colors smooth-tap"
-                  >
-                    <AppIcon name="bell" className="w-5 h-5" />
-                    <span>通知ボックス</span>{komaUnreadNotifCount > 0 && <span className="w-2 h-2 rounded-full bg-[#F04452]" />}
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    leaveMenu();
-                    setKomaTourStepIdx(0);
-                    setKomaTourCompletedIds([]);
-                    setKomaMainView('groups');
-                    setKomaTourActive(true);
-                  }}
-                  className="kn-card-subtle w-full px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-bold flex items-center justify-between transition-colors smooth-tap"
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <AppIcon name="sparkles" className="w-4 h-4" />
-                    <span>コマ友 機能ガイド</span>
-                  </span>
-                  <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
-                </button>
+                )}
+
+                <section aria-label="作成・コミュニケーション" className="space-y-1">
+                  <div className="px-1 text-[11px] font-bold text-[var(--kn-text-muted)]">コミュニティ</div>
+                  <div className="rounded-2xl bg-[var(--kn-surface-subtle)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        leaveMenu();
+                        setKomaMainView('groups');
+                        setOpenCreateGroupSeq((s) => s + 1);
+                      }}
+                      className="w-full min-h-[48px] px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <AppIcon name="users" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
+                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">募集・グループチャットを作成</span>
+                      </span>
+                      <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        leaveMenu();
+                        setInboxTab('threads');
+                        setInboxOpen(true);
+                      }}
+                      className="w-full min-h-[48px] px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <AppIcon name="mail" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
+                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">トーク・リクエスト</span>
+                      </span>
+                      <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMenuPage('mates')}
+                      className="w-full min-h-[48px] px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <AppIcon name="sparkles" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
+                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">コマメイト</span>
+                      </span>
+                      <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        leaveMenu();
+                        setKomaNotifOpen(true);
+                      }}
+                      className="w-full min-h-[48px] px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <AppIcon name="bell" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
+                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">通知ボックス</span>
+                      </span>
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        {komaUnreadNotifCount > 0 && <span className="w-2 h-2 rounded-full bg-[#F04452]" />}
+                        <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
+                      </span>
+                    </button>
+                  </div>
+                </section>
+
+                <section aria-label="プロフィール・管理" className="space-y-1">
+                  <div className="px-1 text-[11px] font-bold text-[var(--kn-text-muted)]">アカウント・管理</div>
+                  <div className="rounded-2xl bg-[var(--kn-surface-subtle)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        leaveMenu();
+                        setOpenMyIgProfileSeq((s) => s + 1);
+                      }}
+                      className="w-full min-h-[48px] px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <AppIcon name="user" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
+                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate"><span>マイプロフィール</span></span>
+                      </span>
+                      <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        leaveMenu();
+                        openProfileSettings();
+                      }}
+                      className="w-full min-h-[48px] px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <AppIcon name="edit" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
+                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">プロフィール設定</span>
+                      </span>
+                      <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                    </button>
+                    {FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          leaveMenu();
+                          setKomaMainView('feed');
+                          setSavedSignal((n) => n + 1);
+                        }}
+                        className="w-full min-h-[48px] px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <AppIcon name="bookmark" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
+                          <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">保存済みの投稿</span>
+                        </span>
+                        <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setMenuPage('blocked')}
+                      className="w-full min-h-[48px] px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <AppIcon name="shield" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
+                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">ブロック一覧</span>
+                      </span>
+                      <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        leaveMenu();
+                        setKomaTourStepIdx(0);
+                        setKomaTourCompletedIds([]);
+                        setKomaMainView('groups');
+                        setKomaTourActive(true);
+                      }}
+                      className="w-full min-h-[48px] px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <AppIcon name="book" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
+                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">コマ友 機能ガイド</span>
+                      </span>
+                      <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                    </button>
+                  </div>
+                </section>
               </div>
               )}
             </div>

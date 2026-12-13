@@ -375,6 +375,8 @@ export async function upsertLiveKomaProfile(
       user_id: profile.userId,
       university_id: profile.universityId,
       is_active: true,
+      gender: profile.gender,
+      show_gender: profile.showGender,
       photos: profile.photos,
       tags: profile.konomiCards,
       konomi_cards: profile.konomiCards,
@@ -507,13 +509,22 @@ export async function fetchBlockedAuthorsRemote(userId: string): Promise<string[
   try {
     const [{ data, error }, { data: blockedIds, error: idsError }] = await Promise.all([
       supabase
-      .from('user_blocks')
-      .select('blocked_label')
-      .eq('blocker_id', userId),
+        .from('user_blocks')
+        .select('blocked_label, blocked_user_id')
+        .eq('blocker_id', userId),
       supabase.rpc('get_my_blocked_user_ids'),
     ]);
     if (error && idsError) throw error;
-    return [...new Set([...(data ?? []).map((r) => r.blocked_label), ...((blockedIds ?? []) as string[])])];
+    const labels = (data ?? [])
+      .map((r) => String(r.blocked_label ?? '').trim())
+      .filter((label) => label.length > 0 && label !== '匿名' && !label.startsWith('anon_post:'));
+    const rowUuids = (data ?? [])
+      .map((r) => (typeof r.blocked_user_id === 'string' ? r.blocked_user_id.trim() : ''))
+      .filter((id) => UUID_RE.test(id));
+    const rpcUuids = Array.isArray(blockedIds)
+      ? (blockedIds as unknown[]).map((id) => String(id ?? '').trim()).filter((id) => UUID_RE.test(id))
+      : [];
+    return [...new Set([...labels, ...rowUuids, ...rpcUuids])];
   } catch {
     return [];
   }
@@ -525,21 +536,26 @@ export async function blockAuthorRemote(
   blockedLabel: string,
   blockedUserId?: string
 ): Promise<void> {
-  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId) || !blockedLabel.trim()) return;
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId)) return;
+  const cleanLabel = blockedLabel.trim();
+  if (!cleanLabel) return;
   try {
     if (blockedUserId && UUID_RE.test(blockedUserId)) {
       const { error } = await supabase.rpc('block_user', {
         p_blocked_user_id: blockedUserId,
         p_university_id: universityId,
-        p_legacy_label: blockedLabel.trim(),
+        p_legacy_label: cleanLabel === '匿名' ? '' : cleanLabel,
       });
       if (error) throw error;
       return;
     }
+    if (cleanLabel === '匿名') {
+      throw new Error('ANONYMOUS_LABEL_BLOCK_FORBIDDEN');
+    }
     const { error } = await supabase.from('user_blocks').upsert({
       blocker_id: userId,
       university_id: universityId,
-      blocked_label: blockedLabel.trim(),
+      blocked_label: cleanLabel,
     });
     if (error) throw error;
   } catch {
@@ -547,24 +563,54 @@ export async function blockAuthorRemote(
   }
 }
 
-export async function clearBlockedAuthorsRemote(userId: string): Promise<void> {
-  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId)) return;
+export async function blockPostAuthorRemote(postId: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(postId)) return;
+  const { error } = await supabase.rpc('block_post_author', {
+    p_post_id: postId,
+  });
+  if (error) {
+    throw new Error('ブロックを保存できませんでした。通信状態を確認して再試行してください。');
+  }
+}
+
+export async function unblockUserRemote(blockedUserId: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(blockedUserId)) return false;
   try {
-    await supabase.from('user_blocks').delete().eq('blocker_id', userId);
+    const { error } = await supabase.rpc('unblock_user', {
+      p_blocked_user_id: blockedUserId,
+    });
+    return !error;
   } catch {
-    // ignore
+    return false;
+  }
+}
+
+export async function clearBlockedAuthorsRemote(userId: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId)) return false;
+  try {
+    const { error: rpcErr } = await supabase.rpc('clear_my_user_blocks');
+    if (!rpcErr) return true;
+    const { error } = await supabase.from('user_blocks').delete().eq('blocker_id', userId);
+    return !error;
+  } catch {
+    return false;
   }
 }
 
 export async function updatePostFleaStatusRemote(
   postId: string,
   fleaStatus: '募集中' | '取引中' | '手渡し完了'
-): Promise<void> {
-  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(postId)) return;
+): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(postId)) return false;
   try {
-    await supabase.from('posts').update({ flea_status: fleaStatus }).eq('id', postId);
+    const { data, error } = await supabase
+      .from('posts')
+      .update({ flea_status: fleaStatus })
+      .eq('id', postId)
+      .select('id');
+    return !error && Array.isArray(data) && data.length > 0;
   } catch {
-    // ignore
+    return false;
   }
 }
 

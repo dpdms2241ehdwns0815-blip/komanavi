@@ -229,7 +229,7 @@ export function buildGoogleCalendarCourseUrl(uniName: string, course: {
  */
 export function exportTimetableIcs(uniName: string, courses: TimetableCourse[], hours?: readonly (readonly [string, string])[]): void {
   if (typeof window === 'undefined' || courses.length === 0) return;
-  const dayCodes = ['MO', 'TU', 'WE', 'TH', 'FR'];
+  const dayCodes = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 
   const lines = [
     'BEGIN:VCALENDAR',
@@ -240,7 +240,7 @@ export function exportTimetableIcs(uniName: string, courses: TimetableCourse[], 
 
   // Anchor to Monday 2027-04-12 + day offset
   courses.forEach((c, idx) => {
-    const dayDate = 12 + Math.max(0, Math.min(4, c.day));
+    const dayDate = 12 + Math.max(0, Math.min(5, c.day));
     const dateStr = `202704${String(dayDate).padStart(2, '0')}`;
     const [st, et] = hours?.[c.period - 1]?.map(toCalendarTime) ?? [];
     lines.push('BEGIN:VEVENT');

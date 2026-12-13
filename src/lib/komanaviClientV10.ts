@@ -13,6 +13,7 @@ import {
   type BillingSource,
   type QualityTier,
 } from "@/lib/aiModelPolicy";
+import { normalizeUniversityCatalogId } from "@/data/universities";
 import { buildGuestAiHeaders } from "./guestSession";
 
 export interface V10StructuredTags {
@@ -70,7 +71,7 @@ export async function searchCoursesV10(
   filters: V10SearchFilters
 ): Promise<V10CourseSearchResult[]> {
   const { data, error } = await supabase.rpc("search_courses_v9", {
-    p_university_id: filters.universityId,
+    p_university_id: normalizeUniversityCatalogId(filters.universityId),
     p_year: filters.year ?? "2026",
     p_keyword: filters.keyword ?? null,
     p_semester: filters.semester ?? null,

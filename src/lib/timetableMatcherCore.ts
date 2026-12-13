@@ -132,7 +132,7 @@ function buildBigrams(s: string): Set<string> {
 }
 
 /**
- * Expands multi-period slots (`spanPeriods > 1`) into individual sequential cells (`1..6限`)
+ * Expands multi-period slots (`spanPeriods > 1`) into individual sequential cells (`1..14限`)
  * while preserving the primary metadata and tagging continuations cleanly.
  */
 export function expandSpanPeriods(slots: ExtractedTimetableSlot[]): ExtractedTimetableSlot[] {
@@ -141,9 +141,9 @@ export function expandSpanPeriods(slots: ExtractedTimetableSlot[]): ExtractedTim
 
   slots.forEach((slot, idx) => {
     const day = Math.max(0, Math.min(5, Math.trunc(slot.day)));
-    const startPeriod = Math.max(1, Math.min(6, Math.trunc(slot.period)));
+    const startPeriod = Math.max(1, Math.min(14, Math.trunc(slot.period)));
     const span = Math.max(1, Math.min(4, Math.trunc(slot.spanPeriods ?? 1)));
-    const endPeriod = Math.min(6, startPeriod + span - 1);
+    const endPeriod = Math.min(14, startPeriod + span - 1);
     const groupId = span > 1 ? `span_${idx}_${day}_${startPeriod}` : undefined;
 
     for (let p = startPeriod; p <= endPeriod; p++) {

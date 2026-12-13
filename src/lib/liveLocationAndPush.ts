@@ -195,6 +195,29 @@ function buildPushSignature(config: ActivePushConfig): string {
   return `${config.userId}:${config.universityId}:${config.pushEnabled}:${config.firstPeriodEnabled}:${config.academicNoticeEnabled}`;
 }
 
+const latestTransitFavoritesByUser = new Map<string, { stations: string[]; lines: string[] }>();
+
+function readCachedTransitFavoritesForUser(userId: string): { stations: string[]; lines: string[] } | null {
+  const mem = latestTransitFavoritesByUser.get(userId);
+  if (mem) return mem;
+  if (typeof window === 'undefined') return null;
+  try {
+    const scope = userId.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+    const raw = window.localStorage.getItem(`komanavi_transit_follow_v1_${scope}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { favoriteStations?: unknown; favoriteLines?: unknown };
+    const stations = Array.isArray(parsed.favoriteStations)
+      ? Array.from(new Set(parsed.favoriteStations.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((s) => s.trim()))).slice(0, 30)
+      : [];
+    const lines = Array.isArray(parsed.favoriteLines)
+      ? Array.from(new Set(parsed.favoriteLines.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((l) => l.trim()))).slice(0, 30)
+      : [];
+    return stations.length > 0 || lines.length > 0 ? { stations, lines } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function persistNativePushTokenRow(
   tokenValue: string,
   platform: 'ios' | 'android',
@@ -206,6 +229,7 @@ async function persistNativePushTokenRow(
   try {
     const { data: sess } = await supabase.auth.getSession();
     if (!sess.session || sess.session.user.id !== config.userId) return false;
+    const favs = readCachedTransitFavoritesForUser(config.userId);
     const { error } = await supabase.from('push_tokens').upsert(
       {
         user_id: config.userId,
@@ -216,6 +240,7 @@ async function persistNativePushTokenRow(
         first_period_enabled: config.pushEnabled && config.firstPeriodEnabled,
         academic_notice_enabled: config.pushEnabled && config.academicNoticeEnabled,
         dm_enabled: config.pushEnabled,
+        ...(favs ? { favorite_stations: favs.stations, favorite_lines: favs.lines } : {}),
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'user_id,platform' }
@@ -542,27 +567,48 @@ export async function syncTransitFavoritesToPushTokens(params: {
   favoriteStations: string[];
   favoriteLines: string[];
 }): Promise<void> {
-  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.userId)) return;
+  if (!UUID_RE.test(params.userId)) return;
+  const stations = Array.from(new Set(params.favoriteStations.map((s) => s.trim()).filter(Boolean))).slice(0, 30);
+  const lines = Array.from(new Set(params.favoriteLines.map((l) => l.trim()).filter(Boolean))).slice(0, 30);
+  latestTransitFavoritesByUser.set(params.userId, { stations, lines });
+
+  if (!isSupabaseConfigured || !supabase) return;
   try {
     const { data: sess } = await supabase.auth.getSession();
     if (!sess.session || sess.session.user.id !== params.userId) return;
-    const stations = Array.from(new Set(params.favoriteStations.map((s) => s.trim()).filter(Boolean))).slice(0, 30);
-    const lines = Array.from(new Set(params.favoriteLines.map((l) => l.trim()).filter(Boolean))).slice(0, 30);
-    await supabase
+    const { data: updatedRows, error: updateErr } = await supabase
       .from('push_tokens')
       .update({
         favorite_stations: stations,
         favorite_lines: lines,
         updated_at: new Date().toISOString(),
       })
-      .eq('user_id', params.userId);
+      .eq('user_id', params.userId)
+      .select('user_id');
+
+    // Race fix: if push token arrived/is cached before push_tokens row existed, atomically upsert the row with favorites
+    if (
+      !updateErr &&
+      (!updatedRows || updatedRows.length === 0) &&
+      Capacitor.isNativePlatform() &&
+      cachedNativePushToken &&
+      activePushConfig?.userId === params.userId
+    ) {
+      const platform = Capacitor.getPlatform() === 'ios' ? 'ios' : 'android';
+      await persistNativePushTokenRow(cachedNativePushToken, platform, activePushConfig);
+    }
   } catch {
-    // Non-blocking best-effort sync
+    // Non-blocking best-effort sync; persistNativePushTokenRow will replay latestTransitFavoritesByUser on registration
   }
 }
 
 /** Removes the current device platform push token for the signed-in user before sign-out. */
 export async function unregisterNativePushToken(userId?: string | null): Promise<void> {
+  if (userId) {
+    latestTransitFavoritesByUser.delete(userId);
+  } else {
+    latestTransitFavoritesByUser.clear();
+  }
   registeredPushSignature = null;
   activePushConfig = null;
   if (!Capacitor.isNativePlatform() || !isSupabaseConfigured || !supabase) return;

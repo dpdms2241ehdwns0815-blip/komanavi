@@ -1,6 +1,7 @@
 'use client';
 
 import { useDraftText } from '@/hooks/useDraftText';
+import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
@@ -121,6 +122,7 @@ interface CampusInstagramFeedProps {
   myInterestTags?: string[];
   myVoiceIntro?: { url: string; duration: number } | null;
   komaProfiles?: KomaProfile[];
+  blockedUserIds?: string[];
   externalOpenMyProfileSignal?: number;
   externalOpenComposerSignal?: number;
   externalCloseModalsSignal?: number;
@@ -517,6 +519,7 @@ export function CampusInstagramFeed({
   myFocusAreas = [],
   myVoiceIntro = null,
   komaProfiles = [],
+  blockedUserIds = [],
   externalOpenMyProfileSignal = 0,
   externalOpenComposerSignal = 0,
   externalCloseModalsSignal = 0,
@@ -533,6 +536,20 @@ export function CampusInstagramFeed({
   onToast,
 }: CampusInstagramFeedProps) {
   const feedNowMs = useChatClockTick();
+  const prevFeedCatRef = useRef(catFilter);
+  const [feedCatAnimClass, setFeedCatAnimClass] = useState<'koma-subtab-enter-right' | 'koma-subtab-enter-left' | ''>('');
+  useEffect(() => {
+    if (prevFeedCatRef.current !== catFilter) {
+      const prevIdx = FEED_FILTERS.indexOf(prevFeedCatRef.current as typeof FEED_FILTERS[number]);
+      const nextIdx = FEED_FILTERS.indexOf(catFilter as typeof FEED_FILTERS[number]);
+      setFeedCatAnimClass(
+        nextIdx !== -1 && prevIdx !== -1 && nextIdx < prevIdx
+          ? 'koma-subtab-enter-left'
+          : 'koma-subtab-enter-right'
+      );
+      prevFeedCatRef.current = catFilter;
+    }
+  }, [catFilter]);
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId);
   const isRemoteFeed = Boolean(isSupabaseConfigured && supabase && isUuid);
   const allowLocalDemoFeed = isDemoFeedEnabled();
@@ -1221,8 +1238,10 @@ export function CampusInstagramFeed({
     );
   }, [directoryPeople, searchQuery]);
 
+  const blockedUserSet = useMemo(() => new Set(blockedUserIds), [blockedUserIds]);
+
   const visiblePosts = useMemo(() => {
-    let base = posts.filter((p) => !p.hiddenByMe && (p.reportCount ?? 0) < 3);
+    let base = posts.filter((p) => !p.hiddenByMe && (p.reportCount ?? 0) < 3 && !blockedUserSet.has(p.authorId));
     if (catFilter === '保存済み') {
       base = base.filter((p) => p.bookmarked);
     } else if (catFilter !== 'すべて') {
@@ -1239,7 +1258,7 @@ export function CampusInstagramFeed({
       base = base.filter((p) => matchesPostSearch(p, q));
     }
     return base;
-  }, [posts, catFilter, activeTagFilter, activeSpotFilter, searchQuery]);
+  }, [posts, catFilter, activeTagFilter, activeSpotFilter, searchQuery, blockedUserSet]);
 
   const {
     visibleItems: progressivePosts,
@@ -1882,7 +1901,7 @@ export function CampusInstagramFeed({
               </svg>
               コメント{post.comments.length > 0 && <span className="font-num">{post.comments.length}</span>}
             </button>
-            {!isMine && (
+            {!isMine && FIRST_RELEASE_FEATURE_FLAGS.enableKomaPersonalRequests && (
               <button type="button" disabled={Boolean(pendingReq)}
                 className="kn-press inline-flex h-11 items-center gap-1.5 disabled:text-[var(--kn-text-muted)]"
                 onClick={() => openTalkRequestModal(post.authorId, post.authorName)}>
@@ -2004,7 +2023,7 @@ export function CampusInstagramFeed({
       </div>
 
 
-      <div className="relative z-0 isolate px-0 pt-0">
+      <div key={catFilter} className={`relative z-0 isolate px-0 pt-0 ${feedCatAnimClass}`}>
         {searchQuery.trim().length > 0 && matchedPeople.length > 0 && (
           <div className="mx-3.5 my-3 bg-[var(--kn-surface-subtle)] rounded-[22px] p-3.5 space-y-2 anim-fade">
             <div className="flex items-center justify-between">
@@ -2146,7 +2165,7 @@ export function CampusInstagramFeed({
                 </div>
               )}
                 <div className="kn-feed-writing">
-                <input type="text" maxLength={Math.min(80, Math.max(0, 500 - newCaption.length - (newCaption.trim() ? 2 : 0)))} value={newTitle} onChange={(e) => { setComposerError(null); setNewTitle(e.target.value); }} placeholder="タイトル" aria-label="投稿タイトル" className="w-full bg-transparent py-1 text-[19px] font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none" />
+                <input type="text" maxLength={Math.min(80, Math.max(0, 500 - newCaption.length - (newCaption.trim() ? 2 : 0)))} value={newTitle} onChange={(e) => { setComposerError(null); setNewTitle(e.target.value); }} placeholder="タイトル" aria-label="投稿タイトル" className="w-full bg-transparent py-1 text-[16px] font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none" />
                   <textarea rows={4} maxLength={500 - newTitle.length - (newTitle.trim() ? 2 : 0)}
                     value={newCaption} onChange={e => { setComposerError(null); setNewCaption(e.target.value); }}
                     aria-label="投稿本文" placeholder="本文を入力" className="w-full flex-1 resize-none outline-none bg-transparent" />
@@ -2418,16 +2437,6 @@ export function CampusInstagramFeed({
                             {subtitleText}
                           </div>
                         )}
-                        {resolvedProfileTarget.isMe && (
-                          <div className="flex flex-wrap gap-x-4 text-[12px] font-medium text-[var(--kn-text-muted)]">
-                            {['フォロー', 'フォロワー'].map((label) => (
-                              <button key={label} type="button" className="min-h-[44px] kn-press"
-                                onClick={() => onToast?.(`${label}の情報はまだありません`)}>
-                                <strong className="tabular-nums text-[16px] font-bold text-ink-primary">0</strong> {label}
-                              </button>
-                            ))}
-                          </div>
-                        )}
                         <div className="mt-1 flex items-center gap-1.5 flex-wrap text-[11.5px] text-[var(--kn-text-secondary)] min-w-0">
                           <span className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] shrink-0">
                             <strong className="font-num font-bold text-[var(--kn-text-primary)] mr-1">
@@ -2545,7 +2554,7 @@ export function CampusInstagramFeed({
                           写真を投稿
                         </button>
                       </div>
-                    ) : (() => {
+                    ) : !FIRST_RELEASE_FEATURE_FLAGS.enableKomaPersonalRequests ? null : (() => {
                       const nowMs = Date.now();
                       const declReq = requests.find((r) => {
                         if (r.targetAuthorId !== resolvedProfileTarget.userId || r.status !== 'declined') return false;
@@ -2747,7 +2756,7 @@ export function CampusInstagramFeed({
                     </div>
                   </div>
                 </button>
-                {detailPost.authorId !== userId && (
+                {detailPost.authorId !== userId && FIRST_RELEASE_FEATURE_FLAGS.enableKomaPersonalRequests && (
                   <button
                     type="button"
                     disabled={Boolean(requests.find((r) => r.targetAuthorId === detailPost.authorId && r.status === 'pending'))}

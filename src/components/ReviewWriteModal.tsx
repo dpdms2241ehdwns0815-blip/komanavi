@@ -45,6 +45,7 @@ interface ReviewWriteModalProps {
     };
     nextStatus: ReviewRewardStatus;
     rewardUnlocked: boolean;
+    persistedRemotely: boolean;
   }) => void;
   onClose: () => void;
 }
@@ -107,6 +108,7 @@ export function ReviewWriteModal({
     let nextCount = currentStatus.reviewCount + 1;
     let rewardUnlocked = isReviewBoostEnabled() && !currentStatus.rewardClaimed && nextCount >= 3;
     let paidIineStock = currentStatus.paidIineStock + (rewardUnlocked ? 10 : 0);
+    let persistedRemotely = false;
 
     if (
       isSupabaseConfigured &&
@@ -132,6 +134,7 @@ export function ReviewWriteModal({
           setErrorMsg(error.message.includes('uq_user_reviews_course_user') ? 'この講義にはすでにレビューを投稿済みです。' : error.message);
           return;
         }
+        persistedRemotely = true;
         if (data && typeof data === 'object') {
           const row = data as {
             reward_unlocked?: boolean;
@@ -144,8 +147,14 @@ export function ReviewWriteModal({
             paidIineStock = row.paid_iine_stock;
           }
         }
-      } catch {
-        // fallback local update
+      } catch (err) {
+        setSubmitting(false);
+        setErrorMsg(
+          err instanceof Error && err.message
+            ? err.message
+            : 'レビューの送信に失敗しました。通信状況をご確認のうえ再試行してください。'
+        );
+        return;
       }
     }
 
@@ -178,6 +187,7 @@ export function ReviewWriteModal({
       review: { overall, easiness, fulfillment, workload, attendance, examFormat, comment: clean },
       nextStatus,
       rewardUnlocked,
+      persistedRemotely,
     });
 
     if (rewardUnlocked) {

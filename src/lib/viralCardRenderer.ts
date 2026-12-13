@@ -6,6 +6,7 @@
  * - Zero async delays inside click handlers so Samsung Internet (Android) & iOS Safari preserve user-gesture downloads.
  */
 
+import { TT_COLORS } from '@/data/constants';
 import { resolvePublicAppOrigin } from '@/lib/appUrl';
 
 interface AndroidFileSaverBridge {
@@ -2272,21 +2273,22 @@ function drawViralCardToCanvas(
         const metaStr = hasStructured ? (parts[2] ?? '').trim() : '';
 
         const rowY = cardsTop + i * (rowH + rowGap);
-        const courseColor = isGpaCard ? spec.highlightColors?.[i] : undefined;
+        const usePastelCourseTheme = isGpaCard || spec.loopId === 'timetable_card';
+        const courseColor =
+          spec.highlightColors?.[i] ??
+          (usePastelCourseTheme ? TT_COLORS[i % TT_COLORS.length] : undefined);
         const accent = courseColor ?? SHOWCASE_ACCENTS[i % SHOWCASE_ACCENTS.length];
         ctx.fillStyle = courseColor?.bg ?? '#FFFFFF';
         drawRoundedRect(ctx, innerX, rowY, innerW, rowH, 20);
         ctx.fill();
-        if (!courseColor) {
-          ctx.strokeStyle = '#D1D6DB';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-        }
+        ctx.strokeStyle = courseColor ? 'rgba(25, 31, 40, 0.08)' : '#D1D6DB';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
 
         // Rank badge (#1, #2, #3)
         const rankSize = Math.min(54, Math.round(rowH * 0.56));
         const rankY = rowY + Math.round((rowH - rankSize) / 2);
-        ctx.fillStyle = courseColor ? '#ffffffb3' : accent.bg;
+        ctx.fillStyle = courseColor ? 'rgba(255, 255, 255, 0.88)' : accent.bg;
         drawRoundedRect(ctx, innerX + 16, rankY, rankSize, rankSize, 14);
         ctx.fill();
         ctx.fillStyle = accent.ink;
@@ -2301,10 +2303,15 @@ function drawViralCardToCanvas(
           const gradeH = Math.min(60, rowH - 28);
           const gx = innerX + innerW - 16 - gradeBoxW;
           const gyBox = rowY + Math.round((rowH - gradeH) / 2);
-          ctx.fillStyle = courseColor?.ink ?? '#191F28';
+          ctx.fillStyle = courseColor ? 'rgba(255, 255, 255, 0.92)' : '#191F28';
           drawRoundedRect(ctx, gx, gyBox, gradeBoxW, gradeH, 16);
           ctx.fill();
-          ctx.fillStyle = '#FFFFFF';
+          if (courseColor) {
+            ctx.strokeStyle = 'rgba(25, 31, 40, 0.1)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+          ctx.fillStyle = courseColor?.ink ?? '#FFFFFF';
           ctx.font = `700 32px ${uiFont}`;
           ctx.textAlign = 'center';
           ctx.fillText(gradeStr, gx + gradeBoxW / 2, gyBox + Math.round(gradeH * 0.68));

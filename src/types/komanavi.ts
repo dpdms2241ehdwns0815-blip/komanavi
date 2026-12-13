@@ -78,6 +78,7 @@ export interface SupportTicketItem {
 
 export interface AppNotificationItem {
   id: string;
+  sourceRef?: string | null;
   kind: 'reply' | 'match' | 'cancel' | 'verify' | 'system' | 'like' | 'footprint' | 'koma_msg';
   title: string;
   body: string;
@@ -88,6 +89,8 @@ export interface AppNotificationItem {
   targetPostId?: string;
   targetThreadId?: string;
   targetGroupId?: string;
+  targetFeedId?: string;
+  targetTicketId?: string;
   komaAction?: 'likes' | 'messages' | 'requests' | 'profile';
   komaProfileId?: string;
 }
@@ -177,6 +180,7 @@ export interface PostItem {
   id: string;
   board: string;
   author: string;
+  authorId?: string | null;
   authorRankBadge?: string;
   isObOg?: boolean;
   anon: boolean;
@@ -317,6 +321,7 @@ export interface DmThreadMember {
 
 export interface DmThread {
   id: string;
+  profileId?: string;
   category: Exclude<MsgFilter, 'すべて'>;
   name: string;
   avatarUrl?: string | null;

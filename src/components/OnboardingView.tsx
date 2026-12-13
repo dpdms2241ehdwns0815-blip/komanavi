@@ -32,6 +32,7 @@ import {
   requestUniversityPasswordReset,
   setUniversityAccountPassword,
   signInWithUniversityPassword,
+  submitRemoteTakedownReport,
   verifyUniversityEmailOtp,
 } from '@/lib/komanaviService';
 import { LegalCenterModal } from '@/components/LegalCenterModal';
@@ -648,7 +649,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     if (otpVerifying) return;
     setOtpVerifying(true);
     setOtpError(null);
-    const verifyRes = await verifyUniversityEmailOtp(props.email.trim(), digits);
+    const verifyRes = await verifyUniversityEmailOtp(props.email.trim(), digits, props.uni);
     setOtpVerifying(false);
     if (!verifyRes.ok) {
       setOtpVerified(false);
@@ -697,15 +698,23 @@ export function OnboardingView(props: OnboardingViewProps) {
     if (!canCompleteSignup) return;
     setSignupError(null);
     setCompletingSignup(true);
-    const pwRes = await setUniversityAccountPassword(signupPassword, props.email, turnstileToken);
+    const pwRes = await setUniversityAccountPassword(signupPassword, props.email, turnstileToken, props.uni);
     setCompletingSignup(false);
     if (!pwRes.ok) {
       if (isTurnstileConfigured()) {
         setTurnstileToken(null);
         setTurnstileResetSignal((n) => n + 1);
       }
+      if (pwRes.accountAlreadyExists) {
+        setLoginError(pwRes.error ?? 'このメールアドレスは既に登録されています。ログイン画面または「パスワードをお忘れですか？」をご利用ください。');
+        setAuthMode('login');
+        return;
+      }
       setSignupError(pwRes.error ?? 'パスワードの設定に失敗しました。');
-      if (pwRes.sessionRequired) setAuthMode('login');
+      if (pwRes.sessionRequired) {
+        setLoginError(pwRes.error ?? 'ログイン画面から再度ログインしてください。');
+        setAuthMode('login');
+      }
       return;
     }
     if (!props.year && selectedUniversity) {
@@ -1105,16 +1114,16 @@ export function OnboardingView(props: OnboardingViewProps) {
                     ニックネーム
                   </label>
                   <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
-                    {props.nickname.trim().length} / 16
+                    {props.nickname.trim().length} / 12
                   </span>
                 </div>
                 <input
                   id="signup-nickname-input"
                   type="text"
-                  maxLength={16}
+                  maxLength={12}
                   value={props.nickname}
                   onChange={(e) => {
-                    props.onChangeNickname(e.target.value);
+                    props.onChangeNickname(e.target.value.slice(0, 12));
                     if (profileStepError) setProfileStepError(null);
                   }}
                   placeholder="ニックネームを入力"
@@ -1943,7 +1952,18 @@ export function OnboardingView(props: OnboardingViewProps) {
         <LegalCenterModal
           initialTab={legalModalTab}
           onClose={() => setLegalModalTab(null)}
-          onSubmitTakedown={() => props.onToast('法務窓口へ受付しました')}
+          onSubmitTakedown={async (payload) => {
+            const receiptId = await submitRemoteTakedownReport({
+              userId: null,
+              uni: props.uni,
+              category: payload.category,
+              target: payload.target,
+              detail: payload.detail,
+              contactEmail: payload.contactEmail,
+            });
+            props.onToast('法務窓口へ受付しました');
+            return receiptId;
+          }}
         />
       )}
     </div>

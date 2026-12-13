@@ -1292,16 +1292,18 @@ export function TimetableImportModal({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-[var(--kn-text-primary)]">大学ポータルの履修一覧テキスト</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRawText(SAMPLE_PORTAL_TEXT);
-                        setStatusNote(null);
-                      }}
-                      className="text-[10.5px] font-bold text-[var(--kn-text-primary)] underline"
-                    >
-                      入力例をセット
-                    </button>
+                    {(IS_DEMO_SEED_ENABLED || tutorialActive) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRawText(SAMPLE_PORTAL_TEXT);
+                          setStatusNote(null);
+                        }}
+                        className="text-[10.5px] font-bold text-[var(--kn-text-primary)] underline"
+                      >
+                        入力例をセット
+                      </button>
+                    )}
                   </div>
                   <textarea
                     rows={5}
