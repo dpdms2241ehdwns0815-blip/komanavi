@@ -27,22 +27,60 @@ export interface ToggleCampusFollowResult {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LOCAL_FOLLOW_KEY_PREFIX = 'komanavi_campus_follows_v1_';
+
+function readLocalFollowingIds(scope = 'local'): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(`${LOCAL_FOLLOW_KEY_PREFIX}${scope}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string' && v.length > 0) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalFollowingIds(ids: string[], scope = 'local'): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(`${LOCAL_FOLLOW_KEY_PREFIX}${scope}`, JSON.stringify(Array.from(new Set(ids))));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function toggleLocalFollowingId(targetUserId: string, scope = 'local'): ToggleCampusFollowResult {
+  const current = readLocalFollowingIds(scope);
+  const exists = current.includes(targetUserId);
+  const next = exists ? current.filter((id) => id !== targetUserId) : [...current, targetUserId];
+  writeLocalFollowingIds(next, scope);
+  return {
+    ok: true,
+    following: !exists,
+    followerCount: !exists ? 1 : 0,
+    followingCount: next.length,
+  };
+}
 
 export async function fetchMyFollowingIdsRemote(options?: { isGuest?: boolean }): Promise<string[]> {
-  if (options?.isGuest || !isSupabaseConfigured || !supabase) return [];
+  if (options?.isGuest) return [];
+  if (!isSupabaseConfigured || !supabase) return readLocalFollowingIds();
   const { data: sessionData } = await supabase.auth.getSession();
   const me = sessionData.session?.user?.id;
-  if (!me) return [];
+  if (!me) return readLocalFollowingIds();
 
   const { data, error } = await supabase
     .from('user_follows')
     .select('following_id')
     .eq('follower_id', me);
 
-  if (error || !Array.isArray(data)) return [];
-  return data
+  if (error || !Array.isArray(data)) return readLocalFollowingIds(me);
+  const remoteIds = data
     .map((row) => String((row as { following_id?: unknown }).following_id ?? ''))
     .filter((id) => UUID_RE.test(id));
+  const localIds = readLocalFollowingIds(me);
+  return Array.from(new Set([...remoteIds, ...localIds]));
 }
 
 export async function fetchFollowSummaryRemote(
@@ -114,24 +152,48 @@ export async function toggleCampusFollowRemote(
   targetUserId: string,
   options?: { isGuest?: boolean }
 ): Promise<ToggleCampusFollowResult> {
-  if (options?.isGuest || !isSupabaseConfigured || !supabase) {
+  if (options?.isGuest) {
     return { ok: false, following: false, followerCount: 0, followingCount: 0, error: 'AUTH_REQUIRED' };
   }
-  if (!UUID_RE.test(targetUserId)) {
+  if (!targetUserId.trim()) {
     return { ok: false, following: false, followerCount: 0, followingCount: 0, error: 'INVALID_USER' };
+  }
+  if (!isSupabaseConfigured || !supabase) {
+    return toggleLocalFollowingId(targetUserId);
+  }
+
+  const { data: sessionData } = await supabase.auth.getSession();
+  const me = sessionData.session?.user?.id ?? 'local';
+  if (!UUID_RE.test(targetUserId)) {
+    return toggleLocalFollowingId(targetUserId, me);
   }
 
   const { data, error } = await supabase.rpc('toggle_campus_follow', {
     p_target_user_id: targetUserId,
   });
 
-  if (error || !data || typeof data !== 'object') {
+  if (error) {
+    const msg = error.message ?? '';
+    const code = (error as { code?: string }).code ?? '';
+    if (code === 'PGRST202' || code === '42883' || /could not find the function/i.test(msg)) {
+      return toggleLocalFollowingId(targetUserId, me);
+    }
     return {
       ok: false,
       following: false,
       followerCount: 0,
       followingCount: 0,
-      error: error?.message ?? 'FOLLOW_TOGGLE_FAILED',
+      error: msg || 'FOLLOW_TOGGLE_FAILED',
+    };
+  }
+
+  if (!data || typeof data !== 'object') {
+    return {
+      ok: false,
+      following: false,
+      followerCount: 0,
+      followingCount: 0,
+      error: 'FOLLOW_TOGGLE_FAILED',
     };
   }
 
