@@ -360,7 +360,7 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.equal(feedComp.includes('w-18'), false, 'Invalid Tailwind w-18 must not exist (prevents giant avatar)');
   assert.equal(feedComp.includes('w-13'), false, 'Invalid Tailwind w-13 must not exist (prevents giant avatar)');
   assert.equal(feedComp.includes('ストーリーズ'), false, 'Stories feature must be completely removed');
-  assert.ok(feedComp.includes('fixed inset-0 z-[100] bg-[var(--kn-bg)]'), 'Composer now intentionally uses a full viewport portal layer');
+  assert.ok(feedComp.includes('fixed inset-0 z-[100] bg-[var(--kn-surface)]'), 'Composer now intentionally uses a full viewport portal layer');
   assert.ok(feedComp.includes('sticky top-0'), 'Feed search bar must dock cleanly under fixed KomaTomo header');
   assert.ok(feedComp.includes('externalCloseModalsSignal'), 'CampusInstagramFeed must close demo modals cleanly on tour transitions');
 
@@ -378,7 +378,8 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.equal(komaChapter.includes('quickActionSignal'), false, 'Only the hamburger opens the community menu');
   assert.ok(komaChapter.includes('if (tab === id) return;'), 'Repeated bottom-tab taps must not open quick actions');
   assert.equal(komaChapter.includes('同性の空きコマメイト'), false);
-  assert.ok(komaChapter.includes('komaInnerSwipeRef'), 'KomaTomoChapter must support horizontal swipe between groups and feed');
+  assert.match(komaChapter, /useCommunitySwipe\(komaMainView === 'groups' \? groupsSwipe : feedSwipe\)/,
+    'Groups and feed share one gesture handler across all topics');
   assert.equal(wizard.includes('40種'), false, 'Meta count (40種) must be removed from UI');
   assert.equal(wizard.includes('120パターン'), false, 'Meta count 120パターン must be removed from UI');
 
@@ -387,7 +388,11 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
 
   assert.equal(feedComp.includes('キャンパスの日常・写真を投稿'), false, 'Top input must be search bar instead of post button');
   assert.ok(feedComp.includes('searchQuery'), 'CampusInstagramFeed must support live search');
-  assert.match(feedComp, /\{\.\.\.chipDrag\.handlers\}[\s\S]{0,240}overflow-x-auto[\s\S]{0,120}touch-(?:pan-x|manipulation)/, 'Category chips must bind drag handlers and allow native horizontal scrolling');
+  const recruitment = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
+  for (const view of [feedComp, recruitment]) {
+    assert.match(view, /kn-topics[^"]*overflow-x-auto[^"]*touch-pan-x/, 'Topic strips allow horizontal scrolling and yield at edges');
+    assert.ok(view.includes('strip.scrollLeft'), 'Selected topics stay in view');
+  }
 
   const aiTutor = fs.readFileSync(path.join(repoRoot, 'src/components/MyAiTutorPanel.tsx'), 'utf8');
   assert.ok(aiTutor.includes('callUserByokAi'), 'My AI Tutor must call user BYOK API only');
@@ -454,4 +459,14 @@ test('Timetable & GPA viral cards unbold Japanese kana while keeping top-left �
       headerSnippet.includes("ctx.fillText('コマナビ'"),
     'Top-left コマナビ wordmark beside the logo must stay bold (700)'
   );
+});
+
+test('GPA card keeps course colors paired with the sorted highlights', () => {
+  const color = { bg: '#D6E6E2', ink: '#2C514D' };
+  const spec = buildViralCardSpec({
+    loopId: 'gpa_milestone_card', universityName: '立命館大学', title: 'GPA', subtitle: 'A', metrics: [],
+    highlights: [' ', '英語｜A｜月1'], highlightColors: [undefined, color],
+  }, 'https://komanavi.app');
+  assert.deepEqual(spec.highlights, ['英語｜A｜月1']);
+  assert.deepEqual(spec.highlightColors, [color]);
 });

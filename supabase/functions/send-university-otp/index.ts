@@ -312,7 +312,6 @@ Deno.serve(async (req) => {
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
-    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
     const resendApiKey = (Deno.env.get('RESEND_API_KEY') ?? '').trim();
     const useResendOtp = Deno.env.get('USE_RESEND_OTP') === 'true';
@@ -669,10 +668,8 @@ Deno.serve(async (req) => {
         return jsonResponse({ ok: true, delivery }, 200);
       }
 
-      const authClient = createClient(supabaseUrl, supabaseAnonKey || serviceRoleKey, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      });
-      const { error: resetErr } = await authClient.auth.resetPasswordForEmail(email);
+      // Siteverify already validated this send action. Do not consume a single-use token twice.
+      const { error: resetErr } = await admin.auth.resetPasswordForEmail(email);
       if (resetErr) {
         logStructured('error', 'password_reset_delivery_failed', {
           requestType: 'password_reset_email', outcome: 'failed', count: 1,
@@ -775,10 +772,8 @@ Deno.serve(async (req) => {
       }
     }
 
-    const authClient = createClient(supabaseUrl, supabaseAnonKey || serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { error: otpErr } = await authClient.auth.signInWithOtp({
+    // Siteverify already validated this send action. Do not consume a single-use token twice.
+    const { error: otpErr } = await admin.auth.signInWithOtp({
       email,
       options: { shouldCreateUser: true },
     });

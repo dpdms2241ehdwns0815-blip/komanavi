@@ -1025,7 +1025,7 @@ export function TimetableImportModal({
       }
     }
 
-    const usedByDay: Record<number, number[]> = {};
+    const assignedSoFar: Array<{ day: number; period: number; spanPeriods?: number; colorIdx: number }> = [];
     const matchedCatalogItems: CourseCatalogItem[] = [];
     const seenCatalogKeys = new Set<string>();
     const assigned = collapsedItems.map(({ item: it, spanPeriods }) => {
@@ -1036,9 +1036,17 @@ export function TimetableImportModal({
           matchedCatalogItems.push(it.selectedCandidate);
         }
       }
-      const extra = usedByDay[it.editedDay] ?? [];
-      const colorIdx = pickDistinctDayColor([], it.editedDay, extra);
-      usedByDay[it.editedDay] = [...extra, colorIdx];
+      const colorIdx = pickDistinctDayColor(assignedSoFar, it.editedDay, [], {
+        period: it.editedPeriod,
+        spanPeriods,
+        seedKey: it.editedName,
+      });
+      assignedSoFar.push({
+        day: it.editedDay,
+        period: it.editedPeriod,
+        spanPeriods,
+        colorIdx,
+      });
       const basePayload = toTimetableCoursePayload({
         day: it.editedDay,
         period: it.editedPeriod,
@@ -1325,7 +1333,11 @@ export function TimetableImportModal({
                       prof: quickProf.trim() || '担当教員',
                       credits: Math.max(1, Math.min(8, Number(quickCredits) || 2)),
                       category: '専門選択',
-                      colorIdx: (quickDay + quickPeriod) % 6,
+                      colorIdx: pickDistinctDayColor([], quickDay, [], {
+                        period: quickPeriod,
+                        spanPeriods: quickSpanPeriods,
+                        seedKey: cleanTitle,
+                      }),
                     });
                     const nextCourse: Omit<TimetableCourse, 'id'> = {
                       ...basePayload,

@@ -173,3 +173,21 @@ test('DM, KomaTomo, Open Chat, and Supabase SQL wire realtime, remote system eve
   assert.ok(sqlSrc.includes('campus_group_messages'));
   assert.ok(sqlSrc.includes('DROP CONSTRAINT IF EXISTS chat_rooms_circle_badge_check'));
 });
+
+test('A delayed room snapshot keeps a newly confirmed outgoing message without reviving old history', async () => {
+  const { reconcileOptimisticChatMessages } = await import('../chatEngine.ts');
+  const now = Date.parse('2026-12-13T02:00:00Z');
+  const sent = { id: 'recent', from: 'me', deliveryStatus: 'sent', createdAtIso: new Date(now - 1000).toISOString(), text: 'こんにちは' };
+  const old = { ...sent, id: 'old', createdAtIso: new Date(now - 60000).toISOString() };
+  assert.deepEqual(reconcileOptimisticChatMessages([], [old, sent], { refNowMs: now }), [sent]);
+  assert.equal(reconcileOptimisticChatMessages([sent], [sent], { refNowMs: now }).length, 1);
+});
+
+test('Meetup picker follows the Japan calendar through New Year and leap day', async () => {
+  const { calendarRange, meetupDate } = await import('../meetupDate.ts');
+  const now = new Date('2026-12-31T14:59:59Z');
+  assert.equal(calendarRange('1月', '1', now).value, '2027-01-01');
+  assert.equal(meetupDate(new Date('2026-12-31T15:00:00Z')).weekday, '金');
+  assert.equal(meetupDate(new Date('2028-02-28T15:00:00Z')).day, '29');
+  assert.equal(calendarRange('2月', '29', new Date('2028-02-28T15:00:00Z')).max, '2029-02-28');
+});

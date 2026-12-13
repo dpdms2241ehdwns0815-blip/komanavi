@@ -90,7 +90,7 @@
 
     <!-- Permissions -->
     <uses-permission tools:node="remove" android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
-    <uses-permission tools:node="remove" android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

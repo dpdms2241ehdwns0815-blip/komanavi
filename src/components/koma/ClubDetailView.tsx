@@ -1,5 +1,7 @@
 'use client';
 
+import { isGroupAutoArchived } from '@/lib/campusGroups';
+import { meetupDate } from '@/lib/meetupDate';
 import React, { useRef, useState } from 'react';
 import Image from 'next/image';
 import { getCircleBadgeClass, type CampusGroupRoom, type ClubMeetupSchedule } from '@/lib/campusGroups';
@@ -69,10 +71,10 @@ export function ClubDetailView({
   useOverlayLock(allMembersOpen, () => setAllMembersOpen(false));
   useOverlayLock(createScheduleOpen, () => setCreateScheduleOpen(false));
   const [schTitle, setSchTitle] = useState('');
-  const [schMonth, setSchMonth] = useState('12月');
-  const [schDay, setSchDay] = useState('12');
-  const [schWeekday, setSchWeekday] = useState('土');
-  const [schTime, setSchTime] = useState('13:00〜14:30（3限）');
+  const [schMonth, setSchMonth] = useState(() => meetupDate().month);
+  const [schDay, setSchDay] = useState(() => meetupDate().day);
+  const [schWeekday, setSchWeekday] = useState(() => meetupDate().weekday);
+  const [schTime, setSchTime] = useState('時間相談');
   const [schLoc, setSchLoc] = useState('');
   const [schMax, setSchMax] = useState(6);
   const [schKind, setSchKind] = useState<'schedule' | 'lightning'>('schedule');
@@ -86,6 +88,11 @@ export function ClubDetailView({
   });
 
   const members = room.members ?? [];
+  const memberCount = Math.max(room.memberNames.length, members.length);
+  const limited = !room.isUnlimited && room.maxMembers > 0;
+  const remaining = limited ? Math.max(0, room.maxMembers - memberCount) : null;
+  const closed = room.recruitmentClosed || isGroupAutoArchived(room);
+  const status = closed ? '募集終了' : remaining === 0 ? '満員' : remaining === null ? '募集中' : 'あと' + remaining + '名';
   const schedules = room.schedules ?? [];
   const interestCount = room.interestCount ?? 0;
   const hostAv = resolveKomaMemberAvatar(room.hostName, myName, myDoodleIdx, myAvatarUrl);
@@ -120,7 +127,7 @@ export function ClubDetailView({
           >
             <AppIcon name="chevronLeft" className="w-4 h-4" />
           </button>
-          <span className="text-[13.5px] font-bold text-ink-primary leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">{room.title}</span>
+          <span className="text-[13.5px] font-bold text-ink-primary leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">募集詳細</span>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -175,7 +182,7 @@ export function ClubDetailView({
         />
         <div ref={detailPull.contentRef} style={detailPull.contentStyle} className={`divide-y divide-[#F2F4F6] ${detailPull.contentClassName}`}>
           {/* Section 1: Header · Intro · Activity Location/Time */}
-          <section className="p-4 space-y-3.5">
+          <section className="kn-club-profile px-5 pt-3 pb-5 space-y-4">
             <div className="flex items-start gap-3">
               <div className="relative w-16 h-16 rounded-2xl bg-surface-subtle border border-line-subtle overflow-hidden shrink-0 flex items-center justify-center">
                 {room.coverImageUrl ? (
@@ -196,37 +203,38 @@ export function ClubDetailView({
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <h1 className="text-[16px] font-bold text-ink-primary leading-snug line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">{room.title}</h1>
+                  <h1 className="kn-readable text-[20px] font-bold text-ink-primary leading-snug break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">{room.title}</h1>
                   {room.circleBadge?.label && (
                     <span className={`${getCircleBadgeClass(room.circleBadge.tone)} px-2 py-0.5 kn-tag shrink-0`}>
                       {room.circleBadge.label}
                     </span>
                   )}
-                  {room.recruitmentClosed && (
-                    <span className="px-2 py-0.5 kn-tag crayon-neutral-badge shrink-0">
-                      新規募集終了
-                    </span>
-                  )}
+
                 </div>
                 <div className="text-[12px] text-[var(--kn-text-muted)] mt-0.5 font-medium break-words [word-break:normal] leading-snug">
-                  {room.universityName} · メンバー {members.length}名
+                  {room.universityName} · {memberCount}名参加中
                   {!room.isUnlimited && room.maxMembers > 0 ? ` / 定員${room.maxMembers}名` : ''}
                 </div>
               </div>
             </div>
 
-            <p className="text-[13px] text-ink-primary leading-relaxed whitespace-pre-line break-words [overflow-wrap:anywhere] [word-break:normal]">
+            <div className="flex gap-3 items-center">
+              <strong className={closed || remaining === 0 ? 'text-ink-secondary' : 'text-brand'}>{status}</strong>
+              {limited && <progress className="kn-capacity" value={Math.min(memberCount, room.maxMembers)} max={room.maxMembers} aria-label="参加人数" />}
+              <span className="text-sm text-ink-secondary">{room.joinApprovalRequired ? '承認制' : '自由参加'}</span>
+            </div>
+            <p className="kn-readable text-[15px] text-ink-primary leading-[1.75] whitespace-pre-line break-words [overflow-wrap:anywhere] [word-break:normal]">
               {room.description}
             </p>
 
-            <div className="space-y-1.5 text-[12px] text-[#333D4B]">
+            <div className="kn-club-facts space-y-3 text-[14px] text-ink-primary">
               <div className="flex items-start gap-2 min-w-0">
                 <AppIcon name="pin" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0 mt-0.5" />
                 <span className="break-words [overflow-wrap:anywhere] [word-break:normal] leading-snug min-w-0">活動場所：{room.campusSpot || 'キャンパス内'}</span>
               </div>
               <div className="flex items-start gap-2 min-w-0">
                 <AppIcon name="clock" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0 mt-0.5" />
-                <span className="break-words [overflow-wrap:anywhere] [word-break:normal] leading-snug min-w-0">活動時間：{room.scheduleLabel || room.establishedLabel || '相談して決定'}</span>
+                <span className="break-words [overflow-wrap:anywhere] [word-break:normal] leading-snug min-w-0">活動時間：{room.scheduleLabel || '相談して決定'}</span>
               </div>
               <div className="flex items-start gap-2 min-w-0">
                 <AppIcon name="users" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0 mt-0.5" />
@@ -236,7 +244,7 @@ export function ClubDetailView({
                 <AppIcon name="shield" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0 mt-0.5" />
                 <span className="break-words [overflow-wrap:anywhere] [word-break:normal] leading-snug min-w-0">
                   在学メール認証必須 · {room.genderPolicy === 'mixed_3plus' ? '男女混合(3名以上)' : '同性限定'}
-                  {room.joinApprovalRequired ? ' · 承認制' : ''}
+
                 </span>
               </div>
             </div>
@@ -251,7 +259,7 @@ export function ClubDetailView({
             </div>
 
             {room.pinnedAnnouncement && (
-              <div className="p-3 rounded-2xl bg-[#F9FAFB] border border-line-subtle flex items-start gap-2">
+              <div className="p-3 rounded-2xl bg-[var(--kn-surface)] border border-line-subtle flex items-start gap-2">
                 <AppIcon name="bell" className="w-4 h-4 text-ink-primary shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <div className="text-[10.5px] font-bold text-[var(--kn-text-muted)]">お知らせ</div>
@@ -295,7 +303,7 @@ export function ClubDetailView({
                           </span>
                         )}
                         {m.role === 'sub_manager' && (
-                          <span className="px-1.5 py-[1px] rounded bg-surface-subtle border border-line-subtle text-ink-primary text-[9px] font-bold shrink-0">
+                          <span className="px-1.5 py-[1px] rounded kn-chat-sub-manager text-[9px] font-bold shrink-0">
                             副マネージャー
                           </span>
                         )}
@@ -337,7 +345,7 @@ export function ClubDetailView({
             </div>
 
             {schedules.length === 0 ? (
-              <div className="p-4 rounded-2xl bg-[#F9FAFB] border border-line-subtle text-center space-y-1.5">
+              <div className="p-4 rounded-2xl bg-[var(--kn-surface)] border border-line-subtle text-center space-y-1.5">
                 <div className="text-[12px] font-bold text-ink-primary">まだ予定がありません</div>
                 <p className="text-[11px] text-[var(--kn-text-muted)]">
                   空きコマや放課後に会いたい日時を「＋ 日程を作る」から提案できます。
@@ -352,7 +360,7 @@ export function ClubDetailView({
                   return (
                     <div
                       key={sch.id}
-                      className="p-3 rounded-2xl bg-[#F9FAFB] border border-line-subtle flex items-center gap-3"
+                      className="p-3 rounded-2xl bg-[var(--kn-surface)] border border-line-subtle flex items-center gap-3"
                     >
                       <div className="w-12 py-1.5 rounded-xl bg-[#FFFFFF] border border-line-subtle text-center shrink-0">
                         <div className="text-[9px] font-bold text-[var(--kn-text-muted)]">{sch.dateMonth}</div>
@@ -428,8 +436,8 @@ export function ClubDetailView({
           aria-label="関心グループに追加"
           className={`px-3 py-2.5 rounded-2xl border flex flex-col items-center justify-center min-w-[56px] shrink-0 smooth-tap ${
             room.interestedByMe
-              ? 'bg-[#F9FAFB] border-[#191F28] text-ink-primary'
-              : 'bg-[#FFFFFF] border-line-subtle text-[var(--kn-text-muted)]'
+              ? 'bg-[var(--kn-surface)] border-[#191F28] text-ink-primary'
+              : 'bg-[var(--kn-surface)] border-line-subtle text-[var(--kn-text-muted)]'
           }`}
         >
           <AppIcon name="bookmark" className="w-4 h-4" />
@@ -444,13 +452,13 @@ export function ClubDetailView({
           >
             全体トークルームへ ({room.messages.length})
           </button>
-        ) : room.recruitmentClosed ? (
+        ) : closed || remaining === 0 ? (
           <button
             type="button"
             disabled
             className="flex-1 min-w-0 py-3.5 rounded-2xl bg-surface-subtle text-[var(--kn-text-muted)] text-[13px] font-bold"
           >
-            マネージャーにより新規募集終了
+            {status}
           </button>
         ) : hasPendingRequest ? (
           <button
@@ -466,7 +474,7 @@ export function ClubDetailView({
             onClick={() => setConfirmJoinOpen(true)}
             className="flex-1 min-w-0 py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13.5px] font-bold shadow-sm smooth-tap"
           >
-            参加する
+            {room.joinApprovalRequired ? '参加を申請する' : '参加する'}
           </button>
         )}
       </div>
@@ -515,7 +523,7 @@ export function ClubDetailView({
                           </span>
                         )}
                         {m.role === 'sub_manager' && (
-                          <span className="px-1.5 py-[1px] rounded bg-surface-subtle border border-line-subtle text-ink-primary text-[9px] font-bold">
+                          <span className="px-1.5 py-[1px] rounded kn-chat-sub-manager text-[9px] font-bold">
                             副マネージャー
                           </span>
                         )}
@@ -557,7 +565,7 @@ export function ClubDetailView({
                   className={`py-2 rounded-xl text-[11.5px] font-bold border ${
                     schKind === k.id
                       ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
-                      : 'bg-[#F9FAFB] border-line-subtle text-ink-secondary'
+                      : 'bg-[var(--kn-surface)] border-line-subtle text-ink-secondary'
                   }`}
                 >
                   {k.label}

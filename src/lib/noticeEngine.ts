@@ -5,6 +5,7 @@ import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import {
   doesTransitMatchKeywordList,
   formatLiveTransitHeadlineAndDetail,
+  isCommuteWindowJst,
 } from '@/lib/transitFollowService';
 import type { NoticeItem, TimetableCourse, UniversityName } from '@/types/komanavi';
 
@@ -287,6 +288,7 @@ export function composeEffectiveNotices(params: {
   favoriteStations?: string[];
   favoriteLines?: string[];
   nowMs?: number;
+  commuteHoursOnly?: boolean;
 }): NoticeItem[] {
   const {
     uni,
@@ -300,6 +302,7 @@ export function composeEffectiveNotices(params: {
     favoriteStations = [],
     favoriteLines = [],
     nowMs = Date.now(),
+    commuteHoursOnly = false,
   } = params;
   const fallback = buildUniversityFallbackNotices(uni, enrolledCourses, {
     faculty,
@@ -309,6 +312,7 @@ export function composeEffectiveNotices(params: {
     favoriteLines,
   });
 
+  const inCommuteHours = !commuteHoursOnly || isCommuteWindowJst(nowMs);
   const watchFavKeywords = [...favoriteLines, ...favoriteStations].filter(Boolean);
   const combinedRawTransit = [...liveTransitNotices, ...remoteNotices].filter(
     (n) => n.category === 'transit' && isFreshTransitNotice(n, nowMs)
@@ -341,7 +345,7 @@ export function composeEffectiveNotices(params: {
     };
   });
 
-  const transitTroubles = normalizedTransit.filter((n) => n.important);
+  const transitTroubles = inCommuteHours ? normalizedTransit.filter((n) => n.important) : [];
   const transitNormal = normalizedTransit.filter((n) => !n.important);
   const effectiveTransit =
     transitTroubles.length > 0

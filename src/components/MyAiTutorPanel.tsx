@@ -1,5 +1,6 @@
 'use client';
 
+import { useDraftText } from '@/hooks/useDraftText';
 import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import {
@@ -71,7 +72,7 @@ const QUICK_QUESTION_TEMPLATES = [
 ] as const;
 
 export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
-  uni,
+  uni, userId, courseCodeOrTitle,
   courseTitle,
   professor,
   evalBreakdown,
@@ -87,7 +88,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
   const hasUserApiKey = cleanKey.length > 0;
 
   // Always-open question input (never collapsible / never closable)
-  const [qaInput, setQaInput] = useState('');
+  const [qaInput, setQaInput] = useDraftText(tutorialActive ? '' : 'komanavi.tutor.' + (userId || 'local') + '.' + uni + '.' + courseCodeOrTitle);
   const [qaLoading, setQaLoading] = useState(false);
   const [qaAnswer, setQaAnswer] = useState<string | null>(null);
   const [apiKeyGateOpen, setApiKeyGateOpen] = useState(false);
@@ -544,12 +545,13 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
       )}
 
       {(hasUserApiKey || tutorialActive || isMasterUser) && qaAnswer && (
-        <div className="p-3 rounded-xl bg-surface-card border border-line-subtle text-xs text-ink-primary whitespace-pre-line leading-relaxed anim-fade">
-          {qaAnswer}
+        <div className="kn-chat-grid-bg rounded-2xl p-3 anim-fade">
+          <div className="kn-chat-peer rounded-2xl rounded-tl-md p-3 text-[15px] leading-relaxed whitespace-pre-line">{qaAnswer}</div>
         </div>
       )}
 
       <TutorAttachmentSheet
+        userId={userId}
         open={attachSheetOpen}
         maxCount={MAX_TUTOR_ATTACHMENTS}
         currentCount={attachments.length}

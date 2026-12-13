@@ -8,10 +8,12 @@ import { insertInAppNotification, subscribeInAppNotifications } from '@/lib/koma
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { composeEffectiveNotices, findMatchingEnrolledCourse, getJstDayKey, isSameJstDay } from '@/lib/noticeEngine';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { syncTransitFavoritesToPushTokens } from '@/lib/liveLocationAndPush';
 import { notifyAcademicOrCourseNotice, requestTransitNotificationPermission } from '@/lib/taskNotifications';
 import {
   doesTransitMatchKeywordList,
   fetchLiveAreaTransitNotices,
+  isCommuteWindowJst,
   loadTransitFollowPrefs,
   saveTransitFollowPrefs,
 } from '@/lib/transitFollowService';
@@ -115,6 +117,15 @@ export function useLiveNoticeAlerts({
     setFavoriteLines(prefs.favoriteLines);
   }, [sessionUserId, email]);
 
+  useEffect(() => {
+    if (!hydrated || !onboarded || isGuest || !sessionUserId) return;
+    void syncTransitFavoritesToPushTokens({
+      userId: sessionUserId,
+      favoriteStations,
+      favoriteLines,
+    });
+  }, [hydrated, onboarded, isGuest, sessionUserId, favoriteStations, favoriteLines]);
+
   const handleToggleFavoriteStation = useCallback(
     (station: string) => {
       const clean = station.trim();
@@ -195,9 +206,11 @@ export function useLiveNoticeAlerts({
   }, [uni, assignedCampus, selectedCampus, favoriteLines, favoriteStations]);
 
   const [jstDayKey, setJstDayKey] = useState(() => getJstDayKey());
+  const [commuteWindowActive, setCommuteWindowActive] = useState(() => isCommuteWindowJst());
 
   useEffect(() => {
     const checkDayRollover = () => {
+      setCommuteWindowActive(isCommuteWindowJst());
       const nextDay = getJstDayKey();
       setJstDayKey((prev) => {
         if (prev === nextDay) return prev;
@@ -241,10 +254,12 @@ export function useLiveNoticeAlerts({
         campusName: assignedCampus || selectedCampus,
         favoriteStations,
         favoriteLines,
-        nowMs: jstDayKey ? Date.now() : Date.now(),
+        commuteHoursOnly: true,
+        nowMs: jstDayKey || commuteWindowActive ? Date.now() : Date.now(),
       }),
     [
       jstDayKey,
+      commuteWindowActive,
       uni,
       remoteNotices,
       liveTransitNotices,
@@ -594,6 +609,7 @@ export function useLiveNoticeAlerts({
     }
 
     const watchFavKeywords = [...favoriteLines, ...favoriteStations].filter(Boolean);
+    const inCommuteHours = isCommuteWindowJst();
     for (const n of notices) {
       const isTransitAlert = n.category === 'transit' && n.important;
       const isAcademicAlert =
@@ -607,7 +623,7 @@ export function useLiveNoticeAlerts({
         isTransitAlert &&
         watchFavKeywords.length > 0 &&
         (n.tag.includes('★') || doesTransitMatchKeywordList(n.title, n.detail, watchFavKeywords));
-      if (isTransitAlert && !isFavoriteTransit) {
+      if (isTransitAlert && (!isFavoriteTransit || !inCommuteHours)) {
         continue;
       }
       const dateSource = n.publishedAtIso ?? null;

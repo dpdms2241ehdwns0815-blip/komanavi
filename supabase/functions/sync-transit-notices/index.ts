@@ -148,6 +148,36 @@ function getJstClockLabel(): string {
   return `${hh}:${mm}`;
 }
 
+function isCommuteWindowJst(nowMs: number = Date.now()): boolean {
+  const jst = new Date(nowMs + 9 * 3600_000);
+  const mins = jst.getUTCHours() * 60 + jst.getUTCMinutes();
+  return (mins >= 6 * 60 && mins <= 10 * 60 + 30) || (mins >= 15 * 60 && mins <= 22 * 60);
+}
+
+function normalizeTransitMatchText(input: string): string {
+  return input
+    .normalize('NFKC')
+    .replace(/(?:線|駅)$/g, '')
+    .replace(/[\s・\-]/g, '')
+    .toLowerCase();
+}
+
+function doesTransitMatchFavorites(lineName: string, detail: string, keywords: string[]): boolean {
+  if (keywords.length === 0) return false;
+  const normLine = normalizeTransitMatchText(lineName);
+  const normDetail = detail.normalize('NFKC').replace(/[\s・\-]/g, '').toLowerCase();
+  const rawDetailLower = detail.normalize('NFKC').toLowerCase();
+  return keywords.some((kw) => {
+    const clean = kw.trim();
+    if (!clean) return false;
+    const normKw = normalizeTransitMatchText(clean);
+    return (
+      (normKw.length >= 2 && (normLine.includes(normKw) || normKw.includes(normLine) || normDetail.includes(normKw))) ||
+      rawDetailLower.includes(clean.normalize('NFKC').toLowerCase())
+    );
+  });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: BASE_CORS_HEADERS });
 
@@ -245,6 +275,7 @@ Deno.serve(async (req: Request) => {
 
     const todayJst = getJstDateString();
     const clockLabel = getJstClockLabel();
+    const inCommuteHours = isCommuteWindowJst();
     let universitiesUpdated = 0;
     let totalNoticesWritten = 0;
     let disruptionAlertsCount = 0;
@@ -264,9 +295,11 @@ Deno.serve(async (req: Request) => {
         return true;
       });
 
-      const matchedTroubles = troubleRows.filter((r) =>
-        profile.lineKeywords.some((kw) => r.lineName.includes(kw) || r.detail.includes(kw))
-      );
+      const matchedTroubles = inCommuteHours
+        ? troubleRows.filter((r) =>
+            profile.lineKeywords.some((kw) => r.lineName.includes(kw) || r.detail.includes(kw))
+          )
+        : [];
 
       // Clean previous auto-synced transit rows for this university before inserting fresh snapshot
       await admin
@@ -312,36 +345,60 @@ Deno.serve(async (req: Request) => {
         universitiesUpdated += 1;
         totalNoticesWritten += rowsToInsert.length;
 
-        if (matchedTroubles.length > 0) {
-          const { data: uniUsers } = await admin
-            .from('users')
-            .select('id')
+        if (matchedTroubles.length > 0 && inCommuteHours) {
+          const { data: tokenRows } = await admin
+            .from('push_tokens')
+            .select('user_id, favorite_stations, favorite_lines')
             .eq('university_id', profile.id)
-            .limit(500);
-          const userIds = (uniUsers ?? []).map((u: { id: string }) => u.id).filter(Boolean);
-          if (userIds.length > 0) {
-            const notifRows = matchedTroubles.slice(0, 6).flatMap((alert) =>
-              userIds.map((uid: string) => ({
+            .limit(1000);
+
+          const favByUser = new Map<string, string[]>();
+          for (const row of (tokenRows ?? []) as Array<{
+            user_id?: string;
+            favorite_stations?: string[] | null;
+            favorite_lines?: string[] | null;
+          }>) {
+            if (!row.user_id) continue;
+            const keywords = [
+              ...(Array.isArray(row.favorite_stations) ? row.favorite_stations : []),
+              ...(Array.isArray(row.favorite_lines) ? row.favorite_lines : []),
+            ].filter((x): x is string => typeof x === 'string' && x.trim().length > 0);
+            if (keywords.length === 0) continue;
+            const existing = favByUser.get(row.user_id) ?? [];
+            favByUser.set(row.user_id, Array.from(new Set([...existing, ...keywords])));
+          }
+
+          if (favByUser.size > 0) {
+            const notifRows = matchedTroubles.slice(0, 6).flatMap((alert) => {
+              const matchedUsers: string[] = [];
+              for (const [uid, keywords] of favByUser.entries()) {
+                if (doesTransitMatchFavorites(alert.lineName, alert.detail || '', keywords)) {
+                  matchedUsers.push(uid);
+                }
+              }
+              return matchedUsers.map((uid) => ({
                 user_id: uid,
                 kind: 'system',
                 title: `${alert.lineName} · ${alert.status}`,
                 body: (alert.detail || `${profile.stationLabel}周辺`).slice(0, 80),
                 target_tab: 0,
                 source_ref: `transit_${todayJst}_${alert.lineName}`,
-              }))
-            );
-            // Persist into in_app_notifications and dispatch FCM via send-push-notification
-            const dispatchResult = await insertFreshInAppNotificationsAndDispatchPush({
-              admin,
-              supabaseUrl,
-              serviceRoleKey,
-              internalCronSecret,
-              rows: notifRows,
-              pushKind: 'transit_notice',
+              }));
             });
-            fannedOutNotifications += dispatchResult.insertedCount;
-            pushNotificationsAttempted += dispatchResult.pushAttempted;
-            pushNotificationsSent += dispatchResult.pushSent;
+            if (notifRows.length > 0) {
+              // Persist into in_app_notifications and dispatch FCM via send-push-notification
+              const dispatchResult = await insertFreshInAppNotificationsAndDispatchPush({
+                admin,
+                supabaseUrl,
+                serviceRoleKey,
+                internalCronSecret,
+                rows: notifRows,
+                pushKind: 'transit_notice',
+              });
+              fannedOutNotifications += dispatchResult.insertedCount;
+              pushNotificationsAttempted += dispatchResult.pushAttempted;
+              pushNotificationsSent += dispatchResult.pushSent;
+            }
           }
         }
       }

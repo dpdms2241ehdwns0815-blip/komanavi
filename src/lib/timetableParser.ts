@@ -1,3 +1,4 @@
+import { getTimetableColorSpec, normalizeTimetableColorIdx, pickDistinctDayColor } from '@/data/constants';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { withRequestTimeout } from '@/lib/requestTimeout';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -113,13 +114,12 @@ export function buildSampleTimetableImageDataUrl(uniName = '履修ポータル')
     ctx.fillText(`${p + 1}限`, gx + 15, y + rowH / 2 + 5);
   }
 
-  const fills = ['#EBF1FF', '#F0FAF6', '#FFF9E7', '#FFEEEE', '#F9F0FC'];
-  SAMPLE_TIMETABLE_COURSES.forEach((c, i) => {
+  SAMPLE_TIMETABLE_COURSES.forEach((c) => {
     const cx = gx + leftW + c.day * colW + 4;
     const cy = gy + topH + (c.period - 1) * rowH + 4;
     const cw = colW - 8;
     const ch = rowH - 8;
-    ctx.fillStyle = fills[i % fills.length];
+    ctx.fillStyle = getTimetableColorSpec(c.colorIdx).bg;
     ctx.fillRect(cx, cy, cw, ch);
     ctx.strokeStyle = '#8B95A1';
     ctx.strokeRect(cx, cy, cw, ch);
@@ -451,7 +451,11 @@ export function parseTimetableFromText(rawText: string): ParsedCourseDraft[] {
       prof: profPart ?? '担当教員',
       credits,
       category: inferCategory(name),
-      colorIdx: results.length % 8,
+      colorIdx: pickDistinctDayColor(results, day, [], {
+        period,
+        spanPeriods,
+        seedKey: name,
+      }),
     });
   }
 
@@ -572,7 +576,7 @@ export function toTimetableCoursePayload(draft: ParsedCourseDraft): Omit<Timetab
     room: draft.room || '未定',
     prof: draft.prof || '担当教員',
     credits: draft.credits || 2,
-    colorIdx: draft.colorIdx % 8,
+    colorIdx: normalizeTimetableColorIdx(draft.colorIdx),
     grade: 'A+',
     category: draft.category,
     absences: 0,

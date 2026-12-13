@@ -1,5 +1,6 @@
 'use client';
 
+import { useCategorySwipe } from '@/components/koma/useCommunitySwipe';
 import React, { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { getUniversitySchoolColor } from '@/data/universities';
@@ -47,6 +48,7 @@ import type {
 } from '@/types/komanavi';
 
 interface MessagesChapterProps {
+  swipeEdges?: { left?: () => void; right?: () => void };
   uni: UniversityName;
   userId?: string | null;
   myName?: string;
@@ -128,6 +130,10 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   };
 
   const [threadFilter, setThreadFilter] = useState<'all' | 'unread'>('all');
+  const filterSwipe = useCategorySwipe(['all', 'unread'] as const, threadFilter, next => {
+    setThreadFilter(next);
+    msgRootRef.current?.parentElement?.scrollTo({ top: 0 });
+  }, props.swipeEdges);
 
   // Official university portal onboarding modal
   const [officialPortalOpen, setOfficialPortalOpen] = useState(false);
@@ -346,7 +352,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         refreshing={msgPull.refreshing}
         armed={msgPull.armed}
       />
-      <div ref={msgPull.contentRef} style={msgPull.contentStyle} className={msgPull.contentClassName}>
+      <div {...filterSwipe} data-no-chapter-swipe="strict" ref={msgPull.contentRef} style={msgPull.contentStyle} className={msgPull.contentClassName}>
       <AppHeader
         title="メッセージ"
         className="!border-b-0"
@@ -682,7 +688,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
           <ModalPortal>
             <div className="absolute inset-0 z-40 flex items-center justify-center">
               <div
-                data-chat-drawer={currentView.category === '公式・通知' ? undefined : isGroupRoom ? 'group' : 'dm'}
+                data-chat-drawer={currentView.category === '公式・通知' ? 'official' : isGroupRoom ? 'group' : 'dm'}
                 className="kn-thread-drawer relative w-full h-full bg-[#FFFFFF] overflow-hidden flex flex-col anim-slide"
               >
                 <RichChatThreadView
@@ -817,7 +823,12 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                         }
                       : activeThread && activeThread.category !== '公式・通知'
                         ? () => {
-                            if (props.onLeaveThread) {
+                            persistPrefs({
+                        pinned: threadPrefs.pinned.filter(id => id !== activeThread.id),
+                        muted: threadPrefs.muted.filter(id => id !== activeThread.id),
+                        deleted: Array.from(new Set([...threadPrefs.deleted, activeThread.id])),
+                      });
+                      if (props.onLeaveThread) {
                               props.onLeaveThread(activeThread.id);
                             } else {
                               props.onDeleteThread?.(activeThread.id);

@@ -269,7 +269,7 @@ function SettingsToggleSwitch({
 const QR_CARD_THEMES = [
   { id: 'mono', label: 'モノクロ', bg: '#F9FAFB', cardBg: '#FFFFFF', border: '#E5E8EB', fg: '#191F28', sub: '#6B7684', qrDark: '#191F28' },
   { id: 'obsidian', label: 'ノアール', bg: '#191F28', cardBg: '#FFFFFF', border: '#191F28', fg: '#191F28', sub: '#6B7684', qrDark: '#191F28' },
-  { id: 'sky', label: 'スカイ', bg: '#EBF1FF', cardBg: '#FFFFFF', border: '#EBF1FF', fg: '#191F28', sub: '#6B7684', qrDark: '#191F28' },
+  { id: 'sky', label: 'スカイ', bg: '#E8F3FF', cardBg: '#FFFFFF', border: '#E8F3FF', fg: '#191F28', sub: '#6B7684', qrDark: '#191F28' },
   { id: 'sage', label: 'セージ', bg: '#F0FAF6', cardBg: '#FFFFFF', border: '#AEEFD5', fg: '#191F28', sub: '#4E5968', qrDark: '#191F28' },
 ] as const;
 

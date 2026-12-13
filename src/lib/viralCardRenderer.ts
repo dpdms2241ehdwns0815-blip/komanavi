@@ -54,6 +54,7 @@ export interface ViralCardInput {
   subtitle: string;
   metrics: Array<{ label: string; value: string }>;
   highlights: string[];
+  highlightColors?: Array<{ bg: string; ink: string } | undefined>;
   planLabel?: string;
   footerNote?: string;
   shareParams?: Record<string, string>;
@@ -68,6 +69,7 @@ export interface ViralCardSpec {
   universityName: string;
   metrics: Array<{ label: string; value: string }>;
   highlights: string[];
+  highlightColors?: Array<{ bg: string; ink: string } | undefined>;
   shareUrl: string;
   shareText: string;
   filename: string;
@@ -94,7 +96,7 @@ export const VIRAL_LOOP_IDS: ViralLoopId[] = [
 const SHOWCASE_ACCENTS = [
   { bg: '#FFEEEE', ink: '#A51926' },
   { bg: '#F0FAF6', ink: '#027648' },
-  { bg: '#EBF1FF', ink: '#003AAD' },
+  { bg: '#E8F3FF', ink: '#194AA6' },
   { bg: '#F9F0FC', ink: '#65237B' },
   { bg: '#FFF3E0', ink: '#333D4B' },
 ];
@@ -589,7 +591,7 @@ export function buildViralShareUrl(
 export function buildViralCardSpec(input: ViralCardInput, baseUrl?: string): ViralCardSpec {
   const meta = LOOP_META[input.loopId];
   const shareUrl = buildViralShareUrl(input.loopId, input.universityName, input.shareParams, baseUrl);
-  const cleanHighlights = input.highlights.map((h) => h.trim()).filter(Boolean).slice(0, 5);
+  const cleanHighlights = input.highlights.map((h, i) => ({ text: h.trim(), color: input.highlightColors?.[i] })).filter(h => h.text).slice(0, 5);
   const cleanMetrics = input.metrics.slice(0, 3);
   const shareText = `【${input.universityName} · コマナビ】${input.title}\n${input.subtitle}\n${shareUrl}`;
 
@@ -605,7 +607,8 @@ export function buildViralCardSpec(input: ViralCardInput, baseUrl?: string): Vir
     subline: input.subtitle.trim().slice(0, 72),
     universityName: input.universityName,
     metrics: cleanMetrics,
-    highlights: cleanHighlights,
+    highlights: cleanHighlights.map(h => h.text),
+    highlightColors: cleanHighlights.map(h => h.color),
     shareUrl,
     shareText,
     filename: `komanavi-${meta.prefix}-${Date.now()}.png`,
@@ -985,7 +988,7 @@ export function drawEditorialPhoneHeader(
       maxUnderlineWidth: available,
     });
   };
-  drawPencilLabel(title, screenInnerLeft, islandLeft, 29, '#0055FE');
+  drawPencilLabel(title, screenInnerLeft, islandLeft, 29, '#3182F6');
   if (gpaLabel) drawPencilLabel(gpaLabel, islandRight, screenInnerRight, 22, '#FFE69B');
   ctx.restore();
 }
@@ -1163,7 +1166,7 @@ function drawOuterSketchbookDoodles(
   // Left side margin doodles (strictly below Header Safe Exclusion Zone)
   drawFivePointStar(W * 0.056, H * 0.205, 20, '#FE9800', 0.26);
   if (canPlace(W * 0.045 - 16, H * 0.285 - 16, 32, 32)) {
-    drawHandDoodleSparkle(ctx, W * 0.045, H * 0.285, 14, '#0055FE');
+    drawHandDoodleSparkle(ctx, W * 0.045, H * 0.285, 14, '#3182F6');
   }
   // Coral curly loop
   if (canPlace(W * 0.035, H * 0.35, W * 0.06, H * 0.08)) {
@@ -1176,7 +1179,7 @@ function drawOuterSketchbookDoodles(
     ctx.stroke();
   }
   if (canPlace(W * 0.055 - 18, H * 0.475 - 18, 36, 36)) {
-    drawHandDoodleSparkle(ctx, W * 0.055, H * 0.475, 16, '#0055FE');
+    drawHandDoodleSparkle(ctx, W * 0.055, H * 0.475, 16, '#3182F6');
   }
   drawFivePointStar(W * 0.068, H * 0.59, 22, '#FFC342', 0.24);
   // Subtle green swirl
@@ -1193,13 +1196,13 @@ function drawOuterSketchbookDoodles(
   }
 
   // Right side margin doodles (strictly below Header Safe Exclusion Zone)
-  drawFivePointStar(W * 0.944, H * 0.215, 18, '#0055FE', 0.22);
+  drawFivePointStar(W * 0.944, H * 0.215, 18, '#3182F6', 0.22);
   if (canPlace(W * 0.935 - 18, H * 0.305 - 18, 36, 36)) {
     drawHandDoodleSparkle(ctx, W * 0.935, H * 0.305, 16, '#FFC342');
   }
   // Diagonal crayon hatch marks
   if (canPlace(W * 0.92, H * 0.41, W * 0.07, H * 0.05)) {
-    ctx.strokeStyle = '#0055FE';
+    ctx.strokeStyle = '#3182F6';
     ctx.lineWidth = 2.8;
     for (let i = 0; i < 4; i++) {
       ctx.beginPath();
@@ -1226,7 +1229,7 @@ function drawOuterSketchbookDoodles(
   const fx = W * 0.935;
   const fy = H * 0.642;
   if (canPlace(fx - 20, fy - 20, 40, 40)) {
-    ctx.strokeStyle = '#0055FE';
+    ctx.strokeStyle = '#3182F6';
     ctx.lineWidth = 2.6;
     for (let p = 0; p < 5; p++) {
       const a = (p * Math.PI * 2) / 5;
@@ -1403,7 +1406,7 @@ function drawEditorialDynamicIsland(
   ctx.save();
   traceChildCrayonIsland(0, 0, 3.6, 1.1);
   ctx.clip();
-  ctx.strokeStyle = 'rgba(0, 85, 254, 0.42)';
+  ctx.strokeStyle = 'rgba(49, 130, 246, 0.42)';
   ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.moveTo(diX + diW * 0.16, diY + 1.5);
@@ -1762,8 +1765,8 @@ export function renderEditorialIphoneScene(opts: {
   ctx.fillRect(0, 0, W, H);
 
   const lavenderGlow = ctx.createRadialGradient(W * 0.14, H * 0.82, 24, W * 0.14, H * 0.82, 460);
-  lavenderGlow.addColorStop(0, 'rgba(235, 241, 255, 0.34)');
-  lavenderGlow.addColorStop(1, 'rgba(235, 241, 255, 0)');
+  lavenderGlow.addColorStop(0, 'rgba(232, 243, 255, 0.34)');
+  lavenderGlow.addColorStop(1, 'rgba(232, 243, 255, 0)');
   ctx.fillStyle = lavenderGlow;
   ctx.fillRect(0, 0, W, H);
 
@@ -2001,7 +2004,7 @@ export function renderEditorialIphoneScene(opts: {
     const crayonFlecks = [
       { x1: scrX + 95, y1: scrY - 12, x2: scrX + 165, y2: scrY - 11, col: 'rgba(251, 136, 144, 0.55)' },
       { x1: scrX + scrW - 180, y1: scrY - 11, x2: scrX + scrW - 95, y2: scrY - 12, col: 'rgba(255, 195, 66, 0.55)' },
-      { x1: scrX + scrW + 11, y1: scrY + 120, x2: scrX + scrW + 12, y2: scrY + 195, col: 'rgba(0, 85, 254, 0.55)' },
+      { x1: scrX + scrW + 11, y1: scrY + 120, x2: scrX + scrW + 12, y2: scrY + 195, col: 'rgba(49, 130, 246, 0.55)' },
       { x1: scrX - 11, y1: scrY + 260, x2: scrX - 12, y2: scrY + 330, col: 'rgba(63, 213, 153, 0.5)' },
       { x1: scrX + scrW + 10, y1: scrY + 540, x2: scrX + scrW + 11, y2: scrY + 615, col: 'rgba(251, 136, 144, 0.5)' },
     ];
@@ -2269,18 +2272,23 @@ function drawViralCardToCanvas(
         const metaStr = hasStructured ? (parts[2] ?? '').trim() : '';
 
         const rowY = cardsTop + i * (rowH + rowGap);
-        const accent = SHOWCASE_ACCENTS[i % SHOWCASE_ACCENTS.length];
-        ctx.fillStyle = '#FFFFFF';
+        const courseColor = isGpaCard ? spec.highlightColors?.[i] : undefined;
+        const accent = courseColor ?? SHOWCASE_ACCENTS[i % SHOWCASE_ACCENTS.length];
+        ctx.fillStyle = courseColor?.bg ?? '#FFFFFF';
         drawRoundedRect(ctx, innerX, rowY, innerW, rowH, 20);
         ctx.fill();
-        ctx.strokeStyle = '#D1D6DB';
-        ctx.lineWidth = 2;
-        ctx.stroke();
+        if (!courseColor) {
+          ctx.strokeStyle = '#D1D6DB';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
 
         // Rank badge (#1, #2, #3)
         const rankSize = Math.min(54, Math.round(rowH * 0.56));
         const rankY = rowY + Math.round((rowH - rankSize) / 2);
-        drawCanvasPastelCrayonCell(ctx, innerX + 16, rankY, rankSize, rankSize, 14, accent.bg);
+        ctx.fillStyle = courseColor ? '#ffffffb3' : accent.bg;
+        drawRoundedRect(ctx, innerX + 16, rankY, rankSize, rankSize, 14);
+        ctx.fill();
         ctx.fillStyle = accent.ink;
         ctx.font = `700 24px ${uiFont}`;
         ctx.textAlign = 'center';
@@ -2293,7 +2301,7 @@ function drawViralCardToCanvas(
           const gradeH = Math.min(60, rowH - 28);
           const gx = innerX + innerW - 16 - gradeBoxW;
           const gyBox = rowY + Math.round((rowH - gradeH) / 2);
-          ctx.fillStyle = '#191F28';
+          ctx.fillStyle = courseColor?.ink ?? '#191F28';
           drawRoundedRect(ctx, gx, gyBox, gradeBoxW, gradeH, 16);
           ctx.fill();
           ctx.fillStyle = '#FFFFFF';
@@ -2315,7 +2323,7 @@ function drawViralCardToCanvas(
           wrapped = wrapSmartCanvasLines(ctx, courseName, textMaxW, 2);
         }
 
-        ctx.fillStyle = '#191F28';
+        ctx.fillStyle = courseColor?.ink ?? '#191F28';
         if (wrapped.length === 1) {
           fillEditorialText(
             ctx,
@@ -2324,7 +2332,7 @@ function drawViralCardToCanvas(
             metaStr ? rowY + Math.round(rowH * 0.45) : rowY + Math.round(rowH * 0.58)
           );
           if (metaStr) {
-            ctx.fillStyle = '#6B7684';
+            ctx.fillStyle = courseColor?.ink ?? '#6B7684';
             ctx.font = `600 17px ${uiFont}`;
             fillEditorialText(ctx, metaStr, textX, rowY + Math.round(rowH * 0.78));
           }

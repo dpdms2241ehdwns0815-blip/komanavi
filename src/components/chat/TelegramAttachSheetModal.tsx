@@ -1,9 +1,9 @@
 'use client';
 
+import { useGalleryPreview } from '@/hooks/useGalleryPreview';
 import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { AppIcon, type AppIconName } from '@/components/AppIcon';
-import { CampusMapAdapter, type CampusMapAdapterHandle } from '@/components/map/CampusMapAdapter';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import {
   CHAT_ATTACHMENT_ACCEPT,
@@ -12,7 +12,7 @@ import {
   inferChatMediaTypeFromFile,
   uploadChatMediaFile,
 } from '@/lib/chatMediaService';
-import { searchCampusNearbyPlaces, type CampusPlaceResult } from '@/lib/campusPlaceSearch';
+import { ChatLocationPicker } from '@/components/chat/ChatLocationPicker';
 import { buildMeetupText } from '@/lib/meetupMessage';
 import type { MediaQualityMode } from '@/lib/media/imageProcessor';
 import { useOverlayLock } from '@/lib/overlayNavigation';
@@ -23,9 +23,7 @@ import {
 } from '@/lib/recentChatFiles';
 import {
   cacheDeviceGalleryFile,
-  loadDeviceGalleryPhotos,
   resolveDeviceGalleryFile,
-  type DeviceGalleryPhotoItem,
 } from '@/lib/deviceGallery';
 import {
   getExpandableSheetFrameClass,
@@ -74,21 +72,12 @@ export function TelegramAttachSheetModal({
   const [caption, setCaption] = useState('');
   const [uploading, setUploading] = useState(false);
 
-  const [cameraReady, setCameraReady] = useState(false);
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const [deviceGalleryPhotos, setDeviceGalleryPhotos] = useState<DeviceGalleryPhotoItem[]>([]);
-  const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
-  const cameraStreamRef = useRef<MediaStream | null>(null);
   const nativeCamInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const meetupMapRef = useRef<CampusMapAdapterHandle | null>(null);
   const [pickedPin, setPickedPin] = useState<[number, number]>(mapCenter);
   const [pickedPinLabel, setPickedPinLabel] = useState('');
-  const [placeSearchQuery, setPlaceSearchQuery] = useState('');
-  const [placeSearchResults, setPlaceSearchResults] = useState<CampusPlaceResult[]>([]);
-  const [placeSearching, setPlaceSearching] = useState(false);
 
   const activeBlobUrlsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -123,62 +112,7 @@ export function TelegramAttachSheetModal({
   const sheet = useExpandableSheet({ onClose: () => onChangeTab(null) });
   useOverlayLock(Boolean(openTab), () => onChangeTab(null));
 
-  useEffect(() => {
-    if (openTab !== 'gallery') {
-      cameraStreamRef.current?.getTracks().forEach((t) => t.stop());
-      cameraStreamRef.current = null;
-      if (cameraVideoRef.current) cameraVideoRef.current.srcObject = null;
-      setCameraReady(false);
-      setCameraError(null);
-      return;
-    }
-    let cancelled = false;
-    const bootCam = async () => {
-      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-        if (!cancelled) setCameraError('カメラ非対応');
-        return;
-      }
-      try {
-        let stream: MediaStream;
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: 'environment' } },
-            audio: false,
-          });
-        } catch {
-          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        }
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        cameraStreamRef.current = stream;
-        if (cameraVideoRef.current) {
-          cameraVideoRef.current.srcObject = stream;
-          await cameraVideoRef.current.play().catch(() => undefined);
-        }
-        if (!cancelled) {
-          setCameraReady(true);
-          setCameraError(null);
-        }
-      } catch {
-        if (!cancelled) setCameraError('カメラ権限未許可');
-      }
-    };
-    void bootCam();
-    void loadDeviceGalleryPhotos(60).then((res) => {
-      if (cancelled) return;
-      setDeviceGalleryPhotos(res.photos);
-    });
-    const videoEl = cameraVideoRef.current;
-    return () => {
-      cancelled = true;
-      cameraStreamRef.current?.getTracks().forEach((t) => t.stop());
-      cameraStreamRef.current = null;
-      if (videoEl) videoEl.srcObject = null;
-      setCameraReady(false);
-    };
-  }, [openTab]);
+  const { videoRef: cameraVideoRef, bindVideo, cameraReady, cameraError, deviceGalleryPhotos } = useGalleryPreview(openTab === 'gallery', userId);
 
   if (!openTab) return null;
 
@@ -244,7 +178,7 @@ export function TelegramAttachSheetModal({
         onChangeTab(null);
         return;
       }
-      void cacheDeviceGalleryFile(rawFile);
+      void cacheDeviceGalleryFile(rawFile, userId || 'local');
       nextPhotos.push({
         id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         file: rawFile,
@@ -260,40 +194,47 @@ export function TelegramAttachSheetModal({
     if (stagedPhotos.length === 0 || uploading) return;
     setUploading(true);
     const captionTrim = caption.trim();
-    for (let i = 0; i < stagedPhotos.length; i++) {
-      const item = stagedPhotos[i];
-      const up = await uploadChatMediaFile({
-        threadId,
-        userId,
-        file: item.file,
-        fileName: item.file.name,
-        mimeType: item.file.type || 'image/jpeg',
-        qualityMode: pendingQualityMode,
-      });
-      if (!up.ok) {
-        onToast?.(up.error ?? 'アップロードに失敗しました');
-        continue;
+    try {
+      for (let i = 0; i < stagedPhotos.length; i++) {
+        const item = stagedPhotos[i];
+        const up = await uploadChatMediaFile({
+          threadId,
+          userId,
+          file: item.file,
+          fileName: item.file.name,
+          mimeType: item.file.type || 'image/jpeg',
+          qualityMode: pendingQualityMode,
+        });
+        if (!up.ok) {
+          onToast?.(up.error ?? 'アップロードに失敗しました');
+          return;
+        }
+        recordRecentChatFile({
+          name: item.file.name || '写真.jpg',
+          size: up.size ?? item.file.size,
+          mimeType: up.mimeType || item.file.type || 'image/webp',
+          mediaType: 'image',
+          mediaUrl: up.previewUrl,
+        });
+        onSendAttachment({
+          text: i === 0 && captionTrim ? captionTrim : `[写真] ${item.file.name || '写真'}`,
+          mediaType: 'image',
+          mediaUrl: up.previewUrl,
+          fileName: item.file.name,
+          fileSize: up.size,
+          mimeType: up.mimeType || item.file.type || 'image/webp',
+        });
+        setStagedPhotos(current => current.filter(photo => photo.id !== item.id));
+        if (i === 0) {
+          setCaption('');
+        }
       }
-      recordRecentChatFile({
-        name: item.file.name || '写真.jpg',
-        size: up.size ?? item.file.size,
-        mimeType: up.mimeType || item.file.type || 'image/webp',
-        mediaType: 'image',
-        mediaUrl: up.previewUrl,
-      });
-      onSendAttachment({
-        text: i === 0 && captionTrim ? captionTrim : `[写真] ${item.file.name || '写真'}`,
-        mediaType: 'image',
-        mediaUrl: up.previewUrl,
-        fileName: item.file.name,
-        fileSize: up.size,
-        mimeType: up.mimeType || item.file.type || 'image/webp',
-      });
+      onChangeTab(null);
+    } catch {
+      onToast?.('写真を送信できませんでした。残りの写真を再送してください。');
+    } finally {
+      setUploading(false);
     }
-    setUploading(false);
-    setStagedPhotos([]);
-    setCaption('');
-    onChangeTab(null);
   };
 
   const handlePickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -339,16 +280,6 @@ export function TelegramAttachSheetModal({
     onChangeTab(null);
   };
 
-  const handleSearchPlaces = async () => {
-    setPlaceSearching(true);
-    try {
-      const results = await searchCampusNearbyPlaces(placeSearchQuery, mapCenter);
-      setPlaceSearchResults(results);
-    } finally {
-      setPlaceSearching(false);
-    }
-  };
-
   const globalRecent = loadRecentChatFiles();
   const mergedRecent = [...globalRecent];
   for (const rf of recentFiles) {
@@ -363,12 +294,14 @@ export function TelegramAttachSheetModal({
         <div onClick={() => onChangeTab(null)} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
         <div
           ref={sheet.sheetRef}
+          data-attach-tab={openTab}
+          data-attach-selected={stagedPhotos.length > 0}
           {...sheet.bodyHandlers}
           data-no-chapter-swipe="strict"
           className={`${getExpandableSheetFrameClass(
             sheet.isFullscreen,
             sheet.hasSheetInteracted,
-            'h-[60%] max-h-[66%] min-h-[min(320px,56%)]'
+            'kn-attach-size'
           )} shadow-2xl`}
         >
           <input ref={galleryInputRef} type="file" accept={CHAT_VISUAL_MEDIA_ACCEPT} multiple className="hidden" onChange={(e) => void handleStageGalleryFiles(e)} />
@@ -376,7 +309,7 @@ export function TelegramAttachSheetModal({
           <input ref={fileInputRef} type="file" accept={CHAT_ATTACHMENT_ACCEPT} className="hidden" onChange={(e) => void handlePickFile(e)} />
 
           <div
-            ref={sheet.headerDragZoneRef}
+            data-attach-header ref={sheet.headerDragZoneRef}
             {...sheet.headerHandlers}
             className="px-4 pt-2.5 pb-2 border-b border-black/[0.06] bg-[#FFFFFF] shrink-0 cursor-grab active:cursor-grabbing select-none"
           >
@@ -397,18 +330,18 @@ export function TelegramAttachSheetModal({
             </div>
           </div>
 
-          <div ref={sheet.scrollRef} className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[#FFFFFF]">
+          <div data-attach-body ref={sheet.scrollRef} className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[#FFFFFF]">
             {openTab === 'gallery' && (
               <div className="flex-1 min-h-0 flex flex-col">
                 <div className={`flex-1 overflow-y-auto no-scrollbar p-1 ${stagedPhotos.length > 0 ? 'pb-[148px]' : 'pb-[84px]'}`}>
-                  <div className="grid grid-cols-3 gap-0.5 auto-rows-fr">
+                  <div data-gallery-grid className="grid grid-cols-3 gap-0.5 auto-rows-fr">
                     <button
                       type="button"
                       onClick={captureCameraFrame}
-                      className="row-span-2 relative rounded-[10px] overflow-hidden bg-[#191F28] min-h-[210px] smooth-tap"
+                      aria-label="カメラで撮影" className="row-span-2 relative rounded-[10px] overflow-hidden bg-[#191F28] min-h-[210px] smooth-tap"
                     >
                       <video
-                        ref={cameraVideoRef}
+                        ref={bindVideo}
                         autoPlay
                         playsInline
                         muted
@@ -424,6 +357,11 @@ export function TelegramAttachSheetModal({
                           {cameraError ? 'カメラを開く' : 'カメラ起動中'}
                         </span>
                       )}
+                    </button>
+                    <button type="button" aria-label="端末のアルバムを開く" className="kn-gallery-pick col-span-2" onClick={() => galleryInputRef.current?.click()}>
+                      <AppIcon name="image" className="h-6 w-6" />
+                      写真を選ぶ
+                      <span>端末のアルバムを開く</span>
                     </button>
 
                     {stagedPhotos
@@ -458,7 +396,7 @@ export function TelegramAttachSheetModal({
                               onToast?.('画像の読み込みに失敗しました');
                               return;
                             }
-                            void cacheDeviceGalleryFile(file);
+                            void cacheDeviceGalleryFile(file, userId || 'local');
                             setStagedPhotos((prev) =>
                               [
                                 ...prev,
@@ -664,145 +602,18 @@ export function TelegramAttachSheetModal({
             )}
 
             {openTab === 'location' && (
-              <div className="relative flex-1 min-h-0">
-                <div
-                  data-no-sheet-drag="true"
-                  data-no-chapter-swipe="strict"
-                  style={{ touchAction: 'none' }}
-                  className="w-full h-full relative"
-                >
-                  <CampusMapAdapter
-                    ref={meetupMapRef}
-                    center={mapCenter}
-                    totalRadiusMeters={0}
-                    campusEdgeRadiusMeters={0}
-                    radiusMeters={1000}
-                    locationSharing={false}
-                    pins={[]}
-                    activePinId={null}
-                    pickerPin={pickedPin}
-                    freeZoom
-                    initialZoom={16}
-                    onMapClick={(lat, lng) => setPickedPin([lat, lng])}
-                  />
-                </div>
-
-                <div className="absolute top-2.5 inset-x-3 z-[410] space-y-1.5 pointer-events-none">
-                  <div className="flex items-center gap-1.5 pointer-events-auto">
-                    <input
-                      type="text"
-                      value={placeSearchQuery}
-                      onChange={(e) => setPlaceSearchQuery(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          void handleSearchPlaces();
-                        }
-                      }}
-                      placeholder="場所・スポットを検索..."
-                      className="flex-1 min-w-0 px-3.5 py-2 kn-control bg-[#FFFFFF] border border-line-subtle shadow-[0_4px_14px_rgba(25,31,40,0.12)] text-[12px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={placeSearching}
-                      onClick={() => void handleSearchPlaces()}
-                      className="px-3.5 py-2 kn-control bg-[#191F28] text-[#FFFFFF] text-[11.5px] font-bold shadow-[0_4px_14px_rgba(25,31,40,0.16)] shrink-0 disabled:opacity-50 smooth-tap"
-                    >
-                      {placeSearching ? '検索中' : '検索'}
-                    </button>
-                  </div>
-                  {placeSearchResults.length > 0 && (
-                    <div className="max-h-[120px] overflow-y-auto no-scrollbar space-y-1 p-1.5 rounded-[18px] bg-[#FFFFFF] border border-line-subtle shadow-[0_8px_24px_rgba(25,31,40,0.14)] pointer-events-auto">
-                      {placeSearchResults.map((res) => (
-                        <button
-                          key={res.id}
-                          type="button"
-                          onClick={() => {
-                            setPickedPin([res.lat, res.lng]);
-                            setPickedPinLabel(res.name.slice(0, 40));
-                            meetupMapRef.current?.panTo(res.lat, res.lng);
-                            setPlaceSearchResults([]);
-                          }}
-                          className="w-full px-3 py-2 rounded-[12px] bg-[#F9FAFB] hover:bg-surface-subtle flex items-center justify-between gap-2 text-left smooth-tap"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-[11.5px] font-bold text-ink-primary truncate inline-flex items-center gap-1">
-                              <AppIcon name="pin" className="w-3 h-3 shrink-0" />
-                              <span className="truncate">{res.name}</span>
-                            </div>
-                            <div className="text-[10px] text-[var(--kn-text-muted)] truncate">{res.subtitle}</div>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="absolute right-3 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom,0px))+98px)] z-[410] flex flex-col gap-1.5">
-                  <button
-                    type="button"
-                    aria-label="元の位置へ戻る"
-                    onClick={() => {
-                      setPickedPin(mapCenter);
-                      meetupMapRef.current?.panTo(mapCenter[0], mapCenter[1]);
-                    }}
-                    className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-line-subtle text-ink-primary shadow-md flex items-center justify-center smooth-tap"
-                  >
-                    <AppIcon name="pin" className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="マップを拡大"
-                    onClick={() => meetupMapRef.current?.zoomIn()}
-                    className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center"
-                  >
-                    +
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="マップを縮小"
-                    onClick={() => meetupMapRef.current?.zoomOut()}
-                    className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center"
-                  >
-                    −
-                  </button>
-                </div>
-
-                <div
-                  data-no-sheet-drag="true"
-                  className="absolute inset-x-3 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom,0px))+50px)] z-[420] p-1 pl-3 rounded-full bg-[#FFFFFF] border border-line-subtle shadow-[0_6px_22px_rgba(25,31,40,0.16)] flex items-center gap-2"
-                >
-                  <AppIcon name="pin" className="w-3.5 h-3.5 text-ink-primary shrink-0" />
-                  <input
-                    type="text"
-                    value={pickedPinLabel}
-                    onChange={(e) => setPickedPinLabel(e.target.value)}
-                    maxLength={40}
-                    placeholder="場所名を入力（任意）"
-                    className="flex-1 min-w-0 bg-transparent py-1 text-[11.5px] font-medium text-ink-primary placeholder:text-[#8B95A1] outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const label = pickedPinLabel.trim() || 'マップ指定の場所';
-                      onSendAttachment({
-                        text: buildMeetupText(label, pickedPin),
-                        mediaType: 'text',
-                      });
-                      setPickedPinLabel('');
-                      setPlaceSearchQuery('');
-                      setPlaceSearchResults([]);
-                      onChangeTab(null);
-                    }}
-                    className="crayon-blue-badge px-3 py-1.5 kn-control text-[11px] font-bold shrink-0 smooth-tap"
-                  >
-                    この位置を送信
-                  </button>
-                </div>
-              </div>
+              <ChatLocationPicker center={mapCenter} pin={pickedPin} label={pickedPinLabel}
+              setPin={setPickedPin} setLabel={setPickedPinLabel}
+              send={() => {
+                const text = buildMeetupText(pickedPinLabel.trim() || 'マップ指定の場所', pickedPin);
+                onSendAttachment({ text, mediaType: 'text' });
+                setPickedPinLabel('');
+                onChangeTab(null);
+              }}
+            />
             )}
 
-            <div className="absolute inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] z-[430] px-1.5 py-1 kn-control bg-[#FFFFFF] border border-line-subtle shadow-[0_8px_28px_rgba(25,31,40,0.16)] grid grid-cols-3 gap-1">
+            <div data-attach-dock className="absolute inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] z-[430] px-1.5 py-1 kn-control bg-[#FFFFFF] border border-line-subtle shadow-[0_8px_28px_rgba(25,31,40,0.16)] grid grid-cols-3 gap-1">
               {(
                 [
                   { id: 'gallery', label: 'ギャラリー', icon: 'image' },
@@ -815,7 +626,11 @@ export function TelegramAttachSheetModal({
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => onChangeTab(tab.id)}
+                    aria-pressed={active}
+                    onClick={() => {
+                      if (active && tab.id === 'gallery') galleryInputRef.current?.click();
+                      else onChangeTab(tab.id);
+                    }}
                     className={`py-1.5 kn-control flex items-center justify-center gap-1.5 transition smooth-tap ${
                       active ? 'bg-[#191F28] text-[#FFFFFF]' : 'text-ink-secondary hover:bg-surface-subtle'
                     }`}

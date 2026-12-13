@@ -12,7 +12,7 @@
 
 [data-chat-drawer] aside > :first-child button[aria-pressed="true"] {
   color: var(--kn-brand);
-  background: #EBF1FF;
+  background: #E8F3FF;
 }
 
 [data-chat-drawer] aside > :first-child button[aria-pressed="false"] {
@@ -157,7 +157,7 @@
 }
 
 [data-chat-drawer] aside button[role="switch"][aria-checked="true"] > span:last-child {
-  background: #03B26C;
+  background: var(--kn-switch-on);
 }
 
 [data-chat-drawer] aside button[role="switch"] > span:last-child > span {

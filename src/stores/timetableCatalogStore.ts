@@ -85,6 +85,7 @@ export interface TimetableCatalogState extends Record<string, unknown> {
   searchTriggeredImportOpen: boolean;
   courseSearchQuery: string;
   courseSearchTargetCode: string | null;
+  courseSearchTargetProfessor: string | null;
   selectedCampus: CampusName;
   campusData: Record<CampusName, CampusMapData>;
   mapRadiusMeters: MapRadiusMeters;
@@ -103,6 +104,7 @@ export const timetableCatalogStore = createExternalStore<TimetableCatalogState>(
   searchTriggeredImportOpen: false,
   courseSearchQuery: '',
   courseSearchTargetCode: null,
+  courseSearchTargetProfessor: null,
   selectedCampus: '衣笠',
   campusData: buildCampusDataForUniversity('立命館大学', IS_DEMO_SEED_ENABLED),
   mapRadiusMeters: 500,
@@ -121,6 +123,7 @@ const timetableCatalogActions = {
   setSearchTriggeredImportOpen: createFieldSetter(timetableCatalogStore, 'searchTriggeredImportOpen'),
   setCourseSearchQuery: createFieldSetter(timetableCatalogStore, 'courseSearchQuery'),
   setCourseSearchTargetCode: createFieldSetter(timetableCatalogStore, 'courseSearchTargetCode'),
+  setCourseSearchTargetProfessor: createFieldSetter(timetableCatalogStore, 'courseSearchTargetProfessor'),
   setSelectedCampus: createFieldSetter(timetableCatalogStore, 'selectedCampus'),
   setCampusData: createFieldSetter(timetableCatalogStore, 'campusData'),
   setMapRadiusMeters: createFieldSetter(timetableCatalogStore, 'mapRadiusMeters'),

@@ -42,6 +42,8 @@ export function ModalPortal({ children }: ModalPortalProps) {
 
   if (!container) return null;
   const stopBubble = (e: React.SyntheticEvent) => {
+    // Leaflet tracks drags and pinches with document listeners.
+    if (e.target instanceof Element && e.target.closest('[data-map-provider]')) return;
     e.stopPropagation();
   };
   return createPortal(
@@ -77,7 +79,7 @@ export function SheetGrabberBar({
       <button
         {...grabberProps}
         type="button"
-        className="min-w-[44px] min-h-[44px] px-7 kn-control flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--kn-border-focus)]"
+        className="min-w-[64px] min-h-[24px] px-7 kn-control flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--kn-border-focus)]"
       >
         <span
           className={`h-1 rounded-full block ${

@@ -528,3 +528,11 @@ export function saveIcebreakerRequests(userId: string, requests: CampusIcebreake
     // ignore
   }
 }
+
+// Keep stored categories intact when combining topics in the browse and compose views.
+export function feedTopic(category: CampusFeedCategory): CampusFeedCategory {
+  return category === '交流' ? '日常・スナップ' : category;
+}
+export const FEED_TOPICS = Array.from(new Set(CAMPUS_FEED_CATEGORIES.map(feedTopic)));
+export const FEED_FILTERS = ['すべて', ...FEED_TOPICS] as const;
+export type FeedFilter = typeof FEED_FILTERS[number] | '保存済み';

@@ -24,6 +24,7 @@ registerHooks({
 const {
   doesTransitMatchKeywordList,
   formatLiveTransitHeadlineAndDetail,
+  isCommuteWindowJst,
 } = await import('../transitFollowService.ts');
 const { composeEffectiveNotices } = await import('../noticeEngine.ts');
 
@@ -190,4 +191,49 @@ test('preset transit chip confirmation and post-tutorial mandatory InitialSetupM
   const guestSrc = fs.readFileSync(path.join(repoRoot, 'src/components/GuestEntryPopup.tsx'), 'utf8');
   assert.ok(guestSrc.includes('<option value="">選択</option>'));
   assert.ok(guestSrc.includes("yrNum ? deriveGradeFromAdmissionYear(yrNum, targetUni) : ''"));
+});
+
+test('transit alerts and push notifications gate on commute hours and favorites only', () => {
+  assert.equal(isCommuteWindowJst(Date.parse('2026-12-14T08:00:00+09:00')), true);
+  assert.equal(isCommuteWindowJst(Date.parse('2026-12-14T17:30:00+09:00')), true);
+  assert.equal(isCommuteWindowJst(Date.parse('2026-12-14T12:30:00+09:00')), false);
+  assert.equal(isCommuteWindowJst(Date.parse('2026-12-14T00:06:00+09:00')), false);
+
+  const disruption = {
+    id: 't_commute',
+    important: true,
+    category: 'transit',
+    tag: '重要 · 交通',
+    title: '阪急京都線：列車遅延',
+    time: '12:30更新',
+    detail: '遅延が発生しています',
+    publishedAtIso: '2026-12-14T12:30:00+09:00',
+  };
+
+  const outsideCommute = composeEffectiveNotices({
+    uni: '立命館大学',
+    remoteNotices: [disruption],
+    cancelNotices: [],
+    enrolledCourses: [],
+    favoriteLines: ['阪急京都線'],
+    nowMs: Date.parse('2026-12-14T12:30:00+09:00'),
+    commuteHoursOnly: true,
+  });
+  assert.equal(outsideCommute.some((n) => n.id === 't_commute'), false);
+
+  const insideCommute = composeEffectiveNotices({
+    uni: '立命館大学',
+    remoteNotices: [disruption],
+    cancelNotices: [],
+    enrolledCourses: [],
+    favoriteLines: ['阪急京都線'],
+    nowMs: Date.parse('2026-12-14T08:15:00+09:00'),
+    commuteHoursOnly: true,
+  });
+  assert.equal(insideCommute.some((n) => n.id === 't_commute' && n.tag.includes('★')), true);
+
+  const syncFnSrc = fs.readFileSync(path.join(repoRoot, 'supabase/functions/sync-transit-notices/index.ts'), 'utf8');
+  assert.ok(syncFnSrc.includes('isCommuteWindowJst'));
+  assert.ok(syncFnSrc.includes('favorite_stations'));
+  assert.ok(syncFnSrc.includes('favorite_lines'));
 });

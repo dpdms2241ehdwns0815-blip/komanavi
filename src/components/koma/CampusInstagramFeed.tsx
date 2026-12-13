@@ -1,5 +1,6 @@
 'use client';
 
+import { useDraftText } from '@/hooks/useDraftText';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
@@ -9,7 +10,10 @@ import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { cleanSearchInput } from '@/lib/searchInput';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import {
-  CAMPUS_FEED_CATEGORIES,
+  FEED_TOPICS,
+  FEED_FILTERS,
+  type FeedFilter,
+  feedTopic,
   ICEBREAKER_PURPOSE_TAGS,
   MAX_DAILY_ICEBREAKERS,
   checkCampusFeedSafety,
@@ -48,8 +52,8 @@ import {
 import { uploadGroupCoverImage } from '@/lib/campusGroupService';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { hapticLight } from '@/lib/haptics';
-import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { useCommunitySwipe } from './useCommunitySwipe';
+import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { CampusIcon } from '@/components/ui/CampusIcon';
 import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -88,6 +92,8 @@ function renderFeedPostText(caption: string) {
 
 interface CampusInstagramFeedProps {
   onSwipeToTalk: () => void;
+  catFilter: FeedFilter;
+  setCatFilter: (filter: FeedFilter) => void;
   renderMyChrome: (close: () => void) => React.ReactNode;
   searchOpen: boolean;
   profileSearchOpen: boolean;
@@ -488,6 +494,8 @@ interface KomaProfileTarget {
 
 export function CampusInstagramFeed({
   searchOpen, profileSearchOpen, savedSignal, renderMyChrome, onSwipeToTalk,
+  catFilter,
+  setCatFilter,
   isActive = true,
   uni,
   userId,
@@ -692,7 +700,13 @@ export function CampusInstagramFeed({
     };
   }, []);
 
-  const [catFilter, setCatFilter] = useState<'すべて' | '保存済み' | CampusFeedCategory>('すべて');
+  useEffect(() => {
+    const selected = feedRef.current?.querySelector<HTMLElement>('.kn-topics [aria-pressed=true]');
+    if (selected?.parentElement) {
+      const strip = selected.parentElement;
+      strip.scrollLeft += selected.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - selected.offsetWidth) / 2;
+    }
+  }, [catFilter, isActive]);
   const feedRef = useRef<HTMLDivElement>(null);
   const [toolsHidden, setToolsHidden] = useState(false);
   const isActiveRef = useRef(isActive);
@@ -726,6 +740,7 @@ export function CampusInstagramFeed({
   const [activeTagFilter, setActiveTagFilter] = useState<string | null>(null);
   const [activeSpotFilter, setActiveSpotFilter] = useState<string | null>(null);
   const [slideIndices, setSlideIndices] = useState<Record<string, number>>({});
+  const topicDrag = useHorizontalDragScroll();
   const [postMenuId, setPostMenuId] = useState<string | null>(null);
   useDismissOnOutside(Boolean(postMenuId), () => setPostMenuId(null), {
     ignoreSelectors: ['[data-feed-menu]'],
@@ -735,7 +750,6 @@ export function CampusInstagramFeed({
     setPostMenuId(null);
     feedRef.current?.closest('[data-campus-feed-scroll]')?.scrollTo({ top: 0 });
   };
-  const chipDrag = useHorizontalDragScroll();
   const [pendingConfirm, setPendingConfirm] = useState<{
     title: string;
     message: string;
@@ -747,11 +761,16 @@ export function CampusInstagramFeed({
   // Composer Modal (Backdrop close + top-right X button only; zero top-left Cancel / top-right Share)
   const [composerOpen, setComposerOpen] = useState(false);
   const [newCategory, setNewCategory] = useState<CampusFeedCategory>('日常・スナップ');
-  const [newTitle, setNewTitle] = useState('');
-  const [newCaption, setNewCaption] = useState('');
-  const [newSpot, setNewSpot] = useState('');
-  const [newTagsText, setNewTagsText] = useState('');
+  const draftScope = 'komanavi.feed.' + (userId || 'local') + '.' + uni;
+  const [newTitle, setNewTitle] = useDraftText(draftScope && draftScope + '.newTitle');
+  const [newCaption, setNewCaption] = useDraftText(draftScope && draftScope + '.newCaption');
+  const [newSpot, setNewSpot] = useDraftText(draftScope && draftScope + '.newSpot');
+  const [newTagsText, setNewTagsText] = useDraftText(draftScope && draftScope + '.newTagsText');
   const [sharedGroupDraft, setSharedGroupDraft] = useState<{ id: string; title: string; category: string } | null>(null);
+  const [composeTool, setComposeTool] = useState<'spot' | 'tags' | null>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const spotInput = useRef<HTMLInputElement>(null);
+  const tagsInput = useRef<HTMLInputElement>(null);
   const [newPhotos, setNewPhotos] = useState<string[]>([]);
   const [photosUploading, setPhotosUploading] = useState(false);
   const [newFilter, setNewFilter] = useState<PhotoFilterPreset>('none');
@@ -852,13 +871,15 @@ export function CampusInstagramFeed({
     myVoiceIntro,
   ]);
   const [profileAvatarPreviewOpen, setProfileAvatarPreviewOpen] = useState(false);
+  const handledSavedSignalRef = useRef(0);
   useEffect(() => {
-    if (!savedSignal) return;
+    if (!savedSignal || handledSavedSignalRef.current === savedSignal) return;
+    handledSavedSignalRef.current = savedSignal;
     setProfileTarget(null);
     setCatFilter('保存済み');
     setActiveTagFilter(null);
     setActiveSpotFilter(null);
-  }, [savedSignal]);
+  }, [savedSignal, setCatFilter]);
 
   const myPageSwipe = useCommunitySwipe({
     disabled: !profileTarget?.isMe,
@@ -1059,7 +1080,7 @@ export function CampusInstagramFeed({
 
   useEffect(() => {
     if (externalCloseModalsSignal > 0) {
-      setComposerOpen(false);
+      setComposerOpen(false); setComposeTool(null);
       setDetailPostId(null);
       setFullscreenMedia(null);
       setCommentSheetPostId(null);
@@ -1205,7 +1226,7 @@ export function CampusInstagramFeed({
     if (catFilter === '保存済み') {
       base = base.filter((p) => p.bookmarked);
     } else if (catFilter !== 'すべて') {
-      base = base.filter((p) => p.category === catFilter);
+      base = base.filter((p) => feedTopic(p.category) === catFilter);
     }
     if (activeTagFilter) {
       base = base.filter((p) => p.tags.includes(activeTagFilter));
@@ -1352,7 +1373,7 @@ export function CampusInstagramFeed({
     const parsedTags = newTagsText
       .split(/[,、\s#]+/)
       .map((t) => t.trim())
-      .filter((t) => t.length >= 2)
+      .filter((t, i, values) => t.length >= 2 && values.indexOf(t) === i)
       .slice(0, 6);
 
     const check = validateCampusFeedPostDraft({
@@ -1379,7 +1400,7 @@ export function CampusInstagramFeed({
               ? 'sunset_walk'
               : 'campus_coffee';
 
-    const resolvedTags = parsedTags.length > 0 ? parsedTags : [newCategory];
+    const resolvedTags = Array.from(new Set(parsedTags));
 
     if (isRemoteFeed) {
       publishingRef.current = true;
@@ -1397,7 +1418,7 @@ export function CampusInstagramFeed({
           tags: resolvedTags,
         });
         setPosts((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
-        setComposerOpen(false);
+        setComposerOpen(false); setComposeTool(null);
         setNewCaption('');
         setNewTitle('');
         setNewSpot('');
@@ -1443,7 +1464,7 @@ export function CampusInstagramFeed({
     };
 
     persistPosts([created, ...posts]);
-    setComposerOpen(false);
+    setComposerOpen(false); setComposeTool(null);
     setNewCaption('');
     setNewTitle('');
     setNewSpot('');
@@ -1784,7 +1805,7 @@ export function CampusInstagramFeed({
         ref={rowRef ?? undefined}
         className="komanavi-feed-item bg-[var(--kn-surface)] px-4 text-[var(--kn-text-primary)]"
       >
-        <div className={absIdx > 0 ? 'border-t border-[var(--kn-border-subtle)] pt-4 pb-2' : 'pt-4 pb-2'}>
+        <div className={absIdx > 0 ? 'border-t border-[var(--kn-border-subtle)] pt-3 pb-1' : 'pt-3 pb-1'}>
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => openPeerProfile(post)}
               aria-label={post.authorName + 'のプロフィール'}
@@ -1821,8 +1842,8 @@ export function CampusInstagramFeed({
               />
             </div>
           )}
-          <button type="button" onClick={openPost}
-            className="mt-2.5 block w-full text-left text-[15px] leading-[1.65] whitespace-pre-wrap [overflow-wrap:anywhere] active:opacity-70">
+          <button type="button" onClick={() => { if (!window.getSelection()?.toString()) openPost(); }}
+            className="kn-readable mt-2.5 block w-full text-left text-[15px] leading-[1.65] whitespace-pre-wrap [overflow-wrap:anywhere] active:opacity-70">
             <span className={hasPhotos ? 'line-clamp-4' : 'line-clamp-6'}>{renderFeedPostText(post.caption)}</span>
           </button>
           {(post.spotLabel || post.tags.length > 0) && (
@@ -1855,14 +1876,17 @@ export function CampusInstagramFeed({
                 setReplyTargetComment(null);
                 setCommentSheetPostId(post.id);
               }}>
-              <CampusIcon name="comment" className="h-[19px] w-[19px]" />
+              <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none">
+                <path d="M12 3.6c5.5 0 9.35 3.45 9.35 8.1S17.5 19.8 12 19.8c-1.2 0-2.32-.15-3.36-.48L4.7 20.7c-.62.22-1.1-.24-.93-.88l.94-3.57a7.38 7.38 0 0 1-2.06-4.55c0-4.65 3.85-8.1 9.35-8.1Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/>
+                <circle cx="9.5" cy="11.8" r="1.18" fill="currentColor"/><circle cx="14.5" cy="11.8" r="1.18" fill="currentColor"/>
+              </svg>
               コメント{post.comments.length > 0 && <span className="font-num">{post.comments.length}</span>}
             </button>
             {!isMine && (
               <button type="button" disabled={Boolean(pendingReq)}
                 className="kn-press inline-flex h-11 items-center gap-1.5 disabled:text-[var(--kn-text-muted)]"
                 onClick={() => openTalkRequestModal(post.authorId, post.authorName)}>
-                <CampusIcon name={pendingReq ? 'check' : 'mail'} className="h-[18px] w-[18px]" />
+                <CampusIcon name={pendingReq ? 'check' : 'plane'} className="h-[18px] w-[18px]" />
                 {pendingReq ? 'リクエスト済' : 'トーク'}
               </button>
             )}
@@ -1918,8 +1942,15 @@ export function CampusInstagramFeed({
         )}
         <div className="flex items-center gap-1 min-w-0">
         <div
-          {...chipDrag.handlers}
-          className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto pr-2 no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing py-0.5"
+          {...topicDrag.handlers}
+          onClickCapture={(e) => {
+            if (topicDrag.didDrag()) {
+              e.preventDefault();
+              e.stopPropagation();
+            }
+          }}
+          style={{ WebkitOverflowScrolling: 'touch' }}
+          className="kn-topics flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto pr-2 no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing py-0.5"
         >
           {activeSpotFilter && (
             <button
@@ -1940,7 +1971,7 @@ export function CampusInstagramFeed({
               #{activeTagFilter} ✕
             </button>
           )}
-          {(['すべて', ...CAMPUS_FEED_CATEGORIES] as const).map((cat) => (
+          {FEED_FILTERS.map((cat) => (
             <button
               key={cat}
               type="button"
@@ -2060,45 +2091,38 @@ export function CampusInstagramFeed({
         )}
       </div>
 
-      {/* New Post Composer Modal: Backdrop Tap -> Close, Top-Right X Button ONLY (No Cancel/Share in Header) */}
+
       {composerOpen && (
         <ModalPortal>
-          <div ref={composerSheet.overlayRef} className="fixed inset-0 z-[100] bg-[var(--kn-bg)]">
+          <div ref={composerSheet.overlayRef} className="fixed inset-0 z-[100] bg-[var(--kn-surface)]">
             <div
               ref={composerSheet.sheetRef}
+              data-editor="feed"
               {...composerSheet.bodyHandlers}
-              className="absolute inset-0 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden rounded-none bg-[var(--kn-bg)] pb-[var(--sab)]"
+              className="absolute inset-0 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden rounded-none bg-[var(--kn-surface)] pb-[var(--sab)]"
             >
               <div
                 ref={composerSheet.headerDragZoneRef}
                 {...composerSheet.headerHandlers}
-                className="px-5 pt-[calc(var(--sat)+10px)] pb-3 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] shrink-0 select-none"
+                className="shrink-0 select-none"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <button type="button" aria-label="작성 닫기" onClick={() => setComposerOpen(false)} className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap">
-                      <CampusIcon name="close" className="w-5 h-5" />
-                    </button>
-                    <h3 className="text-[17px] font-semibold tracking-tight text-[var(--kn-text-primary)]">投稿を作成</h3>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="投稿する"
-                    disabled={photosUploading || publishing}
-                    onClick={() => void handlePublishPost()}
-                    className="text-[14px] font-bold text-[var(--kn-brand)] disabled:opacity-40 smooth-tap"
-                  >
-                    完了
+                <div className="kn-compose-head">
+                  <button type="button" aria-label="投稿を閉じる" onClick={() => { setComposerOpen(false); setComposeTool(null); }}>
+                    <CampusIcon name="back" className="w-6 h-6" />
                   </button>
+                  <span />
+                  <span />
                 </div>
               </div>
-              <div
-                ref={composerSheet.scrollRef}
-                className={`flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 py-5 flex flex-col gap-4 ${
-                  composerSheet.isFullscreen ? 'pb-5' : ''
-                }`}
-              >
-
+              <div ref={composerSheet.scrollRef} className="kn-feed-paper flex flex-col flex-1 min-h-0 overflow-y-auto no-scrollbar">
+                <div className="kn-byline">
+                  <UserAvatar doodleIdx={myDoodleIdx} customPhotoUrl={myAvatarUrl} sizeClass="h-8 w-8 shrink-0" />
+                  <span className="truncate">{myName || 'あなた'}</span>
+                  <CampusIcon name="chevronRight" className="w-3.5 h-3.5 shrink-0" />
+                <select aria-label="カテゴリーを選択" value={newCategory} onChange={(e) => setNewCategory(e.target.value as CampusFeedCategory)} className="max-w-[55%] bg-transparent text-left text-[14px] text-[var(--kn-text-primary)] outline-none">
+                  {FEED_TOPICS.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
+                </select>
+                </div>
               {/* Joined Group Card Badge (Only injected when sharing from joined Group Menu) */}
               {sharedGroupDraft && (
                 <div className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] flex items-center justify-between gap-2.5">
@@ -2121,10 +2145,13 @@ export function CampusInstagramFeed({
                   </button>
                 </div>
               )}
-
-              {/* Photo Stage */}
-              <div className="space-y-2.5">
-                {newPhotos.length > 0 ? (
+                <div className="kn-feed-writing">
+                <input type="text" maxLength={Math.min(80, Math.max(0, 500 - newCaption.length - (newCaption.trim() ? 2 : 0)))} value={newTitle} onChange={(e) => { setComposerError(null); setNewTitle(e.target.value); }} placeholder="タイトル" aria-label="投稿タイトル" className="w-full bg-transparent py-1 text-[19px] font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none" />
+                  <textarea rows={4} maxLength={500 - newTitle.length - (newTitle.trim() ? 2 : 0)}
+                    value={newCaption} onChange={e => { setComposerError(null); setNewCaption(e.target.value); }}
+                    aria-label="投稿本文" placeholder="本文を入力" className="w-full flex-1 resize-none outline-none bg-transparent" />
+                </div>
+                {newPhotos.length > 0 && (
                   <div className="space-y-2.5">
                     <div className="grid grid-cols-4 gap-2">
                       {newPhotos.map((src, i) => (
@@ -2171,89 +2198,53 @@ export function CampusInstagramFeed({
                       ))}
                     </div>
                   </div>
-                ) : (
-                  <label className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] cursor-pointer transition smooth-tap">
-                    <div className="w-11 h-11 rounded-2xl bg-[var(--kn-surface)] flex items-center justify-center text-[var(--kn-text-primary)] shrink-0">
-                      <CampusIcon name="camera" className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">日常の写真を追加（最大4枚）</div>
-                      <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 inline-flex items-center gap-1">
-                        <CampusIcon name="lock" className="w-3 h-3 shrink-0" />
-                        <span className="truncate">EXIF位置情報は自動削除</span>
-                      </div>
-                    </div>
-                    <span className="px-3 py-1 kn-tag crayon-neutral-badge shrink-0">
-                      選択
-                    </span>
-                    <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => void handleComposerPhotos(e)} />
-                  </label>
                 )}
               </div>
-
-              <label className="flex items-center justify-between gap-3 border-b border-[var(--kn-border-subtle)] py-3 text-[14px] text-[var(--kn-text-secondary)]">
-                <span>コミュニティを選択</span>
-                <select aria-label="커뮤니티 선택" value={newCategory} onChange={(e) => setNewCategory(e.target.value as CampusFeedCategory)} className="max-w-[55%] bg-transparent text-right text-[14px] text-[var(--kn-text-primary)] outline-none">
-                  {CAMPUS_FEED_CATEGORIES.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
-                </select>
-              </label>
-              <div className={`flex flex-col gap-2 ${composerSheet.isFullscreen ? 'flex-1 min-h-[200px]' : ''}`}>
-                <input type="text" maxLength={80} value={newTitle} onChange={(e) => { setComposerError(null); setNewTitle(e.target.value); }} placeholder="タイトルを入力" aria-label="投稿タイトル" className="w-full bg-transparent py-1 text-[19px] font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none" />
-                <textarea
-                  rows={composerSheet.isFullscreen ? 8 : 7}
-                  maxLength={500 - newTitle.length}
-                  value={newCaption}
-                  onChange={(e) => {
-                    setComposerError(null);
-                    setNewCaption(e.target.value);
-                  }}
-                  placeholder="キャンパスの仲間に近況をシェアしましょう。"
-                  className={`w-full bg-transparent text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] leading-[1.7] outline-none resize-none ${
-                    composerSheet.isFullscreen ? 'flex-1 min-h-[160px] text-[15px]' : 'text-[14px]'
-                  }`}
-                />
-              </div>
-
-              {/* Grouped Spot & Hashtags Card */}
-              <div className="rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden shrink-0">
-                <div className="flex items-center gap-2.5 px-3.5 py-3 focus-within:bg-[var(--kn-surface)] transition-colors">
-                  <CampusIcon name="pin" className="w-4 h-4 text-[var(--kn-text-secondary)] shrink-0" />
-                  <input
-                    type="text"
-                    maxLength={32}
-                    value={newSpot}
-                    onChange={(e) => setNewSpot(e.target.value)}
-                    placeholder="場所を追加（例：生協カフェ・図書館3F）"
-                    className="flex-1 bg-transparent text-[12.5px] font-medium text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
-                  />
+              <div className="kn-write-tools">
+                {composerError && <p role="alert" className="px-5 text-[13px] text-[var(--kn-status-danger)]">{composerError}</p>}
+                {(composeTool === 'spot' || newSpot) && <label>
+                  <CampusIcon name="pin" className="w-4 h-4" />
+                  <input ref={spotInput} type="text" maxLength={32} value={newSpot} aria-label="場所" placeholder="場所を入力"
+                    onChange={e => setNewSpot(e.target.value)} />
+                  <button type="button" aria-label="場所を削除" onClick={() => { setNewSpot(''); setComposeTool(null); }}>×</button>
+                </label>}
+                {(composeTool === 'tags' || newTagsText) && <label>
+                  <span className="text-[var(--kn-brand)]">#</span>
+                  <input ref={tagsInput} type="text" maxLength={60} value={newTagsText} aria-label="タグ" placeholder="スペースで区切って入力"
+                    onChange={e => setNewTagsText(e.target.value)} />
+                  <button type="button" aria-label="タグを削除" onClick={() => { setNewTagsText(''); setComposeTool(null); }}>×</button>
+                </label>}
+                <div className="kn-write-meta">
+                  <span>{newPhotos.length ? '写真 ' + newPhotos.length + '/4 · 位置情報は自動削除' : ''}</span>
+                  <span className="kn-count">{500 - [newTitle.trim(), newCaption.trim()].filter(Boolean).join('\n\n').length}</span>
                 </div>
-                <div className="flex items-center gap-2.5 px-3.5 py-3 focus-within:bg-[var(--kn-surface)] transition-colors">
-                  <span className="font-num text-[14px] font-bold text-brand w-4 text-center shrink-0">#</span>
-                  <input
-                    type="text"
-                    maxLength={60}
-                    value={newTagsText}
-                    onChange={(e) => setNewTagsText(e.target.value)}
-                    placeholder="タグ（例：空きコマ 珈琲 交流）"
-                    className="flex-1 bg-transparent text-[12.5px] font-medium text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
-                  />
+                <div className="kn-tool-row">
+                  <input ref={photoInput} type="file" accept="image/*" multiple hidden onChange={e => void handleComposerPhotos(e)} />
+                  <button type="button" disabled={newPhotos.length >= 4 || photosUploading} onClick={() => photoInput.current?.click()}>
+                    <CampusIcon name="camera" className="w-5 h-5" />写真
+                  </button>
+                  <button type="button" aria-pressed={!!newSpot || composeTool === 'spot'} onClick={() => {
+                    setComposeTool('spot'); requestAnimationFrame(() => spotInput.current?.focus());
+                  }}><CampusIcon name="pin" className="w-5 h-5" />場所</button>
+                  <button type="button" aria-pressed={!!newTagsText || composeTool === 'tags'} onClick={() => {
+                    setComposeTool('tags'); requestAnimationFrame(() => tagsInput.current?.focus());
+                  }}><b className="text-[19px]">#</b>タグ</button>
+                  <button type="button" aria-label="キーボードを閉じる" className="ml-auto" onClick={e => {
+                    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+                    e.currentTarget.blur(); setComposeTool(null);
+                  }}><CampusIcon name="chevronDown" className="w-5 h-5" /></button>
                 </div>
-              </div>
-
-              {composerError && (
-                <p role="alert" className="px-1 text-[11.5px] font-semibold text-[var(--kn-status-danger)] shrink-0">
-                  {composerError}
-                </p>
-              )}
-
-              <button
-                type="button"
-                disabled={photosUploading || publishing}
-                onClick={() => void handlePublishPost()}
-                className="mt-auto shrink-0 w-full h-[50px] rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-45 smooth-tap"
-              >
-                {photosUploading ? '画像を準備中…' : publishing ? '投稿中…' : '投稿する'}
-              </button>
+                <div className="px-5 pt-2 pb-[max(14px,var(--sab))]">
+                  <button
+                    type="button"
+                    aria-label="投稿する"
+                    disabled={photosUploading || publishing}
+                    onClick={() => void handlePublishPost()}
+                    className="w-full h-12 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold disabled:opacity-45 transition-colors smooth-tap"
+                  >
+                    {photosUploading ? '準備中…' : publishing ? '投稿中…' : '投稿する'}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -2265,10 +2256,10 @@ export function CampusInstagramFeed({
         <ModalPortal>
           <div
             {...(resolvedProfileTarget.isMe ? myPageSwipe : {})}
-            className={`absolute inset-0 z-50 bg-[var(--kn-bg)] flex flex-col overflow-hidden ${resolvedProfileTarget.isMe ? '' : 'anim-slide'}`}
+            className={`absolute inset-0 z-50 bg-[var(--kn-surface)] flex flex-col overflow-hidden ${resolvedProfileTarget.isMe ? '' : 'anim-slide'}`}
           >
             {resolvedProfileTarget.isMe ? renderMyChrome(() => setProfileTarget(null)) : (
-            <header className="px-4 h-12 flex items-center justify-between gap-2 shrink-0 bg-[var(--kn-bg)]">
+            <header className="px-4 h-12 flex items-center justify-between gap-2 shrink-0 bg-[var(--kn-surface)]">
               <button
                 type="button"
                 aria-label="戻る"

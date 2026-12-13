@@ -166,7 +166,7 @@ export function reconcileOptimisticChatMessages<T extends EngineChatMessageLike>
     const localTs = getChatMessageTimestampMs(local, refNowMs);
     const isVeryRecent = localTs > 0 && refNowMs - localTs <= pendingGraceMs;
 
-    if (!isPendingOrFailed && !(local.from === 'system' && isVeryRecent)) {
+    if (!isPendingOrFailed && !((local.from === 'system' || (local.from === 'me' && local.deliveryStatus === 'sent' && local.createdAtIso)) && isVeryRecent)) {
       continue;
     }
 

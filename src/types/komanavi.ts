@@ -217,7 +217,7 @@ export interface TimetableCourse {
   room: string;
   prof: string;
   credits: number;
-  colorIdx: number; // 0..7
+  colorIdx: number; // TT_COLORS index
   colorLocked?: boolean;
   grade: GradeLabel;
   actualGrade?: GradeLabel;

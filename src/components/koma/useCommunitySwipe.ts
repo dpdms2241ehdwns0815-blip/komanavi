@@ -58,9 +58,10 @@ export function useCommunitySwipe({ left, right, onLock, disabled }: SwipeOption
     const dy = y - st.y;
     if (!st.locked) {
       if (Math.hypot(dx, dy) < 12) return;
-      if (Math.abs(dx) <= Math.abs(dy) * 1.5 || !(dx < 0 ? st.canLeft : st.canRight)) return reset();
+      if (Math.abs(dx) <= Math.abs(dy) * 1.2 || !(dx < 0 ? st.canLeft : st.canRight)) return reset();
       st.locked = true;
       if (id !== null) e.currentTarget.setPointerCapture?.(id);
+      if (typeof window !== 'undefined') window.getSelection?.()?.removeAllRanges();
       suppressClick.current = true;
       onLock?.();
       if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
@@ -78,10 +79,14 @@ export function useCommunitySwipe({ left, right, onLock, disabled }: SwipeOption
   function end(e: SyntheticEvent<HTMLDivElement>, x: number, y: number, id: number | null) {
     const st = drag.current;
     if (!st || st.id !== id) return;
-    if (!st.locked || disabled) return reset();
+    if (disabled) return reset();
+    if (!st.locked) {
+      if (Math.abs(x - st.x) < 24 || Math.abs(x - st.x) <= Math.abs(y - st.y) * 1.2) return reset();
+      suppressClick.current = true;
+    }
     e.stopPropagation();
     const distance = Math.abs(x - st.x);
-    if (distance <= Math.abs(y - st.y) * 1.5) return reset();
+    if (distance <= Math.abs(y - st.y) * 1.2) return reset();
     const speed = distance / Math.max(1, Date.now() - st.start);
     const next = x < st.x ? st.canLeft && left : st.canRight && right;
     if (!next || (distance < 42 && (distance < 24 || speed < 0.28))) return reset();
@@ -116,7 +121,10 @@ export function useCommunitySwipe({ left, right, onLock, disabled }: SwipeOption
       if (drag.current?.id === e.pointerId) reset();
     },
     onPointerLeave(e) {
-      if (drag.current?.id === e.pointerId) reset();
+      if (drag.current?.id === e.pointerId && !drag.current.locked) reset();
+    },
+    onDragStartCapture(e) {
+      if (drag.current) e.preventDefault();
     },
     onClickCapture(e) {
       if (suppressClick.current && e.detail > 0 && e.target instanceof Element && e.currentTarget.contains(e.target)) {
@@ -126,4 +134,26 @@ export function useCommunitySwipe({ left, right, onLock, disabled }: SwipeOption
       }
     },
   };
+}
+
+export function categorySwipeOptions<T extends string>(
+  items: readonly T[], value: T, select: (item: T) => void, edges: SwipeOptions = {}
+): SwipeOptions {
+  const index = items.indexOf(value);
+  // Saved posts are a separate filter, not a boundary of the normal topic list.
+  if (index < 0 && items.length) {
+    const backToFirst = () => select(items[0]);
+    return { ...edges, left: backToFirst, right: backToFirst };
+  }
+  return {
+    ...edges,
+    left: index < items.length - 1 ? () => select(items[index + 1]) : edges.left,
+    right: index > 0 ? () => select(items[index - 1]) : edges.right,
+  };
+}
+
+export function useCategorySwipe<T extends string>(
+  items: readonly T[], value: T, select: (item: T) => void, edges?: SwipeOptions
+) {
+  return useCommunitySwipe(categorySwipeOptions(items, value, select, edges));
 }

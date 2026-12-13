@@ -96,7 +96,7 @@ export function useUnreadPreferencesState({
     setKomaWatermarks(loadRoomReadWatermarks(komaWmStorageKey));
 
     if (typeof window !== 'undefined') {
-      const parsedKoma = readCachedJson<Partial<DmThreadPrefs> | null>('komanavi_koma_thread_prefs_v1', null);
+      const parsedKoma = readCachedJson<Partial<DmThreadPrefs>>('komanavi_koma_thread_prefs_v2_' + (sessionUserId ?? 'anon'), readCachedJson('komanavi_koma_thread_prefs_v1', {}));
       if (parsedKoma && typeof parsedKoma === 'object') {
         setKomaPrefs({
           pinned: Array.isArray(parsedKoma.pinned) ? parsedKoma.pinned : [],

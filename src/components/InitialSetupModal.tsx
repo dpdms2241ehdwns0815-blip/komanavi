@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useRef, useEffect, useMemo, useState } from 'react';
 import {
   deriveGradeFromAdmissionYear,
   getCurrentJapaneseAcademicYear,
@@ -38,7 +38,7 @@ interface InitialSetupModalProps {
   onReplaceTransitFavorites?: (stations: string[], lines: string[]) => void;
   onSetFirstPeriodReminder: (enabled: boolean) => void;
   onSetAcademicNoticePush: (enabled: boolean) => void;
-  onSetLocationSharing: (enabled: boolean) => void;
+  onSetLocationSharing: (enabled: boolean) => void | Promise<void>;
   onCompleteSetup: () => void | Promise<void>;
   onToast?: (msg: string) => void;
 }
@@ -82,13 +82,16 @@ export function InitialSetupModal({
   const [draftFaculty, setDraftFaculty] = useState('');
   const [draftYear, setDraftYear] = useState('');
   const [draftFirstPeriodReminder, setDraftFirstPeriodReminder] = useState(true);
-  const [draftLocationSharing, setDraftLocationSharing] = useState(true);
+  const [draftLocationSharing, setDraftLocationSharing] = useState(locationSharing);
   const [step1Error, setStep1Error] = useState<string | null>(null);
   const [step2Error, setStep2Error] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const initialized = useRef(false);
   useEffect(() => {
-    if (!open) return;
+    if (!open) { initialized.current = false; return; }
+    if (initialized.current) return;
+    initialized.current = true;
     setStep(1);
     setCustomInput('');
     setDraftCampus('');
@@ -97,11 +100,11 @@ export function InitialSetupModal({
     setDraftFaculty('');
     setDraftYear('');
     setDraftFirstPeriodReminder(true);
-    setDraftLocationSharing(true);
+    setDraftLocationSharing(locationSharing);
     setStep1Error(null);
     setStep2Error(null);
     setSaving(false);
-  }, [open]);
+  }, [open, locationSharing]);
 
   const totalFavsCount = draftStations.length + draftLines.length;
   const addTransitFavorite = (kind: 'station' | 'line', value: string) => {
@@ -194,7 +197,7 @@ export function InitialSetupModal({
 
   void favoriteStations;
   void favoriteLines;
-  void locationSharing;
+
   const totalFavs = draftStations.length + draftLines.length;
 
   const handleFinish = async () => {
@@ -218,11 +221,11 @@ export function InitialSetupModal({
       onReplaceTransitFavorites(draftStations, draftLines);
     }
     onSetFirstPeriodReminder(draftFirstPeriodReminder);
-    if (!isGuest && FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation) {
-      onSetLocationSharing(draftLocationSharing);
-    }
     setSaving(true);
     try {
+      if (!isGuest && FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation && draftLocationSharing !== locationSharing) {
+        await onSetLocationSharing(draftLocationSharing);
+      }
       await onCompleteSetup();
     } finally {
       setSaving(false);

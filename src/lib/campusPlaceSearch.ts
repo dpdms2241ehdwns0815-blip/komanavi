@@ -32,7 +32,7 @@ export async function searchCampusNearbyPlaces(
   try {
     const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
       clean
-    )}&addressdetails=1&limit=8`;
+    )}&addressdetails=1&accept-language=ja&limit=8`;
     const resp = await fetch(url, {
       headers: { Accept: 'application/json' },
     });

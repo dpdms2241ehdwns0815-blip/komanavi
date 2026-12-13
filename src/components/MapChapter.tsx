@@ -64,6 +64,8 @@ interface MapChapterProps {
   onRequireAuthGate?: (reasonText: string, title?: string) => void;
   nickname?: string;
   locationSharing: boolean;
+  sharingPending?: boolean;
+  sharingDisplay?: boolean;
   faculty?: string;
   assignedCampus?: CampusName;
   selectedCampus: CampusName;
@@ -90,6 +92,7 @@ function formatRadiusLabel(meters: MapRadiusMeters): string {
 }
 
 function MapChapterInner(props: MapChapterProps) {
+  const sharingDisplay = props.sharingDisplay ?? props.locationSharing;
   const [liveCampuses, setLiveCampuses] = useState<LiveCampusV6[]>([]);
   const [livePings, setLivePings] = useState<LiveLocationPingRow[]>([]);
   const [stationModalOpen, setStationModalOpen] = useState(false);
@@ -390,12 +393,23 @@ function MapChapterInner(props: MapChapterProps) {
   useEffect(() => {
     if (!props.locationSharing || watchCenterLat === null || watchCenterLng === null) return;
     const activeUid = props.userId || '';
-    return startCampusGeofenceWatch({
+    let stopped = false;
+    lastRemotePingAtRef.current = 0;
+    sentClearPingRef.current = false;
+    const clear = () => {
+      if (!activeUid) return;
+      lastRemotePingAtRef.current = 0;
+      void clearCampusLocationPing(activeUid);
+    };
+    const clearIfHidden = () => { if (document.hidden) clear(); };
+    document.addEventListener('visibilitychange', clearIfHidden);
+    const stop = startCampusGeofenceWatch({
       enabled: props.locationSharing,
       centerLat: watchCenterLat,
       centerLng: watchCenterLng,
       totalRadiusMeters: props.radiusMeters,
       onUpdate: (snap) => {
+        if (stopped || document.hidden) return;
         const prev = lastGeofenceSnapRef.current;
         const distChanged =
           snap.distanceMeters === null
@@ -422,7 +436,7 @@ function MapChapterInner(props: MapChapterProps) {
               lat: snap.lat,
               lng: snap.lng,
               radiusMeters: props.radiusMeters,
-            });
+            }).then(() => { if (stopped || document.hidden) clear(); });
           }
         } else if (!snap.insideSpace && !sentClearPingRef.current) {
           sentClearPingRef.current = true;
@@ -430,6 +444,12 @@ function MapChapterInner(props: MapChapterProps) {
         }
       },
     });
+    return () => {
+      stopped = true;
+      document.removeEventListener('visibilitychange', clearIfHidden);
+      stop();
+      clear();
+    };
   }, [
     props.locationSharing,
     watchCenterLat,
@@ -470,8 +490,10 @@ function MapChapterInner(props: MapChapterProps) {
         <button
           type="button"
           role="switch"
-          aria-checked={props.isGuest ? false : props.locationSharing}
-          aria-label={`位置共有 ${props.isGuest ? 'OFF' : props.locationSharing ? 'ON' : 'OFF'}`}
+          aria-busy={props.sharingPending}
+          disabled={props.sharingPending}
+          aria-checked={props.isGuest ? false : sharingDisplay}
+          aria-label={`位置共有 ${props.isGuest ? 'OFF' : sharingDisplay ? 'ON' : 'OFF'}`}
           onClick={() => {
             if (props.isGuest) {
               props.onRequireAuthGate?.(
@@ -486,21 +508,21 @@ function MapChapterInner(props: MapChapterProps) {
         >
           <span
             className={`text-[12px] font-semibold ${
-              !props.isGuest && props.locationSharing
+              !props.isGuest && sharingDisplay
                 ? 'text-[var(--kn-text-primary)]'
                 : 'text-[var(--kn-text-secondary)]'
             }`}
           >
-            位置共有 {!props.isGuest && props.locationSharing ? 'ON' : 'OFF'}
+            位置共有 {props.sharingPending ? '設定中…' : !props.isGuest && props.locationSharing ? 'ON' : 'OFF'}
           </span>
           <span
             className={`relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full p-[2px] transition-colors ${
-              !props.isGuest && props.locationSharing ? 'bg-[var(--kn-status-success)]' : 'bg-[var(--kn-border-strong)]'
+              !props.isGuest && sharingDisplay ? 'bg-[var(--kn-status-success)]' : 'bg-[var(--kn-border-strong)]'
             }`}
           >
             <span
               className={`inline-block h-[18px] w-[18px] rounded-full bg-[#FFFFFF] shadow transition-transform duration-200 ${
-                !props.isGuest && props.locationSharing ? 'translate-x-[16px]' : 'translate-x-0'
+                !props.isGuest && sharingDisplay ? 'translate-x-[16px]' : 'translate-x-0'
               }`}
             />
           </span>
@@ -608,7 +630,7 @@ function MapChapterInner(props: MapChapterProps) {
             )}
           </div>
           {((props.favoriteStations?.length ?? 0) + (props.favoriteLines?.length ?? 0)) > 0 && (
-            <span className="crayon-yellow-badge px-1.5 py-0.5 kn-tag shrink-0">
+            <span className="kn-transit-star px-2 py-0.5 kn-tag shrink-0">
               ★ {(props.favoriteStations?.length ?? 0) + (props.favoriteLines?.length ?? 0)}
             </span>
           )}
@@ -1027,7 +1049,7 @@ function MapChapterInner(props: MapChapterProps) {
                           }}
                           className={`px-2.5 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1 ${
                             isFav
-                              ? 'crayon-yellow-badge'
+                              ? 'kn-transit-star'
                               : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
                           }`}
                         >
@@ -1060,7 +1082,7 @@ function MapChapterInner(props: MapChapterProps) {
                           }}
                           className={`px-2.5 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1 ${
                             isFav
-                              ? 'crayon-yellow-badge'
+                              ? 'kn-transit-star'
                               : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
                           }`}
                         >

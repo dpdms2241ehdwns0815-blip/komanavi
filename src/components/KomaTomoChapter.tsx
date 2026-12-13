@@ -34,9 +34,10 @@ import { isDuplicateKomaPhoto } from '@/lib/komaPhotoDedup';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import type { ViralCardInput } from '@/lib/viralCardRenderer';
-import { type CampusGroupRoom } from '@/lib/campusGroups';
+import { FEED_FILTERS, type FeedFilter } from '@/lib/campusFeed';
+import { GROUP_FILTERS, type GroupFilter, type CampusGroupRoom } from '@/lib/campusGroups';
 import { KomaAgeWheelPicker } from '@/components/koma/KomaAgeWheelPicker';
-import { useCommunitySwipe } from '@/components/koma/useCommunitySwipe';
+import { categorySwipeOptions, useCommunitySwipe } from '@/components/koma/useCommunitySwipe';
 import type { KomaIncomingTalkRequest } from '@/components/koma/KomaInboxModal';
 import {
   DEFAULT_CAMPUS_FOCUS_AREAS,
@@ -92,7 +93,6 @@ import {
   getExpandableSheetOverlayClass,
   useExpandableSheet,
 } from '@/lib/useSwipeToClose';
-import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
 import { KOMA_POST_ONBOARDING_STEPS, TutorialLiveCoachHud } from '@/components/TutorialOverlay';
 import { hapticLight, hapticSuccess } from '@/lib/haptics';
@@ -115,7 +115,7 @@ import type {
 type CommunityTab = 'groups' | 'feed' | 'talk' | 'my';
 const communityTitles = { groups: '募集', feed: 'フィード', talk: 'トーク', my: 'マイページ' } as const;
 
-const communityIcons = { groups: 'users', feed: 'note', talk: 'message', my: 'user' } as const;
+const communityIcons = { groups: 'users', feed: 'note', talk: 'plane', my: 'user' } as const;
 
 const VOICE_INTRO_ERRORS: Record<VoiceIntroError, string> = {
   unsupported: 'この環境では音声を録音できません。',
@@ -126,6 +126,7 @@ const VOICE_INTRO_ERRORS: Record<VoiceIntroError, string> = {
 
 interface KomaTomoChapterProps {
   onExit: () => void;
+  onSwipeToMap?: () => void;
   uni: UniversityName;
   userId?: string | null;
   userEmail?: string;
@@ -240,15 +241,16 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const [mutedKthIds, setMutedKthIds] = useState<string[]>([]);
   const [deletedKthIds, setDeletedKthIds] = useState<string[]>([]);
 
+  const threadPrefsKey = 'komanavi_koma_thread_prefs_v2_' + (props.userId ?? 'anon');
   useEffect(() => {
     const parsed = readCachedJson<{ pinned?: string[]; muted?: string[]; deleted?: string[] }>(
-      'komanavi_koma_thread_prefs_v1',
-      {}
+      threadPrefsKey,
+      readCachedJson('komanavi_koma_thread_prefs_v1', {})
     );
-    if (Array.isArray(parsed?.pinned)) setPinnedKthIds(parsed.pinned);
-    if (Array.isArray(parsed?.muted)) setMutedKthIds(parsed.muted);
-    if (Array.isArray(parsed?.deleted)) setDeletedKthIds(parsed.deleted);
-  }, []);
+    setPinnedKthIds(Array.isArray(parsed?.pinned) ? parsed.pinned : []);
+    setMutedKthIds(Array.isArray(parsed?.muted) ? parsed.muted : []);
+    setDeletedKthIds(Array.isArray(parsed?.deleted) ? parsed.deleted : []);
+  }, [threadPrefsKey]);
 
   const persistKomaThreadPrefs = (next: { pinned?: string[]; muted?: string[]; deleted?: string[] }) => {
     const p = next.pinned ?? pinnedKthIds;
@@ -259,7 +261,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     setDeletedKthIds(d);
     if (typeof window !== 'undefined') {
       const nextPrefs = { pinned: p, muted: m, deleted: d };
-      writeCachedJson('komanavi_koma_thread_prefs_v1', nextPrefs);
+      writeCachedJson(threadPrefsKey, nextPrefs);
       window.dispatchEvent(new CustomEvent('komanavi-koma-prefs-changed', { detail: nextPrefs }));
     }
   };
@@ -314,9 +316,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const [savedSignal, setSavedSignal] = useState(0);
   const menuOrigin = useRef<(() => void) | undefined>(undefined);
   const [quickActionOpen, setQuickActionOpen] = useState(false);
-  const [quickActionExpanded, setQuickActionExpanded] = useState(false);
-  const quickActionTouchStartY = useRef<number | null>(null);
-  const quickActionDidSwipe = useRef(false);
+  const menuSwipe = useCommunitySwipe({ right: () => setQuickActionOpen(false) });
   const [viralShareInput, setViralShareInput] = useState<ViralCardInput | null>(null);
 
   const { externalOpenGroupId, onClearExternalOpenGroupId } = props;
@@ -386,7 +386,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
   useOverlayLock(quickActionOpen, () => setQuickActionOpen(false));
   useEffect(() => {
-    if (!quickActionOpen) { setQuickActionExpanded(false); setMenuPage(null); }
+    if (!quickActionOpen) { setMenuPage(null); }
   }, [quickActionOpen]);
   const [excludeSameDeptAndYear, setExcludeSameDeptAndYear] = useState(false);
 
@@ -539,7 +539,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
   const myEditSheet = useExpandableSheet({ onClose: closeMyEdit });
   const msgLikeSheet = useExpandableSheet({ onClose: () => setMsgLikeTarget(null) });
-  const komaChipDrag = useHorizontalDragScroll();
   const komaScrollRef = useRef<HTMLDivElement>(null);
   const groupsRefreshRef = useRef<(() => Promise<void>) | null>(null);
   const feedRefreshRef = useRef<(() => Promise<void>) | null>(null);
@@ -681,7 +680,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     markRequestStatus(req.profile.id, 'declined');
     setKomaCooldowns(recordKomaRequestRejected(cooldownScope, req.profile.id));
     void hapticLight();
-    props.onToast?.('メッセージリクエストを辞退しました');
+    props.onToast?.('トークリクエストを辞退しました');
   };
 
   const handleBlockFromRequest = async (req: KomaIncomingTalkRequest) => {
@@ -852,7 +851,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       items.push({
         id: nid,
         kind: 'like',
-        title: `${req.profile.name}さんからメッセージリクエスト`,
+        title: `${req.profile.name}さんからトークリクエスト`,
         body: `【${req.purposeTag}】${req.message}`,
         time: req.receivedAt,
         read: readKomaNotifIds.includes(nid) || seenRequestIds.includes(req.id),
@@ -1160,12 +1159,32 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     }
   };
 
-  const komaInnerSwipeRef = useCommunitySwipe({
-    left: () => selectCommunityTab(komaMainView === 'groups' && FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed ? 'feed' : 'talk'),
-    right: komaMainView === 'feed' ? () => selectCommunityTab('groups') : undefined,
-    onLock: komaPull.cancelPull,
-    disabled: inboxOpen || quickActionOpen,
+  // One gesture owner covers the header, topic strip, results and empty space.
+  // When crossing sections, enter on the adjacent topic so a reverse swipe undoes it.
+  const [groupFilter, setGroupFilter] = useState<GroupFilter>('すべて');
+  const [feedFilter, setFeedFilter] = useState<FeedFilter>('すべて');
+  const scrollToTop = () => komaScrollRef.current?.scrollTo({ top: 0 });
+  const chooseGroup = (filter: GroupFilter) => { setGroupFilter(filter); scrollToTop(); };
+  const chooseFeed = (filter: FeedFilter) => { setFeedFilter(filter); scrollToTop(); };
+  const swipeOptions = { onLock: komaPull.cancelPull, disabled: inboxOpen || quickActionOpen };
+  const groupsSwipe = categorySwipeOptions(props.isGuest ? ['すべて'] : GROUP_FILTERS, groupFilter, chooseGroup, {
+    ...swipeOptions,
+    right: props.onSwipeToMap,
+    left: () => {
+      if (!FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed) return selectCommunityTab('talk');
+      chooseFeed('すべて');
+      selectCommunityTab('feed');
+    },
   });
+  const feedSwipe = categorySwipeOptions(props.isGuest ? ['すべて'] : FEED_FILTERS, feedFilter, chooseFeed, {
+    ...swipeOptions,
+    right: () => {
+      chooseGroup(props.isGuest ? 'すべて' : GROUP_FILTERS[GROUP_FILTERS.length - 1]);
+      selectCommunityTab('groups');
+    },
+    left: () => selectCommunityTab('talk'),
+  });
+  const communitySwipe = useCommunitySwipe(komaMainView === 'groups' ? groupsSwipe : feedSwipe);
 
   const openProfileSettings = () => {
     setDraftSpecs(props.mySpecs);
@@ -1213,9 +1232,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
     return (
     <>
-      <div className={`shrink-0 ${tab === 'feed' ? 'bg-[var(--kn-surface)] pb-1' : 'pb-[14px]'} ${close ? 'pt-[var(--sat)]' : ''}`}>
+      <div className={`shrink-0 bg-[var(--kn-surface)] ${tab === 'feed' ? 'pb-1' : tab === 'talk' || tab === 'my' ? 'pb-[14px]' : ''} ${close ? 'pt-[var(--sat)]' : ''}`}>
         <AppHeader variant="canvas" title={communityTitles[tab]}
-          className={tab === 'feed' ? '!bg-[var(--kn-surface)]' : ''} right={
+          className="!bg-[var(--kn-surface)]" right={
           <div className="flex gap-1">
             <button type="button" aria-label="検索" aria-expanded={searchTab === tab}
               className="grid place-items-center w-[40px] h-[40px] bg-brand text-white rounded-full kn-press"
@@ -1278,7 +1297,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       <div
         ref={komaPull.containerRef}
         {...komaPull.handlers}
-        className={`relative h-full w-full max-w-full overflow-hidden flex flex-col ${komaMainView === 'feed' ? 'bg-[var(--kn-surface)]' : 'bg-[var(--kn-bg)]'}`}
+        className={`relative h-full w-full max-w-full overflow-hidden flex flex-col bg-[var(--kn-surface)]`}
       >
         <PullToRefreshIndicator
           indicatorRef={komaPull.indicatorRef}
@@ -1286,13 +1305,13 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           refreshing={komaPull.refreshing}
           armed={komaPull.armed}
         />
-        <div {...komaInnerSwipeRef} data-no-chapter-swipe={komaMainView === 'feed' ? 'strict' : undefined}
-          className="relative flex flex-col flex-1 min-h-0">
+        <div {...communitySwipe} data-no-chapter-swipe="strict"
+          className="relative flex flex-col flex-1 min-h-0 touch-pan-y bg-[var(--kn-surface)]">
         {renderCommunityChrome(komaMainView)}
         <div
           ref={komaPull.contentRef}
           style={komaPull.contentStyle}
-          className={`relative z-10 min-h-0 flex-1 w-full max-w-full overflow-y-auto overflow-x-hidden no-scrollbar pb-28 ${komaPull.contentClassName}`}
+          className={`relative z-10 min-h-0 flex-1 w-full max-w-full overflow-y-auto overflow-x-hidden no-scrollbar pb-28 touch-pan-y bg-[var(--kn-surface)] ${komaPull.contentClassName}`}
         >
 
         <div data-community-panel className={subtabAnimClass}>
@@ -1364,7 +1383,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
   if (!hasRequiredKomaPhotos) {
     return (
-      <div className="flex flex-col h-full">
+      <div className="flex flex-col h-full bg-[var(--kn-surface)]">
         <button type="button" aria-label="コマナビに戻る" className="shrink-0 ml-3 rounded-full bg-white shadow-sm w-[44px] h-[44px] kn-press" onClick={props.onExit}>←</button>
       <KomaOnboardingWizard
         uniName={props.uni}
@@ -1413,7 +1432,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     <div
       ref={komaPull.containerRef}
       {...komaPull.handlers}
-      className={`relative h-full w-full max-w-full overflow-hidden ${komaMainView === 'feed' ? 'bg-[var(--kn-surface)]' : 'bg-[var(--kn-bg)]'}`}
+      className={`relative h-full w-full max-w-full overflow-hidden bg-[var(--kn-surface)]`}
     >
       <PullToRefreshIndicator
         indicatorRef={komaPull.indicatorRef}
@@ -1423,24 +1442,25 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       />
       <div
         ref={komaPull.contentRef}
-        {...komaInnerSwipeRef}
-        data-no-chapter-swipe={komaMainView === 'feed' ? 'strict' : undefined}
+        {...communitySwipe}
+        data-no-chapter-swipe="strict"
         title="コマ友"
         style={komaPull.contentStyle}
-        className={`relative z-10 h-full w-full max-w-full flex flex-col overflow-hidden ${komaPull.contentClassName}`}
+        className={`relative z-10 h-full w-full max-w-full flex flex-col overflow-hidden touch-pan-y bg-[var(--kn-surface)] ${komaPull.contentClassName}`}
       >
       {renderCommunityChrome(komaMainView)}
       <div
         ref={komaScrollRef}
         data-campus-feed-scroll
         data-community-panel
-        className={`${inboxOpen ? '' : subtabAnimClass} relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-[calc(148px+var(--sab))] overscroll-y-contain ${
-          komaMainView === 'groups' ? 'bg-[var(--kn-bg)]' : 'bg-[var(--kn-surface)]'
-        }`}
+        className={`${inboxOpen ? '' : subtabAnimClass} relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-[calc(148px+var(--sab))] overscroll-y-contain touch-pan-y bg-[var(--kn-surface)]`}
       >
         <div className="min-h-full">
         <div className={komaMainView === 'groups' ? 'min-h-full' : 'hidden'}>
           <CampusGroupsAndOpenChat
+            catFilter={groupFilter}
+            setCatFilter={chooseGroup}
+            isActive={komaMainView === 'groups'}
             searchOpen={searchTab === 'groups'}
             key={`${props.uni}:${props.userId ?? ''}:${komaTourActive}:${isMasterUser}:${Boolean(props.isGuest)}`}
             uni={props.uni}
@@ -1480,6 +1500,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         </div>
         {FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed && <div className={komaMainView === 'feed' ? 'min-h-full' : 'hidden'}>
           <CampusInstagramFeed
+              catFilter={feedFilter} setCatFilter={chooseFeed}
             searchOpen={searchTab === 'feed'}
             profileSearchOpen={searchTab === 'my'}
             savedSignal={savedSignal}
@@ -1638,12 +1659,12 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             <div
               ref={myEditSheet.sheetRef}
               {...myEditSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(myEditSheet.isFullscreen, myEditSheet.hasSheetInteracted, 'h-[88dvh]')} !bg-[var(--kn-bg)]`}
+              className={`${getExpandableSheetFrameClass(myEditSheet.isFullscreen, myEditSheet.hasSheetInteracted, 'h-[88dvh]')} !bg-[var(--kn-surface)]`}
             >
               <div
                 ref={myEditSheet.headerDragZoneRef}
                 {...myEditSheet.headerHandlers}
-                className="pt-2.5 pb-2 px-4 bg-[var(--kn-bg)] shrink-0 cursor-grab active:cursor-grabbing select-none"
+                className="pt-2.5 pb-2 px-4 bg-[var(--kn-surface)] shrink-0 cursor-grab active:cursor-grabbing select-none"
               >
                 <SheetGrabberBar grabberProps={myEditSheet.grabberProps} isFullscreen={myEditSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
@@ -1659,7 +1680,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 </div>
               </div>
 
-              <div ref={myEditSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar px-3.5 pt-1 pb-4 space-y-3.5 bg-[var(--kn-bg)]">
+              <div ref={myEditSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar px-3.5 pt-1 pb-4 space-y-3.5 bg-[var(--kn-surface)]">
                 {/* Identity Summary Hero */}
                 <div className="kn-section-card p-4 flex items-center gap-3.5">
                   <KomaPhotoAvatar photo={draftPhotos[0]} sizeClass="w-14 h-14 shrink-0" />
@@ -1999,7 +2020,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 </section>}
               </div>
 
-              <div className="px-3.5 pt-2 bg-[var(--kn-bg)] safe-sheet-pb">
+              <div className="px-3.5 pt-2 bg-[var(--kn-surface)] safe-sheet-pb">
                 <button
                   type="button"
                   onClick={handleSaveMyCard}
@@ -2179,6 +2200,12 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     onToggleMute={() => toggleKomaMute(activeThread.id)}
                     isPinned={pinnedKthIds.includes(activeThread.id)}
                     onTogglePin={() => toggleKomaPin(activeThread.id)}
+                      onDeleteThread={() => {
+                        persistKomaThreadPrefs({ deleted: Array.from(new Set([...deletedKthIds, activeThread.id])) });
+                        props.onMarkThreadRead(activeThread.id);
+                        setActiveKthId(null);
+                        setInboxOpen(true);
+                      }}
                     onOpenPartnerProfile={() => {
                       if (prof) openProfileSheet(prof);
                       else setSheetProfileId(activeThread.profileId);
@@ -2313,42 +2340,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
               onClick={() => setQuickActionOpen(false)}
               className="absolute inset-0 bg-[#191F28]/35 anim-fade"
             />
-            <div className={`relative w-full max-w-full bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] rounded-t-[var(--kn-radius-sheet)] shadow-[var(--kn-shadow-sheet)] p-4 safe-sheet-pb space-y-3 anim-up overflow-y-auto ${quickActionExpanded ? 'h-[90dvh]' : 'max-h-[85dvh]'}`}>
-              <button
-                type="button"
-                aria-label={quickActionExpanded ? '下にスワイプして閉じる' : '上にスワイプして開く'}
-                onTouchStart={(event) => {
-                  quickActionTouchStartY.current = event.touches[0]?.clientY ?? null;
-                }}
-                onTouchEnd={(event) => {
-                  const startY = quickActionTouchStartY.current;
-                  quickActionTouchStartY.current = null;
-                  const endY = event.changedTouches[0]?.clientY;
-                  if (startY === null || endY === undefined) return;
-                  const deltaY = endY - startY;
-                  if (Math.abs(deltaY) < 45) return;
-                  quickActionDidSwipe.current = true;
-                  if (deltaY <= -45) setQuickActionExpanded(true);
-                  if (deltaY >= 55) {
-                    if (quickActionExpanded) setQuickActionExpanded(false);
-                    else setQuickActionOpen(false);
-                  }
-                }}
-                onClick={() => {
-                  if (quickActionDidSwipe.current) {
-                    quickActionDidSwipe.current = false;
-                    return;
-                  }
-                  setQuickActionExpanded((expanded) => !expanded);
-                }}
-                className="w-full h-5 -mt-1 flex items-center justify-center touch-manipulation cursor-grab"
-              >
-                <span className="w-10 h-1 bg-[var(--kn-border-strong)] rounded-full" />
-              </button>
+            <div {...menuSwipe} role="dialog" aria-modal="true" aria-label="コマ友メニュー" className="kn-koma-menu relative overflow-y-auto space-y-3">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--kn-border-subtle)]">
                 <div className="min-w-0">
-                  <h3 className="kn-title">コマ友 クイックアクション</h3>
-                  <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">下のタブを再タップしても開けます</p>
+                  <h3 className="kn-title">コマ友</h3>
                 </div>
                 <button
                   type="button"

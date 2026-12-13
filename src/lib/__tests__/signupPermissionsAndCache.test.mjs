@@ -19,7 +19,7 @@ test('AndroidManifest declares scoped permissions and disables broad storage/med
     assert.ok(manifest.includes(perm), `AndroidManifest.xml must declare ${perm}`);
   }
   assert.equal(manifest.includes('android.permission.READ_MEDIA_IMAGES'), false);
-  assert.match(manifest, /tools:node="remove" android:name="android.permission.RECORD_AUDIO"/);
+  assert.match(manifest, /<uses-permission android:name="android.permission.RECORD_AUDIO" \/>/);
   assert.equal(manifest.includes('android.permission.READ_EXTERNAL_STORAGE'), false);
   assert.match(manifest, /android:usesCleartextTraffic="false"/);
   assert.equal(manifest.includes('WRITE_EXTERNAL_STORAGE'), false, 'Legacy external storage write access is not used');

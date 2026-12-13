@@ -40,7 +40,7 @@ export const userAccountStore = createExternalStore<UserAccountState>({
   faculty: '',
   year: '',
   permPush: false,
-  permLocation: true,
+  permLocation: false,
   permStorage: false,
   permClipboard: false,
   permCamera: false,

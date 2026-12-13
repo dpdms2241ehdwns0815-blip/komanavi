@@ -304,7 +304,7 @@ create table if not exists public.timetable_items (
   custom_room text not null default '未定',
   custom_prof text not null default '担当教員',
   credits numeric(3,1) not null default 2.0,
-  color_idx smallint not null default 0 check (color_idx between 0 and 7), -- 8 Muted Editorial Colors
+  color_idx smallint not null default 0 check (color_idx between 0 and 15),
   target_grade text not null default 'A+' check (target_grade in ('A+', 'S', 'A', 'B', 'C', 'D', 'F', 'P')),
   category text not null default '専門選択',
   pass_fail boolean not null default false,

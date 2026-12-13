@@ -39,15 +39,26 @@ export const OFFICIAL_BOARDS = [
 ] as const;
 
 export const TT_COLORS = [
-  { id: 0, name: 'Dusty Rose', bg: '#FFEEEE', ink: '#A51926' },
-  { id: 1, name: 'Sage Mint', bg: '#F0FAF6', ink: '#027648' },
-  { id: 2, name: 'Sand Beige', bg: '#FFF3E0', ink: '#333D4B' },
-  { id: 3, name: 'Slate Blue', bg: '#EBF1FF', ink: '#003AAD' },
-  { id: 4, name: 'Mist Lavender', bg: '#F9F0FC', ink: '#65237B' },
-  { id: 5, name: 'Warm Oat', bg: '#FFF9E7', ink: '#333D4B' },
-  { id: 6, name: 'Clay Peach', bg: '#FFE0B0', ink: '#333D4B' },
-  { id: 7, name: 'Cloud Gray', bg: '#F2F4F6', ink: '#333D4B' },
+  { id: 0, name: 'Soft Blue', bg: '#E8F3FF', ink: '#191F28' },
+  { id: 1, name: 'Soft Mint', bg: '#E5F7F0', ink: '#191F28' },
+  { id: 2, name: 'Soft Lavender', bg: '#F1EDFF', ink: '#191F28' },
+  { id: 3, name: 'Soft Coral', bg: '#FFECEE', ink: '#191F28' },
+  { id: 4, name: 'Soft Peach', bg: '#FFF2E2', ink: '#191F28' },
+  { id: 5, name: 'Soft Sky', bg: '#E6F6FC', ink: '#191F28' },
+  { id: 6, name: 'Soft Sage', bg: '#EDF6E5', ink: '#191F28' },
+  { id: 7, name: 'Soft Lemon', bg: '#FEF8D6', ink: '#191F28' },
 ];
+
+/** Maps legacy 16-color or out-of-range indices cleanly onto the 8 clear pastel tints. */
+export function normalizeTimetableColorIdx(colorIdx: number | undefined | null): number {
+  const n = typeof colorIdx === 'number' && Number.isFinite(colorIdx) ? Math.trunc(colorIdx) : 0;
+  const count = TT_COLORS.length;
+  return ((n % count) + count) % count;
+}
+
+export function getTimetableColorSpec(colorIdx: number | undefined | null) {
+  return TT_COLORS[normalizeTimetableColorIdx(colorIdx)] ?? TT_COLORS[0];
+}
 
 export const COURSE_CATEGORIES: CourseCategory[] = ['教養', '外国語', '専門必修', '専門選択', '自由'];
 
@@ -510,28 +521,179 @@ export function selectPopularComments(
   return scored.slice(0, maxCount).map((s) => s.comment);
 }
 
+export interface DistinctColorPickCourse {
+  day: number;
+  period?: number;
+  spanPeriods?: number;
+  colorIdx: number;
+  colorLocked?: boolean;
+  id?: string;
+  name?: string;
+}
+
+function hashSeedString(seed: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function coursePeriodBounds(c: { period?: number; spanPeriods?: number }): [number, number] | null {
+  if (typeof c.period !== 'number' || !Number.isFinite(c.period)) return null;
+  const start = Math.trunc(c.period);
+  const span =
+    typeof c.spanPeriods === 'number' && Number.isFinite(c.spanPeriods)
+      ? Math.max(1, Math.min(4, Math.trunc(c.spanPeriods)))
+      : 1;
+  return [start, start + span - 1];
+}
+
+function isAdjacentSlot(
+  a: { day: number; period?: number; spanPeriods?: number },
+  b: { day: number; period?: number; spanPeriods?: number }
+): boolean {
+  const aBounds = coursePeriodBounds(a);
+  const bBounds = coursePeriodBounds(b);
+  if (!aBounds || !bBounds) return false;
+  const [aStart, aEnd] = aBounds;
+  const [bStart, bEnd] = bBounds;
+  if (a.day === b.day) {
+    // Vertically adjacent or touching on the same day
+    return Math.abs(aStart - bEnd) <= 1 || Math.abs(bStart - aEnd) <= 1;
+  }
+  if (Math.abs(a.day - b.day) === 1) {
+    // Horizontally adjacent on neighboring days with overlapping period(s)
+    return aStart <= bEnd && bStart <= aEnd;
+  }
+  return false;
+}
+
 /**
- * Picks a random timetable color index (0..7) avoiding colors already used on the same day.
+ * Picks a balanced timetable color index (0..7), prioritizing:
+ * 1) avoiding colors in adjacent day/period slots,
+ * 2) avoiding colors already used on the same day,
+ * 3) distributing courses evenly across all 8 colors.
  */
 export function pickDistinctDayColor(
-  existingCourses: { day: number; colorIdx: number }[],
+  existingCourses: DistinctColorPickCourse[],
   day: number,
-  extraUsedOnDay: number[] = []
+  extraUsedOnDay: number[] = [],
+  options?: { period?: number; spanPeriods?: number; seedKey?: string }
 ): number {
-  const used = new Set<number>([
-    ...existingCourses.filter((c) => c.day === day).map((c) => c.colorIdx),
-    ...extraUsedOnDay,
-  ]);
-  const all = [0, 1, 2, 3, 4, 5, 6, 7];
-  const available = all.filter((id) => !used.has(id));
-  if (available.length > 0) {
-    return available[Math.floor(Math.random() * available.length)];
+  const paletteSize = TT_COLORS.length;
+  const normalizedExtra = extraUsedOnDay.map((idx) => normalizeTimetableColorIdx(idx));
+  const sameDayCounts = new Array<number>(paletteSize).fill(0);
+  const globalCounts = new Array<number>(paletteSize).fill(0);
+  const adjacentColors = new Set<number>();
+
+  const targetSlot = {
+    day,
+    period: options?.period,
+    spanPeriods: options?.spanPeriods,
+  };
+
+  for (const c of existingCourses) {
+    const cid = normalizeTimetableColorIdx(c.colorIdx);
+    globalCounts[cid] += 1;
+    if (c.day === day) {
+      sameDayCounts[cid] += 1;
+    }
+    if (options?.period !== undefined && isAdjacentSlot(c, targetSlot)) {
+      adjacentColors.add(cid);
+    }
   }
-  // If all 8 colors are already used on that day, pick least-used color
-  const counts = all.map((id) => ({
-    id,
-    n: existingCourses.filter((c) => c.day === day && c.colorIdx === id).length,
-  }));
-  counts.sort((a, b) => a.n - b.n);
-  return counts[0].id;
+  for (const cid of normalizedExtra) {
+    sameDayCounts[cid] += 1;
+    globalCounts[cid] += 1;
+  }
+
+  let bestScore = Infinity;
+  let bestIds: number[] = [];
+  for (let id = 0; id < paletteSize; id++) {
+    const adjPenalty = adjacentColors.has(id) ? 1000 : 0;
+    const dayPenalty = sameDayCounts[id] * 100;
+    const globalPenalty = globalCounts[id] * 10;
+    const score = adjPenalty + dayPenalty + globalPenalty;
+    if (score < bestScore) {
+      bestScore = score;
+      bestIds = [id];
+    } else if (score === bestScore) {
+      bestIds.push(id);
+    }
+  }
+
+  const seed = options?.seedKey
+    ? hashSeedString(options.seedKey)
+    : (Math.abs(Math.trunc(day)) * 3 + Math.abs(Math.trunc(options?.period ?? 1)) * 5 + existingCourses.length);
+  return bestIds[seed % bestIds.length] ?? 0;
+}
+
+/**
+ * Returns true if placing `candidate` with its current `colorIdx` would collide
+ * on the same day, touch an adjacent day/period slot, or over-concentrate one color.
+ */
+export function hasTimetableColorConflict(
+  existingCourses: DistinctColorPickCourse[],
+  candidate: DistinctColorPickCourse
+): boolean {
+  const paletteSize = TT_COLORS.length;
+  const candidateColor = normalizeTimetableColorIdx(candidate.colorIdx);
+  const globalCounts = new Array<number>(paletteSize).fill(0);
+
+  for (const existing of existingCourses) {
+    const cid = normalizeTimetableColorIdx(existing.colorIdx);
+    globalCounts[cid] += 1;
+    if (cid === candidateColor && (existing.day === candidate.day || isAdjacentSlot(existing, candidate))) {
+      return true;
+    }
+  }
+
+  if (existingCourses.length === 0) return false;
+  const minGlobal = Math.min(...globalCounts);
+  return globalCounts[candidateColor] > minGlobal;
+}
+
+/**
+ * Resolves display color indices (0..7) for a timetable plan:
+ * - Preserves `colorLocked` courses (normalized to 0..7)
+ * - Keeps distinct/non-adjacent unlocked courses untouched
+ * - Redistributes unlocked courses that collide on adjacent/same-day slots or cluster on a single color
+ */
+export function resolveDisplayColorMap<T extends DistinctColorPickCourse & { id: string }>(
+  courses: readonly T[]
+): Map<string, number> {
+  const result = new Map<string, number>();
+  if (courses.length === 0) return result;
+
+  const sorted = [...courses].sort((a, b) => {
+    const lockDiff = Number(Boolean(b.colorLocked)) - Number(Boolean(a.colorLocked));
+    if (lockDiff !== 0) return lockDiff;
+    return a.day - b.day || (a.period ?? 0) - (b.period ?? 0) || a.id.localeCompare(b.id);
+  });
+
+  const placed: DistinctColorPickCourse[] = [];
+
+  for (const course of sorted) {
+    const normalized = normalizeTimetableColorIdx(course.colorIdx);
+    if (course.colorLocked) {
+      result.set(course.id, normalized);
+      placed.push({ ...course, colorIdx: normalized });
+      continue;
+    }
+
+    const chosen = hasTimetableColorConflict(placed, { ...course, colorIdx: normalized })
+      ? pickDistinctDayColor(placed, course.day, [], {
+          period: course.period,
+          spanPeriods: course.spanPeriods,
+          seedKey: `${course.id}:${course.name ?? ''}:${course.day}:${course.period ?? 0}`,
+        })
+      : normalized;
+
+    result.set(course.id, chosen);
+    placed.push({ ...course, colorIdx: chosen });
+  }
+
+  return result;
 }

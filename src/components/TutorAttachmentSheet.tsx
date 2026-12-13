@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useGalleryPreview } from '@/hooks/useGalleryPreview';
+import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
@@ -19,9 +20,7 @@ import {
 } from '@/lib/recentChatFiles';
 import {
   cacheDeviceGalleryFile,
-  loadDeviceGalleryPhotos,
   resolveDeviceGalleryFile,
-  type DeviceGalleryPhotoItem,
 } from '@/lib/deviceGallery';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
@@ -39,6 +38,7 @@ export interface TutorAttachmentItem extends ByokMediaAttachment {
 export type AttachmentSheetTab = 'gallery' | 'file' | 'article';
 
 interface TutorAttachmentSheetProps {
+  userId?: string | null;
   open: boolean;
   maxCount: number;
   currentCount: number;
@@ -79,7 +79,7 @@ function utf8ToDataUrl(text: string): string {
 }
 
 export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
-  open,
+  open, userId,
   maxCount,
   currentCount,
   courseContext,
@@ -89,17 +89,12 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
   const [activeTab, setActiveTab] = useState<AttachmentSheetTab>('gallery');
   const [galleryPool, setGalleryPool] = useState<TutorAttachmentItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [cameraReady, setCameraReady] = useState(false);
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const [deviceGalleryPhotos, setDeviceGalleryPhotos] = useState<DeviceGalleryPhotoItem[]>([]);
   const [sheetError, setSheetError] = useState<string | null>(null);
 
   const [articleTitle, setArticleTitle] = useState('');
   const [articleUrl, setArticleUrl] = useState('');
   const [articleBody, setArticleBody] = useState('');
 
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const camStreamRef = useRef<MediaStream | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const nativeCamInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -108,69 +103,13 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
   const sheet = useExpandableSheet({ onClose });
   useOverlayLock(open, onClose);
 
-  const stopCamera = useCallback(() => {
-    camStreamRef.current?.getTracks().forEach((t) => t.stop());
-    camStreamRef.current = null;
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-    setCameraReady(false);
-  }, []);
-
-  const startCamera = useCallback(async () => {
-    setCameraError(null);
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      setCameraError('ライブカメラ表示に未対応の環境です');
-      return;
-    }
-    stopCamera();
-    try {
-      let stream: MediaStream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' } },
-          audio: false,
-        });
-      } catch {
-        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      }
-      camStreamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play().catch(() => undefined);
-      }
-      setCameraReady(true);
-    } catch {
-      setCameraError('カメラ権限が未許可、またはカメラが見つかりません');
-    }
-  }, [stopCamera]);
+  const { videoRef, bindVideo, cameraReady, cameraError, deviceGalleryPhotos } = useGalleryPreview(open && activeTab === 'gallery', userId);
 
   useEffect(() => {
-    if (!open) {
-      stopCamera();
-      setSheetError(null);
-      return;
-    }
+    if (!open) { setSheetError(null); return; }
     setActiveTab('gallery');
     setSelectedIds([]);
-  }, [open, stopCamera]);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (open && activeTab === 'gallery') {
-      void startCamera();
-      void loadDeviceGalleryPhotos(60).then((res) => {
-        if (cancelled) return;
-        setDeviceGalleryPhotos(res.photos);
-      });
-    } else {
-      stopCamera();
-    }
-    return () => {
-      cancelled = true;
-      stopCamera();
-    };
-  }, [open, activeTab, startCamera, stopCamera]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -198,7 +137,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
         const mimeMatch = dataUrl.match(/^data:([^;]+);base64,/);
         const resolvedMime = mimeMatch?.[1] || file.type || 'application/octet-stream';
         if (mediaType === 'image') {
-          void cacheDeviceGalleryFile(file);
+          void cacheDeviceGalleryFile(file, userId || 'local');
         }
         recordRecentChatFile({
           name: file.name || `media_${items.length + 1}`,
@@ -320,12 +259,14 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
         <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
         <div
           ref={sheet.sheetRef}
+          data-attach-tab={activeTab}
+          data-attach-selected={selectedIds.length > 0}
           {...sheet.bodyHandlers}
-          className={getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[72dvh]')}
+          className={getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'kn-attach-size')}
         >
           {/* Sheet Header */}
           <div
-            ref={sheet.headerDragZoneRef}
+            data-attach-header ref={sheet.headerDragZoneRef}
             {...sheet.headerHandlers}
             className="px-4 pt-2.5 pb-2.5 border-b border-[#F2F4F6] shrink-0 cursor-grab active:cursor-grabbing select-none"
           >
@@ -417,7 +358,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
           />
 
           {/* Scrollable Tab Content */}
-          <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-3 space-y-3">
+          <div data-attach-body ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-3 space-y-3">
             {sheetError && (
               <p role="alert" className="px-1 text-[11.5px] font-semibold text-[#BC1B2A]">
                 {sheetError}
@@ -426,15 +367,15 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
 
             {activeTab === 'gallery' && (
               <div className="space-y-2">
-                <div className="grid grid-cols-3 gap-0.5 auto-rows-fr">
+                <div data-gallery-grid className="grid grid-cols-3 gap-0.5 auto-rows-fr">
                   {/* Live Auto-Started 2-Row Tall Camera Tile (Telegram Reference) */}
                   <button
                     type="button"
                     onClick={handleCaptureCameraFrame}
-                    className="row-span-2 relative rounded-[10px] overflow-hidden bg-[#191F28] min-h-[210px] smooth-tap"
+                    aria-label="カメラで撮影" className="row-span-2 relative rounded-[10px] overflow-hidden bg-[#191F28] min-h-[210px] smooth-tap"
                   >
                     <video
-                      ref={videoRef}
+                      ref={bindVideo}
                       autoPlay
                       playsInline
                       muted
@@ -450,6 +391,11 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                         {cameraError ? '撮影する' : 'カメラ起動中'}
                       </span>
                     )}
+                  </button>
+                  <button type="button" aria-label="端末のアルバムを開く" className="kn-gallery-pick col-span-2" onClick={() => galleryInputRef.current?.click()}>
+                    <AppIcon name="image" className="h-6 w-6" />
+                    写真を選ぶ
+                    <span>端末のアルバムを開く</span>
                   </button>
 
                   {/* Device / PC Downloads Gallery Thumbnails */}
@@ -475,7 +421,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                             setSheetError('画像の読み込みに失敗しました。');
                             return;
                           }
-                          void cacheDeviceGalleryFile(file);
+                          void cacheDeviceGalleryFile(file, userId || 'local');
                           const dataUrl = await compressImageFileToDataUrl(file, 1600);
                           const added: TutorAttachmentItem = {
                             id: poolId,
@@ -731,7 +677,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
           </div>
 
           {/* Telegram-Style Bottom 3-Tab Pill Bar: ギャラリー · ファイル · アーティクル */}
-          <div className="px-4 pt-2 pb-[calc(0.65rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-2.5 border-t border-[#F2F4F6] bg-[#FFFFFF] shrink-0">
+          <div data-attach-dock className="px-4 pt-2 pb-[calc(0.65rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-2.5 border-t border-[#F2F4F6] bg-[#FFFFFF] shrink-0">
             <div className="grid grid-cols-3 gap-1.5">
               {(
                 [
@@ -774,7 +720,11 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => setActiveTab(tab.id)}
+                    aria-pressed={active}
+                    onClick={() => {
+                      if (active && tab.id === 'gallery') galleryInputRef.current?.click();
+                      else setActiveTab(tab.id);
+                    }}
                     className={`py-1.5 px-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-colors smooth-tap ${
                       active
                         ? 'bg-[#191F28]/[0.08] text-ink-primary font-bold'

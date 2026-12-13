@@ -72,10 +72,10 @@ test('Repeated community bottom-tab taps never open the menu; changing tabs stil
   assert.deepEqual(selected, ['talk']);
 });
 
-test('Light and dark accent tokens match the KomaNavi logo blue', () => {
+test('Light and dark accent tokens use Toss blue', () => {
   const css = source('../../app/globals.css');
-  assert.equal((css.match(/--kn-brand: #0055FE;/g) ?? []).length, 2);
-  assert.equal((css.match(/--brand-primary-rgb: 0 85 254;/g) ?? []).length, 2);
+  assert.equal((css.match(/--kn-brand: #2563EB;/g) ?? []).length, 2);
+  assert.equal((css.match(/--brand-primary-rgb: 49 130 246;/g) ?? []).length, 2);
 });
 
 test('Received requests open by tab, swipe and direct navigation even with outbound requests off', () => {
@@ -138,4 +138,32 @@ test('Accepting a request preserves the sender and does not echo the text to the
   assert.equal(state.komaThreads[0].messages[0].text, received.receivedRequest);
   assert.equal(start('sender', received), 'remote');
   assert.equal(state.komaThreads[0].messages.length, 1);
+});
+
+test('Reply swipes ignore vertical scrolling, small movements and the drawer edge', () => {
+  const tree = ast('../../components/chat/MessageActions.tsx');
+  const hook = findNode(tree, node => ts.isFunctionDeclaration(node) && node.name?.text === 'useReplySwipe');
+  const bind = evaluate(hook.getText(tree).replace('export ', ''), {
+    useRef: current => ({ current }), window: { innerWidth: 390 },
+  })();
+  const bubble = { style: {}, toggleAttribute() {}, removeAttribute() {}, closest() { return null; } };
+  let replies = 0;
+  const events = bind(() => ++replies, () => {});
+  function swipe(x, dx, dy) {
+    const event = (clientX, clientY) => {
+      const touches = [{ clientX, clientY }];
+      return { touches, changedTouches: touches, target: bubble, currentTarget: bubble, stopPropagation() {} };
+    };
+    events.onTouchStart(event(x, 0));
+    events.onTouchMove(event(x + dx, dy));
+    events.onTouchEnd(event(x + dx, dy));
+  }
+  swipe(370, -90, 0);
+  swipe(230, -75, 80);
+  swipe(230, -15, 2);
+  swipe(230, 80, 0);
+  assert.equal(replies, 0);
+  swipe(230, -80, 10);
+  assert.equal(replies, 1);
+  assert.equal(bubble.style.translate, '');
 });

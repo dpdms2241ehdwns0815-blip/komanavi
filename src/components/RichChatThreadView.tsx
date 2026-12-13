@@ -1,5 +1,9 @@
 'use client';
 
+import { WallpaperChoices } from '@/components/chat/WallpaperChoices';
+import { backgroundName } from '@/lib/chatWallpaper';
+import { useReplySwipe, MessageCopy } from '@/components/chat/MessageActions';
+import { useGalleryPreview } from '@/hooks/useGalleryPreview';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { ChatFloatingDatePill, ChatInlineDateDivider } from '@/components/ChatFloatingDatePill';
@@ -45,7 +49,7 @@ import {
   writeCachedString,
 } from '@/lib/localJsonCache';
 import type { MediaQualityMode } from '@/lib/media/imageProcessor';
-import { searchCampusNearbyPlaces, type CampusPlaceResult } from '@/lib/campusPlaceSearch';
+import { ChatLocationPicker } from '@/components/chat/ChatLocationPicker';
 import {
   getFileExtensionBadge,
   loadRecentChatFiles,
@@ -53,9 +57,7 @@ import {
 } from '@/lib/recentChatFiles';
 import {
   cacheDeviceGalleryFile,
-  loadDeviceGalleryPhotos,
   resolveDeviceGalleryFile,
-  type DeviceGalleryPhotoItem,
 } from '@/lib/deviceGallery';
 import { sortMessagesChronologically } from '@/lib/threadSort';
 import {
@@ -510,6 +512,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const drawerAsideRef = useRef<HTMLElement | null>(null);
   const drawerBackdropRef = useRef<HTMLDivElement | null>(null);
   const drawerSettingsRef = useRef<HTMLDivElement | null>(null);
+  const replySwipe = useReplySwipe();
   const chatSwipeRef = useRef<{ x: number; y: number; dx: number; t0: number; active: boolean; dragging: boolean }>({
     x: 0,
     y: 0,
@@ -651,7 +654,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [tgAttachTab, setTgAttachTab] = useState<'gallery' | 'file' | 'location' | null>(null);
   const [tgStagedPhotos, setTgStagedPhotos] = useState<Array<{ id: string; file: File; previewUrl: string }>>([]);
-  const [deviceGalleryPhotos, setDeviceGalleryPhotos] = useState<DeviceGalleryPhotoItem[]>([]);
   const activeTgBlobUrlsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -695,10 +697,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     };
   }, []);
   const [tgCaption, setTgCaption] = useState('');
-  const [tgCameraReady, setTgCameraReady] = useState(false);
-  const [tgCameraError, setTgCameraError] = useState<string | null>(null);
-  const tgCameraVideoRef = useRef<HTMLVideoElement | null>(null);
-  const tgCameraStreamRef = useRef<MediaStream | null>(null);
   const tgNativeCamInputRef = useRef<HTMLInputElement | null>(null);
   const [pinnedNoticeText, setPinnedNoticeText] = useState<string | null>(() => {
     const saved = readCachedString(`komanavi_thread_pin_notice_${props.threadId}`, '');
@@ -729,62 +727,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     setContextMenuMsgId(null);
   };
 
-  useEffect(() => {
-    if (tgAttachTab !== 'gallery') {
-      tgCameraStreamRef.current?.getTracks().forEach((t) => t.stop());
-      tgCameraStreamRef.current = null;
-      if (tgCameraVideoRef.current) tgCameraVideoRef.current.srcObject = null;
-      setTgCameraReady(false);
-      setTgCameraError(null);
-      return;
-    }
-    let cancelled = false;
-    const bootCamera = async () => {
-      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-        if (!cancelled) setTgCameraError('カメラ非対応');
-        return;
-      }
-      try {
-        let stream: MediaStream;
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: 'environment' } },
-            audio: false,
-          });
-        } catch {
-          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        }
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        tgCameraStreamRef.current = stream;
-        if (tgCameraVideoRef.current) {
-          tgCameraVideoRef.current.srcObject = stream;
-          await tgCameraVideoRef.current.play().catch(() => undefined);
-        }
-        if (!cancelled) {
-          setTgCameraReady(true);
-          setTgCameraError(null);
-        }
-      } catch {
-        if (!cancelled) setTgCameraError('カメラ権限未許可');
-      }
-    };
-    void bootCamera();
-    void loadDeviceGalleryPhotos(60).then((res) => {
-      if (cancelled) return;
-      setDeviceGalleryPhotos(res.photos);
-    });
-    const videoEl = tgCameraVideoRef.current;
-    return () => {
-      cancelled = true;
-      tgCameraStreamRef.current?.getTracks().forEach((t) => t.stop());
-      tgCameraStreamRef.current = null;
-      if (videoEl) videoEl.srcObject = null;
-      setTgCameraReady(false);
-    };
-  }, [tgAttachTab]);
+  const { videoRef: tgCameraVideoRef, bindVideo, cameraReady: tgCameraReady, cameraError: tgCameraError, deviceGalleryPhotos } = useGalleryPreview(tgAttachTab === 'gallery', props.userId);
 
   const handleCaptureTgCameraFrame = () => {
     const video = tgCameraVideoRef.current;
@@ -832,14 +775,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const [mapPickerOpen, setMapPickerOpen] = useState(false);
   const mapPickerSheet = useExpandableSheet({ onClose: () => setMapPickerOpen(false) });
   const meetupViewerSheet = useExpandableSheet({ onClose: () => setViewingMeetupPin(null) });
-  const meetupPickerMapRef = useRef<CampusMapAdapterHandle | null>(null);
   const meetupViewerMapRef = useRef<CampusMapAdapterHandle | null>(null);
   const defaultMapCenter: [number, number] = props.mapCenter ?? [35.0324, 135.7243];
   const [pickedPin, setPickedPin] = useState<[number, number]>(defaultMapCenter);
   const [pickedPinLabel, setPickedPinLabel] = useState('');
-  const [placeSearchQuery, setPlaceSearchQuery] = useState('');
-  const [placeSearchResults, setPlaceSearchResults] = useState<CampusPlaceResult[]>([]);
-  const [placeSearching, setPlaceSearching] = useState(false);
   const [viewingMeetupPin, setViewingMeetupPin] = useState<{ label: string; lat: number; lng: number } | null>(null);
   useOverlayLock(spotDrawerOpen, () => setSpotDrawerOpen(false));
   useOverlayLock(Boolean(contextMenuMsgId), () => setContextMenuMsgId(null));
@@ -1036,16 +975,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     setContextMenuMsgId(null);
   };
 
-  const handleSearchMapPlaces = async () => {
-    setPlaceSearching(true);
-    try {
-      const results = await searchCampusNearbyPlaces(placeSearchQuery, defaultMapCenter);
-      setPlaceSearchResults(results);
-    } finally {
-      setPlaceSearching(false);
-    }
-  };
-
   const handleBubblePointerDown = (msgId: string) => {
     longPressTriggeredRef.current = false;
     if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
@@ -1214,7 +1143,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         })();
         continue;
       }
-      void cacheDeviceGalleryFile(rawFile);
+      void cacheDeviceGalleryFile(rawFile, props.userId || 'local');
       valid.push({
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         file: rawFile,
@@ -1231,47 +1160,54 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     if (tgStagedPhotos.length === 0 || uploading) return;
     setUploading(true);
     const captionTrim = tgCaption.trim();
-    for (let i = 0; i < tgStagedPhotos.length; i++) {
-      const item = tgStagedPhotos[i];
-      const up = await uploadChatMediaFile({
-        threadId: props.threadId,
-        userId: props.userId,
-        file: item.file,
-        fileName: item.file.name,
-        mimeType: item.file.type || 'image/jpeg',
-        qualityMode: pendingQualityMode,
-      });
-      if (!up.ok) {
-        props.onToast?.(up.error ?? 'アップロードに失敗しました。');
-        continue;
+    try {
+      for (let i = 0; i < tgStagedPhotos.length; i++) {
+        const item = tgStagedPhotos[i];
+        const up = await uploadChatMediaFile({
+          threadId: props.threadId,
+          userId: props.userId,
+          file: item.file,
+          fileName: item.file.name,
+          mimeType: item.file.type || 'image/jpeg',
+          qualityMode: pendingQualityMode,
+        });
+        if (!up.ok) {
+          props.onToast?.(up.error ?? 'アップロードに失敗しました。');
+          return;
+        }
+        recordRecentChatFile({
+          name: item.file.name || '写真.jpg',
+          size: up.size ?? item.file.size,
+          mimeType: up.mimeType || item.file.type || 'image/webp',
+          mediaType: 'image',
+          mediaUrl: up.previewUrl,
+        });
+        props.onSendMessage({
+          from: 'me',
+          text: i === 0 && captionTrim ? captionTrim : `[写真] ${item.file.name || '写真'}`,
+          mediaType: 'image',
+          mediaUrl: up.previewUrl,
+          fileName: item.file.name,
+          fileSize: up.size,
+          mimeType: up.mimeType || item.file.type || 'image/webp',
+          viewMode: 'keep',
+          maxViews: null,
+          viewCount: 0,
+          replyToId: i === 0 ? replyTarget?.id : undefined,
+          replyPreview: i === 0 ? replyTarget?.text : undefined,
+        });
+        setTgStagedPhotos(current => current.filter(photo => photo.id !== item.id));
+        if (i === 0) {
+          setTgCaption('');
+          setReplyTarget(null);
+        }
       }
-      recordRecentChatFile({
-        name: item.file.name || '写真.jpg',
-        size: up.size ?? item.file.size,
-        mimeType: up.mimeType || item.file.type || 'image/webp',
-        mediaType: 'image',
-        mediaUrl: up.previewUrl,
-      });
-      props.onSendMessage({
-        from: 'me',
-        text: i === 0 && captionTrim ? captionTrim : `[写真] ${item.file.name || '写真'}`,
-        mediaType: 'image',
-        mediaUrl: up.previewUrl,
-        fileName: item.file.name,
-        fileSize: up.size,
-        mimeType: up.mimeType || item.file.type || 'image/webp',
-        viewMode: 'keep',
-        maxViews: null,
-        viewCount: 0,
-        replyToId: i === 0 ? replyTarget?.id : undefined,
-        replyPreview: i === 0 ? replyTarget?.text : undefined,
-      });
+      setTgAttachTab(null);
+    } catch {
+      props.onToast?.('写真を送信できませんでした。残りの写真を再送してください。');
+    } finally {
+      setUploading(false);
     }
-    setUploading(false);
-    setTgStagedPhotos([]);
-    setTgCaption('');
-    setReplyTarget(null);
-    setTgAttachTab(null);
   };
 
   const handlePickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1666,7 +1602,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     }
     if (drawerAsideRef.current) {
       drawerAsideRef.current.style.transition = 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)';
-      drawerAsideRef.current.style.transform = '';
+      drawerAsideRef.current.parentElement?.classList.remove('kn-dragging-drawer');
+      drawerAsideRef.current.style.transform = drawerOpen ? 'translate3d(0%, 0, 0)' : 'translate3d(100%, 0, 0)';
     }
     if (drawerBackdropRef.current) {
       drawerBackdropRef.current.style.transition = '';
@@ -1710,6 +1647,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         if (aside) {
           const w = aside.offsetWidth || 300;
           const pct = Math.max(0, Math.min(100, 100 + (sw.dx / w) * 100));
+          aside.parentElement?.classList.add('kn-dragging-drawer');
           aside.style.transition = 'none';
           aside.style.transform = `translate3d(${pct}%, 0, 0)`;
         }
@@ -1734,7 +1672,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         const backdrop = drawerBackdropRef.current;
         if (aside) {
           aside.style.transition = 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)';
-          aside.style.transform = '';
+          aside.parentElement?.classList.remove('kn-dragging-drawer');
+          aside.style.transform = drawerOpen ? 'translate3d(0%, 0, 0)' : 'translate3d(100%, 0, 0)';
         }
         if (backdrop) {
           backdrop.style.transition = '';
@@ -1746,7 +1685,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       }}
       onTouchCancel={cancelDrawerSwipe}
       style={
-        wallpaperUrl
+        wallpaperUrl?.startsWith('data:image/')
           ? {
               backgroundImage: `linear-gradient(rgba(255,255,255,0.22), rgba(255,255,255,0.22)), url(${wallpaperUrl})`,
               backgroundSize: 'cover',
@@ -1895,7 +1834,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       )}
 
       {/* Message Thread — Transparent over Continuous Full-Bleed Background */}
-      <div className={`relative flex-1 min-h-0 flex flex-col ${wallpaperUrl ? '' : 'kn-chat-grid-bg'}`}>
+      <div data-paper={wallpaperUrl?.startsWith('data:') ? 'photo' : wallpaperUrl || 'grid'} className={`relative flex-1 min-h-0 flex flex-col kn-chat-grid-bg`}>
         <ChatFloatingDatePill label={floatingDateLabel} visible={floatingDateVisible} />
         <div
           ref={scrollContainerRef}
@@ -2099,22 +2038,17 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       お知らせ
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await navigator.clipboard?.writeText(m.text || '').catch(() => undefined);
-                      setContextMenuMsgId(null);
-                      props.onToast?.('コピーしました');
-                    }}
-                    className="text-[11px] font-bold text-[var(--kn-text-secondary)] px-2 py-1 kn-control bg-[var(--kn-surface-subtle)]"
-                  >
-                    コピー
-                  </button>
+                  <MessageCopy text={m.text || ''} close={() => setContextMenuMsgId(null)} toast={props.onToast} />
                 </div>
               )}
 
               <div
-                onPointerDown={() => handleBubblePointerDown(m.id)}
+                {...replySwipe(() => {
+                    setReplyTarget(m);
+                    setContextMenuMsgId(null);
+                    composerFocusRef.current?.();
+                  }, handleBubblePointerUp, !props.isReadOnlyChannel)}
+                  onPointerDown={() => handleBubblePointerDown(m.id)}
                 onPointerUp={handleBubblePointerUp}
                 onPointerCancel={handleBubblePointerUp}
                 onClick={(e) => handleBubbleTap(m, e)}
@@ -2290,7 +2224,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     className={`px-4 py-2.5 rounded-[22px] flex items-center gap-2.5 text-left smooth-tap shadow-[0_2px_10px_rgba(25,31,40,0.06)] ${
                       isMe
                         ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
-                        : 'rounded-tl-[6px] bg-[#FFFFFF] text-ink-primary'
+                        : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
                     }`}
                   >
                     <span className="w-8 h-8 rounded-xl bg-surface-subtle text-ink-primary flex items-center justify-center shrink-0">
@@ -2313,7 +2247,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     className={`px-3.5 py-2.5 rounded-[22px] flex items-center gap-2.5 shadow-[0_2px_10px_rgba(25,31,40,0.06)] ${
                       isMe
                         ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
-                        : 'rounded-tl-[6px] bg-[#FFFFFF] text-ink-primary'
+                        : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
                     }`}
                   >
                     <button
@@ -2363,7 +2297,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         className={`px-4 py-3 rounded-[22px] space-y-2 w-[min(68vw,310px)] min-w-[180px] max-w-full shadow-[0_2px_10px_rgba(25,31,40,0.06)] ${
                           isMe
                             ? 'rounded-tr-[6px] kn-chat-outgoing'
-                            : 'rounded-tl-[6px] bg-[#FFFFFF] text-ink-primary'
+                            : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
                         }`}
                       >
                         <div className="flex items-center gap-1.5">
@@ -2433,10 +2367,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   }
                   return (
                     <div
-                      className={`px-4 py-2.5 rounded-[22px] text-[13.5px] leading-[1.55] whitespace-pre-wrap ${
+                      className={`px-4 py-2.5 rounded-[22px] text-[15px] leading-[1.55] whitespace-pre-wrap ${
                         isMe
                           ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] shadow-[0_2px_10px_rgba(25,31,40,0.12)]'
-                          : 'rounded-tl-[6px] bg-[#FFFFFF] text-ink-primary shadow-[0_2px_10px_rgba(25,31,40,0.06)]'
+                          : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary shadow-[0_2px_10px_rgba(25,31,40,0.06)]'
                       }`}
                     >
                       <div className="break-words whitespace-pre-wrap">
@@ -2536,7 +2470,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
         {(partnerTyping || props.externalPartnerTyping) && (
           <div className="flex items-start mt-2">
-            <div className="px-4 py-2 rounded-[20px] rounded-tl-[6px] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)] text-[11px] text-[var(--kn-text-muted)] inline-flex items-center gap-1.5">
+            <div className="px-4 py-2 rounded-[20px] rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)] text-[11px] text-[var(--kn-text-muted)] inline-flex items-center gap-1.5">
               <span>入力中</span>
               <span className="inline-flex items-center gap-0.5" aria-hidden="true">
                 <span className="w-1 h-1 rounded-full bg-[#6B7684] animate-bounce [animation-delay:-0.25s]" />
@@ -2845,12 +2779,14 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             />
             <div
               ref={tgAttachSheet.sheetRef}
+          data-attach-tab={tgAttachTab}
+          data-attach-selected={tgStagedPhotos.length > 0}
               {...tgAttachSheet.bodyHandlers}
               data-no-chapter-swipe="strict"
               className={`${getExpandableSheetFrameClass(
                 tgAttachSheet.isFullscreen,
                 tgAttachSheet.hasSheetInteracted,
-                'h-[60%] max-h-[66%] min-h-[min(320px,56%)]'
+                'kn-attach-size'
               )} shadow-2xl`}
             >
               <input
@@ -2873,7 +2809,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               />
 
               <div
-                ref={tgAttachSheet.headerDragZoneRef}
+                data-attach-header ref={tgAttachSheet.headerDragZoneRef}
                 {...tgAttachSheet.headerHandlers}
                 className="px-4 pt-2.5 pb-2 border-b border-black/[0.06] bg-[#FFFFFF] shrink-0 cursor-grab active:cursor-grabbing select-none"
               >
@@ -2901,7 +2837,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               </div>
 
               <div
-                ref={tgAttachSheet.scrollRef}
+                data-attach-body ref={tgAttachSheet.scrollRef}
                 className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[#FFFFFF]"
               >
                 {tgAttachTab === 'gallery' && (
@@ -2911,15 +2847,15 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         tgStagedPhotos.length > 0 ? 'pb-[148px]' : 'pb-[84px]'
                       }`}
                     >
-                      <div className="grid grid-cols-3 gap-0.5 auto-rows-fr">
+                      <div data-gallery-grid className="grid grid-cols-3 gap-0.5 auto-rows-fr">
                         {/* Telegram-style 2-row Tall Live Camera Preview (Top-Left) */}
                         <button
                           type="button"
                           onClick={handleCaptureTgCameraFrame}
-                          className="row-span-2 relative rounded-[10px] overflow-hidden bg-[#191F28] min-h-[210px] smooth-tap"
+                          aria-label="カメラで撮影" className="row-span-2 relative rounded-[10px] overflow-hidden bg-[#191F28] min-h-[210px] smooth-tap"
                         >
                           <video
-                            ref={tgCameraVideoRef}
+                            ref={bindVideo}
                             autoPlay
                             playsInline
                             muted
@@ -2935,6 +2871,11 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                               {tgCameraError ? 'カメラを開く' : 'カメラ起動中'}
                             </span>
                           )}
+                        </button>
+                        <button type="button" aria-label="端末のアルバムを開く" className="kn-gallery-pick col-span-2" onClick={() => tgPhotoInputRef.current?.click()}>
+                          <AppIcon name="image" className="h-6 w-6" />
+                          写真を選ぶ
+                          <span>端末のアルバムを開く</span>
                         </button>
 
                         {tgStagedPhotos
@@ -2983,7 +2924,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                                   props.onToast?.('画像の読み込みに失敗しました');
                                   return;
                                 }
-                                void cacheDeviceGalleryFile(file);
+                                void cacheDeviceGalleryFile(file, props.userId || 'local');
                                 setTgStagedPhotos((prev) =>
                                   [
                                     ...prev,
@@ -3242,156 +3183,19 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 )}
 
                 {tgAttachTab === 'location' && (
-                  <div className="relative flex-1 min-h-0">
-                    {/* Interactive Worldwide Map (Touch Swipe & Pinch-Zoom Enabled) */}
-                    <div
-                      data-no-sheet-drag="true"
-                      data-no-chapter-swipe="strict"
-                      style={{ touchAction: 'none' }}
-                      className="w-full h-full relative"
-                    >
-                      <CampusMapAdapter
-                        ref={meetupPickerMapRef}
-                        center={defaultMapCenter}
-                        totalRadiusMeters={0}
-                        campusEdgeRadiusMeters={0}
-                        radiusMeters={1000}
-                        locationSharing={false}
-                        pins={[]}
-                        activePinId={null}
-                        pickerPin={pickedPin}
-                        freeZoom
-                        initialZoom={16}
-                        onMapClick={(lat, lng) => {
-                          setPickedPin([lat, lng]);
-                        }}
-                      />
-                    </div>
-
-                    {/* Solid White Search Pill at Top of Map */}
-                    <div className="absolute top-2.5 inset-x-3 z-[410] space-y-1.5 pointer-events-none">
-                      <div className="flex items-center gap-1.5 pointer-events-auto">
-                        <input
-                          type="text"
-                          value={placeSearchQuery}
-                          onChange={(e) => setPlaceSearchQuery(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              void handleSearchMapPlaces();
-                            }
-                          }}
-                          placeholder="場所・スポットを検索..."
-                          className="flex-1 min-w-0 px-3.5 py-2 kn-control bg-[#FFFFFF] border border-line-subtle shadow-[0_4px_14px_rgba(25,31,40,0.12)] text-[12px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
-                        />
-                        <button
-                          type="button"
-                          disabled={placeSearching}
-                          onClick={() => void handleSearchMapPlaces()}
-                          className="px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold shadow-[var(--kn-shadow-sm)] shrink-0 disabled:opacity-50 smooth-tap"
-                        >
-                          {placeSearching ? '検索中' : '検索'}
-                        </button>
-                      </div>
-                      {placeSearchResults.length > 0 && (
-                        <div className="max-h-[120px] overflow-y-auto no-scrollbar space-y-1 p-1.5 rounded-[18px] bg-[#FFFFFF] border border-line-subtle shadow-[0_8px_24px_rgba(25,31,40,0.14)] pointer-events-auto">
-                          {placeSearchResults.map((res) => (
-                            <button
-                              key={res.id}
-                              type="button"
-                              onClick={() => {
-                                setPickedPin([res.lat, res.lng]);
-                                setPickedPinLabel(res.name.slice(0, 40));
-                                meetupPickerMapRef.current?.panTo(res.lat, res.lng);
-                                setPlaceSearchResults([]);
-                              }}
-                              className="w-full px-3 py-2 rounded-[12px] bg-[#F9FAFB] hover:bg-surface-subtle flex items-center justify-between gap-2 text-left smooth-tap"
-                            >
-                              <div className="min-w-0">
-                                <div className="text-[11.5px] font-bold text-ink-primary truncate inline-flex items-center gap-1">
-                                  <AppIcon name="pin" className="w-3 h-3 shrink-0" />
-                                  <span className="truncate">{res.name}</span>
-                                </div>
-                                <div className="text-[10px] text-[var(--kn-text-muted)] truncate">{res.subtitle}</div>
-                              </div>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Solid White Right-Side Map Controls */}
-                    <div className="absolute right-3 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom,0px))+98px)] z-[410] flex flex-col gap-1.5">
-                      <button
-                        type="button"
-                        aria-label="元の位置へ戻る"
-                        onClick={() => {
-                          setPickedPin(defaultMapCenter);
-                          meetupPickerMapRef.current?.panTo(defaultMapCenter[0], defaultMapCenter[1]);
-                        }}
-                        className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-line-subtle text-ink-primary shadow-md flex items-center justify-center smooth-tap"
-                      >
-                        <AppIcon name="pin" className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="マップを拡大"
-                        onClick={() => meetupPickerMapRef.current?.zoomIn()}
-                        className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center"
-                      >
-                        +
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="マップを縮小"
-                        onClick={() => meetupPickerMapRef.current?.zoomOut()}
-                        className="w-8 h-8 rounded-full bg-[#FFFFFF] border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center"
-                      >
-                        −
-                      </button>
-                    </div>
-
-                    {/* Solid White Location Name + Send Card (No Long-Press Presets) */}
-                    <div
-                      data-no-sheet-drag="true"
-                      className="absolute inset-x-3 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom,0px))+50px)] z-[420] p-1 pl-3 rounded-full bg-[#FFFFFF] border border-line-subtle shadow-[0_6px_22px_rgba(25,31,40,0.16)] flex items-center gap-2"
-                    >
-                      <AppIcon name="pin" className="w-3.5 h-3.5 text-ink-primary shrink-0" />
-                      <input
-                        type="text"
-                        value={pickedPinLabel}
-                        onChange={(e) => setPickedPinLabel(e.target.value)}
-                        maxLength={40}
-                        placeholder="場所名を入力（任意）"
-                        className="flex-1 min-w-0 bg-transparent py-1 text-[11.5px] font-medium text-ink-primary placeholder:text-[#8B95A1] outline-none"
-                      />
-                      <button
-                        type="button"
-                        data-tutorial-target="tutorial-meetup-send-btn"
-                        onClick={() => {
-                          const label = pickedPinLabel.trim() || 'マップ指定の場所';
-                          props.onSendMessage({
-                            from: 'me',
-                            text: buildMeetupText(label, pickedPin),
-                            mediaType: 'text',
-                          });
-                          setPickedPinLabel('');
-                          setPlaceSearchQuery('');
-                          setPlaceSearchResults([]);
-                          setCustomSpotDraft('');
-                          setTgAttachTab(null);
-                          setSpotDrawerOpen(false);
-                        }}
-                        className="crayon-blue-badge px-3 py-1.5 kn-control text-[11px] font-bold shrink-0 smooth-tap"
-                      >
-                        この位置を送信
-                      </button>
-                    </div>
-                  </div>
+                  <ChatLocationPicker center={defaultMapCenter} pin={pickedPin} label={pickedPinLabel}
+                  setPin={setPickedPin} setLabel={setPickedPinLabel}
+                  send={() => {
+                    const text = buildMeetupText(pickedPinLabel.trim() || 'マップ指定の場所', pickedPin);
+                    props.onSendMessage({ from: 'me', text, mediaType: 'text' });
+                    setPickedPinLabel('');
+                    setCustomSpotDraft(''); setTgAttachTab(null); setSpotDrawerOpen(false);
+                  }}
+                />
                 )}
 
                 {/* Solid White Bottom Floating Island Dock */}
-                <div className="absolute inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] z-[430] px-1.5 py-1 kn-control bg-[#FFFFFF] border border-line-subtle shadow-[0_8px_28px_rgba(25,31,40,0.16)] grid grid-cols-3 gap-1">
+                <div data-attach-dock className="absolute inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] z-[430] px-1.5 py-1 kn-control bg-[#FFFFFF] border border-line-subtle shadow-[0_8px_28px_rgba(25,31,40,0.16)] grid grid-cols-3 gap-1">
                   {(
                     [
                       { id: 'gallery', label: 'ギャラリー', icon: 'image' },
@@ -3404,9 +3208,11 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       <button
                         key={tab.id}
                         type="button"
-                        onClick={() => {
-                          setTgAttachTab(tab.id);
-                        }}
+                        aria-pressed={active}
+                    onClick={() => {
+                      if (active && tab.id === 'gallery') tgPhotoInputRef.current?.click();
+                      else setTgAttachTab(tab.id);
+                    }}
                         className={`py-1.5 kn-control flex items-center justify-center gap-1.5 transition smooth-tap ${
                           active ? 'bg-[#191F28] text-[#FFFFFF]' : 'text-ink-secondary hover:bg-surface-subtle'
                         }`}
@@ -3432,7 +3238,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               ref={mapPickerSheet.sheetRef}
               {...mapPickerSheet.bodyHandlers}
               data-no-chapter-swipe="strict"
-              className={`${getExpandableSheetFrameClass(mapPickerSheet.isFullscreen, mapPickerSheet.hasSheetInteracted, 'max-h-[90dvh]')} p-4 space-y-2.5 shadow-2xl`}
+              className={`${getExpandableSheetFrameClass(mapPickerSheet.isFullscreen, mapPickerSheet.hasSheetInteracted, 'kn-attach-size')} p-4 space-y-2.5 shadow-2xl`}
             >
               <div
                 ref={mapPickerSheet.headerDragZoneRef}
@@ -3458,140 +3264,15 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 </div>
               </div>
 
-              {/* Nearby Place Search */}
-              <div ref={mapPickerSheet.scrollRef} className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-y-auto no-scrollbar">
-                <div className="space-y-1.5 shrink-0">
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      value={placeSearchQuery}
-                      onChange={(e) => setPlaceSearchQuery(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          void handleSearchMapPlaces();
-                        }
-                      }}
-                      placeholder="周辺検索（例：スターバックス・図書館・駅）"
-                      className="flex-1 min-w-0 px-3 py-2 rounded-2xl bg-[#F9FAFB] border border-line-subtle focus:border-[#191F28] text-[11.5px] text-ink-primary outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={placeSearching}
-                      onClick={() => void handleSearchMapPlaces()}
-                      className="px-3.5 py-2 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
-                    >
-                      {placeSearching ? '検索中' : '検索'}
-                    </button>
-                  </div>
-                  {placeSearchResults.length > 0 && (
-                    <div
-                      className={`${
-                        mapPickerSheet.isFullscreen ? 'max-h-[38dvh]' : 'max-h-[115px]'
-                      } overflow-y-auto no-scrollbar space-y-1 p-1 rounded-2xl bg-[#F9FAFB] border border-line-subtle`}
-                    >
-                      {placeSearchResults.map((res) => (
-                        <button
-                          key={res.id}
-                          type="button"
-                          onClick={() => {
-                            setPickedPin([res.lat, res.lng]);
-                            setPickedPinLabel(res.name.slice(0, 40));
-                            meetupPickerMapRef.current?.panTo(res.lat, res.lng);
-                          }}
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-[#FFFFFF] border border-line-subtle hover:border-[#191F28] flex items-center justify-between gap-2 text-left smooth-tap"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-[11px] font-bold text-ink-primary truncate inline-flex items-center gap-1">
-                              <AppIcon name="pin" className="w-3 h-3 shrink-0" />
-                              <span className="truncate">{res.name}</span>
-                            </div>
-                            <div className="text-[9.5px] text-[var(--kn-text-muted)] truncate">{res.subtitle}</div>
-                          </div>
-                          <span className="font-num text-[9.5px] font-semibold text-[var(--kn-text-muted)] shrink-0">
-                            約{res.distanceMeters}m
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div
-                  data-no-sheet-drag="true"
-                  data-no-chapter-swipe="strict"
-                  style={{ touchAction: 'none' }}
-                  className={`relative w-full rounded-2xl overflow-hidden border border-line-subtle ${
-                    mapPickerSheet.isFullscreen ? 'flex-1 min-h-[320px]' : 'h-[240px]'
-                  }`}
-                >
-                  <CampusMapAdapter
-                    ref={meetupPickerMapRef}
-                    center={defaultMapCenter}
-                    totalRadiusMeters={0}
-                    campusEdgeRadiusMeters={0}
-                    radiusMeters={1000}
-                    locationSharing={false}
-                    pins={[]}
-                    activePinId={null}
-                    pickerPin={pickedPin}
-                    freeZoom
-                    initialZoom={16}
-                    onMapClick={(lat, lng) => {
-                      setPickedPin([lat, lng]);
-                    }}
-                  />
-                  <div className="absolute right-2.5 bottom-2.5 z-[400] flex flex-col gap-1">
-                    <button
-                      type="button"
-                      aria-label="マップを拡大"
-                      onClick={() => meetupPickerMapRef.current?.zoomIn()}
-                      className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center"
-                    >
-                      +
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="マップを縮小"
-                      onClick={() => meetupPickerMapRef.current?.zoomOut()}
-                      className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center"
-                    >
-                      −
-                    </button>
-                  </div>
-                </div>
-                <div className="space-y-2 shrink-0 mt-auto">
-                  <input
-                    type="text"
-                    value={pickedPinLabel}
-                    onChange={(e) => setPickedPinLabel(e.target.value)}
-                    maxLength={40}
-                    placeholder="場所名を入力（検索選択で自動入力されます）"
-                    className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F9FAFB] border border-line-subtle focus:border-[#191F28] text-[12px] text-ink-primary outline-none"
-                  />
-                  <button
-                    type="button"
-                    data-tutorial-target="tutorial-meetup-send-btn"
-                    onClick={() => {
-                      const label = pickedPinLabel.trim() || 'マップ指定の待ち合わせ場所';
-                      props.onSendMessage({
-                        from: 'me',
-                        text: buildMeetupText(label, pickedPin),
-                        mediaType: 'text',
-                      });
-                      setPickedPinLabel('');
-                      setPlaceSearchQuery('');
-                      setPlaceSearchResults([]);
-                      setCustomSpotDraft('');
-                      setMapPickerOpen(false);
-                      setSpotDrawerOpen(false);
-                    }}
-                    className="w-full py-2.5 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12.5px] font-bold smooth-tap"
-                  >
-                    この待ち合わせ場所を送信する
-                  </button>
-                </div>
-              </div>
+              <ChatLocationPicker center={defaultMapCenter} pin={pickedPin} label={pickedPinLabel}
+                  setPin={setPickedPin} setLabel={setPickedPinLabel}
+                  send={() => {
+                    const text = buildMeetupText(pickedPinLabel.trim() || 'マップ指定の場所', pickedPin);
+                    props.onSendMessage({ from: 'me', text, mediaType: 'text' });
+                    setPickedPinLabel('');
+                    setCustomSpotDraft(''); setMapPickerOpen(false); setSpotDrawerOpen(false);
+                  }}
+                />
             </div>
           </div>
         </ModalPortal>
@@ -3778,7 +3459,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             const aside = drawerAsideRef.current;
             const backdrop = drawerBackdropRef.current;
             if (aside) {
-              aside.style.transition = 'none';
+              aside.parentElement?.classList.add('kn-dragging-drawer');
+          aside.style.transition = 'none';
               aside.style.transform = `translate3d(${sw.dx}px, 0, 0)`;
             }
             if (backdrop) {
@@ -3802,7 +3484,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             const backdrop = drawerBackdropRef.current;
             if (aside) {
               aside.style.transition = 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)';
-              aside.style.transform = '';
+              aside.parentElement?.classList.remove('kn-dragging-drawer');
+          aside.style.transform = drawerOpen ? 'translate3d(0%, 0, 0)' : 'translate3d(100%, 0, 0)';
             }
             if (backdrop) {
               backdrop.style.transition = '';
@@ -4220,7 +3903,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 </button>
               )}
 
-              <div className="py-3.5 flex items-center justify-between gap-2">
+              <WallpaperChoices scope={userScope} room={props.threadId} value={wallpaperUrl} change={setWallpaperUrl} toast={props.onToast} />
+                <div className="py-3.5 flex items-center justify-between gap-2">
                 <input
                   ref={wallpaperInputRef}
                   type="file"
@@ -4232,7 +3916,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     if (!file) return;
                     try {
                       const dataUrl = await processChatWallpaperFile(file);
-                      saveChatWallpaper(userScope, props.threadId, dataUrl);
+                      if (!saveChatWallpaper(userScope, props.threadId, dataUrl)) { props.onToast?.('背景を保存できませんでした'); return; }
                       setWallpaperUrl(dataUrl);
                       props.onToast?.('トーク背景を変更しました');
                     } catch {
@@ -4247,7 +3931,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 >
                   <span>トーク背景を変更</span>
                   <span className="text-[12px] font-medium text-[var(--kn-text-muted)] inline-flex items-center gap-1">
-                    {wallpaperUrl ? '画像設定中' : 'ホワイト方眼'}
+                    {backgroundName(wallpaperUrl)}
                     <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1]" />
                   </span>
                 </button>
@@ -4255,7 +3939,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   <button
                     type="button"
                     onClick={() => {
-                      saveChatWallpaper(userScope, props.threadId, null);
+                      if (!saveChatWallpaper(userScope, props.threadId, null)) { props.onToast?.('背景を保存できませんでした'); return; }
                       setWallpaperUrl(null);
                       props.onToast?.('白い方眼背景に戻しました');
                     }}
@@ -4355,7 +4039,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         }}
                         className="py-2.5 rounded-[14px] bg-[#F04452] text-[#FFFFFF] text-[12.5px] font-bold"
                       >
-                        {props.isGroupRoom ? '退出する' : '削除を実行'}
+                        {props.onLeaveThread ? '退出する' : '削除を実行'}
                       </button>
                     </div>
                   ) : (
@@ -4364,7 +4048,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       onClick={() => setDeleteConfirm(true)}
                       className="w-full py-3 rounded-[14px] text-[#D22030] hover:bg-[#FFEEEE] text-[13px] font-bold transition smooth-tap"
                     >
-                      {props.isGroupRoom ? 'このトークから退出' : 'このトークを退出・削除'}
+                      {props.onLeaveThread ? 'このトークから退出' : 'このトークを削除'}
                     </button>
                   )}
                 </div>

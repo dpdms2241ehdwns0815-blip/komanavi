@@ -16,11 +16,11 @@ export const APP_COMMERCIAL_CONFIG = {
 
 /** First-release capability gate. Keep disabled capabilities in the codebase so they can be re-enabled deliberately. */
 export const FIRST_RELEASE_FEATURE_FLAGS = {
-  enableRealtimeLocation: false,
-  enableKomaPersonalRequests: false,
-  enableVoiceFeatures: false,
+  enableRealtimeLocation: true,
+  enableKomaPersonalRequests: true,
+  enableVoiceFeatures: true,
   enableCampusSocialFeed: true,
-  enableFleaMarket: false,
+  enableFleaMarket: true,
 } as const;
 
 export type FirstReleaseFeature = keyof typeof FIRST_RELEASE_FEATURE_FLAGS;

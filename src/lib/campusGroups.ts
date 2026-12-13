@@ -175,11 +175,7 @@ export interface CircleBadgeConfig {
 
 export const CIRCLE_BADGE_OPTIONS: Array<{ tone: CircleBadgeTone; label: string; sample: string; cls: string }> = [
   { tone: 'blue', label: 'ブルー', sample: '大学公認', cls: 'crayon-blue-badge' },
-  { tone: 'green', label: 'グリーン', sample: '新歓中', cls: 'crayon-green-badge' },
-  { tone: 'yellow', label: 'イエロー', sample: '文化系', cls: 'crayon-yellow-badge' },
-  { tone: 'amber', label: 'アンバー', sample: '体育会', cls: 'crayon-amber-badge' },
-  { tone: 'purple', label: 'パープル', sample: 'ゼミ・研究', cls: 'crayon-purple-badge' },
-  { tone: 'pink', label: 'ピンク', sample: '交流・企画', cls: 'crayon-pink-badge' },
+  { tone: 'purple', label: 'スレート', sample: 'ゼミ・研究', cls: 'crayon-purple-badge' },
   { tone: 'neutral', label: 'グレー', sample: 'サークル', cls: 'crayon-neutral-badge' },
 ];
 
@@ -344,7 +340,7 @@ export function validateCampusGroupDraft(
     return {
       ok: false,
       code: 'INVALID_DESC_LENGTH',
-      error: '모임 소개는 8~500자로 입력해주세요.',
+      error: '紹介文は8〜500文字で入力してください。',
     };
   }
 
@@ -1266,3 +1262,13 @@ export function isDemoCampusGroupId(groupId: string): boolean {
   return DEMO_CAMPUS_GROUP_IDS.has(groupId) || groupId.startsWith('qa_pulse_');
 }
 
+
+// Keep stored categories intact when combining topics in the browse and compose views.
+export function groupTopic(category: CampusGroupCategory): CampusGroupCategory {
+  if (category === '空きコマ') return '交流';
+  if (category === 'ゲーム・エンタメ' || category === '音楽・アート') return '趣味・サークル';
+  return category;
+}
+export const GROUP_TOPICS = Array.from(new Set(CAMPUS_GROUP_CATEGORIES.map(groupTopic)));
+export const GROUP_FILTERS = ['すべて', ...GROUP_TOPICS] as const;
+export type GroupFilter = typeof GROUP_FILTERS[number];

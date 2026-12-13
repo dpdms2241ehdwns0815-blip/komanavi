@@ -154,7 +154,7 @@ export function KomaInboxModal({
 
   useSystemBarOverride(
     true,
-    { topColor: '#F2F4F6', bottomColor: '#F2F4F6' },
+    { topColor: '#FFFFFF', bottomColor: '#FFFFFF' },
     { topColor: '#141720', bottomColor: '#141720' }
   );
 
@@ -195,7 +195,7 @@ export function KomaInboxModal({
           aria-modal="true"
           aria-label="コマ友メッセージ"
           {...inboxSwipe}
-          className="relative w-full max-w-full h-full bg-[var(--kn-bg)] overflow-hidden flex flex-col"
+          className="relative w-full max-w-full h-full bg-[var(--kn-surface)] overflow-hidden flex flex-col touch-pan-y"
         >
           {renderChrome(onCloseInbox)}
           {searchOpen && (
@@ -205,7 +205,7 @@ export function KomaInboxModal({
                 placeholder="名前・メッセージを検索" className="min-w-0 flex-1 bg-[var(--kn-surface)] rounded-2xl px-3 min-h-[44px] text-base" />
             </div>
           )}
-          <div className="px-3.5 pb-2.5 bg-[var(--kn-bg)] shrink-0">
+          <div className="px-3.5 pb-2.5 bg-[var(--kn-surface)] shrink-0">
             <div className="grid grid-cols-[0.85fr_1.15fr] gap-1 p-1 rounded-full bg-[var(--kn-surface-hover)]">
               <button
                 type="button"
@@ -232,7 +232,7 @@ export function KomaInboxModal({
                     : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
-                <span>メッセージリクエスト</span>
+                <span>トークリクエスト</span>
                 {unseenRequests.length > 0 && (
                   <span className="w-2 h-2 rounded-full bg-[#F04452]" aria-label="受信リクエストあり" />
                 )}
@@ -240,7 +240,7 @@ export function KomaInboxModal({
             </div>
           </div>
 
-          <div key={activeTab} data-community-panel className={`flex flex-col flex-1 min-h-0 ${tabAnimClass}`}>
+          <div key={activeTab} data-community-panel className={`flex flex-col flex-1 min-h-0 touch-pan-y ${tabAnimClass}`}>
           {activeTab === 'requests' ? (
             <div
               ref={(el) => {
@@ -251,7 +251,7 @@ export function KomaInboxModal({
               onClick={() => {
                 if (openMenuReqId) setOpenMenuReqId(null);
               }}
-              className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-[var(--kn-bg)] overscroll-y-contain"
+              className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-[var(--kn-surface)] overscroll-y-contain touch-pan-y"
             >
               <PullToRefreshIndicator
                 indicatorRef={inboxPull.indicatorRef}
@@ -415,7 +415,7 @@ export function KomaInboxModal({
                 inboxPull.containerRef(el);
               }}
               {...inboxPull.handlers}
-              className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-[var(--kn-bg)] overscroll-y-contain"
+              className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-[var(--kn-surface)] overscroll-y-contain touch-pan-y"
             >
               <PullToRefreshIndicator
                 indicatorRef={inboxPull.indicatorRef}
@@ -445,7 +445,7 @@ export function KomaInboxModal({
                 inboxPull.containerRef(el);
               }}
               {...inboxPull.handlers}
-              className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-[var(--kn-bg)] overscroll-y-contain"
+              className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-[var(--kn-surface)] overscroll-y-contain touch-pan-y"
             >
               <PullToRefreshIndicator
                 indicatorRef={inboxPull.indicatorRef}

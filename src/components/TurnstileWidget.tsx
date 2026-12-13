@@ -133,6 +133,7 @@ export function TurnstileWidget({
       return;
     }
     let disposed = false;
+    onTokenRef.current(null);
 
     void loadTurnstileScript()
       .then(() => {
@@ -144,15 +145,18 @@ export function TurnstileWidget({
           size: 'flexible',
           language,
           callback: (tok) => {
+            if (disposed) return;
             setLoadFailed(false);
             setExpired(false);
             onTokenRef.current(tok);
           },
           'expired-callback': () => {
+            if (disposed) return;
             setExpired(true);
             onTokenRef.current(null);
           },
           'error-callback': () => {
+            if (disposed) return;
             onTokenRef.current(null);
             setLoadFailed(true);
           },

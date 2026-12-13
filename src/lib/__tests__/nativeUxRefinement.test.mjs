@@ -33,7 +33,7 @@ function mountCommunitySwipe(reduced = false) {
     contains = () => true;
     closest = () => null;
   }
-  const { useCommunitySwipe: mountHandlers } = loadModule('../../components/koma/useCommunitySwipe.ts', {
+  const { useCategorySwipe, useCommunitySwipe: mountHandlers } = loadModule('../../components/koma/useCommunitySwipe.ts', {
     Element, window: { matchMedia: () => ({ matches: reduced }) },
   }, { react: { useRef: (current) => ({ current }) } });
   const calls = [];
@@ -48,7 +48,7 @@ function mountCommunitySwipe(reduced = false) {
     };
   };
   const api = mountHandlers({ left: () => calls.push('left'), right: () => calls.push('right') });
-  return { api, calls, event, panel };
+  return { api, calls, event, panel, useCategorySwipe };
 }
 
 test('Community swipe navigates once per horizontal gesture and suppresses the synthetic click', () => {
@@ -562,4 +562,51 @@ test('import sheet: an intentional release still collapses fullscreen or closes 
     assert.equal(outcome.state, 'default');
     assert.equal(outcome.closed, fullscreen ? 0 : 1);
   }
+});
+
+test('Category swipes hand off to adjacent screens only at the ends', () => {
+  const { event, useCategorySwipe } = mountCommunitySwipe();
+  const calls = [];
+  const SwipeHarness = (value, x) => {
+    const api = useCategorySwipe(['all', 'unread'], value, v => calls.push(v), {
+      left: () => calls.push('map'), right: () => calls.push('timetable'),
+    });
+    api.onTouchStartCapture(event(150));
+    api.onTouchMoveCapture(event(x));
+    api.onTouchEnd({ ...event(x), touches: [], changedTouches: event(x).touches });
+  };
+  SwipeHarness('all', 70);
+  SwipeHarness('unread', 70);
+  SwipeHarness('unread', 230);
+  SwipeHarness('all', 230);
+  assert.deepEqual(calls, ['unread', 'map', 'all', 'timetable']);
+});
+
+test('Group schedules preserve old labels, validate dates and order recurring days', () => {
+  const { groupSchedule } = loadModule('../groupSchedule.ts', {}, { './meetupDate': loadModule('../meetupDate.ts', {}) });
+  const schedule = value => groupSchedule(value, '2026-12-13');
+  assert.equal(schedule('昼休み').label, '昼休み');
+  assert.equal(schedule('schedule|once|2026-12-17|13:00|14:30').label, '2026/12/17（木） 13:00〜14:30');
+  assert.equal(schedule('schedule|weekly|木月|17:00|').label, '毎週 月・木 17:00〜');
+  for (const invalid of ['once|2026-12-12||', 'once|2027-02-29||', 'weekly|||', 'weekly|日|14:00|13:00']) {
+    assert.ok(schedule('schedule|' + invalid).error);
+  }
+});
+
+test('Middle categories never switch chapters, including a flick with no move frame', () => {
+  const { event, useCategorySwipe } = mountCommunitySwipe();
+  const calls = [];
+  const MountHarness = (topic, disabled = false) => useCategorySwipe(['all', 'campus', 'photos'], topic,
+    item => calls.push(item), { left: () => calls.push('talk'), right: () => calls.push('groups'), disabled });
+  for (const end of [40, 270]) {
+    const swipe = MountHarness('campus');
+    swipe.onTouchStartCapture(event(150));
+    swipe.onTouchEnd({ ...event(end), touches: [], changedTouches: event(end).touches });
+  }
+  for (const api of [MountHarness('saved'), MountHarness('all', true)]) {
+    api.onPointerDown(event(150));
+    api.onPointerMove(event(35));
+    api.onPointerUp(event(30));
+  }
+  assert.deepEqual(calls, ['photos', 'all', 'all']);
 });

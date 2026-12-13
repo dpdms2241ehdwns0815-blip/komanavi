@@ -168,7 +168,7 @@ export function ClubManagerModal({
                   maxLength={48}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  className="w-full rounded-xl bg-[#F9FAFB] border border-line-subtle px-3 py-2 text-[12.5px] focus:bg-[#FFFFFF] focus:border-[#191F28] outline-none"
+                  className="w-full rounded-xl bg-[var(--kn-surface)] border border-line-subtle px-3 py-2 text-[12.5px] focus:bg-[#FFFFFF] focus:border-[#191F28] outline-none"
                 />
               </div>
 
@@ -179,7 +179,7 @@ export function ClubManagerModal({
                   maxLength={260}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full rounded-xl bg-[#F9FAFB] border border-line-subtle px-3 py-2 text-[12px] focus:bg-[#FFFFFF] focus:border-[#191F28] outline-none resize-none"
+                  className="w-full rounded-xl bg-[var(--kn-surface)] border border-line-subtle px-3 py-2 text-[12px] focus:bg-[#FFFFFF] focus:border-[#191F28] outline-none resize-none"
                 />
               </div>
 
@@ -191,7 +191,7 @@ export function ClubManagerModal({
                   value={pinnedAnnouncement}
                   onChange={(e) => setPinnedAnnouncement(e.target.value)}
                   placeholder="メンバー全員に知らせたいルールや集合案内を入力"
-                  className="w-full rounded-xl bg-[#F9FAFB] border border-line-subtle px-3 py-2 text-[12px] focus:bg-[#FFFFFF] focus:border-[#191F28] outline-none resize-none"
+                  className="w-full rounded-xl bg-[var(--kn-surface)] border border-line-subtle px-3 py-2 text-[12px] focus:bg-[#FFFFFF] focus:border-[#191F28] outline-none resize-none"
                 />
               </div>
 
@@ -203,7 +203,7 @@ export function ClubManagerModal({
                     value={campusSpot}
                     onChange={(e) => setCampusSpot(e.target.value)}
                     placeholder="場所を入力（例: 中央図書館）"
-                    className="w-full rounded-xl bg-[#F9FAFB] border border-line-subtle px-2.5 py-1.5 text-[11.5px] placeholder:text-[#8B95A1]"
+                    className="w-full rounded-xl bg-[var(--kn-surface)] border border-line-subtle px-2.5 py-1.5 text-[11.5px] placeholder:text-[#8B95A1]"
                   />
                 </div>
                 <div className="space-y-1">
@@ -213,13 +213,13 @@ export function ClubManagerModal({
                     value={targetConditionLabel}
                     onChange={(e) => setTargetConditionLabel(e.target.value)}
                     placeholder="例: 全学部 · 1〜4回生歓迎"
-                    className="w-full rounded-xl bg-[#F9FAFB] border border-line-subtle px-2.5 py-1.5 text-[11.5px] placeholder:text-[#8B95A1]"
+                    className="w-full rounded-xl bg-[var(--kn-surface)] border border-line-subtle px-2.5 py-1.5 text-[11.5px] placeholder:text-[#8B95A1]"
                   />
                 </div>
               </div>
 
               {/* Cover Image (optional) */}
-              <div className="p-3 rounded-2xl bg-[#F9FAFB] border border-line-subtle flex items-center justify-between gap-2">
+              <div className="p-3 rounded-2xl bg-[var(--kn-surface)] border border-line-subtle flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-[12px] font-bold text-ink-primary">代表画像（任意）</div>
                   <div className="text-[10.5px] text-[var(--kn-text-muted)]">
@@ -254,7 +254,7 @@ export function ClubManagerModal({
               />
 
               {/* Capacity & Approval & Recruitment Toggles */}
-              <div className="p-3.5 rounded-2xl bg-[#F9FAFB] border border-line-subtle space-y-3">
+              <div className="p-3.5 rounded-2xl bg-[var(--kn-surface)] border border-line-subtle space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <div className="text-[12px] font-bold text-ink-primary">人数定員（無制限可）</div>
@@ -344,7 +344,7 @@ export function ClubManagerModal({
                   {pendingRequests.map((req) => (
                     <div
                       key={req.id}
-                      className="p-3 rounded-2xl bg-[#F9FAFB] border border-line-subtle space-y-2"
+                      className="p-3 rounded-2xl bg-[var(--kn-surface)] border border-line-subtle space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div>

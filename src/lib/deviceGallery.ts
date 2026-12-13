@@ -37,10 +37,6 @@ interface DeviceGalleryPluginInterface {
 }
 
 const DeviceGallery = registerPlugin<DeviceGalleryPluginInterface>('DeviceGallery');
-const AppPermissions = registerPlugin<{
-  requestPermission(opts: { permission: string }): Promise<{ storage?: string }>;
-}>('AppPermissions');
-
 interface DirectoryHandleLike {
   name: string;
   queryPermission?: (desc?: { mode?: 'read' | 'readwrite' }) => Promise<'granted' | 'denied' | 'prompt'>;
@@ -123,6 +119,7 @@ export function supportsPcGalleryDirectoryPicker(): boolean {
 }
 
 interface CachedBlobRow {
+  scope: string;
   id: string;
   fileName: string;
   mimeType: string;
@@ -131,10 +128,11 @@ interface CachedBlobRow {
   blob: Blob;
 }
 
-export async function cacheDeviceGalleryFile(file: File): Promise<void> {
+export async function cacheDeviceGalleryFile(file: File, scope = 'local'): Promise<void> {
   if (!file || !file.type.startsWith('image/')) return;
-  const id = `cache_${file.name}_${file.size}_${file.lastModified}`;
+  const id = `cache_${scope}_${file.name}_${file.size}_${file.lastModified}`;
   await idbPut(STORE_CACHED, {
+    scope,
     id,
     fileName: file.name,
     mimeType: file.type || 'image/jpeg',
@@ -144,7 +142,7 @@ export async function cacheDeviceGalleryFile(file: File): Promise<void> {
   } satisfies CachedBlobRow);
 }
 
-async function readCachedGalleryPhotos(limit = 30): Promise<DeviceGalleryPhotoItem[]> {
+async function readCachedGalleryPhotos(limit: number, scope: string): Promise<DeviceGalleryPhotoItem[]> {
   const db = await openGalleryDb();
   if (!db) return [];
   const rows = await new Promise<CachedBlobRow[]>((resolve) => {
@@ -158,6 +156,7 @@ async function readCachedGalleryPhotos(limit = 30): Promise<DeviceGalleryPhotoIt
     }
   });
   return rows
+    .filter(row => row.scope === scope)
     .sort((a, b) => (b.modifiedMs || 0) - (a.modifiedMs || 0))
     .slice(0, limit)
     .map((r) => {
@@ -207,7 +206,7 @@ async function readPcDirectoryPhotos(dir: DirectoryHandleLike, limit = 60): Prom
     }));
 }
 
-export async function loadDeviceGalleryPhotos(limit = 60): Promise<{
+export async function loadDeviceGalleryPhotos(limit = 60, scope = 'local'): Promise<{
   photos: DeviceGalleryPhotoItem[];
   hasFolderAccess: boolean;
   supportsPcPicker: boolean;
@@ -220,10 +219,14 @@ export async function loadDeviceGalleryPhotos(limit = 60): Promise<{
     Capacitor.isPluginAvailable('DeviceGallery')
   ) {
     try {
-      let res = await DeviceGallery.getRecentPhotos({ limit });
-      if (res.permissionRequired && Capacitor.isPluginAvailable('AppPermissions')) {
-        await AppPermissions.requestPermission({ permission: 'storage' }).catch(() => undefined);
-        res = await DeviceGallery.getRecentPhotos({ limit });
+      const res = await DeviceGallery.getRecentPhotos({ limit });
+      if (res.permissionRequired || !res.photos?.length) {
+        return {
+          photos: await readCachedGalleryPhotos(limit, scope),
+          hasFolderAccess: false,
+          supportsPcPicker: false,
+          permissionRequired: Boolean(res.permissionRequired),
+        };
       }
       const items: DeviceGalleryPhotoItem[] = (res.photos ?? []).map((row) => ({
         id: `android_${row.id}`,
@@ -263,7 +266,7 @@ export async function loadDeviceGalleryPhotos(limit = 60): Promise<{
     }
   }
 
-  const cached = await readCachedGalleryPhotos(30);
+  const cached = await readCachedGalleryPhotos(30, scope);
   const seenNames = new Set(folderPhotos.map((p) => `${p.fileName}:${p.size}`));
   const merged = [
     ...folderPhotos,

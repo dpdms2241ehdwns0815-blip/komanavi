@@ -153,6 +153,18 @@ export async function checkRealOsPermissions(): Promise<Record<OsPermissionKey, 
 export async function requestRealOsPermission(
   key: OsPermissionKey
 ): Promise<{ granted: boolean; state: OsPermissionState; message?: string }> {
+  if (key === 'location') {
+    // An existing grant doesn't require a fresh GPS fix.
+    try {
+      if (Capacitor.isNativePlatform()) {
+        const status = await Geolocation.checkPermissions();
+        if (status.location === 'granted' || status.coarseLocation === 'granted') return { granted: true, state: 'granted' };
+      } else if ((await navigator.permissions?.query({ name: 'geolocation' }))?.state === 'granted') {
+        return { granted: true, state: 'granted' };
+      }
+    } catch { /* Some browsers only support the permission prompt. */ }
+  }
+
   if (key === 'calendar') {
     return { granted: true, state: 'granted' };
   }

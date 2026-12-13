@@ -115,12 +115,12 @@ export function KomaProfileDetailModal({
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
-          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[86dvh]')} !bg-[var(--kn-bg)]`}
+          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[86dvh]')} !bg-[var(--kn-surface)]`}
         >
           <div
             ref={sheet.headerDragZoneRef}
             {...sheet.headerHandlers}
-            className="pt-2.5 pb-2.5 px-4 bg-[var(--kn-bg)] shrink-0 cursor-grab active:cursor-grabbing select-none"
+            className="pt-2.5 pb-2.5 px-4 bg-[var(--kn-surface)] shrink-0 cursor-grab active:cursor-grabbing select-none"
           >
             <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
             <div className="flex items-center justify-between gap-2.5">
@@ -185,7 +185,7 @@ export function KomaProfileDetailModal({
             </div>
           </div>
 
-          <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pt-1 pb-5 space-y-3.5 bg-[var(--kn-bg)]">
+          <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pt-1 pb-5 space-y-3.5 bg-[var(--kn-surface)]">
             {hasUploadedPhotos ? (
               <div
                 data-no-chapter-swipe={total > 1 ? 'strict' : undefined}
@@ -517,7 +517,7 @@ export function KomaProfileDetailModal({
             )}
           </div>
 
-          <div className="px-3.5 pt-2.5 safe-sheet-pb sm:pb-3.5 bg-[var(--kn-bg)] flex items-center gap-2.5 shrink-0">
+          <div className="px-3.5 pt-2.5 safe-sheet-pb sm:pb-3.5 bg-[var(--kn-surface)] flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => onRequestLike(profile)}

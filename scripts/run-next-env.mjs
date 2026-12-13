@@ -41,7 +41,7 @@ console.log(`[Build environment] ${mode} profile loaded from ${envFile}; project
 
 if (nextCommand === 'build') {
   const root = path.resolve(process.cwd());
-  for (const generatedDir of ['.next', 'out']) {
+  for (const generatedDir of ['.next', 'out', 'tsconfig.tsbuildinfo']) {
     const target = path.resolve(root, generatedDir);
     if (path.dirname(target) !== root) {
       throw new Error(`Refusing to clean build output outside repository root: ${generatedDir}`);

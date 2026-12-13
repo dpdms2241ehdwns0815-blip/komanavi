@@ -570,7 +570,22 @@ export function OnboardingView(props: OnboardingViewProps) {
   };
 
   // Signup Step 2 OTP send
+  const sendingOtpRef = useRef(false);
   const handleSendSignupOtp = async () => {
+    if (sendingOtpRef.current || otpSending || resendLeft > 0) return;
+    sendingOtpRef.current = true;
+    try {
+      await sendSignupOtp();
+    } catch {
+      setOtpError('確認コードを送信できませんでした。接続をご確認ください。');
+      setTurnstileToken(null);
+      setTurnstileResetSignal(n => n + 1);
+    } finally {
+      sendingOtpRef.current = false;
+      setOtpSending(false);
+    }
+  };
+  const sendSignupOtp = async () => {
     const cleanEmail = props.email.trim().toLowerCase();
     if (!cleanEmail.includes('@')) {
       setOtpError('大学メールアドレスを入力してください。');

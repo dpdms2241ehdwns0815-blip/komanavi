@@ -17,7 +17,7 @@ import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
 import { formatChatBubbleTime } from '@/lib/chatTimestamp';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { coerceCourseTextField } from '@/lib/textNormalize';
-import { OFFICIAL_BOARDS } from '@/data/constants';
+import { OFFICIAL_BOARDS, TT_COLORS } from '@/data/constants';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { dispatchSocialPushEvent, unregisterNativePushToken } from '@/lib/liveLocationAndPush';
 import { classifyQualityTier } from '@/lib/aiModelPolicy';
@@ -425,20 +425,6 @@ export async function requestUniversityEmailOtp(
     if (fnData && typeof fnData === 'object') {
       const payload = fnData as { ok?: boolean; delivery?: string; error?: string; code?: string };
       if (payload.ok === false) {
-        if (isExempt && payload.code === 'INVALID_DOMAIN') {
-          const { error: otpFallbackErr } = await supabase.auth.signInWithOtp({
-            email: cleanEmail,
-            options: {
-              shouldCreateUser: true,
-              ...(captchaToken ? { captchaToken } : {}),
-            },
-          });
-          if (otpFallbackErr) {
-            return { ok: false, error: formatSupabaseOtpError(otpFallbackErr.message) };
-          }
-          lastOtpDeliveryMode = 'supabase-auth';
-          return { ok: true, mode: 'supabase-auth' };
-        }
         return {
           ok: false,
           error: payload.error
@@ -453,49 +439,15 @@ export async function requestUniversityEmailOtp(
     }
     if (fnErr) {
       const errPayload = await readEdgeFunctionErrorPayload(fnErr);
-      if (
-        errPayload &&
-        !(isExempt && errPayload.code === 'INVALID_DOMAIN') &&
-        (errPayload.ok === false || errPayload.error || errPayload.code)
-      ) {
-        return {
-          ok: false,
-          error: errPayload.error
-            ? formatSupabaseAuthErrorJa(errPayload.error, '認証リクエストが拒否されました。')
-            : '認証リクエストが拒否されました。',
-        };
+      if (errPayload?.code === 'TURNSTILE_HOSTNAME_MISMATCH' || errPayload?.code === 'TURNSTILE_ACTION_MISMATCH' || errPayload?.code === 'TURNSTILE_SECRET_MISSING') {
+        return { ok: false, error: '認証サーバーの設定を確認できません。サポートにお問い合わせください。' };
       }
-      // Fall back to Supabase Auth native OTP when Edge Function is unreachable or QA-exempt domain needs direct OTP
-      const { error } = await supabase.auth.signInWithOtp({
-        email: cleanEmail,
-        options: {
-          shouldCreateUser: true,
-          ...(captchaToken ? { captchaToken } : {}),
-        },
-      });
-      if (error) {
-        return { ok: false, error: formatSupabaseOtpError(error.message) };
-      }
-      lastOtpDeliveryMode = 'supabase-auth';
-      return { ok: true, mode: 'supabase-auth' };
+      if (errPayload?.error) return { ok: false, error: formatSupabaseAuthErrorJa(errPayload.error, '認証リクエストが拒否されました。') };
     }
   } catch {
-    const { error } = await supabase.auth.signInWithOtp({
-      email: cleanEmail,
-      options: {
-        shouldCreateUser: true,
-        ...(captchaToken ? { captchaToken } : {}),
-      },
-    });
-    if (error) {
-      return { ok: false, error: formatSupabaseOtpError(error.message) };
-    }
-    lastOtpDeliveryMode = 'supabase-auth';
-    return { ok: true, mode: 'supabase-auth' };
+    // A timeout can occur after Siteverify has already consumed the token.
   }
-
-  lastOtpDeliveryMode = 'supabase-auth';
-  return { ok: true, mode: 'supabase-auth' };
+  return { ok: false, error: '認証サーバーに接続できませんでした。もう一度お試しください。' };
 }
 
 export async function verifyUniversityEmailOtp(
@@ -1427,6 +1379,7 @@ export async function createRemotePost(params: {
   // Graceful fallback if DB migration for `flea_lat`/`flea_lng` or `images`/`embed_url` has not yet been applied
   if (error && (error.code === '42703' || error.code === 'PGRST204' || /flea_lat|flea_lng|images|embed_url/i.test(error.message ?? ''))) {
     const missingMediaCols = /images|embed_url/i.test(error.message ?? '');
+    if (missingMediaCols && hasMedia) return null;
     const encodedSpotPayload = {
       ...basePayload,
       ...(!missingMediaCols && hasMedia
@@ -1451,6 +1404,7 @@ export async function createRemotePost(params: {
     error = retry.error;
 
     if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+      if (hasMedia) return null;
       const bareRetry = await supabase
         .from('posts')
         .insert(basePayload)
@@ -1560,7 +1514,7 @@ function sanitizeRemoteCoursePayload(course: TimetableCourse) {
   const rawPeriod = Number(course.period);
   const rawCredits = Number(course.credits);
   const rawColor = Math.trunc(Number(course.colorIdx) || 0);
-  const normalizedColor = ((rawColor % 8) + 8) % 8;
+  const normalizedColor = ((rawColor % TT_COLORS.length) + TT_COLORS.length) % TT_COLORS.length;
   const rawAbsences = Math.trunc(Number(course.absences) || 0);
   const rawTargetGrade = typeof course.grade === 'string' ? course.grade.trim() : '';
   const rawActualGrade = typeof course.actualGrade === 'string' ? course.actualGrade.trim() : '';

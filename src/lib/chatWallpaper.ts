@@ -2,6 +2,18 @@
 
 import { processImageForUpload } from '@/lib/media/imageProcessor';
 
+export const CHAT_BACKGROUNDS = {
+  grid: '方眼',
+  sky: '空',
+  mint: 'ミント',
+  cream: 'クリーム',
+  plain: '無地',
+} as const;
+
+export function backgroundName(value: string | null) {
+  return value && Object.hasOwn(CHAT_BACKGROUNDS, value) ? CHAT_BACKGROUNDS[value as keyof typeof CHAT_BACKGROUNDS] : value ? '写真' : '方眼';
+}
+
 const WALLPAPER_PREFIX = 'komanavi_chat_wallpaper_v1';
 
 export function buildChatWallpaperStorageKey(userScope: string, roomId: string): string {
@@ -14,7 +26,7 @@ export function loadChatWallpaper(userScope: string, roomId: string): string | n
   if (typeof window === 'undefined') return null;
   try {
     const val = window.localStorage.getItem(buildChatWallpaperStorageKey(userScope, roomId));
-    return val && val.startsWith('data:image/') ? val : null;
+    return val && (val.startsWith('data:image/') || Object.hasOwn(CHAT_BACKGROUNDS, val)) ? val : null;
   } catch {
     return null;
   }

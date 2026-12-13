@@ -17,17 +17,6 @@ interface CircleBadgePickerProps {
   title?: string;
 }
 
-const TONE_DOT_COLORS: Record<CircleBadgeTone, { hex: string; name: string }> = {
-  blue: { hex: '#0055FE', name: 'ブルー' },
-  green: { hex: '#03B26C', name: 'グリーン' },
-  yellow: { hex: '#FFC342', name: 'イエロー' },
-  amber: { hex: '#FE9800', name: 'アンバー' },
-  purple: { hex: '#A234C7', name: 'パープル' },
-  pink: { hex: '#F04452', name: 'ピンク' },
-  neutral: { hex: '#6B7684', name: 'グレー' },
-};
-
-/** Clean dot-only Circle Badge editor: colored dots for tone + unified black-dot direct input. */
 export function CircleBadgePicker({
   enabled,
   onToggleEnabled,
@@ -43,7 +32,7 @@ export function CircleBadgePicker({
     <div className="p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 flex items-center gap-2">
-          <span className="text-[11.5px] font-bold text-ink-primary">{title}</span>
+          <span className="text-[14px] font-medium text-ink-primary">{title}</span>
           {enabled && (
             <span className={`kn-tag px-2.5 py-0.5 truncate ${getCircleBadgeClass(tone)}`}>{previewLabel}</span>
           )}
@@ -70,31 +59,21 @@ export function CircleBadgePicker({
               maxLength={14}
               value={label}
               onChange={(e) => onChangeLabel(e.target.value)}
-              placeholder="直接入力（例: 新歓中 / 文化系 / ゼミ）"
-              className="flex-1 min-w-0 bg-transparent text-[11.5px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
+              placeholder="例　新歓中"
+              className="flex-1 min-w-0 bg-transparent text-[15px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
             />
           </div>
 
           <div className="flex items-center justify-between gap-2 px-0.5">
-            <span className="text-[10px] font-semibold text-[var(--kn-text-muted)]">ドットの色</span>
-            <div className="flex items-center gap-2.5">
-              {CIRCLE_BADGE_OPTIONS.map((opt) => {
-                const dot = TONE_DOT_COLORS[opt.tone] ?? { hex: '#6B7684', name: opt.label };
-                const selected = tone === opt.tone;
-                return (
-                  <button
-                    key={opt.tone}
-                    type="button"
-                    aria-label={dot.name}
-                    title={dot.name}
-                    onClick={() => onChangeTone(opt.tone)}
-                    className={`w-4 h-4 rounded-full transition smooth-tap ${
-                      selected ? 'ring-2 ring-[#191F28] ring-offset-2 scale-110' : 'opacity-80 hover:opacity-100'
-                    }`}
-                    style={{ backgroundColor: dot.hex }}
-                  />
-                );
-              })}
+            <span className="text-[13px] font-medium text-ink-secondary">色</span>
+            <div className="flex items-center gap-2">
+              {CIRCLE_BADGE_OPTIONS.map(opt => (
+                <button key={opt.tone} type="button" aria-pressed={tone === opt.tone}
+                  onClick={() => onChangeTone(opt.tone)}
+                  className={opt.cls + ' rounded-xl px-3 py-2 text-[13px] font-semibold aria-pressed:ring-1 aria-pressed:ring-current'}>
+                  {opt.label}
+                </button>
+              ))}
             </div>
           </div>
         </div>

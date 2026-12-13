@@ -10,7 +10,9 @@ import dynamic from 'next/dynamic';
 import {
   formatCommunityRankLabel,
   getRankForExp,
+  hasTimetableColorConflict,
   normalizeGradeForUni,
+  normalizeTimetableColorIdx,
   OFFICIAL_BOARDS,
   pickDistinctDayColor,
 } from '@/data/constants';
@@ -328,7 +330,7 @@ function KomaNaviAppPageInner() {
     faculty, setFaculty,
     year, setYear,
     permPush, setPermPush,
-    permLocation, setPermLocation,
+    permLocation: locationEnabled, setPermLocation,
     permStorage, setPermStorage,
     permClipboard, setPermClipboard,
     permCamera, setPermCamera,
@@ -388,6 +390,7 @@ function KomaNaviAppPageInner() {
     searchTriggeredImportOpen, setSearchTriggeredImportOpen,
     courseSearchQuery, setCourseSearchQuery,
     courseSearchTargetCode, setCourseSearchTargetCode,
+    courseSearchTargetProfessor, setCourseSearchTargetProfessor,
     selectedCampus, setSelectedCampus,
     campusData, setCampusData,
     mapRadiusMeters, setMapRadiusMeters,
@@ -400,6 +403,7 @@ function KomaNaviAppPageInner() {
   const [tutorialLiveActive, setTutorialLiveActive] = useState(false);
   const [tutorialIntroPending, setTutorialIntroPending] = useState<'signup' | 'manual' | null>(null);
   const tutorialLiveRef = useRef(false);
+  const tourSnapshot = useRef<{ plans: typeof plans; activePlan: PlanCode } | null>(null);
   const tutorialDeferredSyncRef = useRef(false);
   const tutorialStepRef = useRef(0);
   const [tutorialLiveStepIdx, setTutorialLiveStepIdx] = useState(0);
@@ -545,11 +549,53 @@ function KomaNaviAppPageInner() {
   const [remoteSynced, setRemoteSynced] = useState(false);
   const [remoteSyncInFlight, setRemoteSyncInFlight] = useState(false);
 
-  const showToast = useCallback((_message: string) => {}, []);
+  const [notice, setNotice] = useState('');
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showToast = useCallback((message: string) => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    setNotice(message);
+    noticeTimer.current = setTimeout(() => setNotice(''), 3100);
+  }, []);
+  useEffect(() => () => { if (noticeTimer.current) clearTimeout(noticeTimer.current); }, []);
 
   const sessionUserIdRef = useRef(sessionUserId);
   sessionUserIdRef.current = sessionUserId;
   const remoteSyncGenerationRef = useRef(0);
+  const [deviceLocationAllowed, setDeviceLocationAllowed] = useState(false);
+  const [sharingAccount, setSharingAccount] = useState<string | null>(null);
+  const permLocation = Boolean(sessionUserId && sharingAccount === sessionUserId && locationEnabled && !isGuest);
+  const locationBusy = useRef(false);
+  const [sharingIntent, setSharingIntent] = useState<{ uid: string; enabled: boolean } | null>(null);
+  const sharingPending = !!sharingIntent && sharingIntent.uid === sessionUserId;
+  const sharingDisplay = sharingPending ? sharingIntent.enabled : permLocation;
+  const changeSharing = async (next: boolean) => {
+    const uid = sessionUserId;
+    if (!uid || isGuest) { showToast('位置情報の共有にはログインが必要です'); return; }
+    if (locationBusy.current || tutorialLiveRef.current || !FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation) return;
+    locationBusy.current = true;
+    setSharingIntent({ uid, enabled: next });
+    try {
+      if (next) {
+        const permission = await requestRealOsPermission('location');
+        if (sessionUserIdRef.current !== uid) return;
+        if (!permission.granted) { showToast(permission.message || '設定から位置情報を許可してください'); return; }
+      } else {
+        setPermLocation(false);
+        setSharingAccount(null);
+        void clearCampusLocationPing(uid);
+        localStorage.removeItem('kn.location.optIn.' + uid);
+      }
+      const result = await updateRemoteUserSettings(uid, { location_sharing_enabled: next });
+      if (sessionUserIdRef.current !== uid) return;
+      if (!result.ok) { showToast(result.error || '位置設定を保存できませんでした'); return; }
+      if (next) {
+        localStorage.setItem('kn.location.optIn.' + uid, '1');
+        setSharingAccount(uid);
+        setPermLocation(true);
+      }
+    } catch { showToast('位置設定を保存できませんでした'); }
+    finally { locationBusy.current = false; setSharingIntent(null); }
+  };
   const remotePlanIdsRef = useRef(remotePlanIds);
   remotePlanIdsRef.current = remotePlanIds;
   const syncUniRef = useRef(uni);
@@ -627,7 +673,7 @@ function KomaNaviAppPageInner() {
       }
       if (isGuestRef.current || loadGuestSessionState().isGuest) {
         const persistedGuestPlans = loadPersistedState('guest')?.plans;
-        const sourcePlans = isGuestRef.current ? plans : persistedGuestPlans ?? plans;
+        const sourcePlans = tourSnapshot.current?.plans ?? (isGuestRef.current ? plans : persistedGuestPlans ?? plans);
         guestPlansBeforeAuthRef.current = {
           wasGuest: true,
           plans: {
@@ -635,7 +681,7 @@ function KomaNaviAppPageInner() {
             B: (sourcePlans.B ?? []).map((c) => ({ ...c })),
             C: (sourcePlans.C ?? []).map((c) => ({ ...c })),
           },
-          activePlan,
+          activePlan: tourSnapshot.current?.activePlan ?? activePlan,
           uni: targetUni,
         };
       }
@@ -647,6 +693,11 @@ function KomaNaviAppPageInner() {
       setGuestEntryPopup((prev) => ({ ...prev, open: false }));
       setShowTutorial(false);
       setTutorialLiveActive(false);
+      if (tourSnapshot.current) {
+        setPlans(tourSnapshot.current.plans);
+        setActivePlan(tourSnapshot.current.activePlan);
+        tourSnapshot.current = null;
+      }
       tutorialLiveRef.current = false;
       setShowMyPage(false);
       setIsGuest(false);
@@ -659,7 +710,7 @@ function KomaNaviAppPageInner() {
         admissionYear: targetYear,
       }));
     },
-    [activePlan, guestAdmissionYear, plans, setNickname, setShowMyPage, uni]
+    [activePlan, guestAdmissionYear, plans, setActivePlan, setNickname, setPlans, setShowMyPage, uni]
   );
 
   useEffect(() => {
@@ -811,7 +862,11 @@ function KomaNaviAppPageInner() {
       setYear(profileYear);
       setDoodleIdx(remote.profile.doodleIdx);
       setExp(remote.profile.exp);
-      setPermLocation(remote.profile.permLocation);
+      if (!locationBusy.current) {
+            const optedIn = remote.profile.permLocation && localStorage.getItem('kn.location.optIn.' + uid) === '1';
+            setSharingAccount(optedIn ? uid : null);
+            setPermLocation(optedIn);
+          }
       setPermPush(remote.profile.permPush);
       setOnboarded(true);
       const nextCampuses = buildCampusDataForUniversity(profileUni, IS_DEMO_SEED_ENABLED);
@@ -1067,7 +1122,7 @@ function KomaNaviAppPageInner() {
       if (saved.onboarded && saved.faculty) setFaculty(saved.faculty);
       if (saved.onboarded && saved.year) setYear(normalizeGradeForUni(saved.year, saved.uni ?? '立命館大学'));
       if (typeof saved.permPush === 'boolean') setPermPush(saved.permPush);
-      if (typeof saved.permLocation === 'boolean') setPermLocation(saved.permLocation);
+      // Sharing is restored only after the signed-in account is confirmed.
       if (typeof saved.permStorage === 'boolean') setPermStorage(saved.permStorage);
       if (typeof saved.permClipboard === 'boolean') setPermClipboard(saved.permClipboard);
       if (typeof saved.permCamera === 'boolean') setPermCamera(saved.permCamera);
@@ -2087,8 +2142,8 @@ function KomaNaviAppPageInner() {
         byokAiProvider,
         boardDirectory,
         posts,
-        activePlan,
-        plans,
+        activePlan: tourSnapshot.current?.activePlan ?? activePlan,
+        plans: tourSnapshot.current?.plans ?? plans,
         graduationSettings,
         myNote,
         myNoteRemaining,
@@ -2696,6 +2751,12 @@ function KomaNaviAppPageInner() {
   const suppressTutorialLockPopupRef = useRef(false);
 
   const endTutorialTour = (completed: boolean) => {
+    const snapshot = tourSnapshot.current;
+    tourSnapshot.current = null;
+    if (snapshot) {
+      setPlans(snapshot.plans);
+      setActivePlan(snapshot.activePlan);
+    }
     tutorialLiveRef.current = false;
     suppressTutorialLockPopupRef.current = true;
     try {
@@ -2797,9 +2858,15 @@ function KomaNaviAppPageInner() {
     const tempId = `tc_${crypto.randomUUID()}`;
     const existingList = plans[targetPlan] ?? [];
     const remainingOnDay = existingList.filter((x) => !courseSlotsOverlap(x, course));
-    const colorTakenOnDay = remainingOnDay.some((x) => x.day === course.day && x.colorIdx === course.colorIdx);
+    const candidateColor = normalizeTimetableColorIdx(course.colorIdx);
     const assignedColor =
-      !course.colorLocked && colorTakenOnDay ? pickDistinctDayColor(remainingOnDay, course.day) : course.colorIdx;
+      !course.colorLocked && hasTimetableColorConflict(remainingOnDay, { ...course, colorIdx: candidateColor })
+        ? pickDistinctDayColor(remainingOnDay, course.day, [], {
+            period: course.period,
+            spanPeriods: course.spanPeriods,
+            seedKey: course.name,
+          })
+        : candidateColor;
     const newCourse: TimetableCourse = { ...course, colorIdx: assignedColor, id: tempId };
     setPlans((prev) => ({
       ...prev,
@@ -2860,7 +2927,10 @@ function KomaNaviAppPageInner() {
         room: payload.newCourse.room || '未定',
         prof: '担当教員',
         credits: 2,
-        colorIdx: pickDistinctDayColor(existingList, payload.newCourse.day),
+        colorIdx: pickDistinctDayColor(existingList, payload.newCourse.day, [], {
+          period: payload.newCourse.period,
+          seedKey: payload.newCourse.name,
+        }),
         grade: 'A+',
         absences: 0,
         examInfo: '期末試験・レポート',
@@ -2951,7 +3021,9 @@ function KomaNaviAppPageInner() {
       try {
         const targetPlan = activePlan;
         const stamped: TimetableCourse[] = imported.map((course) => ({ ...course, id: `imp_${crypto.randomUUID()}` }));
+        const tour = tourSnapshot.current;
         const localResult = await atomicReplaceTimetablePlan({ plans, activePlan: targetPlan, nextCourses: stamped });
+        if (tourSnapshot.current !== tour) return false;
         if (!localResult.ok) {
           showToast(localResult.error ?? '時間割の事前検証に失敗しました');
           return false;
@@ -3227,7 +3299,7 @@ function KomaNaviAppPageInner() {
             accountRoleMode={accountRoleMode}
             onChangeAccountRoleMode={setAccountRoleMode}
             permPush={permPush}
-            permLocation={permLocation}
+            permLocation={deviceLocationAllowed}
             permStorage={permStorage}
             permClipboard={permClipboard}
             permCamera={permCamera}
@@ -3254,7 +3326,7 @@ function KomaNaviAppPageInner() {
             onChangeFaculty={setFaculty}
             onChangeYear={setYear}
             onTogglePush={() => setPermPush((v) => !v)}
-            onToggleLocation={FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation ? () => setPermLocation((v) => !v) : () => {}}
+            onToggleLocation={() => setDeviceLocationAllowed(v => !v)}
             onToggleStorage={() => setPermStorage((v) => !v)}
             onToggleClipboard={() => setPermClipboard((v) => !v)}
             onToggleCamera={() => setPermCamera((v) => !v)}
@@ -3262,7 +3334,7 @@ function KomaNaviAppPageInner() {
             onToggleCalendar={() => setPermCalendar((v) => !v)}
             onSetPermission={(key, allow) => {
               if (key === 'push') setPermPush(allow);
-              else if (key === 'location') setPermLocation(allow);
+              else if (key === 'location') setDeviceLocationAllowed(allow);
               else if (key === 'storage') setPermStorage(allow);
               else if (key === 'camera') setPermCamera(allow);
               else if (key === 'microphone' && FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures) setPermMicrophone(allow);
@@ -3318,6 +3390,7 @@ function KomaNaviAppPageInner() {
         </div>
       ) : (
         <>
+          {notice && <div className="kn-feedback" role="status">{notice}</div>}
           <OfflineStatusBanner pendingSyncCount={pendingSyncCount} />
           <main
             ref={viewportRef}
@@ -3413,6 +3486,20 @@ function KomaNaviAppPageInner() {
                   onOpenCourseSearch={(q) => {
                     setCourseSearchQuery(q ?? '');
                     setCourseSearchTargetCode(null);
+                    setCourseSearchTargetProfessor(null);
+                    setCourseSearchOpen(true);
+                  }}
+                  courseCatalog={courseCatalog}
+                  onOpenCourseDetailFromSearch={(course) => {
+                    setCourseSearchQuery(course.title);
+                    setCourseSearchTargetCode(course.courseCode);
+                    setCourseSearchTargetProfessor(null);
+                    setCourseSearchOpen(true);
+                  }}
+                  onOpenProfessorFromSearch={(profName) => {
+                    setCourseSearchQuery(profName);
+                    setCourseSearchTargetCode(null);
+                    setCourseSearchTargetProfessor(profName);
                     setCourseSearchOpen(true);
                   }}
                   onSelectBoardFromDrawer={(name) => {
@@ -3746,14 +3833,14 @@ function KomaNaviAppPageInner() {
                       }, computeBoardReplyDelayMs());
                     }
                   }}
-                  onCreatePost={(board, anon, title, body, fleaSpot, media, fleaSpotCoords) => {
+                  onCreatePost={async (board, anon, title, body, fleaSpot, media, fleaSpotCoords) => {
                     if (!FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket && board === 'フリマ・譲ります') {
                       showToast('フリマ機能は初回リリースでは利用できません');
-                      return;
+                      return false;
                     }
                     if (userStrikes >= 3) {
                       showToast('警告ストライク累積（3回）のため一時的に投稿が制限されています');
-                      return;
+                      return false;
                     }
                     const rankLabel = formatCommunityRankLabel(exp, uni, peerDriftPts);
                     const tempId = `p_${Date.now()}`;
@@ -3763,9 +3850,34 @@ function KomaNaviAppPageInner() {
                     const isFleaBoard = board === 'フリマ・譲ります';
                     const resolvedFleaSpot = isFleaBoard ? (fleaSpot?.trim() || '正門前') : undefined;
                     const resolvedFleaCoords = isFleaBoard ? (fleaSpotCoords ?? null) : null;
+                    const targetBoard = boardDirectory.find((b) => b.name === board);
+                    let resolvedQaPostId = tempId;
+                    if (sessionUserId && targetBoard && UUID_RE.test(targetBoard.id)) {
+                      const created = await createRemotePost({
+                        uni,
+                        userId: sessionUserId,
+                        boardId: targetBoard.id,
+                        isAnonymous: anon,
+                        title,
+                        body,
+                        images: cleanImages,
+                        embedUrl: cleanEmbedUrl,
+                        ...(isFleaBoard
+                          ? {
+                              fleaStatus: '募集中' as const,
+                              fleaSpot: resolvedFleaSpot ?? '正門前',
+                              fleaSpotCoords: resolvedFleaCoords,
+                            }
+                          : {}),
+                      }).catch(() => null);
+                      if (!created || sessionUserIdRef.current !== sessionUserId) return false;
+                      resolvedQaPostId = created.id;
+                    } else if (sessionUserId && isSupabaseConfigured && !allowQaLocalDemo) {
+                      return false;
+                    }
                     setPosts((prev) => [
                       {
-                        id: tempId,
+                        id: resolvedQaPostId,
                         board,
                         author: anon ? '匿名' : `${nickname || 'ゲスト'}`,
                         authorRankBadge: rankLabel,
@@ -3794,35 +3906,10 @@ function KomaNaviAppPageInner() {
                           : {}),
                         comments: [],
                       },
-                      ...prev,
+                      ...prev.filter(post => post.id !== resolvedQaPostId),
                     ]);
                     setExp((v) => v + 20);
 
-                    const targetBoard = boardDirectory.find((b) => b.name === board);
-                    let resolvedQaPostId = tempId;
-                    if (sessionUserId && targetBoard && UUID_RE.test(targetBoard.id)) {
-                      void createRemotePost({
-                        uni,
-                        userId: sessionUserId,
-                        boardId: targetBoard.id,
-                        isAnonymous: anon,
-                        title,
-                        body,
-                        images: cleanImages,
-                        embedUrl: cleanEmbedUrl,
-                        ...(isFleaBoard
-                          ? {
-                              fleaStatus: '募集中' as const,
-                              fleaSpot: resolvedFleaSpot ?? '正門前',
-                              fleaSpotCoords: resolvedFleaCoords,
-                            }
-                          : {}),
-                      }).then((created) => {
-                        if (!created) return;
-                        resolvedQaPostId = created.id;
-                        setPosts((prev) => prev.map((p) => (p.id === tempId ? { ...p, id: created.id } : p)));
-                      });
-                    }
                     if (shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) && !tutorialLiveRef.current) {
                       window.setTimeout(() => {
                         setPosts((prev) =>
@@ -3898,6 +3985,7 @@ function KomaNaviAppPageInner() {
                         }, computeBoardReplyDelayMs() + 1200);
                       }, delay1);
                     }
+                    return true;
                   }}
                   onHidePost={(id) => {
                     setPosts((prev) => prev.map((p) => (p.id === id ? { ...p, hidden: true } : p)));
@@ -4056,6 +4144,7 @@ function KomaNaviAppPageInner() {
 
               <section className="komanavi-chapter-slide w-[20%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar bg-[var(--kn-bg)]">
                 <MessagesChapter
+                      swipeEdges={{ right: () => switchChapter(1), left: () => switchChapter(3) }}
                   uni={uni}
                   userId={sessionUserId}
                   isGuest={isGuest}
@@ -4742,7 +4831,9 @@ function KomaNaviAppPageInner() {
                   isAuthenticatedUser={Boolean(sessionUserId)}
                   isMasterUser={isMasterEmail}
                   nickname={nickname}
-                  locationSharing={FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation && permLocation}
+                  sharingDisplay={sharingDisplay}
+                      sharingPending={sharingPending}
+                      locationSharing={FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation && permLocation}
                   faculty={faculty}
                   assignedCampus={assignedCampus}
                   selectedCampus={selectedCampus}
@@ -4764,18 +4855,7 @@ function KomaNaviAppPageInner() {
                   onChangeRadius={(r) => {
                     setMapRadiusMeters(r);
                   }}
-                  onToggleLocation={async () => {
-                    if (!FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation) return;
-                    const next = !permLocation;
-                    if (sessionUserId) {
-                      const result = await updateRemoteUserSettings(sessionUserId, { location_sharing_enabled: next });
-                      if (!result.ok) { showToast(result.error || '位置設定を保存できませんでした'); return; }
-                    }
-                    setPermLocation(next);
-                    if (!next && (sessionUserId || email)) {
-                      void clearCampusLocationPing(sessionUserId || email);
-                    }
-                  }}
+                  onToggleLocation={() => void changeSharing(!permLocation)}
                   onSelectCampus={setSelectedCampus}
                   onOpenCourseSearchForUni={(uniName, liveCourses) => {
                     if (!getSupportedUniversity(uniName)) return;
@@ -4842,8 +4922,9 @@ function KomaNaviAppPageInner() {
                 />
               </section>
 
-              <section className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar flex flex-col bg-[var(--kn-bg)]">
+              <section className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar flex flex-col bg-[var(--kn-surface)]">
                 <KomaTomoChapter
+                      onSwipeToMap={() => switchChapter(3)}
                   onExit={() => switchChapter(previousMainChapter.current)}
                   uni={uni}
                   userId={sessionUserId}
@@ -5647,6 +5728,7 @@ function KomaNaviAppPageInner() {
           onRequireAuthGate={requireAuthGate}
           initialQuery={courseSearchQuery}
           initialCourseCode={courseSearchTargetCode}
+          initialProfessorName={courseSearchTargetProfessor}
           catalog={courseCatalog}
           r2CatalogUnavailable={catalogAvailability?.university === uni && !catalogAvailability.hasR2Catalog}
           byokAiProvider={byokAiProvider}
@@ -5658,10 +5740,12 @@ function KomaNaviAppPageInner() {
           onClose={() => {
             setCourseSearchOpen(false);
             setCourseSearchTargetCode(null);
+            setCourseSearchTargetProfessor(null);
           }}
           onNavigateToAiSettings={() => {
             setCourseSearchOpen(false);
             setCourseSearchTargetCode(null);
+            setCourseSearchTargetProfessor(null);
             setFocusMyPageSection('byok');
             setShowMyPage(true);
           }}
@@ -5757,7 +5841,7 @@ function KomaNaviAppPageInner() {
           byokAiProvider={byokAiProvider}
           byokGeminiKey={byokGeminiKey}
           onChangeByokProvider={saveByokProvider}
-          permLocation={permLocation}
+          permLocation={sharingDisplay}
           permPush={permPush}
           permStorage={permStorage}
           permClipboard={permClipboard}
@@ -5845,21 +5929,7 @@ function KomaNaviAppPageInner() {
             }
             showToast(`学年を「${y}」に変更しました`);
           }}
-          onToggleLocation={async () => {
-            if (!FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation) return;
-            const next = !permLocation;
-            let granted = next;
-            if (next) {
-              const permission = await requestRealOsPermission('location');
-              granted = permission.granted;
-              if (!granted) { if (permission.message) showToast(permission.message); return; }
-            }
-            if (sessionUserId) {
-              const result = await updateRemoteUserSettings(sessionUserId, { location_sharing_enabled: granted });
-              if (!result.ok) { showToast(result.error || '位置設定を保存できませんでした'); return; }
-            }
-            setPermLocation(granted);
-          }}
+          onToggleLocation={() => void changeSharing(!permLocation)}
           onTogglePush={async () => {
             const next = !permPush;
             let granted = next;
@@ -6100,7 +6170,7 @@ function KomaNaviAppPageInner() {
             setThemeMode('light');
             setAccountRoleMode('student');
             setPermCalendar(false);
-            setPermLocation(true);
+            setPermLocation(false);
             setPermPush(false);
             setPermStorage(false);
             setPermClipboard(false);
@@ -6180,6 +6250,7 @@ function KomaNaviAppPageInner() {
             setTutorialSeen(false);
             setTutorialIntroPending(null);
             tutorialLiveRef.current = false;
+            tourSnapshot.current = null;
             tutorialDeferredSyncRef.current = false;
             setTutorialLiveActive(false);
             setTutorialCompletedSteps([]);
@@ -6298,7 +6369,8 @@ function KomaNaviAppPageInner() {
             const safeStartIdx = Math.min(Math.max(startIdx, 0), Math.max(metaList.length - 1, 0));
             const targetStep = metaList[safeStartIdx];
             tutorialStepRef.current = safeStartIdx;
-            tutorialLiveRef.current = true;
+            tourSnapshot.current = { plans, activePlan };
+              tutorialLiveRef.current = true;
             setTutorialLiveStepIdx(safeStartIdx);
             setTutorialLiveActive(true);
             switchChapter(targetStep?.chapterIdx ?? 0);
@@ -6557,7 +6629,7 @@ function KomaNaviAppPageInner() {
         favoriteLines={favoriteLines}
         firstPeriodReminder={firstPeriodReminder}
         academicNoticePush={academicNoticePush}
-        locationSharing={permLocation}
+        locationSharing={sharingDisplay}
         isGuest={isGuest}
         onSelectCampus={setSelectedCampus}
         onChangeFaculty={setFaculty}
@@ -6568,21 +6640,8 @@ function KomaNaviAppPageInner() {
         onReplaceTransitFavorites={handleReplaceTransitFavorites}
         onSetFirstPeriodReminder={setFirstPeriodReminder}
         onSetAcademicNoticePush={setAcademicNoticePush}
-        onSetLocationSharing={(next) => {
-          if (sessionUserId) {
-            void updateRemoteUserSettings(sessionUserId, { location_sharing_enabled: next }).then((result) => {
-              if (!result.ok) { showToast(result.error || '位置設定を保存できませんでした'); return; }
-              setPermLocation(next);
-              if (!next) void clearCampusLocationPing(sessionUserId);
-            }).catch(() => showToast('位置設定を保存できませんでした'));
-            return;
-          }
-          setPermLocation(next);
-          if (!next && (sessionUserId || email)) {
-            void clearCampusLocationPing(sessionUserId || email);
-          }
-        }}
-        onCompleteSetup={async () => {
+        onSetLocationSharing={changeSharing}
+            onCompleteSetup={async () => {
           // Persist completion before native permission dialogs can background the app.
           const scope = isGuestRef.current
             ? `guest_${getOrCreateGuestDeviceId()}`
@@ -6592,7 +6651,7 @@ function KomaNaviAppPageInner() {
           try {
             const permissions = await requestAllSignupPermissions();
             if (permissions.push !== 'prompt') setPermPush(permissions.push === 'granted');
-            if (permissions.location !== 'prompt') setPermLocation(permissions.location === 'granted');
+            // OS permission alone does not opt a user into location sharing.
             if (permissions.storage !== 'prompt') setPermStorage(permissions.storage === 'granted');
             if (permissions.camera !== 'prompt') setPermCamera(permissions.camera === 'granted');
             if (permissions.microphone !== 'prompt') setPermMicrophone(permissions.microphone === 'granted');

@@ -20,7 +20,11 @@ function getPushBannerIcon(type: string): {
   }
   if (
     type === 'dm' ||
-    type === 'koma_dm' ||
+    type === 'koma_dm'
+  ) {
+    return { icon: 'plane', bg: 'bg-[#191F28]', fg: 'text-[#FFFFFF]' };
+  }
+  if (
     type === 'group_chat' ||
     type === 'koma_match' ||
     type === 'talk_request'

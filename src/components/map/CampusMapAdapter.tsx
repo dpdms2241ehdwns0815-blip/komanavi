@@ -349,11 +349,9 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       <div
         ref={containerRef}
         data-map-provider="osm"
+        data-no-chat-drawer-swipe="true"
         data-no-chapter-swipe="strict"
         data-no-sheet-drag="true"
-        onTouchStart={(e) => e.stopPropagation()}
-        onTouchMove={(e) => e.stopPropagation()}
-        onTouchEnd={(e) => e.stopPropagation()}
         className="komanavi-leaflet w-full h-full z-0"
         style={{
           touchAction: 'none',

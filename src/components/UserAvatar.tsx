@@ -8,13 +8,17 @@ interface UserAvatarProps {
   doodleIdx: number;
   customPhotoUrl?: string | null;
   sizeClass?: string;
+  framed?: boolean;
 }
 
-export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10' }: UserAvatarProps) {
+export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10', framed = false }: UserAvatarProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const [customFailed, setCustomFailed] = useState(false);
   const safeIdx = ((doodleIdx % 35) + 35) % 35;
   const doodle = DOODLE_LIST[safeIdx];
+  const backgroundClass = framed
+    ? 'bg-[var(--kn-surface)]'
+    : 'bg-[var(--kn-surface-subtle)]';
 
   useEffect(() => {
     setImgFailed(false);
@@ -23,7 +27,7 @@ export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10' 
 
   if (customPhotoUrl && !customFailed) {
     return (
-      <div className={`${sizeClass} aspect-square rounded-full overflow-hidden bg-[var(--kn-surface-subtle)] shrink-0`}>
+      <div className={`${sizeClass} aspect-square rounded-full overflow-hidden ${backgroundClass} shrink-0`}>
         <Image
           src={customPhotoUrl}
           alt="プロフィール写真"
@@ -39,7 +43,7 @@ export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10' 
   }
 
   return (
-    <div className={`${sizeClass} aspect-square rounded-full overflow-hidden bg-[var(--kn-surface-subtle)] flex items-center justify-center shrink-0`}>
+    <div className={`${sizeClass} aspect-square rounded-full overflow-hidden ${backgroundClass} flex items-center justify-center shrink-0`}>
       {!imgFailed ? (
         <Image
           src={`/assets/doodles/doodle_${doodle.no}.png`}

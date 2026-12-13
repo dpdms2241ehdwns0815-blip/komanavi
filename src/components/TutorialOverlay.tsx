@@ -1416,7 +1416,7 @@ export function TutorialLiveCoachHud({
               ['-top-2 -left-2', '#3FD599'],
               ['-bottom-2 -right-2', '#3FD599'],
               ['-top-2 left-1/4', '#FFC342'],
-              ['-bottom-2 right-1/4', '#0055FE'],
+              ['-bottom-2 right-1/4', '#3182F6'],
             ].map(([position, color], index) => (
               <svg
                 key={position}

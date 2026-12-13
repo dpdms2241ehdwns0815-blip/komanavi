@@ -603,7 +603,7 @@ export function KomaOnboardingWizard({
                             : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                         }`}
                       >
-                        <div className="w-10 h-10 rounded-full bg-[var(--kn-bg)] flex items-center justify-center overflow-hidden">
+                        <div className="w-10 h-10 rounded-full bg-[var(--kn-surface)] flex items-center justify-center overflow-hidden">
                           <Image
                             src={`/assets/doodles/doodle_${d.no}.png`}
                             alt={d.name}
@@ -873,7 +873,7 @@ export function KomaOnboardingWizard({
                           ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : hasSelectedPref
                             ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] ring-inset ring-[1.5px] ring-[var(--kn-border-focus)]'
-                            : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-bg)]'
+                            : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)]'
                       }`}
                     >
                       <span className="text-[12px] font-bold leading-none whitespace-nowrap">{area.label}</span>

@@ -2,9 +2,8 @@
 
 import React, { useState } from 'react';
 
-const MONTH_OPTIONS = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'] as const;
-const DAY_OPTIONS = Array.from({ length: 31 }, (_, i) => String(i + 1));
-const WEEKDAY_OPTIONS = ['月', '火', '水', '木', '金', '土', '日'] as const;
+import { calendarRange, meetupDate } from '@/lib/meetupDate';
+
 const TIME_PRESETS = [
   '10:40〜12:10（2限）',
   '12:15〜13:00（昼休み）',
@@ -55,6 +54,7 @@ export function ScheduleFormFields({
   onChangeLocation,
   locationPlaceholder = '場所を入力（例: 中央図書館 2F ラウンジ）',
 }: ScheduleFormFieldsProps) {
+  const calendar = calendarRange(dateMonth, dateDay);
   const isPresetTime = TIME_PRESETS.slice(0, -1).includes(timeLabel as (typeof TIME_PRESETS)[number]);
   const [customTimeMode, setCustomTimeMode] = useState(!isPresetTime && Boolean(timeLabel));
   const selectedTimeValue = customTimeMode || !isPresetTime ? '直接入力' : timeLabel;
@@ -75,43 +75,18 @@ export function ScheduleFormFields({
 
       <div className="space-y-1.5">
         <label className="block text-[12px] font-semibold text-ink-secondary">日付 · 曜日</label>
-        <div className="grid grid-cols-3 gap-2">
-          <select
-            aria-label="月"
-            value={dateMonth}
-            onChange={(e) => onChangeDateMonth(e.target.value)}
-            className="rounded-[14px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2.5 text-[13px] font-semibold text-ink-primary outline-none transition"
-          >
-            {MONTH_OPTIONS.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="日"
-            value={dateDay}
-            onChange={(e) => onChangeDateDay(e.target.value)}
-            className="rounded-[14px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2.5 text-[13px] font-semibold text-ink-primary outline-none transition"
-          >
-            {DAY_OPTIONS.map((d) => (
-              <option key={d} value={d}>
-                {d}日
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="曜日"
-            value={dateWeekday}
-            onChange={(e) => onChangeDateWeekday(e.target.value)}
-            className="rounded-[14px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2.5 text-[13px] font-semibold text-ink-primary outline-none transition"
-          >
-            {WEEKDAY_OPTIONS.map((w) => (
-              <option key={w} value={w}>
-                {w}曜
-              </option>
-            ))}
-          </select>
+        <div className="flex items-center gap-3">
+          <input type="date" aria-label="活動日" {...calendar}
+            className="min-w-0 flex-1 rounded-xl bg-[var(--kn-surface-subtle)] px-3 py-3 text-[16px]"
+            onChange={event => {
+              const input = event.currentTarget;
+              if (!input.value || !input.validity.valid) return;
+              const date = meetupDate(new Date(input.value + 'T00:00:00+09:00'));
+              onChangeDateMonth(date.month);
+              onChangeDateDay(date.day);
+              onChangeDateWeekday(date.weekday);
+            }} />
+          <span className="text-[14px] text-ink-secondary">{dateWeekday}曜日</span>
         </div>
       </div>
 

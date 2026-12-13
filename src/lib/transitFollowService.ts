@@ -48,6 +48,21 @@ export function saveTransitFollowPrefs(prefs: TransitFollowPrefs, userId?: strin
   }
 }
 
+export const COMMUTE_MORNING_START_MIN = 6 * 60; // 06:00 JST
+export const COMMUTE_MORNING_END_MIN = 10 * 60 + 30; // 10:30 JST
+export const COMMUTE_EVENING_START_MIN = 15 * 60; // 15:00 JST
+export const COMMUTE_EVENING_END_MIN = 22 * 60; // 22:00 JST
+
+/** Returns true during JST morning/evening school commute hours (06:00-10:30, 15:00-22:00). */
+export function isCommuteWindowJst(nowMs: number = Date.now()): boolean {
+  const jst = new Date(nowMs + 9 * 3600 * 1000);
+  const mins = jst.getUTCHours() * 60 + jst.getUTCMinutes();
+  return (
+    (mins >= COMMUTE_MORNING_START_MIN && mins <= COMMUTE_MORNING_END_MIN) ||
+    (mins >= COMMUTE_EVENING_START_MIN && mins <= COMMUTE_EVENING_END_MIN)
+  );
+}
+
 const REGION_TO_YAHOO_AREA: Record<string, number> = {
   '北海道・東北': 2,
   関東: 4,

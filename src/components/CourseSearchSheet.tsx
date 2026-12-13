@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { DAYS } from '@/data/constants';
+import { DAYS, pickDistinctDayColor } from '@/data/constants';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import {
   buildCourseAiCacheKey,
@@ -72,6 +72,7 @@ interface CourseSearchSheetProps {
   activePlan: PlanCode;
   initialQuery?: string;
   initialCourseCode?: string | null;
+  initialProfessorName?: string | null;
   catalog: CourseCatalogItem[];
   r2CatalogUnavailable?: boolean;
   byokAiProvider?: ByokAiProvider;
@@ -130,6 +131,7 @@ export function CourseSearchSheet({
   activePlan,
   initialQuery = '',
   initialCourseCode = null,
+  initialProfessorName = null,
   catalog,
   r2CatalogUnavailable,
   byokAiProvider = 'gemini',
@@ -158,7 +160,7 @@ export function CourseSearchSheet({
   const [v10Result, setV10Result] = useState<{ universityId: string; courses: V10CourseSearchResult[] } | null>(null);
   const [v10Loading, setV10Loading] = useState(false);
   const [selectedCode, setSelectedCode] = useState<string | null>(initialCourseCode);
-  const [profProfileName, setProfProfileName] = useState<string | null>(null);
+  const [profProfileName, setProfProfileName] = useState<string | null>(initialProfessorName);
   const [lang, setLang] = useState<'jp' | 'en'>('jp');
   const [examTipsShowAll, setExamTipsShowAll] = useState(false);
   const [proStatus, setProStatus] = useState<ReviewRewardStatus>(() => loadLocalReviewRewardStatus(currentUserId));
@@ -220,6 +222,10 @@ export function CourseSearchSheet({
     setSelectedCode(initialCourseCode);
     setExamTipsShowAll(false);
   }, [initialCourseCode]);
+
+  useEffect(() => {
+    setProfProfileName(initialProfessorName);
+  }, [initialProfessorName]);
 
   useEffect(() => {
     setExamTipsShowAll(false);
@@ -913,7 +919,11 @@ export function CourseSearchSheet({
                         room: manualRoom.trim() || '未定',
                         prof: manualProf.trim() || '担当教員未設定',
                         credits: manualCredits || 2,
-                        colorIdx: (manualDay + manualPeriod) % 6,
+                        colorIdx: pickDistinctDayColor([], manualDay, [], {
+                          period: manualPeriod,
+                          spanPeriods: manualSpanPeriods,
+                          seedKey: title,
+                        }),
                         grade: 'A',
                         category: '専門選択',
                         courseCode: `MAN-${Date.now().toString(36).toUpperCase()}`,
@@ -1643,7 +1653,11 @@ export function CourseSearchSheet({
                     room: cleanRoomLabel(activeCourse.room) || '未定',
                     prof: activeCourse.professor,
                     credits: activeCourse.credits,
-                    colorIdx: 0,
+                    colorIdx: pickDistinctDayColor([], activeCourse.day, [], {
+                      period: activeCourse.period,
+                      spanPeriods: detailSpanPeriods,
+                      seedKey: activeCourse.title,
+                    }),
                     grade: 'A+',
                     category: activeCourse.category,
                     courseCode: activeCourse.courseCode,

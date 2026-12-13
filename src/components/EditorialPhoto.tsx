@@ -25,9 +25,9 @@ const SCENE_STYLES: Record<
     label: 'カフェ・フィルム',
   },
   kyoto_walk: {
-    bg: 'from-[#EBF1FF] via-[#F2F4F6] to-[#D1D6DB]',
+    bg: 'from-[#E8F3FF] via-[#F2F4F6] to-[#D1D6DB]',
     glow: 'bg-brand/20',
-    ink: 'text-[#003AAD]',
+    ink: 'text-[#194AA6]',
     icon: 'sunset',
     label: 'キャンパス散歩',
   },
@@ -53,7 +53,7 @@ const SCENE_STYLES: Record<
     label: 'コーヒーブレイク',
   },
   evening_sky: {
-    bg: 'from-[#EBF1FF] via-[#FFEEEE] to-[#FFD4D6]',
+    bg: 'from-[#E8F3FF] via-[#FFEEEE] to-[#FFD4D6]',
     glow: 'bg-[#F04452]/20',
     ink: 'text-[#333D4B]',
     icon: 'sunset',

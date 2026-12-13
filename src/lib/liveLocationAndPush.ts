@@ -7,6 +7,7 @@ import { checkRealOsPermissions } from '@/lib/nativePermissions';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { logSafeError } from '@/lib/safeLogger';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
+import { isCommuteWindowJst } from '@/lib/transitFollowService';
 import {
   formatCompactPushPreview,
   parsePushNavigatePayload,
@@ -292,6 +293,9 @@ function ensureNativePushRuntimeListeners(platform: 'ios' | 'android'): void {
     if (isAcademicPush && !academicNoticePushEnabled) {
       return;
     }
+    if (payload.type === 'transit_notice' && !isCommuteWindowJst()) {
+      return;
+    }
 
     const isAppHidden = typeof document !== 'undefined' && document.hidden;
     if (!isAppHidden && typeof window !== 'undefined') {
@@ -529,6 +533,31 @@ export async function syncPushPreferences(params: {
     pushNotificationsEnabled = previousPushEnabled;
     activePushConfig = previousConfig;
     return { ok: false, error: error instanceof Error ? error.message : '通知設定を保存できませんでした。' };
+  }
+}
+
+/** Syncs user's favorite transit stations/lines to `push_tokens` so server cron only pushes for favorites. */
+export async function syncTransitFavoritesToPushTokens(params: {
+  userId: string;
+  favoriteStations: string[];
+  favoriteLines: string[];
+}): Promise<void> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(params.userId)) return;
+  try {
+    const { data: sess } = await supabase.auth.getSession();
+    if (!sess.session || sess.session.user.id !== params.userId) return;
+    const stations = Array.from(new Set(params.favoriteStations.map((s) => s.trim()).filter(Boolean))).slice(0, 30);
+    const lines = Array.from(new Set(params.favoriteLines.map((l) => l.trim()).filter(Boolean))).slice(0, 30);
+    await supabase
+      .from('push_tokens')
+      .update({
+        favorite_stations: stations,
+        favorite_lines: lines,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('user_id', params.userId);
+  } catch {
+    // Non-blocking best-effort sync
   }
 }
 

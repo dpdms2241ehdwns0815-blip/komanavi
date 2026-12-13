@@ -113,3 +113,55 @@ test('Submit reveals result tabs; posts paginate past 20 and selections use the 
   app.elements().find((el) => el.type === 'button' && el.key === 'a').props.onClick();
   assert.deepEqual(app.calls[1], ['board', '映画']);
 });
+
+test('Unified search matches courses and professors and dispatches navigation callbacks', () => {
+  const courses = [
+    {
+      id: 'c1',
+      universityId: 'ritsumei',
+      universityName: '立命館大学',
+      campusName: '衣笠',
+      courseCode: 'LAW1010',
+      day: 0,
+      period: 2,
+      campus: '衣笠',
+      title: '民法総則',
+      room: '以学館2号',
+      professor: '佐藤 健一',
+      credits: 2,
+      category: '専門必修',
+      evalBreakdown: '試験100%',
+      examInfo: '筆記試験',
+      tags: ['#法律'],
+      summary: { jp: '民法の基本', en: 'Civil law' },
+      sampleReview: '',
+      overallRating: 4.4,
+      easinessRating: 3.8,
+      fulfillmentRating: 4.5,
+      workloadRating: 3.5,
+      attendancePolicy: '出席確認なし',
+      aiStudyTips: [],
+      lastAiSyncedAt: '',
+      copyrightSafeNotice: '',
+      userReviews: [],
+    },
+  ];
+  const res = search.searchHomeContent('佐藤', boards, posts, courses, '立命館大学');
+  assert.equal(res.courses.length, 1);
+  assert.equal(res.professors.length, 1);
+  assert.equal(res.professors[0].professorName, '佐藤 健一');
+
+  const app = mount('佐藤');
+  app.props.uni = '立命館大学';
+  app.props.courses = courses;
+  app.props.onOpenCourse = (c) => app.calls.push(['course', c.courseCode]);
+  app.props.onOpenProfessor = (p) => app.calls.push(['prof', p]);
+  const btns = app.elements().filter((el) => el.type === 'button');
+  const profBtn = btns.find((el) => el.key === '佐藤 健一');
+  const courseBtn = btns.find((el) => el.key === 'LAW1010');
+  assert.ok(profBtn);
+  assert.ok(courseBtn);
+  profBtn.props.onClick();
+  courseBtn.props.onClick();
+  assert.deepEqual(app.calls, [['prof', '佐藤 健一'], ['course', 'LAW1010']]);
+});

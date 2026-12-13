@@ -294,6 +294,7 @@ export function haversineDistanceMeters(lat1: number, lng1: number, lat2: number
  * trigger even while the app UI is closed or suspended.
  */
 export function startCampusGeofenceWatch(params: {
+  background?: boolean;
   enabled: boolean;
   centerLat: number;
   centerLng: number;
@@ -309,7 +310,7 @@ export function startCampusGeofenceWatch(params: {
     return () => {};
   }
 
-  if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('BackgroundGeolocation')) {
+  if (params.background && Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('BackgroundGeolocation')) {
     let stopped = false;
     let watcherId: string | null = null;
     void (async () => {
@@ -399,7 +400,7 @@ export function startCampusGeofenceWatch(params: {
           distanceMeters: dist,
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
-          nativeBackgroundCapable: Capacitor.isNativePlatform(),
+          nativeBackgroundCapable: false,
           statusText: inside
             ? `公開スペース入域検知 ${dist}m圏内 · 在圏中のみ自動公開中`
             : `公開スペース外 ${dist}m · 範囲外のため位置表示を自動OFF中`,
@@ -407,12 +408,10 @@ export function startCampusGeofenceWatch(params: {
       },
       () => {
         params.onUpdate({
-          insideSpace: true,
+          insideSpace: false,
           distanceMeters: null,
-          nativeBackgroundCapable: Capacitor.isNativePlatform(),
-          statusText: Capacitor.isNativePlatform()
-            ? '常時ジオフェンス待機中 · 入域〜退出まで自動公開'
-            : '自動ジオフェンス監視ON · 入域〜退出で自動切替',
+          nativeBackgroundCapable: false,
+          statusText: '現在地を確認できないため、共有を停止しています',
         });
       },
       { enableHighAccuracy: true, maximumAge: 15_000, timeout: 10_000 }

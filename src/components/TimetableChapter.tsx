@@ -2,7 +2,7 @@
 
 import { CampusIcon } from '@/components/ui/CampusIcon';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import {
@@ -14,7 +14,10 @@ import {
   TT_COLORS,
   getEffectiveCourseGrade,
   getGradePoints,
+  getTimetableColorSpec,
+  normalizeTimetableColorIdx,
   pickDistinctDayColor,
+  resolveDisplayColorMap,
 } from '@/data/constants';
 import {
   computeVisiblePeriodCount,
@@ -126,7 +129,6 @@ const ViralShareModal = dynamic(
 import {
   buildViralCardSpec,
   VIRAL_CARD_IMAGE_SIZE,
-  drawCanvasPastelCrayonCell,
   drawEditorialPhoneHeader,
   drawEditorialScreenGrain,
   drawRoundedRect,
@@ -287,7 +289,7 @@ function TimetableRoomMarquee({ room }: { room: string }) {
     <span
       ref={viewportRef}
       title={room}
-      className={`relative block w-full min-w-0 overflow-hidden text-left text-[10px] opacity-90 tracking-tight font-medium leading-tight ${
+      className={`relative block w-full min-w-0 overflow-hidden text-left text-[10px] kn-course-room tracking-tight font-medium leading-tight ${
         shouldAnimate ? 'komanavi-marquee-mask' : ''
       }`}
     >
@@ -360,12 +362,15 @@ function NextClassTicker({ text }: { text: string }) {
   );
 }
 
-const palette = [
-  'crayon-blue-badge', 'crayon-green-badge', 'crayon-purple-badge',
-  'crayon-pink-badge', 'crayon-amber-badge', 'crayon-neutral-badge',
-] as const;
-// Older plans also store color slots 6 and 7.
-const courseTone = (index: number) => palette[index % palette.length] ?? palette[0];
+const palette = TT_COLORS.map(({ id }) => 'kn-course-' + id);
+const courseTone = (index: number) => palette[normalizeTimetableColorIdx(index)] ?? palette[0];
+
+/** Prevents closing brackets like 】 or ） from orphaning onto a new line. */
+function formatCourseNameForDisplay(name: string): string {
+  return name
+    .replace(/ +(?=[】）\)」』〕］｝〉》])/g, '\u00A0')
+    .replace(/([^\u2060])([】）\)」』〕］｝〉》])/g, '$1\u2060$2');
+}
 
 function TimetableChapterInner(props: TimetableChapterProps) {
   const isMasterUser = Boolean(props.isAdminUser);
@@ -450,6 +455,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   const [newCredits, setNewCredits] = useState(2);
   const [newSpanPeriods, setNewSpanPeriods] = useState(1);
   const [newColorIdx, setNewColorIdx] = useState(0);
+  const [newColorLocked, setNewColorLocked] = useState(false);
 
   const [shareOpen, setShareOpen] = useState(false);
   const [clearingAll, setClearingAll] = useState(false);
@@ -768,7 +774,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
             room: seed.room,
             prof: seed.professor,
             credits: seed.credits,
-            colorIdx: 0,
+            colorIdx: pickDistinctDayColor(list, seed.day, [], { period: seed.period, seedKey: seed.title }),
             grade: 'A+',
             category: seed.category,
             courseCode: seed.courseCode,
@@ -826,6 +832,11 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   useOverlayLock(Boolean(calendarSyncPopupResult), () => setCalendarSyncPopupResult(null));
 
   const courses = props.plans[props.activePlan] ?? EMPTY_TIMETABLE;
+  const displayColorById = useMemo(() => resolveDisplayColorMap(courses), [courses]);
+  const resolveCourseColorIdx = useCallback(
+    (course: TimetableCourse) => displayColorById.get(course.id) ?? normalizeTimetableColorIdx(course.colorIdx),
+    [displayColorById]
+  );
   const preferredCampus = resolveCampusForFaculty(props.uni, props.faculty, undefined, props.year);
   const campusTravelConflicts = useMemo(
     () => findCampusTravelConflicts(courses.map((course) => ({
@@ -1089,17 +1100,14 @@ function TimetableChapterInner(props: TimetableChapterProps) {
               const course = hit?.course;
               if (course) {
                 const spanRows = Math.min(getCourseSpanPeriods(course), Math.max(1, visiblePeriods.length - r));
-                const col = TT_COLORS[course.colorIdx] ?? TT_COLORS[0];
+                const col = getTimetableColorSpec(resolveCourseColorIdx(course));
                 const tileX = cx + 2.5;
                 const tileY = ry + 3.5;
                 const tileW = colW - 5;
                 const tileH = rowH * spanRows - 7;
 
-                drawCanvasPastelCrayonCell(ctx, tileX, tileY, tileW, tileH, 16, col.bg);
-
-                // Left ink accent stripe
-                ctx.fillStyle = col.ink;
-                drawRoundedRect(ctx, tileX + 4.5, tileY + 8, 3.5, tileH - 16, 2);
+                ctx.fillStyle = col.bg;
+                drawRoundedRect(ctx, tileX, tileY, tileW, tileH, 16);
                 ctx.fill();
 
                 // Title: fixed crisp 21px font left-aligned cleanly inside wide cell width
@@ -1145,7 +1153,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
                   drawRoundedRect(ctx, textCenterX - badgeWidth / 2, badgeY, badgeWidth, badgeHeight, badgeHeight / 2);
                   ctx.fill();
-                  ctx.fillStyle = col.ink;
+                  ctx.fillStyle = '#4E5968';
                   ctx.textBaseline = 'middle';
                   fillEditorialText(ctx, roomLabel, textCenterX, badgeY + badgeHeight / 2, {
                     keepKanaWeight: true,
@@ -1170,7 +1178,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     return () => {
       cancelled = true;
     };
-  }, [shareOpen, shareCanvasEl, props.activePlan, props.uni, uniMeta.shortName, props.faculty, scaleSpec.max, courses, gpa, totalCredits, effectiveCapLimit, displayPeriods]);
+  }, [shareOpen, shareCanvasEl, props.activePlan, props.uni, uniMeta.shortName, props.faculty, scaleSpec.max, courses, gpa, totalCredits, effectiveCapLimit, displayPeriods, resolveCourseColorIdx]);
 
   const buildTimetableShareSpec = () =>
     buildViralCardSpec({
@@ -1231,7 +1239,10 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   const handlePickSyllabus = (entry: SyllabusCourseEntry) => {
     if (!addSlot) return;
     void hapticLight();
-    const distinctColor = pickDistinctDayColor(courses, addSlot.day);
+    const distinctColor = pickDistinctDayColor(courses, addSlot.day, [], {
+      period: addSlot.period,
+      seedKey: entry.title,
+    });
     const { maxAbsences } = inferCourseMaxAbsences({
       evalBreakdown: entry.evalBreakdown,
       examInfo: entry.examInfo,
@@ -1598,7 +1609,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         </div>
       )}
 
-      <div className="bg-[var(--kn-bg)] px-4 pb-3 space-y-2 shrink-0">
+      <div className="bg-[var(--kn-bg)] px-3.5 pb-2 space-y-1.5 shrink-0">
         <button
           type="button"
           disabled={!nextHudCourse}
@@ -1608,7 +1619,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
             setAiPrompt('');
             setDetailCourseId(nextHudCourse.id);
           }}
-          className="kn-section-card w-full px-3.5 py-2 text-left disabled:cursor-default kn-press"
+          className="kn-section-card w-full px-3.5 py-1.5 text-left disabled:cursor-default kn-press"
         >
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span
@@ -1638,7 +1649,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
               <span className="min-w-0 ml-auto text-[11px] leading-snug text-[var(--kn-text-secondary)] [overflow-wrap:anywhere]">{nextHudSchedule}</span>
             )}
           </span>
-          <span className="mt-1 flex items-center gap-2">
+          <span className="mt-0.5 flex items-center gap-2">
             <NextClassTicker text={nextHudCourse?.name || '＋から講義を追加'} />
             {nextHudCourse && <AppIcon name="chevronRight" className="w-4 h-4 shrink-0 text-[var(--kn-text-muted)]" />}
           </span>
@@ -1675,11 +1686,11 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         ref={ttGridRef}
         data-no-chapter-swipe={ttDragState ? 'strict' : undefined}
         className={`grow shrink-0 flex flex-col w-full max-w-full bg-[#FFFFFF] ${ttDragState ? 'select-none' : ''}`}
-        style={ttDragState ? { touchAction: 'none' } : undefined}
+        style={{ touchAction: ttDragState ? 'none' : 'pan-y pinch-zoom' }}
       >
         <div className="w-full grow shrink-0 flex flex-col">
-          <div className="grid grid-cols-[36px_repeat(5,minmax(0,1fr))] border-b border-[#F2F4F6] bg-[#FFFFFF] shrink-0">
-            <div className="w-full py-1.5 text-center font-num text-[11px] font-semibold text-[var(--kn-text-secondary)]">限</div>
+          <div className="grid grid-cols-[34px_repeat(5,minmax(0,1fr))] border-b border-[#F2F4F6] bg-[#FFFFFF] shrink-0">
+            <div className="w-full py-1 text-center font-num text-[11px] font-semibold text-[var(--kn-text-secondary)]">限</div>
             {DAYS.map((d, idx) => {
               const isTodayJst = idx === liveTimetableStatus.jst.dayIndex;
               return (
@@ -1690,7 +1701,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   <span
                     aria-current={isTodayJst ? 'date' : undefined}
                     title={isTodayJst ? '今日' : undefined}
-                    className={`inline-grid h-6 min-w-6 place-items-center rounded-full ${
+                    className={`inline-grid h-5 min-w-5 px-1 place-items-center rounded-full ${
                       isTodayJst ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]' : 'text-[var(--kn-text-secondary)]'
                     }`}
                   >{d}</span>
@@ -1700,7 +1711,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
           </div>
 
           <div
-            className="grow shrink-0 grid grid-cols-[36px_repeat(5,minmax(0,1fr))]"
+            className="grow shrink-0 grid grid-cols-[34px_repeat(5,minmax(0,1fr))]"
             style={{ gridTemplateRows: `repeat(${displayPeriods.length}, minmax(50px, 1fr))` }}
           >
             {displayPeriods.map((per, rowIdx) => {
@@ -1709,7 +1720,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
               <React.Fragment key={per.num}>
                 <div
                   style={{ gridColumn: 1, gridRow: rowIdx + 1 }}
-                  className={`w-full py-1.5 flex flex-col items-center justify-center overflow-hidden ${
+                  className={`w-full py-1 flex flex-col items-center justify-center overflow-hidden ${
                     isCurrentPeriod ? 'bg-brand-soft' : 'bg-[#FFFFFF]'
                   } ${
                     rowIdx > 0 ? 'border-t border-[#F2F4F6]' : ''
@@ -1752,7 +1763,8 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                             props.courseCatalog.some((item) => item.universityName === props.uni) ||
                             syllabusList.length > 0;
                           setAddMode(hasOwnSyllabus ? 'syllabus' : 'manual');
-                          setNewColorIdx(pickDistinctDayColor(courses, dayIdx));
+                          setNewColorIdx(pickDistinctDayColor(courses, dayIdx, [], { period: per.num }));
+                          setNewColorLocked(false);
                           setAddSlot({ day: dayIdx, period: per.num });
                         }}
                         aria-label={`${dayLabel}曜${per.num}限に講義追加`}
@@ -1775,7 +1787,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                     );
                   }
 
-                  const tone = courseTone(c.colorIdx);
+                  const tone = courseTone(resolveCourseColorIdx(c));
                   const roomLabel = cleanRoomLabel(c.room);
                   const showRoom = Boolean(roomLabel && roomLabel !== '未定');
                   const isDraggingThis = ttDragState?.course.id === c.id;
@@ -1813,12 +1825,12 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                       }}
                       className={`border-l border-[#F2F4F6] ${
                         rowIdx > 0 ? 'border-t' : ''
-                      } p-0.5 sm:p-1 cursor-pointer relative select-none transition-transform duration-150 ${
+                      } p-[2px] cursor-pointer relative select-none transition-transform duration-150 ${
                         isPressingThis ? 'scale-[0.95]' : ''
                       } ${isHoverTarget ? 'scale-[1.04] z-10' : ''} ${isBounceTarget ? 'tt-drop-pop' : ''}`}
                     >
                       <div
-                        className={`${tone} rounded-[12px] border-0 shadow-none relative flex h-full w-full min-w-0 flex-col items-stretch gap-0.5 px-1 py-1.5 text-left kn-press transition-opacity duration-150 ${
+                        className={`${tone} rounded-[10px] border-0 shadow-none relative flex h-full w-full min-w-0 flex-col items-stretch gap-0.5 px-1.5 py-1.5 text-left kn-press transition-opacity duration-150 ${
                           c.status === 'cancelled'
                             ? 'opacity-65 ring-1 ring-[#F04452]/60'
                             : isLiveInProgress
@@ -1857,29 +1869,31 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                         )}
                         <div className={`space-y-0.5 ${isLiveInProgress || attEval.status !== 'safe' || upcomingTaskCount > 0 ? 'pt-2' : ''}`}>
                           {rowSpan > 1 && (
-                            <div className="font-num text-[10px] font-bold opacity-80 leading-none text-left">
+                            <div className="font-num text-[10px] font-bold kn-course-room leading-none text-left">
                               {formatCoursePeriodLabel(c)}
                             </div>
                           )}
                           <div
-                            className={`text-left font-semibold text-[11px] leading-[1.25] ${
+                            className={`kn-course-title text-left font-semibold text-[11px] leading-[1.3] tracking-[-0.02em] text-[#191F28] ${
                               rowSpan > 1 ? 'line-clamp-4' : showRoom ? 'line-clamp-2' : 'line-clamp-3'
-                            } [overflow-wrap:anywhere] ${
+                            } ${
                               c.status === 'cancelled' ? 'line-through' : ''
                             }`}
                           >
-                            {c.name}
+                            {formatCourseNameForDisplay(c.name)}
                           </div>
                         </div>
-                        <div className="mt-auto">
-                          {isHoverTarget ? (
-                            <span className="font-num px-1.5 py-0.5 kn-tag bg-[#191F28] text-[#FFFFFF]">
-                              入替
-                            </span>
-                          ) : (
-                            showRoom && <TimetableRoomMarquee room={roomLabel} />
-                          )}
-                        </div>
+                        {(isHoverTarget || showRoom) && (
+                          <div className="mt-auto">
+                            {isHoverTarget ? (
+                              <span className="font-num px-1.5 py-0.5 kn-tag bg-[#191F28] text-[#FFFFFF]">
+                                入替
+                              </span>
+                            ) : (
+                              showRoom && <TimetableRoomMarquee room={roomLabel} />
+                            )}
+                          </div>
+                        )}
                       </div>
                     </button>
                   );
@@ -1926,10 +1940,10 @@ function TimetableChapterInner(props: TimetableChapterProps) {
           <div className="absolute inset-0 z-50 pointer-events-none select-none overflow-hidden">
             {/* Floating Course Tile Ghost */}
             {(() => {
-              const dragTone = courseTone(ttDragState.course.colorIdx);
+              const dragTone = courseTone(resolveCourseColorIdx(ttDragState.course));
               return (
                 <div
-                  className={`fixed pointer-events-none z-50 rounded-xl px-2.5 py-1.5 flex flex-col justify-between before:pointer-events-none before:absolute before:inset-y-1.5 before:left-1 before:w-[2px] before:rounded-full before:bg-current before:opacity-80 transition-transform duration-100 ${
+                  className={`fixed pointer-events-none z-50 rounded-[10px] border-0 px-1.5 py-1.5 flex flex-col justify-between transition-transform duration-100 ${
                     ttDragState.overTrash
                       ? 'scale-90 opacity-85 ring-2 ring-[#F04452]'
                       : `crayon-timetable-cell scale-[1.08] rotate-[1.5deg] ${dragTone}`
@@ -1938,16 +1952,16 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                     left: ttDragState.clientX - ttDragState.offsetX,
                     top: ttDragState.clientY - ttDragState.offsetY,
                     width: Math.max(64, ttDragState.cardW),
-                    height: Math.max(64, ttDragState.cardH),
+                    height: Math.max(58, ttDragState.cardH),
                     backgroundColor: ttDragState.overTrash ? '#FFEEEE' : undefined,
                     color: ttDragState.overTrash ? '#BC1B2A' : undefined,
                     boxShadow: '0 20px 36px -8px rgba(25, 31, 40, 0.28)',
                   }}
                 >
-                  <div className="text-[10.5px] font-bold leading-tight line-clamp-2">
-                    {ttDragState.course.name}
+                  <div className={`text-[11px] font-semibold leading-[1.3] tracking-[-0.02em] line-clamp-2 ${ttDragState.overTrash ? '' : 'kn-course-title text-[#191F28]'}`}>
+                    {formatCourseNameForDisplay(ttDragState.course.name)}
                   </div>
-                  <div className="text-[8.5px] font-bold truncate opacity-90">
+                  <div className={`text-[10px] font-medium truncate ${ttDragState.overTrash ? '' : 'kn-course-room'}`}>
                     {ttDragState.overTrash
                       ? '離して削除'
                       : ttDragState.hoverDay !== null && ttDragState.hoverPeriod !== null
@@ -2092,7 +2106,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                 <div className="min-w-0">
                   <span
                     className={`inline-block font-num px-2.5 py-0.5 kn-tag whitespace-nowrap shrink-0 ${
-                      courseTone(activeCourse.colorIdx ?? 0)
+                      courseTone(resolveCourseColorIdx(activeCourse))
                     }`}
                   >
                     {['月', '火', '水', '木', '金', '土'][activeCourse.day] ?? '月'}曜 {formatCoursePeriodLabel(activeCourse)} · {activeCourse.credits}単位
@@ -2366,7 +2380,13 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                         colorLocked: false,
                         colorIdx: pickDistinctDayColor(
                           courses.filter((x) => x.id !== activeCourse.id),
-                          activeCourse.day
+                          activeCourse.day,
+                          [],
+                          {
+                            period: activeCourse.period,
+                            spanPeriods: activeCourse.spanPeriods,
+                            seedKey: activeCourse.name,
+                          }
                         ),
                       });
                     } else {
@@ -2378,18 +2398,18 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   {activeCourse.colorLocked ? '自動に戻す' : '色を固定'}
                 </button>
               </div>
-              <div className="grid grid-cols-6 gap-2">
+              <div className="grid grid-cols-4 gap-2">
                 {palette.map((color, index) => (
                   <button
                     key={index}
                     onClick={() => props.onUpdateCourse(activeCourse.id, { colorIdx: index, colorLocked: true })}
                     aria-label={`カラー ${index + 1}`}
                     className={`h-7 ${color} kn-control border smooth-tap ${
-                      activeCourse.colorIdx % palette.length === index
+                      resolveCourseColorIdx(activeCourse) === index
                         ? 'border-[var(--kn-border-focus)] border-[2px] scale-105'
                         : 'border-[var(--kn-border-subtle)]'
                     }`}
-                    aria-pressed={activeCourse.colorIdx % palette.length === index}
+                    aria-pressed={resolveCourseColorIdx(activeCourse) === index}
                   />
                 ))}
               </div>
@@ -3079,6 +3099,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                     prof: newProf.trim() || '担当教員',
                     credits: newCredits,
                     colorIdx: newColorIdx,
+                    ...(newColorLocked ? { colorLocked: true } : {}),
                     grade: 'A+',
                     absences: 0,
                     maxAbsences,
@@ -3089,6 +3110,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   setNewRoom('');
                   setNewProf('');
                   setNewSpanPeriods(1);
+                  setNewColorLocked(false);
                   setAddSlot(null);
                 }}
                 className={`flex flex-col ${addSlotSheet.isFullscreen ? 'flex-1 gap-4 pt-1' : 'gap-3'}`}
@@ -3168,19 +3190,22 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                 </div>
                 <div>
                   <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)] mb-2">ブロックカラー</div>
-                  <div className="grid grid-cols-6 gap-2">
+                  <div className="grid grid-cols-4 gap-2">
                     {palette.map((color, index) => (
                       <button
                         key={index}
                         type="button"
-                        onClick={() => setNewColorIdx(index)}
+                        onClick={() => {
+                          setNewColorIdx(index);
+                          setNewColorLocked(true);
+                        }}
                         className={`${addSlotSheet.isFullscreen ? 'h-9' : 'h-7'} ${color} kn-control border transition ${
-                          newColorIdx % palette.length === index
+                          normalizeTimetableColorIdx(newColorIdx) === index
                             ? 'border-[var(--kn-border-focus)] border-[2px] scale-105'
                             : 'border-[var(--kn-border-subtle)]'
                         }`}
                         aria-label={`カラー ${index + 1}`}
-                        aria-pressed={newColorIdx % palette.length === index}
+                        aria-pressed={normalizeTimetableColorIdx(newColorIdx) === index}
                       />
                     ))}
                   </div>
@@ -3284,6 +3309,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                         { label: '登録単位', value: `${totalCredits}/${effectiveCapLimit}` },
                         { label: '履修科目数', value: `${courses.length}科目` },
                       ],
+                      highlightColors: topGradeCourses.map((c) => getTimetableColorSpec(resolveCourseColorIdx(c))),
                       highlights: topGradeCourses.map(
                         (c) => `${c.name}｜${getEffectiveCourseGrade(c)}｜${DAYS[c.day]}${c.period}・${c.credits}単位`
                       ),

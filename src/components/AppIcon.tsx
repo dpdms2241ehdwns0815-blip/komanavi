@@ -32,6 +32,7 @@ export type AppIconName =
   | 'users'
   | 'messageOutline'
   | 'message'
+  | 'plane'
   | 'mail'
   | 'lock'
   | 'key'
@@ -308,6 +309,13 @@ export function AppIcon({
           {name === 'messagePlus' ? <path stroke={detail} d="M9 11.5h6m-3-3v6" /> : (
             <path stroke={detail} strokeWidth="2.5" d="M8 11.6h.01m4 0h.01m4 0h.01" />
           )}
+        </svg>
+      );
+    case 'plane':
+      return (
+        <svg {...common}>
+          <path d="M20.2 5.4C20.7 4 19.8 3.1 18.4 3.6L4.6 8.8C3.1 9.4 3.1 11.4 4.6 12.1l4.6 2c.4.2.7.5.9.9l2 4.4c.7 1.5 2.7 1.4 3.3-.1L20.2 5.4Z" />
+          <path d="M9.9 14.1c2.3-2.3 4.5-4.4 6.5-6.4" />
         </svg>
       );
     case 'mail':

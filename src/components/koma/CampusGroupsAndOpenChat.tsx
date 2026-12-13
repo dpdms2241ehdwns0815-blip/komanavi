@@ -1,5 +1,12 @@
 'use client';
 
+import { GroupScheduleField } from './GroupScheduleField';
+import { groupSchedule } from '@/lib/groupSchedule';
+import { meetupDate } from '@/lib/meetupDate';
+import { useDraftText } from '@/hooks/useDraftText';
+import { WallpaperChoices } from '@/components/chat/WallpaperChoices';
+import { backgroundName } from '@/lib/chatWallpaper';
+import { useReplySwipe, MessageCopy } from '@/components/chat/MessageActions';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { Capacitor } from '@capacitor/core';
@@ -28,7 +35,10 @@ import {
 } from '@/lib/chatTimestamp';
 import { useChatClockTick, useChatFloatingDate } from '@/lib/useChatFloatingDate';
 import {
-  CAMPUS_GROUP_CATEGORIES,
+  GROUP_TOPICS,
+  GROUP_FILTERS,
+  type GroupFilter,
+  groupTopic,
   MANNER_FEEDBACK_OPTIONS,
   MIN_MIXED_GENDER_GROUP_MEMBERS,
   applyMannerFeedback,
@@ -119,15 +129,9 @@ const isRemoteGroupUuid = (groupId: string): boolean => UUID_PATTERN.test(groupI
 const OPEN_CHAT_QUICK_REACTIONS = ['❤️', '👍', '😂', '😮', '😢', '🙏', '🔥'] as const;
 const OPEN_CHAT_WAVE_BARS = [35, 65, 90, 50, 80, 40, 95, 70, 55, 85, 45, 75, 60, 40];
 
-/** Simple group symbols on a single quiet surface; uploaded photos stay unchanged. */
-const GROUP_DEFAULT_COVERS: string[] = [
-  { bg: '#F2F4F6', ink: '#6B7684', path: '<circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5"/>' },
-  { bg: '#F0FAF6', ink: '#03B26C', path: '<path d="M3 4h6a4 4 0 0 1 3 2 4 4 0 0 1 3-2h6v15h-6a4 4 0 0 0-3 2 4 4 0 0 0-3-2H3ZM12 6v15"/>' },
-  { bg: '#FFF3E0', ink: '#FE9800', path: '<path d="M4 8h13v7a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5ZM17 9h2a3 3 0 0 1 0 6h-2M7 2v2M12 2v2M3 23h17"/>' },
-  { bg: '#F9F0FC', ink: '#A234C7', path: '<path d="M21 11a8 8 0 0 1-8 8H8l-5 3V11a9 9 0 0 1 18 0ZM8 10h8M8 14h5"/>' },
-  { bg: '#FFEEEE', ink: '#F04452', path: '<path d="M9 18V5l12-2v13M9 8l12-2"/><ellipse cx="6" cy="18" rx="3" ry="3"/><ellipse cx="18" cy="16" rx="3" ry="3"/>' },
-  { bg: '#FFF9E7', ink: '#FFC342', path: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>' },
-].map(({ bg, ink, path }) => `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="${bg}"/><g transform="translate(27 27) scale(1.75)" fill="none" stroke="${ink}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${path}</g></svg>`)}`);
+const GROUP_DEFAULT_COVER = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#F2F4F6"/><g transform="translate(27 27) scale(1.75)" fill="none" stroke="#6B7684" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5"/></g></svg>'
+);
 
 
 function GroupAvatarTile({
@@ -260,6 +264,9 @@ export function getPastelMannerTempBadgeClass(_score: number): string {
 }
 
 interface CampusGroupsAndOpenChatProps {
+  isActive: boolean;
+  catFilter: GroupFilter;
+  setCatFilter: (filter: GroupFilter) => void;
   searchOpen: boolean;
   uni: UniversityName;
   userId?: string | null;
@@ -287,6 +294,7 @@ interface CampusGroupsAndOpenChatProps {
 }
 
 interface OpenChatComposerProps {
+  draftKey: string;
   myDoodleIdx: number;
   myAvatarUrl: string | null;
   saving: boolean;
@@ -302,6 +310,7 @@ interface OpenChatComposerProps {
 }
 
 const OpenChatComposer = React.memo(function OpenChatComposer({
+  draftKey,
   saving,
   recording,
   recordSec,
@@ -313,7 +322,7 @@ const OpenChatComposer = React.memo(function OpenChatComposer({
   onTypingChange,
   onSend,
 }: OpenChatComposerProps) {
-  const [chatDraft, setChatDraft] = useState('');
+  const [chatDraft, setChatDraft] = useDraftText(draftKey);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const emojiTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -509,6 +518,9 @@ const OpenChatComposer = React.memo(function OpenChatComposer({
 });
 
 export function CampusGroupsAndOpenChat({
+  isActive,
+  catFilter,
+  setCatFilter,
   searchOpen,
   uni,
   userId,
@@ -558,7 +570,14 @@ export function CampusGroupsAndOpenChat({
   const [refreshKey, setRefreshKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
-  const [catFilter, setCatFilter] = useState<'すべて' | CampusGroupCategory>('すべて');
+  useEffect(() => {
+    if (!isActive) return;
+    const selected = rootRef.current?.querySelector<HTMLElement>('.kn-topics [aria-pressed=true]');
+    if (selected?.parentElement) {
+      const strip = selected.parentElement;
+      strip.scrollLeft += selected.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - selected.offsetWidth) / 2;
+    }
+  }, [catFilter, isActive]);
   const [quickFilter, setQuickFilter] = useState<'all' | 'joined' | 'open'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   useEffect(() => { if (!searchOpen) setSearchQuery(''); }, [searchOpen]);
@@ -607,6 +626,7 @@ export function CampusGroupsAndOpenChat({
   const chatDrawerAsideRef = useRef<HTMLElement | null>(null);
   const chatDrawerSettingsRef = useRef<HTMLDivElement | null>(null);
   const chatDrawerBackdropRef = useRef<HTMLDivElement | null>(null);
+  const replySwipe = useReplySwipe();
   const chatSwipeRef = useRef<{ x: number; y: number; dx: number; t0: number; active: boolean; dragging: boolean }>({
     x: 0,
     y: 0,
@@ -656,10 +676,10 @@ export function CampusGroupsAndOpenChat({
   const openChatLongPressTriggeredRef = useRef(false);
   const [chatToolModal, setChatToolModal] = useState<'schedule' | 'lightning' | 'poll' | 'notice' | null>(null);
   const [toolSchTitle, setToolSchTitle] = useState('');
-  const [toolSchMonth, setToolSchMonth] = useState('12月');
-  const [toolSchDay, setToolSchDay] = useState('10');
-  const [toolSchWeekday, setToolSchWeekday] = useState('木');
-  const [toolSchTime, setToolSchTime] = useState('13:00〜14:30（3限）');
+  const [toolSchMonth, setToolSchMonth] = useState(() => meetupDate().month);
+  const [toolSchDay, setToolSchDay] = useState(() => meetupDate().day);
+  const [toolSchWeekday, setToolSchWeekday] = useState(() => meetupDate().weekday);
+  const [toolSchTime, setToolSchTime] = useState('時間相談');
   const [toolSchLoc, setToolSchLoc] = useState('');
   const [toolSchMax, setToolSchMax] = useState(6);
   const [toolPollQ, setToolPollQ] = useState('');
@@ -669,27 +689,26 @@ export function CampusGroupsAndOpenChat({
     practice ? {} : loadClubExtrasMap(uni)
   );
   const [createOpen, setCreateOpen] = useState(false);
-  const [createStep, setCreateStep] = useState<1 | 2>(1);
-  const [showMoreGroupCategories, setShowMoreGroupCategories] = useState(false);
   const [showMannerPicker, setShowMannerPicker] = useState(false);
   const [showCoverSettings, setShowCoverSettings] = useState(false);
   const [newApprovalRequired, setNewApprovalRequired] = useState(false);
-  const [newTargetCondition, setNewTargetCondition] = useState('');
+  const draftScope = practice ? '' : 'komanavi.group.' + (userId || 'local') + '.' + uni;
+  const [newTargetCondition, setNewTargetCondition] = useDraftText(draftScope && draftScope + '.newTargetCondition');
   const [newCircleBadgeEnabled, setNewCircleBadgeEnabled] = useState(false);
   const [newCircleBadgeLabel, setNewCircleBadgeLabel] = useState('新歓中');
-  const [newCircleBadgeTone, setNewCircleBadgeTone] = useState<CircleBadgeTone>('green');
+  const [newCircleBadgeTone, setNewCircleBadgeTone] = useState<CircleBadgeTone>('neutral');
 
   // Create form state (default mixed_3plus with capacity >= 3; 2-person mixed forbidden)
-  const [newTitle, setNewTitle] = useState('');
-  const [newDesc, setNewDesc] = useState('');
+  const [newTitle, setNewTitle] = useDraftText(draftScope && draftScope + '.newTitle');
+  const [newDesc, setNewDesc] = useDraftText(draftScope && draftScope + '.newDesc');
   const [newCat, setNewCat] = useState<CampusGroupCategory>('勉強・試験');
-  const [newSpot, setNewSpot] = useState('');
-  const [newSchedule, setNewSchedule] = useState('');
+  const [newSpot, setNewSpot] = useDraftText(draftScope && draftScope + '.newSpot');
+  const [newSchedule, setNewSchedule] = useDraftText(draftScope && draftScope + '.newSchedule');
   const [newPolicy, setNewPolicy] = useState<CampusGroupGenderPolicy>('mixed_3plus');
   const [newMaxMembers, setNewMaxMembers] = useState<number>(6);
   const [newUnlimited, setNewUnlimited] = useState<boolean>(false);
   const [newCoverImageUrl, setNewCoverImageUrl] = useState<string | null>(
-    GROUP_DEFAULT_COVERS[0]
+    GROUP_DEFAULT_COVER
   );
   const [coverUploading, setCoverUploading] = useState(false);
   const [roomCoverUploading, setRoomCoverUploading] = useState(false);
@@ -727,7 +746,7 @@ export function CampusGroupsAndOpenChat({
     window.setTimeout(() => setOpenChatHighlightedMsgId(null), 1300);
   }, []);
   const chatNowMs = useChatClockTick();
-  const catDrag = useHorizontalDragScroll();
+  const topicDrag = useHorizontalDragScroll();
   const subFilterDrag = useHorizontalDragScroll();
   const joinedDrag = useHorizontalDragScroll();
   const chatToolDrag = useHorizontalDragScroll();
@@ -1011,9 +1030,7 @@ export function CampusGroupsAndOpenChat({
   useEffect(() => {
     if (externalOpenCreateSignal > 0) {
       setFormError(null);
-      setCreateStep(1);
-      setCreateStep(1);
-      setNewCoverImageUrl((prev) => prev || GROUP_DEFAULT_COVERS[0]);
+      setNewCoverImageUrl((prev) => prev || GROUP_DEFAULT_COVER);
       setCreateOpen(true);
       onConsumedCreate?.();
     }
@@ -1266,8 +1283,8 @@ export function CampusGroupsAndOpenChat({
   useSystemBarOverride(
     Boolean(activeRoomKey),
     {
-      topColor: activeRoomWallpaper ? '#FFFFFF' : '#EBF1FF',
-      bottomColor: activeRoomWallpaper ? '#FFFFFF' : '#EBF1FF',
+      topColor: activeRoomWallpaper ? '#FFFFFF' : '#E8F3FF',
+      bottomColor: activeRoomWallpaper ? '#FFFFFF' : '#E8F3FF',
     },
     {
       topColor: activeRoomWallpaper ? '#1C202B' : '#191F28',
@@ -1365,7 +1382,7 @@ export function CampusGroupsAndOpenChat({
   };
 
   const filteredGroups =
-    catFilter === 'すべて' ? groups : groups.filter((g) => g.category === catFilter);
+    catFilter === 'すべて' ? groups : groups.filter((g) => groupTopic(g.category) === catFilter);
   const rankedGroups = rankCampusGroupsForStudent(filteredGroups, myFreeSlotLabels, myInterestTags);
   const canShare = true;
 
@@ -1729,7 +1746,6 @@ export function CampusGroupsAndOpenChat({
   };
 
   const handleJoinAndOpen = (room: CampusGroupRoom) => {
-    if (catDrag.didDrag()) return;
     setDetailRoomId(room.id);
   };
 
@@ -1737,7 +1753,7 @@ export function CampusGroupsAndOpenChat({
     void hapticLight();
     updateClubExtras(room.id, (prev, base) => {
       const curInterested = prev.interestedByMe ?? base.interestedByMe ?? false;
-      const curCount = prev.interestCount ?? base.interestCount ?? Math.max(2, base.memberNames.length);
+      const curCount = prev.interestCount ?? base.interestCount ?? 0;
       return {
         ...prev,
         interestedByMe: !curInterested,
@@ -2746,16 +2762,18 @@ export function CampusGroupsAndOpenChat({
   const handleCreateGroup = () => {
     setFormError(null);
     if (!newCoverImageUrl) {
-      setFormError('グループの代表画像を設定してください（必須）。写真がない場合は「テーマカバーを使用」も選べます。');
+      setFormError('グループの代表画像を設定してください。');
       return;
     }
+    const schedule = groupSchedule(newSchedule);
+    if (!schedule.label) { setFormError(schedule.error || '活動日時を確認してください。'); return; }
     const effectiveMax = newUnlimited ? 0 : newMaxMembers;
     const check = validateCampusGroupDraft({
       title: newTitle,
       description: newDesc,
       category: newCat,
       campusSpot: newSpot.trim() || 'キャンパス内',
-      scheduleLabel: newSchedule.trim() || '随時・空きコマ',
+      scheduleLabel: schedule.label,
       genderPolicy: newPolicy,
       maxMembers: effectiveMax,
       isUnlimited: newUnlimited,
@@ -2790,7 +2808,6 @@ export function CampusGroupsAndOpenChat({
         }));
       }
       setCreateOpen(false);
-      setCreateStep(1);
       setNewTitle('');
       setNewDesc('');
       setNewSpot('');
@@ -2800,8 +2817,8 @@ export function CampusGroupsAndOpenChat({
       setNewApprovalRequired(false);
       setNewCircleBadgeEnabled(false);
       setNewCircleBadgeLabel('新歓中');
-      setNewCircleBadgeTone('green');
-      setNewCoverImageUrl(GROUP_DEFAULT_COVERS[0]);
+      setNewCircleBadgeTone('neutral');
+      setNewCoverImageUrl(GROUP_DEFAULT_COVER);
       setDetailRoomId(groupId);
       onToast?.(newUnlimited ? '定員無制限のグループを作成しました' : 'グループを作成しました');
     };
@@ -2813,7 +2830,7 @@ export function CampusGroupsAndOpenChat({
         title: newTitle.trim(),
         description: newDesc.trim(),
         campus_spot: newSpot.trim() || 'キャンパス内',
-        schedule_label: newSchedule.trim() || '随時・空きコマ',
+        schedule_label: schedule.label,
         gender_policy: newPolicy,
         max_members: effectiveMax,
       };
@@ -2849,7 +2866,7 @@ export function CampusGroupsAndOpenChat({
       title: newTitle.trim(),
       description: newDesc.trim(),
       campusSpot: newSpot.trim() || 'キャンパス内',
-      scheduleLabel: newSchedule.trim() || '随時・空きコマ',
+      scheduleLabel: schedule.label,
       genderPolicy: newPolicy,
       minMembers: newPolicy === 'mixed_3plus' ? MIN_MIXED_GENDER_GROUP_MEMBERS : 2,
       maxMembers: newUnlimited
@@ -2902,7 +2919,7 @@ export function CampusGroupsAndOpenChat({
   const isGuestPreview = IS_DEMO_SEED_ENABLED && !practice && !remoteUserId && !canUseLocalDemoGroups;
   const previewGroups = isGuestPreview
     ? rankCampusGroupsForStudent(
-        buildDefaultCampusGroups(uni).filter((g) => catFilter === 'すべて' || g.category === catFilter),
+        buildDefaultCampusGroups(uni).filter((g) => catFilter === 'すべて' || groupTopic(g.category) === catFilter),
         myFreeSlotLabels,
         myInterestTags
       )
@@ -2928,10 +2945,10 @@ export function CampusGroupsAndOpenChat({
     );
 
   return (
-    <div ref={rootRef} className="bg-[var(--kn-bg)] min-h-full w-full max-w-full">
+    <div ref={rootRef} className="bg-[var(--kn-surface)] min-h-full w-full max-w-full">
       {/* Apple iOS Native Floating Search + Single-Tier Pill Controls */}
       <div
-        className={`sticky top-0 z-30 bg-[var(--kn-bg)] transition-transform duration-200 ease-out motion-reduce:transition-none focus-within:translate-y-0 ${
+        className={`sticky top-0 z-30 bg-[var(--kn-surface)] transition-transform duration-200 ease-out motion-reduce:transition-none focus-within:translate-y-0 ${
           toolsHidden && !searchOpen ? '-translate-y-full' : ''
         }`}
       >
@@ -2965,10 +2982,17 @@ export function CampusGroupsAndOpenChat({
 
         <div className="pb-2">
           <div
-            {...catDrag.handlers}
-            className="flex items-center gap-1.5 overflow-x-auto px-4 no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing"
+            {...topicDrag.handlers}
+            onClickCapture={(e) => {
+              if (topicDrag.didDrag()) {
+                e.preventDefault();
+                e.stopPropagation();
+              }
+            }}
+            style={{ WebkitOverflowScrolling: 'touch' }}
+            className="kn-topics flex items-center gap-1.5 overflow-x-auto px-4 no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
           >
-          {(['すべて', ...CAMPUS_GROUP_CATEGORIES] as const).map((cat) => {
+          {GROUP_FILTERS.map((cat) => {
             const active = catFilter === cat;
             return (
               <button
@@ -3000,7 +3024,7 @@ export function CampusGroupsAndOpenChat({
       ) : null}
 
       {/* Joined Group Chats Quick Access Strip */}
-      {joinedRooms.length > 0 && !normalizedQuery && quickFilter === 'all' && (
+      {joinedRooms.length > 0 && catFilter === 'すべて' && !normalizedQuery && quickFilter === 'all' && (
         <div className="mx-3.5 mt-3.5 px-3.5 sm:px-4 py-3 kn-section-card space-y-2.5 overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">参加中のグループ</span>
@@ -3093,7 +3117,7 @@ export function CampusGroupsAndOpenChat({
             )}
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div className="kn-recruit-list">
             {visibleGroups.map(({ group: room, matchedTags }) => {
               const isPreviewRow = isGuestPreview && rankedGroups.length === 0;
               const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
@@ -3109,6 +3133,7 @@ export function CampusGroupsAndOpenChat({
                 <article
                   key={room.id}
                   onClick={() => {
+                    if (window.getSelection()?.toString()) return;
                     void hapticLight();
                     if (isPreviewRow) {
                       onToast?.('大学アカウントにログインするとグループに参加できます');
@@ -3116,7 +3141,7 @@ export function CampusGroupsAndOpenChat({
                     }
                     handleJoinAndOpen(room);
                   }}
-                  className="bg-[#FFFFFF] rounded-[20px] p-3 sm:p-4 hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-hover)] transition-colors cursor-pointer flex items-start gap-2.5 kn-press komanavi-list-item"
+                  className="bg-[var(--kn-surface)] py-4 hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-hover)] transition-colors cursor-pointer flex items-start gap-2.5 kn-press komanavi-list-item"
                 >
                   <GroupAvatarTile
                     memberNames={room.memberNames}
@@ -3147,20 +3172,16 @@ export function CampusGroupsAndOpenChat({
                     <div className="flex items-center justify-between gap-2 min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-wrap">
                         {room.recruitmentClosed ? (
-                          <span className="px-2 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[11px] font-semibold">
-                            募集停止
+                          <span className="px-2.5 py-0.5 kn-tag crayon-neutral-badge">募集停止
                           </span>
                         ) : room.joined ? (
-                          <span className="px-2 py-0.5 rounded-md bg-[#F0FAF6] text-[#027648] text-[11px] font-semibold">
-                            参加中
+                          <span className="px-2.5 py-0.5 kn-tag crayon-neutral-badge">参加中
                           </span>
                         ) : isFull ? (
-                          <span className="px-2 py-0.5 rounded-md bg-[#FFEEEE] text-[#BC1B2A] text-[11px] font-semibold">
-                            満員
+                          <span className="px-2.5 py-0.5 kn-tag crayon-neutral-badge">満員
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-md bg-[#E5E8EB] text-ink-primary text-[11px] font-semibold">
-                            募集中
+                          <span className="px-2.5 py-0.5 kn-tag crayon-blue-badge">募集中
                           </span>
                         )}
                         {room.circleBadge?.label && (
@@ -3230,131 +3251,73 @@ export function CampusGroupsAndOpenChat({
       {/* Create Group Modal (Strict 3+ rule for mixed-gender) */}
       {createOpen && (
         <ModalPortal>
-          <div ref={createSheet.overlayRef} className="fixed inset-0 z-[100] bg-[var(--kn-bg)]">
+          <div ref={createSheet.overlayRef} className="fixed inset-0 z-[100] bg-[var(--kn-surface)]">
             <div
               ref={createSheet.sheetRef}
+              data-editor="group"
               {...createSheet.bodyHandlers}
-              className="absolute inset-0 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden rounded-none bg-[var(--kn-bg)] pb-[var(--sab)]"
+              className="absolute inset-0 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden rounded-none bg-[var(--kn-surface)] pb-[var(--sab)]"
             >
               <div
                 ref={createSheet.headerDragZoneRef}
                 {...createSheet.headerHandlers}
                 className="px-5 pt-[calc(var(--sat)+10px)] pb-4 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] shrink-0 select-none"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="text-[19px] font-bold tracking-tight text-[var(--kn-text-primary)]">{createStep === 1 ? 'どんなグループを作りますか？' : 'グループを紹介しましょう'}</h3>
-                    <p className="mt-1 text-[13px] font-normal text-[var(--kn-text-muted)]">{createStep === 1 ? 'グループ名とカテゴリーは作成後も変更できます。' : '活動内容を具体的に書いて、仲間を募集しましょう。'}</p>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={createStep === 2 ? '前の画面へ戻る' : 'グループ作成を閉じる'}
-                    onClick={() => createStep === 2 ? setCreateStep(1) : setCreateOpen(false)}
-                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] border-0 text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
-                  >
-                    <AppIcon name={createStep === 2 ? 'chevronLeft' : 'close'} className="w-5 h-5" />
+                <div className="kn-compose-head">
+                  <button type="button" aria-label="グループ作成を閉じる" onClick={() => setCreateOpen(false)}>
+                    <AppIcon name="chevronLeft" className="w-6 h-6" />
                   </button>
+                  <h3>グループ募集</h3>
+                  <span />
                 </div>
               </div>
-              <div
-                ref={createSheet.scrollRef}
-                className={`kn-group-form flex-1 overflow-y-auto no-scrollbar bg-[#FFFFFF] px-5 py-5 flex flex-col gap-4 ${
-                  createSheet.isFullscreen ? 'pb-5' : ''
-                }`}
-              >
-                <div className="flex items-center gap-2 text-[12px] text-[var(--kn-text-secondary)]"><span className={`kn-tag px-3 py-1 ${createStep === 1 ? 'bg-[#191F28] text-white' : 'bg-[var(--kn-surface-subtle)]'}`}>1 グループ設定</span><span className={`kn-tag px-3 py-1 ${createStep === 2 ? 'bg-[#191F28] text-white' : 'bg-[var(--kn-surface-subtle)]'}`}>2 グループ紹介</span></div>
-                {createStep === 1 && <section aria-label="グループの写真" className="rounded-[20px] border border-[var(--kn-border-subtle)] bg-white px-4 py-4 shrink-0">
-                  <div className="flex items-center gap-4">
+              <div ref={createSheet.scrollRef} className="kn-group-form flex-1 min-h-0 overflow-y-auto no-scrollbar">
+                <div className="flex items-center gap-4">
+                  <label className="relative shrink-0 cursor-pointer">
                     <GroupAvatarTile
                       memberNames={[myDisplayTag]} category={newCat} coverImageUrl={newCoverImageUrl}
                       myName={myName} myDoodleIdx={myDoodleIdx} myAvatarUrl={myAvatarUrl}
-                      sizeClass="w-20 h-20 rounded-[20px] bg-[var(--kn-surface-subtle)]"
+                      sizeClass="w-16 h-16 rounded-[20px] bg-[var(--kn-surface-subtle)]"
                     />
-                    <div className="min-w-0 space-y-2">
-                      <div className="text-[15px] font-semibold text-[var(--kn-text-primary)]">グループの写真</div>
-                      <label className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--kn-brand)] cursor-pointer smooth-tap">
-                        <AppIcon name="camera" className="w-4 h-4" />
-                        {coverUploading ? 'アップロード中…' : '写真を選ぶ'}
-                        <input type="file" accept="image/*" aria-label="グループの写真を選ぶ" disabled={coverUploading}
-                          onChange={(e) => void handleSelectCreateCover(e)} className="sr-only" />
-                      </label>
-                    </div>
+                    <span className="kn-cover-camera"><AppIcon name="camera" className="w-4 h-4" /></span>
+                    <input type="file" accept="image/*" aria-label="グループの写真を選ぶ" disabled={coverUploading}
+                      onChange={(e) => void handleSelectCreateCover(e)} className="sr-only" />
+                  </label>
+                  <div className="min-w-0 flex-1">
+                    <input type="text" maxLength={48} value={newTitle} aria-label="グループ名" placeholder="グループ名"
+                      onChange={e => { setNewTitle(e.target.value); setFormError(null); }}
+                      className="w-full text-[21px] font-bold bg-transparent outline-none" />
+                    <select aria-label="グループカテゴリー" value={newCat} className="mt-1 bg-transparent text-[14px] text-[var(--kn-text-secondary)]"
+                      onChange={e => setNewCat(e.target.value as CampusGroupCategory)}>
+                      {GROUP_TOPICS.map((category) => <option key={category} value={category}>{category}</option>)}
+                    </select>
                   </div>
-                  <div className="mt-5 flex items-center gap-3" aria-label="デフォルトカバー">
-                    {[GROUP_DEFAULT_COVERS[0]].map((presetUrl) => {
-                      const selected = newCoverImageUrl === presetUrl;
-                      return (
-                        <button key={presetUrl} type="button" aria-label="デフォルト画像を選択" aria-pressed={selected}
-                          onClick={() => { setNewCoverImageUrl(presetUrl); setFormError(null); }}
-                          className={`relative h-16 w-16 shrink-0 rounded-[12px] smooth-tap focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--kn-brand)] ${selected ? 'ring-2 ring-[var(--kn-brand)] ring-offset-2 ring-offset-[var(--kn-surface)]' : ''}`}>
-                          <Image src={presetUrl} alt="" fill unoptimized sizes="64px" draggable={false} className="object-cover rounded-[12px]" />
-                          {selected && <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[var(--kn-brand)] text-white text-[10px] flex items-center justify-center" aria-hidden="true">✓</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>}
-
-                {createStep === 1 && <div className="flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0" aria-label="グループカテゴリー">
-                  {(showMoreGroupCategories ? CAMPUS_GROUP_CATEGORIES : CAMPUS_GROUP_CATEGORIES.slice(0, 2)).map((category) => (
-                    <button key={category} type="button" aria-pressed={newCat === category} onClick={() => setNewCat(category)}
-                      className={`shrink-0 px-4 py-2.5 kn-control border text-[13px] font-semibold smooth-tap ${newCat === category ? 'bg-[#191F28] border-[#191F28] text-white' : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)]'}`}>
-                      {category}
-                    </button>
-                  ))}
-                  <button type="button" aria-expanded={showMoreGroupCategories} onClick={() => setShowMoreGroupCategories((value) => !value)}
-                    className="shrink-0 px-4 py-2.5 kn-control border border-[var(--kn-border-subtle)] text-[13px] font-semibold text-[var(--kn-text-primary)]">
-                    {showMoreGroupCategories ? '閉じる⌃' : 'もっと見る⌄'}
-                  </button>
-                </div>}
-
-                {/* Clean Title + Description Canvas */}
-                <div
-                  className={`rounded-[18px] bg-white border ${formError && createStep === 1 ? 'border-[var(--kn-status-danger)]' : 'border-[var(--kn-border-subtle)]'} divide-y divide-[var(--kn-border-subtle)] overflow-hidden focus-within:border-[var(--kn-border-focus)] transition flex flex-col ${
-                    createSheet.isFullscreen ? 'flex-1 min-h-[200px]' : 'shrink-0'
-                  }`}
-                >
-                  {createStep === 1 && <label className="px-4 pt-3 text-[13px] font-semibold text-[var(--kn-text-primary)]">グループ名<input
-                    type="text"
-                    maxLength={48}
-                    value={newTitle}
-                    onChange={(e) => { setNewTitle(e.target.value); if (formError) setFormError(null); }}
-                    aria-label="グループ名"
-                    placeholder="短くてわかりやすい名前"
-                    className="w-full bg-transparent py-2.5 text-[19px] font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none shrink-0"
-                  /></label>}
-                  {createStep === 2 && <textarea
-                    rows={createStep === 2 ? 10 : createSheet.isFullscreen ? 6 : 3}
-                    maxLength={260}
-                    value={newDesc}
-                    onChange={(e) => setNewDesc(e.target.value)}
-                    aria-label="グループの紹介"
-                    placeholder="どんな活動をするグループですか？活動内容や日時、場所を紹介してください。"
-                    className={`w-full bg-transparent px-4 py-3 text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] leading-[1.65] outline-none resize-none ${
-                      createStep === 2 ? 'min-h-[280px] text-[15px]' : createSheet.isFullscreen ? 'flex-1 min-h-[130px] text-[14.5px]' : 'text-[14px]'
-                    }`}
-                  />}
                 </div>
-
-                {formError && createStep === 1 && <p role="alert" className="-mt-2 px-1 text-[12px] font-semibold text-[var(--kn-status-danger)]">{formError}</p>}
-                {createStep === 2 && <><div className="flex items-center justify-between text-[12px] text-[var(--kn-text-muted)]"><span>{newDesc.length}/260</span><button type="button" onClick={() => setNewDesc((value) => value || `${newCat}の仲間を募集しています。\n\n・活動日時：${newSchedule || '参加者と相談'}\n・活動場所：${newSpot || 'キャンパス'}\n・お互いを尊重しながら楽しく活動しましょう。`)} className="rounded-xl bg-[var(--kn-surface-subtle)] px-3 py-2 font-semibold text-[var(--kn-text-primary)]">✨ 紹介文の例を入力</button></div><div className="rounded-2xl bg-[var(--kn-surface-subtle)] p-4 text-[12px] leading-6 text-[var(--kn-text-secondary)]">紹介文のヒント<br />・どんな活動をしますか？<br />・いつ、どこで活動しますか？<br />・どんな人と一緒に活動したいですか？<br />・参加するときのルールはありますか？</div></>}
-                {createStep === 1 && <p className="-mt-2 px-1 text-[11px] leading-relaxed text-[var(--kn-text-muted)]">4〜48文字で入力してください。</p>}
-
-                {/* Grouped Settings Card */}
-                <div className="rounded-[18px] bg-[var(--kn-surface)] border-0 divide-y divide-[var(--kn-border-subtle)] overflow-hidden shrink-0">
-                  <div className={`px-4 py-3 flex items-center gap-3 ${createStep === 2 ? 'hidden' : ''}`}>
+                <textarea rows={4} maxLength={500} value={newDesc} aria-label="グループの紹介" placeholder="活動内容や募集したいメンバーについて"
+                  onChange={e => { setNewDesc(e.target.value); setFormError(null); }}
+                  className="w-full mt-5 resize-none bg-transparent outline-none" />
+                <div className="kn-count">{newDesc.length}/500</div>
+                <section className="kn-group-section">
+                  <h4>活動</h4>
+                  <GroupScheduleField value={newSchedule} onChange={value => { setNewSchedule(value); setFormError(null); }} />
+                  <label className="kn-form-row">場所<input type="text" maxLength={40} placeholder="キャンパス内" value={newSpot} onChange={e => setNewSpot(e.target.value)} /></label>
+                </section>
+                <section className="kn-group-section">
+                  <h4>参加条件</h4>
+                <div className="divide-y divide-[var(--kn-border-subtle)] overflow-hidden shrink-0">
+                  <div className="py-3 flex items-center gap-3">
                     <span className="text-[14px] font-normal text-[var(--kn-text-primary)] shrink-0">参加対象</span>
                     <input
                       type="text"
                       aria-label="参加対象" maxLength={40}
                       value={newTargetCondition}
                       onChange={(e) => setNewTargetCondition(e.target.value)}
-                      placeholder="例：全学部・全学年歓迎"
+                      placeholder="全学部・全学年"
                       className="flex-1 bg-transparent text-[14px] font-normal text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] text-right outline-none"
                     />
                   </div>
 
-                  <div className={`px-4 py-2.5 flex items-center justify-between gap-2 ${createStep === 1 ? 'hidden' : ''}`}>
+                  <div className="py-2.5 flex items-center justify-between gap-2">
                     <span className="text-[14px] font-normal text-[var(--kn-text-primary)]">参加構成</span>
                     <div className="grid grid-cols-2 gap-1 p-0.5 rounded-[11px] bg-[var(--kn-surface-hover)]">
                       <button
@@ -3385,7 +3348,7 @@ export function CampusGroupsAndOpenChat({
                     </div>
                   </div>
 
-                  <div className={`px-4 py-3 space-y-2 ${createStep === 1 ? 'hidden' : ''}`}>
+                  <div className="py-3 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <div className="text-[14px] font-normal text-[var(--kn-text-primary)]">定員なし</div>
@@ -3440,7 +3403,7 @@ export function CampusGroupsAndOpenChat({
                     )}
                   </div>
 
-                  <div className={`px-4 py-3 flex items-center justify-between gap-2 ${createStep === 1 ? 'hidden' : ''}`}>
+                  <div className="py-3 flex items-center justify-between gap-2">
                     <div>
                       <div className="text-[14px] font-normal text-[var(--kn-text-primary)]">参加承認制</div>
                       <div className="text-[11px] text-[var(--kn-text-secondary)]">
@@ -3462,7 +3425,7 @@ export function CampusGroupsAndOpenChat({
                   </div>
                 </div>
 
-                {createStep === 2 && <div className="shrink-0">
+                <div className="shrink-0">
                   <CircleBadgePicker
                     enabled={newCircleBadgeEnabled}
                     onToggleEnabled={setNewCircleBadgeEnabled}
@@ -3471,30 +3434,18 @@ export function CampusGroupsAndOpenChat({
                     tone={newCircleBadgeTone}
                     onChangeTone={setNewCircleBadgeTone}
                   />
-                </div>}
-
-                {formError && createStep === 2 && (
-                  <p role="alert" className="px-1 text-[11.5px] font-semibold text-[var(--kn-status-danger)] shrink-0">
-                    {formError}
-                  </p>
-                )}
-
-                {createStep === 2 && <button type="button" onClick={() => setCreateStep(1)} className="shrink-0 w-full h-[48px] rounded-2xl bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[14px] font-bold smooth-tap">前へ</button>}
+                </div>
+                </section>
+              </div>
+              <div className="shrink-0 border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] px-5 pt-3 pb-[max(14px,var(--sab))] space-y-2">
+                {formError && <p role="alert" className="text-[13px] text-[var(--kn-status-danger)]">{formError}</p>}
                 <button
                   type="button"
-                  onClick={() => {
-                    if (createStep === 1) {
-                      if (newTitle.trim().length < 4) { setFormError('グループ名を4文字以上入力してください。'); return; }
-                      setFormError(null);
-                      setCreateStep(2);
-                      return;
-                    }
-                    handleCreateGroup();
-                  }}
                   disabled={saving || coverUploading}
-                  className="mt-auto shrink-0 w-full h-[50px] rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-45 smooth-tap"
+                  onClick={handleCreateGroup}
+                  className="w-full h-12 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold disabled:opacity-45 transition-colors smooth-tap"
                 >
-                  {createStep === 1 ? '次へ' : saving ? '保存中…' : coverUploading ? '写真をアップロード中…' : practice ? '練習用チャットを作成' : 'グループを作成'}
+                  {saving ? '作成中…' : coverUploading ? '準備中…' : '作成する'}
                 </button>
               </div>
             </div>
@@ -3508,7 +3459,8 @@ export function CampusGroupsAndOpenChat({
           <div
             data-no-chapter-swipe="strict"
             onTouchStart={(e) => {
-              if (chatDrawerOpen || chatToolModal) return;
+              if (chatDrawerOpen || chatToolModal || e.touches.length !== 1 ||
+                  (e.target as Element).closest('input, textarea, select, [data-no-chat-drawer-swipe]')) return;
               const t = e.touches[0];
               if (!t) return;
               chatSwipeRef.current = { x: t.clientX, y: t.clientY, dx: 0, t0: Date.now(), active: true, dragging: false };
@@ -3536,7 +3488,8 @@ export function CampusGroupsAndOpenChat({
               if (aside) {
                 const w = aside.offsetWidth || 300;
                 const pct = Math.max(0, Math.min(100, 100 + (sw.dx / w) * 100));
-                aside.style.transition = 'none';
+                aside.parentElement?.classList.add('kn-dragging-drawer');
+          aside.style.transition = 'none';
                 aside.style.transform = `translate3d(${pct}%, 0, 0)`;
               }
               if (backdrop) {
@@ -3560,7 +3513,8 @@ export function CampusGroupsAndOpenChat({
               const backdrop = chatDrawerBackdropRef.current;
               if (aside) {
                 aside.style.transition = 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)';
-                aside.style.transform = '';
+                aside.parentElement?.classList.remove('kn-dragging-drawer');
+          aside.style.transform = chatDrawerOpen ? 'translate3d(0%, 0, 0)' : 'translate3d(100%, 0, 0)';
               }
               if (backdrop) {
                 backdrop.style.transition = '';
@@ -3575,7 +3529,8 @@ export function CampusGroupsAndOpenChat({
               chatSwipeRef.current.dragging = false;
               if (chatDrawerAsideRef.current) {
                 chatDrawerAsideRef.current.style.transition = 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)';
-                chatDrawerAsideRef.current.style.transform = '';
+                chatDrawerAsideRef.current.parentElement?.classList.remove('kn-dragging-drawer');
+      chatDrawerAsideRef.current.style.transform = chatDrawerOpen ? 'translate3d(0%, 0, 0)' : 'translate3d(100%, 0, 0)';
               }
               if (chatDrawerBackdropRef.current) {
                 chatDrawerBackdropRef.current.style.transition = '';
@@ -3583,7 +3538,7 @@ export function CampusGroupsAndOpenChat({
               }
             }}
             style={
-              activeRoomWallpaper
+              activeRoomWallpaper?.startsWith('data:image/')
                 ? {
                     backgroundImage: `linear-gradient(rgba(255,255,255,0.22), rgba(255,255,255,0.22)), url(${activeRoomWallpaper})`,
                     backgroundSize: 'cover',
@@ -3678,7 +3633,7 @@ export function CampusGroupsAndOpenChat({
 
             {/* Inline Chat Message Search Bar */}
             {chatSearchOpen && (
-              <div className="px-4 py-2 border-b border-line-subtle bg-[#F9FAFB] flex items-center gap-2 shrink-0 anim-fade">
+              <div className="px-4 py-2 border-b border-line-subtle bg-[var(--kn-surface)] flex items-center gap-2 shrink-0 anim-fade">
                 <AppIcon name="search" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] shrink-0" />
                 <input
                   type="text"
@@ -3801,7 +3756,7 @@ export function CampusGroupsAndOpenChat({
             </div>
 
             {/* Message Canvas — Transparent over Continuous Background */}
-            <div className={`relative flex-1 min-h-0 flex flex-col ${activeRoomWallpaper ? '' : 'kn-chat-grid-bg'}`}>
+            <div data-paper={activeRoomWallpaper?.startsWith('data:') ? 'photo' : activeRoomWallpaper || 'grid'} className={`relative flex-1 min-h-0 flex flex-col kn-chat-grid-bg`}>
               <ChatFloatingDatePill label={floatingDateLabel} visible={floatingDateVisible} />
               <div
                 ref={chatScrollRef}
@@ -4123,7 +4078,7 @@ export function CampusGroupsAndOpenChat({
                           className={`px-4 py-2.5 rounded-[22px] text-[13.5px] leading-[1.55] shadow-[var(--kn-shadow-xs)] ${
                             darkBg
                               ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
-                              : 'rounded-tl-[6px] bg-[#FFFFFF] text-ink-primary'
+                              : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
                           }`}
                         >
                           {msg.text || '[写真]'}
@@ -4236,7 +4191,7 @@ export function CampusGroupsAndOpenChat({
                           className={`px-4 py-2.5 rounded-[22px] flex items-center gap-2.5 text-left smooth-tap shadow-[var(--kn-shadow-xs)] ${
                             darkBg
                               ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
-                              : 'rounded-tl-[6px] bg-[#FFFFFF] text-ink-primary'
+                              : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
                           }`}
                         >
                           <span className="w-8 h-8 rounded-xl bg-surface-subtle text-ink-primary flex items-center justify-center shrink-0">
@@ -4257,7 +4212,7 @@ export function CampusGroupsAndOpenChat({
                           className={`px-3.5 py-2.5 rounded-[22px] flex items-center gap-2.5 shadow-[var(--kn-shadow-xs)] ${
                             darkBg
                               ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
-                              : 'rounded-tl-[6px] bg-[#FFFFFF] text-ink-primary'
+                              : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
                           }`}
                         >
                           <button
@@ -4311,7 +4266,7 @@ export function CampusGroupsAndOpenChat({
                           className={`px-4 py-3 rounded-[22px] space-y-2 w-[min(66vw,310px)] min-w-[180px] max-w-full shadow-[var(--kn-shadow-xs)] ${
                             darkBg
                                   ? 'rounded-tr-[6px] kn-chat-outgoing'
-                              : 'rounded-tl-[6px] bg-[#FFFFFF] text-ink-primary'
+                              : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
                           }`}
                         >
                           <div className="flex items-center gap-1.5">
@@ -4362,7 +4317,7 @@ export function CampusGroupsAndOpenChat({
                         className={`min-w-0 max-w-full px-4 py-2.5 rounded-[22px] text-[13.5px] leading-[1.55] break-words whitespace-pre-wrap ${
                           darkBg
                             ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] shadow-[var(--kn-shadow-xs)]'
-                            : 'rounded-tl-[6px] bg-[#FFFFFF] text-ink-primary shadow-[var(--kn-shadow-xs)]'
+                            : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary shadow-[var(--kn-shadow-xs)]'
                         }`}
                       >
                         {msg.text.split(/(https?:\/\/[^\s]+)/g).map((part, pIdx) =>
@@ -4486,17 +4441,7 @@ export function CampusGroupsAndOpenChat({
                             >ブロックする</button>
                           </>
                         )}
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await navigator.clipboard?.writeText(msg.text || '').catch(() => undefined);
-                            setOpenChatContextMenuMsgId(null);
-                            onToast?.('コピーしました');
-                          }}
-                          className="text-[11px] font-bold text-[var(--kn-text-secondary)] px-2 py-1 kn-control bg-[var(--kn-surface-subtle)]"
-                        >
-                          コピー
-                        </button>
+                        <MessageCopy text={msg.text || ''} close={() => setOpenChatContextMenuMsgId(null)} toast={onToast} />
                       </div>
                     ) : null;
 
@@ -4515,6 +4460,11 @@ export function CampusGroupsAndOpenChat({
                         {renderDateDividerIfNeeded()}
                         {renderLongPressMenu(true)}
                         <div
+                          {...replySwipe(() => {
+                            setOpenChatReplyTarget(msg);
+                            setOpenChatContextMenuMsgId(null);
+                            openChatComposerFocusRef.current?.();
+                          }, cancelLongPress)}
                           onPointerDown={startLongPress}
                           onPointerUp={cancelLongPress}
                           onPointerCancel={cancelLongPress}
@@ -4584,6 +4534,11 @@ export function CampusGroupsAndOpenChat({
                           <div className="w-8 shrink-0" aria-hidden="true" />
                         )}
                         <div
+                          {...replySwipe(() => {
+                            setOpenChatReplyTarget(msg);
+                            setOpenChatContextMenuMsgId(null);
+                            openChatComposerFocusRef.current?.();
+                          }, cancelLongPress)}
                           onPointerDown={startLongPress}
                           onPointerUp={cancelLongPress}
                           onPointerCancel={cancelLongPress}
@@ -4601,7 +4556,7 @@ export function CampusGroupsAndOpenChat({
                               </span>
                             )}
                             {senderMember?.role === 'sub_manager' && (
-                              <span className="inline-flex items-center rounded-[5px] bg-brand px-1.5 py-0.5 text-[9px] font-bold text-white shrink-0">
+                              <span className="inline-flex items-center rounded-[5px] kn-chat-sub-manager px-1.5 py-0.5 text-[9px] font-bold shrink-0">
                                 副マネージャー
                               </span>
                             )}
@@ -4632,7 +4587,7 @@ export function CampusGroupsAndOpenChat({
               })()}
               {openChatTypingPeer && (
                 <div className="flex items-start gap-2 pt-2 anim-fade">
-                  <div className="px-3.5 py-2 rounded-[18px] rounded-tl-[6px] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)] text-[11px] text-[var(--kn-text-muted)] inline-flex items-center gap-1.5">
+                  <div className="px-3.5 py-2 rounded-[18px] rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)] text-[11px] text-[var(--kn-text-muted)] inline-flex items-center gap-1.5">
                     <span className="font-semibold text-ink-primary">{openChatTypingPeer}</span>
                     <span>が入力中</span>
                     <span className="inline-flex items-center gap-0.5" aria-hidden="true">
@@ -4717,6 +4672,7 @@ export function CampusGroupsAndOpenChat({
                 </button>
               ) : (
                 <OpenChatComposer
+                  draftKey={practice ? '' : 'komanavi.talk.' + wallpaperScope + '.' + activeRoom.id}
                   key={activeRoom.id}
                   myDoodleIdx={myDoodleIdx}
                   myAvatarUrl={myAvatarUrl}
@@ -4912,7 +4868,8 @@ export function CampusGroupsAndOpenChat({
                   const aside = chatDrawerAsideRef.current;
                   const backdrop = chatDrawerBackdropRef.current;
                   if (aside) {
-                    aside.style.transition = 'none';
+                    aside.parentElement?.classList.add('kn-dragging-drawer');
+          aside.style.transition = 'none';
                     aside.style.transform = `translate3d(${sw.dx}px, 0, 0)`;
                   }
                   if (backdrop) {
@@ -4936,7 +4893,8 @@ export function CampusGroupsAndOpenChat({
                   const backdrop = chatDrawerBackdropRef.current;
                   if (aside) {
                     aside.style.transition = 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)';
-                    aside.style.transform = '';
+                    aside.parentElement?.classList.remove('kn-dragging-drawer');
+          aside.style.transform = chatDrawerOpen ? 'translate3d(0%, 0, 0)' : 'translate3d(100%, 0, 0)';
                   }
                   if (backdrop) {
                     backdrop.style.transition = '';
@@ -4951,7 +4909,8 @@ export function CampusGroupsAndOpenChat({
                   drawerSwipeRef.current.dragging = false;
                   if (chatDrawerAsideRef.current) {
                     chatDrawerAsideRef.current.style.transition = 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)';
-                    chatDrawerAsideRef.current.style.transform = '';
+                    chatDrawerAsideRef.current.parentElement?.classList.remove('kn-dragging-drawer');
+                    chatDrawerAsideRef.current.style.transform = 'translate3d(0%, 0, 0)';
                   }
                   if (chatDrawerBackdropRef.current) {
                     chatDrawerBackdropRef.current.style.transition = '';
@@ -4963,7 +4922,7 @@ export function CampusGroupsAndOpenChat({
                   transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
                   willChange: 'transform',
                 }}
-                  className="relative z-10 w-[84%] max-w-[340px] h-full bg-[var(--kn-bg)] flex flex-col shadow-none"
+                  className="relative z-10 w-[84%] max-w-[340px] h-full bg-[var(--kn-surface)] flex flex-col shadow-none"
               >
                 <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0">
                   <button type="button" aria-label="閉じる" onClick={() => setChatDrawerOpen(false)} className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap">
@@ -5125,15 +5084,16 @@ export function CampusGroupsAndOpenChat({
                         <span>友だちに共有</span><AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
                       </button>
                     )}
+                    <WallpaperChoices scope={wallpaperScope} room={activeRoom.id} value={activeRoomWallpaper} change={setActiveRoomWallpaper} toast={onToast} />
                     <button type="button" onClick={() => roomWallpaperInputRef.current?.click()} className="w-full py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap">
                       <span>トーク背景を変更</span>
-                      <span className="flex items-center gap-1 text-[12px] font-medium text-[var(--kn-text-secondary)]">{activeRoomWallpaper ? '画像設定中' : 'デフォルト'}<AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" /></span>
+                      <span className="flex items-center gap-1 text-[12px] font-medium text-[var(--kn-text-secondary)]">{backgroundName(activeRoomWallpaper)}<AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" /></span>
                     </button>
                     {activeRoomWallpaper && (
                       <button
                         type="button"
                         onClick={() => {
-                          saveChatWallpaper(wallpaperScope, activeRoom.id, null);
+                          if (!saveChatWallpaper(wallpaperScope, activeRoom.id, null)) { onToast?.('背景を保存できませんでした'); return; }
                           setActiveRoomWallpaper(null);
                           onToast?.('デフォルトの背景に戻しました');
                         }}
@@ -5180,7 +5140,7 @@ export function CampusGroupsAndOpenChat({
                         if (!file || !activeRoom) return;
                         try {
                           const dataUrl = await processChatWallpaperFile(file);
-                          saveChatWallpaper(wallpaperScope, activeRoom.id, dataUrl);
+                          if (!saveChatWallpaper(wallpaperScope, activeRoom.id, dataUrl)) { onToast?.('背景を保存できませんでした'); return; }
                           setActiveRoomWallpaper(dataUrl);
                           onToast?.('トーク背景を変更しました');
                         } catch {
@@ -5314,7 +5274,7 @@ export function CampusGroupsAndOpenChat({
                                     <span className="truncate text-[13px] font-bold text-ink-primary">{isSelf ? roomMyName : member.name}</span>
                                     {isSelf && <span className="shrink-0 kn-tag bg-[#FFFFFF] px-1.5 py-0.5 text-[var(--kn-text-secondary)]">自分</span>}
                                     {member.role === 'manager' && <span className="inline-flex items-center rounded-[5px] bg-brand px-2 py-0.5 text-[9.5px] font-bold text-white shrink-0">マネージャー</span>}
-                                    {member.role === 'sub_manager' && <span className="inline-flex items-center rounded-[5px] bg-brand px-2 py-0.5 text-[9.5px] font-bold text-white shrink-0">副マネージャー</span>}
+                                    {member.role === 'sub_manager' && <span className="inline-flex items-center rounded-[5px] kn-chat-sub-manager px-2 py-0.5 text-[9.5px] font-bold shrink-0">副マネージャー</span>}
                                   </div>
                                   <div className="truncate text-[11px] text-[var(--kn-text-muted)]">{member.campusMeta}</div>
                                 </div>

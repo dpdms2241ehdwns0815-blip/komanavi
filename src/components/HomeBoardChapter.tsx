@@ -1,5 +1,7 @@
 'use client';
 
+import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
+import { useDraftText } from '@/hooks/useDraftText';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   getExpandableSheetFrameClass,
@@ -99,6 +101,7 @@ import type { AccountRoleMode, BoardDirectoryItem, BoardPostImage, NoticeItem, P
 import { HeaderPill } from '@/components/ui/AppHeader';
 import { HomeSearchOverlay } from '@/components/HomeSearchOverlay';
 import { cleanSearchInput } from '@/lib/searchInput';
+import type { CourseCatalogItem } from '@/data/courseCatalog';
 
 interface HomeBoardChapterProps {
   uni: UniversityName;
@@ -148,10 +151,13 @@ interface HomeBoardChapterProps {
     fleaSpot?: string,
     media?: { images?: BoardPostImage[]; embedUrl?: string | null },
     fleaSpotCoords?: { lat: number; lng: number } | null
-  ) => void;
+  ) => Promise<boolean>;
   onHidePost: (id: string) => void;
   onRestoreHiddenPosts: () => void;
   onOpenCourseSearch?: (query?: string) => void;
+  courseCatalog?: CourseCatalogItem[];
+  onOpenCourseDetailFromSearch?: (course: CourseCatalogItem) => void;
+  onOpenProfessorFromSearch?: (professorName: string) => void;
   onOpenLegalReport?: (target: string) => void;
   unreadNotificationsCount?: number;
   onOpenNotifications?: () => void;
@@ -198,7 +204,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     }
   }, [props.isActive]);
 
-  const draftKey = `komanavi_board_draft_v1_${(props.userId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+  const boardDraftScope = `komanavi_board_draft_v2_${props.userId || 'local'}_${props.uni}`;
   const [drawerTab, setDrawerTab] = useState<'recent' | 'favorite'>('recent');
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [recentBoardMenuName, setRecentBoardMenuName] = useState<string | null>(null);
@@ -307,10 +313,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       ),
     [props.uni, props.assignedCampus, props.mapCenter]
   );
-  const [composeTitle, setComposeTitle] = useState('');
-  const [composeBody, setComposeBody] = useState('');
+  const draftKey = boardDraftScope + '.' + composeBoard;
+  const [composeTitle, setComposeTitle] = useDraftText(draftKey + '.title');
+  const [composeBody, setComposeBody] = useDraftText(draftKey + '.body');
   const [composeHdMode, setComposeHdMode] = useState(false);
-  const [composeEmbedUrl, setComposeEmbedUrl] = useState('');
+  const [composeEmbedUrl, setComposeEmbedUrl] = useDraftText(draftKey + '.link');
   const [composeMediaNotice, setComposeMediaNotice] = useState<string | null>(null);
   const [composeSubmitting, setComposeSubmitting] = useState(false);
   const [composeImages, setComposeImages] = useState<
@@ -453,6 +460,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   };
 
   const closeComposeWithCleanup = () => {
+    if (composeSubmitting) return;
     const current = composeImagesRef.current;
     for (const item of current) {
       if (item.result?.assetId) {
@@ -513,7 +521,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         await Promise.all(assetIds.map((assetId) => confirmUploadedMediaAsset(assetId)));
       }
 
-      props.onCreatePost(
+      const published = await props.onCreatePost(
         composeBoard,
         composeAnon,
         composeTitle.trim(),
@@ -525,6 +533,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         composeBoard === 'フリマ・譲ります' ? composeFleaCoords : undefined
       );
 
+      if (!published) {
+        setComposeMediaNotice('投稿できませんでした。入力内容を残しました。接続を確認して再試行してください。');
+        return;
+      }
       for (const item of composeImages) {
         try {
           URL.revokeObjectURL(item.previewUrl);
@@ -540,33 +552,23 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       setComposeBody('');
       setComposeFleaSpot(FLEA_MEETUP_SPOTS[0]);
       setComposeFleaCoords(null);
-      removeCachedStorageKey(draftKey);
+
       setShowCompose(false);
+    } catch {
+      setComposeMediaNotice('投稿できませんでした。添付ファイルと接続を確認してください。');
     } finally {
       setComposeSubmitting(false);
     }
   };
 
   useEffect(() => {
-    const saved = readCachedJson<{ title?: string; body?: string; board?: string } | null>(draftKey, null);
-    if (saved) {
-      if (saved.title) setComposeTitle(saved.title);
-      if (saved.body) setComposeBody(saved.body);
-      if (saved.board) setComposeBoard(saved.board);
-    }
-  }, [draftKey]);
-
-  useEffect(() => {
-    if (!composeTitle.trim() && !composeBody.trim()) {
-      removeCachedStorageKey(draftKey);
-    } else {
-      writeCachedJson(
-        draftKey,
-        { title: composeTitle, body: composeBody, board: composeBoard },
-        { debounceMs: 350 }
-      );
-    }
-  }, [composeTitle, composeBody, composeBoard, draftKey]);
+    const legacyKey = 'komanavi_board_draft_v1_' + (props.userId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const saved = readCachedJson<{ title?: string; body?: string; board?: string } | null>(legacyKey, null);
+    if (!saved || saved.board !== composeBoard) return;
+    if (saved.title) setComposeTitle(value => value || saved.title!);
+    if (saved.body) setComposeBody(value => value || saved.body!);
+    removeCachedStorageKey(legacyKey);
+  }, [composeBoard, props.userId, setComposeTitle, setComposeBody]);
 
   const [detailPostId, setDetailPostId] = useState<string | null>(null);
   const { externalOpenPostId, onClearExternalOpenPostId } = props;
@@ -1097,6 +1099,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       ) : (
         <article
           onClick={() => {
+            if (window.getSelection()?.toString()) return;
             if (longPressFiredRef.current) {
               longPressFiredRef.current = false;
               return;
@@ -1112,7 +1115,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           onPointerDown={(e) => {
             if (e.button !== 0 && e.pointerType !== 'touch') return;
             const t = e.target as HTMLElement;
-            if (t.closest('button')) return;
+            if (t.closest('button, .kn-readable, p')) return;
             longPressFiredRef.current = false;
             longPressOriginRef.current = { x: e.clientX, y: e.clientY };
             if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
@@ -1142,7 +1145,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               longPressTimerRef.current = null;
             }
           }}
-          className="kn-section-card relative px-4 pt-4 pb-4 cursor-pointer kn-press komanavi-list-item"
+          className="kn-section-card kn-board-story relative px-4 py-3 cursor-pointer kn-press komanavi-list-item"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
@@ -1220,7 +1223,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 }
                 if (authorStaffRole === 'sub_manager') {
                   return (
-                    <span className="px-1.5 py-0.5 rounded bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[11px] font-semibold shrink-0">
+                    <span className="px-1.5 py-0.5 rounded kn-chat-sub-manager text-[11px] font-semibold shrink-0">
                       副マネ
                     </span>
                   );
@@ -1413,7 +1416,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             );
           })()}
 
-          <h3 className="kn-title mt-1.5 leading-[1.45]">{p.title}</h3>
+          <h3 className="kn-readable mt-1 text-[17px] font-bold leading-[1.45]">{p.title}</h3>
           <p className="text-[14px] text-[var(--kn-text-secondary)] mt-1.5 line-clamp-2 whitespace-pre-line leading-[1.6]">
             {p.body}
           </p>
@@ -1504,13 +1507,25 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       >
       {searchOpen && <HomeSearchOverlay
         query={searchQuery}
+        uni={props.uni}
         boards={searchableBoards}
         posts={searchablePosts}
+        courses={props.courseCatalog}
         now={liveNowMs}
         onQueryChange={setSearchQuery}
         onClose={() => setSearchOpen(false)}
         onOpenBoard={(name) => { setSearchOpen(false); openBoardRoom(name); }}
         onOpenPost={(post) => { setSearchOpen(false); void openPostWithGuestMetering(post); }}
+        onOpenCourse={(course) => {
+          setSearchOpen(false);
+          if (props.onOpenCourseDetailFromSearch) props.onOpenCourseDetailFromSearch(course);
+          else props.onOpenCourseSearch?.(course.title);
+        }}
+        onOpenProfessor={(profName) => {
+          setSearchOpen(false);
+          if (props.onOpenProfessorFromSearch) props.onOpenProfessorFromSearch(profName);
+          else props.onOpenCourseSearch?.(profName);
+        }}
         onCreateBoard={(name) => {
           if (requireAuthForGuest('ミニ板の作成には在学生認証（.ac.jp）が必要です。', 'ミニ板作成は在学生限定です')) return;
           setMiniBoardInitialName(name);
@@ -1535,18 +1550,18 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 type="button"
                 onClick={props.onOpenNotifications}
                 aria-label="通知ボックス"
-                className="relative w-[35px] h-[35px] rounded-full before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 hover:bg-[var(--kn-surface-hover)] flex items-center justify-center text-[var(--kn-text-primary)] transition-colors smooth-tap"
+                className="kn-home-disc relative w-[38px] h-[38px] rounded-full before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 hover:bg-[var(--kn-surface-hover)] flex items-center justify-center text-[var(--kn-text-primary)] transition-colors smooth-tap"
               >
                 <AppIcon name="bellOutline" className="w-5 h-5" />
                 {(props.unreadNotificationsCount ?? 0) > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-num text-[9px] leading-none font-bold flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F04452] text-white ring-2 ring-white font-num text-[11px] leading-none font-bold flex items-center justify-center">
                     {props.unreadNotificationsCount}
                   </span>
                 )}
               </button>
             )}
-            <button onClick={props.onOpenMyPage} aria-label="マイページ" className="min-w-[44px] min-h-[44px] rounded-full smooth-tap flex items-center justify-center">
-              <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-9 h-9" />
+            <button onClick={props.onOpenMyPage} aria-label="マイページ" className="kn-home-disc w-10 h-10 rounded-full smooth-tap flex items-center justify-center">
+              <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-9 h-9" framed />
             </button>
           </>
         }
@@ -1585,7 +1600,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               setSearchQuery(cleanSearchInput(e.target.value));
               setHotPage(1);
             }}
-            placeholder="掲示板・投稿を検索"
+            placeholder="掲示板・投稿・講義・先生を検索"
             className="kn-input w-full h-[46px] pl-10 pr-9"
           />
           {searchQuery && (
@@ -1637,7 +1652,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           <span className="kn-control px-4 py-2 bg-[var(--kn-brand)] text-[13px] font-bold shrink-0 text-[var(--kn-brand-ink)] whitespace-nowrap">
             話題
           </span>
-          {OFFICIAL_BOARDS.map((boardName) => (
+          {OFFICIAL_BOARDS.filter(board => FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket || board !== 'フリマ・譲ります').map((boardName) => (
             <button
               key={boardName}
               data-tutorial-target={boardName === '履修・過去問' ? 'tutorial-board-chip' : undefined}
@@ -2028,7 +2043,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         主マネ · {miniMetaMap[activeBoardRoom].managerName}
                       </span>
                       {(miniMetaMap[activeBoardRoom].subManagerNames?.length ?? 0) > 0 && (
-                        <span className="px-1.5 py-0.5 kn-tag crayon-yellow-badge shrink-0">
+                        <span className="px-1.5 py-0.5 kn-tag kn-chat-sub-manager shrink-0">
                           副マネ {miniMetaMap[activeBoardRoom].subManagerNames?.length}
                         </span>
                       )}
@@ -2138,7 +2153,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   setShowScrollTop(next);
                 }
               }}
-              className="relative flex-1 overflow-y-auto no-scrollbar p-3.5"
+              className="relative flex-1 overflow-y-auto no-scrollbar bg-[var(--kn-bg)] px-3.5 pt-2.5 pb-3.5"
             >
               <PullToRefreshIndicator
                 indicatorRef={roomPull.indicatorRef}
@@ -2395,7 +2410,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   );
                   return (
                     <div>
-                      <h3 className="kn-h2 leading-[1.4]">{fullTitle}</h3>
+                      <h3 className="kn-readable kn-h2 leading-[1.4]">{fullTitle}</h3>
                       {isLoadingDetail ? (
                         <SkeletonLoader variant="noticeDetail" />
                       ) : excerptDetail ? (
@@ -2433,13 +2448,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                 {focusCamp.name}
                               </span>
                               {totalFavs > 0 && (
-                                <span className="font-num px-2 py-0.5 kn-tag bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]">
+                                <span className="font-num px-2 py-0.5 kn-tag kn-transit-star">
                                   ★ {totalFavs}件
                                 </span>
                               )}
                             </div>
                             <p className="text-[11px] text-[var(--kn-text-secondary)] mt-1 leading-snug">
-                              対応している路線で取得できた遅延・運転見合わせ情報を上部に表示します
+                              お気に入り駅・路線の遅延・運転見合わせを登下校時間帯（6:00–10:30 / 15:00–22:00）にお知らせします
                             </p>
                           </div>
                           {props.onRefreshTransit && (
@@ -2480,7 +2495,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                   }}
                                   className={`px-3 py-1 kn-control text-[11px] font-semibold smooth-tap inline-flex items-center gap-1 transition-colors ${
                                     activeFav
-                                      ? 'crayon-yellow-badge'
+                                      ? 'kn-transit-star'
                                       : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                                   }`}
                                 >
@@ -2513,7 +2528,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                   }}
                                   className={`px-3 py-1 kn-control text-[11px] font-semibold smooth-tap inline-flex items-center gap-1 transition-colors ${
                                     activeFav
-                                      ? 'crayon-yellow-badge'
+                                      ? 'kn-transit-star'
                                       : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                                   }`}
                                 >
@@ -2640,6 +2655,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           <div ref={composeSheet.overlayRef} className="fixed inset-0 z-[100] bg-[var(--kn-bg)]">
             <div
               ref={composeSheet.sheetRef}
+              data-editor="board"
               {...composeSheet.bodyHandlers}
               className="absolute inset-0 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden rounded-none bg-[var(--kn-bg)] pb-[var(--sab)] text-[var(--kn-text-primary)] shadow-none"
             >
@@ -2652,15 +2668,15 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   <div className="flex min-w-0 items-center gap-3">
                     <button
                       type="button"
-                      aria-label="작성 닫기"
+                      aria-label="投稿を閉じる"
                       onClick={closeComposeWithCleanup}
                       className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 smooth-tap"
                     >
                       <AppIcon name="close" className="w-5 h-5" />
                     </button>
                     <div className="min-w-0">
-                    <h3 className="kn-title truncate">新規投稿</h3>
-                    <p className="kn-meta truncate mt-0.5">投稿先：{composeBoard}</p>
+                    <h3 className="kn-title truncate">掲示板に投稿</h3>
+                    <p className="kn-meta truncate mt-0.5">{composeBoard}</p>
                     </div>
                   </div>
                   <button
@@ -2670,7 +2686,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     onClick={() => void handlePublishComposePost()}
                     className="px-2 py-2 text-[14px] font-bold text-[var(--kn-brand)] disabled:opacity-40 smooth-tap"
                   >
-                    投稿
+                    {composeSubmitting ? '投稿中…' : '投稿する'}
                   </button>
                 </div>
               </div>
@@ -2678,14 +2694,14 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 ref={composeSheet.scrollRef}
                 className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-5 safe-sheet-pb flex flex-col gap-4"
               >
-                <div className="flex-1 min-h-0 flex flex-col gap-3.5">
+                <div className="flex flex-col gap-3.5">
                   <div className="space-y-1.5 shrink-0">
                     <span className="block text-[12px] font-bold text-[var(--kn-text-secondary)]">投稿者名</span>
                     <SegmentedTabs
                       value={composeAnon ? 'anon' : 'named'}
                       onChange={(next) => setComposeAnon(next === 'anon')}
                       options={[
-                        { value: 'anon', label: '匿名で投稿（主）' },
+                        { value: 'anon', label: '匿名' },
                         { value: 'named', label: props.nickname || 'ゲスト' },
                       ]}
                     />
@@ -2760,13 +2776,14 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     </div>
                   )}
                   <div
-                    className={`rounded-[var(--kn-radius-card)] bg-[var(--kn-surface-subtle)] border border-transparent overflow-hidden divide-y divide-[var(--kn-border-subtle)] focus-within:border-[var(--kn-border-focus)] focus-within:bg-[var(--kn-surface)] transition flex flex-col ${
+                    className={`kn-writing-area overflow-hidden divide-y divide-[var(--kn-border-subtle)] focus-within:border-[var(--kn-border-focus)] focus-within:bg-[var(--kn-surface)] transition flex flex-col ${
                       composeSheet.isFullscreen ? 'flex-1 min-h-[240px]' : ''
                     }`}
                   >
                     <input
                       type="text"
                       maxLength={48}
+                      aria-label="タイトル"
                       value={composeTitle}
                       onChange={(e) => setComposeTitle(e.target.value)}
                       placeholder="タイトルを入力"
@@ -2776,15 +2793,17 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     />
                     <textarea
                       rows={composeSheet.isFullscreen ? 10 : 4}
+                      aria-label="本文"
                       value={composeBody}
                       onChange={(e) => setComposeBody(e.target.value)}
-                      placeholder={`${composeBoard}への投稿内容を入力してください…`}
+                      placeholder="本文を入力"
                       className={`w-full bg-transparent text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] leading-[1.68] focus:outline-none resize-none ${
                         composeSheet.isFullscreen ? 'flex-1 min-h-[180px] px-4 py-4 text-[14px]' : 'px-4 py-3 text-[14px]'
                       }`}
                     />
                   </div>
 
+                  <div className="kn-count">タイトル {composeTitle.length}/48　本文 {composeBody.length}文字</div>
                   {/* 2-Tier WebP Image Attachment Strip (Max 4, HD Toggle for Notes/Past Exams, Retry on Error) */}
                   <div className="rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] border-0 p-3 space-y-2.5 shrink-0">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -2926,18 +2945,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={composeSubmitting || composeImages.some((item) => item.status === 'uploading')}
-                    onClick={() => void handlePublishComposePost()}
-                    className="mt-auto shrink-0 w-full h-11 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold transition-colors disabled:opacity-45 smooth-tap"
-                  >
-                    {composeSubmitting
-                      ? '投稿中…'
-                      : composeImages.some((item) => item.status === 'uploading')
-                        ? '画像を最適化中…'
-                        : '投稿する'}
-                  </button>
+
                 </div>
               </div>
             </div>
@@ -2954,7 +2962,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               ref={postSheet.sheetRef}
               {...postSheet.bodyHandlers}
               className={`${getExpandableSheetFrameClass(postSheet.isFullscreen, postSheet.hasSheetInteracted, 'h-[88dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
-                postSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
+                postSheet.isFullscreen ? '' : 'rounded-t-[28px]'
               }`}
             >
               <div
@@ -3041,7 +3049,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       </div>
                     );
                   })()}
-                  <p className="kn-body mt-2.5 leading-[1.68] whitespace-pre-line">{activePost.body}</p>
+                  <p className="kn-body mt-3 leading-[1.8] whitespace-pre-line">{activePost.body}</p>
                   {activePost.images && activePost.images.length > 0 && (
                     <BoardDetailImageGallery
                       images={activePost.images}

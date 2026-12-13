@@ -231,8 +231,6 @@ export function useChapterSwipe({
             }
             st.mode = 'horizontal';
             didSwipeDragRef.current = true;
-            st.sx = e.touches[0].clientX;
-            st.t0 = Date.now();
             if (trackRef.current) {
               trackRef.current.style.transition = 'none';
               trackRef.current.style.willChange = 'transform';
@@ -338,8 +336,6 @@ export function useChapterSwipe({
               return;
             }
             st.mode = 'horizontal';
-            st.sx = e.clientX;
-            st.t0 = Date.now();
             didSwipeDragRef.current = true;
             if (trackRef.current) {
               trackRef.current.style.transition = 'none';
