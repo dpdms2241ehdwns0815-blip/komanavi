@@ -254,7 +254,7 @@ test('updateRemoteUserSettings & fetchRemoteWorkspace restore setup/prefs and fa
 
 test('Logout -> Login restore contracts exist in page.tsx, InitialSetupModal.tsx, useLiveNoticeAlerts.ts, and SQL migration', () => {
   const migrationSrc = fs.readFileSync(
-    path.join(repoRoot, 'supabase/migrations/20261214030000_persist_user_setup_and_prefs.sql'),
+    path.join(repoRoot, 'supabase/migrations/20261214035000_persist_user_setup_and_prefs.sql'),
     'utf8'
   );
   assert.ok(migrationSrc.includes('initial_setup_done boolean not null default false'));
