@@ -117,10 +117,11 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
 
     const store = {
       async findReusableAsset({ ownerId, purpose, mode, sha256 }) {
+        if (purpose === 'board' || purpose === 'course_note') return null;
         for (const a of assets.values()) {
           if (a.status !== 'attached') continue;
           if (a.sha256 !== sha256 || a.purpose !== purpose || a.mode !== mode) continue;
-          if (purpose === 'board' || purpose === 'course_note' || a.owner_id === ownerId) {
+          if (a.owner_id === ownerId) {
             return a;
           }
         }
@@ -618,6 +619,94 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
       assert.ok(productionConfig.includes(origin), `Missing ${origin} in Wrangler production configuration`);
       assert.ok(localExample.includes(origin), `Missing ${origin} in local dev vars example`);
     }
+  });
+
+  it('never shares board SHA-256 assetId across users or posts so deletion never removes another board image', async () => {
+    const { env, worker, assets, deletedPublicKeys } = createHarness();
+    const now = Math.floor(Date.now() / 1000);
+    const jwtUser1 = await signEs256Jwt(keyPair.privateKey, kid, {
+      sub: 'user_1',
+      iss: ISSUER,
+      aud: 'authenticated',
+      exp: now + 300,
+    });
+    const jwtUser2 = await signEs256Jwt(keyPair.privateKey, kid, {
+      sub: 'user_2',
+      iss: ISSUER,
+      aud: 'authenticated',
+      exp: now + 300,
+    });
+
+    const payload = {
+      purpose: 'board',
+      mode: 'standard',
+      contentType: 'image/webp',
+      bytes: 24_000,
+      sha256: VALID_SHA256,
+    };
+
+    const presign1 = await worker.fetch(
+      new Request('https://worker.test/media/presign', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jwtUser1}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }),
+      env
+    );
+    assert.equal(presign1.status, 200);
+    const b1 = await presign1.json();
+    assert.equal(b1.deduplicated, false);
+    assets.get(b1.assetId).status = 'attached';
+
+    // Another user uploading the identical SHA-256 gets a distinct assetId and objectKey
+    const presign2 = await worker.fetch(
+      new Request('https://worker.test/media/presign', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jwtUser2}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }),
+      env
+    );
+    assert.equal(presign2.status, 200);
+    const b2 = await presign2.json();
+    assert.equal(b2.deduplicated, false);
+    assert.notEqual(b2.assetId, b1.assetId);
+    assert.notEqual(b2.objectKey, b1.objectKey);
+    assets.get(b2.assetId).status = 'attached';
+
+    // Deleting user_1's board asset does not mark user_2's asset deleted or delete its objectKey
+    const del1 = await worker.fetch(
+      new Request('https://worker.test/media/delete', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jwtUser1}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assetId: b1.assetId }),
+      }),
+      env
+    );
+    assert.equal(del1.status, 200);
+    await worker.scheduled({}, env);
+
+    assert.equal(assets.get(b1.assetId).status, 'purged');
+    assert.equal(assets.get(b2.assetId).status, 'attached');
+    assert.ok(deletedPublicKeys.includes(b1.objectKey));
+    assert.equal(deletedPublicKeys.includes(b2.objectKey), false);
+
+    // Default PostgREST store also blocks cross-user / board asset reuse directly
+    const restStore = createSupabaseRestMediaStore(
+      { SUPABASE_URL: 'https://test-proj.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'test' },
+      async () => {
+        throw new Error('Should not query media_assets for board dedup');
+      }
+    );
+    assert.equal(
+      await restStore.findReusableAsset({
+        ownerId: 'user_2',
+        purpose: 'board',
+        mode: 'standard',
+        sha256: VALID_SHA256,
+      }),
+      null
+    );
   });
 });
 

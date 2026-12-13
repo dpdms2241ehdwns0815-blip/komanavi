@@ -345,44 +345,49 @@ Deno.serve(async (req: Request) => {
         universitiesUpdated += 1;
         totalNoticesWritten += rowsToInsert.length;
 
-        if (matchedTroubles.length > 0 && inCommuteHours) {
-          const { data: tokenRows } = await admin
-            .from('push_tokens')
-            .select('user_id, favorite_stations, favorite_lines')
-            .eq('university_id', profile.id)
-            .limit(1000);
-
+        if (inCommuteHours && troubleRows.length > 0) {
           const favByUser = new Map<string, string[]>();
-          for (const row of (tokenRows ?? []) as Array<{
-            user_id?: string;
-            favorite_stations?: string[] | null;
-            favorite_lines?: string[] | null;
-          }>) {
-            if (!row.user_id) continue;
-            const keywords = [
-              ...(Array.isArray(row.favorite_stations) ? row.favorite_stations : []),
-              ...(Array.isArray(row.favorite_lines) ? row.favorite_lines : []),
-            ].filter((x): x is string => typeof x === 'string' && x.trim().length > 0);
-            if (keywords.length === 0) continue;
-            const existing = favByUser.get(row.user_id) ?? [];
-            favByUser.set(row.user_id, Array.from(new Set([...existing, ...keywords])));
+          const TOKEN_PAGE = 1000;
+          for (let offset = 0; offset < 20_000; offset += TOKEN_PAGE) {
+            const { data: tokenRows, error: tokenErr } = await admin
+              .from('push_tokens')
+              .select('user_id, favorite_stations, favorite_lines')
+              .eq('university_id', profile.id)
+              .range(offset, offset + TOKEN_PAGE - 1);
+            if (tokenErr || !tokenRows || tokenRows.length === 0) break;
+            for (const row of tokenRows as Array<{
+              user_id?: string;
+              favorite_stations?: string[] | null;
+              favorite_lines?: string[] | null;
+            }>) {
+              if (!row.user_id) continue;
+              const keywords = [
+                ...(Array.isArray(row.favorite_stations) ? row.favorite_stations : []),
+                ...(Array.isArray(row.favorite_lines) ? row.favorite_lines : []),
+              ].filter((x): x is string => typeof x === 'string' && x.trim().length > 0);
+              if (keywords.length === 0) continue;
+              const existing = favByUser.get(row.user_id) ?? [];
+              favByUser.set(row.user_id, Array.from(new Set([...existing, ...keywords])));
+            }
+            if (tokenRows.length < TOKEN_PAGE) break;
           }
 
           if (favByUser.size > 0) {
-            const notifRows = matchedTroubles.slice(0, 6).flatMap((alert) => {
+            const notifRows = troubleRows.flatMap((alert) => {
               const matchedUsers: string[] = [];
               for (const [uid, keywords] of favByUser.entries()) {
                 if (doesTransitMatchFavorites(alert.lineName, alert.detail || '', keywords)) {
                   matchedUsers.push(uid);
                 }
               }
+              const lineKey = alert.lineName.normalize('NFKC').trim().replace(/\s+/g, '');
               return matchedUsers.map((uid) => ({
                 user_id: uid,
                 kind: 'system',
                 title: `${alert.lineName} · ${alert.status}`,
                 body: (alert.detail || `${profile.stationLabel}周辺`).slice(0, 80),
                 target_tab: 0,
-                source_ref: `transit_${todayJst}_${alert.lineName}`,
+                source_ref: `transit_notice_${todayJst}_${lineKey}`,
               }));
             });
             if (notifRows.length > 0) {

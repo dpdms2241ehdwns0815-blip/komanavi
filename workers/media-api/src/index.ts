@@ -231,10 +231,11 @@ export function createSupabaseRestMediaStore(
 
   return {
     async findReusableAsset({ ownerId, purpose, mode, sha256, threadId }) {
-      // Strictly scope dedup: cross-user allowed ONLY for public board/course_note, NEVER chat/avatar
-      const crossUserAllowed = purpose === 'board' || purpose === 'course_note';
-      const ownerFilter = crossUserAllowed ? '' : `&owner_id=eq.${encodeURIComponent(ownerId)}`;
+      // Never share an assetId across owners or board/course_note posts: deleting one post or account
+      // must never purge another user's or another post's R2 image.
+      if (purpose === 'board' || purpose === 'course_note') return null;
       if (purpose === 'chat' && !threadId) return null;
+      const ownerFilter = `&owner_id=eq.${encodeURIComponent(ownerId)}`;
       const threadFilter = purpose === 'chat' && threadId ? `&thread_id=eq.${encodeURIComponent(threadId)}` : '';
       const url =
         `${baseUrl}/rest/v1/media_assets` +
@@ -605,14 +606,17 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
         }
       }
 
-      // Scoped SHA-256 Deduplication
-      const reusable = await store.findReusableAsset({
-        ownerId: auth.userId,
-        purpose: data.purpose,
-        mode: data.mode,
-        sha256: data.sha256.toLowerCase(),
-        threadId: data.threadId,
-      });
+      // Scoped SHA-256 Deduplication (disabled for board/course_note to avoid shared object_key deletion)
+      const reusable =
+        data.purpose === 'board' || data.purpose === 'course_note'
+          ? null
+          : await store.findReusableAsset({
+              ownerId: auth.userId,
+              purpose: data.purpose,
+              mode: data.mode,
+              sha256: data.sha256.toLowerCase(),
+              threadId: data.threadId,
+            });
       const publicBase = (env.R2_PUBLIC_MEDIA_URL ?? '').replace(/\/+$/, '');
       if (reusable) {
         return jsonResponse(

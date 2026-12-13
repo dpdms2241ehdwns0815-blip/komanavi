@@ -675,38 +675,63 @@ Deno.serve(async (req: Request) => {
       const hasAcademicHighlight = matches.some((m) => m.isOfficialHighlight);
       let uniTimetableItems: Array<{ userId: string; courseName: string }> = [];
       let uniEnrolledUserIds: string[] = [];
+      const jstNow = new Date(Date.now() + 9 * 3600_000);
+      const jstYear = jstNow.getUTCFullYear();
+      const jstMonth = jstNow.getUTCMonth() + 1;
+      const currentSemester =
+        (Deno.env.get('CURRENT_SEMESTER') ?? '').trim() ||
+        `${jstMonth < 3 ? jstYear - 1 : jstYear}-${jstMonth >= 3 && jstMonth <= 9 ? 'spring' : 'fall'}`;
+
       if (hasCourseScheduleNotice) {
-        const { data: planRows } = await admin
-          .from('timetable_plans')
-          .select('id, user_id')
-          .eq('university_id', feed.universityId)
-          .limit(500);
         const planOwner = new Map<string, string>();
-        for (const p of planRows ?? []) {
-          if (p.id && p.user_id) planOwner.set(String(p.id), String(p.user_id));
+        const PLAN_PAGE = 500;
+        for (let offset = 0; offset < 20_000; offset += PLAN_PAGE) {
+          const { data: planRows, error: planErr } = await admin
+            .from('timetable_plans')
+            .select('id, user_id')
+            .eq('university_id', feed.universityId)
+            .eq('semester', currentSemester)
+            .range(offset, offset + PLAN_PAGE - 1);
+          if (planErr || !planRows || planRows.length === 0) break;
+          for (const p of planRows) {
+            if (p.id && p.user_id) planOwner.set(String(p.id), String(p.user_id));
+          }
+          if (planRows.length < PLAN_PAGE) break;
         }
         const planIds = Array.from(planOwner.keys());
-        if (planIds.length > 0) {
-          const { data: itemRows } = await admin
-            .from('timetable_items')
-            .select('plan_id, custom_title')
-            .in('plan_id', planIds)
-            .limit(2000);
-          uniTimetableItems = (itemRows ?? [])
-            .map((it: { plan_id: string; custom_title: string }) => ({
-              userId: planOwner.get(String(it.plan_id)) ?? '',
-              courseName: String(it.custom_title ?? '').trim(),
-            }))
-            .filter((x) => Boolean(x.userId && x.courseName));
+        for (let idx = 0; idx < planIds.length; idx += 200) {
+          const planBatch = planIds.slice(idx, idx + 200);
+          const ITEM_PAGE = 1000;
+          for (let itemOffset = 0; itemOffset < 20_000; itemOffset += ITEM_PAGE) {
+            const { data: itemRows, error: itemErr } = await admin
+              .from('timetable_items')
+              .select('plan_id, custom_title')
+              .in('plan_id', planBatch)
+              .range(itemOffset, itemOffset + ITEM_PAGE - 1);
+            if (itemErr || !itemRows || itemRows.length === 0) break;
+            for (const it of itemRows as Array<{ plan_id: string; custom_title: string }>) {
+              const userId = planOwner.get(String(it.plan_id)) ?? '';
+              const courseName = String(it.custom_title ?? '').trim();
+              if (userId && courseName) uniTimetableItems.push({ userId, courseName });
+            }
+            if (itemRows.length < ITEM_PAGE) break;
+          }
         }
       }
       if (hasAcademicHighlight) {
-        const { data: uniUsers } = await admin
-          .from('users')
-          .select('id')
-          .eq('university_id', feed.universityId)
-          .limit(500);
-        uniEnrolledUserIds = (uniUsers ?? []).map((u: { id: string }) => String(u.id)).filter(Boolean);
+        const USER_PAGE = 500;
+        for (let offset = 0; offset < 20_000; offset += USER_PAGE) {
+          const { data: uniUsers, error: userErr } = await admin
+            .from('users')
+            .select('id')
+            .eq('university_id', feed.universityId)
+            .range(offset, offset + USER_PAGE - 1);
+          if (userErr || !uniUsers || uniUsers.length === 0) break;
+          for (const u of uniUsers as Array<{ id: string }>) {
+            if (u.id) uniEnrolledUserIds.push(String(u.id));
+          }
+          if (uniUsers.length < USER_PAGE) break;
+        }
       }
 
       let enrichBudget = 2;
@@ -834,14 +859,15 @@ Deno.serve(async (req: Request) => {
             existingHomeTitles.add(item.title);
             insertedHomeNotices += 1;
             if (isImportant && uniEnrolledUserIds.length > 0) {
-              const cleanRefKey = item.title.replace(/\s+/g, '').slice(0, 40);
+              const cleanRefKey = item.title.normalize('NFKC').replace(/\s+/g, '').slice(0, 48);
+              const cleanUniId = feed.universityId.trim().toLowerCase();
               const academicRows = uniEnrolledUserIds.map((uid) => ({
                 user_id: uid,
                 kind: 'system',
                 title: '大学のお知らせ',
                 body: item.title.slice(0, 80),
                 target_tab: 0,
-                source_ref: `academic_${today}_${feed.universityId}_${cleanRefKey}`,
+                source_ref: `academic_${today}_${cleanUniId}_${cleanRefKey}`,
               }));
               const dispatchResult = await insertFreshInAppNotificationsAndDispatchPush({
                 admin,
