@@ -15,6 +15,17 @@ import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 // Preserve existing komanavi_initial_setup_done_v1_ records across auth restoration.
 export { getInitialSetupDoneKey, isInitialSetupDone, markInitialSetupDone, clearInitialSetupDone } from '@/lib/initialSetupState';
 
+export interface InitialSetupCompletionPayload {
+  faculty: string;
+  year: string;
+  selectedCampus: string;
+  favoriteStations: string[];
+  favoriteLines: string[];
+  firstPeriodReminder: boolean;
+  academicNoticePush: boolean;
+  locationSharing: boolean;
+}
+
 interface InitialSetupModalProps {
   open: boolean;
   uni: UniversityName;
@@ -39,7 +50,7 @@ interface InitialSetupModalProps {
   onSetFirstPeriodReminder: (enabled: boolean) => void;
   onSetAcademicNoticePush: (enabled: boolean) => void;
   onSetLocationSharing: (enabled: boolean) => void | Promise<void>;
-  onCompleteSetup: () => void | Promise<void>;
+  onCompleteSetup: (payload?: InitialSetupCompletionPayload) => void | Promise<void>;
   onToast?: (msg: string) => void;
 }
 
@@ -221,12 +232,24 @@ export function InitialSetupModal({
       onReplaceTransitFavorites(draftStations, draftLines);
     }
     onSetFirstPeriodReminder(draftFirstPeriodReminder);
+    if (activeCampusName) {
+      onSelectCampus(activeCampusName);
+    }
     setSaving(true);
     try {
       if (!isGuest && FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation && draftLocationSharing !== locationSharing) {
         await onSetLocationSharing(draftLocationSharing);
       }
-      await onCompleteSetup();
+      await onCompleteSetup({
+        faculty: draftFaculty,
+        year: draftYear,
+        selectedCampus: activeCampusName || selectedCampus || assignedCampus || '',
+        favoriteStations: draftStations,
+        favoriteLines: draftLines,
+        firstPeriodReminder: draftFirstPeriodReminder,
+        academicNoticePush,
+        locationSharing: draftLocationSharing,
+      });
     } finally {
       setSaving(false);
     }

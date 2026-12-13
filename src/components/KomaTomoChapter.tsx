@@ -2,8 +2,12 @@
 
 import { CampusIcon } from '@/components/ui/CampusIcon';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import {
+  fetchMyFollowingIdsRemote,
+  toggleCampusFollowRemote,
+} from '@/lib/campusFollowService';
 import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
 import {
   KOMA_PURPOSE_BADGES,
@@ -288,6 +292,43 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     );
   };
   const [matchCelebrateProf, setMatchCelebrateProf] = useState<KomaProfile | null>(null);
+  const [followingIds, setFollowingIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (props.isGuest || !props.userId) {
+      setFollowingIds([]);
+      return;
+    }
+    let cancelled = false;
+    void fetchMyFollowingIdsRemote({ isGuest: Boolean(props.isGuest) }).then((ids) => {
+      if (!cancelled) setFollowingIds(ids);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [props.isGuest, props.userId]);
+
+  const handleToggleFollowUser = useCallback(
+    async (targetUserId: string) => {
+      if (!targetUserId || targetUserId === props.userId) return;
+      if (props.isGuest) {
+        props.onRequireAuthGate?.('学生をフォローするには、大学のメールアドレスでのログインが必要です。', 'ログインしてフォロー');
+        return;
+      }
+      const wasFollowing = followingIds.includes(targetUserId);
+      setFollowingIds((prev) =>
+        wasFollowing ? prev.filter((id) => id !== targetUserId) : [...prev, targetUserId]
+      );
+      const res = await toggleCampusFollowRemote(targetUserId, { isGuest: Boolean(props.isGuest) });
+      if (!res.ok) {
+        setFollowingIds((prev) =>
+          wasFollowing ? [...prev, targetUserId] : prev.filter((id) => id !== targetUserId)
+        );
+        props.onToast?.('フォロー状態の更新に失敗しました');
+      }
+    },
+    [props, followingIds]
+  );
   const [pendingConfirm, setPendingConfirm] = useState<{
     title: string;
     message: string;
@@ -1538,6 +1579,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             myVoiceIntro={voiceIntro}
             komaProfiles={props.profiles}
             blockedUserIds={props.blockedUserIds}
+            followingIds={followingIds}
+            onToggleFollow={handleToggleFollowUser}
+            onRequireAuthGate={props.onRequireAuthGate}
             externalOpenMyProfileSignal={openMyIgProfileSeq}
             externalOpenComposerSignal={openComposerSeq}
             externalCloseModalsSignal={komaTourCloseModalsSeq}
@@ -2056,6 +2100,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           sharedOfficialCards={getSharedOfficialCards(sheetProfile)}
           metaLine={formatProfileMetaLine(sheetProfile)}
           hasBlockCallback={Boolean(props.onBlockProfile)}
+          isFollowing={followingIds.includes(sheetProfile.id)}
+          isGuest={Boolean(props.isGuest)}
+          onToggleFollow={() => void handleToggleFollowUser(sheetProfile.id)}
           requestCooldownMessage={getKomaRequestBlockStatus(komaCooldowns, sheetProfile.id).message}
           onChangePhotoIndex={(nextIdx) =>
             setPhotoIndices((prev) => ({ ...prev, [sheetProfile.id]: nextIdx }))
@@ -2073,6 +2120,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   if (!props.userId || !props.onSafetyReport || !props.onBlockProfile) throw new Error('ログインが必要です。再ログインしてからお試しください。');
                   await props.onSafetyReport(prof.id, prof.name);
                   await props.onBlockProfile(prof.id, prof.name);
+                  setFollowingIds((prev) => prev.filter((id) => id !== prof.id));
                   setPendingConfirm(null);
                   setSheetProfileId(null);
                 } catch (error) {

@@ -534,5 +534,5 @@ export function feedTopic(category: CampusFeedCategory): CampusFeedCategory {
   return category === '交流' ? '日常・スナップ' : category;
 }
 export const FEED_TOPICS = Array.from(new Set(CAMPUS_FEED_CATEGORIES.map(feedTopic)));
-export const FEED_FILTERS = ['すべて', ...FEED_TOPICS] as const;
+export const FEED_FILTERS = ['すべて', 'フォロー中', ...FEED_TOPICS] as const;
 export type FeedFilter = typeof FEED_FILTERS[number] | '保存済み';

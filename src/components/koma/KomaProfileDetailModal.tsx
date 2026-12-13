@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { fetchFollowSummaryRemote, type CampusFollowSummary } from '@/lib/campusFollowService';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { KomaAvatarLightbox } from '@/components/koma/KomaAvatarLightbox';
@@ -24,6 +25,9 @@ interface KomaProfileDetailModalProps {
   sharedOfficialCards?: string[];
   metaLine: string;
   hasBlockCallback: boolean;
+  isFollowing?: boolean;
+  isGuest?: boolean;
+  onToggleFollow?: () => void;
   requestCooldownMessage?: string | null;
   onChangePhotoIndex: (nextIdx: number) => void;
   onToggleVoicePlay: (profId: string, url?: string) => void;
@@ -43,6 +47,9 @@ export function KomaProfileDetailModal({
   commonCourses,
   metaLine,
   hasBlockCallback,
+  isFollowing = false,
+  isGuest = false,
+  onToggleFollow,
   requestCooldownMessage,
   onChangePhotoIndex,
   onToggleVoicePlay,
@@ -55,6 +62,17 @@ export function KomaProfileDetailModal({
 }: KomaProfileDetailModalProps) {
   const sheet = useExpandableSheet({ onClose });
   const [avatarLightboxMode, setAvatarLightboxMode] = useState<'avatar' | 'gallery' | null>(null);
+  const [followSummary, setFollowSummary] = useState<CampusFollowSummary | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchFollowSummaryRemote(profile.id, { isGuest }).then((summary) => {
+      if (!cancelled) setFollowSummary(summary);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile.id, isGuest, isFollowing]);
   const detailPhotoTrackRef = useRef<HTMLDivElement | null>(null);
   const detailPhotoSwipeRef = useRef<{
     active: boolean;
@@ -157,6 +175,11 @@ export function KomaProfileDetailModal({
                       )}
                     </div>
                     <div className="text-[11.5px] text-[var(--kn-text-secondary)] truncate mt-0.5">{metaLine}</div>
+                    {followSummary && (
+                      <div className="text-[11px] font-num text-[var(--kn-text-muted)] mt-0.5">
+                        {followSummary.followingCount} フォロー · {followSummary.followerCount} フォロワー
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -165,6 +188,19 @@ export function KomaProfileDetailModal({
                 </span>
               )}
               <div className="flex items-center gap-1.5 shrink-0">
+                {onToggleFollow && (
+                  <button
+                    type="button"
+                    onClick={onToggleFollow}
+                    className={`px-3 py-1.5 kn-control text-[11.5px] font-bold shrink-0 transition-colors smooth-tap ${
+                      isFollowing
+                        ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                        : 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                    }`}
+                  >
+                    {isFollowing ? 'フォロー中' : 'フォロー'}
+                  </button>
+                )}
                 {hasBlockCallback && (
                   <button
                     type="button"

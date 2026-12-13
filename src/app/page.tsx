@@ -111,6 +111,7 @@ import {
   addRemotePostComment,
   addRemoteTimetableCourse,
   clearDeviceIndexedDbCaches,
+  clearMemberPreservedLocalState,
   clearPersistedState,
   createRemoteChatRoom,
   createRemoteMinorBoard,
@@ -128,11 +129,13 @@ import {
   getUniversityId,
   inviteRemoteChatMembers,
   leaveRemoteChatRoom,
+  loadMemberUserPrefs,
   loadPersistedState,
   mapLiveCoursesToCatalogItems,
   markAllInAppNotificationsReadRemote,
   markInAppNotificationReadRemote,
   renameRemoteChatRoom,
+  saveMemberUserPrefs,
   savePersistedState,
   sendRemoteDmMessage,
   subscribeRemoteDmRoomMessages,
@@ -146,6 +149,7 @@ import {
   updateRemoteTimetableCourse,
   updateRemoteUserSettings,
   upsertRemoteProfile,
+  type RemoteUserAppPrefs,
 } from '@/lib/komanaviService';
 import {
   clearGuestSessionFlagsAfterAuth,
@@ -161,6 +165,7 @@ import {
   InitialSetupModal,
   isInitialSetupDone,
   markInitialSetupDone,
+  type InitialSetupCompletionPayload,
 } from '@/components/InitialSetupModal';
 import { useGuestMigration } from '@/hooks/useGuestMigration';
 import {
@@ -303,6 +308,7 @@ const NotificationInboxModal = dynamic(
 );
 import type {
   AccountRoleMode,
+  CampusName,
   ChatMessage,
   CircleBadgeConfig,
   DmThreadMember,
@@ -729,8 +735,24 @@ function KomaNaviAppPageInner() {
     [activePlan, guestAdmissionYear, plans, setActivePlan, setNickname, setPlans, setShowMyPage, uni]
   );
 
+  const explicitCampusOverrideRef = useRef(false);
+  const hydrateRemoteTransitFavoritesRef = useRef<(stations: string[], lines: string[]) => void>(() => {});
+  const remotePrefsSyncTimerRef = useRef<number | null>(null);
+  const pendingRemotePrefsRef = useRef<{
+    userId: string;
+    payload: {
+      selected_campus: string;
+      first_period_reminder: boolean;
+      academic_notice_push: boolean;
+      app_prefs: RemoteUserAppPrefs;
+    };
+    jsonKey: string;
+  } | null>(null);
+  const lastSyncedRemotePrefsJsonRef = useRef('');
+
   useEffect(() => {
     if (!hydrated || !faculty) return;
+    if (explicitCampusOverrideRef.current) return;
     if (assignedCampus && campusData[assignedCampus]) {
       setSelectedCampus(assignedCampus);
     }
@@ -789,6 +811,7 @@ function KomaNaviAppPageInner() {
       shouldPreserveQaDemoData(IS_DEMO_SEED_ENABLED, isGuestRef.current, sessionUserIdRef.current)
     );
     setCampusData(nextCampuses);
+    explicitCampusOverrideRef.current = false;
     setSelectedCampus(resolveCampusForFaculty(nextUni, normFaculty, Object.keys(nextCampuses), normYear));
     setGraduationSettings((prev) => ({
       ...prev,
@@ -871,6 +894,12 @@ function KomaNaviAppPageInner() {
       const profileUni = adminPreviewUni ?? remote.profile.uni;
       const profileFaculty = adminPreviewUni ? '' : remote.profile.faculty;
       const profileYear = adminPreviewUni ? '' : remote.profile.year;
+      const localMemberPrefs = loadMemberUserPrefs(uid);
+      const remoteAppPrefs = remote.profile.appPrefs;
+      const effectivePrefs: RemoteUserAppPrefs = {
+        ...(localMemberPrefs ?? {}),
+        ...(remoteAppPrefs ?? {}),
+      };
       setUni(profileUni);
       setNickname(remote.profile.nickname);
       setCustomPhotoUrl(remote.profile.customPhotoUrl);
@@ -887,14 +916,113 @@ function KomaNaviAppPageInner() {
       setOnboarded(true);
       const nextCampuses = buildCampusDataForUniversity(profileUni, IS_DEMO_SEED_ENABLED);
       setCampusData(nextCampuses);
-      setSelectedCampus(
-        resolveCampusForFaculty(
-          profileUni,
-          profileFaculty,
-          Object.keys(nextCampuses),
-          profileYear
-        )
+      const campusKeys = Object.keys(nextCampuses);
+      const preferredCampus =
+        (remote.profile.selectedCampus && campusKeys.includes(remote.profile.selectedCampus)
+          ? remote.profile.selectedCampus
+          : null) ??
+        (localMemberPrefs?.selectedCampus && campusKeys.includes(localMemberPrefs.selectedCampus)
+          ? localMemberPrefs.selectedCampus
+          : null);
+      if (preferredCampus) {
+        explicitCampusOverrideRef.current = true;
+        setSelectedCampus(preferredCampus);
+      } else {
+        explicitCampusOverrideRef.current = false;
+        setSelectedCampus(
+          resolveCampusForFaculty(
+            profileUni,
+            profileFaculty,
+            campusKeys,
+            profileYear
+          )
+        );
+      }
+      const nextFirstPeriod =
+        remoteAppPrefs?.firstPeriodReminder !== undefined
+          ? remote.profile.firstPeriodReminder
+          : typeof localMemberPrefs?.firstPeriodReminder === 'boolean'
+            ? localMemberPrefs.firstPeriodReminder
+            : remote.profile.firstPeriodReminder;
+      const nextAcademicPush =
+        remoteAppPrefs?.academicNoticePush !== undefined
+          ? remote.profile.academicNoticePush
+          : typeof localMemberPrefs?.academicNoticePush === 'boolean'
+            ? localMemberPrefs.academicNoticePush
+            : remote.profile.academicNoticePush;
+      setFirstPeriodReminder(nextFirstPeriod);
+      setAcademicNoticePush(nextAcademicPush);
+      setAcademicNoticePushPreference(nextAcademicPush);
+      hydrateRemoteTransitFavoritesRef.current(
+        remote.profile.favoriteStations,
+        remote.profile.favoriteLines
       );
+      if (effectivePrefs.themeMode === 'dark' || effectivePrefs.themeMode === 'light') {
+        setThemeMode(effectivePrefs.themeMode);
+      }
+      if (effectivePrefs.accountRoleMode) {
+        setAccountRoleMode(effectivePrefs.accountRoleMode);
+      }
+      if (effectivePrefs.graduationSettings) {
+        setGraduationSettings(effectivePrefs.graduationSettings);
+      }
+      if (Array.isArray(effectivePrefs.semesterArchives)) {
+        setSemesterArchives(effectivePrefs.semesterArchives);
+      }
+      if (typeof effectivePrefs.mapRadiusMeters === 'number') {
+        setMapRadiusMeters(effectivePrefs.mapRadiusMeters);
+      }
+      if (Array.isArray(effectivePrefs.dismissedTips)) {
+        setDismissedTips(effectivePrefs.dismissedTips.filter((x): x is string => typeof x === 'string'));
+      }
+      const tutScope = uid.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+      const localTutSteps = readCachedJson<unknown[]>(`komanavi_tutorial_done_v1_${tutScope}`, []).filter(
+        (x): x is string => typeof x === 'string'
+      );
+      const mergedTutSteps = Array.from(
+        new Set([
+          ...(Array.isArray(effectivePrefs.tutorialCompletedSteps)
+            ? effectivePrefs.tutorialCompletedSteps.filter((x): x is string => typeof x === 'string')
+            : []),
+          ...localTutSteps,
+        ])
+      );
+      if (mergedTutSteps.length > 0) {
+        setTutorialCompletedSteps(mergedTutSteps);
+      }
+      const memberAliases = email ? [email, email.trim().toLowerCase()].filter(Boolean) : [];
+      const setupAlreadyDone =
+        remote.profile.initialSetupDone ||
+        Boolean(localMemberPrefs) && isInitialSetupDone(uid, memberAliases) ||
+        isInitialSetupDone(uid, memberAliases);
+      if (setupAlreadyDone) {
+        markInitialSetupDone(uid, memberAliases);
+        setShowInitialSetup(false);
+        setTutorialSeen(true);
+      } else if (typeof effectivePrefs.tutorialSeen === 'boolean') {
+        setTutorialSeen(effectivePrefs.tutorialSeen);
+      }
+      if (remoteAppPrefs && remote.profile.selectedCampus) {
+        lastSyncedRemotePrefsJsonRef.current = JSON.stringify({
+          selected_campus: preferredCampus ?? resolveCampusForFaculty(profileUni, profileFaculty, campusKeys, profileYear),
+          first_period_reminder: nextFirstPeriod,
+          academic_notice_push: nextAcademicPush,
+          app_prefs: {
+            selectedCampus: preferredCampus ?? resolveCampusForFaculty(profileUni, profileFaculty, campusKeys, profileYear),
+            firstPeriodReminder: nextFirstPeriod,
+            academicNoticePush: nextAcademicPush,
+            themeMode: effectivePrefs.themeMode,
+            accountRoleMode: effectivePrefs.accountRoleMode,
+            activePlan: effectivePrefs.activePlan,
+            tutorialSeen: setupAlreadyDone ? true : effectivePrefs.tutorialSeen,
+            tutorialCompletedSteps: mergedTutSteps,
+            dismissedTips: effectivePrefs.dismissedTips,
+            mapRadiusMeters: effectivePrefs.mapRadiusMeters,
+            graduationSettings: effectivePrefs.graduationSettings,
+            semesterArchives: effectivePrefs.semesterArchives,
+          },
+        });
+      }
     }
 
     const qaSeedMod = IS_DEMO_SEED_ENABLED ? await import('@/data/seed') : null;
@@ -969,8 +1097,15 @@ function KomaNaviAppPageInner() {
       guestPlansBeforeAuthRef.current.wasGuest = false;
     }
 
-    if (migrationOutcome === 'pass_through' && Object.keys(remote.planIds).length > 0) {
-      setPlans(remote.plans);
+    if (migrationOutcome === 'pass_through') {
+      if (Object.keys(remote.planIds).length > 0) {
+        setPlans(remote.plans);
+      }
+      const savedActivePlan =
+        remote.profile?.appPrefs?.activePlan ?? loadMemberUserPrefs(uid)?.activePlan;
+      if (savedActivePlan === 'A' || savedActivePlan === 'B' || savedActivePlan === 'C') {
+        setActivePlan(savedActivePlan);
+      }
     }
     setDmThreads((prev) => {
       const targetUni = remote.profile?.uni ?? fallbackUni;
@@ -1050,15 +1185,23 @@ function KomaNaviAppPageInner() {
     blockedAuthorsRef,
     dmPrefsRef,
     dmWatermarksRef,
+    email,
+    setAcademicNoticePush,
+    setAccountRoleMode,
+    setActivePlan,
     setBoardDirectory,
     setCampusData,
+    setDismissedTips,
     setDmThreads,
     setDoodleIdx,
     setExp,
     setFaculty,
+    setFirstPeriodReminder,
     setFriendNotes,
+    setGraduationSettings,
     setKomaProfiles,
     setKomaThreads,
+    setMapRadiusMeters,
     setMyNote,
     setMyNoteExpiresAt,
     setMyNoteRemaining,
@@ -1072,8 +1215,10 @@ function KomaNaviAppPageInner() {
     setCustomPhotoUrl,
     setRemotePlanIds,
     setSelectedCampus,
+    setSemesterArchives,
     setBlockedAuthors,
     setSyllabusCourses,
+    setThemeMode,
     setUni,
     setYear,
     handleAuthenticatedSync,
@@ -1090,6 +1235,7 @@ function KomaNaviAppPageInner() {
     setLiveCancelNoticeRows,
     notices,
     refreshLiveTransit,
+    hydrateRemoteTransitFavorites,
     handleToggleFavoriteStation,
     handleToggleFavoriteLine,
     handleAddCustomTransitFavorite,
@@ -1121,7 +1267,9 @@ function KomaNaviAppPageInner() {
     localAlertedRefsRef,
     persistedAlertRefsRef,
     academicNoticePush,
+    remoteSynced,
   });
+  hydrateRemoteTransitFavoritesRef.current = hydrateRemoteTransitFavorites;
 
   useEffect(() => {
     const bootGuest = loadGuestSessionState();
@@ -1645,9 +1793,95 @@ function KomaNaviAppPageInner() {
   useEffect(() => {
     const scope = (sessionUserId || email || 'local-student').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
     if (typeof window !== 'undefined' && hydrated) {
+      if (sessionUserId && !remoteSynced && tutorialCompletedSteps.length === 0) return;
       writeCachedJson(`komanavi_tutorial_done_v1_${scope}`, tutorialCompletedSteps);
     }
-  }, [tutorialCompletedSteps, sessionUserId, email, hydrated]);
+  }, [tutorialCompletedSteps, sessionUserId, email, hydrated, remoteSynced]);
+
+  const currentUserPrefsSnapshot = useMemo<RemoteUserAppPrefs>(
+    () => ({
+      selectedCampus,
+      firstPeriodReminder,
+      academicNoticePush,
+      themeMode,
+      accountRoleMode,
+      activePlan,
+      tutorialSeen,
+      tutorialCompletedSteps,
+      dismissedTips,
+      mapRadiusMeters,
+      graduationSettings,
+      semesterArchives,
+    }),
+    [
+      selectedCampus,
+      firstPeriodReminder,
+      academicNoticePush,
+      themeMode,
+      accountRoleMode,
+      activePlan,
+      tutorialSeen,
+      tutorialCompletedSteps,
+      dismissedTips,
+      mapRadiusMeters,
+      graduationSettings,
+      semesterArchives,
+    ]
+  );
+
+  const flushPendingRemoteUserPrefs = useCallback((uidOverride?: string | null) => {
+    if (remotePrefsSyncTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(remotePrefsSyncTimerRef.current);
+      remotePrefsSyncTimerRef.current = null;
+    }
+    const pending = pendingRemotePrefsRef.current;
+    pendingRemotePrefsRef.current = null;
+    if (!pending) return;
+    if (uidOverride && pending.userId !== uidOverride) return;
+    lastSyncedRemotePrefsJsonRef.current = pending.jsonKey;
+    void updateRemoteUserSettings(pending.userId, pending.payload);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || !onboarded || isGuest || !sessionUserId || !remoteSynced) return;
+    saveMemberUserPrefs(sessionUserId, currentUserPrefsSnapshot);
+    const payload = {
+      selected_campus: selectedCampus,
+      first_period_reminder: firstPeriodReminder,
+      academic_notice_push: academicNoticePush,
+      app_prefs: currentUserPrefsSnapshot,
+    };
+    const jsonKey = JSON.stringify(payload);
+    if (jsonKey === lastSyncedRemotePrefsJsonRef.current) return;
+    pendingRemotePrefsRef.current = {
+      userId: sessionUserId,
+      payload,
+      jsonKey,
+    };
+    if (remotePrefsSyncTimerRef.current !== null) {
+      window.clearTimeout(remotePrefsSyncTimerRef.current);
+    }
+    remotePrefsSyncTimerRef.current = window.setTimeout(() => {
+      flushPendingRemoteUserPrefs(sessionUserId);
+    }, 800);
+    return () => {
+      if (remotePrefsSyncTimerRef.current !== null) {
+        window.clearTimeout(remotePrefsSyncTimerRef.current);
+        remotePrefsSyncTimerRef.current = null;
+      }
+    };
+  }, [
+    hydrated,
+    onboarded,
+    isGuest,
+    sessionUserId,
+    remoteSynced,
+    selectedCampus,
+    firstPeriodReminder,
+    academicNoticePush,
+    currentUserPrefsSnapshot,
+    flushPendingRemoteUserPrefs,
+  ]);
 
   useEffect(() => {
     if (!sessionUserId || !isSupabaseConfigured) return;
@@ -2734,8 +2968,9 @@ function KomaNaviAppPageInner() {
   }, []);
 
   const maybeOpenInitialSetup = useCallback(() => {
-    // Never inspect a temporary email/member scope while auth is restoring.
+    // Never inspect a temporary email/member scope while auth is restoring or remote profile has not synced yet.
     if (!hydrated || !authBootSettled) return false;
+    if (!isGuestRef.current && sessionUserId && !remoteSynced) return false;
     const scope = isGuestRef.current
       ? `guest_${getOrCreateGuestDeviceId()}`
       : sessionUserId || email || 'member_local';
@@ -2746,7 +2981,7 @@ function KomaNaviAppPageInner() {
     }
     setShowInitialSetup(true);
     return true;
-  }, [hydrated, authBootSettled, sessionUserId, email]);
+  }, [hydrated, authBootSettled, sessionUserId, email, remoteSynced]);
 
   useEffect(() => {
     if (
@@ -6232,6 +6467,16 @@ function KomaNaviAppPageInner() {
           onLogout={() => {
             const wasGuestMode = isGuestRef.current;
             const prevUid = sessionUserId;
+            if (!wasGuestMode && prevUid) {
+              saveMemberUserPrefs(prevUid, currentUserPrefsSnapshot);
+              flushPendingRemoteUserPrefs(prevUid);
+            } else if (remotePrefsSyncTimerRef.current !== null && typeof window !== 'undefined') {
+              window.clearTimeout(remotePrefsSyncTimerRef.current);
+              remotePrefsSyncTimerRef.current = null;
+              pendingRemotePrefsRef.current = null;
+            }
+            lastSyncedRemotePrefsJsonRef.current = '';
+            explicitCampusOverrideRef.current = false;
             cancelPendingPersistedState();
             suppressEntryPopupOnLogoutRef.current = true;
             setShowMyPage(false);
@@ -6244,6 +6489,8 @@ function KomaNaviAppPageInner() {
               clearInitialSetupDone(`guest_${getOrCreateGuestDeviceId()}`);
             }
             guestPlansBeforeAuthRef.current.wasGuest = false;
+            setTutorialSeen(false);
+            setTutorialCompletedSteps([]);
             setRemoteSynced(false);
             setRemotePlanIds({});
             setPosts([]);
@@ -6283,6 +6530,13 @@ function KomaNaviAppPageInner() {
           }}
           onDeleteAccount={async () => {
             const prevUid = sessionUserId;
+            if (remotePrefsSyncTimerRef.current !== null && typeof window !== 'undefined') {
+              window.clearTimeout(remotePrefsSyncTimerRef.current);
+              remotePrefsSyncTimerRef.current = null;
+              pendingRemotePrefsRef.current = null;
+            }
+            lastSyncedRemotePrefsJsonRef.current = '';
+            explicitCampusOverrideRef.current = false;
             cancelPendingPersistedState();
             await Promise.allSettled([
               ...(prevUid ? [clearCampusLocationPing(prevUid)] : []),
@@ -6301,6 +6555,7 @@ function KomaNaviAppPageInner() {
             if (prevUid || email) {
               clearInitialSetupDone(prevUid || email, [email, email.trim().toLowerCase()]);
             }
+            clearMemberPreservedLocalState();
             guestPlansBeforeAuthRef.current.wasGuest = false;
             saveByokApiKey('');
             if (prevUid && typeof window !== 'undefined') {
@@ -6806,7 +7061,10 @@ function KomaNaviAppPageInner() {
         academicNoticePush={academicNoticePush}
         locationSharing={sharingDisplay}
         isGuest={isGuest}
-        onSelectCampus={setSelectedCampus}
+        onSelectCampus={(campus) => {
+          explicitCampusOverrideRef.current = true;
+          setSelectedCampus(campus);
+        }}
         onChangeFaculty={setFaculty}
         onChangeYear={setYear}
         onToggleFavoriteStation={handleToggleFavoriteStation}
@@ -6816,23 +7074,57 @@ function KomaNaviAppPageInner() {
         onSetFirstPeriodReminder={setFirstPeriodReminder}
         onSetAcademicNoticePush={setAcademicNoticePush}
         onSetLocationSharing={changeSharing}
-            onCompleteSetup={async () => {
+        onCompleteSetup={async (payload?: InitialSetupCompletionPayload) => {
           // Persist completion before native permission dialogs can background the app.
+          const resolvedFaculty = (payload?.faculty ?? faculty).trim();
+          const resolvedYear = (payload?.year ?? year).trim();
+          const resolvedCampus = (payload?.selectedCampus ?? selectedCampus).trim();
+          const resolvedStations = payload?.favoriteStations ?? favoriteStations;
+          const resolvedLines = payload?.favoriteLines ?? favoriteLines;
+          const resolvedFirstPeriod = payload?.firstPeriodReminder ?? firstPeriodReminder;
+          const resolvedAcademicPush = payload?.academicNoticePush ?? academicNoticePush;
+          const resolvedLocation = payload?.locationSharing ?? permLocation;
           const scope = isGuestRef.current
             ? `guest_${getOrCreateGuestDeviceId()}`
             : sessionUserId || email || 'member_local';
           const aliases = isGuestRef.current ? [] : [email, email.trim().toLowerCase()].filter(Boolean);
           markInitialSetupDone(scope, aliases);
-          if (!isGuestRef.current && isSupabaseConfigured) {
+          if (!isGuestRef.current) {
             const activeUid =
-              (supabase ? (await supabase.auth.getUser().catch(() => null))?.data?.user?.id : null) || sessionUserId;
+              (isSupabaseConfigured && supabase
+                ? (await supabase.auth.getUser().catch(() => null))?.data?.user?.id
+                : null) || sessionUserId;
             if (activeUid) {
-              void updateRemoteUserSettings(activeUid, {
-                ...(faculty.trim() ? { faculty } : {}),
-                ...(year.trim() ? { grade: year } : {}),
-                push_enabled: academicNoticePush,
-                location_sharing_enabled: permLocation,
-              });
+              const nextAppPrefs: RemoteUserAppPrefs = {
+                ...currentUserPrefsSnapshot,
+                selectedCampus: (resolvedCampus || selectedCampus) as CampusName,
+                firstPeriodReminder: resolvedFirstPeriod,
+                academicNoticePush: resolvedAcademicPush,
+                tutorialSeen: true,
+              };
+              saveMemberUserPrefs(activeUid, nextAppPrefs);
+              if (isSupabaseConfigured) {
+                const remotePayload = {
+                  selected_campus: resolvedCampus || selectedCampus,
+                  first_period_reminder: resolvedFirstPeriod,
+                  academic_notice_push: resolvedAcademicPush,
+                  app_prefs: nextAppPrefs,
+                };
+                lastSyncedRemotePrefsJsonRef.current = JSON.stringify(remotePayload);
+                void updateRemoteUserSettings(activeUid, {
+                  ...(resolvedFaculty ? { faculty: resolvedFaculty } : {}),
+                  ...(resolvedYear ? { grade: resolvedYear } : {}),
+                  ...(resolvedCampus ? { selected_campus: resolvedCampus } : {}),
+                  favorite_stations: resolvedStations,
+                  favorite_lines: resolvedLines,
+                  first_period_reminder: resolvedFirstPeriod,
+                  academic_notice_push: resolvedAcademicPush,
+                  push_enabled: resolvedAcademicPush,
+                  location_sharing_enabled: resolvedLocation,
+                  initial_setup_done: true,
+                  app_prefs: nextAppPrefs,
+                });
+              }
             }
           }
           try {

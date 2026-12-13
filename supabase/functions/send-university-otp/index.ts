@@ -422,12 +422,13 @@ Deno.serve(async (req) => {
     const universityId = (body.universityId ?? '').trim().slice(0, 60);
     const universityName = (body.universityName ?? '大学').trim().slice(0, 60);
     const isSendAction = action === 'send' || action === 'send_reset';
+    const cleanTurnstileToken = typeof body.turnstileToken === 'string' ? body.turnstileToken.trim() : '';
 
-    // 0. Cloudflare Turnstile Bot Protection (enforced on OTP / reset code dispatch when configured)
+    // 0. Cloudflare Turnstile Bot Protection (always verified once at the Edge before dispatch)
     if (isSendAction) {
       const turnstileSecret = Deno.env.get('TURNSTILE_SECRET_KEY') ?? '';
       const tsRes = await verifyTurnstileToken({
-        token: body.turnstileToken,
+        token: cleanTurnstileToken,
         secretKey: turnstileSecret,
         remoteIp: clientIp,
         expectedAction: 'auth_otp',
@@ -788,8 +789,13 @@ Deno.serve(async (req) => {
           return jsonResponse({ ok: true, delivery }, 200);
         }
 
-        // Siteverify already validated this send action. Do not consume a single-use token twice.
-        const { error: resetErr } = await admin.auth.resetPasswordForEmail(email);
+        // Siteverify already validated cleanTurnstileToken in Step 0, but GoTrue rejects
+        // service-role /recover when captchaToken is omitted (no captcha_token found).
+        const gotrueCaptchaToken = cleanTurnstileToken || (isNonAcJpDevBypassEnabled() ? 'dev-bypass' : '');
+        const { error: resetErr } = await admin.auth.resetPasswordForEmail(
+          email,
+          gotrueCaptchaToken ? { captchaToken: gotrueCaptchaToken } : undefined
+        );
         if (resetErr) {
           logStructured('error', 'password_reset_delivery_failed', {
             requestType: 'password_reset_email', outcome: 'failed', count: 1,
@@ -906,10 +912,15 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Siteverify already validated this send action. Do not consume a single-use token twice.
+    // Siteverify already validated cleanTurnstileToken in Step 0, but GoTrue rejects
+    // service-role /otp when captchaToken is omitted (no captcha_token found).
+    const gotrueCaptchaToken = cleanTurnstileToken || (isNonAcJpDevBypassEnabled() ? 'dev-bypass' : '');
     const { error: otpErr } = await admin.auth.signInWithOtp({
       email,
-      options: { shouldCreateUser: true },
+      options: {
+        shouldCreateUser: true,
+        ...(gotrueCaptchaToken ? { captchaToken: gotrueCaptchaToken } : {}),
+      },
     });
 
     if (otpErr) {

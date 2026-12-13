@@ -2,7 +2,14 @@
 
 import { useDraftText } from '@/hooks/useDraftText';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CampusFollowListSheet } from '@/components/koma/CampusFollowListSheet';
+import {
+  fetchFollowSummaryRemote,
+  toggleCampusFollowRemote,
+  type CampusFollowSummary,
+  type FollowListKind,
+} from '@/lib/campusFollowService';
 import Image from 'next/image';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { useDelayedLoading } from '@/hooks/useDelayedLoading';
@@ -123,6 +130,9 @@ interface CampusInstagramFeedProps {
   myVoiceIntro?: { url: string; duration: number } | null;
   komaProfiles?: KomaProfile[];
   blockedUserIds?: string[];
+  followingIds?: string[];
+  onToggleFollow?: (targetUserId: string) => Promise<void> | void;
+  onRequireAuthGate?: (reasonText: string, title?: string) => void;
   externalOpenMyProfileSignal?: number;
   externalOpenComposerSignal?: number;
   externalCloseModalsSignal?: number;
@@ -520,6 +530,9 @@ export function CampusInstagramFeed({
   myVoiceIntro = null,
   komaProfiles = [],
   blockedUserIds = [],
+  followingIds: followingIdsProp,
+  onToggleFollow: onToggleFollowProp,
+  onRequireAuthGate,
   externalOpenMyProfileSignal = 0,
   externalOpenComposerSignal = 0,
   externalCloseModalsSignal = 0,
@@ -1239,10 +1252,63 @@ export function CampusInstagramFeed({
   }, [directoryPeople, searchQuery]);
 
   const blockedUserSet = useMemo(() => new Set(blockedUserIds), [blockedUserIds]);
+  const [localFollowingIds, setLocalFollowingIds] = useState<string[]>([]);
+  const activeFollowingIds = followingIdsProp ?? localFollowingIds;
+  const followingSet = useMemo(() => new Set(activeFollowingIds), [activeFollowingIds]);
+  const [followSheetState, setFollowSheetState] = useState<{
+    open: boolean;
+    targetUserId: string | null;
+    targetName: string;
+    kind: FollowListKind;
+  }>({ open: false, targetUserId: null, targetName: '', kind: 'following' });
+  const [profileFollowSummary, setProfileFollowSummary] = useState<CampusFollowSummary | null>(null);
+
+  useEffect(() => {
+    const targetId = profileTarget?.userId;
+    if (!targetId) {
+      setProfileFollowSummary(null);
+      return;
+    }
+    let cancelled = false;
+    void fetchFollowSummaryRemote(targetId, { isGuest }).then((summary) => {
+      if (!cancelled) setProfileFollowSummary(summary);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [profileTarget?.userId, isGuest, activeFollowingIds.length]);
+
+  const handleToggleFollowUser = useCallback(
+    async (targetUserId: string) => {
+      if (!targetUserId || targetUserId === userId) return;
+      if (isGuest) {
+        onRequireAuthGate?.('学生をフォローするには、大学のメールアドレスでのログインが必要です。', 'ログインしてフォロー');
+        return;
+      }
+      if (onToggleFollowProp) {
+        await onToggleFollowProp(targetUserId);
+        return;
+      }
+      const wasFollowing = followingSet.has(targetUserId);
+      setLocalFollowingIds((prev) =>
+        wasFollowing ? prev.filter((id) => id !== targetUserId) : [...prev, targetUserId]
+      );
+      const res = await toggleCampusFollowRemote(targetUserId, { isGuest });
+      if (!res.ok) {
+        setLocalFollowingIds((prev) =>
+          wasFollowing ? [...prev, targetUserId] : prev.filter((id) => id !== targetUserId)
+        );
+        onToast?.('フォロー状態の更新に失敗しました');
+      }
+    },
+    [userId, isGuest, onRequireAuthGate, onToggleFollowProp, followingSet, onToast]
+  );
 
   const visiblePosts = useMemo(() => {
     let base = posts.filter((p) => !p.hiddenByMe && (p.reportCount ?? 0) < 3 && !blockedUserSet.has(p.authorId));
-    if (catFilter === '保存済み') {
+    if (catFilter === 'フォロー中') {
+      base = base.filter((p) => followingSet.has(p.authorId));
+    } else if (catFilter === '保存済み') {
       base = base.filter((p) => p.bookmarked);
     } else if (catFilter !== 'すべて') {
       base = base.filter((p) => feedTopic(p.category) === catFilter);
@@ -1258,7 +1324,7 @@ export function CampusInstagramFeed({
       base = base.filter((p) => matchesPostSearch(p, q));
     }
     return base;
-  }, [posts, catFilter, activeTagFilter, activeSpotFilter, searchQuery, blockedUserSet]);
+  }, [posts, catFilter, activeTagFilter, activeSpotFilter, searchQuery, blockedUserSet, followingSet]);
 
   const {
     visibleItems: progressivePosts,
@@ -1839,6 +1905,22 @@ export function CampusInstagramFeed({
                 </span>
               </span>
             </button>
+            {!isMine && post.authorId && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleToggleFollowUser(post.authorId);
+                }}
+                className={`px-2.5 py-1 kn-control text-[11px] font-bold shrink-0 transition-colors smooth-tap ${
+                  followingSet.has(post.authorId)
+                    ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                    : 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                }`}
+              >
+                {followingSet.has(post.authorId) ? 'フォロー中' : 'フォロー'}
+              </button>
+            )}
             <span className="max-w-[34%] truncate text-[12px] font-medium text-[var(--kn-text-secondary)]">{post.category}</span>
             <button type="button" data-feed-menu aria-label="投稿メニュー" aria-expanded={postMenuId === post.id}
               onClick={() => setPostMenuId(postMenuId === post.id ? null : post.id)}
@@ -2086,11 +2168,19 @@ export function CampusInstagramFeed({
             <div className="w-10 h-10 rounded-full bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-secondary)]">
               <CampusIcon name="camera" className="w-4 h-4" />
             </div>
-            <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">{!searchQuery.trim() && catFilter === 'すべて' && !activeTagFilter && !activeSpotFilter ? 'まだ投稿がありません' : '該当する投稿がありません'}</div>
+            <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
+              {catFilter === 'フォロー中'
+                ? 'フォロー中の投稿がありません'
+                : !searchQuery.trim() && catFilter === 'すべて' && !activeTagFilter && !activeSpotFilter
+                  ? 'まだ投稿がありません'
+                  : '該当する投稿がありません'}
+            </div>
             <p className="text-[12px] text-[var(--kn-text-secondary)]">
-              {!searchQuery.trim() && catFilter === 'すべて' && !activeTagFilter && !activeSpotFilter
-                ? '最初の投稿でキャンパスの近況をシェアしましょう。'
-                : '条件を変えて、もう一度探してみてください。'}
+              {catFilter === 'フォロー中'
+                ? '気になる学生をフォローすると、ここに投稿がまとまります。'
+                : !searchQuery.trim() && catFilter === 'すべて' && !activeTagFilter && !activeSpotFilter
+                  ? '最初の投稿でキャンパスの近況をシェアしましょう。'
+                  : '条件を変えて、もう一度探してみてください。'}
             </p>
           </div>
         ) : (
@@ -2444,6 +2534,59 @@ export function CampusInstagramFeed({
                             </strong>
                             投稿
                           </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFollowSheetState({
+                                open: true,
+                                targetUserId: resolvedProfileTarget.userId,
+                                targetName: resolvedProfileTarget.name,
+                                kind: 'following',
+                              })
+                            }
+                            className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0 smooth-tap"
+                          >
+                            <strong className="font-num font-bold text-[var(--kn-text-primary)] mr-1">
+                              {profileFollowSummary?.targetUserId === resolvedProfileTarget.userId
+                                ? profileFollowSummary.followingCount
+                                : resolvedProfileTarget.isMe
+                                  ? activeFollowingIds.length
+                                  : 0}
+                            </strong>
+                            フォロー
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFollowSheetState({
+                                open: true,
+                                targetUserId: resolvedProfileTarget.userId,
+                                targetName: resolvedProfileTarget.name,
+                                kind: 'followers',
+                              })
+                            }
+                            className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0 smooth-tap"
+                          >
+                            <strong className="font-num font-bold text-[var(--kn-text-primary)] mr-1">
+                              {profileFollowSummary?.targetUserId === resolvedProfileTarget.userId
+                                ? profileFollowSummary.followerCount
+                                : 0}
+                            </strong>
+                            フォロワー
+                          </button>
+                          {!resolvedProfileTarget.isMe && resolvedProfileTarget.userId && (
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleFollowUser(resolvedProfileTarget.userId)}
+                              className={`px-2.5 py-0.5 kn-tag shrink-0 transition-colors smooth-tap ${
+                                followingSet.has(resolvedProfileTarget.userId)
+                                  ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                                  : 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                              }`}
+                            >
+                              {followingSet.has(resolvedProfileTarget.userId) ? 'フォロー中' : 'フォロー'}
+                            </button>
+                          )}
                           <span className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] truncate">
                             {resolvedProfileTarget.purposeBadge || '学内交流'}
                           </span>
@@ -3287,6 +3430,18 @@ export function CampusInstagramFeed({
           onConfirm={pendingConfirm.onConfirm}
         />
       )}
+
+      <CampusFollowListSheet
+        open={followSheetState.open}
+        targetUserId={followSheetState.targetUserId}
+        targetName={followSheetState.targetName}
+        initialKind={followSheetState.kind}
+        currentUserId={userId}
+        isGuest={isGuest}
+        followingIds={followingSet}
+        onToggleFollow={handleToggleFollowUser}
+        onClose={() => setFollowSheetState((prev) => ({ ...prev, open: false }))}
+      />
     </div>
   );
 }

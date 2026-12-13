@@ -4,7 +4,12 @@ import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IS_DEMO_SEED_ENABLED, shouldPreserveQaDemoData } from '@/data/seedCore';
 import { isAcademicNoticePushWorthy } from '@/lib/academicNoticeFilter';
-import { getUniversityId, insertInAppNotification, subscribeInAppNotifications } from '@/lib/komanaviService';
+import {
+  getUniversityId,
+  insertInAppNotification,
+  subscribeInAppNotifications,
+  updateRemoteUserSettings,
+} from '@/lib/komanaviService';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { composeEffectiveNotices, findMatchingEnrolledCourse, getJstDayKey, isSameJstDay } from '@/lib/noticeEngine';
 import {
@@ -70,6 +75,7 @@ interface UseLiveNoticeAlertsOptions {
   localAlertedRefsRef: React.MutableRefObject<Set<string>>;
   persistedAlertRefsRef: React.MutableRefObject<Set<string>>;
   academicNoticePush?: boolean;
+  remoteSynced?: boolean;
 }
 
 /** Returns true when a university academic notice directly impacts student academic affairs (excluding PR/events). */
@@ -105,6 +111,7 @@ export function useLiveNoticeAlerts({
   localAlertedRefsRef,
   persistedAlertRefsRef,
   academicNoticePush = true,
+  remoteSynced = true,
 }: UseLiveNoticeAlertsOptions) {
   const [liveTransitNotices, setLiveTransitNotices] = useState<NoticeItem[]>([]);
   const [favoriteStations, setFavoriteStations] = useState<string[]>([]);
@@ -124,79 +131,104 @@ export function useLiveNoticeAlerts({
 
   useEffect(() => {
     if (!hydrated || !onboarded || isGuest || !sessionUserId) return;
+    if (!remoteSynced && favoriteStations.length === 0 && favoriteLines.length === 0) return;
     void syncTransitFavoritesToPushTokens({
       userId: sessionUserId,
       favoriteStations,
       favoriteLines,
     });
-  }, [hydrated, onboarded, isGuest, sessionUserId, favoriteStations, favoriteLines]);
+  }, [hydrated, onboarded, isGuest, sessionUserId, remoteSynced, favoriteStations, favoriteLines]);
+
+  const persistTransitPrefs = useCallback(
+    (nextStations: string[], nextLines: string[]) => {
+      const scope = sessionUserId || email || 'local';
+      saveTransitFollowPrefs({ favoriteStations: nextStations, favoriteLines: nextLines }, scope);
+      if (!isGuest && sessionUserId) {
+        void updateRemoteUserSettings(sessionUserId, {
+          favorite_stations: nextStations,
+          favorite_lines: nextLines,
+        });
+      }
+    },
+    [isGuest, sessionUserId, email]
+  );
+
+  const hydrateRemoteTransitFavorites = useCallback(
+    (stations: string[], lines: string[]) => {
+      const nextStations = Array.from(new Set(stations.map((s) => s.trim()).filter(Boolean)));
+      const nextLines = Array.from(new Set(lines.map((l) => l.trim()).filter(Boolean)));
+      const scope = sessionUserId || email || 'local';
+      if (nextStations.length === 0 && nextLines.length === 0) {
+        const local = loadTransitFollowPrefs(scope);
+        if (local.favoriteStations.length > 0 || local.favoriteLines.length > 0) {
+          setFavoriteStations(local.favoriteStations);
+          setFavoriteLines(local.favoriteLines);
+          return;
+        }
+      }
+      setFavoriteStations(nextStations);
+      setFavoriteLines(nextLines);
+      saveTransitFollowPrefs({ favoriteStations: nextStations, favoriteLines: nextLines }, scope);
+    },
+    [sessionUserId, email]
+  );
 
   const handleToggleFavoriteStation = useCallback(
     (station: string) => {
       const clean = station.trim();
       if (!clean) return;
-      const scope = sessionUserId || email || 'local';
-      setFavoriteStations((prev) => {
-        const next = prev.includes(clean) ? prev.filter((x) => x !== clean) : [...prev, clean];
-        saveTransitFollowPrefs({ favoriteStations: next, favoriteLines }, scope);
-        if (!prev.includes(clean)) void requestTransitNotificationPermission();
-        return next;
-      });
+      const adding = !favoriteStations.includes(clean);
+      const next = adding ? [...favoriteStations, clean] : favoriteStations.filter((x) => x !== clean);
+      setFavoriteStations(next);
+      persistTransitPrefs(next, favoriteLines);
+      if (adding) void requestTransitNotificationPermission();
     },
-    [sessionUserId, email, favoriteLines]
+    [favoriteStations, favoriteLines, persistTransitPrefs]
   );
 
   const handleToggleFavoriteLine = useCallback(
     (line: string) => {
       const clean = line.trim();
       if (!clean) return;
-      const scope = sessionUserId || email || 'local';
-      setFavoriteLines((prev) => {
-        const next = prev.includes(clean) ? prev.filter((x) => x !== clean) : [...prev, clean];
-        saveTransitFollowPrefs({ favoriteStations, favoriteLines: next }, scope);
-        if (!prev.includes(clean)) void requestTransitNotificationPermission();
-        return next;
-      });
+      const adding = !favoriteLines.includes(clean);
+      const next = adding ? [...favoriteLines, clean] : favoriteLines.filter((x) => x !== clean);
+      setFavoriteLines(next);
+      persistTransitPrefs(favoriteStations, next);
+      if (adding) void requestTransitNotificationPermission();
     },
-    [sessionUserId, email, favoriteStations]
+    [favoriteStations, favoriteLines, persistTransitPrefs]
   );
 
   const handleAddCustomTransitFavorite = useCallback(
     (kind: 'station' | 'line', value: string) => {
       const clean = value.trim();
       if (!clean) return;
-      const scope = sessionUserId || email || 'local';
       void requestTransitNotificationPermission();
       if (kind === 'station') {
-        setFavoriteStations((prev) => {
-          const next = prev.includes(clean) ? prev : [...prev, clean];
-          saveTransitFollowPrefs({ favoriteStations: next, favoriteLines }, scope);
-          return next;
-        });
+        const next = favoriteStations.includes(clean) ? favoriteStations : [...favoriteStations, clean];
+        setFavoriteStations(next);
+        persistTransitPrefs(next, favoriteLines);
       } else {
-        setFavoriteLines((prev) => {
-          const next = prev.includes(clean) ? prev : [...prev, clean];
-          saveTransitFollowPrefs({ favoriteStations, favoriteLines: next }, scope);
-          return next;
-        });
+        const next = favoriteLines.includes(clean) ? favoriteLines : [...favoriteLines, clean];
+        setFavoriteLines(next);
+        persistTransitPrefs(favoriteStations, next);
       }
     },
-    [sessionUserId, email, favoriteStations, favoriteLines]
+    [favoriteStations, favoriteLines, persistTransitPrefs]
   );
 
   const handleReplaceTransitFavorites = useCallback(
     (stations: string[], lines: string[]) => {
       const nextStations = Array.from(new Set(stations.map((s) => s.trim()).filter(Boolean)));
       const nextLines = Array.from(new Set(lines.map((l) => l.trim()).filter(Boolean)));
-      const scope = sessionUserId || email || 'local';
       setFavoriteStations(nextStations);
       setFavoriteLines(nextLines);
-      saveTransitFollowPrefs({ favoriteStations: nextStations, favoriteLines: nextLines }, scope);
+      persistTransitPrefs(nextStations, nextLines);
       if (nextStations.length > 0 || nextLines.length > 0) {
         void requestTransitNotificationPermission();
       }
     },
-    [sessionUserId, email]
+    [persistTransitPrefs]
   );
 
   const refreshLiveTransit = useCallback(async () => {
@@ -701,6 +733,7 @@ export function useLiveNoticeAlerts({
     setLiveCancelNoticeRows,
     notices,
     refreshLiveTransit,
+    hydrateRemoteTransitFavorites,
     handleToggleFavoriteStation,
     handleToggleFavoriteLine,
     handleAddCustomTransitFavorite,

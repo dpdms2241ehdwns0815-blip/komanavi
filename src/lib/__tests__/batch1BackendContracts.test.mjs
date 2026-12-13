@@ -158,6 +158,12 @@ test('[QA-018] send-university-otp enforces university domain match, blocks pass
   );
 });
 
+test('send-university-otp validates Turnstile once at edge AND forwards captchaToken to GoTrue fallback calls', () => {
+  assert.match(otpEdgeSrc, /if \(isSendAction\) \{\s*const turnstileSecret =[\s\S]*?await verifyTurnstileToken\(/);
+  assert.match(otpEdgeSrc, /admin\.auth\.resetPasswordForEmail\([\s\S]*?captchaToken:\s*gotrueCaptchaToken/);
+  assert.match(otpEdgeSrc, /admin\.auth\.signInWithOtp\([\s\S]*?captchaToken:\s*gotrueCaptchaToken/);
+});
+
 test('[QA-007] media-api worker checks campus_group_members and user_blocks inside isThreadParticipant', () => {
   assert.match(workerSrc, /threadId\.startsWith\('group_'\)/);
   assert.match(workerSrc, /\/rest\/v1\/campus_group_members/);

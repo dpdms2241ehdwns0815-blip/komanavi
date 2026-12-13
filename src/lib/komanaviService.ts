@@ -140,6 +140,23 @@ export interface PersistedAppState {
   myPhotos?: KomaPhotoItem[];
 }
 
+export interface RemoteUserAppPrefs {
+  selectedCampus?: CampusName | null;
+  firstPeriodReminder?: boolean;
+  academicNoticePush?: boolean;
+  themeMode?: ThemeMode;
+  fontId?: FontPresetId;
+  accountRoleMode?: AccountRoleMode;
+  activePlan?: PlanCode;
+  enabledPlans?: PlanCode[];
+  tutorialSeen?: boolean;
+  tutorialCompletedSteps?: string[];
+  dismissedTips?: string[];
+  mapRadiusMeters?: MapRadiusMeters;
+  graduationSettings?: GraduationSettings;
+  semesterArchives?: SemesterArchiveRecord[];
+}
+
 export interface RemoteWorkspaceSnapshot {
   profile: {
     uni: UniversityName;
@@ -152,6 +169,13 @@ export interface RemoteWorkspaceSnapshot {
     permLocation: boolean;
     permPush: boolean;
     adFreeContributor: boolean;
+    initialSetupDone: boolean;
+    selectedCampus: CampusName | null;
+    favoriteStations: string[];
+    favoriteLines: string[];
+    firstPeriodReminder: boolean;
+    academicNoticePush: boolean;
+    appPrefs: RemoteUserAppPrefs | null;
   } | null;
   boardDirectory: BoardDirectoryItem[];
   notices: NoticeItem[];
@@ -194,6 +218,91 @@ export function savePersistedState(snapshot: PersistedAppState, userId?: string 
   }
 }
 
+const USER_PREFS_STORAGE_PREFIX = 'komanavi_user_prefs_v1_';
+const MEMBER_PRESERVED_LOCAL_PREFIXES = [
+  'komanavi_initial_setup_done_v1_',
+  'komanavi_tutorial_done_v1_',
+  'komanavi_transit_follow_v1_',
+  USER_PREFS_STORAGE_PREFIX,
+];
+
+function isPersistentMemberScope(scope?: string | null): boolean {
+  const normalized = (scope || '').trim().toLowerCase();
+  if (!normalized) return false;
+  if (
+    normalized === 'local' ||
+    normalized === 'local-student' ||
+    normalized === 'member_local' ||
+    normalized.startsWith('guest')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function isMemberPreservedLocalKey(key: string): boolean {
+  for (const prefix of MEMBER_PRESERVED_LOCAL_PREFIXES) {
+    if (!key.startsWith(prefix)) continue;
+    return isPersistentMemberScope(key.slice(prefix.length));
+  }
+  return false;
+}
+
+export function loadMemberUserPrefs(userId?: string | null): RemoteUserAppPrefs | null {
+  if (typeof window === 'undefined' || !isPersistentMemberScope(userId)) return null;
+  try {
+    const raw = window.localStorage.getItem(`${USER_PREFS_STORAGE_PREFIX}${String(userId).trim()}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as RemoteUserAppPrefs) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveMemberUserPrefs(userId: string | null | undefined, prefs: RemoteUserAppPrefs): void {
+  if (typeof window === 'undefined' || !isPersistentMemberScope(userId)) return;
+  try {
+    window.localStorage.setItem(`${USER_PREFS_STORAGE_PREFIX}${String(userId).trim()}`, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearMemberUserPrefs(userId?: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (userId) {
+      window.localStorage.removeItem(`${USER_PREFS_STORAGE_PREFIX}${String(userId).trim()}`);
+      return;
+    }
+    for (let i = window.localStorage.length - 1; i >= 0; i--) {
+      const k = window.localStorage.key(i);
+      if (k?.startsWith(USER_PREFS_STORAGE_PREFIX)) {
+        window.localStorage.removeItem(k);
+      }
+    }
+  } catch {
+    // No-op
+  }
+}
+
+export function clearMemberPreservedLocalState(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    invalidateCachedStoragePrefix('komanavi_tutorial_done_v1_');
+    for (let i = window.localStorage.length - 1; i >= 0; i--) {
+      const k = window.localStorage.key(i);
+      if (!k) continue;
+      if (MEMBER_PRESERVED_LOCAL_PREFIXES.some((prefix) => k.startsWith(prefix))) {
+        window.localStorage.removeItem(k);
+      }
+    }
+  } catch {
+    // No-op
+  }
+}
+
 export function clearPersistedState(): void {
   lastRecordedScopeKey = null;
   invalidateCachedStoragePrefix('komanavi_');
@@ -216,6 +325,7 @@ export function clearPersistedState(): void {
     for (let i = window.localStorage.length - 1; i >= 0; i--) {
       const k = window.localStorage.key(i);
       if (!k) continue;
+      if (isMemberPreservedLocalKey(k)) continue;
       if ((k.startsWith('komanavi_') && k !== DELETION_COOLDOWN_KEY) || k.startsWith('kn.location.optIn.')) {
         window.localStorage.removeItem(k);
       }
@@ -863,23 +973,70 @@ export async function upsertRemoteProfile(params: {
   return error ? { ok: false, error: formatSupabaseAuthErrorJa(error.message, 'プロフィールの保存に失敗しました。') } : { ok: true };
 }
 
+export type RemoteUserSettingsPatch = Partial<{
+  nickname: string;
+  avatar_type: string | null;
+  custom_photo_key: string | null;
+  faculty: string;
+  grade: string;
+  doodle_no: number;
+  location_sharing_enabled: boolean;
+  push_enabled: boolean;
+  ad_free_until: string | null;
+  initial_setup_done: boolean;
+  selected_campus: string | null;
+  favorite_stations: string[];
+  favorite_lines: string[];
+  first_period_reminder: boolean;
+  academic_notice_push: boolean;
+  app_prefs: RemoteUserAppPrefs;
+}>;
+
+const BASE_USER_SETTING_KEYS = new Set([
+  'nickname',
+  'avatar_type',
+  'custom_photo_key',
+  'faculty',
+  'grade',
+  'doodle_no',
+  'location_sharing_enabled',
+  'push_enabled',
+  'ad_free_until',
+]);
+
+function isMissingColumnPostgrestError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || '');
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    /column .* does not exist/i.test(msg) ||
+    /could not find the '.*' column/i.test(msg)
+  );
+}
+
 export async function updateRemoteUserSettings(
   userId: string,
-  patch: Partial<{
-    nickname: string;
-    avatar_type: string | null;
-    custom_photo_key: string | null;
-    faculty: string;
-    grade: string;
-    doodle_no: number;
-    location_sharing_enabled: boolean;
-    push_enabled: boolean;
-    ad_free_until: string | null;
-  }>
+  patch: RemoteUserSettingsPatch
 ): Promise<{ ok: boolean; error?: string }> {
   if (!isSupabaseConfigured || !supabase) return { ok: false, error: 'アカウント同期を利用できません。' };
   const { error } = await supabase.from('users').update(patch).eq('id', userId);
-  return error ? { ok: false, error: formatSupabaseAuthErrorJa(error.message, '設定を保存できませんでした。') } : { ok: true };
+  if (!error) return { ok: true };
+  if (isMissingColumnPostgrestError(error)) {
+    const basePatch: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(patch)) {
+      if (BASE_USER_SETTING_KEYS.has(k) && v !== undefined) {
+        basePatch[k] = v;
+      }
+    }
+    if (Object.keys(basePatch).length === 0) {
+      return { ok: true };
+    }
+    const { error: baseErr } = await supabase.from('users').update(basePatch).eq('id', userId);
+    return baseErr ? { ok: false, error: formatSupabaseAuthErrorJa(baseErr.message, '設定を保存できませんでした。') } : { ok: true };
+  }
+  return { ok: false, error: formatSupabaseAuthErrorJa(error.message, '設定を保存できませんでした。') };
 }
 
 export async function saveRemoteIdentityProfile(params: {
@@ -932,19 +1089,58 @@ export async function deleteRemoteUserAccount(userId: string, email?: string): P
   await supabase.auth.signOut();
 }
 
+const BASE_USER_PROFILE_SELECT =
+  'university_id, nickname, faculty, grade, doodle_no, avatar_type, custom_photo_key, exp_points, location_sharing_enabled, push_enabled, ad_free_until';
+const EXTENDED_USER_PROFILE_SELECT = `${BASE_USER_PROFILE_SELECT}, initial_setup_done, selected_campus, favorite_stations, favorite_lines, first_period_reminder, academic_notice_push, app_prefs`;
+
+type RemoteUserRow = {
+  university_id: string | null;
+  nickname: string;
+  faculty: string;
+  grade: string;
+  doodle_no: number | null;
+  avatar_type: string | null;
+  custom_photo_key: string | null;
+  exp_points: number | null;
+  location_sharing_enabled: boolean | null;
+  push_enabled: boolean | null;
+  ad_free_until: string | null;
+  initial_setup_done?: boolean | null;
+  selected_campus?: string | null;
+  favorite_stations?: string[] | null;
+  favorite_lines?: string[] | null;
+  first_period_reminder?: boolean | null;
+  academic_notice_push?: boolean | null;
+  app_prefs?: RemoteUserAppPrefs | null;
+};
+
+function sanitizeStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return Array.from(new Set(value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean)));
+}
+
 export async function fetchRemoteWorkspace(
   userId: string,
   fallbackUni: UniversityName
 ): Promise<RemoteWorkspaceSnapshot | null> {
   if (!isSupabaseConfigured || !supabase) return null;
 
-  const { data: userRow } = await supabase
+  let userRow: RemoteUserRow | null = null;
+  const extendedUserRes = await supabase
     .from('users')
-    .select(
-      'university_id, nickname, faculty, grade, doodle_no, avatar_type, custom_photo_key, exp_points, location_sharing_enabled, push_enabled, ad_free_until'
-    )
+    .select(EXTENDED_USER_PROFILE_SELECT)
     .eq('id', userId)
     .maybeSingle();
+  if (!extendedUserRes.error) {
+    userRow = (extendedUserRes.data as RemoteUserRow | null) ?? null;
+  } else if (isMissingColumnPostgrestError(extendedUserRes.error)) {
+    const baseUserRes = await supabase
+      .from('users')
+      .select(BASE_USER_PROFILE_SELECT)
+      .eq('id', userId)
+      .maybeSingle();
+    userRow = (baseUserRes.data as RemoteUserRow | null) ?? null;
+  }
 
   const uniId = userRow?.university_id ?? getUniversityId(fallbackUni);
   const resolvedUni = getUniversityNameById(uniId);
@@ -960,6 +1156,7 @@ export async function fetchRemoteWorkspace(
     roomsRes,
     komaRes,
     komaLikesRes,
+    pushTokensRes,
   ] = await Promise.all([
     supabase
       .from('boards')
@@ -994,6 +1191,7 @@ export async function fetchRemoteWorkspace(
       .limit(20),
     supabase.rpc('get_komatomo_discovery_profiles'),
     supabase.from('komatomo_likes').select('to_user_id').eq('from_user_id', userId),
+    supabase.from('push_tokens').select('favorite_stations, favorite_lines').eq('user_id', userId),
   ]);
 
   const favMap = new Map<string, { is_favorite: boolean; last_visited_at: string }>();
@@ -1297,6 +1495,29 @@ export async function fetchRemoteWorkspace(
     return mapKomaDiscoveryProfile({ ...kp, nickname: accountProfile?.nickname || kp.nickname, faculty: accountProfile?.faculty || kp.faculty, grade: accountProfile?.grade || kp.grade, doodle_no: accountProfile?.doodle_no ?? kp.doodle_no, custom_photo_key: accountProfile?.custom_photo_key, liked: komaLikedSet.has(kp.user_id), createdOrder: idx + 1 });
   });
 
+  const pushTokenRows = Array.isArray(pushTokensRes?.data)
+    ? (pushTokensRes.data as Array<{ favorite_stations?: unknown; favorite_lines?: unknown }>)
+    : [];
+  const pushTokenStations = sanitizeStringArray(pushTokenRows.flatMap((row) => (Array.isArray(row.favorite_stations) ? row.favorite_stations : [])));
+  const pushTokenLines = sanitizeStringArray(pushTokenRows.flatMap((row) => (Array.isArray(row.favorite_lines) ? row.favorite_lines : [])));
+  const userStations = sanitizeStringArray(userRow?.favorite_stations);
+  const userLines = sanitizeStringArray(userRow?.favorite_lines);
+  const resolvedFavoriteStations = userStations.length > 0 ? userStations : pushTokenStations;
+  const resolvedFavoriteLines = userLines.length > 0 ? userLines : pushTokenLines;
+  const remoteAppPrefs =
+    userRow?.app_prefs && typeof userRow.app_prefs === 'object' ? (userRow.app_prefs as RemoteUserAppPrefs) : null;
+  const hasRemoteCourses = plans.A.length + plans.B.length + plans.C.length > 0;
+  const resolvedInitialSetupDone =
+    typeof userRow?.initial_setup_done === 'boolean'
+      ? userRow.initial_setup_done || hasRemoteCourses || resolvedFavoriteStations.length > 0 || resolvedFavoriteLines.length > 0
+      : hasRemoteCourses || resolvedFavoriteStations.length > 0 || resolvedFavoriteLines.length > 0;
+  const rawSelectedCampus =
+    typeof userRow?.selected_campus === 'string' && userRow.selected_campus.trim()
+      ? (userRow.selected_campus.trim() as CampusName)
+      : remoteAppPrefs?.selectedCampus && typeof remoteAppPrefs.selectedCampus === 'string'
+        ? remoteAppPrefs.selectedCampus
+        : null;
+
   return {
     profile: userRow
       ? {
@@ -1310,6 +1531,23 @@ export async function fetchRemoteWorkspace(
           permLocation: Boolean(userRow.location_sharing_enabled),
           permPush: Boolean(userRow.push_enabled),
           adFreeContributor: Boolean(userRow.ad_free_until && new Date(userRow.ad_free_until) > new Date()),
+          initialSetupDone: resolvedInitialSetupDone,
+          selectedCampus: rawSelectedCampus,
+          favoriteStations: resolvedFavoriteStations,
+          favoriteLines: resolvedFavoriteLines,
+          firstPeriodReminder:
+            typeof userRow.first_period_reminder === 'boolean'
+              ? userRow.first_period_reminder
+              : typeof remoteAppPrefs?.firstPeriodReminder === 'boolean'
+                ? remoteAppPrefs.firstPeriodReminder
+                : true,
+          academicNoticePush:
+            typeof userRow.academic_notice_push === 'boolean'
+              ? userRow.academic_notice_push
+              : typeof remoteAppPrefs?.academicNoticePush === 'boolean'
+                ? remoteAppPrefs.academicNoticePush
+                : true,
+          appPrefs: remoteAppPrefs,
         }
       : null,
     boardDirectory,
