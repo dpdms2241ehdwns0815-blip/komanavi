@@ -929,11 +929,11 @@ summary {
 @keyframes tutorialStageFadeIn {
   from {
     opacity: 0;
-    transform: scale3d(0.95, 0.95, 1);
+    scale: 0.95;
   }
   to {
     opacity: 1;
-    transform: scale3d(1, 1, 1);
+    scale: 1;
   }
 }
 
@@ -991,12 +991,12 @@ summary {
 
 .tutorial-mask-reveal {
   backface-visibility: hidden;
-  animation: tutorialMaskReveal 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tutorialMaskReveal 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-spot-enter {
   backface-visibility: hidden;
-  animation: tutorialStageFadeIn 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tutorialStageFadeIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-fade-layer {
@@ -1015,15 +1015,15 @@ summary {
 .tutorial-shimmer-sweep {
   backface-visibility: hidden;
   animation:
-    tutorialStageFadeIn 300ms cubic-bezier(0.16, 1, 0.3, 1) 260ms both,
-    tutorialShimmerSweep 3.1s ease-in-out 260ms infinite;
+    tutorialStageFadeIn 240ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both,
+    tutorialShimmerSweep 2s ease-in-out 120ms infinite;
 }
 
 .tutorial-sparkle-twinkle {
   backface-visibility: hidden;
   animation:
-    tutorialStageFadeIn 320ms cubic-bezier(0.16, 1, 0.3, 1) both,
-    tutorialSparkleTwinkle 2200ms ease-in-out infinite;
+    tutorialStageFadeIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both,
+    tutorialSparkleTwinkle 1400ms ease-in-out infinite;
   width: 1.25rem;
   height: 1.25rem;
 }
@@ -1031,8 +1031,8 @@ summary {
 .tutorial-orbit-dot {
   backface-visibility: hidden;
   animation:
-    tutorialStageFadeIn 320ms cubic-bezier(0.16, 1, 0.3, 1) both,
-    tutorialOrbitMote 2400ms ease-in-out infinite;
+    tutorialStageFadeIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both,
+    tutorialOrbitMote 1500ms ease-in-out infinite;
   width: .4375rem;
   height: .4375rem;
 }
@@ -1049,48 +1049,48 @@ summary {
   inset: -2px;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: 0 0 0 3px rgb(var(--brand-primary-rgb) / 0.22);
-  animation: tutorialAuraBreathe 2.4s ease-in-out 280ms infinite;
+  box-shadow: 0 0 0 3px rgb(var(--brand-primary-rgb) / 0.24);
+  animation: tutorialAuraBreathe 1.5s ease-in-out 100ms infinite;
 }
 
 .tutorial-sparkle-burst {
   backface-visibility: hidden;
-  animation: tutorialSparkleBurst 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: tutorialSparkleBurst 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .tutorial-line-wipe {
   display: block;
   backface-visibility: hidden;
-  animation: tutorialLineWipeLeft 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tutorialLineWipeLeft 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-card-spring-up {
   backface-visibility: hidden;
-  animation: tutorialCardSpringUp 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tutorialCardSpringUp 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-card-pop-out {
   backface-visibility: hidden;
-  animation: tutorialCardPopOut 190ms cubic-bezier(0.32, 0, 0.67, 0) both;
+  animation: tutorialCardPopOut 150ms cubic-bezier(0.32, 0, 0.67, 0) both;
 }
 
 .tutorial-popup-spring {
   backface-visibility: hidden;
-  animation: tutorialPopupSpring 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tutorialPopupSpring 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-beat-pop-in {
   backface-visibility: hidden;
-  animation: tutorialBeatPopIn 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tutorialBeatPopIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-beat-pop-out {
   backface-visibility: hidden;
-  animation: tutorialBeatPopOut 140ms cubic-bezier(0.32, 0, 0.67, 0) both;
+  animation: tutorialBeatPopOut 110ms cubic-bezier(0.32, 0, 0.67, 0) both;
 }
 
 .tutorial-mask-leave {
-  animation: tutorialMaskLeave 190ms cubic-bezier(0.32, 0, 0.67, 0) both;
+  animation: tutorialMaskLeave 150ms cubic-bezier(0.32, 0, 0.67, 0) both;
 }
 
 @keyframes tutorialMaskLeave {
@@ -1100,7 +1100,7 @@ summary {
 .tutorial-chapter-transition {
   --tutorial-sweep-offset: 6%;
   background: linear-gradient(90deg, transparent, #AEEFD5 55%, transparent);
-  animation: tutorialChapterSweep 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tutorialChapterSweep 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-chapter-transition[data-direction="back"] {

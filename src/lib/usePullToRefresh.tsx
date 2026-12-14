@@ -373,7 +373,7 @@ export function usePullToRefresh({
       const dy = y - st.startY;
 
       if (st.lock === 'none') {
-        if (dy < -5) {
+        if (dy < -2) {
           st.lock = 'ignore';
           st.active = false;
           return;

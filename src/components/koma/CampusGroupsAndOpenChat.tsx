@@ -3089,7 +3089,7 @@ export function CampusGroupsAndOpenChat({
               }
             }}
             style={{ WebkitOverflowScrolling: 'touch' }}
-            className="kn-topics flex items-center gap-1.5 overflow-x-auto px-4 no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
+            className="kn-topics flex items-center gap-1.5 overflow-x-auto px-4 no-scrollbar touch-pan-x touch-pan-y select-none cursor-grab active:cursor-grabbing"
           >
           {GROUP_FILTERS.map((cat) => {
             const active = catFilter === cat;

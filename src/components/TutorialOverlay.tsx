@@ -1034,6 +1034,7 @@ export function TutorialLiveCoachHud({
     let motionFrames = 0;
     let stableFrames = 0;
     let missingFrames = 0;
+    let animWaitFrames = 0;
     const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleMeasure);
     resize?.observe(shell);
 
@@ -1056,7 +1057,7 @@ export function TutorialLiveCoachHud({
           .reverse()
           .find((el) => Boolean(modalRoot && modalRoot.contains(el))) ?? candidates[0];
       if (!target) {
-        if (++missingFrames < 45) {
+        if (++missingFrames < 30) {
           scheduleMeasure();
           return;
         }
@@ -1139,11 +1140,13 @@ export function TutorialLiveCoachHud({
         }
         animCursor = animCursor.parentElement;
       }
-      if (entranceAnimating) {
+      if (entranceAnimating && animWaitFrames < 20) {
+        animWaitFrames += 1;
         stableFrames = 0;
         scheduleMeasure();
         return;
       }
+      animWaitFrames = 0;
 
       if (!waitRectStable(rect)) return;
 
@@ -1354,9 +1357,18 @@ export function TutorialLiveCoachHud({
       }
 
       tappedGuardRef.current = true;
+      const safetyResetTimer = window.setTimeout(() => {
+        tappedGuardRef.current = false;
+      }, 900);
       advanceFrame = window.requestAnimationFrame(() => {
         advanceFrame = null;
-        popOut(advanceStepAction, { lockKey: `target:${step.id}:${displayedSubIdx}`, force: true });
+        popOut(
+          () => {
+            window.clearTimeout(safetyResetTimer);
+            advanceStepAction();
+          },
+          { lockKey: `target:${step.id}:${displayedSubIdx}`, force: true }
+        );
       });
     };
     document.addEventListener('click', onClick, true);
@@ -1401,12 +1413,13 @@ export function TutorialLiveCoachHud({
         {phase === 'prompt' && box && readyForTargetTap && (
           <div
             key={`spot:${step.id}:${displayedSubIdx}:${activeTargetId}`}
-            className="absolute top-0 left-0 pointer-events-none rounded-2xl tutorial-ring-static tutorial-fade-layer tutorial-spot-enter"
+            className="absolute pointer-events-none rounded-2xl tutorial-ring-static tutorial-fade-layer tutorial-spot-enter"
             style={{
-              transform: `translate3d(${box.left}px, ${box.top}px, 0)`,
+              left: `${box.left}px`,
+              top: `${box.top}px`,
               width: `${box.width}px`,
               height: `${box.height}px`,
-              willChange: 'transform, opacity',
+              willChange: 'opacity, scale',
               backfaceVisibility: 'hidden',
             }}
           >
@@ -1450,19 +1463,22 @@ export function TutorialLiveCoachHud({
             key={`hud:${step.id}:${displayedSubIdx}`}
             data-tutorial-hud="true"
             style={(() => {
-              const shellH = box?.shellH || shellHeight || 420;
+              const shellH = box?.shellH || shellHeight || 640;
               const hudH = Math.max(152, hudMeasuredH);
-              const topMargin = 20;
-              const bottomFloor = 78;
+              const rootStyle = typeof window !== 'undefined' ? getComputedStyle(document.documentElement) : null;
+              const satPx = Number.parseFloat(rootStyle?.getPropertyValue('--sat') || '0') || 0;
+              const sabPx = Number.parseFloat(rootStyle?.getPropertyValue('--sab') || '0') || 0;
+              const topMargin = Math.max(24, Math.round(satPx) + 14);
+              const bottomFloor = Math.max(92, Math.round(sabPx) + 84);
               const maxBottom = Math.max(bottomFloor, shellH - hudH - topMargin);
-              const preferredBottom = Math.round(shellH * 0.56);
+              const preferredBottom = Math.max(bottomFloor, Math.min(maxBottom, Math.round(shellH * 0.18)));
               let computedBottom = preferredBottom;
               if (box) {
                 const fullTop = box.top;
                 const fullBottom = box.top + box.height;
                 const fullBottomFromFloor = shellH - fullBottom;
                 const fullTopFromFloor = shellH - fullTop;
-                const gap = 16;
+                const gap = 18;
 
                 const hudIntersects = (candidateBottomPx: number) =>
                   fullBottomFromFloor < candidateBottomPx + hudH + gap &&
@@ -1499,7 +1515,7 @@ export function TutorialLiveCoachHud({
                 justifyContent: 'center',
                 pointerEvents: 'none' as const,
                 transform: `translate3d(0, ${-clampedBottom}px, 0)`,
-                transition: 'transform 360ms cubic-bezier(0.16, 1, 0.3, 1)',
+                transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
                 willChange: 'transform',
                 backfaceVisibility: 'hidden' as const,
               };
@@ -1513,35 +1529,35 @@ export function TutorialLiveCoachHud({
                 }
               }}
               onAnimationEnd={onAnimationEnd}
-              className={`pointer-events-auto w-full max-w-[366px] rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-sheet)] px-3.5 py-3 space-y-2 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}
+              className={`pointer-events-auto w-full max-w-[366px] rounded-[22px] bg-[#FFFFFF] ring-1 ring-[#191F28]/10 shadow-[0_14px_38px_rgba(25,31,40,0.16),0_2px_8px_rgba(25,31,40,0.06)] px-3.5 py-3 space-y-2.5 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="crayon-yellow-badge font-num px-2.5 py-0.5 kn-tag shrink-0">
                     ステップ {stepIdx + 1}/{effectiveSteps.length}
                   </span>
-                  <span className="font-num text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0">
+                  <span className="font-num text-[11px] font-bold text-[#191F28] shrink-0">
                     操作 {displayedSubIdx + 1}/{step.subActions.length}
                   </span>
-                  <span className="text-[11px] font-semibold text-[var(--kn-text-muted)] truncate">
+                  <span className="text-[11px] font-semibold text-[#4E5968] truncate">
                     {step.tag}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => popOut(onSkip, { lockKey: 'hud:skip', force: true })}
-                  className="px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0 smooth-tap"
+                  className="px-2.5 py-1 kn-control bg-[#F2F4F6] text-[11px] font-semibold text-[#4E5968] hover:text-[#191F28] shrink-0 smooth-tap"
                 >
                   終了
                 </button>
               </div>
 
-              <div className="min-h-[38px] flex items-center justify-between gap-2.5">
+              <div className="min-h-[44px] rounded-2xl bg-[#F4F8FF] border border-[#DCE8FF] px-3 py-2.5 flex items-center justify-between gap-2.5">
                 <div className="flex-1 min-w-0 overflow-hidden">
                   <p
                     key={`beat:${step.id}:${displayedSubIdx}:${dialogueBeatIdx}`}
                     onAnimationEnd={onBeatAnimationEnd}
-                    className={`whitespace-pre-line text-[12px] font-semibold leading-snug text-[var(--kn-text-primary)] ${beatExiting ? 'tutorial-beat-pop-out' : dialogueBeatIdx > 0 ? 'tutorial-beat-pop-in' : ''}`}
+                    className={`whitespace-pre-line text-[13px] font-bold leading-[1.55] text-[#191F28] ${beatExiting ? 'tutorial-beat-pop-out' : dialogueBeatIdx > 0 ? 'tutorial-beat-pop-in' : ''}`}
                   >
                     {
                       !box && step.needsRecovery && displayedSubIdx === 0 && !hasMoreDialogueBeats
@@ -1582,11 +1598,46 @@ export function TutorialLiveCoachHud({
                   />
                 ))}
               </div>
-              {stepIdx > 0 && (
-                <button type="button" onClick={() => popOut(onPrev, { lockKey: 'hud:prev', force: true })} className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">
-                  ‹ 前のステップ
-                </button>
-              )}
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                {stepIdx > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => popOut(onPrev, { lockKey: 'hud:prev', force: true })}
+                    className="text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
+                  >
+                    ‹ 前のステップ
+                  </button>
+                ) : (
+                  <span />
+                )}
+                {!hasMoreDialogueBeats && (
+                  <div className="flex items-center gap-2">
+                    {!box && onRecoverStepContext && (
+                      <button
+                        type="button"
+                        onClick={() => onRecoverStepContext(step.id)}
+                        className="px-2.5 py-1 rounded-xl bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] smooth-tap"
+                      >
+                        画面を開く
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onMarkStepCompleted(step.id);
+                        popOut(onCompleteStepAndNext, { lockKey: `hud:skip-step:${step.id}`, force: true });
+                      }}
+                      className={`px-2.5 py-1 rounded-xl text-[11px] font-bold smooth-tap ${
+                        !box
+                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                      }`}
+                    >
+                      {!box ? (isLast ? finishButtonLabel : '次へ進む ›') : 'このステップを飛ばす ›'}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -1650,18 +1701,18 @@ export function TutorialLiveCoachHud({
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] min-h-[60px] flex flex-col justify-center">
+                <div className="p-3.5 rounded-2xl bg-[#F4F8FF] border border-[#DCE8FF] min-h-[64px] flex flex-col justify-center">
                   {activeSubPopup ? (
                     <SequentialLineReveal
                       revealKey={`subpop:${step.id}:${popupSubIdx}`}
                       text={activeSubPopup.detail}
-                      className="text-[12px] text-[var(--kn-text-primary)] leading-[1.65]"
+                      className="text-[13px] font-semibold text-[#191F28] leading-[1.68]"
                     />
                   ) : (
                     <SequentialLineReveal
                       revealKey={`exp:${step.id}:${explainBeatIdx}`}
                       text={activeExplainBeat}
-                      className="text-[12px] text-[var(--kn-text-primary)] leading-[1.65]"
+                      className="text-[13px] font-semibold text-[#191F28] leading-[1.68]"
                     />
                   )}
                 </div>

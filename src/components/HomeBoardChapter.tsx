@@ -853,11 +853,20 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
   const homePull = usePullToRefresh({
     getScrollTop: () => homeRootRef.current?.parentElement?.scrollTop ?? 0,
+    disabled: Boolean(activeBoardRoom || activeNotice || showCompose || detailPostId || searchOpen),
     onRefresh: async () => {
       noticeScrollRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
       await runBoardRefresh();
     },
   });
+  const homePullContainerRef = homePull.containerRef;
+  const setHomeRootRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      homeRootRef.current = el;
+      homePullContainerRef(el);
+    },
+    [homePullContainerRef]
+  );
 
   const roomPull = usePullToRefresh({
     getScrollTop: () => boardRoomScrollRef.current?.scrollTop ?? 0,
@@ -899,6 +908,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   }, []);
 
   const startHScrollDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    hStripDidDragRef.current = false;
     if (e.pointerType === 'touch' || e.button !== 0) return;
     hStripDrag.current = {
       el: e.currentTarget,
@@ -931,6 +941,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       setTimeout(() => {
         hStripDidDragRef.current = false;
       }, 80);
+    } else {
+      hStripDidDragRef.current = false;
     }
   };
 
@@ -1689,10 +1701,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
   return (
     <div
-      ref={(el) => {
-        homeRootRef.current = el;
-        homePull.containerRef(el);
-      }}
+      ref={setHomeRootRef}
       {...homePull.handlers}
       className="pb-4 relative min-h-full bg-[var(--kn-bg)]"
     >
@@ -1839,10 +1848,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         <div
           ref={boardChipScrollRef}
           data-no-chapter-swipe="strict"
+          onTouchStart={() => { hStripDidDragRef.current = false; }}
           onPointerDown={startHScrollDrag}
           onPointerMove={moveHScrollDrag}
           onPointerUp={endHScrollDrag}
           onPointerCancel={endHScrollDrag}
+          onPointerLeave={endHScrollDrag}
+          onLostPointerCapture={endHScrollDrag}
           data-no-sheet-drag="true"
           onClickCapture={(e) => {
             if (hStripDidDragRef.current) {
@@ -1852,7 +1864,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             }
           }}
           style={{ WebkitOverflowScrolling: 'touch' }}
-          className="-mx-3.5 px-3.5 flex items-center gap-2 overflow-x-auto overscroll-x-contain no-scrollbar touch-pan-x cursor-grab active:cursor-grabbing"
+          className="-mx-3.5 px-3.5 flex items-center gap-2 overflow-x-auto overscroll-x-contain no-scrollbar touch-pan-x touch-pan-y cursor-grab active:cursor-grabbing"
         >
           <button
             type="button"
@@ -2017,10 +2029,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         ref={noticeScrollRef}
         data-no-chapter-swipe="strict"
         data-no-sheet-drag="true"
+        onTouchStart={() => { hStripDidDragRef.current = false; }}
         onPointerDown={startHScrollDrag}
         onPointerMove={moveHScrollDrag}
         onPointerUp={endHScrollDrag}
         onPointerCancel={endHScrollDrag}
+        onPointerLeave={endHScrollDrag}
+        onLostPointerCapture={endHScrollDrag}
         onClickCapture={(e) => {
           if (hStripDidDragRef.current) {
             e.preventDefault();
@@ -2029,7 +2044,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           }
         }}
         style={{ WebkitOverflowScrolling: 'touch' }}
-        className="px-3.5 pb-3.5 flex items-stretch gap-2.5 overflow-x-auto overscroll-x-contain no-scrollbar touch-pan-x cursor-grab active:cursor-grabbing"
+        className="px-3.5 pb-3.5 flex items-stretch gap-2.5 overflow-x-auto overscroll-x-contain no-scrollbar touch-pan-x touch-pan-y cursor-grab active:cursor-grabbing"
       >
         {[...props.notices]
           .sort((a, b) => {
@@ -4046,7 +4061,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             subtitle={p.board}
             dataAttr={{ 'data-card-action-menu': 'true' }}
             actions={actions}
-            onClose={() => setCardActionMenuId(null)}
+            onClose={() => {
+              longPressFiredRef.current = false;
+              setCardActionMenuId(null);
+            }}
           />
         );
       })()}
@@ -4077,7 +4095,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   ]
                 : []),
             ]}
-            onClose={() => setRecentBoardMenuName(null)}
+            onClose={() => {
+              recentBoardLongPressedRef.current = false;
+              setRecentBoardMenuName(null);
+            }}
           />
         );
       })()}

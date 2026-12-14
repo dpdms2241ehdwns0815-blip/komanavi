@@ -1,7 +1,7 @@
 'use client';
 
 import { useCategorySwipe } from '@/components/koma/useCommunitySwipe';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { getUniversitySchoolColor } from '@/data/universities';
 import { AppIcon } from '@/components/AppIcon';
@@ -425,6 +425,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   const msgRootRef = useRef<HTMLDivElement | null>(null);
   const msgPull = usePullToRefresh({
     getScrollTop: () => msgRootRef.current?.parentElement?.scrollTop ?? 0,
+    disabled: Boolean(props.activeThreadId || draftThread || officialPortalOpen || partnerProfileOpen || composeOpen),
     onRefresh: async () => {
       const started = Date.now();
       try {
@@ -435,6 +436,14 @@ function MessagesChapterInner(props: MessagesChapterProps) {
       }
     },
   });
+  const msgPullContainerRef = msgPull.containerRef;
+  const setMsgRootRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      msgRootRef.current = el;
+      msgPullContainerRef(el);
+    },
+    [msgPullContainerRef]
+  );
   const showThreadsSkeleton = useDelayedLoading(Boolean(props.isLoadingThreads || msgPull.refreshing));
 
   if (props.isGuest) {
@@ -475,10 +484,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
 
   return (
     <div
-      ref={(el) => {
-        msgRootRef.current = el;
-        msgPull.containerRef(el);
-      }}
+      ref={setMsgRootRef}
       {...msgPull.handlers}
       className="relative w-full max-w-full overflow-x-clip min-h-full flex flex-col bg-[var(--kn-surface)]"
     >

@@ -2127,7 +2127,7 @@ export function CampusInstagramFeed({
             }
           }}
           style={{ WebkitOverflowScrolling: 'touch' }}
-          className="kn-topics flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto pr-2 no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing py-0.5"
+          className="kn-topics flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto pr-2 no-scrollbar touch-pan-x touch-pan-y select-none cursor-grab active:cursor-grabbing py-0.5"
         >
           {activeSpotFilter && (
             <button

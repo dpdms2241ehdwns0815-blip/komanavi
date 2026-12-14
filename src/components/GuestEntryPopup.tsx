@@ -103,7 +103,7 @@ export function GuestEntryPopup({
         role="dialog"
         aria-modal="true"
         aria-labelledby="guest-entry-popup-title"
-        className="fixed inset-0 z-[85] flex items-center justify-center p-4"
+        className="fixed inset-0 z-[85] flex items-center justify-center p-4 overflow-hidden"
       >
         <div
           onClick={() => {
@@ -116,9 +116,9 @@ export function GuestEntryPopup({
         {isEntry && subStep === 'uni_picker' ? (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-[min(100%,352px)] max-h-[86dvh] flex flex-col rounded-[var(--kn-radius-sheet)] bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] gap-3.5 anim-pop-burst"
+            className="relative w-full max-w-[min(100%,352px)] max-h-[86dvh] flex flex-col overflow-hidden rounded-[var(--kn-radius-sheet)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sheet)] anim-pop-burst"
           >
-            <div className="flex items-center justify-between gap-2 shrink-0">
+            <div className="px-5 pt-5 pb-3 flex items-center justify-between gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -137,148 +137,158 @@ export function GuestEntryPopup({
               </span>
             </div>
 
-            <div className="shrink-0">
-              <h2
-                id="guest-entry-popup-title"
-                className="text-[18px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)]"
-              >
-                大学・入学年度を選択
-              </h2>
-              <p className="text-[11.5px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed">
-                大学のシラバスと時間割を確認できます。大学はマイページで変更できます。
-              </p>
-            </div>
-
-            <div className="shrink-0 space-y-1">
-              <label
-                htmlFor="guest-admission-year"
-                className="block text-[11px] font-semibold text-[var(--kn-text-secondary)]"
-              >
-                入学年度
-              </label>
-              <select
-                id="guest-admission-year"
-                value={admissionYear}
-                onChange={(e) => setAdmissionYear(e.target.value)}
-                className="kn-input w-full px-3.5 py-2.5 text-[13px] font-semibold rounded-2xl"
-              >
-                <option value="">選択</option>
-                {ADMISSION_YEAR_OPTIONS.map((yr) => (
-                  <option key={yr} value={String(yr)}>
-                    {yr}年度入学
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex-1 min-h-0 flex flex-col gap-2">
-              <div className="flex items-baseline justify-between gap-2 shrink-0">
-                <label
-                  htmlFor="guest-uni-search"
-                  className="text-[11px] font-semibold text-[var(--kn-text-secondary)]"
+            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pb-3 space-y-3.5">
+              <div>
+                <h2
+                  id="guest-entry-popup-title"
+                  className="text-[18px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)]"
                 >
-                  大学
+                  大学・入学年度を選択
+                </h2>
+                <p className="text-[11.5px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed">
+                  大学のシラバスと時間割を確認できます。大学はマイページで変更できます。
+                </p>
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="guest-admission-year"
+                  className="block text-[11px] font-semibold text-[var(--kn-text-secondary)]"
+                >
+                  入学年度
                 </label>
-                <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
-                  {isSearchingUni ? `検索結果 ${visibleUnis.length}校` : '全55校検索可'}
-                </span>
+                <select
+                  id="guest-admission-year"
+                  value={admissionYear}
+                  onChange={(e) => setAdmissionYear(e.target.value)}
+                  className="kn-input w-full px-3.5 py-2.5 text-[13px] font-semibold rounded-2xl"
+                >
+                  <option value="">選択</option>
+                  {ADMISSION_YEAR_OPTIONS.map((yr) => (
+                    <option key={yr} value={String(yr)}>
+                      {yr}年度入学
+                    </option>
+                  ))}
+                </select>
               </div>
 
-              <div className="relative shrink-0">
-                <AppIcon
-                  name="search"
-                  className="w-3.5 h-3.5 text-[var(--kn-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                />
-                <input
-                  id="guest-uni-search"
-                  type="text"
-                  value={uniQuery}
-                  onChange={(e) => setUniQuery(e.target.value)}
-                  placeholder="大学名・エリアで検索"
-                  className="kn-input w-full pl-9 pr-8 py-2 text-[12.5px] rounded-2xl"
-                />
-                {uniQuery && (
-                  <button
-                    type="button"
-                    aria-label="検索をクリア"
-                    onClick={() => setUniQuery('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--kn-text-muted)]"
+              <div className="flex flex-col gap-2">
+                <div className="flex items-baseline justify-between gap-2 shrink-0">
+                  <label
+                    htmlFor="guest-uni-search"
+                    className="text-[11px] font-semibold text-[var(--kn-text-secondary)]"
                   >
-                    <AppIcon name="close" className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
+                    大学
+                  </label>
+                  <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
+                    {isSearchingUni ? `検索結果 ${visibleUnis.length}校` : '全55校検索可'}
+                  </span>
+                </div>
 
-              <div className="flex-1 min-h-[150px] max-h-[220px] overflow-y-auto no-scrollbar divide-y divide-[var(--kn-border-subtle)]">
-                {visibleUnis.length === 0 ? (
-                  <p className="px-4 py-6 text-center text-xs text-[var(--kn-text-secondary)]">
-                    一致する大学がありません
-                  </p>
-                ) : (
-                  visibleUnis.map((uMeta) => {
-                    const isSel = selectedMeta?.id === uMeta.id;
-                    const dotColor = getUniversitySchoolColor(uMeta.id);
-                    const campusSummary = `${uMeta.region} · ${uMeta.campusNames.slice(0, 2).join('・')}`;
-                    return (
-                      <button
-                        key={uMeta.id}
-                        type="button"
-                        aria-pressed={isSel}
-                        onClick={() => setPickedUni(uMeta.name)}
-                        className={`w-full px-2 py-3 text-left flex items-center justify-between gap-2.5 transition-colors smooth-tap ${
-                          isSel
-                            ? 'crayon-blue-badge'
-                            : 'bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)]'
-                        }`}
-                      >
-                        <div className="min-w-0 flex items-center gap-2.5">
-                          <span
-                            aria-hidden="true"
-                            className="w-1.5 h-1.5 rounded-full shrink-0"
-                            style={{ backgroundColor: dotColor }}
-                          />
-                          <div className="min-w-0">
-                            <div className="text-[13px] font-semibold text-[var(--kn-text-primary)] truncate">
-                              {uMeta.name}
-                            </div>
-                            <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">
-                              {campusSummary}
+                <div className="relative shrink-0">
+                  <AppIcon
+                    name="search"
+                    className="w-3.5 h-3.5 text-[var(--kn-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  />
+                  <input
+                    id="guest-uni-search"
+                    type="text"
+                    value={uniQuery}
+                    onChange={(e) => setUniQuery(e.target.value)}
+                    onFocus={(e) => {
+                      const el = e.currentTarget;
+                      window.setTimeout(() => {
+                        el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+                      }, 180);
+                    }}
+                    placeholder="大学名・エリアで検索"
+                    className="kn-input w-full pl-9 pr-8 py-2 text-[12.5px] rounded-2xl"
+                  />
+                  {uniQuery && (
+                    <button
+                      type="button"
+                      aria-label="検索をクリア"
+                      onClick={() => setUniQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--kn-text-muted)]"
+                    >
+                      <AppIcon name="close" className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="max-h-[220px] overflow-y-auto no-scrollbar divide-y divide-[var(--kn-border-subtle)] rounded-xl">
+                  {visibleUnis.length === 0 ? (
+                    <p className="px-4 py-6 text-center text-xs text-[var(--kn-text-secondary)]">
+                      一致する大学がありません
+                    </p>
+                  ) : (
+                    visibleUnis.map((uMeta) => {
+                      const isSel = selectedMeta?.id === uMeta.id;
+                      const dotColor = getUniversitySchoolColor(uMeta.id);
+                      const campusSummary = `${uMeta.region} · ${uMeta.campusNames.slice(0, 2).join('・')}`;
+                      return (
+                        <button
+                          key={uMeta.id}
+                          type="button"
+                          aria-pressed={isSel}
+                          onClick={() => setPickedUni(uMeta.name)}
+                          className={`w-full px-2 py-3 text-left flex items-center justify-between gap-2.5 transition-colors smooth-tap ${
+                            isSel
+                              ? 'crayon-blue-badge'
+                              : 'bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)]'
+                          }`}
+                        >
+                          <div className="min-w-0 flex items-center gap-2.5">
+                            <span
+                              aria-hidden="true"
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: dotColor }}
+                            />
+                            <div className="min-w-0">
+                              <div className="text-[13px] font-semibold text-[var(--kn-text-primary)] truncate">
+                                {uMeta.name}
+                              </div>
+                              <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">
+                                {campusSummary}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                        {isSel && (
-                          <span className="text-[11px] font-bold text-[var(--kn-link)] shrink-0">選択中</span>
-                        )}
-                      </button>
-                    );
-                  })
-                )}
+                          {isSel && (
+                            <span className="text-[11px] font-bold text-[var(--kn-link)] shrink-0">選択中</span>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
               </div>
             </div>
 
-            <button
-              type="button"
-              disabled={!selectedMeta || !ADMISSION_YEAR_OPTIONS.some((year) => year === Number(admissionYear))}
-              onClick={() => {
-                const isValidAdmissionYear = ADMISSION_YEAR_OPTIONS.some((year) => year === Number(admissionYear));
-                if (!selectedMeta || !isValidAdmissionYear) return;
-                const yrNum = Number(admissionYear);
-                const grade = deriveGradeFromAdmissionYear(yrNum, selectedMeta.name);
-                onEnterGuest({
-                  uni: selectedMeta.name,
-                  admissionYear: yrNum,
-                  grade,
-                });
-              }}
-              className="w-full py-3.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-40 disabled:cursor-not-allowed smooth-tap shrink-0"
-            >
-              この大学で始める
-            </button>
+            <div className="shrink-0 px-5 pt-2.5 pb-5 bg-[var(--kn-surface)] border-t border-[var(--kn-border-subtle)]">
+              <button
+                type="button"
+                disabled={!selectedMeta || !ADMISSION_YEAR_OPTIONS.some((year) => year === Number(admissionYear))}
+                onClick={() => {
+                  const isValidAdmissionYear = ADMISSION_YEAR_OPTIONS.some((year) => year === Number(admissionYear));
+                  if (!selectedMeta || !isValidAdmissionYear) return;
+                  const yrNum = Number(admissionYear);
+                  const grade = deriveGradeFromAdmissionYear(yrNum, selectedMeta.name);
+                  onEnterGuest({
+                    uni: selectedMeta.name,
+                    admissionYear: yrNum,
+                    grade,
+                  });
+                }}
+                className="w-full py-3.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-40 disabled:cursor-not-allowed smooth-tap"
+              >
+                この大学で始める
+              </button>
+            </div>
           </div>
         ) : (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-[min(100%,352px)] rounded-[var(--kn-radius-sheet)] bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-4 anim-pop-burst"
+            className="relative w-full max-w-[min(100%,352px)] max-h-[86dvh] overflow-y-auto no-scrollbar rounded-[var(--kn-radius-sheet)] bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-4 anim-pop-burst"
           >
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
