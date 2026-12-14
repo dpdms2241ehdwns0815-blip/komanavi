@@ -710,6 +710,25 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         setToolsMenuOpen(false);
         setProfProfileName(null);
         setDetailCourseId(null);
+        const list = current.plans[current.activePlan] ?? EMPTY_TIMETABLE;
+        if (list.length === 0 && current.courseCatalog[0]) {
+          const seed = current.courseCatalog[0];
+          current.onAddCourse({
+            day: seed.day,
+            period: seed.period,
+            name: seed.title,
+            room: seed.room,
+            prof: seed.professor,
+            credits: seed.credits,
+            colorIdx: pickDistinctDayColor(list, seed.day, [], { period: seed.period, seedKey: seed.title }),
+            grade: 'A+',
+            category: seed.category,
+            courseCode: seed.courseCode,
+            absences: 0,
+            examInfo: seed.examInfo,
+            reviews: seed.userReviews.map((r) => r.comment),
+          });
+        }
       } else if (
         stepId === 'timetable_attendance' ||
         stepId === 'past_exam_ai' ||
@@ -1458,6 +1477,12 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     });
   };
 
+  const firstTutorialCourseId =
+    courses.reduce<TimetableCourse | null>((best, cur) => {
+      if (!best) return cur;
+      return cur.day < best.day || (cur.day === best.day && cur.period < best.period) ? cur : best;
+    }, null)?.id ?? null;
+
   return (
     <div className="h-full overflow-y-auto no-scrollbar flex flex-col bg-[var(--kn-surface)]">
       <AppHeader
@@ -1715,6 +1740,26 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                         style={{ gridColumn: dayIdx + 2, gridRow: rowIdx + 1 }}
                         onClick={() => {
                           if (Date.now() < ttSuppressClickUntilRef.current || ttDragState) return;
+                          if (props.tutorialActive && isEmptyTutorialSlot && props.courseCatalog[0]) {
+                            const seed = props.courseCatalog[0];
+                            const courseId = props.onAddCourse({
+                              day: seed.day,
+                              period: seed.period,
+                              name: seed.title,
+                              room: seed.room,
+                              prof: seed.professor,
+                              credits: seed.credits,
+                              colorIdx: pickDistinctDayColor(courses, seed.day, [], { period: seed.period, seedKey: seed.title }),
+                              grade: 'A+',
+                              category: seed.category,
+                              courseCode: seed.courseCode,
+                              absences: 0,
+                              examInfo: seed.examInfo,
+                              reviews: seed.userReviews.map((r) => r.comment),
+                            });
+                            setDetailCourseId(courseId);
+                            return;
+                          }
                           const hasOwnSyllabus =
                             props.courseCatalog.some((item) => item.universityName === props.uni) ||
                             syllabusList.length > 0;
@@ -1761,7 +1806,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                       data-tt-cell="true"
                       data-tt-day={dayIdx}
                       data-tt-period={per.num}
-                      data-tutorial-target="tutorial-timetable-course"
+                      data-tutorial-target={c.id === firstTutorialCourseId ? 'tutorial-timetable-course' : undefined}
                       data-tutorial-empty-slot="false"
                       style={{
                         gridColumn: dayIdx + 2,
@@ -2715,7 +2760,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                       type="text"
                       value={revExamFormat}
                       onChange={(e) => setRevExamFormat(e.target.value)}
-                      placeholder="試験形式 例: 六法持込可"
+                      placeholder="試験形式 例: 持込可・レポート"
                       className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
                     />
                   </div>

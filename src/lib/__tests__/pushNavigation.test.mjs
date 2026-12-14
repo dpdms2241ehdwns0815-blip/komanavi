@@ -15,6 +15,7 @@ const {
 const {
   consumePendingPushNavigation,
   formatCompactPushPreview,
+  formatSocialChatPushPreview,
   parsePushNavigatePayload,
   queuePendingPushNavigation,
   resolveTargetChapterForPush,
@@ -162,5 +163,60 @@ test('4. Push token registration syncs permPush, falls back to OS permission, av
   assert.ok(
     dispatchSrc.includes('トークリクエストが承認されました · メッセージを送れます'),
     'Approved talk request push must use natural campus talk-approval copy'
+  );
+  assert.ok(
+    dispatchSrc.includes('sanitizeSocialPreview'),
+    'dispatch-social-push must normalize photo filename placeholders to 写真'
+  );
+});
+
+test('5. Photo push notifications show 写真 without filenames across DM, KomaTomo, and Group chats', () => {
+  assert.equal(
+    formatSocialChatPushPreview({
+      text: '[写真] PXL_20261215_021548.jpg',
+      mediaType: 'image',
+      fileName: 'PXL_20261215_021548.jpg',
+    }),
+    '写真'
+  );
+  assert.equal(
+    formatSocialChatPushPreview({
+      text: '[写真 3枚]',
+      mediaType: 'image',
+      fileName: 'IMG_0001.png',
+    }),
+    '写真'
+  );
+  assert.equal(
+    formatSocialChatPushPreview({
+      text: '',
+      mediaType: 'image',
+      fileName: 'IMG_0001.png',
+    }),
+    '写真'
+  );
+  assert.equal(
+    formatSocialChatPushPreview({
+      text: '',
+      msgType: 'onetime',
+    }),
+    '写真'
+  );
+  assert.equal(
+    formatSocialChatPushPreview({
+      text: '今ここに着いた！',
+      mediaType: 'image',
+      fileName: 'IMG_0001.png',
+    }),
+    '今ここに着いた！'
+  );
+
+  assert.equal(
+    formatCompactPushPreview('はやと', '[写真] 1000012345.jpg').body,
+    '写真'
+  );
+  assert.equal(
+    formatCompactPushPreview('ゼミチャット', 'はやと: [写真] IMG_20261215.heic').body,
+    'はやと: 写真'
   );
 });

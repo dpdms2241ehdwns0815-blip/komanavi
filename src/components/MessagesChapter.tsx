@@ -44,6 +44,7 @@ import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh
 import { useProgressiveList, useVirtualListWindow } from '@/hooks/useProgressiveList';
 import { useDelayedLoading } from '@/hooks/useDelayedLoading';
 import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
+import { prewarmPrivateChatThumbsFromDisk } from '@/lib/media/mediaUploadClient';
 import type {
   ChatMessage,
   CircleBadgeConfig,
@@ -123,6 +124,27 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   useEffect(() => {
     setThreadPrefs(loadDmThreadPrefs(props.userId));
   }, [props.userId]);
+
+  // Pre-warm cached 320px chat thumbnails from local IndexedDB (0 network calls) while browsing the list
+  useEffect(() => {
+    if (props.activeThreadId || !props.userId || props.dmThreads.length === 0) return;
+    const refs: string[] = [];
+    for (const thread of props.dmThreads.slice(0, 8)) {
+      const msgs = thread.messages ?? [];
+      let picked = 0;
+      for (let i = msgs.length - 1; i >= 0 && picked < 3; i -= 1) {
+        const m = msgs[i];
+        if (m?.mediaType === 'image' && m.mediaUrl) {
+          refs.push(m.mediaUrl);
+          picked += 1;
+        }
+      }
+      if (refs.length >= 24) break;
+    }
+    if (refs.length > 0) {
+      void prewarmPrivateChatThumbsFromDisk(refs, props.userId);
+    }
+  }, [props.activeThreadId, props.dmThreads, props.userId]);
 
   const persistPrefs = (next: DmThreadPrefs) => {
     setThreadPrefs(next);
@@ -280,10 +302,29 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   useEffect(() => {
     const onRecover = (ev: Event) => {
       const stepId = (ev as CustomEvent<{ stepId?: string }>).detail?.stepId;
+      if (stepId === '__tutorial_end__') {
+        setDraftThread(null);
+        setComposeOpen(false);
+        setPartnerProfileOpen(false);
+        setOfficialPortalOpen(false);
+        setThreadMenuId(null);
+        return;
+      }
       if (stepId === 'messages_meetup_pin') {
-        const target =
-          props.dmThreads.find((t) => t.category !== '公式・通知') ?? props.dmThreads[0];
-        if (target) props.onOpenThread(target.id);
+        const writable = props.dmThreads.find((t) => t.category !== '公式・通知');
+        if (writable) {
+          props.onOpenThread(writable.id);
+        } else {
+          setDraftThread({
+            category: '友だち',
+            name: 'デモトーク（ガイド）',
+            sub: '在学生 · ガイド体験用',
+            doodleIdx: 0,
+            members: [
+              { id: 'demo_peer', name: 'デモトーク', sub: '在学生', doodleIdx: 0, role: 'member' },
+            ],
+          });
+        }
       }
     };
     window.addEventListener('komanavi-tutorial-recover', onRecover);
@@ -1503,7 +1544,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                         maxLength={48}
                         value={circleTitle}
                         onChange={(e) => setCircleTitle(e.target.value)}
-                        placeholder={`グループ名（任意 · 例: ${selectedCandidates.slice(0, 2).map((s) => s.name).join('・')}）`}
+                        placeholder={`グループ名（例: ${selectedCandidates.slice(0, 2).map((s) => s.name).join('・')}）`}
                         className="w-full rounded-[14px] bg-[var(--kn-surface-subtle)] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[13px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
                       />
                       <CircleBadgePicker

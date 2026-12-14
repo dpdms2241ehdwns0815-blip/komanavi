@@ -14,6 +14,21 @@ export function backgroundName(value: string | null) {
   return value && Object.hasOwn(CHAT_BACKGROUNDS, value) ? CHAT_BACKGROUNDS[value as keyof typeof CHAT_BACKGROUNDS] : value ? '写真' : '方眼';
 }
 
+export function getChatWallpaperSystemColors(value: string | null): { topColor: string; bottomColor: string } {
+  switch (value) {
+    case 'sky':
+      return { topColor: '#CFE5FA', bottomColor: '#E5F1FC' };
+    case 'mint':
+      return { topColor: '#E3F3ED', bottomColor: '#E3F3ED' };
+    case 'cream':
+      return { topColor: '#FAF2E6', bottomColor: '#FAF2E6' };
+    case 'plain':
+      return { topColor: '#FFFFFF', bottomColor: '#FFFFFF' };
+    default:
+      return { topColor: '#F6F9FC', bottomColor: '#F6F9FC' };
+  }
+}
+
 const WALLPAPER_PREFIX = 'komanavi_chat_wallpaper_v1';
 
 export function buildChatWallpaperStorageKey(userScope: string, roomId: string): string {

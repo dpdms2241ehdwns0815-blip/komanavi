@@ -205,6 +205,7 @@ export function OnboardingView(props: OnboardingViewProps) {
   const [forgotPwTurnstileToken, setForgotPwTurnstileToken] = useState<string | null>(null);
 
   // Signup Step 1 state (Admission Year & University)
+  const [otpVerifiedPopupOpen, setOtpVerifiedPopupOpen] = useState(false);
   const [admissionYear, setAdmissionYear] = useState<string>(props.initialAdmissionYear ? String(props.initialAdmissionYear) : '');
   const [admissionYearError, setAdmissionYearError] = useState<string | null>(null);
   const [uniSelected, setUniSelected] = useState(Boolean(props.initialUniPreselected));
@@ -662,6 +663,7 @@ export function OnboardingView(props: OnboardingViewProps) {
       return;
     }
     setOtpVerified(true);
+    setOtpVerifiedPopupOpen(true);
   };
 
   const tryClipboardAutoPaste = async (target: 'signup' | 'reset' = 'signup') => {
@@ -1946,6 +1948,40 @@ export function OnboardingView(props: OnboardingViewProps) {
                 className="w-full py-2.5 rounded-xl bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[12.5px] font-semibold smooth-tap"
               >
                 閉じる
+              </button>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+
+      {otpVerifiedPopupOpen && (
+        <ModalPortal>
+          <div className="absolute inset-0 z-[70] flex items-center justify-center p-5">
+            <div
+              className="absolute inset-0 bg-[#191F28]/45 anim-fade"
+              onClick={() => setOtpVerifiedPopupOpen(false)}
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="メール認証完了"
+              className="relative w-full max-w-[320px] rounded-[24px] bg-[var(--kn-surface)] p-6 text-center shadow-[0_20px_50px_rgba(25,31,40,0.22)] kn-lightbox-enter"
+            >
+              <div className="mx-auto w-14 h-14 rounded-full bg-[#E8F3FF] text-[#2563EB] flex items-center justify-center mb-4">
+                <AppIcon name="check" className="w-7 h-7" />
+              </div>
+              <h3 className="text-[18px] font-extrabold text-[var(--kn-text-primary)] tracking-tight">
+                メール認証が完了しました
+              </h3>
+              <p className="mt-2 text-[13px] text-[var(--kn-text-secondary)] leading-relaxed">
+                在学生の確認ができました。続いてパスワードを設定して登録を完了しましょう。
+              </p>
+              <button
+                type="button"
+                onClick={() => setOtpVerifiedPopupOpen(false)}
+                className="mt-5 w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[14.5px] font-bold smooth-tap"
+              >
+                次へ進む
               </button>
             </div>
           </div>

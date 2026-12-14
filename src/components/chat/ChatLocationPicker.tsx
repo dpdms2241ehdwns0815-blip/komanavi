@@ -4,17 +4,19 @@ import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { CampusMapAdapter, type CampusMapAdapterHandle } from '@/components/map/CampusMapAdapter';
+import { AppIcon } from '@/components/AppIcon';
 import { searchCampusNearbyPlaces, type CampusPlaceResult } from '@/lib/campusPlaceSearch';
 
 type Point = [number, number];
 
-export function ChatLocationPicker({ center, pin, label, setPin, setLabel, send }: {
+export function ChatLocationPicker({ center, pin, label, setPin, setLabel, send, isFullscreen = false }: {
   center: Point;
   pin: Point;
   label: string;
   setPin: (pin: Point) => void;
   setLabel: (label: string) => void;
   send: () => void;
+  isFullscreen?: boolean;
 }) {
   const map = useRef<CampusMapAdapterHandle>(null);
   const request = useRef(0);
@@ -103,35 +105,60 @@ export function ChatLocationPicker({ center, pin, label, setPin, setLabel, send 
     map.current?.panTo(...point);
   };
   return (
-    <section className="kn-location" data-no-sheet-drag data-no-chapter-swipe="strict" data-no-chat-drawer-swipe>
-      <form role="search" onSubmit={event => {
-        event.preventDefault();
-        event.stopPropagation();
-        event.currentTarget.querySelector('input')?.blur();
-        void search();
-      }}>
-        <input type="search" enterKeyHint="search" aria-label="場所を検索" placeholder="場所・スポットを検索"
-          value={query} onChange={event => { clear(); setQuery(event.target.value); }}
-          onKeyDown={event => {
-            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            event.stopPropagation();
-            event.currentTarget.blur();
-            void search();
-          }} />
-        <button disabled={busy || !query.trim()}>{busy ? '検索中' : '検索'}</button>
-      </form>
+    <section className="kn-location relative" data-no-sheet-drag data-no-chapter-swipe="strict" data-no-chat-drawer-swipe>
       <div className="relative isolate min-h-0 flex-1 overflow-hidden">
         <CampusMapAdapter ref={map} center={effectiveCenter} totalRadiusMeters={0} campusEdgeRadiusMeters={0}
           radiusMeters={1000} locationSharing={false} pins={[]} activePinId={null} pickerPin={pin}
           freeZoom initialZoom={16} onMapClick={(lat, lng) => pick([lat, lng])} />
-        <div className="kn-map-tools">
+
+        <form
+          role="search"
+          onSubmit={event => {
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.querySelector('input')?.blur();
+            void search();
+          }}
+          className={`!absolute left-3 right-3 z-[410] !p-0 transition-[top] duration-150 ${
+            isFullscreen ? 'top-3.5' : 'top-3'
+          }`}
+        >
+          <div className="w-full h-10 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[0_2px_10px_rgba(25,31,40,0.08)] px-3 flex items-center gap-2">
+            <AppIcon name="searchOutline" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+            <input
+              type="search"
+              enterKeyHint="search"
+              aria-label="場所を検索"
+              placeholder="場所・スポットを検索"
+              value={query}
+              onChange={event => { clear(); setQuery(event.target.value); }}
+              onKeyDown={event => {
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.currentTarget.blur();
+                void search();
+              }}
+              className="!p-0 !bg-transparent !rounded-none flex-1 min-w-0 text-[13px] outline-none"
+            />
+            <button
+              type="submit"
+              disabled={busy || !query.trim()}
+              className="!min-h-0 px-2 py-1 text-[12px] font-bold text-[#3182F6] disabled:opacity-40 shrink-0"
+            >
+              {busy ? '検索中' : '検索'}
+            </button>
+          </div>
+        </form>
+
+        <div className="kn-map-tools !top-16">
           <button type="button" aria-label="現在地・元の位置へ戻る" onClick={() => pick(effectiveCenter)}>◎</button>
           <button type="button" aria-label="拡大" onClick={() => map.current?.zoomIn()}>＋</button>
           <button type="button" aria-label="縮小" onClick={() => map.current?.zoomOut()}>−</button>
         </div>
+
         {(results.length > 0 || hint) && (
-          <div className="kn-map-results">
+          <div className="kn-map-results !top-16">
             <button type="button" onClick={clear}>{hint || '検索結果'}　×</button>
             {results.map(row => (
               <button type="button" key={row.id} onClick={() => pick([row.lat, row.lng], row.name)}>
@@ -141,12 +168,35 @@ export function ChatLocationPicker({ center, pin, label, setPin, setLabel, send 
           </div>
         )}
       </div>
-      <footer>
-        <input aria-label="場所名" maxLength={40} placeholder="場所名を入力" value={label}
-          onChange={event => setLabel(event.target.value)} enterKeyHint="done"
-          onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur(); }} />
-        <button type="button" data-tutorial-target="tutorial-meetup-send-btn" onClick={send}>この位置を送信</button>
-      </footer>
+
+      <div className="absolute left-3 right-3 bottom-[calc(70px+var(--sab))] z-[420] rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[0_4px_16px_rgba(25,31,40,0.12)] px-3 py-2.5 flex items-center gap-2.5 max-w-[420px] mx-auto">
+        <span className="w-9 h-9 rounded-xl bg-[#E8F3FF] text-[#3182F6] flex items-center justify-center shrink-0">
+          <AppIcon name="pin" className="w-4 h-4" />
+        </span>
+        <div className="flex-1 min-w-0">
+          <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] leading-tight">
+            選択した位置を送信
+          </div>
+          <input
+            aria-label="場所名"
+            maxLength={40}
+            placeholder="場所名を入力"
+            value={label}
+            onChange={event => setLabel(event.target.value)}
+            enterKeyHint="done"
+            onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur(); }}
+            className="w-full bg-transparent text-[12px] text-[var(--kn-text-secondary)] placeholder:text-[var(--kn-text-muted)] outline-none truncate mt-0.5"
+          />
+        </div>
+        <button
+          type="button"
+          data-tutorial-target="tutorial-meetup-send-btn"
+          onClick={send}
+          className="px-3.5 h-8 rounded-xl bg-[#3182F6] text-white text-[12px] font-bold shrink-0 smooth-tap"
+        >
+          送信
+        </button>
+      </div>
     </section>
   );
 }

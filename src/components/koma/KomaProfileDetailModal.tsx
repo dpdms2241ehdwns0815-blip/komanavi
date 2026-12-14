@@ -128,7 +128,7 @@ export function KomaProfileDetailModal({
 
   return (
     <ModalPortal>
-      <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-40')}>
+      <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[56]')}>
         <div onClick={onClose} className="absolute inset-0 bg-black/35 anim-fade" />
         <div
           ref={sheet.sheetRef}

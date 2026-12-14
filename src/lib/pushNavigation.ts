@@ -23,10 +23,66 @@ function readOptionalString(raw: Record<string, unknown>, key: string): string |
   return trimmed ? trimmed : undefined;
 }
 
+const PHOTO_PLACEHOLDER_BODY_RE = /^\[写真(?:\s+\d+枚)?\](?:\s+.*)?$/;
+const GROUP_PHOTO_PLACEHOLDER_BODY_RE = /^(.+?):\s*\[写真(?:\s+\d+枚)?\](?:\s+.*)?$/;
+
 function clipText(raw: string, maxLen: number): string {
   const clean = raw.replace(/\s+/g, ' ').trim();
   if (!clean) return '';
   return clean.length > maxLen ? `${clean.slice(0, maxLen - 1)}…` : clean;
+}
+
+function normalizePhotoPushBody(raw: string): string {
+  const clean = clipText(raw, 120);
+  if (!clean) return '';
+  if (
+    PHOTO_PLACEHOLDER_BODY_RE.test(clean) ||
+    clean === '写真を送信しました' ||
+    clean === '1回表示の写真を送信しました'
+  ) {
+    return '写真';
+  }
+  const groupMatch = clean.match(GROUP_PHOTO_PLACEHOLDER_BODY_RE);
+  if (groupMatch?.[1]) {
+    return `${groupMatch[1].trim()}: 写真`;
+  }
+  if (clean.endsWith(': 写真を送信しました')) {
+    return `${clean.slice(0, -'写真を送信しました'.length).trim()} 写真`;
+  }
+  return clean;
+}
+
+/** Formats concise outgoing chat push preview text without exposing filenames for photos. */
+export function formatSocialChatPushPreview(params: {
+  text?: string;
+  mediaType?: string;
+  msgType?: string;
+  fileName?: string;
+  fallback?: string;
+}): string {
+  const clean = (params.text ?? '').replace(/\s+/g, ' ').trim();
+  const isPhotoPlaceholder =
+    PHOTO_PLACEHOLDER_BODY_RE.test(clean) ||
+    clean === '写真を送信しました' ||
+    clean === 'メディアを送信しました' ||
+    clean === '1回表示の写真を送信しました';
+
+  if (
+    params.msgType === 'onetime' ||
+    params.mediaType === 'image' ||
+    PHOTO_PLACEHOLDER_BODY_RE.test(clean)
+  ) {
+    return clean && !isPhotoPlaceholder ? clean : '写真';
+  }
+  if (clean) return clean;
+  if (params.mediaType === 'video') return '動画を送信しました';
+  if (params.mediaType === 'voice' || params.mediaType === 'audio') {
+    return 'ボイスメッセージを送信しました';
+  }
+  if (params.mediaType === 'file') {
+    return `ファイル(${params.fileName || '添付'})を送信しました`;
+  }
+  return params.fallback ?? 'メッセージ';
 }
 
 /** Formats concise, Instagram-like push notification title and body preview. */
@@ -35,7 +91,7 @@ export function formatCompactPushPreview(
   rawBody?: string
 ): { title: string; body: string } {
   const cleanTitle = clipText(rawTitle ?? '', 56) || 'コマナビ';
-  const cleanBody = clipText(rawBody ?? '', 120);
+  const cleanBody = normalizePhotoPushBody(rawBody ?? '');
   return { title: cleanTitle, body: cleanBody };
 }
 

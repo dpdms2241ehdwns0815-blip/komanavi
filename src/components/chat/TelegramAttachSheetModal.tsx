@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
 import {
+  TelegramAttachBottomDock,
   TelegramAttachSheetHeader,
   TelegramGalleryPanel,
 } from '@/components/chat/TelegramGalleryPanel';
@@ -18,6 +19,7 @@ import {
   CHAT_VISUAL_MEDIA_ACCEPT,
   formatFileSizeLabel,
   inferChatMediaTypeFromFile,
+  readLocalImageDimensions,
   uploadChatMediaFile,
 } from '@/lib/chatMediaService';
 import { ChatLocationPicker } from '@/components/chat/ChatLocationPicker';
@@ -26,7 +28,6 @@ import type { MediaQualityMode } from '@/lib/media/imageProcessor';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import {
   getFileExtensionBadge,
-  loadRecentChatFiles,
   recordRecentChatFile,
 } from '@/lib/recentChatFiles';
 import {
@@ -45,6 +46,9 @@ export interface TelegramChatAttachmentPayload {
   text: string;
   mediaType: ChatMediaType;
   mediaUrl?: string;
+  mediaUrls?: string[];
+  mediaWidth?: number;
+  mediaHeight?: number;
   fileName?: string;
   fileSize?: number;
   mimeType?: string;
@@ -60,6 +64,9 @@ interface TelegramAttachSheetModalProps {
   recentFiles?: Array<{ id: string; name: string; size: number; mimeType: string; mediaType: ChatMediaType; mediaUrl?: string }>;
   onChangeTab: (tab: 'gallery' | 'file' | 'location' | null) => void;
   onSendAttachment: (payload: TelegramChatAttachmentPayload) => void;
+  onBeginPhotoUploads?: (items: Array<{ id: string; previewUrl: string; width?: number; height?: number; caption?: string }>) => void;
+  onPhotoUploadProgress?: (id: string, progress: number) => void;
+  onEndPhotoUpload?: (id: string) => void;
   onStartVoiceRecording: () => void;
   onToast?: (msg: string) => void;
 }
@@ -73,11 +80,15 @@ export function TelegramAttachSheetModal({
   recentFiles = [],
   onChangeTab,
   onSendAttachment,
+  onBeginPhotoUploads,
+  onPhotoUploadProgress,
+  onEndPhotoUpload,
   onStartVoiceRecording,
   onToast,
 }: TelegramAttachSheetModalProps) {
-  const [stagedPhotos, setStagedPhotos] = useState<Array<{ id: string; file: File; previewUrl: string }>>([]);
+  const [stagedPhotos, setStagedPhotos] = useState<Array<{ id: string; file: File; previewUrl: string; width?: number; height?: number }>>([]);
   const [pendingQualityMode, setPendingQualityMode] = useState<MediaQualityMode>('standard');
+  const [groupStagedPhotos, setGroupStagedPhotos] = useState(true);
   const [caption, setCaption] = useState('');
   const [stagedUploadError, setStagedUploadError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -133,6 +144,15 @@ export function TelegramAttachSheetModal({
   } = useGalleryPreview(openTab === 'gallery', userId);
   const recentImageRefs = useMemo(() => recentImages.slice(0, 9).map((img) => img.url), [recentImages]);
   const resolvedRecentUrls = useResolvedChatMediaUrls(recentImageRefs);
+  const mergedRecent = useMemo(() => {
+    const list: Array<(typeof recentFiles)[number]> = [];
+    for (const rf of [...recentFiles].reverse()) {
+      if (!list.some((g) => g.name === rf.name && g.size === rf.size)) {
+        list.push(rf);
+      }
+    }
+    return list;
+  }, [recentFiles]);
 
   if (!openTab) return null;
 
@@ -148,8 +168,9 @@ export function TelegramAttachSheetModal({
       return;
     }
     void cacheDeviceGalleryFile(file, userId || 'local');
+    const dims = await readLocalImageDimensions(file);
     setStagedPhotos((prev) =>
-      [...prev, { id: targetId, file, previewUrl: URL.createObjectURL(file) }].slice(0, 8)
+      [...prev, { id: targetId, file, previewUrl: URL.createObjectURL(file), width: dims?.width, height: dims?.height }].slice(0, 8)
     );
   };
 
@@ -173,7 +194,7 @@ export function TelegramAttachSheetModal({
         if (!blob) return;
         const file = new File([blob], `camera_${Date.now()}.jpg`, { type: 'image/jpeg' });
         const previewUrl = URL.createObjectURL(file);
-        setStagedPhotos((prev) => [...prev, { id: `cam_${Date.now()}`, file, previewUrl }].slice(0, 8));
+        setStagedPhotos((prev) => [...prev, { id: `cam_${Date.now()}`, file, previewUrl, width: w, height: h }].slice(0, 8));
       },
       'image/jpeg',
       0.88
@@ -185,7 +206,7 @@ export function TelegramAttachSheetModal({
     e.target.value = '';
     if (files.length === 0) return;
     setStagedUploadError(null);
-    const nextPhotos: Array<{ id: string; file: File; previewUrl: string }> = [];
+    const nextPhotos: Array<{ id: string; file: File; previewUrl: string; width?: number; height?: number }> = [];
     for (const rawFile of files) {
       if (rawFile.size > 25 * 1024 * 1024) {
         onToast?.('メディアは25MB以下を選択してください');
@@ -217,10 +238,13 @@ export function TelegramAttachSheetModal({
         return;
       }
       void cacheDeviceGalleryFile(rawFile, userId || 'local');
+      const dims = await readLocalImageDimensions(rawFile);
       nextPhotos.push({
         id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         file: rawFile,
         previewUrl: URL.createObjectURL(rawFile),
+        width: dims?.width,
+        height: dims?.height,
       });
     }
     if (nextPhotos.length > 0) {
@@ -230,11 +254,124 @@ export function TelegramAttachSheetModal({
 
   const handleSendStagedPhotos = async () => {
     if (stagedPhotos.length === 0 || uploading) return;
-    setUploading(true);
-    setStagedUploadError(null);
     const captionTrim = caption.trim();
     const batch = [...stagedPhotos];
     const qMode = pendingQualityMode;
+    const bundlePhotos = groupStagedPhotos && batch.length >= 2;
+    if (onBeginPhotoUploads) {
+      const optimisticItems = batch.map((item, i) => ({
+        id: item.id,
+        previewUrl: URL.createObjectURL(item.file),
+        width: item.width,
+        height: item.height,
+        ...(i === 0 && captionTrim ? { caption: captionTrim } : {}),
+      }));
+      onBeginPhotoUploads(optimisticItems);
+      setStagedPhotos([]);
+      setCaption('');
+      setStagedUploadError(null);
+      onChangeTab(null);
+      try {
+        const uploadedSlots: Array<{
+          path: string;
+          fileName: string;
+          size: number;
+          width?: number;
+          height?: number;
+          mimeType: string;
+        } | null> = new Array(batch.length).fill(null);
+
+        await Promise.all(
+          batch.map(async (item, i) => {
+            try {
+              const up = await uploadChatMediaFile({
+                threadId,
+                userId,
+                file: item.file,
+                fileName: item.file.name,
+                mimeType: item.file.type || 'image/jpeg',
+                qualityMode: qMode,
+                onProgress: (pct) => onPhotoUploadProgress?.(item.id, pct),
+              });
+              if (!up.ok || !up.path) {
+                const errMsg = up.error ?? '送信できませんでした。もう一度試してください';
+                setStagedUploadError(errMsg);
+                onToast?.(errMsg);
+                return;
+              }
+              recordRecentChatFile({
+                name: item.file.name || '写真.jpg',
+                size: up.size ?? item.file.size,
+                mimeType: up.mimeType || item.file.type || 'image/webp',
+                mediaType: 'image',
+                mediaUrl: up.path,
+              });
+              const slot = {
+                path: up.path,
+                fileName: item.file.name || '写真',
+                size: up.size ?? item.file.size,
+                width: up.width ?? item.width,
+                height: up.height ?? item.height,
+                mimeType: up.mimeType || item.file.type || 'image/webp',
+              };
+              uploadedSlots[i] = slot;
+              if (!bundlePhotos) {
+                onSendAttachment({
+                  text: i === 0 && captionTrim ? captionTrim : `[写真] ${slot.fileName}`,
+                  mediaType: 'image',
+                  mediaUrl: slot.path,
+                  mediaWidth: slot.width,
+                  mediaHeight: slot.height,
+                  fileName: slot.fileName,
+                  fileSize: slot.size,
+                  mimeType: slot.mimeType,
+                });
+              }
+            } finally {
+              if (!bundlePhotos) {
+                onEndPhotoUpload?.(item.id);
+              }
+            }
+          })
+        );
+
+        if (bundlePhotos) {
+          const uploaded = uploadedSlots.filter((u): u is NonNullable<typeof u> => Boolean(u));
+          if (uploaded.length >= 2) {
+            onSendAttachment({
+              text: captionTrim || `[写真 ${uploaded.length}枚]`,
+              mediaType: 'image',
+              mediaUrl: uploaded[0].path,
+              mediaUrls: uploaded.map((u) => u.path),
+              mediaWidth: uploaded[0].width,
+              mediaHeight: uploaded[0].height,
+              fileName: uploaded[0].fileName,
+              fileSize: uploaded.reduce((sum, u) => sum + u.size, 0),
+              mimeType: uploaded[0].mimeType,
+            });
+          } else if (uploaded.length === 1) {
+            onSendAttachment({
+              text: captionTrim || `[写真] ${uploaded[0].fileName}`,
+              mediaType: 'image',
+              mediaUrl: uploaded[0].path,
+              mediaWidth: uploaded[0].width,
+              mediaHeight: uploaded[0].height,
+              fileName: uploaded[0].fileName,
+              fileSize: uploaded[0].size,
+              mimeType: uploaded[0].mimeType,
+            });
+          }
+          batch.forEach((item) => onEndPhotoUpload?.(item.id));
+        }
+      } catch {
+        batch.forEach((item) => onEndPhotoUpload?.(item.id));
+        onToast?.('写真を送れませんでした。もう一度試してください');
+      }
+      return;
+    }
+
+    setUploading(true);
+    setStagedUploadError(null);
     try {
       const results = await Promise.all(
         batch.map(async (item, i) => {
@@ -251,7 +388,15 @@ export function TelegramAttachSheetModal({
       );
       let firstErr: string | null = null;
       const failedIds = new Set<string>();
-      for (const { item, i, up } of results) {
+      const okSlots: Array<{
+        path: string;
+        fileName: string;
+        size: number;
+        width?: number;
+        height?: number;
+        mimeType: string;
+      }> = [];
+      for (const { item, up } of results) {
         if (!up.ok || !up.path) {
           failedIds.add(item.id);
           if (!firstErr) firstErr = up.error ?? '送信できませんでした。もう一度試してください';
@@ -264,13 +409,39 @@ export function TelegramAttachSheetModal({
           mediaType: 'image',
           mediaUrl: up.path,
         });
-        onSendAttachment({
-          text: i === 0 && captionTrim ? captionTrim : `[写真] ${item.file.name || '写真'}`,
-          mediaType: 'image',
-          mediaUrl: up.path,
-          fileName: item.file.name,
-          fileSize: up.size,
+        okSlots.push({
+          path: up.path,
+          fileName: item.file.name || '写真',
+          size: up.size ?? item.file.size,
+          width: up.width ?? item.width,
+          height: up.height ?? item.height,
           mimeType: up.mimeType || item.file.type || 'image/webp',
+        });
+      }
+      if (bundlePhotos && okSlots.length >= 2) {
+        onSendAttachment({
+          text: captionTrim || `[写真 ${okSlots.length}枚]`,
+          mediaType: 'image',
+          mediaUrl: okSlots[0].path,
+          mediaUrls: okSlots.map((u) => u.path),
+          mediaWidth: okSlots[0].width,
+          mediaHeight: okSlots[0].height,
+          fileName: okSlots[0].fileName,
+          fileSize: okSlots.reduce((sum, u) => sum + u.size, 0),
+          mimeType: okSlots[0].mimeType,
+        });
+      } else {
+        okSlots.forEach((u, i) => {
+          onSendAttachment({
+            text: i === 0 && captionTrim ? captionTrim : `[写真] ${u.fileName}`,
+            mediaType: 'image',
+            mediaUrl: u.path,
+            mediaWidth: u.width,
+            mediaHeight: u.height,
+            fileName: u.fileName,
+            fileSize: u.size,
+            mimeType: u.mimeType,
+          });
         });
       }
       if (firstErr) {
@@ -328,20 +499,13 @@ export function TelegramAttachSheetModal({
               : `[ファイル] ${file.name}`,
       mediaType: detectedType,
       mediaUrl: up.path,
+      ...(detectedType === 'image' ? { mediaWidth: up.width, mediaHeight: up.height } : {}),
       fileName: file.name,
       fileSize: up.size,
       mimeType: file.type || 'application/octet-stream',
     });
     onChangeTab(null);
   };
-
-  const globalRecent = loadRecentChatFiles();
-  const mergedRecent = [...globalRecent];
-  for (const rf of recentFiles) {
-    if (!mergedRecent.some((g) => g.name === rf.name && g.size === rf.size)) {
-      mergedRecent.push({ ...rf, addedAtIso: new Date().toISOString() });
-    }
-  }
 
   return (
     <ModalPortal>
@@ -354,7 +518,9 @@ export function TelegramAttachSheetModal({
           className={`${getExpandableSheetFrameClass(
             sheet.isFullscreen,
             sheet.hasSheetInteracted,
-            'kn-attach-size rounded-t-[20px] bg-[var(--kn-surface)]'
+            `kn-attach-size rounded-t-[20px] ${
+              openTab === 'file' ? 'bg-[var(--kn-bg)]' : 'bg-[var(--kn-surface)]'
+            }`
           )} shadow-2xl`}
         >
           <input ref={galleryInputRef} type="file" accept={CHAT_VISUAL_MEDIA_ACCEPT} multiple className="hidden" onChange={(e) => void handleStageGalleryFiles(e)} />
@@ -368,12 +534,16 @@ export function TelegramAttachSheetModal({
             grabberProps={sheet.grabberProps}
             headerDragZoneRef={sheet.headerDragZoneRef}
             headerHandlers={sheet.headerHandlers}
-            onChangeTab={onChangeTab}
             onOpenAlbum={() => galleryInputRef.current?.click()}
             onClose={() => onChangeTab(null)}
           />
 
-          <div ref={sheet.scrollRef} className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[var(--kn-surface)]">
+          <div
+            ref={sheet.scrollRef}
+            className={`relative flex-1 min-h-0 flex flex-col overflow-hidden ${
+              openTab === 'file' ? 'bg-[var(--kn-bg)]' : 'bg-[var(--kn-surface)]'
+            }`}
+          >
             {openTab === 'gallery' && (
               <TelegramGalleryPanel
                 stagedPhotos={stagedPhotos}
@@ -384,6 +554,7 @@ export function TelegramAttachSheetModal({
                 bindVideo={bindVideo}
                 onCaptureCamera={captureCameraFrame}
                 onRequestGalleryAccess={() => void requestGalleryAccess()}
+                onOpenAlbum={() => galleryInputRef.current?.click()}
                 onRemoveStagedPhoto={(id) =>
                   setStagedPhotos((prev) => prev.filter((p) => p.id !== id))
                 }
@@ -404,6 +575,8 @@ export function TelegramAttachSheetModal({
                 }))}
                 qualityMode={pendingQualityMode}
                 onChangeQualityMode={setPendingQualityMode}
+                groupPhotos={groupStagedPhotos}
+                onChangeGroupPhotos={setGroupStagedPhotos}
                 caption={caption}
                 onChangeCaption={setCaption}
                 uploading={uploading}
@@ -413,21 +586,20 @@ export function TelegramAttachSheetModal({
             )}
 
             {openTab === 'file' && (
-              <div className="flex-1 min-h-0 flex flex-col overflow-y-auto no-scrollbar p-3 pb-[max(1rem,var(--sab))] gap-3">
-                <div className="rounded-[20px] bg-[#F9FAFB] border border-line-subtle divide-y divide-[#F2F4F6] overflow-hidden shrink-0">
+              <div className="flex-1 min-h-0 flex flex-col overflow-y-auto no-scrollbar p-3 pb-[calc(76px+var(--sab))] gap-3">
+                <div className="rounded-[18px] bg-[var(--kn-surface)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden shrink-0">
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full px-4 py-3 hover:bg-surface-subtle flex items-center gap-3 text-left transition smooth-tap"
+                    className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition smooth-tap"
                   >
-                    <div className="w-9 h-9 rounded-full bg-[#191F28] text-[#FFFFFF] flex items-center justify-center shrink-0">
-                      <AppIcon name="folder" className="w-4 h-4" />
+                    <div className="w-10 h-10 rounded-[14px] bg-[#E5F7F0] text-[#0F9D58] flex items-center justify-center shrink-0">
+                      <AppIcon name="folder" className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[13.5px] font-bold text-ink-primary">端末のファイル</div>
-                      <div className="text-[11px] text-[var(--kn-text-muted)]">PDF · Office資料 · ZIP（最大25MB）</div>
+                      <div className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">端末のファイル</div>
+                      <div className="text-[11.5px] text-[var(--kn-text-muted)] truncate">PDF · Office資料 · ZIP（最大25MB）</div>
                     </div>
-                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
                   </button>
 
                   <button
@@ -436,16 +608,15 @@ export function TelegramAttachSheetModal({
                       setPendingQualityMode('hd');
                       galleryInputRef.current?.click();
                     }}
-                    className="w-full px-4 py-3 hover:bg-surface-subtle flex items-center gap-3 text-left transition smooth-tap"
+                    className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition smooth-tap"
                   >
-                    <div className="w-9 h-9 rounded-full bg-[#FE9800] text-[#FFFFFF] flex items-center justify-center shrink-0">
-                      <AppIcon name="image" className="w-4 h-4" />
+                    <div className="w-10 h-10 rounded-[14px] bg-[#FFF2E2] text-[#D97706] flex items-center justify-center shrink-0">
+                      <AppIcon name="image" className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[13.5px] font-bold text-ink-primary">ギャラリー（無圧縮・高画質）</div>
-                      <div className="text-[11px] text-[var(--kn-text-muted)]">写真・動画を高画質で送信</div>
+                      <div className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">ギャラリー（無圧縮・高画質）</div>
+                      <div className="text-[11.5px] text-[var(--kn-text-muted)] truncate">写真・動画を高画質で送信</div>
                     </div>
-                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
                   </button>
 
                   {FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures && (
@@ -455,32 +626,31 @@ export function TelegramAttachSheetModal({
                         onChangeTab(null);
                         onStartVoiceRecording();
                       }}
-                      className="w-full px-4 py-3 hover:bg-surface-subtle flex items-center gap-3 text-left transition smooth-tap"
+                      className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition smooth-tap"
                     >
-                      <div className="w-9 h-9 rounded-full bg-brand text-[#FFFFFF] flex items-center justify-center shrink-0">
-                        <AppIcon name="mic" className="w-4 h-4" />
+                      <div className="w-10 h-10 rounded-[14px] bg-[#E8F3FF] text-[#3182F6] flex items-center justify-center shrink-0">
+                        <AppIcon name="mic" className="w-5 h-5" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="text-[13.5px] font-bold text-ink-primary">ボイスメッセージを録音</div>
-                        <div className="text-[11px] text-[var(--kn-text-muted)]">その場で録音してトークへ送信</div>
+                        <div className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">ボイスメッセージを録音</div>
+                        <div className="text-[11.5px] text-[var(--kn-text-muted)] truncate">その場で録音してトークへ送信</div>
                       </div>
-                      <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
                     </button>
                   )}
                 </div>
 
-                <div className="flex-1 flex flex-col rounded-[20px] bg-[#F9FAFB] border border-line-subtle p-3.5 space-y-2">
-                  <div className="text-[11.5px] font-bold text-brand px-0.5">最近のファイル</div>
+                <div className="flex-1 flex flex-col rounded-[18px] bg-[var(--kn-surface)] p-3.5 space-y-2">
+                  <div className="text-[12.5px] font-bold text-[#3182F6] px-1">最近のファイル</div>
                   {mergedRecent.length === 0 ? (
                     <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
-                      <div className="w-10 h-10 rounded-2xl bg-[#FFFFFF] border border-line-subtle flex items-center justify-center text-[#8B95A1] mb-2">
+                      <div className="w-10 h-10 rounded-2xl bg-[var(--kn-bg)] flex items-center justify-center text-[var(--kn-text-muted)] mb-2">
                         <AppIcon name="folder" className="w-5 h-5" />
                       </div>
-                      <div className="text-[12px] font-semibold text-ink-secondary">最近のファイルはありません</div>
-                      <div className="text-[10.5px] text-[#8B95A1] mt-0.5">送信した資料や画像がここに表示されます</div>
+                      <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">最近のファイルはありません</div>
+                      <div className="text-[10.5px] text-[var(--kn-text-muted)] mt-0.5">送信した資料や画像がここに表示されます</div>
                     </div>
                   ) : (
-                    <div className="divide-y divide-[#F2F4F6]">
+                    <div className="divide-y divide-[var(--kn-border-subtle)]">
                       {mergedRecent.slice(0, 12).map((rf) => {
                         const badge = getFileExtensionBadge(rf.name);
                         return (
@@ -502,7 +672,7 @@ export function TelegramAttachSheetModal({
                               });
                               onChangeTab(null);
                             }}
-                            className="w-full py-2.5 px-1 flex items-center gap-3 text-left hover:bg-[#FFFFFF] rounded-xl transition smooth-tap"
+                            className="w-full py-2.5 px-1 flex items-center gap-3 text-left hover:bg-[var(--kn-surface-subtle)] rounded-xl transition smooth-tap"
                           >
                             <div
                               className="w-10 h-10 rounded-xl flex items-center justify-center text-[10.5px] font-extrabold shrink-0"
@@ -511,8 +681,8 @@ export function TelegramAttachSheetModal({
                               {badge.label}
                             </div>
                             <div className="flex-1 min-w-0">
-                              <div className="text-[12.5px] font-bold text-ink-primary truncate">{rf.name}</div>
-                              <div className="font-num text-[10.5px] text-[var(--kn-text-muted)]">
+                              <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">{rf.name}</div>
+                              <div className="font-num text-[11px] text-[var(--kn-text-muted)]">
                                 {rf.size > 0 ? formatFileSizeLabel(rf.size) : '履歴ファイル'}
                               </div>
                             </div>
@@ -526,15 +696,28 @@ export function TelegramAttachSheetModal({
             )}
 
             {openTab === 'location' && (
-              <ChatLocationPicker center={mapCenter} pin={pickedPin} label={pickedPinLabel}
-              setPin={setPickedPin} setLabel={setPickedPinLabel}
-              send={() => {
-                const text = buildMeetupText(pickedPinLabel.trim() || 'マップ指定の場所', pickedPin);
-                onSendAttachment({ text, mediaType: 'text' });
-                setPickedPinLabel('');
-                onChangeTab(null);
-              }}
-            />
+              <ChatLocationPicker
+                center={mapCenter}
+                pin={pickedPin}
+                label={pickedPinLabel}
+                setPin={setPickedPin}
+                setLabel={setPickedPinLabel}
+                isFullscreen={sheet.isFullscreen}
+                send={() => {
+                  const text = buildMeetupText(pickedPinLabel.trim() || 'マップ指定の場所', pickedPin);
+                  onSendAttachment({ text, mediaType: 'text' });
+                  setPickedPinLabel('');
+                  onChangeTab(null);
+                }}
+              />
+            )}
+
+            {!(openTab === 'gallery' && stagedPhotos.length > 0) && (
+              <TelegramAttachBottomDock
+                activeTab={openTab}
+                onSelectTab={onChangeTab}
+                onOpenAlbum={() => galleryInputRef.current?.click()}
+              />
             )}
           </div>
         </div>

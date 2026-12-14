@@ -159,6 +159,7 @@ interface KomaTomoChapterProps {
   mapCenter?: [number, number];
   blockedUserIds?: string[];
   onBlockProfile?: (profileId: string, name: string) => Promise<void> | void;
+  onUnblockProfile?: (profileId: string) => Promise<void> | void;
   onSafetyReport?: (profileId: string, name: string) => Promise<void>;
   dailyLikesUsed: number;
   dailyLikeLimit?: number;
@@ -407,6 +408,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const [menuPage, setMenuPage] = useState<'mates' | 'blocked' | null>(null);
   const [savedSignal, setSavedSignal] = useState(0);
   const menuOrigin = useRef<(() => void) | undefined>(undefined);
+  const menuOriginTabRef = useRef<CommunityTab | null>(null);
   const [quickActionOpen, setQuickActionOpen] = useState(false);
   const menuSwipe = useCommunitySwipe({ right: () => setQuickActionOpen(false) });
   const [viralShareInput, setViralShareInput] = useState<ViralCardInput | null>(null);
@@ -477,7 +479,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalOpenKomaTarget, isMessagingApproved, props.threads]);
 
-  useOverlayLock(quickActionOpen, () => setQuickActionOpen(false));
+  useOverlayLock(quickActionOpen, () => {
+    if (menuPage) setMenuPage(null);
+    else setQuickActionOpen(false);
+  });
   useEffect(() => {
     if (!quickActionOpen) { setMenuPage(null); }
   }, [quickActionOpen]);
@@ -669,7 +674,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     },
   });
 
-  useOverlayLock(komaNotifOpen, () => setKomaNotifOpen(false));
   useOverlayLock(inboxOpen && !activeKthId, () => setInboxOpen(false));
   useOverlayLock(Boolean(searchTab) && !quickActionOpen && !inboxOpen, () => setSearchTab(null));
   useOverlayLock(Boolean(activeKthId), () => setActiveKthId(null));
@@ -883,6 +887,15 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     return () => cancelAnimationFrame(id);
   }, [hasRequiredKomaPhotos, komaTourPending, komaTourSeenKey]);
 
+  // Keep KomaTomo tutorial tab in sync with step requirements so spotlight target is always mounted
+  useEffect(() => {
+    if (!komaTourActive) return;
+    const step = KOMA_POST_ONBOARDING_STEPS[komaTourStepIdx];
+    if (step?.id === 'koma_tour_create' && komaMainView !== 'groups') {
+      setKomaMainView('groups');
+    }
+  }, [komaMainView, komaTourActive, komaTourStepIdx]);
+
   const toggleKomaVoiceRecord = () => {
     if (!FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures) return;
     if (voiceCapture.phase === 'requesting') voiceRecorder.cancel();
@@ -1001,7 +1014,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       });
     });
     props.threads.forEach((t) => {
-      if (!t.unread) return;
+      if (!t.unread || blockedSet.has(t.profileId) || deletedKthIds.includes(t.id) || mutedKthIds.includes(t.id)) return;
       const last = t.messages[t.messages.length - 1];
       const nid = `knotif_msg_${t.id}`;
       items.push({
@@ -1016,7 +1029,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       });
     });
     return items;
-  }, [incomingRequests, props.threads, readKomaNotifIds, seenRequestIds]);
+  }, [incomingRequests, props.threads, readKomaNotifIds, seenRequestIds, blockedSet, deletedKthIds, mutedKthIds]);
 
   const komaUnreadNotifCount = komaNotifItems.filter((n) => !n.read).length;
 
@@ -1262,9 +1275,13 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         return;
       }
       if (tab === 'talk') {
+        setActiveKthId(null);
+        setSheetProfileId(null);
         setInboxTab(talkTab);
         setInboxOpen(true);
       } else {
+        setActiveKthId(null);
+        setSheetProfileId(null);
         if (FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed) setOpenMyIgProfileSeq((s) => s + 1);
         else openProfileSettings();
       }
@@ -1340,15 +1357,25 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     setMyEditOpen(true);
   };
 
-  const leaveMenu = () => {
+  const closeMenuDrawerOnly = () => {
+    setQuickActionOpen(false);
+    setSearchTab(null);
+  };
+
+  const navigateFromMenu = () => {
     menuOrigin.current?.();
+    menuOrigin.current = undefined;
+    menuOriginTabRef.current = null;
+    setSheetProfileId(null);
     setQuickActionOpen(false);
     setSearchTab(null);
   };
 
   const renderCommunityChrome = (tab: CommunityTab, close?: () => void) => {
+    const showTutorialTargets = !close;
     const openMenu = () => {
       menuOrigin.current = close;
+      menuOriginTabRef.current = tab;
       setQuickActionOpen(true);
     };
     const tabProps = (id: CommunityTab) => ({
@@ -1401,7 +1428,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         <button
           type="button"
           aria-label={tab === 'groups' ? 'グループを作成' : '投稿を作成'}
-          data-tutorial-target={tab === 'groups' ? 'tutorial-koma-create-group' : undefined}
+          data-tutorial-target={showTutorialTargets && tab === 'groups' ? 'tutorial-koma-create-group' : undefined}
           data-no-chapter-swipe="strict"
           data-community-control
           disabled={tab === 'groups' && !komaTourActive && !(supabase && props.userId) && !IS_DEMO_SEED_ENABLED}
@@ -1426,10 +1453,21 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             <CampusIcon name="back" className="w-[24px] h-[24px]" />
           </span>
         </button>
-        <button type="button" data-tutorial-target="tutorial-koma-tab-groups" {...tabProps('groups')} />
-        {FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed && <button type="button" data-tutorial-target="tutorial-koma-tab-feed" {...tabProps('feed')} />}
-        <button type="button" {...tabProps('talk')} />
-        <button type="button" data-tutorial-target="tutorial-koma-profile-btn" {...tabProps('my')} />
+        {showTutorialTargets ? (
+          <>
+            <button type="button" data-tutorial-target="tutorial-koma-tab-groups" {...tabProps('groups')} />
+            {FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed && <button type="button" data-tutorial-target="tutorial-koma-tab-feed" {...tabProps('feed')} />}
+            <button type="button" {...tabProps('talk')} />
+            <button type="button" data-tutorial-target="tutorial-koma-profile-btn" {...tabProps('my')} />
+          </>
+        ) : (
+          <>
+            <button type="button" {...tabProps('groups')} />
+            {FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed && <button type="button" {...tabProps('feed')} />}
+            <button type="button" {...tabProps('talk')} />
+            <button type="button" {...tabProps('my')} />
+          </>
+        )}
       </nav>
     </>
     );
@@ -1701,6 +1739,13 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
               setOpenLinkedGroupId(gid);
             }}
             onOpenProfileSettings={openProfileSettings}
+            onMyProfileClosed={() => {
+              if (menuOriginTabRef.current === 'my') {
+                menuOrigin.current = undefined;
+                menuOriginTabRef.current = null;
+              }
+              setSearchTab((prev) => (prev === 'my' ? null : prev));
+            }}
             onToast={props.onToast}
           />
         </div>}
@@ -1718,7 +1763,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       {/* Message-with-Connection-Request Modal */}
       {msgLikeTarget && (
         <ModalPortal>
-          <div ref={msgLikeSheet.overlayRef} className={getExpandableSheetOverlayClass(msgLikeSheet.isFullscreen, 'z-50')}>
+          <div ref={msgLikeSheet.overlayRef} className={getExpandableSheetOverlayClass(msgLikeSheet.isFullscreen, 'z-[58]')}>
             <div onClick={() => setMsgLikeTarget(null)} className="absolute inset-0 bg-black/35 anim-fade" />
             <div
               ref={msgLikeSheet.sheetRef}
@@ -2215,6 +2260,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           }
           onOpenChat={(prof) => {
             const kthId = props.onStartChat(prof.id);
+            menuOrigin.current?.();
+            menuOrigin.current = undefined;
+            menuOriginTabRef.current = null;
             setSheetProfileId(null);
             setInboxTab('threads');
             setInboxOpen(true);
@@ -2227,7 +2275,11 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           }}
           onRequireVerifyToast={(msg) => {
             props.onToast?.(msg);
+            menuOrigin.current?.();
+            menuOrigin.current = undefined;
+            menuOriginTabRef.current = null;
             setSheetProfileId(null);
+            setActiveKthId(null);
             setInboxOpen(true);
           }}
           onClose={() => setSheetProfileId(null)}
@@ -2282,6 +2334,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           }}
           onRefresh={props.onRefresh}
           onCloseInbox={() => {
+            if (menuOriginTabRef.current === 'talk') {
+              menuOrigin.current = undefined;
+              menuOriginTabRef.current = null;
+            }
             setActiveKthId(null);
             setInboxOpen(false);
           }}
@@ -2452,37 +2508,81 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           items={komaNotifItems}
           title="コマ友 通知ボックス"
           subtitle="グループチャット・フィード・メッセージ"
+          onGroupInviteAccepted={() => {
+            void props.onRefresh?.();
+            void groupsRefreshRef.current?.();
+          }}
           onMarkAllRead={() => {
             setReadKomaNotifIds((prev) => Array.from(new Set([...prev, ...komaNotifItems.map((i) => i.id)])));
             markRequestsSeen(incomingRequests.map((r) => r.id));
             props.threads
-              .filter((t) => t.unread && !blockedSet.has(t.profileId))
+              .filter((t) => t.unread && !blockedSet.has(t.profileId) && !deletedKthIds.includes(t.id) && !mutedKthIds.includes(t.id))
               .forEach((t) => props.onMarkThreadRead(t.id));
           }}
           onSelectItem={(item) => {
             setReadKomaNotifIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
             setKomaNotifOpen(false);
+            const closeOriginForNav = () => {
+              menuOrigin.current?.();
+              menuOrigin.current = undefined;
+              menuOriginTabRef.current = null;
+              setSheetProfileId(null);
+            };
+            if (item.targetGroupId) {
+              closeOriginForNav();
+              setInboxOpen(false);
+              setActiveKthId(null);
+              switchKomaMainView('groups');
+              setOpenLinkedGroupMode('chat');
+              setOpenLinkedGroupId(item.targetGroupId);
+              return;
+            }
+            if (item.targetFeedId) {
+              closeOriginForNav();
+              setInboxOpen(false);
+              setActiveKthId(null);
+              switchKomaMainView('feed');
+              setFeedExternalPostId(item.targetFeedId);
+              return;
+            }
+            if (item.komaAction === 'profile') {
+              closeOriginForNav();
+              setInboxOpen(false);
+              setActiveKthId(null);
+              if (FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed) setOpenMyIgProfileSeq((s) => s + 1);
+              else openProfileSettings();
+              return;
+            }
             if (item.komaAction === 'requests') {
+              if (menuOriginTabRef.current !== 'talk') closeOriginForNav();
               setActiveKthId(null);
               setSearchTab(null);
               setInboxTab('requests');
               setInboxOpen(true);
               return;
             }
-            if (item.komaAction === 'messages') {
+            if (item.komaAction === 'messages' || item.targetThreadId) {
+              if (menuOriginTabRef.current !== 'talk') closeOriginForNav();
+              const targetThread =
+                (item.targetThreadId
+                  ? props.threads.find((t) => t.id === item.targetThreadId || t.clientTempId === item.targetThreadId)
+                  : undefined) ??
+                (item.komaProfileId ? props.threads.find((t) => t.profileId === item.komaProfileId) : undefined);
+              if (targetThread && isMessagingApproved) {
+                props.onMarkThreadRead(targetThread.id);
+                setInboxTab('threads');
+                setInboxOpen(true);
+                setActiveKthId(targetThread.id);
+                return;
+              }
               if (item.komaProfileId && isMessagingApproved) {
-                const matchedThread = props.threads.find((t) => t.profileId === item.komaProfileId);
-                if (matchedThread) {
-                  props.onMarkThreadRead(matchedThread.id);
-                  setInboxOpen(true);
-                  setActiveKthId(matchedThread.id);
-                  return;
-                }
                 const kthId = props.onStartChat(item.komaProfileId);
+                setInboxTab('threads');
                 setInboxOpen(true);
                 setActiveKthId(kthId);
                 return;
               }
+              setInboxTab('threads');
               setInboxOpen(true);
             }
           }}
@@ -2492,12 +2592,12 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
       {quickActionOpen && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50 flex items-end justify-center p-0">
+          <div className="absolute inset-0 z-[55] flex justify-end p-0">
             <div
               onClick={() => setQuickActionOpen(false)}
               className="absolute inset-0 bg-[#191F28]/35 anim-fade"
             />
-            <div {...menuSwipe} role="dialog" aria-modal="true" aria-label="コマ友メニュー" className="kn-koma-menu relative overflow-y-auto space-y-3">
+            <div {...menuSwipe} role="dialog" aria-modal="true" aria-label="コマ友メニュー" className="kn-koma-menu relative overflow-y-auto touch-pan-y space-y-3">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--kn-border-subtle)]">
                 <div className="min-w-0">
                   <h3 className="kn-title">コマ友</h3>
@@ -2517,9 +2617,28 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     ← {menuPage === 'mates' ? 'コマメイト' : 'ブロック一覧'}
                   </button>
                   {menuPage === 'blocked' ? (
-                    blockedSet.size ? Array.from(blockedSet).map((id) => (
-                      <p className="kn-card-subtle p-3 break-all" key={id}>{props.profiles.find((p) => p.id === id)?.name ?? 'ブロック中のユーザー'}</p>
-                    )) : <p>ブロック中のユーザーはいません</p>
+                    blockedSet.size ? (
+                      <div className="space-y-2">
+                        {Array.from(blockedSet).map((id) => (
+                          <div key={id} className="kn-card-subtle p-3 flex items-center justify-between gap-2 min-w-0">
+                            <span className="text-[13px] font-semibold text-[var(--kn-text-primary)] truncate">
+                              {props.profiles.find((p) => p.id === id)?.name ?? 'ブロック中のユーザー'}
+                            </span>
+                            {props.onUnblockProfile && (
+                              <button
+                                type="button"
+                                onClick={() => void props.onUnblockProfile?.(id)}
+                                className="px-3 py-1.5 rounded-lg bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11.5px] font-bold text-[var(--kn-text-primary)] shrink-0 smooth-tap"
+                              >
+                                解除
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="py-8 text-center text-[13px] text-[var(--kn-text-secondary)]">ブロック中のユーザーはいません</p>
+                    )
                   ) : (
                     <div className="space-y-2.5">
                       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -2538,21 +2657,16 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                           </button>
                         ))}
                       </div>
-                      {(() => {
-                        const people = tabMode === 'all'
-                          ? visibleProfiles.filter((p) => p.freeMatch.some((slot) => !props.myFreeSlotLabels || props.myFreeSlotLabels.includes(slot)) || getCommonCourseMatches(p).length > 0 || Boolean(props.myFaculty && p.faculty === props.myFaculty) || true)
-                          : visibleProfiles;
-                        return people.length ? people.map((p) => (
-                          <button type="button" key={p.id} className="w-full text-left kn-card-subtle p-3 kn-press [overflow-wrap:anywhere]"
-                            onClick={() => { leaveMenu(); openProfileSheet(p); }}>
-                            <strong>{p.name}</strong>
-                            <span className="ml-2 text-xs text-[var(--kn-text-secondary)]">{formatProfileMetaLine(p)}</span>
-                            {getMatchedFreeSlots(p).length > 0 && (
-                              <span className="ml-2 text-xs">{getMatchedFreeSlots(p).join(' · ')}</span>
-                            )}
-                          </button>
-                        )) : <p className="text-sm text-[var(--kn-text-secondary)]">条件に合うメイトはまだいません</p>;
-                      })()}
+                      {visibleProfiles.length ? visibleProfiles.map((p) => (
+                        <button type="button" key={p.id} className="w-full text-left kn-card-subtle p-3 kn-press [overflow-wrap:anywhere]"
+                          onClick={() => { closeMenuDrawerOnly(); openProfileSheet(p); }}>
+                          <strong>{p.name}</strong>
+                          <span className="ml-2 text-xs text-[var(--kn-text-secondary)]">{formatProfileMetaLine(p)}</span>
+                          {getMatchedFreeSlots(p).length > 0 && (
+                            <span className="ml-2 text-xs">{getMatchedFreeSlots(p).join(' · ')}</span>
+                          )}
+                        </button>
+                      )) : <p className="py-6 text-center text-sm text-[var(--kn-text-secondary)]">条件に合うメイトはまだいません</p>}
                     </div>
                   )}
                 </div>
@@ -2562,8 +2676,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   <button
                     type="button"
                     onClick={() => {
-                      leaveMenu();
-                      setKomaMainView('feed');
+                      navigateFromMenu();
+                      setInboxOpen(false);
+                      setActiveKthId(null);
+                      switchKomaMainView('feed');
                       setOpenComposerSeq((s) => s + 1);
                     }}
                     className="w-full px-4 py-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-left flex items-center justify-between transition-colors smooth-tap"
@@ -2585,8 +2701,15 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     <button
                       type="button"
                       onClick={() => {
-                        leaveMenu();
-                        setKomaMainView('groups');
+                        if (!komaTourActive && !(supabase && props.userId) && !IS_DEMO_SEED_ENABLED) {
+                          closeMenuDrawerOnly();
+                          props.onToast?.('在学生ログイン後にグループを作成できます');
+                          return;
+                        }
+                        navigateFromMenu();
+                        setInboxOpen(false);
+                        setActiveKthId(null);
+                        switchKomaMainView('groups');
                         setOpenCreateGroupSeq((s) => s + 1);
                       }}
                       className="w-full min-h-[48px] px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
@@ -2600,17 +2723,30 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     <button
                       type="button"
                       onClick={() => {
-                        leaveMenu();
-                        setInboxTab('threads');
+                        if (menuOriginTabRef.current === 'talk') {
+                          closeMenuDrawerOnly();
+                          setActiveKthId(null);
+                          setInboxTab('requests');
+                          setInboxOpen(true);
+                          return;
+                        }
+                        navigateFromMenu();
+                        setActiveKthId(null);
+                        setInboxTab('requests');
                         setInboxOpen(true);
                       }}
                       className="w-full min-h-[48px] px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
                     >
                       <span className="flex items-center gap-3 min-w-0">
                         <AppIcon name="mail" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
-                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">トーク・リクエスト</span>
+                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">トークリクエスト</span>
                       </span>
-                      <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        {incomingRequests.some((r) => !seenRequestIds.includes(r.id)) && (
+                          <span className="w-2 h-2 rounded-full bg-[#F04452]" />
+                        )}
+                        <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -2626,7 +2762,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     <button
                       type="button"
                       onClick={() => {
-                        leaveMenu();
+                        closeMenuDrawerOnly();
                         setKomaNotifOpen(true);
                       }}
                       className="w-full min-h-[48px] px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
@@ -2649,8 +2785,18 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     <button
                       type="button"
                       onClick={() => {
-                        leaveMenu();
-                        setOpenMyIgProfileSeq((s) => s + 1);
+                        if (menuOriginTabRef.current === 'my') {
+                          closeMenuDrawerOnly();
+                          return;
+                        }
+                        navigateFromMenu();
+                        setInboxOpen(false);
+                        setActiveKthId(null);
+                        if (FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed) {
+                          setOpenMyIgProfileSeq((s) => s + 1);
+                        } else {
+                          openProfileSettings();
+                        }
                       }}
                       className="w-full min-h-[48px] px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
                     >
@@ -2663,7 +2809,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     <button
                       type="button"
                       onClick={() => {
-                        leaveMenu();
+                        closeMenuDrawerOnly();
                         openProfileSettings();
                       }}
                       className="w-full min-h-[48px] px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
@@ -2678,8 +2824,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                       <button
                         type="button"
                         onClick={() => {
-                          leaveMenu();
-                          setKomaMainView('feed');
+                          navigateFromMenu();
+                          setInboxOpen(false);
+                          setActiveKthId(null);
+                          switchKomaMainView('feed');
                           setSavedSignal((n) => n + 1);
                         }}
                         className="w-full min-h-[48px] px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
@@ -2705,10 +2853,13 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     <button
                       type="button"
                       onClick={() => {
-                        leaveMenu();
+                        navigateFromMenu();
+                        setInboxOpen(false);
+                        setActiveKthId(null);
+                        setMyEditOpen(false);
                         setKomaTourStepIdx(0);
                         setKomaTourCompletedIds([]);
-                        setKomaMainView('groups');
+                        switchKomaMainView('groups');
                         setKomaTourActive(true);
                       }}
                       className="w-full min-h-[48px] px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
@@ -2732,28 +2883,61 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         <TutorialLiveCoachHud
           steps={KOMA_POST_ONBOARDING_STEPS}
           stepIdx={komaTourStepIdx}
+          chapterIdx={4}
           completedIds={komaTourCompletedIds}
           doodleIdx={props.doodleIdx ?? 0}
           customPhotoUrl={props.customPhotoUrl ?? null}
           finishButtonLabel="コマ友を始める ✓"
           onPrev={() => {
             setKomaTourCloseModalsSeq((s) => s + 1);
+            setQuickActionOpen(false);
+            setInboxOpen(false);
+            setMyEditOpen(false);
+            setSearchTab(null);
+            setActiveKthId(null);
+            setSheetProfileId(null);
+            setOpenLinkedGroupId(null);
             const prevIdx = Math.max(0, komaTourStepIdx - 1);
             const targetId = KOMA_POST_ONBOARDING_STEPS[prevIdx]?.targetId;
-            if (targetId === 'tutorial-koma-tab-groups' || targetId === 'tutorial-koma-create-group') {
+            if (
+              targetId === 'tutorial-koma-tab-groups' ||
+              targetId === 'tutorial-koma-create-group' ||
+              targetId === 'tutorial-koma-tab-feed'
+            ) {
               setKomaMainView('groups');
             }
             setKomaTourStepIdx(prevIdx);
+          }}
+          onRecoverStepContext={(stepId) => {
+            setKomaTourCloseModalsSeq((s) => s + 1);
+            setQuickActionOpen(false);
+            setInboxOpen(false);
+            setMyEditOpen(false);
+            setSearchTab(null);
+            setActiveKthId(null);
+            setSheetProfileId(null);
+            setOpenLinkedGroupId(null);
+            if (stepId === 'koma_tour_groups' || stepId === 'koma_tour_create') {
+              setKomaMainView('groups');
+            } else if (stepId === 'koma_tour_feed') {
+              setKomaMainView('groups');
+            }
           }}
           onMarkStepCompleted={(id) =>
             setKomaTourCompletedIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
           }
           onCompleteStepAndNext={() => {
             setKomaTourCloseModalsSeq((s) => s + 1);
+            setQuickActionOpen(false);
+            setInboxOpen(false);
+            setMyEditOpen(false);
+            setSearchTab(null);
+            setActiveKthId(null);
+            setSheetProfileId(null);
+            setOpenLinkedGroupId(null);
             const next = komaTourStepIdx + 1;
             if (next >= KOMA_POST_ONBOARDING_STEPS.length) {
               closeAllOverlays();
-              setQuickActionOpen(false);
               setViralShareInput(null);
               setPendingConfirm(null);
               setKomaTourActive(false);
@@ -2769,6 +2953,12 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           onSkip={() => {
             closeAllOverlays();
             setQuickActionOpen(false);
+            setInboxOpen(false);
+            setMyEditOpen(false);
+            setSearchTab(null);
+            setActiveKthId(null);
+            setSheetProfileId(null);
+            setOpenLinkedGroupId(null);
             setViralShareInput(null);
             setPendingConfirm(null);
             setKomaTourCloseModalsSeq((s) => s + 1);

@@ -379,7 +379,7 @@ export function MiniBoardApplyModal({
                     maxLength={MINI_BOARD_DESC_MAX_LEN}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    placeholder="扱う話題を簡潔に入力（任意）"
+                    placeholder="扱う話題を簡潔に入力"
                     className="kn-input w-full px-3.5 py-2.5 resize-none"
                   />
                 </div>

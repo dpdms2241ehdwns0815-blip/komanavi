@@ -263,7 +263,7 @@ export function LegalCenterModal({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[var(--kn-text-muted)] mb-1">ご連絡先メール · 任意</label>
+                  <label className="block text-[11px] font-semibold text-[var(--kn-text-muted)] mb-1">ご連絡先メール</label>
                   <input
                     type="email"
                     value={contactEmail}

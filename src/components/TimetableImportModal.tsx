@@ -1422,14 +1422,14 @@ export function TimetableImportModal({
                       type="text"
                       value={quickRoom}
                       onChange={(e) => setQuickRoom(e.target.value)}
-                      placeholder="教室 (任意)"
+                      placeholder="教室"
                       className="px-2.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
                     />
                     <input
                       type="text"
                       value={quickProf}
                       onChange={(e) => setQuickProf(e.target.value)}
-                      placeholder="担当教員 (任意)"
+                      placeholder="担当教員"
                       className="px-2.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
                     />
                     <input

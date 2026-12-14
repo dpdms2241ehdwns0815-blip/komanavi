@@ -12,7 +12,7 @@ import {
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
 import { processImageForUpload } from '@/lib/media/imageProcessor';
-import { blobToDataUrl } from '@/lib/media/mediaUploadClient';
+import { blobToDataUrl, clearPrivateChatMediaUrlCache } from '@/lib/media/mediaUploadClient';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { DOODLE_LIST, RANK_POINT_UNIT, UNIS, computeCampusRankProfile, getGradeLabelsForUni } from '@/data/constants';
@@ -398,6 +398,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   const [highlightByok, setHighlightByok] = useState(false);
   const byokSectionRef = useRef<HTMLDivElement | null>(null);
 
+  const [cacheClearedNotice, setCacheClearedNotice] = useState(false);
+
   useOverlayLock(confirmLogout, () => setConfirmLogout(false));
   useOverlayLock(confirmDelete, () => setConfirmDelete(false));
   useOverlayLock(showQrModal, () => {
@@ -588,7 +590,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               type="button"
               onClick={() => setAvatarLightboxOpen(true)}
               aria-label="プロフィール写真を大きく表示"
-              className="rounded-full shrink-0 cursor-pointer smooth-tap focus-visible:outline-[var(--kn-border-focus)]"
+              className="relative rounded-full shrink-0 cursor-pointer smooth-tap ring-1 ring-[var(--kn-border-subtle)] shadow-[0_2px_8px_rgba(25,31,40,0.06)] focus-visible:outline-[var(--kn-border-focus)]"
             >
               <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-16 h-16 shrink-0" />
             </button>
@@ -639,35 +641,45 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             </div>
           </div>
 
-          <div className="mt-3.5 flex w-full min-w-0 max-w-full flex-wrap items-center gap-1.5">
+          <div className="mt-4 grid grid-cols-3 gap-2 w-full min-w-0">
+            <label className="h-9 px-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[12px] font-bold flex items-center justify-center gap-1 cursor-pointer smooth-tap">
+              <AppIcon name="camera" className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">写真変更</span>
+              <input type="file" accept="image/*" className="hidden" onChange={handlePhotoFile} />
+            </label>
             <button
               type="button"
               onClick={() => setShowQrModal(true)}
-              className="px-3.5 py-2 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11.5px] font-semibold shrink-0 smooth-tap"
+              className="h-9 px-2 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-semibold flex items-center justify-center gap-1 smooth-tap"
             >
-              マイQR
+              <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="3" width="7" height="7" rx="1" />
+                <rect x="3" y="14" width="7" height="7" rx="1" />
+                <path d="M14 14h3v3h-3zM20 14v3M14 20h6" />
+              </svg>
+              <span className="truncate">マイQR</span>
             </button>
             <button
               type="button"
               onClick={props.onRollRandomDoodle}
-              className="px-3.5 py-2 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11.5px] font-semibold shrink-0 smooth-tap"
+              className="h-9 px-2 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-semibold flex items-center justify-center gap-1 smooth-tap"
             >
-              ランダム
+              <AppIcon name="sparkles" className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">ランダム</span>
             </button>
-            <label className="flex-1 min-w-0 max-w-full basis-[112px] px-2 py-2 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-semibold text-center cursor-pointer smooth-tap">
-              写真アップロード
-              <input type="file" accept="image/*" className="hidden" onChange={handlePhotoFile} />
-            </label>
-            {props.customPhotoUrl && (
+          </div>
+          {props.customPhotoUrl && (
+            <div className="mt-2 flex justify-end">
               <button
                 type="button"
                 onClick={props.onRemovePhoto}
-                className="px-3 py-2 rounded-2xl bg-[var(--kn-surface-subtle)] text-[var(--kn-status-danger)] text-[11.5px] font-semibold shrink-0 smooth-tap"
+                className="text-[11.5px] font-semibold text-[var(--kn-text-muted)] hover:text-[var(--kn-status-danger)] px-1.5 py-0.5 rounded-lg transition-colors smooth-tap"
               >
-                削除
+                プロフィール写真を削除
               </button>
-            )}
-          </div>
+            </div>
+          )}
           {photoUploadError && (
             <p role="alert" className="mt-1.5 text-[11px] font-semibold text-[var(--kn-status-danger)]">
               {photoUploadError}
@@ -926,6 +938,23 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 onToggle={props.onToggleLocation}
               />
             </div>}
+            <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">画像キャッシュ</div>
+                <div className="text-[11px] text-[var(--kn-text-secondary)]">端末に保存されたサムネイルを削除します</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  clearPrivateChatMediaUrlCache();
+                  setCacheClearedNotice(true);
+                  window.setTimeout(() => setCacheClearedNotice(false), 2200);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] shrink-0 smooth-tap"
+              >
+                {cacheClearedNotice ? '削除済' : '削除'}
+              </button>
+            </div>
             <div className="px-4 py-3.5 flex items-center justify-between gap-3">
               <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">プッシュ通知</div>
               <SettingsToggleSwitch

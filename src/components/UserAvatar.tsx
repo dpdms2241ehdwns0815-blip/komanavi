@@ -33,15 +33,16 @@ export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10',
 
   if (customPhotoUrl && !customFailed) {
     return (
-      <div className={`${sizeClass} aspect-square rounded-full overflow-hidden ${backgroundClass} shrink-0`}>
+      <div className={`${sizeClass} aspect-square rounded-full overflow-hidden ${backgroundClass} shrink-0 transition-transform duration-200`}>
         <Image
+          key={customPhotoUrl}
           src={customPhotoUrl}
           alt="プロフィール写真"
           width={96}
           height={96}
           loading="lazy"
           decoding="async"
-          className={`w-full h-full ${isDoodleCustom ? 'object-contain select-none' : 'object-cover'}`}
+          className={`w-full h-full kn-avatar-swap ${isDoodleCustom ? 'object-contain select-none' : 'object-cover'}`}
           onError={() => setCustomFailed(true)}
         />
       </div>
@@ -49,16 +50,17 @@ export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10',
   }
 
   return (
-    <div className={`${sizeClass} aspect-square rounded-full overflow-hidden ${backgroundClass} flex items-center justify-center shrink-0`}>
+    <div className={`${sizeClass} aspect-square rounded-full overflow-hidden ${backgroundClass} flex items-center justify-center shrink-0 transition-transform duration-200`}>
       {!imgFailed ? (
         <Image
+          key={`doodle-${doodle.no}`}
           src={`/assets/doodles/doodle_${doodle.no}.png`}
           alt={`No.${doodle.no} ${doodle.name}`}
           width={96}
           height={96}
           loading="lazy"
           decoding="async"
-          className="w-full h-full object-contain select-none"
+          className="w-full h-full object-contain select-none kn-avatar-swap"
           onError={() => setImgFailed(true)}
         />
       ) : (

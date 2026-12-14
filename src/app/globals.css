@@ -249,7 +249,6 @@ body {
   word-break: keep-all;
   overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
-  transition: background-color 0.22s ease, color 0.22s ease;
 }
 
 button,
@@ -489,49 +488,115 @@ html, body, body *:not(.kn-logo-title):not(.kn-logo-title *) {
 .koma-subtab-enter-right {
   backface-visibility: hidden;
   will-change: transform, opacity;
-  animation: komaSubtabEnterFromRight 300ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+  animation: komaSubtabEnterFromRight 190ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
 }
 
 .koma-subtab-enter-left {
   backface-visibility: hidden;
   will-change: transform, opacity;
-  animation: komaSubtabEnterFromLeft 300ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+  animation: komaSubtabEnterFromLeft 190ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
 }
 
 .anim-pop {
   backface-visibility: hidden;
-  animation: modalPop var(--motion-popup-ms, 340ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
+  animation: modalPop var(--motion-popup-ms, 190ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
 }
 
 .anim-fade {
   backface-visibility: hidden;
-  animation: fadeInSoft var(--motion-exit-ms, 240ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
+  animation: fadeInSoft var(--motion-exit-ms, 150ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
 }
 
 .smooth-tap {
   backface-visibility: hidden;
   transition:
-    scale var(--motion-tap-ms, 130ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)),
-    transform var(--motion-tap-ms, 130ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)),
-    opacity var(--motion-tap-ms, 130ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)),
-    background-color 140ms ease,
-    border-color 140ms ease;
+    scale var(--motion-tap-ms, 90ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform var(--motion-tap-ms, 90ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity var(--motion-tap-ms, 90ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    background-color 95ms ease,
+    border-color 95ms ease;
 }
 
 .smooth-tap:active {
-  scale: 0.955;
+  scale: 0.96;
 }
 
 /* Tactile native micro-interaction (GPU transform only) */
 .kn-press {
-  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 95ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .kn-press:active {
   transform: scale(0.975);
 }
 
+@keyframes knBubbleIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes knMediaReveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes knAvatarSwap {
+  0% {
+    opacity: 0.35;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes knLightboxIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.kn-bubble-enter {
+  animation: knBubbleIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.kn-media-reveal {
+  animation: knMediaReveal 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.kn-avatar-swap {
+  animation: knAvatarSwap 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.kn-lightbox-enter {
+  animation: knLightboxIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .kn-bubble-enter,
+  .kn-media-reveal,
+  .kn-avatar-swap,
+  .kn-lightbox-enter {
+    animation: none !important;
+  }
   .kn-press {
     transition: none !important;
     will-change: auto;
@@ -571,6 +636,7 @@ html, body, body *:not(.kn-logo-title):not(.kn-logo-title *) {
   .note-twinkle-white-2,
   .ping-emerald,
   .tutorial-mask-reveal,
+  .tutorial-spot-enter,
   .tutorial-line-wipe,
   .tutorial-card-spring-up,
   .tutorial-card-pop-out,
@@ -785,7 +851,7 @@ summary {
 @keyframes tutorialCardSpringUp {
   0% {
     opacity: 0;
-    transform: scale3d(0.96, 0.96, 1) translate3d(0, 6px, 0);
+    transform: scale3d(0.97, 0.97, 1) translate3d(0, 10px, 0);
   }
   100% {
     opacity: 1;
@@ -800,14 +866,14 @@ summary {
   }
   100% {
     opacity: 0;
-    transform: scale3d(0.96, 0.96, 1) translate3d(0, 4px, 0);
+    transform: scale3d(0.97, 0.97, 1) translate3d(0, 6px, 0);
   }
 }
 
 @keyframes tutorialPopupSpring {
   0% {
     opacity: 0;
-    transform: scale3d(0.95, 0.95, 1) translate3d(0, 8px, 0);
+    transform: scale3d(0.955, 0.955, 1) translate3d(0, 14px, 0);
   }
   100% {
     opacity: 1;
@@ -818,7 +884,7 @@ summary {
 @keyframes tutorialBeatPopIn {
   0% {
     opacity: 0;
-    transform: translate3d(0, 4px, 0);
+    transform: translate3d(0, 6px, 0);
   }
   100% {
     opacity: 1;
@@ -833,14 +899,14 @@ summary {
   }
   100% {
     opacity: 0;
-    transform: translate3d(0, -3px, 0);
+    transform: translate3d(0, -4px, 0);
   }
 }
 
 @keyframes tutorialLineWipeLeft {
   0% {
     opacity: 0;
-    transform: translate3d(-6px, 0, 0);
+    transform: translate3d(-8px, 2px, 0);
   }
   100% {
     opacity: 1;
@@ -851,19 +917,19 @@ summary {
 @keyframes tutorialAuraBreathe {
   0%,
   100% {
-    opacity: 0.58;
-    transform: scale3d(0.98, 0.96, 1);
+    opacity: 0.48;
+    transform: scale3d(0.99, 0.98, 1);
   }
   50% {
-    opacity: 0.95;
-    transform: scale3d(1.05, 1.08, 1);
+    opacity: 0.88;
+    transform: scale3d(1.04, 1.06, 1);
   }
 }
 
 @keyframes tutorialStageFadeIn {
   from {
     opacity: 0;
-    transform: scale3d(0.96, 0.96, 1);
+    transform: scale3d(0.95, 0.95, 1);
   }
   to {
     opacity: 1;
@@ -891,24 +957,24 @@ summary {
 @keyframes tutorialSparkleTwinkle {
   0%,
   100% {
-    opacity: 0.35;
-    transform: scale3d(0.75, 0.75, 1) rotate(0deg);
+    opacity: 0.4;
+    transform: scale3d(0.84, 0.84, 1) rotate(0deg);
   }
   50% {
-    opacity: 1;
-    transform: scale3d(1.18, 1.18, 1) rotate(20deg);
+    opacity: 0.96;
+    transform: scale3d(1.12, 1.12, 1) rotate(16deg);
   }
 }
 
 @keyframes tutorialOrbitMote {
   0%,
   100% {
-    opacity: 0.3;
-    transform: translate3d(0, 0, 0) scale3d(0.82, 0.82, 1);
+    opacity: 0.35;
+    transform: translate3d(0, 0, 0) scale3d(0.88, 0.88, 1);
   }
   50% {
-    opacity: 0.95;
-    transform: translate3d(0, -4px, 0) scale3d(1.18, 1.18, 1);
+    opacity: 0.9;
+    transform: translate3d(0, -3px, 0) scale3d(1.12, 1.12, 1);
   }
 }
 
@@ -925,7 +991,12 @@ summary {
 
 .tutorial-mask-reveal {
   backface-visibility: hidden;
-  animation: tutorialMaskReveal var(--motion-exit-ms, 240ms) var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: tutorialMaskReveal 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.tutorial-spot-enter {
+  backface-visibility: hidden;
+  animation: tutorialStageFadeIn 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .tutorial-fade-layer {
@@ -944,15 +1015,15 @@ summary {
 .tutorial-shimmer-sweep {
   backface-visibility: hidden;
   animation:
-    tutorialStageFadeIn 260ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) 260ms both,
+    tutorialStageFadeIn 300ms cubic-bezier(0.16, 1, 0.3, 1) 260ms both,
     tutorialShimmerSweep 3.1s ease-in-out 260ms infinite;
 }
 
 .tutorial-sparkle-twinkle {
   backface-visibility: hidden;
   animation:
-    tutorialStageFadeIn 240ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both,
-    tutorialSparkleTwinkle 1100ms ease-in-out infinite;
+    tutorialStageFadeIn 320ms cubic-bezier(0.16, 1, 0.3, 1) both,
+    tutorialSparkleTwinkle 2200ms ease-in-out infinite;
   width: 1.25rem;
   height: 1.25rem;
 }
@@ -960,8 +1031,8 @@ summary {
 .tutorial-orbit-dot {
   backface-visibility: hidden;
   animation:
-    tutorialStageFadeIn 240ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both,
-    tutorialOrbitMote 1.25s ease-in-out infinite;
+    tutorialStageFadeIn 320ms cubic-bezier(0.16, 1, 0.3, 1) both,
+    tutorialOrbitMote 2400ms ease-in-out infinite;
   width: .4375rem;
   height: .4375rem;
 }
@@ -979,47 +1050,47 @@ summary {
   border-radius: inherit;
   pointer-events: none;
   box-shadow: 0 0 0 3px rgb(var(--brand-primary-rgb) / 0.22);
-  animation: tutorialAuraBreathe 1.9s ease-in-out 260ms infinite;
+  animation: tutorialAuraBreathe 2.4s ease-in-out 280ms infinite;
 }
 
 .tutorial-sparkle-burst {
   backface-visibility: hidden;
-  animation: tutorialSparkleBurst 420ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
+  animation: tutorialSparkleBurst 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .tutorial-line-wipe {
   display: block;
   backface-visibility: hidden;
-  animation: tutorialLineWipeLeft 220ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: tutorialLineWipeLeft 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .tutorial-card-spring-up {
   backface-visibility: hidden;
-  animation: tutorialCardSpringUp 240ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: tutorialCardSpringUp 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .tutorial-card-pop-out {
   backface-visibility: hidden;
-  animation: tutorialCardPopOut 150ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: tutorialCardPopOut 190ms cubic-bezier(0.32, 0, 0.67, 0) both;
 }
 
 .tutorial-popup-spring {
   backface-visibility: hidden;
-  animation: tutorialPopupSpring 250ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: tutorialPopupSpring 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .tutorial-beat-pop-in {
   backface-visibility: hidden;
-  animation: tutorialBeatPopIn 180ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: tutorialBeatPopIn 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .tutorial-beat-pop-out {
   backface-visibility: hidden;
-  animation: tutorialBeatPopOut 110ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: tutorialBeatPopOut 140ms cubic-bezier(0.32, 0, 0.67, 0) both;
 }
 
 .tutorial-mask-leave {
-  animation: tutorialMaskLeave 150ms ease-out both;
+  animation: tutorialMaskLeave 190ms cubic-bezier(0.32, 0, 0.67, 0) both;
 }
 
 @keyframes tutorialMaskLeave {
@@ -1027,17 +1098,17 @@ summary {
 }
 
 .tutorial-chapter-transition {
-  --tutorial-sweep-offset: 8%;
+  --tutorial-sweep-offset: 6%;
   background: linear-gradient(90deg, transparent, #AEEFD5 55%, transparent);
-  animation: tutorialChapterSweep 240ms var(--ease-graceful-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: tutorialChapterSweep 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .tutorial-chapter-transition[data-direction="back"] {
-  --tutorial-sweep-offset: -8%;
+  --tutorial-sweep-offset: -6%;
 }
 
 @keyframes tutorialChapterSweep {
-  from { opacity: 0.66; transform: translate3d(var(--tutorial-sweep-offset), 0, 0); }
+  from { opacity: 0.46; transform: translate3d(var(--tutorial-sweep-offset), 0, 0); }
   to { opacity: 0; transform: translate3d(0, 0, 0); }
 }
 

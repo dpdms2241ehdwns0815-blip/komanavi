@@ -112,6 +112,16 @@ export function encodeRemoteChatBody(
   if (extra.actorName?.trim()) meta.act = extra.actorName.trim().slice(0, 32);
   if (extra.mediaType && extra.mediaType !== 'text') meta.mediaType = extra.mediaType;
   if (extra.mediaUrl) meta.mediaUrl = extra.mediaUrl;
+  if (Array.isArray(extra.mediaUrls)) {
+    const cleanUrls = extra.mediaUrls.filter((u): u is string => typeof u === 'string' && u.trim().length > 0).slice(0, 6);
+    if (cleanUrls.length >= 2) meta.mu = cleanUrls;
+  }
+  if (typeof extra.mediaWidth === 'number' && Number.isFinite(extra.mediaWidth) && extra.mediaWidth > 0) {
+    meta.mw = Math.round(extra.mediaWidth);
+  }
+  if (typeof extra.mediaHeight === 'number' && Number.isFinite(extra.mediaHeight) && extra.mediaHeight > 0) {
+    meta.mh = Math.round(extra.mediaHeight);
+  }
   if (extra.scene) meta.scene = extra.scene;
   if (extra.fileName) meta.fileName = extra.fileName.slice(0, 80);
   if (typeof extra.fileSize === 'number') meta.fileSize = extra.fileSize;
@@ -165,6 +175,12 @@ export function decodeRemoteChatBody(rawBody: string | null | undefined): {
     }
     if (typeof parsed.mediaType === 'string') extra.mediaType = parsed.mediaType as ChatMessage['mediaType'];
     if (typeof parsed.mediaUrl === 'string') extra.mediaUrl = parsed.mediaUrl;
+    if (Array.isArray(parsed.mu)) {
+      const cleanUrls = parsed.mu.filter((u): u is string => typeof u === 'string' && u.trim().length > 0).slice(0, 6);
+      if (cleanUrls.length >= 2) extra.mediaUrls = cleanUrls;
+    }
+    if (typeof parsed.mw === 'number' && Number.isFinite(parsed.mw) && parsed.mw > 0) extra.mediaWidth = parsed.mw;
+    if (typeof parsed.mh === 'number' && Number.isFinite(parsed.mh) && parsed.mh > 0) extra.mediaHeight = parsed.mh;
     if (typeof parsed.scene === 'string') extra.scene = parsed.scene as ChatMessage['scene'];
     if (typeof parsed.fileName === 'string') extra.fileName = parsed.fileName;
     if (typeof parsed.fileSize === 'number') extra.fileSize = parsed.fileSize;

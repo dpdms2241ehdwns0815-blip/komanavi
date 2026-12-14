@@ -3,7 +3,6 @@
 import React from 'react';
 import Image from 'next/image';
 import { AppIcon } from '@/components/AppIcon';
-import { SheetGrabberBar } from '@/components/ModalPortal';
 import type { DeviceGalleryPhotoItem } from '@/lib/deviceGallery';
 import type { MediaQualityMode } from '@/lib/media/imageProcessor';
 
@@ -27,13 +26,15 @@ interface TelegramAttachSheetHeaderProps {
   grabberProps: React.ButtonHTMLAttributes<HTMLButtonElement> & { 'data-sheet-grabber'?: string };
   headerDragZoneRef: React.RefObject<HTMLDivElement | null>;
   headerHandlers: React.HTMLAttributes<HTMLDivElement>;
-  onChangeTab: (tab: 'gallery' | 'file' | 'location') => void;
   onOpenAlbum: () => void;
   onClose: () => void;
 }
 
 /**
- * Simplified Telegram-style sheet header shared across DM and group attachment sheets.
+ * KomaNavi-style sheet header:
+ * - Gallery: clean white header bar with drag grabber, count/title, album button, and close button
+ * - File: clean white header bar ("ファイルを選択" / "ファイル")
+ * - Location: drag grabber on half-sheet, back + title bar when expanded
  */
 export function TelegramAttachSheetHeader({
   activeTab,
@@ -42,78 +43,82 @@ export function TelegramAttachSheetHeader({
   grabberProps,
   headerDragZoneRef,
   headerHandlers,
-  onChangeTab,
   onOpenAlbum,
   onClose,
 }: TelegramAttachSheetHeaderProps) {
-  const title =
-    activeTab === 'gallery'
-      ? selectedCount > 0
-        ? `写真 ${selectedCount}枚選択済`
-        : 'ギャラリー'
-      : activeTab === 'file'
-        ? 'ファイル'
-        : '位置情報';
-
-  return (
-    <div
-      ref={headerDragZoneRef}
-      {...headerHandlers}
-      className="px-4 pt-2 pb-2.5 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] rounded-t-[20px] shrink-0 cursor-grab active:cursor-grabbing select-none"
-    >
-      <div className="flex justify-center mb-1.5">
-        <SheetGrabberBar grabberProps={grabberProps} isFullscreen={isFullscreen} />
-      </div>
-      <div className="flex items-center justify-between gap-2 min-w-0">
-        <h4 className="text-[15px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate min-w-0">
-          {title}
-        </h4>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {activeTab === 'gallery' ? (
+  if (activeTab === 'gallery') {
+    return (
+      <div
+        ref={headerDragZoneRef}
+        {...headerHandlers}
+        className="px-4 pt-2 pb-2.5 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] rounded-t-[20px] shrink-0 cursor-grab active:cursor-grabbing select-none"
+      >
+        <div className="flex justify-center mb-1.5">
+          <button
+            {...grabberProps}
+            type="button"
+            aria-label="シートサイズ切替"
+            className="w-9 h-1 rounded-full bg-[var(--kn-border-subtle)] block"
+          />
+        </div>
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <h4 className="text-[15px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate min-w-0">
+            {selectedCount > 0 ? `写真 ${selectedCount}枚選択済` : 'ギャラリー'}
+          </h4>
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={onOpenAlbum}
-              className="h-8 px-2.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 shrink-0 transition-colors smooth-tap"
+              className="h-8 px-2.5 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 shrink-0 transition-colors smooth-tap"
             >
               <AppIcon name="image" className="w-3.5 h-3.5 shrink-0" />
               <span>アルバム</span>
             </button>
-          ) : (
             <button
               type="button"
-              onClick={() => onChangeTab('gallery')}
-              aria-label="ギャラリー"
+              aria-label="閉じる"
+              onClick={onClose}
               className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
             >
-              <AppIcon name="image" className="w-4 h-4" />
+              <AppIcon name="close" className="w-4 h-4" />
             </button>
-          )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (activeTab === 'file') {
+    return (
+      <div
+        ref={headerDragZoneRef}
+        {...headerHandlers}
+        className="px-4 pt-2 pb-2.5 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] rounded-t-[20px] shrink-0 cursor-grab active:cursor-grabbing select-none"
+      >
+        <div className="flex justify-center mb-1.5">
           <button
+            {...grabberProps}
             type="button"
-            onClick={() => onChangeTab('file')}
-            aria-label="ファイル"
-            aria-pressed={activeTab === 'file'}
-            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors smooth-tap ${
-              activeTab === 'file'
-                ? 'bg-[#2563EB] text-white'
-                : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)]'
-            }`}
-          >
-            <AppIcon name="folder" className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeTab('location')}
-            aria-label="位置情報"
-            aria-pressed={activeTab === 'location'}
-            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors smooth-tap ${
-              activeTab === 'location'
-                ? 'bg-[#2563EB] text-white'
-                : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)]'
-            }`}
-          >
-            <AppIcon name="pinOutline" className="w-4 h-4" />
-          </button>
+            aria-label="シートサイズ切替"
+            className="w-9 h-1 rounded-full bg-[var(--kn-border-subtle)] block"
+          />
+        </div>
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            {isFullscreen && (
+              <button
+                type="button"
+                aria-label="戻る"
+                onClick={onClose}
+                className="w-7 h-7 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 smooth-tap"
+              >
+                <AppIcon name="chevronLeft" className="w-4 h-4" />
+              </button>
+            )}
+            <h4 className="text-[15px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate min-w-0">
+              ファイルを選択
+            </h4>
+          </div>
           <button
             type="button"
             aria-label="閉じる"
@@ -124,6 +129,120 @@ export function TelegramAttachSheetHeader({
           </button>
         </div>
       </div>
+    );
+  }
+
+  if (isFullscreen) {
+    return (
+      <div
+        ref={headerDragZoneRef}
+        {...headerHandlers}
+        className="px-4 pt-[max(10px,var(--sat))] pb-2.5 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] shrink-0 flex items-center justify-between gap-2 select-none"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            aria-label="閉じる"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 smooth-tap"
+          >
+            <AppIcon name="chevronLeft" className="w-5 h-5" />
+          </button>
+          <h4 className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate">位置を共有</h4>
+        </div>
+        <button
+          type="button"
+          aria-label="閉じる"
+          onClick={onClose}
+          className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
+        >
+          <AppIcon name="close" className="w-4 h-4" />
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      ref={headerDragZoneRef}
+      {...headerHandlers}
+      className="px-4 pt-2 pb-2 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] rounded-t-[20px] shrink-0 cursor-grab active:cursor-grabbing select-none"
+    >
+      <div className="flex justify-center mb-1">
+        <button
+          {...grabberProps}
+          type="button"
+          aria-label="シートサイズ切替"
+          className="w-9 h-1 rounded-full bg-[var(--kn-border-subtle)] block"
+        />
+      </div>
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <h4 className="text-[15px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate">
+          位置を共有
+        </h4>
+        <button
+          type="button"
+          aria-label="閉じる"
+          onClick={onClose}
+          className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
+        >
+          <AppIcon name="close" className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface TelegramAttachBottomDockProps {
+  activeTab: 'gallery' | 'file' | 'location';
+  onSelectTab: (tab: 'gallery' | 'file' | 'location') => void;
+  onOpenAlbum: () => void;
+}
+
+/**
+ * Floating white capsule 3-tab dock across Gallery / File / Location tabs.
+ */
+export function TelegramAttachBottomDock({
+  activeTab,
+  onSelectTab,
+  onOpenAlbum,
+}: TelegramAttachBottomDockProps) {
+  const tabs = [
+    { id: 'gallery', label: 'ギャラリー', icon: 'image' },
+    { id: 'file', label: 'ファイル', icon: 'folder' },
+    { id: 'location', label: '位置', icon: 'pinOutline' },
+  ] as const;
+
+  return (
+    <div
+      data-attach-dock
+      className="absolute left-1/2 -translate-x-1/2 bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] z-[430] w-[min(calc(100%-24px),320px)] px-1.5 py-1 rounded-full bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[0_4px_18px_rgba(25,31,40,0.12)] grid grid-cols-3 gap-1"
+    >
+      {tabs.map((tab) => {
+        const active = activeTab === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            aria-pressed={active}
+            onClick={() => {
+              if (active && tab.id === 'gallery') {
+                onOpenAlbum();
+              } else {
+                onSelectTab(tab.id);
+              }
+            }}
+            className={`py-1 px-2 rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors smooth-tap ${
+              active
+                ? 'bg-[#E8F3FF] text-[#3182F6] font-bold'
+                : 'text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)] font-semibold'
+            }`}
+          >
+            <AppIcon name={tab.icon} className="w-[18px] h-[18px] shrink-0" />
+            <span className="text-[10.5px] leading-tight whitespace-nowrap">{tab.label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -137,11 +256,14 @@ interface TelegramGalleryPanelProps {
   bindVideo: (el: HTMLVideoElement | null) => void;
   onCaptureCamera: () => void;
   onRequestGalleryAccess: () => void;
+  onOpenAlbum: () => void;
   onRemoveStagedPhoto: (id: string) => void;
   onToggleDevicePhoto: (photo: DeviceGalleryPhotoItem) => void;
   recentImages?: RecentGalleryThumb[];
   qualityMode: MediaQualityMode;
   onChangeQualityMode: (mode: MediaQualityMode) => void;
+  groupPhotos?: boolean;
+  onChangeGroupPhotos?: (next: boolean) => void;
   caption: string;
   onChangeCaption: (val: string) => void;
   uploading: boolean;
@@ -151,7 +273,7 @@ interface TelegramGalleryPanelProps {
 
 /**
  * Telegram-style 3-column square gallery grid with numbered blue selection badges
- * and a single bottom caption + send bar.
+ * and a single bottom caption + send bar shown when photos are selected.
  */
 export function TelegramGalleryPanel({
   stagedPhotos,
@@ -162,11 +284,14 @@ export function TelegramGalleryPanel({
   bindVideo,
   onCaptureCamera,
   onRequestGalleryAccess,
+  onOpenAlbum,
   onRemoveStagedPhoto,
   onToggleDevicePhoto,
   recentImages = [],
   qualityMode,
   onChangeQualityMode,
+  groupPhotos = true,
+  onChangeGroupPhotos,
   caption,
   onChangeCaption,
   uploading,
@@ -184,40 +309,57 @@ export function TelegramGalleryPanel({
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-[var(--kn-surface)]">
       {!loadingGallery && deviceGalleryPhotos.length === 0 && permissionRequired && (
-        <div className="px-3.5 py-2 bg-[var(--kn-surface-subtle)] border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 shrink-0">
+        <div className="px-3.5 py-2 pt-4 bg-[var(--kn-surface-subtle)] border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 shrink-0">
           <span className="text-[12px] text-[var(--kn-text-secondary)] truncate">
-            端末の写真を表示するにはアクセス許可が必要です
+            端末の写真を表示するには許可が必要です
           </span>
           <button
             type="button"
             onClick={onRequestGalleryAccess}
-            className="shrink-0 px-3 py-1.5 rounded-full bg-[#2563EB] text-white text-[11.5px] font-bold smooth-tap"
+            className="shrink-0 px-3 py-1.5 rounded-full bg-[#3182F6] text-white text-[11.5px] font-bold smooth-tap"
           >
             許可する
           </button>
         </div>
       )}
 
-      <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-[2px]">
-        <div className="grid grid-cols-3 gap-[2px]">
+      <div
+        style={{ containerType: 'inline-size' }}
+        className={`flex-1 min-h-0 overflow-y-auto no-scrollbar ${
+          stagedPhotos.length > 0 ? 'pb-2' : 'pb-[calc(76px+var(--sab))]'
+        }`}
+      >
+        <div
+          className="grid grid-cols-3 gap-[2px]"
+          style={{ gridAutoRows: 'calc((100cqw - 4px) / 3)' }}
+        >
           <button
             type="button"
             onClick={onCaptureCamera}
             aria-label="カメラで撮影"
-            className="aspect-square w-full relative overflow-hidden bg-[#18181B] text-white flex items-center justify-center smooth-tap"
+            className="row-span-2 relative w-full h-full overflow-hidden bg-[#18181B] text-white block p-0 smooth-tap"
           >
             <video
               ref={bindVideo}
               autoPlay
               playsInline
               muted
-              className={`absolute inset-0 w-full h-full object-cover transition-opacity ${
+              className={`block w-full h-full object-cover transition-opacity duration-150 ${
                 cameraReady ? 'opacity-100' : 'opacity-0'
               }`}
             />
-            <span className="relative z-10 w-10 h-10 rounded-full bg-black/40 flex items-center justify-center">
-              <AppIcon name="camera" className="w-6 h-6 text-white" />
-            </span>
+            {cameraReady ? (
+              <span className="absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-black/40 flex items-center justify-center">
+                <AppIcon name="camera" className="w-[18px] h-[18px] text-white" />
+              </span>
+            ) : (
+              <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-white/90">
+                <span className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center">
+                  <AppIcon name="camera" className="w-5 h-5 text-white" />
+                </span>
+                <span className="text-[11px] font-semibold">カメラ</span>
+              </span>
+            )}
           </button>
 
           {customStaged.map((item) => {
@@ -238,7 +380,7 @@ export function TelegramGalleryPanel({
                   sizes="150px"
                   className="object-cover scale-[0.94] rounded-[4px] transition-transform duration-150"
                 />
-                <span className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[#2563EB] text-white font-num text-[12px] font-bold border-[1.5px] border-white flex items-center justify-center shadow">
+                <span className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[#3182F6] text-white font-num text-[12px] font-bold border-[1.5px] border-white flex items-center justify-center shadow">
                   {orderIdx >= 0 ? orderIdx + 1 : 1}
                 </span>
               </button>
@@ -269,7 +411,7 @@ export function TelegramGalleryPanel({
                 <span
                   className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full font-num text-[12px] font-bold flex items-center justify-center shadow ${
                     isSelected
-                      ? 'bg-[#2563EB] text-white border-[1.5px] border-white'
+                      ? 'bg-[#3182F6] text-white border-[1.5px] border-white'
                       : 'border-[1.5px] border-white/90 bg-black/25'
                   }`}
                 >
@@ -307,75 +449,99 @@ export function TelegramGalleryPanel({
         </div>
 
         {showEmptyHint && (
-          <p className="px-4 py-6 text-center text-[12px] text-[var(--kn-text-muted)]">
-            右上の「アルバム」から写真を選択できます
-          </p>
+          <div className="px-4 py-6 flex flex-col items-center gap-2 text-center">
+            <p className="text-[12px] text-[var(--kn-text-muted)]">
+              端末の写真またはアルバムから選択できます
+            </p>
+            <button
+              type="button"
+              onClick={onOpenAlbum}
+              className="px-3.5 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1.5 smooth-tap"
+            >
+              <AppIcon name="image" className="w-3.5 h-3.5" />
+              <span>アルバムを開く</span>
+            </button>
+          </div>
         )}
       </div>
 
-      <div className="shrink-0 border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]">
-        {uploadError && (
-          <div
-            role="alert"
-            className="px-3 pt-2 pb-1 text-[11px] font-semibold text-[#BC1B2A] flex items-center justify-between gap-2"
-          >
-            <span className="truncate">{uploadError}</span>
+      {stagedPhotos.length > 0 && (
+        <div className="shrink-0 border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]">
+          {uploadError && (
+            <div
+              role="alert"
+              className="px-3 pt-2 pb-1 text-[11px] font-semibold text-[#BC1B2A] flex items-center justify-between gap-2"
+            >
+              <span className="truncate">{uploadError}</span>
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={onSend}
+                className="shrink-0 px-2.5 py-1 rounded-full bg-[#3182F6] text-white font-bold text-[10.5px]"
+              >
+                再試行
+              </button>
+            </div>
+          )}
+          <div className="px-3 py-2 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onChangeQualityMode(qualityMode === 'standard' ? 'hd' : 'standard')}
+              className={`shrink-0 h-9 px-2.5 rounded-full text-[11.5px] font-semibold transition-colors smooth-tap ${
+                qualityMode === 'hd'
+                  ? 'bg-[#2563EB] text-white font-bold'
+                  : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
+              }`}
+            >
+              {qualityMode === 'hd' ? '高画質' : '標準'}
+            </button>
+            {stagedPhotos.length >= 2 && onChangeGroupPhotos && (
+              <button
+                type="button"
+                aria-pressed={groupPhotos}
+                onClick={() => onChangeGroupPhotos(!groupPhotos)}
+                className={`shrink-0 h-9 px-2.5 rounded-full text-[11.5px] font-semibold transition-colors smooth-tap ${
+                  groupPhotos
+                    ? 'bg-[#2563EB] text-white font-bold'
+                    : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                }`}
+              >
+                まとめて
+              </button>
+            )}
+            <input
+              type="text"
+              value={caption}
+              onChange={(e) => onChangeCaption(e.target.value)}
+              placeholder="キャプションを追加..."
+              className="flex-1 min-w-0 h-9 rounded-full bg-[var(--kn-surface-subtle)] px-3 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
+            />
             <button
               type="button"
               disabled={uploading}
               onClick={onSend}
-              className="shrink-0 px-2.5 py-1 rounded-full bg-[#2563EB] text-white font-bold text-[10.5px]"
+              aria-label="写真を送信"
+              className="w-9 h-9 rounded-full bg-[#2563EB] text-white flex items-center justify-center shrink-0 relative disabled:opacity-40 smooth-tap"
             >
-              再試行
-            </button>
-          </div>
-        )}
-        <div className="px-3 py-2 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onChangeQualityMode(qualityMode === 'standard' ? 'hd' : 'standard')}
-            className={`shrink-0 h-9 px-2.5 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
-              qualityMode === 'hd'
-                ? 'bg-[#2563EB] text-white font-bold'
-                : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
-            }`}
-          >
-            {qualityMode === 'hd' ? '高画質' : '標準'}
-          </button>
-          <input
-            type="text"
-            value={caption}
-            onChange={(e) => onChangeCaption(e.target.value)}
-            placeholder="キャプションを追加..."
-            className="flex-1 min-w-0 h-9 rounded-full bg-[var(--kn-surface-subtle)] px-3.5 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
-          />
-          <button
-            type="button"
-            disabled={stagedPhotos.length === 0 || uploading}
-            onClick={onSend}
-            aria-label="写真を送信"
-            className="w-9 h-9 rounded-full bg-[#2563EB] text-white flex items-center justify-center shrink-0 relative disabled:opacity-40 smooth-tap"
-          >
-            <svg
-              className="w-4 h-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M22 2L11 13" />
-              <path d="M22 2l-7 20-4-9-9-4 20-7z" />
-            </svg>
-            {stagedPhotos.length > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#2563EB] text-white border-[1.5px] border-white font-num text-[10px] font-bold flex items-center justify-center">
+              <svg
+                className="w-4 h-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M22 2L11 13" />
+                <path d="M22 2l-7 20-4-9-9-4 20-7z" />
+              </svg>
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#3182F6] text-white border-[1.5px] border-white font-num text-[10px] font-bold flex items-center justify-center">
                 {stagedPhotos.length}
               </span>
-            )}
-          </button>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

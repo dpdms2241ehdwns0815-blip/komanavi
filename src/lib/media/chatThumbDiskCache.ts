@@ -15,10 +15,10 @@ const DB_NAME = 'komanavi_chat_thumb_cache_v1';
 const DB_VERSION = 1;
 const STORE_NAME = 'thumbs';
 
-export const CHAT_THUMB_DISK_CACHE_MAX_ENTRY_BYTES = 120 * 1024; // 120KB hard guard (320px thumbs are ~20-40KB)
-export const CHAT_THUMB_DISK_CACHE_MAX_ENTRIES = 120;
-export const CHAT_THUMB_DISK_CACHE_MAX_TOTAL_BYTES = 8 * 1024 * 1024; // 8MB
-export const CHAT_THUMB_DISK_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+export const CHAT_THUMB_DISK_CACHE_MAX_ENTRY_BYTES = 160 * 1024; // 160KB hard guard (640px Retina thumbs are ~40-96KB)
+export const CHAT_THUMB_DISK_CACHE_MAX_ENTRIES = 500;
+export const CHAT_THUMB_DISK_CACHE_MAX_TOTAL_BYTES = 40 * 1024 * 1024; // 40MB
+export const CHAT_THUMB_DISK_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
 
 export interface ChatThumbDiskCacheRecord {
   cacheKey: string;

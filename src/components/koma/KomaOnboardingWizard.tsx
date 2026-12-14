@@ -839,7 +839,7 @@ export function KomaOnboardingWizard({
                           setDraftSpecs((p) => ({ ...p, birthplace: '' }));
                         }
                       }}
-                      className={`${area.gridCls} py-2 px-1 rounded-[var(--kn-radius-sm)] flex flex-col items-center justify-center transition-colors smooth-tap ${
+                      className={`${area.gridCls} ${area.id === 'overseas' ? 'mt-3' : ''} py-2 px-1 rounded-[var(--kn-radius-sm)] flex flex-col items-center justify-center transition-colors smooth-tap ${
                         active
                           ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : hasSelectedPref

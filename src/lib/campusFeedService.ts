@@ -391,14 +391,24 @@ export async function updateIcebreakerRequestStatus(
   const client = supabase;
   if (!client || !/^[0-9a-f-]{36}$/i.test(requestId)) return false;
   try {
-    const { error } = await withRequestTimeout(10_000, (signal) =>
+    const { data, error } = await withRequestTimeout(10_000, (signal) =>
       client
         .from('campus_icebreaker_requests')
         .update({ status })
         .eq('id', requestId)
+        .select('sender_id')
         .abortSignal(signal)
+        .maybeSingle()
     );
-    return !error;
+    if (error) return false;
+    if (status === 'accepted' && data?.sender_id) {
+      void dispatchSocialPushEvent({
+        eventType: 'koma_match',
+        targetUserId: String(data.sender_id),
+        previewText: 'トークリクエストが承認されました！メッセージを送れます',
+      });
+    }
+    return true;
   } catch {
     return false;
   }

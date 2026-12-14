@@ -2,7 +2,6 @@ import { getRankForExp } from '@/data/constants';
 import {
   extractCourseTagFromBody,
   normalizeFleaPostStatus,
-  normalizeQuestionPostStatus,
 } from '@/lib/boardPostMeta';
 import { normalizeBoardPostImages, sanitizeExternalMediaUrl } from '@/lib/boardMedia';
 import { parseFleaSpotValue } from '@/lib/fleaMeetupSpot';
@@ -179,7 +178,6 @@ export function mapMaskedPostRow(params: {
     typeof row.flea_lat === 'number' ||
     typeof row.flea_lng === 'number';
   const validFleaStatus = hasFleaFields ? normalizeFleaPostStatus(row.flea_status) : undefined;
-  const questionStatus = hasFleaFields ? undefined : normalizeQuestionPostStatus(row.flea_status);
   const parsedFlea = hasFleaFields
     ? parseFleaSpotValue(row.flea_spot, row.flea_lat, row.flea_lng)
     : null;
@@ -198,7 +196,6 @@ export function mapMaskedPostRow(params: {
     title: row.title,
     body: cleanBody,
     ...(courseTag ? { courseTag } : {}),
-    ...(questionStatus ? { questionStatus } : {}),
     ...(images.length > 0 ? { images } : {}),
     ...(embedUrl ? { embedUrl } : {}),
     ...(hasFleaFields

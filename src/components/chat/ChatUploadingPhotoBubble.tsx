@@ -1,0 +1,212 @@
+'use client';
+
+import React, { useState } from 'react';
+import Image from 'next/image';
+
+const RING_RADIUS = 16;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+export function getChatPhotoAspectSize(
+  width?: number,
+  height?: number,
+  maxW = 260,
+  maxH = 320
+): { width: number; height: number } {
+  if (!width || !height || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return { width: Math.min(220, maxW), height: Math.min(165, maxH) };
+  }
+  const scale = Math.min(maxW / width, maxH / height, 1);
+  const scaledW = Math.max(96, Math.round(width * scale));
+  const scaledH = Math.max(72, Math.round(height * scale));
+  return { width: scaledW, height: scaledH };
+}
+
+export function ChatPhotoProgressBadge({ progress = 0 }: { progress?: number }) {
+  const pct = Math.max(0, Math.min(100, Math.round(progress)));
+  const dashOffset = RING_CIRCUMFERENCE * (1 - pct / 100);
+
+  return (
+    <div
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={pct}
+      aria-label={`読み込み ${pct}%`}
+      className="px-3 py-2.5 rounded-2xl bg-black/60 flex flex-col items-center justify-center gap-1 shadow-[0_2px_10px_rgba(0,0,0,0.22)]"
+    >
+      <svg className="w-9 h-9 -rotate-90" viewBox="0 0 40 40" aria-hidden="true">
+        <circle
+          cx="20"
+          cy="20"
+          r={RING_RADIUS}
+          fill="none"
+          stroke="rgba(255,255,255,0.28)"
+          strokeWidth="3.5"
+        />
+        <circle
+          cx="20"
+          cy="20"
+          r={RING_RADIUS}
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeDasharray={RING_CIRCUMFERENCE}
+          strokeDashoffset={dashOffset}
+          style={{ transition: 'stroke-dashoffset 160ms linear' }}
+        />
+      </svg>
+      <span className="font-num tabular-nums text-[11px] font-bold leading-none text-white">
+        {pct}%
+      </span>
+    </div>
+  );
+}
+
+interface ChatUploadingPhotoBubbleProps {
+  previewUrl: string;
+  progress?: number;
+  width?: number;
+  height?: number;
+  caption?: string;
+}
+
+/**
+ * Optimistic uploading photo bubble that preserves the image's natural aspect ratio
+ * from frame 0 and overlays a circular progress ring with the percentage label underneath.
+ */
+export function ChatUploadingPhotoBubble({
+  previewUrl,
+  progress = 0,
+  width,
+  height,
+  caption,
+}: ChatUploadingPhotoBubbleProps) {
+  const [measured, setMeasured] = useState<{ w: number; h: number } | null>(null);
+  const effW = width || measured?.w;
+  const effH = height || measured?.h;
+  const aspectStyle: React.CSSProperties | undefined =
+    effW && effH ? { aspectRatio: `${effW} / ${effH}` } : undefined;
+  const box = effW && effH ? getChatPhotoAspectSize(effW, effH, 260, 320) : null;
+
+  return (
+    <div className="flex flex-col items-end mt-1.5 kn-bubble-enter">
+      <div className="w-fit max-w-[min(78%,280px)] rounded-[20px] rounded-tr-[6px] overflow-hidden border border-line-subtle bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)]">
+        <div
+          style={
+            box
+              ? { width: `min(66vw, ${box.width}px)`, maxHeight: 320, ...aspectStyle }
+              : { minWidth: 140, minHeight: 105 }
+          }
+          className="relative flex items-center justify-center bg-[#F2F4F6]"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={previewUrl}
+            alt="アップロード中の写真"
+            onLoad={(e) => {
+              if (!effW || !effH) {
+                const nw = e.currentTarget.naturalWidth;
+                const nh = e.currentTarget.naturalHeight;
+                if (nw > 0 && nh > 0) setMeasured({ w: nw, h: nh });
+              }
+            }}
+            className="block w-auto max-w-[min(66vw,260px)] max-h-[320px] h-auto object-contain opacity-90"
+          />
+          <div className="absolute inset-0 bg-black/25 flex items-center justify-center pointer-events-none">
+            <ChatPhotoProgressBadge progress={progress} />
+          </div>
+        </div>
+        {caption && (
+          <div className="px-3 py-1.5 text-[12.5px] text-ink-primary whitespace-pre-wrap max-w-[min(66vw,260px)]">
+            {caption}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface ChatSentPhotoThumbProps {
+  src?: string;
+  alt: string;
+  mediaWidth?: number;
+  mediaHeight?: number;
+  downloadProgress?: number;
+  maxW?: number;
+  maxH?: number;
+}
+
+/**
+ * Sent chat photo renderer: maintains exact aspect ratio and displays the circular
+ * progress ring + percentage while resolving private R2 refs or decoding remote URLs.
+ */
+export function ChatSentPhotoThumb({
+  src,
+  alt,
+  mediaWidth,
+  mediaHeight,
+  downloadProgress = 0,
+  maxW = 280,
+  maxH = 320,
+}: ChatSentPhotoThumbProps) {
+  const [decodedSrc, setDecodedSrc] = useState<string | null>(null);
+  const imgElRef = React.useRef<HTMLImageElement | null>(null);
+  const box = getChatPhotoAspectSize(mediaWidth, mediaHeight, maxW, maxH);
+  const hasKnownDims = Boolean(mediaWidth && mediaHeight && mediaWidth > 0 && mediaHeight > 0);
+  const isInstantLocal = Boolean(src && (src.startsWith('blob:') || src.startsWith('data:')));
+  const isImageReady = Boolean(src && (isInstantLocal || decodedSrc === src));
+  const overlayProgress = src ? Math.max(downloadProgress, 92) : downloadProgress;
+
+  React.useLayoutEffect(() => {
+    const el = imgElRef.current;
+    if (src && el && el.complete && el.naturalWidth > 0) {
+      setDecodedSrc(src);
+    }
+  }, [src]);
+
+  if (!src) {
+    return (
+      <div
+        style={{
+          width: `min(66vw, ${box.width}px)`,
+          ...(hasKnownDims ? { aspectRatio: `${mediaWidth} / ${mediaHeight}`, maxHeight: maxH } : { height: box.height }),
+        }}
+        className="relative flex items-center justify-center bg-[#F2F4F6]"
+      >
+        <ChatPhotoProgressBadge progress={downloadProgress} />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      style={
+        hasKnownDims
+          ? { width: `min(66vw, ${box.width}px)`, aspectRatio: `${mediaWidth} / ${mediaHeight}`, maxHeight: maxH }
+          : undefined
+      }
+      className="relative flex items-center justify-center bg-[#F2F4F6]"
+    >
+      <Image
+        ref={imgElRef}
+        src={src}
+        alt={alt}
+        width={box.width}
+        height={box.height}
+        unoptimized
+        loading="eager"
+        decoding="async"
+        onLoad={() => setDecodedSrc(src)}
+        className={`block w-auto max-w-full max-h-[320px] h-auto object-contain transition-opacity duration-100 ${
+          isImageReady ? 'opacity-100' : 'opacity-0'
+        } ${hasKnownDims ? 'w-full h-full' : ''}`}
+      />
+      {!isImageReady && (
+        <div className="absolute inset-0 bg-black/20 flex items-center justify-center pointer-events-none transition-opacity duration-200">
+          <ChatPhotoProgressBadge progress={overlayProgress} />
+        </div>
+      )}
+    </div>
+  );
+}

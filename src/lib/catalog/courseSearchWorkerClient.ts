@@ -152,7 +152,13 @@ function runQuery(params) {
     if (params.day !== undefined && rec.day !== params.day) continue;
     if (params.period !== undefined && rec.period !== params.period) continue;
     if (normTagFilter) {
-      const okTag = rec.tags.includes(tagFilter) || entry.normTags.indexOf(normTagFilter) >= 0;
+      const okTag =
+        rec.tags.includes(tagFilter) ||
+        entry.normTags.indexOf(normTagFilter) >= 0 ||
+        (tagFilter === '#持込可' &&
+          (rec.tags.some((t) => t.indexOf('持込可') >= 0) ||
+            (rec.examInfo || '').indexOf('持込可') >= 0 ||
+            (rec.examInfo || '').indexOf('持ち込み可') >= 0));
       if (!okTag) continue;
     }
     if (v10Filter === 'rakutan' && !entry.isRakutan) continue;

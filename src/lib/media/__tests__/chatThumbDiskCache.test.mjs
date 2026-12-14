@@ -34,9 +34,9 @@ test('chatThumbDiskCache enforces thumb-only, account-scoped, bounded LRU, and l
   assert.match(diskCacheSrc, /objectKey\.includes\('-thumb\.'\)/);
   assert.match(diskCacheSrc, /export function buildThumbCacheKey\(userId: string, objectKey: string\): string/);
   assert.match(diskCacheSrc, /`\$\{userId\.trim\(\)\}::\$\{objectKey\.trim\(\)\}`/);
-  assert.match(diskCacheSrc, /CHAT_THUMB_DISK_CACHE_MAX_ENTRY_BYTES = 120 \* 1024/);
-  assert.match(diskCacheSrc, /CHAT_THUMB_DISK_CACHE_MAX_ENTRIES = 120/);
-  assert.match(diskCacheSrc, /CHAT_THUMB_DISK_CACHE_MAX_TOTAL_BYTES = 8 \* 1024 \* 1024/);
+  assert.match(diskCacheSrc, /CHAT_THUMB_DISK_CACHE_MAX_ENTRY_BYTES = 160 \* 1024/);
+  assert.match(diskCacheSrc, /CHAT_THUMB_DISK_CACHE_MAX_ENTRIES = 500/);
+  assert.match(diskCacheSrc, /CHAT_THUMB_DISK_CACHE_MAX_TOTAL_BYTES = 40 \* 1024 \* 1024/);
   assert.match(diskCacheSrc, /export async function clearChatThumbDiskCache\(\): Promise<void>/);
   assert.match(diskCacheSrc, /tx\.objectStore\(STORE_NAME\)\.clear\(\)/);
 });
@@ -60,8 +60,8 @@ test('mediaUploadClient integrates account-scoped thumb disk cache and clears it
   assert.match(uploadClientSrc, /getCachedChatThumbBlob\(session\.userId, objectKey\)/);
   assert.match(uploadClientSrc, /putCachedChatThumbBlob\(session\.userId, objectKey, blob\)/);
   assert.match(uploadClientSrc, /privateChatCacheEpoch \+= 1/);
-  assert.match(uploadClientSrc, /fetchPrivateChatObjectKey\(thumbKey, \{ persistThumb: true \}\)/);
-  assert.match(uploadClientSrc, /fetchPrivateChatObjectKey\(objectKey, \{ persistThumb: false \}\)/);
+  assert.match(uploadClientSrc, /fetchPrivateChatObjectKey\(thumbKey,\s*\{\s*persistThumb:\s*true[\s\S]{0,80}\}\)/);
+  assert.match(uploadClientSrc, /fetchPrivateChatObjectKey\(objectKey,\s*\{\s*persistThumb:\s*false[\s\S]{0,80}\}\)/);
 });
 
 test('RootLayout emits preconnect and dns-prefetch hints for Media API, R2, and Supabase origins', () => {
@@ -71,4 +71,27 @@ test('RootLayout emits preconnect and dns-prefetch hints for Media API, R2, and 
   assert.match(layoutSrc, /rel="preconnect"/);
   assert.match(layoutSrc, /rel="dns-prefetch"/);
   assert.match(layoutSrc, /parsed\.protocol !== 'https:'/);
+});
+
+test('instant 0ms chat photo hydration: sync lookup, send seeding, disk prewarm, and per-item resolution', () => {
+  const hookSrc = fs.readFileSync(
+    path.join(ROOT, 'src/hooks/useResolvedChatMediaUrls.ts'),
+    'utf8'
+  );
+  const chatMediaSrc = fs.readFileSync(
+    path.join(ROOT, 'src/lib/chatMediaService.ts'),
+    'utf8'
+  );
+  const messagesSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/MessagesChapter.tsx'),
+    'utf8'
+  );
+
+  assert.match(uploadClientSrc, /export function getCachedPrivateChatMediaUrlSync/);
+  assert.match(uploadClientSrc, /export function seedPrivateChatMediaCache/);
+  assert.match(uploadClientSrc, /export async function prewarmPrivateChatThumbsFromDisk/);
+  assert.match(hookSrc, /getChatMediaCachedUrlSync/);
+  assert.doesNotMatch(hookSrc, /Promise\.all\(/);
+  assert.match(chatMediaSrc, /seedPrivateChatMediaCache\(/);
+  assert.match(messagesSrc, /prewarmPrivateChatThumbsFromDisk\(/);
 });

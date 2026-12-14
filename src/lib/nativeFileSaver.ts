@@ -165,6 +165,22 @@ export async function saveMediaUrlFile(params: {
     }
   }
 
+  // On Web, cross-origin <a download> is ignored by browsers; fetch -> Blob -> ObjectURL guarantees download
+  if (/^https?:\/\//i.test(url) && typeof fetch === 'function' && typeof URL !== 'undefined') {
+    try {
+      const resp = await fetch(url);
+      if (resp.ok) {
+        const blob = await resp.blob();
+        const objUrl = URL.createObjectURL(blob);
+        const ok = triggerWebAnchorDownload(objUrl, filename);
+        window.setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
+        if (ok) return true;
+      }
+    } catch {
+      // Fall through to direct anchor download if CORS blocks fetch
+    }
+  }
+
   return triggerWebAnchorDownload(url, filename);
 }
 

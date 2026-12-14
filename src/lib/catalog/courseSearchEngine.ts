@@ -238,7 +238,12 @@ export function queryCourseSearchIndex(
 
     if (normTagFilter) {
       const hasTag =
-        rec.tags.includes(tagFilter) || entry.normTags.some((t) => t === normTagFilter);
+        rec.tags.includes(tagFilter) ||
+        entry.normTags.some((t) => t === normTagFilter) ||
+        (tagFilter === '#持込可' &&
+          (rec.tags.some((t) => t.includes('持込可')) ||
+            rec.examInfo.includes('持込可') ||
+            rec.examInfo.includes('持ち込み可')));
       if (!hasTag) continue;
     }
 

@@ -235,6 +235,7 @@ export function CourseSearchSheet({
 
   const activeSheetCloseRef = useRef(onClose);
   activeSheetCloseRef.current = onClose;
+  useOverlayLock(true, () => activeSheetCloseRef.current());
   useOverlayLock(Boolean(selectedCode), () => {
     setSelectedCode(null);
     setCrawlNotice(null);
@@ -425,7 +426,13 @@ export function CourseSearchSheet({
           [c.title, c.professor, c.courseCode, c.room, c.campusName ?? c.campus ?? '', ...c.tags],
           deferredQuery
         );
-        const matchTag = tagFilter === 'すべて' || c.tags.includes(tagFilter);
+        const matchTag =
+          tagFilter === 'すべて' ||
+          c.tags.includes(tagFilter) ||
+          (tagFilter === '#持込可' &&
+            (c.tags.some((t) => t.includes('持込可')) ||
+              c.examInfo.includes('持込可') ||
+              c.examInfo.includes('持ち込み可')));
         const matchV10 =
           v10Filter === 'none' ||
           (v10Filter === 'no_exam' && (c.tags.includes('#テストなし') || c.examInfo.includes('テストなし'))) ||
@@ -838,7 +845,7 @@ export function CourseSearchSheet({
                     <span>{vf.label}</span>
                   </button>
                 ))}
-                {['#六法持込可', '#出席重視'].map((tg) => (
+                {['#持込可', '#出席重視'].map((tg) => (
                   <button
                     key={tg}
                     onClick={() => setTagFilter((prev) => (prev === tg ? 'すべて' : tg))}
@@ -1004,14 +1011,14 @@ export function CourseSearchSheet({
                         type="text"
                         value={manualProf}
                         onChange={(e) => setManualProf(e.target.value)}
-                        placeholder="担当教員 (任意)"
+                        placeholder="担当教員"
                         className="bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
                       />
                       <input
                         type="text"
                         value={manualRoom}
                         onChange={(e) => setManualRoom(e.target.value)}
-                        placeholder="教室 (任意)"
+                        placeholder="教室"
                         className="bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
                       />
                       <input
@@ -1550,7 +1557,7 @@ export function CourseSearchSheet({
                         type="text"
                         value={revExamFormat}
                         onChange={(e) => setRevExamFormat(e.target.value)}
-                        placeholder="試験形式 例: 六法持込可"
+                        placeholder="試験形式 例: 持込可・レポート"
                         className="bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
                       />
                     </div>

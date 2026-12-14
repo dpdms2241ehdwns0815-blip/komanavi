@@ -10,6 +10,7 @@ import {
 } from '@/lib/boardMedia';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
+import { saveMediaUrlFile } from '@/lib/nativeFileSaver';
 import type { BoardPostImage } from '@/types/komanavi';
 
 function ShimmerBoardImg({
@@ -17,11 +18,13 @@ function ShimmerBoardImg({
   alt,
   width,
   height,
+  objectFit = 'cover',
 }: {
   src: string;
   alt: string;
   width: number;
   height: number;
+  objectFit?: 'cover' | 'contain';
 }) {
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -51,9 +54,9 @@ function ShimmerBoardImg({
         decoding="async"
         onLoad={() => setLoaded(true)}
         onError={() => setLoaded(true)}
-        className={`relative z-10 w-full h-full object-cover transition-opacity duration-200 ${
-          loaded ? 'opacity-100' : 'opacity-0'
-        }`}
+        className={`relative z-10 w-full ${
+          objectFit === 'contain' ? 'h-auto max-h-[75dvh] object-contain mx-auto' : 'h-full object-cover'
+        } transition-opacity duration-150 ${loaded ? 'opacity-100' : 'opacity-0'}`}
       />
     </>
   );
@@ -158,54 +161,33 @@ export function BoardDetailImageGallery({
 }) {
   if (!images || images.length === 0) return null;
 
-  if (images.length === 1) {
-    const img = images[0];
-    return (
-      <div className="pt-2">
-        <button
-          type="button"
-          onClick={() => onOpenLightbox(0)}
-          className="relative block w-full rounded-2xl overflow-hidden bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] smooth-tap"
-          style={{ aspectRatio: `${Math.max(1, img.width)} / ${Math.max(1, img.height)}`, maxHeight: '360px' }}
-        >
-          <ShimmerBoardImg
-            src={img.url || img.thumbUrl}
-            alt="添付画像"
-            width={img.width || 1200}
-            height={img.height || 900}
-          />
-          {img.mode === 'hd' && (
-            <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10.5px] font-bold">
-              HD
-            </span>
-          )}
-        </button>
-      </div>
-    );
-  }
-
   return (
-    <div className="pt-2 grid grid-cols-2 gap-2">
-      {images.map((img, idx) => (
-        <button
-          key={`${img.assetId ?? img.url}-${idx}`}
-          type="button"
-          onClick={() => onOpenLightbox(idx)}
-          className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] smooth-tap"
-        >
-          <ShimmerBoardImg
-            src={img.url || img.thumbUrl}
-            alt={`添付画像 ${idx + 1}`}
-            width={img.width || 800}
-            height={img.height || 600}
-          />
-          {img.mode === 'hd' && (
-            <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-bold">
-              HD
-            </span>
-          )}
-        </button>
-      ))}
+    <div className="pt-2 space-y-2.5">
+      {images.map((img, idx) => {
+        const hasDims = Boolean(img.width && img.height && img.width > 0 && img.height > 0);
+        return (
+          <button
+            key={`${img.assetId ?? img.url}-${idx}`}
+            type="button"
+            onClick={() => onOpenLightbox(idx)}
+            className="relative block w-full rounded-2xl overflow-hidden bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] smooth-tap"
+            style={hasDims ? { aspectRatio: `${img.width} / ${img.height}`, maxHeight: '75dvh' } : undefined}
+          >
+            <ShimmerBoardImg
+              src={img.url || img.thumbUrl}
+              alt={images.length === 1 ? '添付画像' : `添付画像 ${idx + 1}`}
+              width={img.width || 1200}
+              height={img.height || 900}
+              objectFit="contain"
+            />
+            {img.mode === 'hd' && (
+              <span className="absolute bottom-2 right-2 z-20 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10.5px] font-bold">
+                HD
+              </span>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -396,10 +378,23 @@ export function BoardImageLightboxModal({
     { topColor: '#000000', bottomColor: '#000000', dark: true }
   );
   const swipeRef = useRef<{ x: number; y: number; axis: 'pending' | 'horizontal' | 'vertical' } | null>(null);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
   if (images.length === 0) return null;
   const safeIdx = Math.max(0, Math.min(images.length - 1, index));
   const current = images[safeIdx];
+
+  const handleSaveBoardImage = async () => {
+    if (!current?.url || saveState === 'saving') return;
+    setSaveState('saving');
+    const ok = await saveMediaUrlFile({
+      url: current.url,
+      filename: `komanavi-board-${safeIdx + 1}.webp`,
+      showNativeToast: true,
+    });
+    setSaveState(ok ? 'saved' : 'error');
+    window.setTimeout(() => setSaveState('idle'), 2000);
+  };
 
   return (
     <ModalPortal>
@@ -451,14 +446,40 @@ export function BoardImageLightboxModal({
               </span>
             )}
           </div>
-          <button
-            type="button"
-            aria-label="閉じる"
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center smooth-tap"
-          >
-            <AppIcon name="close" className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleSaveBoardImage()}
+              disabled={saveState === 'saving'}
+              aria-label="画像を保存"
+              className="h-8 px-3 rounded-full bg-white/15 hover:bg-white/25 text-white text-[12px] font-bold inline-flex items-center gap-1.5 disabled:opacity-50 smooth-tap"
+            >
+              {saveState === 'saved' ? (
+                <AppIcon name="check" className="w-3.5 h-3.5" />
+              ) : (
+                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+                </svg>
+              )}
+              <span>
+                {saveState === 'saving'
+                  ? '保存中'
+                  : saveState === 'saved'
+                    ? '保存済'
+                    : saveState === 'error'
+                      ? '失敗'
+                      : '保存'}
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label="閉じる"
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center smooth-tap"
+            >
+              <AppIcon name="close" className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         <div className="relative flex-1 min-h-0 w-full flex items-center justify-center px-2 select-none">

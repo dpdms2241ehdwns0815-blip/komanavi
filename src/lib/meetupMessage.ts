@@ -68,9 +68,10 @@ export function getChatListMediaPreview(msg?: {
     return { icon: 'pin', label: '位置情報', text: spotText };
   }
 
-  if (msg.type === 'onetime' || msg.mediaType === 'image' || trimmed.startsWith('[写真]')) {
+  const isPhotoPlaceholder = /^\[写真(?:\s+\d+枚)?\](?:\s+.*)?$/.test(trimmed);
+  if (msg.type === 'onetime' || msg.mediaType === 'image' || isPhotoPlaceholder) {
     const labelText =
-      trimmed && !trimmed.startsWith('[写真]') && !['メディアを送信しました', '写真を送信しました'].includes(trimmed)
+      trimmed && !isPhotoPlaceholder && !['メディアを送信しました', '写真を送信しました'].includes(trimmed)
         ? trimmed
         : '写真';
     return { icon: 'camera', label: '写真', text: labelText };

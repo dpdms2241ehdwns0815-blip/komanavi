@@ -107,10 +107,8 @@ import {
 } from '@/lib/media/mediaUploadClient';
 import type { AccountRoleMode, BoardDirectoryItem, BoardPostImage, NoticeItem, PostComment, PostItem, TimetableCourse, UniversityName } from '@/types/komanavi';
 import {
-  inferQuestionPostIntent,
   normalizeFleaPostStatus,
   sanitizeCourseTagLabel,
-  type QuestionPostStatus,
 } from '@/lib/boardPostMeta';
 import { HeaderPill } from '@/components/ui/AppHeader';
 import { HomeSearchOverlay } from '@/components/HomeSearchOverlay';
@@ -149,7 +147,6 @@ interface HomeBoardChapterProps {
   onClearExternalOpenMiniSlug?: () => void;
   onTogglePostLike: (id: string) => void;
   onCycleFleaStatus?: (postId: string) => void;
-  onToggleQuestionStatus?: (postId: string) => void;
   onReportPost: (id: string) => void;
   onBlockAuthor?: (
     authorLabel: string,
@@ -170,7 +167,6 @@ interface HomeBoardChapterProps {
       images?: BoardPostImage[];
       embedUrl?: string | null;
       courseTag?: string;
-      questionStatus?: QuestionPostStatus;
     },
     fleaSpotCoords?: { lat: number; lng: number } | null
   ) => Promise<boolean>;
@@ -209,6 +205,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const liveNowMs = useChatClockTick();
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchCloseCooldownUntilRef = useRef(0);
+  const closeHomeSearch = useCallback(() => {
+    searchCloseCooldownUntilRef.current = Date.now() + 450;
+    setSearchOpen(false);
+  }, []);
   const [miniBoardInitialName, setMiniBoardInitialName] = useState('');
   const [obogFilterOnly, setObogFilterOnly] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -342,7 +343,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const [composeBoard, setComposeBoard] = useState<string>(OFFICIAL_BOARDS[0]);
   const [composeAnon, setComposeAnon] = useState(true);
   const [composeCourseTag, setComposeCourseTag] = useState<string>('');
-  const [composeQuestionOverride, setComposeQuestionOverride] = useState<boolean | null>(null);
   const [composeFleaSpot, setComposeFleaSpot] = useState<string>(FLEA_MEETUP_SPOTS[0]);
   const [composeFleaCoords, setComposeFleaCoords] = useState<FleaSpotCoords | null>(null);
   const [fleaPickerOpen, setFleaPickerOpen] = useState(false);
@@ -372,16 +372,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     }
     return list;
   }, [props.myCourses]);
-  const effectiveComposeIsQuestion =
-    composeBoard !== 'フリマ・譲ります' &&
-    (composeQuestionOverride !== null
-      ? composeQuestionOverride
-      : inferQuestionPostIntent({
-          board: composeBoard,
-          title: composeTitle,
-          body: composeBody,
-          courseTag: composeCourseTag,
-        }));
   const [composeEmbedUrl, setComposeEmbedUrl] = useDraftText(draftKey + '.link');
   const [composeBodyIncludeTrailing, setComposeBodyIncludeTrailing] = useState(false);
   const [committedDedicatedUrl, setCommittedDedicatedUrl] = useState('');
@@ -663,19 +653,17 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     setComposeSubmitting(true);
     try {
       const cleanCourseTag = sanitizeCourseTagLabel(composeCourseTag);
-      const questionStatus = effectiveComposeIsQuestion ? ('回答受付中' as const) : undefined;
       const published = await props.onCreatePost(
         composeBoard,
         composeAnon,
         composeTitle.trim(),
         composeBody.trim(),
         composeBoard === 'フリマ・譲ります' ? (composeFleaSpot.trim() || '正門前') : undefined,
-        readyImages.length > 0 || finalEmbedUrl || cleanCourseTag || questionStatus
+        readyImages.length > 0 || finalEmbedUrl || cleanCourseTag
           ? {
               ...(readyImages.length > 0 ? { images: readyImages } : {}),
               ...(finalEmbedUrl ? { embedUrl: finalEmbedUrl } : {}),
               ...(cleanCourseTag ? { courseTag: cleanCourseTag } : {}),
-              ...(questionStatus ? { questionStatus } : {}),
             }
           : undefined,
         composeBoard === 'フリマ・譲ります' ? composeFleaCoords : undefined
@@ -712,7 +700,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       setComposeTitle('');
       setComposeBody('');
       setComposeCourseTag('');
-      setComposeQuestionOverride(null);
       setComposeFleaSpot(FLEA_MEETUP_SPOTS[0]);
       setComposeFleaCoords(null);
 
@@ -836,6 +823,12 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         return;
       }
       if (stepId === 'home_board_sort') {
+        setSearchOpen(false);
+        setShowCompose(false);
+        setDetailPostId(null);
+        setActiveNotice(null);
+        setCardActionMenuId(null);
+        setRecentBoardMenuName(null);
         setActiveBoardRoom('履修・過去問');
       }
     };
@@ -860,7 +853,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
   const homePull = usePullToRefresh({
     getScrollTop: () => homeRootRef.current?.parentElement?.scrollTop ?? 0,
-    onRefresh: runBoardRefresh,
+    onRefresh: async () => {
+      noticeScrollRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+      await runBoardRefresh();
+    },
   });
 
   const roomPull = usePullToRefresh({
@@ -873,6 +869,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const hotSectionTopRef = useRef<HTMLDivElement | null>(null);
   const boardChipScrollRef = useRef<HTMLDivElement | null>(null);
   const noticeScrollRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    noticeScrollRef.current?.scrollTo({ left: 0, behavior: 'auto' });
+  }, [props.notices.length, props.uni]);
   const hStripDrag = useRef<{
     el: HTMLDivElement | null;
     startX: number;
@@ -1538,35 +1537,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   </>
                 );
               })()}
-              {p.board !== 'フリマ・譲ります' && p.questionStatus && (
-                p.isMine && props.onToggleQuestionStatus ? (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      props.onToggleQuestionStatus?.(p.id);
-                    }}
-                    title="質問ステータスを切替"
-                    className={`px-2 py-0.5 rounded-[var(--kn-radius-xs)] text-[11px] font-semibold shrink-0 smooth-tap bg-[var(--kn-surface-subtle)] ${
-                      p.questionStatus === '解決済み'
-                        ? 'text-[var(--kn-text-muted)]'
-                        : 'text-[var(--kn-brand)]'
-                    }`}
-                  >
-                    {p.questionStatus}
-                  </button>
-                ) : (
-                  <span
-                    className={`px-2 py-0.5 rounded-[var(--kn-radius-xs)] text-[11px] font-semibold shrink-0 bg-[var(--kn-surface-subtle)] ${
-                      p.questionStatus === '解決済み'
-                        ? 'text-[var(--kn-text-muted)]'
-                        : 'text-[var(--kn-brand)]'
-                    }`}
-                  >
-                    {p.questionStatus}
-                  </span>
-                )
-              )}
             </div>
             <div className="flex items-center gap-1.5 font-num text-[11px] text-[var(--kn-text-muted)] shrink-0">
               {miniMetaMap[p.board]?.pinnedNoticePostId === p.id && (
@@ -1726,46 +1696,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       {...homePull.handlers}
       className="pb-4 relative min-h-full bg-[var(--kn-bg)]"
     >
-      <PullToRefreshIndicator
-        indicatorRef={homePull.indicatorRef}
-        pullPx={homePull.pullPx}
-        refreshing={homePull.refreshing}
-        armed={homePull.armed}
-      />
-      <div
-        ref={homePull.contentRef}
-        style={homePull.contentStyle}
-        className={`relative z-10 ${homePull.contentClassName}`}
-      >
-      {searchOpen && <HomeSearchOverlay
-        query={searchQuery}
-        uni={props.uni}
-        boards={searchableBoards}
-        posts={searchablePosts}
-        courses={props.courseCatalog}
-        now={liveNowMs}
-        onQueryChange={setSearchQuery}
-        onClose={() => setSearchOpen(false)}
-        onOpenBoard={(name) => { setSearchOpen(false); openBoardRoom(name); }}
-        onOpenPost={(post) => { setSearchOpen(false); void openPostWithGuestMetering(post); }}
-        onOpenCourse={(course) => {
-          setSearchOpen(false);
-          if (props.onOpenCourseDetailFromSearch) props.onOpenCourseDetailFromSearch(course);
-          else props.onOpenCourseSearch?.(course.title);
-        }}
-        onOpenProfessor={(profName) => {
-          setSearchOpen(false);
-          if (props.onOpenProfessorFromSearch) props.onOpenProfessorFromSearch(profName);
-          else props.onOpenCourseSearch?.(profName);
-        }}
-        onCreateBoard={(name) => {
-          if (requireAuthForGuest('ミニ板の作成には在学生認証（.ac.jp）が必要です。', 'ミニ板作成は在学生限定です')) return;
-          setMiniBoardInitialName(name);
-          setSearchOpen(false);
-          setShowMiniModal(true);
-        }}
-      />}
-      {/* Home Header */}
+      {/* Home Header stays pinned outside Pull-to-Refresh transform so sticky top-0 never detaches on scroll */}
       <AppHeader
         variant="canvas"
         left={<span className="kn-chapter-title min-w-0 truncate">{props.uni}</span>}
@@ -1798,6 +1729,46 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           </>
         }
       />
+      <div className="relative">
+      <PullToRefreshIndicator
+        indicatorRef={homePull.indicatorRef}
+        pullPx={homePull.pullPx}
+        refreshing={homePull.refreshing}
+        armed={homePull.armed}
+      />
+      <div
+        ref={homePull.contentRef}
+        style={homePull.contentStyle}
+        className={`relative z-10 ${homePull.contentClassName}`}
+      >
+      {searchOpen && <HomeSearchOverlay
+        query={searchQuery}
+        uni={props.uni}
+        boards={searchableBoards}
+        posts={searchablePosts}
+        courses={props.courseCatalog}
+        now={liveNowMs}
+        onQueryChange={setSearchQuery}
+        onClose={closeHomeSearch}
+        onOpenBoard={(name) => { closeHomeSearch(); openBoardRoom(name); }}
+        onOpenPost={(post) => { closeHomeSearch(); void openPostWithGuestMetering(post); }}
+        onOpenCourse={(course) => {
+          closeHomeSearch();
+          if (props.onOpenCourseDetailFromSearch) props.onOpenCourseDetailFromSearch(course);
+          else props.onOpenCourseSearch?.(course.title);
+        }}
+        onOpenProfessor={(profName) => {
+          closeHomeSearch();
+          if (props.onOpenProfessorFromSearch) props.onOpenProfessorFromSearch(profName);
+          else props.onOpenCourseSearch?.(profName);
+        }}
+        onCreateBoard={(name) => {
+          if (requireAuthForGuest('ミニ板の作成には在学生認証（.ac.jp）が必要です。', 'ミニ板作成は在学生限定です')) return;
+          setMiniBoardInitialName(name);
+          closeHomeSearch();
+          setShowMiniModal(true);
+        }}
+      />}
 
       {props.accountRoleMode === 'obog' && (
         <div className="mx-3.5 mt-2 px-4 py-2.5 kn-section-card flex items-center justify-between gap-2 text-[12px]">
@@ -1824,8 +1795,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             autoCapitalize="none"
             spellCheck={false}
             value={searchQuery}
+            onClick={() => setSearchOpen(true)}
             onFocus={(e) => {
               if (e.currentTarget.value.trim() && cleanSearchInput(e.currentTarget.value) === '') setSearchQuery('');
+              e.currentTarget.blur();
+              if (Date.now() < searchCloseCooldownUntilRef.current) return;
               setSearchOpen(true);
             }}
             onChange={(e) => {
@@ -1879,7 +1853,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               hStripDidDragRef.current = false;
             }
           }}
-          className="-mx-3.5 px-3.5 flex items-center gap-2 overflow-x-auto no-scrollbar touch-manipulation cursor-grab active:cursor-grabbing"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+          className="-mx-3.5 px-3.5 flex items-center gap-2 overflow-x-auto overscroll-x-contain no-scrollbar touch-pan-x cursor-grab active:cursor-grabbing"
         >
           <button
             type="button"
@@ -2039,7 +2014,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         )}
       </div>
 
-      {/* Horizontal Swipeable Notices (Drag & Scroll Guarded) */}
+      {/* Horizontal Swipeable Notices (Free Momentum Scroll, Chapter-Swipe Guarded) */}
       <div
         ref={noticeScrollRef}
         data-no-chapter-swipe="strict"
@@ -2055,16 +2030,28 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             hStripDidDragRef.current = false;
           }
         }}
-        className="px-3.5 pb-3.5 flex items-stretch gap-2.5 overflow-x-auto no-scrollbar touch-manipulation cursor-grab active:cursor-grabbing"
+        style={{ WebkitOverflowScrolling: 'touch' }}
+        className="px-3.5 pb-3.5 flex items-stretch gap-2.5 overflow-x-auto overscroll-x-contain no-scrollbar touch-pan-x cursor-grab active:cursor-grabbing"
       >
-        {props.notices.map((n) => {
+        {[...props.notices]
+          .sort((a, b) => {
+            const rank = (n: typeof a) => {
+              const t = `${n.tag ?? ''} ${n.title ?? ''}`;
+              if (t.includes('交通')) return 0;
+              if (t.includes('履修') || t.includes('休講')) return 1;
+              if (t.includes('試験') || t.includes('課題')) return 2;
+              return 3;
+            };
+            return rank(a) - rank(b);
+          })
+          .map((n) => {
           const fallbackRight = formatNoticeRelativeDate(n.publishedAtIso || n.time, { now: liveNowMs });
           const card = formatHomeNoticeSummaryCard(n, fallbackRight);
           return (
             <div
               key={n.id}
               onClick={() => setActiveNotice(n)}
-              className="kn-section-card w-[276px] sm:w-[308px] shrink-0 p-3.5 cursor-pointer hover:bg-[var(--kn-surface-hover)] transition-colors kn-press flex flex-col justify-between"
+              className="kn-section-card snap-start w-[276px] sm:w-[308px] shrink-0 p-3.5 cursor-pointer hover:bg-[var(--kn-surface-hover)] transition-colors kn-press flex flex-col justify-between"
             >
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-2 min-w-0">
@@ -2232,6 +2219,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           </button>
         )}
       </div>
+    </div>
     </div>
 
     {/* Dedicated Board Room Overlay (DCInside + Everytime Anonymity System) */}
@@ -2954,7 +2942,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   {myCourseTagOptions.length > 0 && (
                     <div className="space-y-1.5 shrink-0">
                       <span className="block text-[12px] font-bold text-[var(--kn-text-secondary)]">
-                        時間割の講義タグ（任意）
+                        時間割の講義タグ
                       </span>
                       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                         <button
@@ -2986,29 +2974,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                           );
                         })}
                       </div>
-                    </div>
-                  )}
-                  {composeBoard !== 'フリマ・譲ります' && (
-                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] shrink-0">
-                      <span className="text-[12px] font-semibold text-[var(--kn-text-primary)]">
-                        質問ステータス（回答受付中）
-                      </span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={effectiveComposeIsQuestion}
-                        onClick={() => {
-                          const nextVal = !effectiveComposeIsQuestion;
-                          setComposeQuestionOverride(nextVal);
-                        }}
-                        className={`px-2.5 py-1 kn-control text-[11px] font-bold transition smooth-tap ${
-                          effectiveComposeIsQuestion
-                            ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
-                            : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] border border-[var(--kn-border-subtle)]'
-                        }`}
-                      >
-                        {effectiveComposeIsQuestion ? 'ON' : 'OFF'}
-                      </button>
                     </div>
                   )}
                   {composeBoard === 'フリマ・譲ります' && (
@@ -3424,48 +3389,20 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               <div ref={postSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
                 <div>
                   <h2 className="text-[16px] font-bold leading-[1.4]">{activePost.title}</h2>
-                  {(activePost.courseTag || (activePost.board !== 'フリマ・譲ります' && activePost.questionStatus)) && (
+                  {activePost.courseTag && (
                     <div className="mt-2 flex items-center gap-2.5 flex-wrap">
-                      {activePost.board !== 'フリマ・譲ります' && activePost.questionStatus && (
-                        activePost.isMine && props.onToggleQuestionStatus ? (
-                          <button
-                            type="button"
-                            onClick={() => props.onToggleQuestionStatus?.(activePost.id)}
-                            title="タップして質問ステータスを切替"
-                            className={`px-2.5 py-0.5 rounded-[var(--kn-radius-xs)] text-[11px] font-semibold smooth-tap bg-[var(--kn-surface-subtle)] ${
-                              activePost.questionStatus === '解決済み'
-                                ? 'text-[var(--kn-text-muted)]'
-                                : 'text-[var(--kn-brand)]'
-                            }`}
-                          >
-                            {activePost.questionStatus} · 切替
-                          </button>
-                        ) : (
-                          <span
-                            className={`px-2 py-0.5 rounded-[var(--kn-radius-xs)] text-[11px] font-semibold bg-[var(--kn-surface-subtle)] ${
-                              activePost.questionStatus === '解決済み'
-                                ? 'text-[var(--kn-text-muted)]'
-                                : 'text-[var(--kn-brand)]'
-                            }`}
-                          >
-                            {activePost.questionStatus}
-                          </span>
-                        )
-                      )}
-                      {activePost.courseTag && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const tag = activePost.courseTag!;
-                            setDetailPostId(null);
-                            setActiveCourseTagFilter(tag);
-                            setHotPage(1);
-                          }}
-                          className="inline-flex items-center text-[12px] font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-brand)] border-b border-[var(--kn-border-subtle)] leading-tight pb-[1px] smooth-tap"
-                        >
-                          #{activePost.courseTag}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const tag = activePost.courseTag!;
+                          setDetailPostId(null);
+                          setActiveCourseTagFilter(tag);
+                          setHotPage(1);
+                        }}
+                        className="inline-flex items-center text-[12px] font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-brand)] border-b border-[var(--kn-border-subtle)] leading-tight pb-[1px] smooth-tap"
+                      >
+                        #{activePost.courseTag}
+                      </button>
                     </div>
                   )}
                   {activePost.board === 'フリマ・譲ります' && (() => {
@@ -4010,19 +3947,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   badge: normalizeFleaPostStatus(p.fleaStatus),
                   onClick: () => {
                     props.onCycleFleaStatus?.(p.id);
-                    setCardActionMenuId(null);
-                  },
-                },
-              ]
-            : []),
-          ...(p.isMine && p.board !== 'フリマ・譲ります' && p.questionStatus && props.onToggleQuestionStatus
-            ? [
-                {
-                  key: 'questionStatus',
-                  label: p.questionStatus === '解決済み' ? '回答受付中に戻す' : '質問を解決済みにする',
-                  badge: p.questionStatus,
-                  onClick: () => {
-                    props.onToggleQuestionStatus?.(p.id);
                     setCardActionMenuId(null);
                   },
                 },

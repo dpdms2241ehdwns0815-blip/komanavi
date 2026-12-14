@@ -9,10 +9,10 @@ import { useDraftText } from '@/hooks/useDraftText';
 import {
   isDirectPlayableMediaUrl,
   resolveChatMediaDisplayUrl,
-  useResolvedChatMediaUrls,
+  useResolvedChatMediaState,
 } from '@/hooks/useResolvedChatMediaUrls';
 import { WallpaperChoices } from '@/components/chat/WallpaperChoices';
-import { backgroundName } from '@/lib/chatWallpaper';
+import { backgroundName, getChatWallpaperSystemColors } from '@/lib/chatWallpaper';
 import { useReplySwipe, MessageCopy } from '@/components/chat/MessageActions';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
@@ -23,6 +23,8 @@ import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { useDelayedLoading } from '@/hooks/useDelayedLoading';
 import { ChatFloatingDatePill, ChatInlineDateDivider } from '@/components/ChatFloatingDatePill';
 import { ChatEmojiPicker } from '@/components/chat/ChatEmojiPicker';
+import { ChatPhotoLightbox, type ChatLightboxItem } from '@/components/chat/ChatPhotoLightbox';
+import { prewarmPrivateChatThumbsFromDisk } from '@/lib/media/mediaUploadClient';
 import { getStandaloneEmojiSizeClass, isStandaloneEmojiMessage } from '@/lib/chatEmoji';
 import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
 import { sliceProgressiveWindow } from '@/hooks/useProgressiveList';
@@ -125,6 +127,7 @@ import {
   TelegramAttachSheetModal,
   type TelegramChatAttachmentPayload,
 } from '@/components/chat/TelegramAttachSheetModal';
+import { ChatSentPhotoThumb, ChatUploadingPhotoBubble } from '@/components/chat/ChatUploadingPhotoBubble';
 import { formatFileSizeLabel, getChatMediaSignedUrl, uploadChatMediaFile } from '@/lib/chatMediaService';
 import { parseMeetupText } from '@/lib/meetupMessage';
 import { isAndroidNativeApp, saveMediaUrlFile } from '@/lib/nativeFileSaver';
@@ -646,9 +649,8 @@ export function CampusGroupsAndOpenChat({
     { ignoreSelectors: ['[data-openchat-context-menu]'], dismissOnScroll: true }
   );
   const [openChatViewerMedia, setOpenChatViewerMedia] = useState<{
-    url?: string;
-    fileName?: string;
-    mimeType?: string;
+    items: ChatLightboxItem[];
+    initialIndex: number;
   } | null>(null);
   const [openChatPlayingVoiceId, setOpenChatPlayingVoiceId] = useState<string | null>(null);
   const [openChatVoiceSpeed, setOpenChatVoiceSpeed] = useState<1 | 1.5>(1);
@@ -1025,6 +1027,9 @@ export function CampusGroupsAndOpenChat({
   useEffect(() => {
     if (externalOpenCreateSignal > 0) {
       setFormError(null);
+      setActiveRoomId(null);
+      setDetailRoomId(null);
+      setManagerRoomId(null);
       setCreateStep(1);
       setNewCoverImageUrl((prev) => prev || GROUP_DEFAULT_COVER);
       setCreateOpen(true);
@@ -1249,11 +1254,21 @@ export function CampusGroupsAndOpenChat({
         : [],
     [activeRoom, chatNowMs]
   );
-  const openChatMediaRefs = useMemo(
-    () => activeRoomSortedMessages.map((m) => m.mediaUrl),
-    [activeRoomSortedMessages]
-  );
-  const resolvedOpenChatMediaMap = useResolvedChatMediaUrls(openChatMediaRefs);
+  const openChatMediaRefs = useMemo(() => {
+    const refs: Array<string | undefined> = [];
+    for (const m of activeRoomSortedMessages) {
+      if (m.mediaUrl) refs.push(m.mediaUrl);
+      if (m.mediaUrls) {
+        for (const u of m.mediaUrls) refs.push(u);
+      }
+    }
+    return refs;
+  }, [activeRoomSortedMessages]);
+  const { resolvedMap: resolvedOpenChatMediaMap, progressMap: openChatMediaProgressMap } = useResolvedChatMediaState(openChatMediaRefs);
+  useEffect(() => {
+    if (!remoteUserId || openChatMediaRefs.length === 0) return;
+    void prewarmPrivateChatThumbsFromDisk(openChatMediaRefs, remoteUserId);
+  }, [openChatMediaRefs, remoteUserId]);
   const openChatSearchMatchIds = useMemo(
     () => findChatSearchMatchIds(activeRoomSortedMessages.map((m) => ({ ...m, from: m.msgType === 'system' ? ('system' as const) : m.isMe ? ('me' as const) : ('them' as const) })), chatSearchQuery),
     [activeRoomSortedMessages, chatSearchQuery]
@@ -1270,6 +1285,37 @@ export function CampusGroupsAndOpenChat({
     activeRoomTailMsg?.msgType === 'system' ||
     activeRoomTailMsg?.senderName === 'システム' ||
     activeRoomTailMsg?.senderName === '安全チェックイン';
+  const [openChatUploadingPhotos, setOpenChatUploadingPhotos] = useState<
+    Array<{ id: string; roomId: string; previewUrl: string; progress: number; width?: number; height?: number; caption?: string }>
+  >([]);
+  const activeOpenChatBlobUrlsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const nextUrls = new Set(openChatUploadingPhotos.map((p) => p.previewUrl));
+    activeOpenChatBlobUrlsRef.current.forEach((prevUrl) => {
+      if (!nextUrls.has(prevUrl) && prevUrl.startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(prevUrl);
+        } catch {
+          // ignore
+        }
+      }
+    });
+    activeOpenChatBlobUrlsRef.current = nextUrls;
+  }, [openChatUploadingPhotos]);
+  useEffect(() => {
+    return () => {
+      activeOpenChatBlobUrlsRef.current.forEach((url) => {
+        if (url.startsWith('blob:')) {
+          try {
+            URL.revokeObjectURL(url);
+          } catch {
+            // ignore
+          }
+        }
+      });
+      activeOpenChatBlobUrlsRef.current.clear();
+    };
+  }, []);
   const openChatTypingPeer =
     (activeRoomKey ? qaTypingGroupPeers[activeRoomKey] || remoteTypingPeers[activeRoomKey] : undefined) || null;
   const {
@@ -1290,12 +1336,10 @@ export function CampusGroupsAndOpenChat({
     setActiveRoomWallpaper(loadChatWallpaper(wallpaperScope, activeRoomKey));
   }, [activeRoomKey, wallpaperScope]);
 
+  const roomWallpaperSystemColors = getChatWallpaperSystemColors(activeRoomWallpaper);
   useSystemBarOverride(
     Boolean(activeRoomKey),
-    {
-      topColor: '#FFFFFF',
-      bottomColor: '#FFFFFF',
-    },
+    roomWallpaperSystemColors,
     {
       topColor: activeRoomWallpaper ? '#1C202B' : '#181C26',
       bottomColor: activeRoomWallpaper ? '#1C202B' : '#181C26',
@@ -2376,6 +2420,9 @@ export function CampusGroupsAndOpenChat({
         extra: {
           mediaType: msgFields.mediaType,
           mediaUrl: msgFields.mediaUrl,
+          ...(msgFields.mediaUrls ? { mediaUrls: msgFields.mediaUrls } : {}),
+          mediaWidth: msgFields.mediaWidth,
+          mediaHeight: msgFields.mediaHeight,
           fileName: msgFields.fileName,
           fileSize: msgFields.fileSize,
           mimeType: msgFields.mimeType,
@@ -2441,6 +2488,9 @@ export function CampusGroupsAndOpenChat({
       extra: {
         mediaType: failedMsg.mediaType,
         mediaUrl: failedMsg.mediaUrl,
+        ...(failedMsg.mediaUrls ? { mediaUrls: failedMsg.mediaUrls } : {}),
+        mediaWidth: failedMsg.mediaWidth,
+        mediaHeight: failedMsg.mediaHeight,
         fileName: failedMsg.fileName,
         fileSize: failedMsg.fileSize,
         mimeType: failedMsg.mimeType,
@@ -2580,6 +2630,9 @@ export function CampusGroupsAndOpenChat({
       text: payload.text,
       mediaType: payload.mediaType,
       mediaUrl: payload.mediaUrl,
+      ...(payload.mediaUrls ? { mediaUrls: payload.mediaUrls } : {}),
+      mediaWidth: payload.mediaWidth,
+      mediaHeight: payload.mediaHeight,
       fileName: payload.fileName,
       fileSize: payload.fileSize,
       mimeType: payload.mimeType,
@@ -2663,13 +2716,28 @@ export function CampusGroupsAndOpenChat({
     });
   };
 
-  const openOpenChatMediaBubble = async (msg: CampusOpenChatMessage) => {
+  const openOpenChatMediaBubble = async (msg: CampusOpenChatMessage, initialIndex = 0) => {
     void hapticLight();
-    const resolvedUrl = msg.mediaUrl ? await getChatMediaSignedUrl(msg.mediaUrl) : undefined;
+    const refs =
+      msg.mediaUrls && msg.mediaUrls.length >= 2
+        ? msg.mediaUrls
+        : msg.mediaUrl
+          ? [msg.mediaUrl]
+          : [];
+    if (refs.length === 0) return;
+    const items: ChatLightboxItem[] = await Promise.all(
+      refs.map(async (ref, idx) => {
+        const cached = resolveChatMediaDisplayUrl(ref, resolvedOpenChatMediaMap);
+        const url = cached || (await getChatMediaSignedUrl(ref));
+        return {
+          url,
+          fileName: refs.length > 1 ? `${msg.fileName || '写真'} (${idx + 1}/${refs.length})` : msg.fileName,
+        };
+      })
+    );
     setOpenChatViewerMedia({
-      url: resolvedUrl,
-      fileName: msg.fileName,
-      mimeType: msg.mimeType,
+      items,
+      initialIndex: Math.max(0, Math.min(items.length - 1, initialIndex)),
     });
   };
 
@@ -3611,6 +3679,7 @@ export function CampusGroupsAndOpenChat({
                 chatDrawerBackdropRef.current.style.opacity = '';
               }
             }}
+            data-paper={activeRoomWallpaper?.startsWith('data:') ? 'photo' : activeRoomWallpaper || 'grid'}
             style={
               activeRoomWallpaper?.startsWith('data:image/')
                 ? {
@@ -3620,8 +3689,8 @@ export function CampusGroupsAndOpenChat({
                   }
                 : undefined
             }
-            className={`absolute inset-0 z-50 flex flex-col anim-slide overflow-hidden ${
-              activeRoomWallpaper ? 'bg-[#FFFFFF]' : 'kn-chat-paper-bg'
+            className={`absolute inset-0 z-50 flex flex-col anim-slide overflow-hidden kn-chat-grid-bg ${
+              activeRoomWallpaper?.startsWith('data:image/') ? 'bg-[#FFFFFF]' : ''
             }`}
           >
             {/* Header with Clean Club Info + Search + Menu Drawer — KakaoTalk Continuous Top */}
@@ -3830,7 +3899,7 @@ export function CampusGroupsAndOpenChat({
             </div>
 
             {/* Message Canvas — Transparent over Continuous Background */}
-            <div data-paper={activeRoomWallpaper?.startsWith('data:') ? 'photo' : activeRoomWallpaper || 'grid'} className={`relative flex-1 min-h-0 flex flex-col kn-chat-grid-bg`}>
+            <div className="relative flex-1 min-h-0 flex flex-col">
               <ChatFloatingDatePill label={floatingDateLabel} visible={floatingDateVisible} />
               <div
                 ref={chatScrollRef}
@@ -4120,6 +4189,60 @@ export function CampusGroupsAndOpenChat({
                   };
                   const renderBubbleBody = (darkBg: boolean) => {
                     if (msg.mediaType === 'image') {
+                      if (msg.mediaUrls && msg.mediaUrls.length >= 2) {
+                        return (
+                          <div className="space-y-1">
+                            <div
+                              className={`rounded-2xl overflow-hidden w-[min(68vw,272px)] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)] ${
+                                darkBg ? 'ring-2 ring-[var(--kn-brand)]' : ''
+                              }`}
+                            >
+                              <div
+                                className={`grid gap-[2px] bg-[#E5E8EB] ${
+                                  msg.mediaUrls.length >= 5 ? 'grid-cols-3' : 'grid-cols-2'
+                                }`}
+                              >
+                                {msg.mediaUrls.slice(0, 6).map((ref, idx) => {
+                                  const tileSrc = resolveChatMediaDisplayUrl(ref, resolvedOpenChatMediaMap);
+                                  const spanFull = msg.mediaUrls!.length === 3 && idx === 0;
+                                  return (
+                                    <button
+                                      key={`${msg.id}-album-${idx}`}
+                                      type="button"
+                                      aria-label={`写真 ${idx + 1}枚目を拡大`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        void openOpenChatMediaBubble(msg, idx);
+                                      }}
+                                      className={`relative overflow-hidden bg-[#F2F4F6] smooth-tap ${
+                                        spanFull ? 'col-span-2 aspect-[2/1]' : 'aspect-square'
+                                      }`}
+                                    >
+                                      {tileSrc ? (
+                                        /* eslint-disable-next-line @next/next/no-img-element */
+                                        <img
+                                          src={tileSrc}
+                                          alt={`${msg.fileName || '写真'} (${idx + 1})`}
+                                          loading="eager"
+                                          decoding="async"
+                                          className="w-full h-full object-cover kn-media-reveal"
+                                        />
+                                      ) : (
+                                        <div className="w-full h-full animate-pulse bg-[#E8ECF0]" />
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              {msg.text && !msg.text.startsWith('[写真') && msg.text !== 'メディアを送信しました' && (
+                                <div className="px-3 py-2 text-[13px] text-[var(--kn-text-primary)] leading-snug break-words whitespace-pre-wrap">
+                                  {msg.text}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      }
                       const resolvedImageUrl = resolveChatMediaDisplayUrl(msg.mediaUrl, resolvedOpenChatMediaMap);
                       return msg.mediaUrl ? (
                         <div className="space-y-1">
@@ -4129,22 +4252,17 @@ export function CampusGroupsAndOpenChat({
                               e.stopPropagation();
                               void openOpenChatMediaBubble(msg);
                             }}
-                            className="relative w-[min(64vw,300px)] max-w-full rounded-[18px] overflow-hidden border border-line-subtle bg-[#FFFFFF] block smooth-tap"
+                            className="relative w-fit max-w-[min(64vw,280px)] rounded-[18px] overflow-hidden border border-line-subtle bg-[#FFFFFF] block smooth-tap"
                           >
-                            {resolvedImageUrl ? (
-                              <Image
-                                src={resolvedImageUrl}
-                                alt={msg.fileName || '添付写真'}
-                                width={220}
-                                height={260}
-                                unoptimized
-                                className="w-full h-auto max-h-[260px] object-cover"
-                              />
-                            ) : (
-                              <div className="w-[220px] h-[160px] flex items-center justify-center text-[11px] font-semibold text-[var(--kn-text-muted)] bg-surface-subtle">
-                                画像を読み込み中...
-                              </div>
-                            )}
+                            <ChatSentPhotoThumb
+                              src={resolvedImageUrl}
+                              alt={msg.fileName || '添付写真'}
+                              mediaWidth={msg.mediaWidth}
+                              mediaHeight={msg.mediaHeight}
+                              downloadProgress={openChatMediaProgressMap[msg.mediaUrl] ?? 0}
+                              maxW={280}
+                              maxH={320}
+                            />
                           </button>
                           {msg.text && !msg.text.startsWith('[写真]') && msg.text !== 'メディアを送信しました' && (
                             <div
@@ -4607,6 +4725,18 @@ export function CampusGroupsAndOpenChat({
                   </>
                 );
               })()}
+              {openChatUploadingPhotos
+                .filter((opt) => opt.roomId === activeRoom.id)
+                .map((opt) => (
+                <ChatUploadingPhotoBubble
+                  key={opt.id}
+                  previewUrl={opt.previewUrl}
+                  progress={opt.progress}
+                  width={opt.width}
+                  height={opt.height}
+                  caption={opt.caption}
+                />
+              ))}
               {openChatTypingPeer && (
                 <div className="flex items-start gap-2 pt-2 anim-fade">
                   <div className="px-3.5 py-2 rounded-[18px] rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)] text-[11px] text-[var(--kn-text-muted)] inline-flex items-center gap-1.5">
@@ -4745,66 +4875,35 @@ export function CampusGroupsAndOpenChat({
                   }))}
                 onChangeTab={setTgAttachTab}
                 onSendAttachment={handleSendOpenChatAttachment}
+                onBeginPhotoUploads={(items) => {
+                  const targetRoomId = activeRoom.id;
+                  setOpenChatUploadingPhotos((prev) => [
+                    ...prev,
+                    ...items.map((item) => ({ ...item, roomId: targetRoomId, progress: 0 })),
+                  ]);
+                  requestAnimationFrame(() => scrollOpenChatToBottom('smooth'));
+                }}
+                onPhotoUploadProgress={(id, progress) => {
+                  setOpenChatUploadingPhotos((prev) =>
+                    prev.map((p) => (p.id === id ? { ...p, progress: Math.max(p.progress, progress) } : p))
+                  );
+                }}
+                onEndPhotoUpload={(id) => {
+                  setOpenChatUploadingPhotos((prev) => prev.filter((p) => p.id !== id));
+                }}
                 onStartVoiceRecording={() => void startOpenChatVoiceRecording()}
                 onToast={onToast}
               />
             )}
 
-            {openChatViewerMedia?.url && (
-              <div
-                onClick={() => setOpenChatViewerMedia(null)}
-                className="fixed inset-0 z-[90] bg-[#191F28]/95 flex flex-col items-center justify-center p-4 anim-fade"
-              >
-                <div className="w-full max-w-full flex items-center justify-between pb-3">
-                  <span className="text-[12px] font-semibold text-[#FFFFFF]/80 truncate">
-                    {openChatViewerMedia.fileName || '画像'}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (isAndroidNativeApp()) {
-                          void saveMediaUrlFile({
-                            url: openChatViewerMedia.url!,
-                            filename: openChatViewerMedia.fileName || 'image.jpg',
-                            mimeType: openChatViewerMedia.mimeType || 'image/jpeg',
-                            showNativeToast: false,
-                          });
-                        } else {
-                          const a = document.createElement('a');
-                          a.href = openChatViewerMedia.url!;
-                          a.download = openChatViewerMedia.fileName || 'image.jpg';
-                          a.click();
-                        }
-                      }}
-                      className="px-3 py-1.5 kn-control bg-[#FFFFFF]/15 text-[#FFFFFF] text-[11px] font-bold"
-                    >
-                      保存
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="画像を閉じる"
-                      onClick={() => setOpenChatViewerMedia(null)}
-                      className="w-8 h-8 rounded-full bg-[#FFFFFF]/15 text-[#FFFFFF] text-xs font-bold flex items-center justify-center"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                </div>
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="relative w-full max-w-full flex-1 max-h-[75dvh] rounded-2xl overflow-hidden"
-                >
-                  <Image
-                    src={openChatViewerMedia.url}
-                    alt={openChatViewerMedia.fileName || '画像'}
-                    fill
-                    unoptimized
-                    className="object-contain"
-                  />
-                </div>
-              </div>
+            {openChatViewerMedia && (
+              <ModalPortal>
+                <ChatPhotoLightbox
+                  items={openChatViewerMedia.items}
+                  initialIndex={openChatViewerMedia.initialIndex}
+                  onClose={() => setOpenChatViewerMedia(null)}
+                />
+              </ModalPortal>
             )}
 
             {openChatMeetupPin && (

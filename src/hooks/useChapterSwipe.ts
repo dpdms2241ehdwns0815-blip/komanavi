@@ -109,12 +109,12 @@ export function useChapterSwipe({
     });
   }, []);
 
-  const snapTrack = useCallback((idx: number, animate = true, durationMs = 310) => {
+  const snapTrack = useCallback((idx: number, animate = true, durationMs = 210) => {
     cancelPendingMoveRaf();
     const track = trackRef.current;
     if (!track) return;
     const shouldAnimate = animate && !prefersReducedMotion();
-    const safeDur = Math.max(180, Math.min(360, Math.round(durationMs)));
+    const safeDur = Math.max(150, Math.min(250, Math.round(durationMs)));
     track.style.willChange = shouldAnimate ? 'transform' : '';
     track.style.transition = shouldAnimate ? `transform ${safeDur}ms ${SPRING_CURVE}` : 'none';
     track.style.transform = `translate3d(${-idx * 20}%, 0, 0)`;

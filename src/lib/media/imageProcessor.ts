@@ -30,26 +30,26 @@ export interface PurposeTierPolicy {
 export const MEDIA_TIER_SPEC: Record<MediaPurpose, PurposeTierPolicy> = {
   avatar: {
     allowHd: false,
-    standard: { maxSide: 800, initialQuality: 0.8, hardCapBytes: 122_880 }, // 120 KB
-    thumb: { maxSide: 160, initialQuality: 0.78, hardCapBytes: 25_600 }, // 25 KB
+    standard: { maxSide: 800, initialQuality: 0.82, hardCapBytes: 122_880 }, // 120 KB
+    thumb: { maxSide: 160, initialQuality: 0.8, hardCapBytes: 25_600 }, // 25 KB
   },
   board: {
     allowHd: true,
-    standard: { maxSide: 1200, initialQuality: 0.84, hardCapBytes: 204_800 }, // 200 KB
-    hd: { maxSide: 1920, initialQuality: 0.88, hardCapBytes: 512_000 }, // 500 KB
-    thumb: { maxSide: 320, initialQuality: 0.85, hardCapBytes: 40_960 }, // 40 KB
+    standard: { maxSide: 1600, initialQuality: 0.86, hardCapBytes: 409_600 }, // 400 KB
+    hd: { maxSide: 2560, initialQuality: 0.92, hardCapBytes: 1_572_864 }, // 1.5 MB
+    thumb: { maxSide: 640, initialQuality: 0.85, hardCapBytes: 98_304 }, // 96 KB
   },
   chat: {
     allowHd: true,
-    standard: { maxSide: 1200, initialQuality: 0.8, hardCapBytes: 204_800 }, // 200 KB
-    hd: { maxSide: 1920, initialQuality: 0.86, hardCapBytes: 512_000 }, // 500 KB
-    thumb: { maxSide: 320, initialQuality: 0.78, hardCapBytes: 40_960 }, // 40 KB
+    standard: { maxSide: 1600, initialQuality: 0.86, hardCapBytes: 409_600 }, // 400 KB
+    hd: { maxSide: 2560, initialQuality: 0.92, hardCapBytes: 1_572_864 }, // 1.5 MB
+    thumb: { maxSide: 640, initialQuality: 0.85, hardCapBytes: 98_304 }, // 96 KB
   },
   course_note: {
     allowHd: true,
-    standard: { maxSide: 1200, initialQuality: 0.8, hardCapBytes: 204_800 }, // 200 KB
-    hd: { maxSide: 1920, initialQuality: 0.86, hardCapBytes: 512_000 }, // 500 KB
-    thumb: { maxSide: 320, initialQuality: 0.78, hardCapBytes: 40_960 }, // 40 KB
+    standard: { maxSide: 1600, initialQuality: 0.86, hardCapBytes: 409_600 }, // 400 KB
+    hd: { maxSide: 2560, initialQuality: 0.92, hardCapBytes: 1_572_864 }, // 1.5 MB
+    thumb: { maxSide: 640, initialQuality: 0.85, hardCapBytes: 98_304 }, // 96 KB
   },
 };
 
@@ -234,25 +234,17 @@ self.onmessage = async (event) => {
     for (const step of steps) {
       let bitmap;
       try {
-        bitmap = await createImageBitmap(blob, {
-          imageOrientation: 'from-image',
-          resizeWidth: step.maxSide,
-          resizeQuality: 'high',
-        });
-        if (bitmap.height > step.maxSide) {
-          const ratio = step.maxSide / Math.max(bitmap.width, bitmap.height);
-          const tw = Math.max(1, Math.round(bitmap.width * ratio));
-          const th = Math.max(1, Math.round(bitmap.height * ratio));
-          bitmap.close();
+        bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+      } catch (_) {
+        try {
           bitmap = await createImageBitmap(blob, {
             imageOrientation: 'from-image',
-            resizeWidth: tw,
-            resizeHeight: th,
+            resizeWidth: step.maxSide,
             resizeQuality: 'high',
           });
+        } catch (_) {
+          bitmap = await createImageBitmap(blob);
         }
-      } catch (_) {
-        bitmap = await createImageBitmap(blob);
       }
 
       const longest = Math.max(bitmap.width, bitmap.height);
@@ -266,6 +258,8 @@ self.onmessage = async (event) => {
         bitmap.close();
         throw new Error('OffscreenCanvas 2d context unavailable');
       }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, w, h);
       ctx.drawImage(bitmap, 0, 0, w, h);
@@ -466,13 +460,17 @@ async function encodeWithMainThreadCanvas(
     let bitmap: ImageBitmap | null = null;
     if (canBitmap) {
       try {
-        bitmap = await createImageBitmap(sourceBlob, {
-          imageOrientation: 'from-image',
-          resizeWidth: step.maxSide,
-          resizeQuality: 'high',
-        });
+        bitmap = await createImageBitmap(sourceBlob, { imageOrientation: 'from-image' });
       } catch {
-        bitmap = null;
+        try {
+          bitmap = await createImageBitmap(sourceBlob, {
+            imageOrientation: 'from-image',
+            resizeWidth: step.maxSide,
+            resizeQuality: 'high',
+          });
+        } catch {
+          bitmap = null;
+        }
       }
     }
 
@@ -496,6 +494,8 @@ async function encodeWithMainThreadCanvas(
       bitmap?.close();
       throw new Error('Canvas 2d context unavailable');
     }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, width, height);
     if (bitmap) {

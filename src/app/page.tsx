@@ -36,7 +36,7 @@ import { useSupabaseSessionSync } from '@/hooks/useSupabaseSessionSync';
 import { useUniversityCatalogLoader } from '@/hooks/useUniversityCatalogLoader';
 import { useUniversityLiveSocial } from '@/hooks/useUniversityLiveSocial';
 import { useUnreadPreferencesState } from '@/hooks/useUnreadPreferencesState';
-import { useUserAccountStore } from '@/stores/userAccountStore';
+import { useUserAccountStore, userAccountStore } from '@/stores/userAccountStore';
 import { buildCampusDataForUniversity, useTimetableCatalogStore } from '@/stores/timetableCatalogStore';
 import { useCommunityFeedStore } from '@/stores/communityFeedStore';
 import { readCachedJson, invalidateCachedStoragePrefix, writeCachedJson } from '@/lib/localJsonCache';
@@ -44,7 +44,7 @@ import { generateClientMessageUuid, reconcileOptimisticChatMessages } from '@/li
 import { buildChatSystemEventText } from '@/lib/chatMessageEnvelope';
 import { parseFriendInvitePayload } from '@/lib/appUrl';
 import { courseSlotsOverlap, getCourseCoveredPeriods } from '@/lib/timetableSpan';
-import { cycleFleaPostStatus, toggleQuestionPostStatus } from '@/lib/boardPostMeta';
+import { cycleFleaPostStatus } from '@/lib/boardPostMeta';
 import { syncAndroidDeviceSystemFont } from '@/lib/nativeDeviceFont';
 import { clearAppInstallAnchor, setAppInstallAnchorIso } from '@/lib/universityNoticeService';
 import {
@@ -61,6 +61,7 @@ import {
   syncKomaPhotosToStorage,
   uploadImageToBucket,
   syncUserRankExpRemote,
+  unblockUserRemote,
   updatePostFleaStatusRemote,
   upsertLiveKomaProfile,
   upsertMyStatusNoteRemote,
@@ -623,29 +624,58 @@ function KomaNaviAppPageInner() {
     const uid = sessionUserId;
     if (!uid || isGuest) { showToast('位置共有の利用にはログインが必要です'); return; }
     if (locationBusy.current || tutorialLiveRef.current || !FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation) return;
-    locationBusy.current = true;
-    setSharingIntent({ uid, enabled: next });
-    try {
-      if (next) {
-        const permission = await requestRealOsPermission('location');
+    const prevLocation = permLocation;
+    if (!next) {
+      setPermLocation(false);
+      setSharingAccount(null);
+      setSharingIntent(null);
+      void clearCampusLocationPing(uid);
+      localStorage.removeItem('kn.location.optIn.' + uid);
+      void updateRemoteUserSettings(uid, { location_sharing_enabled: false }).then((result) => {
+        if (sessionUserIdRef.current !== uid || result.ok) return;
+        setPermLocation(prevLocation);
+        if (prevLocation) setSharingAccount(uid);
+        showToast(result.error || '共有設定を保存できませんでした');
+      }).catch(() => {
         if (sessionUserIdRef.current !== uid) return;
-        if (!permission.granted) { showToast(permission.message || '設定からアプリ使用中の位置情報を許可してください'); return; }
-      } else {
-        setPermLocation(false);
-        setSharingAccount(null);
-        void clearCampusLocationPing(uid);
-        localStorage.removeItem('kn.location.optIn.' + uid);
-      }
-      const result = await updateRemoteUserSettings(uid, { location_sharing_enabled: next });
+        setPermLocation(prevLocation);
+        if (prevLocation) setSharingAccount(uid);
+        showToast('共有設定を保存できませんでした');
+      });
+      return;
+    }
+
+    locationBusy.current = true;
+    setSharingIntent({ uid, enabled: true });
+    try {
+      const permission = await requestRealOsPermission('location');
       if (sessionUserIdRef.current !== uid) return;
-      if (!result.ok) { showToast(result.error || '共有設定を保存できませんでした'); return; }
-      if (next) {
-        localStorage.setItem('kn.location.optIn.' + uid, '1');
-        setSharingAccount(uid);
-        setPermLocation(true);
+      if (!permission.granted) {
+        showToast(permission.message || '設定からアプリ使用中の位置情報を許可してください');
+        return;
       }
-    } catch { showToast('共有設定を保存できませんでした'); }
-    finally { locationBusy.current = false; setSharingIntent(null); }
+      localStorage.setItem('kn.location.optIn.' + uid, '1');
+      setSharingAccount(uid);
+      setPermLocation(true);
+      setSharingIntent(null);
+      locationBusy.current = false;
+      void updateRemoteUserSettings(uid, { location_sharing_enabled: true }).then((result) => {
+        if (sessionUserIdRef.current !== uid || result.ok) return;
+        localStorage.removeItem('kn.location.optIn.' + uid);
+        setSharingAccount(null);
+        setPermLocation(false);
+        showToast(result.error || '共有設定を保存できませんでした');
+      }).catch(() => {
+        if (sessionUserIdRef.current !== uid) return;
+        localStorage.removeItem('kn.location.optIn.' + uid);
+        setSharingAccount(null);
+        setPermLocation(false);
+        showToast('共有設定を保存できませんでした');
+      });
+    } finally {
+      locationBusy.current = false;
+      setSharingIntent(null);
+    }
   };
   const remotePlanIdsRef = useRef(remotePlanIds);
   remotePlanIdsRef.current = remotePlanIds;
@@ -915,6 +945,14 @@ function KomaNaviAppPageInner() {
     }
   }, [hydrated, isAdminUser, applyUniversityContext]);
 
+  const remoteUserRowExistsRef = useRef(false);
+  const lastSyncedProfileUidRef = useRef<string | null>(null);
+  const pendingProfileFieldLockRef = useRef<{
+    uid: string;
+    faculty?: { value: string; updatedAt: number };
+    year?: { value: string; updatedAt: number };
+  }>({ uid: '' });
+
   const syncFromSupabase = useCallback(async (uid: string, fallbackUni: UniversityName) => {
     const generation = ++remoteSyncGenerationRef.current;
     const isCurrentSync = () => generation === remoteSyncGenerationRef.current && sessionUserIdRef.current === uid;
@@ -938,17 +976,75 @@ function KomaNaviAppPageInner() {
       if (!remote) return;
       setBlockedAuthors(remoteBlockedIds);
 
+    remoteUserRowExistsRef.current = Boolean(remote.profile);
     if (remote.profile) {
       const adminPreviewUni = isAdminUser ? adminPreviewUniRef.current : null;
       const profileUni = adminPreviewUni ?? remote.profile.uni;
-      const profileFaculty = adminPreviewUni ? '' : remote.profile.faculty;
-      const profileYear = adminPreviewUni ? '' : remote.profile.year;
+      const rawRemoteFaculty = adminPreviewUni
+        ? ''
+        : remote.profile.faculty && remote.profile.faculty !== '未設定'
+          ? remote.profile.faculty.trim()
+          : '';
+      const rawRemoteYear = adminPreviewUni
+        ? ''
+        : remote.profile.year
+          ? normalizeGradeForUni(remote.profile.year, profileUni)
+          : '';
       const localMemberPrefs = loadMemberUserPrefs(uid);
       const remoteAppPrefs = remote.profile.appPrefs;
       const effectivePrefs: RemoteUserAppPrefs = {
         ...(localMemberPrefs ?? {}),
         ...(remoteAppPrefs ?? {}),
       };
+      if (lastSyncedProfileUidRef.current !== uid) {
+        lastSyncedProfileUidRef.current = uid;
+        pendingProfileFieldLockRef.current = { uid };
+      }
+      const lock = pendingProfileFieldLockRef.current;
+      const storeSnap = userAccountStore.getState();
+      const nowMs = Date.now();
+      let profileFaculty = rawRemoteFaculty;
+      let profileYear = rawRemoteYear;
+      let repairPatch: Partial<{ faculty: string; grade: string }> | null = null;
+      if (!adminPreviewUni) {
+        if (lock.uid === uid && lock.faculty && nowMs - lock.faculty.updatedAt < 15_000) {
+          if (rawRemoteFaculty === lock.faculty.value) {
+            delete lock.faculty;
+          } else {
+            profileFaculty = lock.faculty.value;
+          }
+        } else if (!rawRemoteFaculty) {
+          const backupFaculty =
+            (typeof effectivePrefs.faculty === 'string' && effectivePrefs.faculty.trim() !== '未設定'
+              ? effectivePrefs.faculty.trim()
+              : '') ||
+            (storeSnap.uni === profileUni && storeSnap.faculty.trim() && storeSnap.faculty.trim() !== '未設定'
+              ? storeSnap.faculty.trim()
+              : '');
+          if (backupFaculty) {
+            profileFaculty = backupFaculty;
+            repairPatch = { ...(repairPatch ?? {}), faculty: backupFaculty };
+          }
+        }
+        if (lock.uid === uid && lock.year && nowMs - lock.year.updatedAt < 15_000) {
+          if (rawRemoteYear === lock.year.value) {
+            delete lock.year;
+          } else {
+            profileYear = lock.year.value;
+          }
+        } else if (!rawRemoteYear) {
+          const rawBackupYear =
+            (typeof effectivePrefs.year === 'string' ? effectivePrefs.year.trim() : '') ||
+            (storeSnap.uni === profileUni ? storeSnap.year.trim() : '');
+          if (rawBackupYear) {
+            profileYear = normalizeGradeForUni(rawBackupYear, profileUni);
+            repairPatch = { ...(repairPatch ?? {}), grade: profileYear };
+          }
+        }
+        if (repairPatch) {
+          void updateRemoteUserSettings(uid, repairPatch);
+        }
+      }
       setUni(profileUni);
       setNickname(remote.profile.nickname);
       setCustomPhotoUrl(remote.profile.customPhotoUrl);
@@ -1054,6 +1150,8 @@ function KomaNaviAppPageInner() {
           first_period_reminder: nextFirstPeriod,
           academic_notice_push: nextAcademicPush,
           app_prefs: {
+            ...(remoteAppPrefs?.faculty ? { faculty: remoteAppPrefs.faculty } : {}),
+            ...(remoteAppPrefs?.year ? { year: remoteAppPrefs.year } : {}),
             selectedCampus: preferredCampus ?? resolveCampusForFaculty(profileUni, profileFaculty, campusKeys, profileYear),
             firstPeriodReminder: nextFirstPeriod,
             academicNoticePush: nextAcademicPush,
@@ -1183,11 +1281,23 @@ function KomaNaviAppPageInner() {
         reconciledRemoteThreads.length > 0
           ? [...customPending, ...reconciledRemoteThreads]
           : [];
+      const localDemoThreads =
+        IS_DEMO_SEED_ENABLED && qaSeedMod
+          ? prev.filter(
+              (t) =>
+                baseDemoFallback.some((d) => d.id === t.id) &&
+                !mergedRemote.some((r) => r.id === t.id)
+            )
+          : [];
       const merged =
         IS_DEMO_SEED_ENABLED && qaSeedMod
           ? preserveMandatoryOfficialThread({
               filteredThreads: mergeQaDemoById(
-                mergedRemote.length > 0 ? mergedRemote : filterOutDemoDmThreads(prev).length > 0 ? prev : [],
+                mergedRemote.length > 0
+                  ? [...mergedRemote, ...localDemoThreads]
+                  : prev.length > 0
+                    ? prev
+                    : [],
                 baseDemoFallback
               ),
               previousThreads: prev,
@@ -1385,7 +1495,7 @@ function KomaNaviAppPageInner() {
       else setDoodleIdx(Math.floor(Math.random() * 35));
       if (saved.customPhotoUrl !== undefined) setCustomPhotoUrl(saved.customPhotoUrl);
       if (typeof saved.nickname === 'string') setNickname(saved.nickname);
-      if (saved.onboarded && saved.faculty) setFaculty(saved.faculty);
+      if (saved.onboarded && saved.faculty && saved.faculty !== '未設定') setFaculty(saved.faculty);
       if (saved.onboarded && saved.year) setYear(normalizeGradeForUni(saved.year, saved.uni ?? '立命館大学'));
       if (typeof saved.permPush === 'boolean') setPermPush(saved.permPush);
       // Sharing is restored only after the signed-in account is confirmed.
@@ -1887,6 +1997,8 @@ function KomaNaviAppPageInner() {
 
   const currentUserPrefsSnapshot = useMemo<RemoteUserAppPrefs>(
     () => ({
+      ...(faculty.trim() && faculty.trim() !== '未設定' ? { faculty: faculty.trim() } : {}),
+      ...(year.trim() ? { year: year.trim() } : {}),
       selectedCampus,
       firstPeriodReminder,
       academicNoticePush,
@@ -1901,6 +2013,8 @@ function KomaNaviAppPageInner() {
       semesterArchives,
     }),
     [
+      faculty,
+      year,
       selectedCampus,
       firstPeriodReminder,
       academicNoticePush,
@@ -2373,7 +2487,15 @@ function KomaNaviAppPageInner() {
       if (typeof savedGuest?.nickname === 'string') setNickname(savedGuest.nickname);
       if (typeof savedGuest?.doodleIdx === 'number') setDoodleIdx(savedGuest.doodleIdx);
       if (savedGuest?.customPhotoUrl !== undefined) setCustomPhotoUrl(savedGuest.customPhotoUrl);
-      applyUniversityContext(targetUni, '', guestState.grade);
+      const restoredGuestFaculty =
+        typeof savedGuest?.faculty === 'string' && savedGuest.faculty.trim() !== '未設定'
+          ? savedGuest.faculty.trim()
+          : '';
+      const restoredGuestYear =
+        typeof savedGuest?.year === 'string' && savedGuest.year.trim()
+          ? savedGuest.year.trim()
+          : guestState.grade;
+      applyUniversityContext(targetUni, restoredGuestFaculty, restoredGuestYear);
       setOnboarded(true);
       setPosts(filterOutDemoPosts);
       setFriendNotes(filterOutDemoFriendNotes);
@@ -3850,24 +3972,34 @@ function KomaNaviAppPageInner() {
                       showToast('プロフィール画像のアップロードに失敗しました。あとからマイページで再設定できます');
                     }
                   }
+                  const latestAcc = userAccountStore.getState();
+                  const signupUni = latestAcc.uni;
+                  const signupNickname = latestAcc.nickname;
+                  const signupFaculty = latestAcc.faculty;
+                  const signupYear = latestAcc.year ? normalizeGradeForUni(latestAcc.year, signupUni) : '';
+                  const signupDoodle = latestAcc.doodleIdx;
+                  if (signupYear && signupYear !== latestAcc.year) {
+                    setYear(signupYear);
+                  }
                   void upsertRemoteProfile({
-                    uni,
-                    nickname,
-                    faculty,
-                    year,
-                    doodleIdx,
+                    uni: signupUni,
+                    nickname: signupNickname,
+                    faculty: signupFaculty,
+                    year: signupYear,
+                    doodleIdx: signupDoodle,
                     permLocation,
                     permPush,
                   }).then(async (res) => {
                     if (!res.ok) return showToast(res.error || 'プロフィール同期に失敗しました');
+                    remoteUserRowExistsRef.current = true;
                     const identity = await saveRemoteIdentityProfile({
-                      nickname,
+                      nickname: signupNickname,
                       avatarType: resolvedAvatarType,
                       customPhotoUrl: resolvedAvatarUrl,
-                      doodleIdx,
+                      doodleIdx: signupDoodle,
                     });
                     if (!identity.ok) showToast(identity.error || 'プロフィール同期に失敗しました');
-                    else void syncFromSupabase(latestUid, uni);
+                    else void syncFromSupabase(latestUid, signupUni);
                   }).catch(() => showToast('プロフィールを同期できませんでした'));
                 }
               })();
@@ -4131,24 +4263,6 @@ function KomaNaviAppPageInner() {
                       });
                     }
                   }}
-                  onToggleQuestionStatus={(postId) => {
-                    const target = posts.find((p) => p.id === postId);
-                    if (!target || !target.isMine) return;
-                    const prevStatus = target.questionStatus;
-                    const nextQuestion = toggleQuestionPostStatus(prevStatus);
-                    setPosts((prev) =>
-                      prev.map((p) => (p.id === postId ? { ...p, questionStatus: nextQuestion } : p))
-                    );
-                    if (sessionUserId && UUID_RE.test(postId)) {
-                      void updatePostFleaStatusRemote(postId, nextQuestion).then((ok) => {
-                        if (ok) return;
-                        setPosts((prev) =>
-                          prev.map((p) => (p.id === postId ? { ...p, questionStatus: prevStatus } : p))
-                        );
-                        showToast('質問ステータスを更新できませんでした');
-                      });
-                    }
-                  }}
                   onReportPost={(id) => {
                     const previousPost = posts.find((post) => post.id === id);
                     if (!sessionUserId) {
@@ -4373,7 +4487,6 @@ function KomaNaviAppPageInner() {
                     const cleanEmbedUrl = media?.embedUrl ?? null;
                     const cleanCourseTag = media?.courseTag?.trim() || undefined;
                     const isFleaBoard = board === 'フリマ・譲ります';
-                    const nextQuestionStatus = !isFleaBoard ? media?.questionStatus : undefined;
                     const resolvedFleaSpot = isFleaBoard ? (fleaSpot?.trim() || '正門前') : undefined;
                     const resolvedFleaCoords = isFleaBoard ? (fleaSpotCoords ?? null) : null;
                     const targetBoard = boardDirectory.find((b) => b.name === board);
@@ -4397,7 +4510,6 @@ function KomaNaviAppPageInner() {
                         title,
                         body,
                         ...(cleanCourseTag ? { courseTag: cleanCourseTag } : {}),
-                        ...(nextQuestionStatus ? { questionStatus: nextQuestionStatus } : {}),
                         ...(cleanImages ? { images: cleanImages } : {}),
                         ...(cleanEmbedUrl ? { embedUrl: cleanEmbedUrl } : {}),
                         likes: 0,
@@ -4427,7 +4539,6 @@ function KomaNaviAppPageInner() {
                         title,
                         body,
                         ...(cleanCourseTag ? { courseTag: cleanCourseTag } : {}),
-                        ...(nextQuestionStatus ? { questionStatus: nextQuestionStatus } : {}),
                         images: cleanImages,
                         embedUrl: cleanEmbedUrl,
                         ...(isFleaBoard
@@ -5659,6 +5770,16 @@ function KomaNaviAppPageInner() {
                         throw error;
                       });
                   }}
+                  onUnblockProfile={async (profileId) => {
+                    const prevBlocked = blockedAuthors;
+                    setBlockedAuthors((prev) => prev.filter((id) => id !== profileId));
+                    if (!sessionUserId || !UUID_RE.test(profileId)) return;
+                    const ok = await unblockUserRemote(profileId);
+                    if (!ok) {
+                      setBlockedAuthors(prevBlocked);
+                      showToast('ブロック解除に失敗しました。もう一度試してください');
+                    }
+                  }}
                   onSafetyReport={async (profileId, name) => {
                     if (!sessionUserId) throw new Error('ログイン状態を確認できません。再ログインしてください。');
                     await submitRemoteTakedownReport({
@@ -6280,8 +6401,8 @@ function KomaNaviAppPageInner() {
                 setTutorialLiveStepIdx(prevIdx);
                 closeAllOverlays();
                 switchChapter(targetStep?.chapterIdx ?? 0);
-                if (targetStep?.id === 'home_board_sort' && typeof window !== 'undefined') {
-                  window.dispatchEvent(new CustomEvent('komanavi-tutorial-recover', { detail: { stepId: 'home_board_sort' } }));
+                if (targetStep?.needsRecovery && typeof window !== 'undefined') {
+                  recoverStepContext(targetStep.id);
                 }
               }}
               onMarkStepCompleted={(stepId) => {
@@ -6306,8 +6427,8 @@ function KomaNaviAppPageInner() {
                   setTutorialLiveStepIdx(nextIdx);
                   if (nextStep) {
                     switchChapter(nextStep.chapterIdx);
-                    if (nextStep.id === 'home_board_sort' && typeof window !== 'undefined') {
-                      window.dispatchEvent(new CustomEvent('komanavi-tutorial-recover', { detail: { stepId: 'home_board_sort' } }));
+                    if (!curStep?.keepOverlayOnAdvance && nextStep.needsRecovery && typeof window !== 'undefined') {
+                      recoverStepContext(nextStep.id);
                     }
                   }
                 }
@@ -6471,7 +6592,7 @@ function KomaNaviAppPageInner() {
               admissionYear: nextAdmYear,
               grade: nextYearLabel,
             });
-            applyUniversityContext(nextUni, '', nextYearLabel);
+            applyUniversityContext(nextUni, nextUni === uni ? faculty : '', nextYearLabel);
             void fetchGuestBoardList(getUniversityId(nextUni)).then((guestPosts) => {
               setPosts(guestPosts);
             });
@@ -6567,26 +6688,133 @@ function KomaNaviAppPageInner() {
           focusSection={focusMyPageSection}
           onClearFocusSection={() => setFocusMyPageSection(null)}
           onChangeFaculty={async (f) => {
-            if (sessionUserId) {
-              const result = await updateRemoteUserSettings(sessionUserId, { faculty: f });
-              if (!result.ok) { showToast(result.error || '学部を保存できませんでした'); return; }
-            }
-            setFaculty(f);
-            const mappedCamp = resolveCampusForFaculty(uni, f, Object.keys(campusData), year);
+            const cleanFaculty = f.trim();
+            setFaculty(cleanFaculty);
+            const mappedCamp = resolveCampusForFaculty(uni, cleanFaculty, Object.keys(campusData), year);
             if (mappedCamp && campusData[mappedCamp]) {
               setSelectedCampus(mappedCamp);
+            }
+            if (typeof window !== 'undefined') {
+              window.setTimeout(() => flushPendingPersistedState(), 0);
+            }
+            if (sessionUserId && !isGuestRef.current) {
+              pendingProfileFieldLockRef.current = {
+                ...pendingProfileFieldLockRef.current,
+                uid: sessionUserId,
+                faculty: { value: cleanFaculty, updatedAt: Date.now() },
+              };
+              const nextAppPrefs: RemoteUserAppPrefs = {
+                ...currentUserPrefsSnapshot,
+                ...(cleanFaculty && cleanFaculty !== '未設定' ? { faculty: cleanFaculty } : {}),
+                ...(mappedCamp && campusData[mappedCamp] ? { selectedCampus: mappedCamp as CampusName } : {}),
+              };
+              saveMemberUserPrefs(sessionUserId, nextAppPrefs);
+              const latestSnap = userAccountStore.getState();
+              if (!remoteUserRowExistsRef.current) {
+                const upRes = await upsertRemoteProfile({
+                  uni: latestSnap.uni,
+                  nickname: latestSnap.nickname,
+                  faculty: cleanFaculty,
+                  year: latestSnap.year,
+                  doodleIdx: latestSnap.doodleIdx,
+                  permLocation,
+                  permPush,
+                });
+                if (upRes.ok) {
+                  remoteUserRowExistsRef.current = true;
+                  await updateRemoteUserSettings(sessionUserId, { app_prefs: nextAppPrefs });
+                } else {
+                  showToast(upRes.error || '学部を保存できませんでした');
+                }
+                return;
+              }
+              const result = await updateRemoteUserSettings(sessionUserId, {
+                faculty: cleanFaculty,
+                app_prefs: nextAppPrefs,
+              });
+              if (!result.ok) {
+                const retryRes = await upsertRemoteProfile({
+                  uni: latestSnap.uni,
+                  nickname: latestSnap.nickname,
+                  faculty: cleanFaculty,
+                  year: latestSnap.year,
+                  doodleIdx: latestSnap.doodleIdx,
+                  permLocation,
+                  permPush,
+                });
+                if (retryRes.ok) {
+                  remoteUserRowExistsRef.current = true;
+                } else {
+                  showToast(result.error || '学部を保存できませんでした');
+                }
+              }
             }
           }}
           onChangeYear={async (y) => {
             if (!y.trim()) return;
-            if (sessionUserId) {
-              const result = await updateRemoteUserSettings(sessionUserId, { grade: y });
-              if (!result.ok) { showToast(result.error || '学年を保存できませんでした'); return; }
+            const normY = normalizeGradeForUni(y, uni);
+            setYear(normY);
+            if (isGuestRef.current) {
+              saveGuestSessionState({ grade: normY });
             }
-            setYear(y);
-            const mappedCamp = resolveCampusForFaculty(uni, faculty, Object.keys(campusData), y);
+            const mappedCamp = resolveCampusForFaculty(uni, faculty, Object.keys(campusData), normY);
             if (mappedCamp && campusData[mappedCamp]) {
               setSelectedCampus(mappedCamp);
+            }
+            if (typeof window !== 'undefined') {
+              window.setTimeout(() => flushPendingPersistedState(), 0);
+            }
+            if (sessionUserId && !isGuestRef.current) {
+              pendingProfileFieldLockRef.current = {
+                ...pendingProfileFieldLockRef.current,
+                uid: sessionUserId,
+                year: { value: normY, updatedAt: Date.now() },
+              };
+              const nextAppPrefs: RemoteUserAppPrefs = {
+                ...currentUserPrefsSnapshot,
+                year: normY,
+                ...(mappedCamp && campusData[mappedCamp] ? { selectedCampus: mappedCamp as CampusName } : {}),
+              };
+              saveMemberUserPrefs(sessionUserId, nextAppPrefs);
+              const latestSnap = userAccountStore.getState();
+              if (!remoteUserRowExistsRef.current) {
+                const upRes = await upsertRemoteProfile({
+                  uni: latestSnap.uni,
+                  nickname: latestSnap.nickname,
+                  faculty: latestSnap.faculty,
+                  year: normY,
+                  doodleIdx: latestSnap.doodleIdx,
+                  permLocation,
+                  permPush,
+                });
+                if (upRes.ok) {
+                  remoteUserRowExistsRef.current = true;
+                  await updateRemoteUserSettings(sessionUserId, { app_prefs: nextAppPrefs });
+                } else {
+                  showToast(upRes.error || '学年を保存できませんでした');
+                }
+                return;
+              }
+              const result = await updateRemoteUserSettings(sessionUserId, {
+                grade: normY,
+                app_prefs: nextAppPrefs,
+              });
+              if (!result.ok) {
+                const retryRes = await upsertRemoteProfile({
+                  uni: latestSnap.uni,
+                  nickname: latestSnap.nickname,
+                  faculty: latestSnap.faculty,
+                  year: normY,
+                  doodleIdx: latestSnap.doodleIdx,
+                  permLocation,
+                  permPush,
+                });
+                if (retryRes.ok) {
+                  remoteUserRowExistsRef.current = true;
+                } else {
+                  showToast(result.error || '学年を保存できませんでした');
+                }
+              }
             }
           }}
           onToggleLocation={() => void changeSharing(!permLocation)}
@@ -6784,11 +7012,16 @@ function KomaNaviAppPageInner() {
             }
             lastSyncedRemotePrefsJsonRef.current = '';
             explicitCampusOverrideRef.current = false;
+            remoteUserRowExistsRef.current = false;
+            lastSyncedProfileUidRef.current = null;
+            pendingProfileFieldLockRef.current = { uid: '' };
             cancelPendingPersistedState();
             suppressEntryPopupOnLogoutRef.current = true;
             setShowMyPage(false);
             setOnboarded(false);
             setIsGuest(false);
+            setFaculty('');
+            setYear('');
             clearGuestSessionFlagsAfterAuth();
             saveGuestSessionState({ isGuest: false, entryPopupSeen: true });
             setGuestEntryPopup((prev) => ({ ...prev, open: false }));
@@ -6854,6 +7087,9 @@ function KomaNaviAppPageInner() {
             }
             lastSyncedRemotePrefsJsonRef.current = '';
             explicitCampusOverrideRef.current = false;
+            remoteUserRowExistsRef.current = false;
+            lastSyncedProfileUidRef.current = null;
+            pendingProfileFieldLockRef.current = { uid: '' };
             cancelPendingPersistedState();
             await Promise.allSettled([
               ...(prevUid ? [clearCampusLocationPing(prevUid)] : []),
@@ -7379,32 +7615,55 @@ function KomaNaviAppPageInner() {
         onCompleteSetup={async (payload?: InitialSetupCompletionPayload) => {
           // Persist completion before native permission dialogs can background the app.
           const resolvedFaculty = (payload?.faculty ?? faculty).trim();
-          const resolvedYear = (payload?.year ?? year).trim();
+          const rawResolvedYear = (payload?.year ?? year).trim();
+          const resolvedYear = rawResolvedYear ? normalizeGradeForUni(rawResolvedYear, uni) : '';
           const resolvedCampus = (payload?.selectedCampus ?? selectedCampus).trim();
           const resolvedStations = payload?.favoriteStations ?? favoriteStations;
           const resolvedLines = payload?.favoriteLines ?? favoriteLines;
           const resolvedFirstPeriod = payload?.firstPeriodReminder ?? firstPeriodReminder;
           const resolvedAcademicPush = payload?.academicNoticePush ?? academicNoticePush;
           const resolvedLocation = payload?.locationSharing ?? permLocation;
+          if (resolvedFaculty) setFaculty(resolvedFaculty);
+          if (resolvedYear) setYear(resolvedYear);
           const scope = isGuestRef.current
             ? `guest_${getOrCreateGuestDeviceId()}`
             : sessionUserId || email || 'member_local';
           const aliases = isGuestRef.current ? [] : [email, email.trim().toLowerCase()].filter(Boolean);
           markInitialSetupDone(scope, aliases);
-          if (!isGuestRef.current) {
+          if (isGuestRef.current) {
+            if (resolvedYear) {
+              saveGuestSessionState({
+                universityId: getUniversityId(uni),
+                grade: resolvedYear,
+              });
+            }
+            if (typeof window !== 'undefined') {
+              window.setTimeout(() => flushPendingPersistedState(), 0);
+            }
+          } else {
             const activeUid =
               (isSupabaseConfigured && supabase
                 ? (await supabase.auth.getUser().catch(() => null))?.data?.user?.id
                 : null) || sessionUserId;
             if (activeUid) {
+              pendingProfileFieldLockRef.current = {
+                uid: activeUid,
+                ...(resolvedFaculty ? { faculty: { value: resolvedFaculty, updatedAt: Date.now() } } : {}),
+                ...(resolvedYear ? { year: { value: resolvedYear, updatedAt: Date.now() } } : {}),
+              };
               const nextAppPrefs: RemoteUserAppPrefs = {
                 ...currentUserPrefsSnapshot,
+                ...(resolvedFaculty ? { faculty: resolvedFaculty } : {}),
+                ...(resolvedYear ? { year: resolvedYear } : {}),
                 selectedCampus: (resolvedCampus || selectedCampus) as CampusName,
                 firstPeriodReminder: resolvedFirstPeriod,
                 academicNoticePush: resolvedAcademicPush,
                 tutorialSeen: true,
               };
               saveMemberUserPrefs(activeUid, nextAppPrefs);
+              if (typeof window !== 'undefined') {
+                window.setTimeout(() => flushPendingPersistedState(), 0);
+              }
               if (isSupabaseConfigured) {
                 const remotePayload = {
                   selected_campus: resolvedCampus || selectedCampus,
@@ -7413,7 +7672,22 @@ function KomaNaviAppPageInner() {
                   app_prefs: nextAppPrefs,
                 };
                 lastSyncedRemotePrefsJsonRef.current = JSON.stringify(remotePayload);
-                void updateRemoteUserSettings(activeUid, {
+                const latestSnap = userAccountStore.getState();
+                if (!remoteUserRowExistsRef.current) {
+                  const upRes = await upsertRemoteProfile({
+                    uni: latestSnap.uni,
+                    nickname: latestSnap.nickname,
+                    faculty: resolvedFaculty || latestSnap.faculty,
+                    year: resolvedYear || latestSnap.year,
+                    doodleIdx: latestSnap.doodleIdx,
+                    permLocation: resolvedLocation,
+                    permPush,
+                  });
+                  if (upRes.ok) {
+                    remoteUserRowExistsRef.current = true;
+                  }
+                }
+                const settingsRes = await updateRemoteUserSettings(activeUid, {
                   ...(resolvedFaculty ? { faculty: resolvedFaculty } : {}),
                   ...(resolvedYear ? { grade: resolvedYear } : {}),
                   ...(resolvedCampus ? { selected_campus: resolvedCampus } : {}),
@@ -7426,6 +7700,17 @@ function KomaNaviAppPageInner() {
                   initial_setup_done: true,
                   app_prefs: nextAppPrefs,
                 });
+                if (!settingsRes.ok) {
+                  await upsertRemoteProfile({
+                    uni: latestSnap.uni,
+                    nickname: latestSnap.nickname,
+                    faculty: resolvedFaculty || latestSnap.faculty,
+                    year: resolvedYear || latestSnap.year,
+                    doodleIdx: latestSnap.doodleIdx,
+                    permLocation: resolvedLocation,
+                    permPush,
+                  });
+                }
               }
             }
           }

@@ -5,9 +5,7 @@ const {
   cycleFleaPostStatus,
   encodeCourseTagIntoBody,
   extractCourseTagFromBody,
-  inferQuestionPostIntent,
   normalizeFleaPostStatus,
-  toggleQuestionPostStatus,
 } = await import('../boardPostMeta.ts');
 
 const {
@@ -31,7 +29,7 @@ test('boardPostMeta encodes and extracts courseTag cleanly without polluting bod
   assert.equal(reExtracted.courseTag, '民法総則');
 });
 
-test('boardPostMeta normalizes legacy flea status and toggles question statuses deterministically', () => {
+test('boardPostMeta normalizes legacy flea status deterministically', () => {
   assert.equal(normalizeFleaPostStatus('手渡し完了'), '取引完了');
   assert.equal(normalizeFleaPostStatus('取引完了'), '取引完了');
   assert.equal(normalizeFleaPostStatus('取引中'), '取引中');
@@ -41,14 +39,6 @@ test('boardPostMeta normalizes legacy flea status and toggles question statuses 
   assert.equal(cycleFleaPostStatus('取引中'), '取引完了');
   assert.equal(cycleFleaPostStatus('取引完了'), '募集中');
   assert.equal(cycleFleaPostStatus('手渡し完了'), '募集中');
-
-  assert.equal(toggleQuestionPostStatus('回答受付中'), '解決済み');
-  assert.equal(toggleQuestionPostStatus('解決済み'), '回答受付中');
-
-  assert.equal(inferQuestionPostIntent({ board: '履修・過去問', title: 'テスト' }), true);
-  assert.equal(inferQuestionPostIntent({ board: 'フリマ・譲ります', title: '教科書売ります？' }), false);
-  assert.equal(inferQuestionPostIntent({ board: '何でも板', title: '過去問ありますか？' }), true);
-  assert.equal(inferQuestionPostIntent({ board: '何でも板', title: '今日の学食', courseTag: '憲法I' }), true);
 });
 
 test('resolveCurrentFreePeriodSlot detects JST free periods and respects multi-period spanPeriods', () => {

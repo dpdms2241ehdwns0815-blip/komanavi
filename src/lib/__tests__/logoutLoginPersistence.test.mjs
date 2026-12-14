@@ -277,3 +277,108 @@ test('Logout -> Login restore contracts exist in page.tsx, InitialSetupModal.tsx
   assert.ok(myPageSrc.includes('{!props.isGuest && (\n              <button type="button" onClick={() => setConfirmDelete(true)}') || myPageSrc.includes('{!props.isGuest && (\r\n              <button type="button" onClick={() => setConfirmDelete(true)}'));
   assert.ok(myPageSrc.includes('{!props.isGuest && confirmDelete && ('));
 });
+
+test('upsertRemoteProfile coerces valid DB grade, fetchRemoteWorkspace rescues unset faculty from app_prefs, and guest boot restores saved faculty', async () => {
+  const uid = '33333333-3333-4333-8333-333333333333';
+  const rpcCalls = [];
+  const fakeSupabase = {
+    rpc: async (fnName, params) => {
+      rpcCalls.push({ fnName, params });
+      return { data: [], error: null };
+    },
+    from(table) {
+      if (table === 'users') {
+        return {
+          select() {
+            return {
+              eq() {
+                return {
+                  maybeSingle: async () => ({
+                    data: {
+                      university_id: 'waseda',
+                      nickname: '早稲田生',
+                      faculty: '未設定',
+                      grade: '',
+                      doodle_no: 2,
+                      avatar_type: 'doodle',
+                      custom_photo_key: null,
+                      exp_points: 10,
+                      location_sharing_enabled: false,
+                      push_enabled: true,
+                      ad_free_until: null,
+                      initial_setup_done: true,
+                      app_prefs: {
+                        faculty: '基幹理工学部',
+                        year: '3年生',
+                      },
+                    },
+                    error: null,
+                  }),
+                };
+              },
+            };
+          },
+        };
+      }
+      const chain = {
+        select: () => chain,
+        eq: () => chain,
+        in: () => chain,
+        order: () => chain,
+        limit: () => chain,
+        then: (resolve) => resolve({ data: [], error: null }),
+      };
+      return chain;
+    },
+  };
+
+  const service = loadTsModule('src/lib/komanaviService.ts', {
+    '@/lib/supabase': { isSupabaseConfigured: true, supabase: fakeSupabase },
+    '@/lib/localJsonCache': { invalidateCachedStoragePrefix: () => {} },
+    '@/data/universities': {
+      getSupportedUniversity: (nameOrId) =>
+        nameOrId === 'waseda' || nameOrId === '早稲田大学'
+          ? { id: 'waseda', name: '早稲田大学', region: '関東' }
+          : { id: 'ritsumeikan', name: '立命館大学', region: '関西' },
+      getUniversityCatalogAliasIds: () => ['waseda'],
+      matchesUniversityEmail: () => true,
+      normalizeUniversityCatalogId: () => 'waseda',
+      UNIVERSITIES: [
+        { id: 'ritsumeikan', name: '立命館大学', region: '関西' },
+        { id: 'waseda', name: '早稲田大学', region: '関東' },
+      ],
+    },
+    '@/config/appMode': { getCurrentSemester: () => '2026_spring' },
+    '@/data/seed': { IS_DEMO_SEED_ENABLED: false },
+    '@/data/constants': { OFFICIAL_BOARDS: ['何でも板'], TT_COLORS: [] },
+    '@/lib/anonymousAuthorMask': {
+      collectNonAnonymousAuthorIds: () => [],
+      mapMaskedCommentRow: (x) => x,
+      mapMaskedPostRow: (x) => x,
+    },
+    '@/lib/komaProfileMapper': { mapKomaDiscoveryProfile: (x) => x },
+    '@/lib/timetableSpan': { collapseConsecutiveTimetableCourses: (x) => x, getCourseCoveredPeriods: () => [] },
+    '@/lib/threadSort': { sortMessagesChronologically: (x) => x },
+  });
+
+  await service.upsertRemoteProfile({
+    uni: '早稲田大学',
+    nickname: '早稲田生',
+    faculty: '',
+    year: '',
+    doodleIdx: 0,
+    permLocation: false,
+    permPush: true,
+  });
+  const upsertCall = rpcCalls.find((c) => c.fnName === 'upsert_my_profile');
+  assert.ok(upsertCall);
+  assert.equal(upsertCall.params.p_grade, '1年生');
+
+  const snap = await service.fetchRemoteWorkspace(uid, '早稲田大学');
+  assert.equal(snap?.profile?.faculty, '基幹理工学部');
+  assert.equal(snap?.profile?.year, '3年生');
+
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  assert.ok(pageSrc.includes('restoredGuestFaculty'));
+  assert.ok(pageSrc.includes('pendingProfileFieldLockRef'));
+});

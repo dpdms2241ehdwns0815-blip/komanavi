@@ -67,6 +67,7 @@ import { TossActionPopup } from '@/components/TossActionPopup';
 import { KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { UserAvatar } from '@/components/UserAvatar';
 import { KomaAvatarLightbox } from '@/components/koma/KomaAvatarLightbox';
+import { saveMediaUrlFile } from '@/lib/nativeFileSaver';
 import { resolveKomaMemberAvatar as resolveFeedAvatar } from '@/components/koma/komaShared';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { useOverlayLock } from '@/lib/overlayNavigation';
@@ -148,6 +149,7 @@ interface CampusInstagramFeedProps {
   onConsumedExternalFeedPost?: () => void;
   onRegisterRefresh?: (fn: (() => Promise<void>) | null) => void;
   onOpenProfileSettings?: () => void;
+  onMyProfileClosed?: () => void;
   onOpenLinkedGroup?: (groupId: string) => void;
   onToast?: (msg: string) => void;
   resetSignal?: number;
@@ -416,7 +418,7 @@ function KomaEditorialVisual({
           onDoubleTapSave();
         }}
         className={`relative w-full bg-surface-subtle overflow-hidden select-none cursor-zoom-in ${
-          edgeToEdge ? 'aspect-[4/5] max-h-[65dvh]' : 'aspect-[4/3] rounded-xl'
+          edgeToEdge ? '' : 'aspect-[4/3] rounded-xl'
         }`}
       >
         <div
@@ -424,20 +426,34 @@ function KomaEditorialVisual({
           style={{
             width: `${total * 100}%`,
             transform: `translate3d(${-safeIdx * (100 / total)}%, 0, 0)`,
-            transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
             willChange: total > 1 ? 'transform' : undefined,
           }}
-          className="flex h-full"
+          className={`flex ${edgeToEdge ? 'items-center' : 'h-full'}`}
         >
           {photos.map((photoSrc, i) => (
-            <div key={`${photoSrc}-${i}`} style={{ width: `${100 / total}%` }} className="relative h-full shrink-0">
-              <Image
-                src={photoSrc}
-                alt={post.caption.slice(0, 24) || 'キャンパス投稿'}
-                fill
-                sizes="(min-width: 640px) 430px, 100vw"
-                className={`${edgeToEdge ? 'object-contain' : 'object-cover'} transition-[filter,transform,opacity] pointer-events-none ${filterCls}`}
-              />
+            <div
+              key={`${photoSrc}-${i}`}
+              style={{ width: `${100 / total}%` }}
+              className={`relative shrink-0 ${edgeToEdge ? 'flex items-center justify-center' : 'h-full'}`}
+            >
+              {edgeToEdge ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={photoSrc}
+                  alt={post.caption.slice(0, 24) || 'キャンパス投稿'}
+                  decoding="async"
+                  className={`w-full h-auto max-h-[78dvh] object-contain pointer-events-none ${filterCls}`}
+                />
+              ) : (
+                <Image
+                  src={photoSrc}
+                  alt={post.caption.slice(0, 24) || 'キャンパス投稿'}
+                  fill
+                  sizes="(min-width: 640px) 430px, 100vw"
+                  className={`object-cover transition-[filter,transform,opacity] pointer-events-none ${filterCls}`}
+                />
+              )}
             </div>
           ))}
         </div>
@@ -550,6 +566,7 @@ export function CampusInstagramFeed({
   onConsumedExternalFeedPost,
   onRegisterRefresh,
   onOpenProfileSettings,
+  onMyProfileClosed,
   onOpenLinkedGroup,
   onToast,
   resetSignal = 0,
@@ -1144,7 +1161,15 @@ export function CampusInstagramFeed({
     }
   }, [externalCloseModalsSignal]);
 
+  const wasMyProfileOpenRef = useRef(false);
+  const onMyProfileClosedRef = useRef(onMyProfileClosed);
+  onMyProfileClosedRef.current = onMyProfileClosed;
   useEffect(() => {
+    const isMyOpen = Boolean(profileTarget?.isMe);
+    if (wasMyProfileOpenRef.current && !isMyOpen) {
+      onMyProfileClosedRef.current?.();
+    }
+    wasMyProfileOpenRef.current = isMyOpen;
     if (!profileTarget) {
       setProfileAvatarPreviewOpen(false);
       stopProfileVoice();
@@ -1948,7 +1973,7 @@ export function CampusInstagramFeed({
                   e.stopPropagation();
                   void handleToggleFollowUser(post.authorId);
                 }}
-                className={`px-2.5 py-1 kn-control text-[11px] font-bold shrink-0 transition-colors smooth-tap ${
+                className={`px-2.5 py-1 rounded-[10px] text-[11px] font-bold shrink-0 transition-colors smooth-tap ${
                   followingSet.has(post.authorId)
                     ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                     : 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
@@ -2591,80 +2616,22 @@ export function CampusInstagramFeed({
                         </div>
 
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="text-[18px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate">
-                            {resolvedProfileTarget.name}
+                        <div className="flex items-start justify-between gap-2 min-w-0">
+                          <div className="min-w-0">
+                            <div className="text-[18px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate">
+                              {resolvedProfileTarget.name}
+                            </div>
+                            {subtitleText && (
+                              <div className="text-[12.5px] text-[var(--kn-text-secondary)] mt-0.5 leading-snug [overflow-wrap:anywhere]">
+                                {subtitleText}
+                              </div>
+                            )}
                           </div>
-                          {profilePhotos.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setProfileAvatarPhotoIdx(0);
-                                setProfileAvatarPreviewOpen(true);
-                              }}
-                              className="px-2 py-0.5 kn-control bg-[var(--kn-surface-subtle)] text-[11px] font-semibold font-num text-[var(--kn-text-secondary)] shrink-0 smooth-tap"
-                            >
-                              写真 {profilePhotos.length}枚
-                            </button>
-                          )}
-                        </div>
-                        {subtitleText && (
-                          <div className="text-[12px] text-[var(--kn-text-muted)] mt-1 leading-snug [overflow-wrap:anywhere]">
-                            {subtitleText}
-                          </div>
-                        )}
-                        <div className="mt-1 flex items-center gap-1.5 flex-wrap text-[11.5px] text-[var(--kn-text-secondary)] min-w-0">
-                          <span className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] shrink-0">
-                            <strong className="font-num font-bold text-[var(--kn-text-primary)] mr-1">
-                              {posts.filter((p) => p.authorId === resolvedProfileTarget.userId && !p.hiddenByMe).length}
-                            </strong>
-                            投稿
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setFollowSheetState({
-                                open: true,
-                                targetUserId: resolvedProfileTarget.userId,
-                                targetName: resolvedProfileTarget.name,
-                                kind: 'following',
-                              })
-                            }
-                            className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0 smooth-tap"
-                          >
-                            <strong className="font-num font-bold text-[var(--kn-text-primary)] mr-1">
-                              {profileFollowSummary?.targetUserId === resolvedProfileTarget.userId
-                                ? profileFollowSummary.followingCount
-                                : resolvedProfileTarget.isMe
-                                  ? activeFollowingIds.length
-                                  : 0}
-                            </strong>
-                            フォロー
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setFollowSheetState({
-                                open: true,
-                                targetUserId: resolvedProfileTarget.userId,
-                                targetName: resolvedProfileTarget.name,
-                                kind: 'followers',
-                              })
-                            }
-                            className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0 smooth-tap"
-                          >
-                            <strong className="font-num font-bold text-[var(--kn-text-primary)] mr-1">
-                              {profileFollowSummary?.targetUserId === resolvedProfileTarget.userId
-                                ? profileFollowSummary.followerCount
-                                : 0}
-                            </strong>
-                            フォロワー
-                          </button>
                           {!resolvedProfileTarget.isMe && resolvedProfileTarget.userId && (
                             <button
                               type="button"
                               onClick={() => void handleToggleFollowUser(resolvedProfileTarget.userId)}
-                              className={`px-2.5 py-0.5 kn-tag shrink-0 transition-colors smooth-tap ${
+                              className={`px-3 py-1.5 rounded-[10px] text-[12px] font-bold shrink-0 transition-colors smooth-tap ${
                                 followingSet.has(resolvedProfileTarget.userId)
                                   ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                                   : 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
@@ -2673,16 +2640,83 @@ export function CampusInstagramFeed({
                               {followingSet.has(resolvedProfileTarget.userId) ? 'フォロー中' : 'フォロー'}
                             </button>
                           )}
-                          <span className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] truncate">
+                        </div>
+                        <div className="mt-1.5 flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[12px] text-[var(--kn-text-muted)] min-w-0">
+                          <span className="font-medium text-[var(--kn-text-secondary)]">
                             {resolvedProfileTarget.purposeBadge || '学内交流'}
                           </span>
                           {cleanBirthplace && (
-                            <span className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] truncate">
-                              {cleanBirthplace}出身
-                            </span>
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>{cleanBirthplace}出身</span>
+                            </>
+                          )}
+                          {profilePhotos.length > 1 && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setProfileAvatarPhotoIdx(0);
+                                  setProfileAvatarPreviewOpen(true);
+                                }}
+                                className="font-num font-semibold text-[var(--kn-brand)] smooth-tap"
+                              >
+                                写真{profilePhotos.length}枚
+                              </button>
+                            </>
                           )}
                         </div>
                       </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 pt-3 border-t border-[var(--kn-border-subtle)] text-center">
+                      <div className="py-0.5">
+                        <div className="font-num text-[15px] font-bold text-[var(--kn-text-primary)] leading-tight">
+                          {posts.filter((p) => p.authorId === resolvedProfileTarget.userId && !p.hiddenByMe).length}
+                        </div>
+                        <div className="text-[11px] text-[var(--kn-text-muted)] mt-0.5">投稿</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFollowSheetState({
+                            open: true,
+                            targetUserId: resolvedProfileTarget.userId,
+                            targetName: resolvedProfileTarget.name,
+                            kind: 'following',
+                          })
+                        }
+                        className="py-0.5 rounded-xl hover:bg-[var(--kn-surface-subtle)] transition-colors smooth-tap"
+                      >
+                        <div className="font-num text-[15px] font-bold text-[var(--kn-text-primary)] leading-tight">
+                          {profileFollowSummary?.targetUserId === resolvedProfileTarget.userId
+                            ? profileFollowSummary.followingCount
+                            : resolvedProfileTarget.isMe
+                              ? activeFollowingIds.length
+                              : 0}
+                        </div>
+                        <div className="text-[11px] text-[var(--kn-text-muted)] mt-0.5">フォロー</div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFollowSheetState({
+                            open: true,
+                            targetUserId: resolvedProfileTarget.userId,
+                            targetName: resolvedProfileTarget.name,
+                            kind: 'followers',
+                          })
+                        }
+                        className="py-0.5 rounded-xl hover:bg-[var(--kn-surface-subtle)] transition-colors smooth-tap"
+                      >
+                        <div className="font-num text-[15px] font-bold text-[var(--kn-text-primary)] leading-tight">
+                          {profileFollowSummary?.targetUserId === resolvedProfileTarget.userId
+                            ? profileFollowSummary.followerCount
+                            : 0}
+                        </div>
+                        <div className="text-[11px] text-[var(--kn-text-muted)] mt-0.5">フォロワー</div>
+                      </button>
                     </div>
 
                     {photoCaptions.length > 0 && (
@@ -2796,7 +2830,7 @@ export function CampusInstagramFeed({
                           type="button"
                           disabled={blocked}
                           onClick={() => openTalkRequestModal(resolvedProfileTarget.userId, resolvedProfileTarget.name)}
-                          className={`w-full h-11 rounded-2xl text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors smooth-tap ${
+                          className={`w-full h-11 rounded-[14px] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors smooth-tap ${
                             blocked
                               ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)] cursor-not-allowed'
                               : 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
@@ -2985,7 +3019,7 @@ export function CampusInstagramFeed({
                   <button
                     type="button"
                     onClick={() => void handleToggleFollowUser(detailPost.authorId)}
-                    className={`px-3 py-1.5 kn-control text-[11px] font-bold shrink-0 transition-colors smooth-tap ${
+                    className={`px-3 py-1.5 rounded-[10px] text-[11px] font-bold shrink-0 transition-colors smooth-tap ${
                       followingSet.has(detailPost.authorId)
                         ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                         : 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
@@ -3033,7 +3067,7 @@ export function CampusInstagramFeed({
                 {(detailPost.spotLabel || detailPost.tags.length > 0) && (
                   <div className="flex flex-wrap items-center gap-1.5">
                     {detailPost.spotLabel && (
-                      <span className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-ink-primary inline-flex items-center gap-1">
+                      <span className="text-[11.5px] font-medium text-[var(--kn-text-secondary)] inline-flex items-center gap-1">
                         <CampusIcon name="pin" className="w-3 h-3 text-[var(--kn-text-muted)]" />
                         <span>{detailPost.spotLabel}</span>
                       </span>
@@ -3184,14 +3218,32 @@ export function CampusInstagramFeed({
                     </div>
                   )}
                 </div>
-                <button
-                  type="button"
-                  aria-label="全画面を閉じる"
-                  onClick={() => setFullscreenMedia(null)}
-                  className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center smooth-tap"
-                >
-                  <CampusIcon name="close" className="w-5 h-5" />
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    aria-label="画像を保存"
+                    onClick={() => {
+                      void saveMediaUrlFile({
+                        url: fsPhotos[safeIdx],
+                        filename: `komanavi-feed-${safeIdx + 1}.webp`,
+                        showNativeToast: true,
+                      }).then((ok) => {
+                        onToast?.(ok ? '画像を保存しました' : '保存できませんでした');
+                      });
+                    }}
+                    className="h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 text-white text-[12px] font-bold inline-flex items-center gap-1 smooth-tap"
+                  >
+                    <span>保存</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="全画面を閉じる"
+                    onClick={() => setFullscreenMedia(null)}
+                    className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center smooth-tap"
+                  >
+                    <CampusIcon name="close" className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
 
               <div className="relative flex-1 min-h-0 w-full flex items-center justify-center select-none">

@@ -121,6 +121,13 @@ export function KomaInboxModal({
   const [tabAnimClass, setTabAnimClass] = useState(
     initialTab === 'requests' ? 'koma-subtab-enter-left' : 'koma-subtab-enter-right'
   );
+  useEffect(() => {
+    setActiveTab((prev) => {
+      if (prev === initialTab) return prev;
+      setTabAnimClass(initialTab === 'requests' ? 'koma-subtab-enter-right' : 'koma-subtab-enter-left');
+      return initialTab;
+    });
+  }, [initialTab]);
   const [actionSheetThread, setActionSheetThread] = useState<
     | { kind: 'thread'; thread: KomaThread }
     | { kind: 'group'; room: CampusGroupRoom }

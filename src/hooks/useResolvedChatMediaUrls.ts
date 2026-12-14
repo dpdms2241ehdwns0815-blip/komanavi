@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getChatMediaSignedUrl } from '@/lib/chatMediaService';
+import { getChatMediaCachedUrlSync, getChatMediaSignedUrl } from '@/lib/chatMediaService';
 
 export function isDirectPlayableMediaUrl(url?: string | null): boolean {
   if (!url) return false;
@@ -11,65 +11,96 @@ export function isDirectPlayableMediaUrl(url?: string | null): boolean {
 /**
  * Resolves persisted `r2chat:...` keys and Supabase Storage paths into temporary
  * playable/displayable URLs (LRU blob URLs or signed URLs) keyed by the canonical ref.
+ *
+ * - Frame-1 sync hydration from in-memory cache (`getChatMediaCachedUrlSync`) so already
+ *   cached / pre-warmed / just-sent photos paint at 0ms without a blank frame.
+ * - Independent per-ref resolution so fast IndexedDB hits render immediately (~5ms)
+ *   without waiting for slower uncached network images in the same room.
  */
-export function useResolvedChatMediaUrls(
+export function useResolvedChatMediaState(
   rawRefs: ReadonlyArray<string | null | undefined>,
   options?: { preferThumb?: boolean }
-) {
+): {
+  resolvedMap: Record<string, string>;
+  progressMap: Record<string, number>;
+} {
   const preferThumb = options?.preferThumb ?? true;
   const [resolvedMap, setResolvedMap] = useState<Record<string, string>>({});
+  const [progressMap, setProgressMap] = useState<Record<string, number>>({});
   const inFlightRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const syncResolved = useMemo(() => {
+    const hits: Record<string, string> = {};
+    for (const ref of rawRefs) {
+      if (!ref || isDirectPlayableMediaUrl(ref)) continue;
+      const cached = getChatMediaCachedUrlSync(ref, { preferThumb });
+      if (cached && isDirectPlayableMediaUrl(cached)) {
+        hits[ref] = cached;
+      }
+    }
+    return hits;
+  }, [rawRefs, preferThumb]);
+
+  const mergedMap = useMemo(() => {
+    if (Object.keys(syncResolved).length === 0) return resolvedMap;
+    return { ...syncResolved, ...resolvedMap };
+  }, [syncResolved, resolvedMap]);
 
   const pendingRefs = useMemo(() => {
     const unique = new Set<string>();
     for (const ref of rawRefs) {
       if (!ref || isDirectPlayableMediaUrl(ref)) continue;
-      if (resolvedMap[ref]) continue;
+      if (mergedMap[ref]) continue;
       unique.add(ref);
     }
     return Array.from(unique);
-  }, [rawRefs, resolvedMap]);
+  }, [rawRefs, mergedMap]);
 
   useEffect(() => {
     const toFetch = pendingRefs.filter((ref) => !inFlightRef.current.has(ref));
     if (toFetch.length === 0) return;
 
-    let cancelled = false;
-    toFetch.forEach((ref) => inFlightRef.current.add(ref));
-
-    void Promise.all(
-      toFetch.map(async (ref) => {
-        try {
-          const url = await getChatMediaSignedUrl(ref, { preferThumb });
-          return [ref, isDirectPlayableMediaUrl(url) ? url : ''] as const;
-        } catch {
-          return [ref, ''] as const;
-        } finally {
-          inFlightRef.current.delete(ref);
-        }
+    toFetch.forEach((ref) => {
+      inFlightRef.current.add(ref);
+      setProgressMap((prev) => (prev[ref] !== undefined ? prev : { ...prev, [ref]: 5 }));
+      void getChatMediaSignedUrl(ref, {
+        preferThumb,
+        onProgress: (pct) => {
+          if (!mountedRef.current) return;
+          const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+          setProgressMap((prev) => ((prev[ref] ?? 0) >= clamped ? prev : { ...prev, [ref]: clamped }));
+        },
       })
-    ).then((entries) => {
-      if (cancelled) return;
-      const updates: Array<readonly [string, string]> = [];
-      for (const [ref, url] of entries) {
-        if (url) updates.push([ref, url]);
-      }
-      if (updates.length === 0) return;
-      setResolvedMap((prev) => {
-        const next = { ...prev };
-        for (const [ref, url] of updates) {
-          next[ref] = url;
-        }
-        return next;
-      });
+        .then((url) => {
+          if (!mountedRef.current || !isDirectPlayableMediaUrl(url)) return;
+          setProgressMap((prev) => (prev[ref] === 100 ? prev : { ...prev, [ref]: 100 }));
+          setResolvedMap((prev) => (prev[ref] === url ? prev : { ...prev, [ref]: url }));
+        })
+        .catch(() => {
+          // Non-fatal: keep placeholder until next retry
+        })
+        .finally(() => {
+          inFlightRef.current.delete(ref);
+        });
     });
-
-    return () => {
-      cancelled = true;
-    };
   }, [pendingRefs, preferThumb]);
 
-  return resolvedMap;
+  return { resolvedMap: mergedMap, progressMap };
+}
+
+export function useResolvedChatMediaUrls(
+  rawRefs: ReadonlyArray<string | null | undefined>,
+  options?: { preferThumb?: boolean }
+) {
+  return useResolvedChatMediaState(rawRefs, options).resolvedMap;
 }
 
 export function resolveChatMediaDisplayUrl(

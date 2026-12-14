@@ -87,7 +87,7 @@ test('Received requests open by tab, swipe and direct navigation even with outbo
   binding(inbox, 'swipeToRequests', { activeTab: 'threads', hapticLight() {}, switchInboxTab })();
   const props = { isGuest: false, onRequireAuthGate: () => events.push('auth') };
   const open = binding(chapter, 'selectCommunityTab', {
-    props, setSearchTab() {}, setInboxTab: v => events.push(v), setInboxOpen: v => events.push(v),
+    props, setSearchTab() {}, setActiveKthId() {}, setSheetProfileId() {}, setInboxTab: v => events.push(v), setInboxOpen: v => events.push(v),
   });
   open('talk', 'requests');
   props.isGuest = true;

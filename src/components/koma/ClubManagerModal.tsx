@@ -221,7 +221,7 @@ export function ClubManagerModal({
               {/* Cover Image (optional) */}
               <div className="p-3 rounded-2xl bg-[var(--kn-surface)] border border-line-subtle flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[12px] font-bold text-ink-primary">代表画像（任意）</div>
+                  <div className="text-[12px] font-bold text-ink-primary">代表画像</div>
                   <div className="text-[10.5px] text-[var(--kn-text-muted)]">
                     {room.coverImageUrl ? '設定済み' : '未設定の場合はメンバーアイコンタイルを使用'}
                   </div>

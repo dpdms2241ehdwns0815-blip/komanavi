@@ -1,5 +1,4 @@
 export type FleaPostStatus = '募集中' | '取引中' | '取引完了';
-export type QuestionPostStatus = '回答受付中' | '解決済み';
 
 const COURSE_TAG_MARKER_RE = /(?:\r?\n)*\[講義:([^\]]{1,40})\]\s*$/;
 
@@ -38,29 +37,4 @@ export function cycleFleaPostStatus(current?: string | null): FleaPostStatus {
   if (normalized === '募集中') return '取引中';
   if (normalized === '取引中') return '取引完了';
   return '募集中';
-}
-
-export function normalizeQuestionPostStatus(raw?: string | null): QuestionPostStatus | undefined {
-  if (raw === '解決済み') return '解決済み';
-  if (raw === '回答受付中') return '回答受付中';
-  return undefined;
-}
-
-export function toggleQuestionPostStatus(current?: string | null): QuestionPostStatus {
-  return current === '解決済み' ? '回答受付中' : '解決済み';
-}
-
-export function inferQuestionPostIntent(params: {
-  board: string;
-  title?: string;
-  body?: string;
-  courseTag?: string | null;
-}): boolean {
-  if (params.board === 'フリマ・譲ります') return false;
-  if (params.board === '履修・過去問' || params.board === '授業・テスト・履修相談' || params.board === '質問・相談') {
-    return true;
-  }
-  if (sanitizeCourseTagLabel(params.courseTag)) return true;
-  const text = `${params.title ?? ''} ${params.body ?? ''}`;
-  return /[?？]/.test(text);
 }

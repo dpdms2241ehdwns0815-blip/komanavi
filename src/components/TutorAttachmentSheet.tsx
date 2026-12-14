@@ -376,19 +376,19 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
 
             {activeTab === 'gallery' && (
               <div className="space-y-2">
-                <div data-gallery-grid className="grid grid-cols-3 gap-0.5 auto-rows-fr">
-                  {/* Live Auto-Started 2-Row Tall Camera Tile (Telegram Reference) */}
+                <div data-gallery-grid className="grid grid-cols-3 gap-0.5">
                   <button
                     type="button"
                     onClick={handleCaptureCameraFrame}
-                    aria-label="カメラで撮影" className="row-span-2 relative rounded-[10px] overflow-hidden bg-[#191F28] min-h-[210px] smooth-tap"
+                    aria-label="カメラで撮影"
+                    className="aspect-square w-full relative rounded-[10px] overflow-hidden bg-[#191F28] smooth-tap"
                   >
                     <video
                       ref={bindVideo}
                       autoPlay
                       playsInline
                       muted
-                      className={`absolute inset-0 w-full h-full object-cover transition-opacity ${
+                      className={`block w-full h-full object-cover transition-opacity ${
                         cameraReady ? 'opacity-100' : 'opacity-0'
                       }`}
                     />
@@ -686,7 +686,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                   type="url"
                   value={articleUrl}
                   onChange={(e) => setArticleUrl(e.target.value)}
-                  placeholder="参考記事 URL（任意）"
+                  placeholder="参考記事 URL"
                   className="w-full px-3.5 py-2 rounded-xl bg-[#F9FAFB] border border-line-subtle focus:bg-[#FFFFFF] focus:border-[#191F28] text-[12px] text-ink-primary outline-none"
                 />
                 <textarea

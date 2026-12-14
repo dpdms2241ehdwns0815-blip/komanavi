@@ -567,15 +567,15 @@ function MapChapterInner(props: MapChapterProps) {
                 : 'text-[var(--kn-text-secondary)]'
             }`}
           >
-            近くの友だち {props.sharingPending ? '設定中…' : !props.isGuest && props.locationSharing ? 'ON' : 'OFF'}
+            近くの友だち {!props.isGuest && sharingDisplay ? 'ON' : 'OFF'}
           </span>
           <span
-            className={`relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full p-[2px] transition-colors ${
+            className={`relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full p-[2px] transition-colors duration-150 ${
               !props.isGuest && sharingDisplay ? 'bg-[var(--kn-status-success)]' : 'bg-[var(--kn-border-strong)]'
             }`}
           >
             <span
-              className={`inline-block h-[18px] w-[18px] rounded-full bg-[#FFFFFF] shadow transition-transform duration-200 ${
+              className={`inline-block h-[18px] w-[18px] rounded-full bg-[#FFFFFF] shadow transition-transform duration-150 ease-out ${
                 !props.isGuest && sharingDisplay ? 'translate-x-[16px]' : 'translate-x-0'
               }`}
             />

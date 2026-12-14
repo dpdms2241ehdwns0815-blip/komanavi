@@ -20,6 +20,7 @@ import { coerceCourseTextField } from '@/lib/textNormalize';
 import { OFFICIAL_BOARDS, TT_COLORS } from '@/data/constants';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { dispatchSocialPushEvent, unregisterNativePushToken } from '@/lib/liveLocationAndPush';
+import { formatSocialChatPushPreview } from '@/lib/pushNavigation';
 import { classifyQualityTier } from '@/lib/aiModelPolicy';
 import { getCurrentSemester } from '@/config/appMode';
 import { mapKomaDiscoveryProfile } from '@/lib/komaProfileMapper';
@@ -35,7 +36,6 @@ import { encodeFleaSpotFallback, normalizeWorldCoordinates } from '@/lib/fleaMee
 import {
   encodeCourseTagIntoBody,
   type FleaPostStatus,
-  type QuestionPostStatus,
 } from '@/lib/boardPostMeta';
 import { collapseConsecutiveTimetableCourses, getCourseCoveredPeriods } from '@/lib/timetableSpan';
 import { sortMessagesChronologically } from '@/lib/threadSort';
@@ -146,6 +146,8 @@ export interface PersistedAppState {
 }
 
 export interface RemoteUserAppPrefs {
+  faculty?: string;
+  year?: string;
   selectedCampus?: CampusName | null;
   firstPeriodReminder?: boolean;
   academicNoticePush?: boolean;
@@ -970,6 +972,30 @@ export async function setUniversityAccountPassword(
   return { ok: false, error: '認証セッションを確認できません。認証コードを再度確認してください。' };
 }
 
+const VALID_REMOTE_GRADES = new Set([
+  '1回生',
+  '2回生',
+  '3回生',
+  '4回生',
+  '1年生',
+  '2年生',
+  '3年生',
+  '4年生',
+  '院生',
+]);
+
+function coerceValidRemoteGrade(rawGrade: string, uniName: UniversityName): string {
+  const trimmed = String(rawGrade ?? '').trim();
+  const isKansai = getSupportedUniversity(uniName)?.region === '関西';
+  if (trimmed === '院生') return '院生';
+  const digit = trimmed.match(/^([1-4])/)?.[1];
+  if (digit) {
+    return isKansai ? `${digit}回生` : `${digit}年生`;
+  }
+  if (VALID_REMOTE_GRADES.has(trimmed)) return trimmed;
+  return isKansai ? '1回生' : '1年生';
+}
+
 export async function upsertRemoteProfile(params: {
   uni: UniversityName;
   nickname: string;
@@ -981,11 +1007,13 @@ export async function upsertRemoteProfile(params: {
 }): Promise<{ ok: boolean; error?: string }> {
   if (!isSupabaseConfigured || !supabase) return { ok: false };
   const uniId = getUniversityId(params.uni);
+  const safeFaculty = params.faculty.trim();
+  const safeGrade = coerceValidRemoteGrade(params.year, params.uni);
   const { error } = await supabase.rpc('upsert_my_profile', {
     p_university_id: uniId,
     p_nickname: params.nickname.trim() || 'コマナビ生',
-    p_faculty: params.faculty,
-    p_grade: params.year,
+    p_faculty: safeFaculty,
+    p_grade: safeGrade,
     p_doodle_no: Math.max(1, Math.min(35, params.doodleIdx + 1)),
     p_location_sharing: params.permLocation,
     p_push_enabled: params.permPush,
@@ -1711,14 +1739,28 @@ export async function fetchRemoteWorkspace(
         ? remoteAppPrefs.selectedCampus
         : null;
 
+  const resolvedProfileFaculty = (() => {
+    const rowFac = typeof userRow?.faculty === 'string' ? userRow.faculty.trim() : '';
+    if (rowFac && rowFac !== '未設定') return rowFac;
+    const prefFac = typeof remoteAppPrefs?.faculty === 'string' ? remoteAppPrefs.faculty.trim() : '';
+    if (prefFac && prefFac !== '未設定') return prefFac;
+    return '';
+  })();
+  const resolvedProfileYear = (() => {
+    const rowGrade = typeof userRow?.grade === 'string' ? userRow.grade.trim() : '';
+    if (rowGrade) return rowGrade;
+    const prefYear = typeof remoteAppPrefs?.year === 'string' ? remoteAppPrefs.year.trim() : '';
+    return prefYear;
+  })();
+
   return {
     profile: userRow
       ? {
           uni: resolvedUni,
           nickname: userRow.nickname,
           customPhotoUrl: userRow.custom_photo_key ?? null,
-          faculty: userRow.faculty,
-          year: userRow.grade,
+          faculty: resolvedProfileFaculty,
+          year: resolvedProfileYear,
           doodleIdx: Math.max(0, Math.min(34, (userRow.doodle_no ?? 1) - 1)),
           exp: userRow.exp_points ?? 0,
           permLocation: Boolean(userRow.location_sharing_enabled),
@@ -1807,7 +1849,6 @@ export async function createRemotePost(params: {
   title: string;
   body: string;
   courseTag?: string;
-  questionStatus?: QuestionPostStatus;
   images?: BoardPostImage[];
   embedUrl?: string | null;
   fleaStatus?: FleaPostStatus | '手渡し完了';
@@ -1845,11 +1886,7 @@ export async function createRemotePost(params: {
           flea_spot: fleaSpotLabel,
           ...(normCoords ? { flea_lat: normCoords.lat, flea_lng: normCoords.lng } : {}),
         }
-      : params.questionStatus
-        ? {
-            flea_status: params.questionStatus,
-          }
-        : {}),
+      : {}),
   };
 
   let { data, error } = await supabase
@@ -2319,17 +2356,13 @@ export async function sendRemoteDmMessage(
     return { ok: false, error: error.message };
   }
   if (extra?.from !== 'system') {
-    const previewText = body.trim()
-      ? body
-      : extra?.mediaType === 'image'
-        ? '写真を送信しました'
-        : extra?.mediaType === 'video'
-          ? '動画を送信しました'
-          : extra?.mediaType === 'voice' || extra?.mediaType === 'audio'
-            ? 'ボイスメッセージを送信しました'
-            : extra?.mediaType === 'file'
-              ? `ファイル(${extra.fileName || '添付'})を送信しました`
-              : 'メッセージ';
+    const previewText = formatSocialChatPushPreview({
+      text: body,
+      mediaType: extra?.mediaType,
+      msgType: extra?.viewMode === 'once' ? 'onetime' : undefined,
+      fileName: extra?.fileName,
+      fallback: 'メッセージ',
+    });
     void dispatchSocialPushEvent({ eventType: 'dm', roomId, previewText });
   }
   return { ok: true, messageId: clientMsgId };

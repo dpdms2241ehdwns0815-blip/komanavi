@@ -108,9 +108,15 @@ export function usePullToRefresh({
     const transitionStr = animate && !reduced ? `transform 280ms ${SPRING_CURVE}` : 'none';
 
     if (content) {
-      content.style.willChange = px > 0 || animate ? 'transform' : '';
-      content.style.transition = transitionStr;
-      content.style.transform = px === 0 ? 'translate3d(0, 0, 0)' : `translate3d(0, ${px}px, 0)`;
+      if (px === 0 && !animate) {
+        content.style.willChange = '';
+        content.style.transition = '';
+        content.style.transform = '';
+      } else {
+        content.style.willChange = px > 0 || animate ? 'transform' : '';
+        content.style.transition = transitionStr;
+        content.style.transform = px === 0 ? 'translate3d(0, 0, 0)' : `translate3d(0, ${px}px, 0)`;
+      }
     }
 
     if (indicator) {

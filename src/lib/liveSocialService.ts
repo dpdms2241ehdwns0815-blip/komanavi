@@ -13,6 +13,7 @@ import { mapKomaDiscoveryProfile } from '@/lib/komaProfileMapper';
 import type { MediaPurpose, MediaQualityMode } from '@/lib/media/imageProcessor';
 import { sharedRealtimeManager } from '@/lib/realtimeManager';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
+import { formatSocialChatPushPreview } from '@/lib/pushNavigation';
 import { decodeRemoteChatBody, encodeRemoteChatBody } from '@/lib/chatMessageEnvelope';
 import { formatChatBubbleTime } from '@/lib/chatTimestamp';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
@@ -618,7 +619,7 @@ export async function clearBlockedAuthorsRemote(userId: string): Promise<boolean
 
 export async function updatePostFleaStatusRemote(
   postId: string,
-  fleaStatus: '募集中' | '取引中' | '取引完了' | '手渡し完了' | '回答受付中' | '解決済み'
+  fleaStatus: '募集中' | '取引中' | '取引完了' | '手渡し完了'
 ): Promise<boolean> {
   if (!isSupabaseConfigured || !supabase || !UUID_RE.test(postId)) return false;
   try {
@@ -763,7 +764,13 @@ export async function sendLiveKomaMessageRemote(params: {
       void dispatchSocialPushEvent({
         eventType: 'koma_dm',
         threadId: params.threadId,
-        previewText: params.msgType === 'onetime' ? '1回表示の写真を送信しました' : (params.body || 'メディアを送信しました'),
+        previewText: formatSocialChatPushPreview({
+          text: params.body,
+          mediaType: params.extra?.mediaType,
+          msgType: params.msgType,
+          fileName: params.extra?.fileName,
+          fallback: 'メディアを送信しました',
+        }),
       });
     }
     return data?.id ?? null;

@@ -424,7 +424,7 @@ export function ScheduleNoticeApplyModal({
             {showRoomInput && (
               <div className="space-y-1">
                 <label className="block text-[11.5px] font-bold text-[var(--kn-text-secondary)]">
-                  {selectedAction === 'room_change' ? '変更後の教室' : '教室（任意）'}
+                  {selectedAction === 'room_change' ? '変更後の教室' : '教室'}
                 </label>
                 <input
                   type="text"

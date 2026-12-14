@@ -46,34 +46,31 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     chapterTag: '講義検索',
     targetId: 'tutorial-course-search-btn',
     tag: '講義検索',
-    title: '① 講義を検索する',
-    speech: '科目名や教員名で検索し、シラバスとレビューを確認できます。',
-    speechAfter: '講義詳細が開きました。AI要約・シラバス解析・在学生レビューを確認して、そのまま時間割へ登録できます。',
+    title: '① 講義を探す',
+    speech: '科目名や先生の名前で、シラバスとレビューをすぐ探せます。',
+    speechAfter: '講義の詳細が開きました。評価の比率やレビューを見比べて、そのまま時間割に追加できます。',
     explainLines: [
-      '講義詳細ではシラバスの成績評価比率や\n在学生レビューの傾向を一目で確認できます。',
-      '「出席重視」「テストなし」などの特徴を見比べながら、\nそのまま自分の時間割プランへ登録できます。',
+      '成績の評価比率や先輩レビューの傾向を、\n開くだけですぐ見比べられます。',
+      '「出席重視」「テストなし」などの特徴を見ながら、\nそのまま時間割に登録できますよ。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
-    whatIsIt: 'シラバス情報・評価配分・在学生レビューを検索して時間割プランへ登録する機能です。',
+    whatIsIt: 'シラバスとレビューを見比べて、時間割にそのまま登録できます。',
     subActions: [
       {
         targetId: 'tutorial-course-search-btn',
         dialogueLines: [
-          'これからKomaNaviの主要機能を\n実際の画面で順番に体験していきましょう。',
-          'まずは大学の講義やシラバス、\n過去問・口コミを探す検索画面から始めます。',
-          '右上の「講義検索」ボタンが光っています。\nタップして検索シートを開いてみましょう。',
+          'まずは授業探しから始めますね。\n右上の「講義検索」をタップしてみてください。',
         ],
-        prompt: '① 右上の「講義検索」をタップして検索シートを開きます。',
+        prompt: '右上の「講義検索」をタップします',
         tapLabel: '「講義検索」をタップ',
       },
       {
         targetId: 'tutorial-course-card',
         dialogueLines: [
-          '科目名や教授名・特徴タグで絞り込むと\n評価の高い順に講義カードが並びます。',
-          '一番上の講義カードをタップして、\n詳細なシラバス・レビュー要約を開きましょう。',
+          '評価の高い順に並んでいます。\n気になる講義を1つタップしてみてください。',
         ],
-        prompt: '② 一覧の講義カードをタップして、評価比率・レビュー要約を開きます。',
+        prompt: '上の講義カードをタップします',
         tapLabel: '講義カードをタップ',
       },
     ],
@@ -84,48 +81,48 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     chapterTag: '時間割取込',
     targetId: 'tutorial-timetable-import',
     tag: '時間割取込',
-    title: '② 時間割を読み込む',
-    speech: 'ポータルの画像やPDFを読み取り、時間割に登録できます。',
-    speechAfter: 'サンプル画像から5科目が認識され、時間割に登録されました。',
+    title: '② 時間割を取り込む',
+    speech: 'スクショやPDFから、1〜14限の時間割をまとめて登録できます。',
+    speechAfter: 'サンプルから5科目を読み取って、時間割に登録しました。',
     explainLines: [
-      '大学ポータルのスクショやPDFを読み込むだけで、\n曜日・時限・教室・単位を自動で時間割化します。',
-      '取り込んだ予定は後からドラッグで移動・削除でき、\n終了時には元の空の時間割へ自動で戻ります。',
+      '大学ポータルのスクショやPDFを選ぶと、\n曜日・時限・教室まで自動で入ります。',
+      'あとから科目ごとに編集・削除できて、\nガイドが終わると元の時間割に戻ります。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
-    whatIsIt: '履修表のスクリーンショットやPDFから曜日・時限・科目名・教室・単位を抽出し、一括登録します。',
+    whatIsIt: '履修表のスクショやPDFから、1〜14限の時間割を一括で登録できます。',
     subActions: [
       {
         targetId: 'tutorial-timetable-import',
-        prompt: '右上の「管理」を開く',
+        prompt: '右上の「管理」をタップします',
         tapLabel: '管理',
       },
       {
         targetId: 'tutorial-tools-import-btn',
-        prompt: '「時間割AI自動取込」をタップ',
+        prompt: '「時間割AI自動取込」をタップします',
         tapLabel: '時間割AI自動取込',
       },
       {
         targetId: 'tutorial-import-sample-btn',
-        prompt: '「サンプルで試す」をタップ',
+        prompt: '「サンプルで試す」をタップします',
         tapLabel: 'サンプルで試す',
       },
       {
         targetId: 'tutorial-import-sample-read',
-        prompt: 'サンプル時間割を読み取る',
+        prompt: 'サンプルを読み取ります',
         tapLabel: '読み取る',
       },
       {
         targetId: 'tutorial-import-apply-btn',
-        prompt: '読み取り結果を時間割に登録',
+        prompt: '時間割に登録します',
         tapLabel: '時間割に登録',
       },
     ],
     sequentialPopups: [
       {
-        badge: '補足機能',
-        heading: 'カレンダー出力(.ics)・シェアカード・学期アーカイブ',
-        detail: '同じ「管理 ▾」メニューから、端末カレンダー連携用の .ics 出力、時間割・GPAシェアカード(.PNG)保存、学期アーカイブも行えます。',
+        badge: '便利ツール',
+        heading: 'カレンダー出力 (.ics) ・画像シェア',
+        detail: '同じ「管理 ▾」から、土曜含む .ics カレンダー連携や、時間割・GPAカード (.PNG) の保存もできますよ。',
       },
     ],
   },
@@ -136,19 +133,19 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-timetable-course',
     tag: '講義詳細',
     title: '③ 講義の詳細を見る',
-    speech: '時間割の講義をタップすると、出欠や課題、試験対策を確認できます。',
+    speech: 'コマをタップすると、出欠や課題、試験対策がすぐ開きます。',
     mode: 'chain',
     keepOverlayOnAdvance: true,
     needsRecovery: true,
-    whatIsIt: '各科目の出欠・課題ルーティン、試験対策、講義ノート、教授評価をまとめた詳細シートです。',
+    whatIsIt: '出欠・課題の期限、試験対策、教授評価をまとめて確認できます。',
     subActions: [
       {
         targetId: 'tutorial-timetable-course',
         dialogueLines: [
-          '登録された講義コマをタップすると、\n出欠・課題ルーティンや試験対策が開きます。',
-          '時間割グリッド上の光っている講義コマを\nそのままタップしてみましょう。',
+          '登録したコマをタップすると、\n出欠や課題、試験対策が開きます。',
+          '光っている講義をタップしてみてください。',
         ],
-        prompt: '時間割上の講義コマをタップして詳細シートを開きます。',
+        prompt: '光っている講義コマをタップします',
         tapLabel: '講義コマをタップ',
       },
     ],
@@ -159,25 +156,25 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     chapterTag: '出欠・課題',
     targetId: 'tutorial-attendance-plus',
     tag: '出欠・課題',
-    title: '④ 出欠・課題を記録する',
-    speech: '出席・遅刻・欠席と課題の期限を科目ごとに記録できます。',
-    speechAfter: '欠席回数が更新されました。出席・遅刻・欠席のカウントと課題D-Dayリマインダーを授業ごとにまとめて管理できます。',
+    title: '④ 出欠と課題を記録する',
+    speech: '出席・遅刻・欠席と課題のD-Dayを授業ごとに管理できます。',
+    speechAfter: '欠席カウントを更新しました。授業ごとの出欠と課題D-Dayをまとめて管理できます。',
     explainLines: [
-      'シラバスの出席基準に合わせて欠席上限を自動表示し、\n遅刻3回＝欠席1回換算であと何回休めるかを把握できます。',
-      '同じルーティン欄から課題やテストのD-Dayも管理でき、\nお試しで増やした数値は終了時に元へ戻ります。',
+      '遅刻3回＝欠席1回換算で、\nあと何回休めるかひと目で分かります。',
+      '課題のD-Dayも同じ画面で管理できて、\nお試しで増やした数は終了時に元へ戻ります。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: true,
     needsRecovery: true,
-    whatIsIt: '出席・遅刻・欠席の記録と課題D-Dayを講義ごとに可視化します（ガイド終了時に自動初期化）。',
+    whatIsIt: '出席・遅刻・欠席と課題のD-Dayを授業ごとに記録できます。',
     subActions: [
       {
         targetId: 'tutorial-attendance-plus',
         dialogueLines: [
-          '講義ごとに出席・遅刻・欠席と課題D-Dayを\nひとつのルーティン欄で管理できます。',
-          '欠席カウンター右側の「＋」ボタンをタップして\nカウントの動きを試してみましょう。',
+          '出欠カウントや課題の期限も、\n授業ごとにまとめて記録できます。',
+          '欠席の横にある「＋」をタップしてみてください。',
         ],
-        prompt: '欠席カウンターの「＋」をタップしてカウント変化を確認します。',
+        prompt: '欠席の「＋」をタップします',
         tapLabel: '欠席の「＋」をタップ',
       },
     ],
@@ -189,24 +186,24 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-past-exam-more',
     tag: '試験対策',
     title: '⑤ 試験対策を見る',
-    speech: 'シラバスやレビューをもとに、試験形式や対策項目をまとめます。',
-    speechAfter: '全8項目が表示されました。出題形式・論点・持込条件・時間配分を項目別に確認でき、受講生の匿名シグナルが3件以上集まると最新情報も反映されます。',
+    speech: 'シラバスと受講生の声から、試験対策を8項目にまとめています。',
+    speechAfter: '8項目すべてが開きました。出題形式や持込条件を確認でき、今期の匿名シグナルが集まると最新情報も反映されます。',
     explainLines: [
-      '出題形式・頻出論点・持込条件・記述のコツなど\n試験直前に見返したい8項目を整理しています。',
-      'さらに今期受講生の匿名シグナルが3件以上集まると、\n最新の変更点もリアルタイムに反映されます。',
+      '出題形式・論点・持込条件・時間配分を、\n試験前に見返しやすい8項目に整理しました。',
+      '今期の匿名シグナルが3件以上集まると、\n最新の変更点もすぐ反映されますよ。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: true,
     needsRecovery: true,
-    whatIsIt: '公開シラバスと受講生知見をもとに、試験形式・頻出論点・持込条件を8項目で整理します。',
+    whatIsIt: 'シラバスと受講生の声をもとに、試験形式や対策ポイントを8つに整理します。',
     subActions: [
       {
         targetId: 'tutorial-past-exam-more',
         dialogueLines: [
-          '下へ進むと、公開シラバスと受講生レビューから\n分析した「過去問傾向・試験対策 8項目」があります。',
-          '「もっと見る ∨」をタップして、\n後半5〜8項目目も展開してみましょう。',
+          '下に「過去問傾向・試験対策 8項目」があります。\n試験前に必要なポイントが一通りまとまっていますよ。',
+          '「もっと見る ∨」をタップしてみてください。',
         ],
-        prompt: '「もっと見る ∨」をタップして5〜8項目目を展開します。',
+        prompt: '「もっと見る ∨」をタップします',
         tapLabel: '「もっと見る ∨」をタップ',
       },
     ],
@@ -217,41 +214,41 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     chapterTag: 'AIチューター',
     targetId: 'tutorial-ai-tutor-sample',
     tag: 'AIチューター',
-    title: '⑥ AIチューターに質問する',
-    speech: '講義について質問すると、シラバスや評価基準に沿った回答を表示します。',
-    speechAfter: '回答を表示しました。APIキーはマイページで設定できます。',
+    title: '⑥ AIチューターに聞く',
+    speech: '授業の評価基準に合わせて、試験やレポートの相談ができます。',
+    speechAfter: '回答を表示しました。自分のAI APIキーはマイページから設定できます。',
     explainLines: [
-      '講義の評価基準や試験傾向を踏まえて回答します。',
-      'APIキーはマイページで設定できます。',
+      '講義の評価基準や試験の傾向に合わせて、\n対策の優先順位をわかりやすく答えます。',
+      '自分のAI APIキーはマイページからいつでも登録できますよ。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: true,
     needsRecovery: true,
-    whatIsIt: '各講義の評価基準・試験傾向を踏まえて試験対策やレポート構成を質問できる常設チューター欄です。',
+    whatIsIt: '評価基準や試験傾向に合わせて、試験対策やレポートを質問できます。',
     subActions: [
       {
         targetId: 'tutorial-ai-tutor-sample',
         dialogueLines: [
-          'そのすぐ下には講義専用の「マイAIチューター」が\n常に開いた状態で用意されています。',
-          'まずは質問チップ「+ 試験対策の優先順位」を\nタップして入力欄へセットしましょう。',
+          '下の「マイAIチューター」では、\nこの授業に特化した質問ができます。',
+          '「+ 試験対策の優先順位」をタップしてみてください。',
         ],
-        prompt: '①「+ 試験対策の優先順位」をタップして質問文を入力します。',
+        prompt: '「+ 試験対策の優先順位」をタップします',
         tapLabel: '質問テンプレートをタップ',
       },
       {
         targetId: 'tutorial-ai-tutor-run',
         dialogueLines: [
-          '質問文が入りました。\n「質問する」をタップして回答を作ります。',
+          '質問文が入りましたね。\n「質問する」をタップして回答を見てみましょう。',
         ],
-        prompt: '②「質問する」をタップしてAI対策回答の生成を体験します。',
+        prompt: '「質問する」をタップします',
         tapLabel: '「質問する」をタップ',
       },
     ],
     sequentialPopups: [
       {
-        badge: '自分のAI APIキーを登録するとできること',
-        heading: 'マイページからのBYOK（Gemini / OpenAI）連携',
-        detail: '① 講義別AI試験対策・過去問予想の質問 ② 時間割スクショ・シラバスPDFのAI自動取込 ③ 自分のAPIキー枠のみ使用（端末ローカル保存で運営側へ保存されません）。',
+        badge: '自分のAI APIキーでできること',
+        heading: 'マイページからの BYOK (Gemini / OpenAI) 連携',
+        detail: '① 講義ごとの試験対策・レポート相談 ② スクショ・PDFの時間割AI自動取込が使えます。キーは端末内にのみ保存されるので安心です。',
       },
     ],
   },
@@ -262,33 +259,31 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-prof-profile-btn',
     tag: '教員評価',
     title: '⑦ 教員評価を見る',
-    speech: '教員の評価や指導スタイルを確認できます。',
-    speechAfter: '教授プロフィールで5軸評価と指導スタイル推薦を確認しました。担当科目全体の傾向を比較する際に活用できます。',
+    speech: '先生の5軸評価と指導スタイルをすぐ確認できます。',
+    speechAfter: '教授プロフィールを開きました。担当科目の傾向を比べる時にも便利です。',
     explainLines: [
-      '伝達力・質問対応・公平性・指導力・対策容易の5軸を\n五角形チャートで直感的に把握できます。',
-      '担当科目の評価をまとめて確認できます。',
+      '伝達力・対応・公平性・指導力・対策のしやすさを\n五角形チャートでひと目で見比べられます。',
+      '同じ先生が担当している他の講義もまとめて見られますよ。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
     needsRecovery: true,
-    whatIsIt: '教員ごとの5軸五角形評価と指導スタイルタグを担当講義横断で確認・投票できます。',
+    whatIsIt: '先生ごとの5軸チャートと指導スタイルを、担当科目まとめて確認できます。',
     subActions: [
       {
         targetId: 'tutorial-prof-profile-btn',
         dialogueLines: [
-          '同じ講義でも担当教授によって評価方法や\n講義スタイルは大きく変わります。',
-          '上部の「教授プロフィール ›」をタップして、\n5軸五角形チャートを開いてみましょう。',
+          '先生によって授業のスタイルも変わりますよね。\n上の「教授プロフィール ›」をタップしてみてください。',
         ],
-        prompt: '①「教授プロフィール ›」をタップして評価モーダルを開きます。',
+        prompt: '「教授プロフィール ›」をタップします',
         tapLabel: '「教授プロフィール ›」をタップ',
       },
       {
         targetId: 'tutorial-prof-style-tag',
         dialogueLines: [
-          '5軸レーダーチャートの下では、学生が推薦する\n「指導スタイルタグ」を確認・投票できます。',
-          '1つ目のスタイルタグをタップしてみましょう。',
+          '学生が選んだ指導スタイルタグも確認・投票できます。\n1つ目のタグをタップしてみてください。',
         ],
-        prompt: '② 指導スタイルタグをタップして推薦の反映を確認します。',
+        prompt: '指導スタイルタグをタップします',
         tapLabel: 'スタイルタグをタップ',
       },
     ],
@@ -299,42 +294,40 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     chapterTag: 'チャット・位置共有',
     targetId: 'tutorial-meetup-pin-btn',
     tag: 'メッセージ・位置共有',
-    title: '⑧ メッセージで位置・ファイルを共有',
-    speech: 'ピンから位置情報を、添付メニューから写真やファイルを送れます。',
-    speechAfter: '待ち合わせ場所カードを送信しました。学事お知らせ行や吹き出し長押しでのリアクション・返信・お知らせ上部固定も使えます。',
+    title: '⑧ 位置・写真・ファイルを送る',
+    speech: 'トークのピンや添付から、位置・写真・ファイルをそのまま送れます。',
+    speechAfter: '位置カードを送信しました。長押しでのリアクション・返信・上部固定も使えますよ。',
     explainLines: [
-      '「すべて」には友だちやグループ、大学からのお知らせが並びます。\n「未読」で未読のトークだけを確認できます。',
-      '入力欄の引き出しから世界対応マップの位置情報、\nギャラリー画像・ファイルもそのまま送信できます。',
+      '「すべて」で友だち・グループ・大学のお知らせを見られて、\n「未読」でまだ読んでいないトークだけに絞れます。',
+      '入力欄のピンから集合場所を送ったり、\nクリップから写真やファイルもそのまま送れます。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
     needsRecovery: true,
-    whatIsIt: 'トーク画面から世界対応マップの位置情報、端末ギャラリー/カメラ、最近使ったファイルを送れます。',
+    whatIsIt: 'トークから集合場所のマップ、写真、ファイルをそのまま共有できます。',
     subActions: [
       {
         targetId: 'tutorial-meetup-pin-btn',
         dialogueLines: [
-          'メッセージでは位置情報やファイルを共有できます。',
-          '入力欄のピンをタップして位置情報を共有します。',
+          'トークでは待ち合わせ場所やプリントも共有できます。\n入力欄左側のピンをタップしてみてください。',
         ],
-        prompt: '① メッセージ入力欄左側のピンアイコンをタップします。',
+        prompt: '入力欄のピンアイコンをタップします',
         tapLabel: 'ピンアイコンをタップ',
       },
       {
         targetId: 'tutorial-meetup-send-btn',
         dialogueLines: [
-          '自由な地図拡大縮小や場所名入力ができ、\n下タブで「ギャラリー」「ファイル」にも切り替えられます。',
-          '「この位置を送信」をタップして\n待ち合わせカードの共有を試してみましょう。',
+          '地図で位置を選んだり、場所名を入力して送れます。\n右下の「送信」をタップしてみてください。',
         ],
-        prompt: '②「この位置を送信」をタップして共有します。',
-        tapLabel: '位置情報を送信',
+        prompt: '「送信」をタップして位置を送ります',
+        tapLabel: '「送信」をタップ',
       },
     ],
     sequentialPopups: [
       {
-        badge: 'マイQR & 長押しお知らせ固定',
-        heading: 'チャット長押しメニュー・マイページからの友だちQR交換',
-        detail: 'メッセージ長押しでリアクション・コピー・お知らせ固定ができます。マイページの「マイQR」から友だち追加もできます。',
+        badge: '長押しメニュー・マイQR',
+        heading: '長押しでお知らせ固定・マイQRで友だち追加',
+        detail: '吹き出しを長押しするとリアクションや上部固定ができます。マイページの「マイQR」からすぐ友だち追加もできますよ。',
       },
     ],
   },
@@ -344,25 +337,25 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     chapterTag: '学内掲示板',
     targetId: 'tutorial-board-sort',
     tag: '掲示板',
-    title: '⑨ 掲示板を使う',
-    speech: '掲示板の並び替えや、ミニ板の利用方法を確認できます。',
-    speechAfter: '人気順に切り替わりました。10個の公式掲示板に加えて、検索から見つかる申請制ミニ板や学内ニュースも確認できます。',
+    title: '⑨ 掲示板・授業タグを使う',
+    speech: '10個の公式掲示板とミニ板で、授業の質問や取引ができます。',
+    speechAfter: '人気順に並びました。よく使う板は「最近訪問」や「お気に入り」にまとまります。',
     explainLines: [
-      '「何でも板」「新入生板」「履修・過去問」「フリマ」「留学生板」など\n用途別の10公式板をすっきり切り替えられます。',
-      'さらに「+ ミニ板」から希望テーマを開設申請でき、\n承認後は検索から探せる専用板として公開されます。',
+      '「10個の公式掲示板」に加えて、投稿時に時間割の\n「#講義名」タグを付けるとタップで授業ごとに絞り込めます。',
+      'フリマは「募集中 → 取引中 → 取引完了」まで\n1タップで切り替えられ、希望テーマの「ミニ板」も申請できます。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
     needsRecovery: true,
-    whatIsIt: '10個の公式掲示板と運営承認制のユーザー申請ミニ板で、履修・過去問・譲渡・日常を共有できます。',
+    whatIsIt: '10個の公式掲示板とミニ板で、#講義名タグ付きの質問や取引ができます。',
     subActions: [
       {
         targetId: 'tutorial-board-sort',
         dialogueLines: [
-          'ホーム画面には「10個の公式掲示板」と、運営承認制で\n自由に作れる「ミニ板」機能が備わっています。',
-          '今は「履修・過去問」を開いています。右上の\n「人気」タブをタップして注目順に切り替えてみましょう。',
+          'ホームには「10個の公式掲示板」と「ミニ板」、\n自分の時間割とつながる「#講義名」タグがあります。',
+          '右上の「人気」をタップして並べ替えてみてください。',
         ],
-        prompt: '「人気」ボタンをタップして人気順に並べ替えます。',
+        prompt: '「人気」をタップします',
         tapLabel: '「人気」をタップ',
       },
     ],
@@ -374,24 +367,24 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-komatomo-entry',
     tag: 'コマ友',
     title: '⑩ コマ友を見る',
-    speech: '募集やキャンパスフィードが使えます。',
-    speechAfter: 'コマ友を開きました。プロフィール登録を終えると、グループ作成・フィード・検索のガイドが始まります。',
+    speech: '募集や空きコマフィードで、同じ大学の学生とつながれます。',
+    speechAfter: 'コマ友を開きました。プロフィールを登録すると、募集・フィードのガイドが始まります。',
     explainLines: [
-      'コマ友は同じ大学の学生コミュニティです。\n3名以上のグループチャットやフィードが使えます。',
-      '初期登録を終えるとガイドが始まります。\n全10ステップの体験ガイドは完了です。',
+      '3名以上の募集グループや、140字の日常・\n「○限空き」フィードを学内メンバーと共有できます。',
+      '初期設定が終わるとコマ友の案内が始まります。\n基本ガイド10ステップはお疲れさまでした。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
-    whatIsIt: '3名以上の勉強・カフェ募集グループチャット、写真・テキスト両対応フィード＆検索、空きコマ友だち連携を提供する学内限定コミュニティです。',
+    whatIsIt: '3名以上の募集グループと、空きコマ連動の140字フィードを楽しめます。',
     subActions: [
       {
         targetId: 'tutorial-komatomo-entry',
         dialogueLines: [
-          '最後のステップです。同じ大学の人と\n空きコマでつながる「コマ友」を開きます。',
-          '画面右下の光っている「コマ友」タブを\nタップして開きましょう。',
+          'いよいよ最後です！\n同じ大学の仲間とつながる「コマ友」を開きますね。',
+          '右下の「コマ友」タブをタップしてみてください。',
         ],
-        prompt: '右下の「コマ友」タブアイコンをタップして開きます。',
-        tapLabel: '「コマ友」タブをタップ',
+        prompt: '右下の「コマ友」をタップします',
+        tapLabel: '「コマ友」をタップ',
       },
     ],
   },
@@ -404,24 +397,23 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
     chapterTag: 'グループチャット',
     targetId: 'tutorial-koma-tab-groups',
     tag: '3名以上・安心ルール',
-    title: '① 募集・グループチャット（オープン募集は3名以上中心）',
-    speech: '募集・グループチャットでは、オープン募集のグループを3名以上に設定しています。',
-    speechAfter: 'グループ一覧では空きコマに合う募集が優先表示され、カバー画像や参加メンバーのアバターを見ながら参加できます（上から下に引っ張って更新も可）。',
+    title: '① 募集・グループを見る',
+    speech: 'オープン募集は3名以上限定で、空きコマに合う募集から表示されます。',
+    speechAfter: '今の空きコマに合う募集が上に並びます。下に引っ張ると最新の募集に更新されますよ。',
     explainLines: [
-      '「オープン募集は3名以上限定（2名限定の募集は不可）」という\nコミュニティルールで運営されています。',
-      'カバー画像や参加メンバーのアバター一覧で雰囲気を確認でき、\n画面を下に引っ張るだけで最新グループへ更新できます。',
+      'オープン募集はすべて3名以上限定です。\n単発の集まりだけでなく常設サークルにも対応しています。',
+      'カバー画像やメンバーを見ながら参加できて、\n下に引っ張るとすぐ最新の募集に更新されます。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
-    whatIsIt: 'オープン募集は3名以上限定（2名限定募集不可）。カバー画像や参加メンバー表示付きで空きコマ一致順に表示されます。',
+    whatIsIt: 'オープン募集は3名以上限定。空きコマに合う募集からすぐ見つかります。',
     subActions: [
       {
         targetId: 'tutorial-koma-tab-groups',
         dialogueLines: [
-          'オープン募集のグループは3名以上で参加できます。',
-          '下の「募集」タブをタップして\n空きコマに合う学内グループを見てみましょう。',
+          'オープン募集は3名以上で参加できます。\n下の「募集」タブをタップしてみてください。',
         ],
-        prompt: '①下の「募集」タブをタップします。',
+        prompt: '下の「募集」タブをタップします',
         tapLabel: '募集タブをタップ',
       },
     ],
@@ -432,24 +424,23 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
     chapterTag: 'グループ作成',
     targetId: 'tutorial-koma-create-group',
     tag: '新規グループチャット',
-    title: '② 自分で勉強会やカフェ会のグループを作成する',
-    speech: '右下の「＋」から図書館勉強会・昼休みカフェ・テスト対策などのグループチャットをいつでも立ち上げられます。カバー画像設定や人数上限「無制限」も選べます。',
-    speechAfter: '作成フォームを開きました。タイトル・カバー画像・場所・カテゴリを選ぶと学内に公開できます。',
+    title: '② 募集・サークルを作る',
+    speech: '右下の「＋」から、勉強会や常設グループをいつでも作れます。',
+    speechAfter: '作成画面が開きました。タイトル・場所・定員を選ぶだけですぐ公開できます。',
     explainLines: [
-      '「今から図書館でテスト勉強しよう」などテーマや場所、\nグループカバー画像を選ぶだけですぐ募集できます。',
-      '定員は3名以上の任意の人数または「無制限」から選べ、\n24時間後自動アーカイブ設定にも対応しています。',
+      '空きコマの勉強会や常設サークルを選んで、\nタイトルや場所を決めるだけですぐ募集できます。',
+      '定員は3名以上か「無制限」から選べますよ。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
-    whatIsIt: '空きコマに合わせてカバー画像付き・3名以上または無制限の学内グループを作れます。',
+    whatIsIt: '3名以上または無制限の勉強会や常設グループを作れます。',
     subActions: [
       {
         targetId: 'tutorial-koma-create-group',
         dialogueLines: [
-          '空きコマや放課後に自分から勉強会や\nカフェ会のグループを作ることもできます。',
-          '右下の「＋」をタップして\n作成フォームを開いてみましょう。',
+          '自分から勉強会やカフェ会を募集することもできます。\n右下の「＋」をタップしてみてください。',
         ],
-        prompt: '右下の「＋」をタップして作成画面を開きます。',
+        prompt: '右下の「＋」をタップします',
         tapLabel: '右下の「＋」をタップ',
       },
     ],
@@ -460,24 +451,24 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
     chapterTag: 'フィード＆検索',
     targetId: 'tutorial-koma-tab-feed',
     tag: 'キャンパスフィード＆人検索',
-    title: '③ キャンパスフィードと投稿・ユーザー検索',
-    speech: '続いて下の「フィード」タブへ移動します。写真なしの気軽な呟きから写真付き投稿（タップで全画面拡大）、投稿詳細・コメント、名前やタグの横断検索まで楽しめます。',
-    speechAfter: 'フィードでは投稿タップで詳細表示・写真タップで全画面表示ができ、右上の虫眼鏡から名前やキーワードを検索すると該当ユーザーと投稿が即座に見つかります。',
+    title: '③ 140字フィード・空きコマ連動',
+    speech: '「すべて・おすすめ・フォロー中」で日常や空きコマを見られます。',
+    speechAfter: 'タイトルなしで140字をすぐ投稿できて、自分の「○限空き」や参加中の募集カードも添えられます。',
     explainLines: [
-      'テキスト呟きも写真付き日常・ノート投稿も見やすく並び、\nタップで投稿詳細や写真の全画面プレビューが開きます。',
-      '検索欄から同じ興味タグの学内メンバーを探したり、\n下に引っ張って最新フィードへ更新することもできます。',
+      'タイトルなしで140字までさっと書けて、\n今の空きコマ（「○限空き」）も自動で付きます。',
+      '参加中の「募集」カードを添えてシェアしたり、\n投稿上の「フォロー」ボタンからすぐ繋がれますよ。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
-    whatIsIt: '写真・テキスト両対応のキャンパスフィードと、投稿・ユーザー横断検索、プル更新を備えています。',
+    whatIsIt: '140字テキストや写真、今の「○限空き」や募集カードを共有できます。',
     subActions: [
       {
         targetId: 'tutorial-koma-tab-feed',
         dialogueLines: [
-          '次は写真投稿とテキスト投稿の両方が見やすく並ぶ\n「キャンパスフィード」を見てみましょう。',
-          '下の「フィード」タブをタップして\nみんなの投稿を見てみましょう。',
+          '次は空きコマのひとことや写真を共有する\n「フィード」を見てみましょう。',
+          '下の「フィード」タブをタップしてみてください。',
         ],
-        prompt: '下の「フィード」タブをタップします。',
+        prompt: '下の「フィード」タブをタップします',
         tapLabel: 'フィードタブをタップ',
       },
     ],
@@ -488,24 +479,23 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
     chapterTag: 'プロフィール',
     targetId: 'tutorial-koma-profile-btn',
     tag: 'マイプロフィール',
-    title: '④ あなたの学内プロフィール確認',
-    speech: '最後に右下の「マイ」をタップして、プロフィールの編集方法を確認しましょう。',
-    speechAfter: '通知は右上のメニューから、メッセージは下の「トーク」から開けます。',
+    title: '④ マイプロフィールを見る',
+    speech: '右下の「マイ」から自分のプロフィールをいつでも直せます。',
+    speechAfter: '通知は右上メニューから、やり取りは下の「トーク」から開けますよ。',
     explainLines: [
-      'マイプロフィールでは今日のひとこと写真や\n自分の投稿グリッド・自己紹介をいつでも編集できます。',
+      '自己紹介や興味タグ、自分の投稿を\nいつでも見返して編集できます。',
       '通知は右上のメニューから、メッセージは下の「トーク」から開けます。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
-    whatIsIt: '今日のステータス・自己紹介・投稿グリッドをまとめて確認・編集できます。',
+    whatIsIt: '自分の自己紹介や投稿グリッドをまとめて確認・編集できます。',
     subActions: [
       {
         targetId: 'tutorial-koma-profile-btn',
         dialogueLines: [
-          '最後に登録したご自身のプロフィールカードと\n編集画面の開き方を確認しましょう。',
-          '右下の「マイ」タブをタップすると\nマイプロフィールが立ち上がります。',
+          '最後に自分のプロフィールを確認しますね。\n右下の「マイ」をタップしてみてください。',
         ],
-        prompt: '右下の「マイ」をタップします。',
+        prompt: '右下の「マイ」をタップします',
         tapLabel: '「マイ」をタップ',
       },
     ],
@@ -514,60 +504,60 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
 
 const GUEST_STEP_OVERRIDES: Record<string, { speech: string; speechAfter?: string; explainLines?: string[] }> = {
   course_search: {
-    speech: 'ゲストでも講義検索と時間割登録ができます。会員登録後はデータをクラウドに保存できます。',
+    speech: 'ゲストでも講義検索と時間割登録を試せます。登録するとクラウドにも残ります。',
     explainLines: [
-      'ゲストでも講義検索と時間割登録ができます。',
-      '.ac.jp認証（会員登録）を行うと機種変更時も自動復元され、\n他の端末でも同じ時間割をそのまま引き継げます。',
+      'ゲストのまま講義検索と時間割登録を試せます。',
+      '.ac.jp認証で登録すると機種変更しても\n同じ時間割をそのまま引き継げますよ。',
     ],
   },
   timetable_import: {
-    speech: 'AI時間割読取はゲスト1日5回、会員登録後は1日10回使えます。',
+    speech: 'AI時間割読取はゲスト1日5回、会員登録すると1日10回使えます。',
     explainLines: [
-      'ゲストは1日5回、会員登録後は1日10回使えます。',
-      '会員登録するとAI枠が1日10回に増え、\n時間割・出席・課題がクラウド保存されます。',
+      'ゲストは1日5回、会員登録すると1日10回使えます。',
+      '登録するとAI枠が1日10回に増えて、\n時間割や出欠もクラウドに保存されます。',
     ],
   },
   timetable_attendance: {
-    speech: '出欠・課題とD-Day通知はゲストでも使え、会員登録するとクラウドへ引き継がれます。',
+    speech: '出欠・課題とD-Day通知はゲストでも使えて、登録後にクラウドへ引き継げます。',
     explainLines: [
-      'ゲストで作った出欠カウントや課題D-Dayは、\n端末内に保存されすぐ使えます。',
-      'あとから会員登録すると、\nデータがクラウドへ自動バックアップされます。',
+      '出欠カウントや課題D-Dayは端末に保存されて、\n登録なしですぐ試せます。',
+      'あとから会員登録すると、\nそのままクラウドへバックアップされますよ。',
     ],
   },
   past_exam_ai: {
-    speech: 'AI試験対策はゲスト1日5回、会員登録後は1日10回使えます。',
+    speech: 'AI試験対策はゲスト1日5回、会員登録すると1日10回使えます。',
     explainLines: [
-      'ゲストはAI分析を1日5回まで使えます。',
-      '会員登録後は1日10回まで使えます。',
+      'ゲストはAI分析を1日5回まで試せます。',
+      '会員登録すると1日10回まで使えますよ。',
     ],
   },
   my_ai_tutor: {
-    speech: 'AIチューターはゲストでも使え、会員登録後は1日10回になります。',
+    speech: 'AIチューターはゲストでも試せて、会員登録すると1日10回になります。',
     explainLines: [
-      'AIチューターで講義について質問できます。',
-      '.ac.jp認証すると1日10回に増え、\n機種変更しても学習履歴を引き継げます。',
+      'AIチューターで授業の疑問をそのまま質問できます。',
+      '.ac.jp認証をすると1日10回に増えて、\n質問の履歴も引き継げますよ。',
     ],
   },
   messages_meetup_pin: {
-    speech: '在学生認証すると、同じ大学の学生とメッセージや位置を共有できます。',
+    speech: '在学生認証をすると、同じ大学の仲間とトークや位置共有ができます。',
     explainLines: [
-      'メッセージや位置共有には在学生認証が必要です。',
-      '認証すると同じ大学の学生とやり取りできます。',
+      'トークや位置共有には在学生認証が必要です。',
+      '認証が終わると同じ大学の仲間とやり取りできます。',
     ],
   },
   home_board_sort: {
-    speech: 'ゲストは一覧と詳細4件まで試せます。.ac.jp認証すると投稿・コメント・フリマも使えます。',
+    speech: 'ゲストは一覧と詳細4件まで試せます。.ac.jp認証で投稿やフリマも使えます。',
     explainLines: [
-      'ゲストでは一覧と詳細（4件まで）を試せます。',
-      '.ac.jp認証（会員登録）すると、\n投稿・コメント・全件閲覧や過去問・フリマも使えます。',
+      'ゲストでは掲示板の一覧と詳細（4件まで）を試せます。',
+      '.ac.jp認証をすると、投稿・コメント・過去問・フリマまで\nすべて使えますよ。',
     ],
   },
   koma_community_entry: {
-    speech: '募集やキャンパスフィードには在学生認証が必要です。',
-    speechAfter: '在学生認証すると募集・キャンパスフィードが使えます。',
+    speech: '募集やフィードへの参加には在学生認証が必要です。',
+    speechAfter: '在学生認証をすると、募集やフィードもすぐに使えます。',
     explainLines: [
-      '同じ大学の.ac.jp在学生のみ\n3名以上の募集やフィードに参加できます。',
-      '在学生認証すると募集・フィードが使えます。',
+      '同じ大学の.ac.jp在学生だけで、\n3名以上の募集やフィードを利用できます。',
+      '認証が終わるとすぐに参加できますよ。',
     ],
   },
 };
@@ -657,7 +647,7 @@ function SequentialLineReveal({
         <span
           key={`${revealKey}:${i}`}
           className={`tutorial-line-wipe ${className}`}
-          style={{ animationDelay: `${i * 85}ms` }}
+          style={{ animationDelay: `${i * 75}ms` }}
         >
           {line}
         </span>
@@ -727,7 +717,7 @@ function useTutorialPopOut() {
       lockKeyRef.current = key;
       setExiting(true);
       setMaskExiting(opts?.withMask ?? true);
-      timerRef.current = window.setTimeout(finish, 155);
+      timerRef.current = window.setTimeout(finish, 200);
     },
     [finish]
   );
@@ -784,7 +774,7 @@ function useTutorialBeatPop() {
       nextRef.current = next;
       lockKeyRef.current = key;
       setBeatExiting(true);
-      timerRef.current = window.setTimeout(finishBeat, 115);
+      timerRef.current = window.setTimeout(finishBeat, 150);
     },
     [finishBeat]
   );
@@ -841,9 +831,7 @@ export function TutorialOverlay({
                 {isGuest ? 'ゲスト利用中' : `${nickname.trim() || '学生'}さん`}
               </div>
               <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 leading-snug">
-                {isGuest
-                  ? `${stepList.length}つの機能を、画面を操作しながら確認できます。`
-                  : `${stepList.length}つの機能を、画面を操作しながら確認できます。`}
+                {stepList.length}つの機能を、実際に触りながら見られます。
               </p>
             </div>
           </div>
@@ -938,7 +926,7 @@ export function TutorialLiveCoachHud({
   chapterIdx,
   doodleIdx,
   customPhotoUrl,
-  finishButtonLabel = 'ガイドを完了して初期化 ✓',
+  finishButtonLabel = '完了して始める ✓',
   onPrev,
   onMarkStepCompleted,
   onCompleteStepAndNext,
@@ -958,6 +946,8 @@ export function TutorialLiveCoachHud({
   const [explainBeatIdx, setExplainBeatIdx] = useState(0);
   const [box, setBox] = useState<SpotlightBox | null>(null);
   const [shellHeight, setShellHeight] = useState(0);
+  const [hudMeasuredH, setHudMeasuredH] = useState(184);
+  const hudCardRef = useRef<HTMLDivElement | null>(null);
   const [placementReady, setPlacementReady] = useState(false);
   const [isEmptyTimetableSlot, setIsEmptyTimetableSlot] = useState(false);
   const [phase, setPhase] = useState<'prompt' | 'explain_popup'>('prompt');
@@ -1053,10 +1043,18 @@ export function TutorialLiveCoachHud({
       const shellW = shell.clientWidth;
       const shellH = shell.clientHeight;
       setShellHeight((prev) => (prev === shellH ? prev : shellH));
-      const target = Array.from(shell.querySelectorAll<HTMLElement>(selector)).find((element) => {
+      const modalRoot = document.getElementById('komanavi-modal-root');
+      const candidates = Array.from(shell.querySelectorAll<HTMLElement>(selector)).filter((element) => {
         const rect = element.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0 && rect.left < origin.right && rect.right > origin.left;
+        if (rect.width <= 0 || rect.height <= 0) return false;
+        if (rect.left >= origin.right || rect.right <= origin.left) return false;
+        return getComputedStyle(element).visibility !== 'hidden';
       });
+      const target =
+        candidates
+          .slice()
+          .reverse()
+          .find((el) => Boolean(modalRoot && modalRoot.contains(el))) ?? candidates[0];
       if (!target) {
         if (++missingFrames < 45) {
           scheduleMeasure();
@@ -1091,10 +1089,12 @@ export function TutorialLiveCoachHud({
 
       const rect = target.getBoundingClientRect();
       const clip = scroller?.getBoundingClientRect() ?? origin;
-      if (!aligned && scroller && (rect.top < clip.top + 8 || rect.bottom > clip.bottom - 8)) {
+      const needsScrollAlign =
+        Boolean(scroller) && (rect.top < clip.top + 12 || rect.bottom > clip.bottom - 12);
+      if (scroller && needsScrollAlign && (!aligned || !scrollLockedRef.current)) {
         scrollLockedRef.current = false;
         aligned = true;
-        smoothScrollUntilMs = performance.now() + 380;
+        smoothScrollUntilMs = performance.now() + 620;
         const targetTop = scroller.scrollTop + rect.top - clip.top - (clip.height - rect.height) / 2;
         scroller.scrollTo({
           top: Math.max(0, targetTop),
@@ -1111,7 +1111,7 @@ export function TutorialLiveCoachHud({
           const movedDuringScroll =
             previousRect !== null && Math.abs(rect.top - previousRect.top) >= 0.5;
           previousRect = rect;
-          if (movedDuringScroll || performance.now() < smoothScrollUntilMs - 140) {
+          if (movedDuringScroll || performance.now() < smoothScrollUntilMs - 180) {
             scheduleMeasure();
             return;
           }
@@ -1152,6 +1152,7 @@ export function TutorialLiveCoachHud({
       const right = Math.min(origin.right, clip.right, rect.right + 4);
       const bottom = Math.min(origin.bottom, clip.bottom, rect.bottom + 4);
       if (right <= left || bottom <= top) {
+        scrollLockedRef.current = false;
         setBox(null);
         setPlacementReady(true);
         return;
@@ -1389,7 +1390,7 @@ export function TutorialLiveCoachHud({
     <ModalPortal>
       <div
         id="komanavi-tutorial-layer"
-        className="absolute inset-0 z-[75] overflow-hidden pointer-events-none sm:rounded-[40px]"
+        className="absolute inset-0 z-[500] overflow-hidden pointer-events-none sm:rounded-[40px]"
         style={{ contain: 'layout style paint' }}
       >
         {chapterEffect && (
@@ -1400,7 +1401,7 @@ export function TutorialLiveCoachHud({
         {phase === 'prompt' && box && readyForTargetTap && (
           <div
             key={`spot:${step.id}:${displayedSubIdx}:${activeTargetId}`}
-            className="absolute top-0 left-0 pointer-events-none rounded-2xl tutorial-ring-static tutorial-fade-layer anim-fade"
+            className="absolute top-0 left-0 pointer-events-none rounded-2xl tutorial-ring-static tutorial-fade-layer tutorial-spot-enter"
             style={{
               transform: `translate3d(${box.left}px, ${box.top}px, 0)`,
               width: `${box.width}px`,
@@ -1450,7 +1451,10 @@ export function TutorialLiveCoachHud({
             data-tutorial-hud="true"
             style={(() => {
               const shellH = box?.shellH || shellHeight || 420;
-              const hudH = 148;
+              const hudH = Math.max(152, hudMeasuredH);
+              const topMargin = 20;
+              const bottomFloor = 78;
+              const maxBottom = Math.max(bottomFloor, shellH - hudH - topMargin);
               const preferredBottom = Math.round(shellH * 0.56);
               let computedBottom = preferredBottom;
               if (box) {
@@ -1458,23 +1462,34 @@ export function TutorialLiveCoachHud({
                 const fullBottom = box.top + box.height;
                 const fullBottomFromFloor = shellH - fullBottom;
                 const fullTopFromFloor = shellH - fullTop;
+                const gap = 16;
 
                 const hudIntersects = (candidateBottomPx: number) =>
-                  fullBottomFromFloor < candidateBottomPx + hudH + 14 &&
-                  fullTopFromFloor > candidateBottomPx - 14;
+                  fullBottomFromFloor < candidateBottomPx + hudH + gap &&
+                  fullTopFromFloor > candidateBottomPx - gap;
 
                 if (hudIntersects(preferredBottom)) {
-                  const lowerThumb = Math.max(88, Math.round(shellH * 0.14));
-                  if (!hudIntersects(lowerThumb)) {
-                    computedBottom = lowerThumb;
+                  const aboveBox = fullTopFromFloor + gap;
+                  const belowBox = fullBottomFromFloor - hudH - gap;
+                  const canPlaceAbove = aboveBox <= maxBottom;
+                  const canPlaceBelow = belowBox >= bottomFloor;
+                  if (fullTop >= shellH * 0.45 && canPlaceAbove) {
+                    computedBottom = aboveBox;
+                  } else if (canPlaceBelow && !hudIntersects(belowBox)) {
+                    computedBottom = belowBox;
+                  } else if (canPlaceAbove && !hudIntersects(aboveBox)) {
+                    computedBottom = aboveBox;
                   } else {
-                    const aboveBox = Math.min(shellH - hudH - 18, fullTopFromFloor + 16);
-                    const belowBox = Math.max(84, fullBottomFromFloor - hudH - 16);
-                    computedBottom = !hudIntersects(belowBox) ? belowBox : aboveBox;
+                    const spaceAbove = fullTop - topMargin;
+                    const spaceBelow = shellH - bottomFloor - fullBottom;
+                    computedBottom =
+                      spaceAbove >= spaceBelow
+                        ? Math.min(maxBottom, aboveBox)
+                        : Math.max(bottomFloor, belowBox);
                   }
                 }
               }
-              const clampedBottom = Math.max(84, Math.min(shellH - hudH - 16, computedBottom));
+              const clampedBottom = Math.max(bottomFloor, Math.min(maxBottom, computedBottom));
               return {
                 position: 'absolute' as const,
                 left: '12px',
@@ -1484,13 +1499,22 @@ export function TutorialLiveCoachHud({
                 justifyContent: 'center',
                 pointerEvents: 'none' as const,
                 transform: `translate3d(0, ${-clampedBottom}px, 0)`,
-                transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
+                transition: 'transform 360ms cubic-bezier(0.16, 1, 0.3, 1)',
                 willChange: 'transform',
                 backfaceVisibility: 'hidden' as const,
               };
             })()}
           >
-            <div onAnimationEnd={onAnimationEnd} className={`pointer-events-auto w-full max-w-[366px] rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-sheet)] px-3.5 py-3 space-y-2 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}>
+            <div
+              ref={(el) => {
+                hudCardRef.current = el;
+                if (el && el.offsetHeight > 0 && Math.abs(el.offsetHeight - hudMeasuredH) > 4) {
+                  setHudMeasuredH(el.offsetHeight);
+                }
+              }}
+              onAnimationEnd={onAnimationEnd}
+              className={`pointer-events-auto w-full max-w-[366px] rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-sheet)] px-3.5 py-3 space-y-2 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}
+            >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="crayon-yellow-badge font-num px-2.5 py-0.5 kn-tag shrink-0">
@@ -1521,7 +1545,7 @@ export function TutorialLiveCoachHud({
                   >
                     {
                       !box && step.needsRecovery && displayedSubIdx === 0 && !hasMoreDialogueBeats
-                        ? '対象画面を表示するには、下の「対象画面を開く」をタップしてください。'
+                        ? '下の「画面を開く」をタップすると表示されます。'
                         : activeDialogueBeat}
                   </p>
                 </div>
@@ -1578,7 +1602,7 @@ export function TutorialLiveCoachHud({
               onClick={() => onRecoverStepContext(step.id)}
               className="pointer-events-auto px-4 py-2 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold shadow-lg smooth-tap"
             >
-              対象画面を開く ›
+              画面を開く ›
             </button>
           </div>
         )}
@@ -1596,7 +1620,7 @@ export function TutorialLiveCoachHud({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="font-num text-[11px] font-bold text-[var(--kn-text-primary)]">
-                    {activeSubPopup ? activeSubPopup.badge : '✓ 操作完了'}
+                    {activeSubPopup ? activeSubPopup.badge : '✓ できました'}
                   </span>
                   <span className="crayon-yellow-badge font-num px-2.5 py-0.5 kn-tag">
                     STEP {stepIdx + 1} / {effectiveSteps.length}
@@ -1683,7 +1707,7 @@ export function TutorialLiveCoachHud({
                     onClick={() => popOut(onCompleteStepAndNext, { lockKey: `popup:next:${step.id}`, force: true })}
                     className="flex-1 py-2.5 px-3 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold smooth-tap tutorial-next-bounce"
                   >
-                    {isLast ? finishButtonLabel : '次のステップへ進む ›'}
+                    {isLast ? finishButtonLabel : '次へ進む ›'}
                   </button>
                 )}
               </div>
@@ -1765,12 +1789,12 @@ export function TutorialCompleteBanner({
 
   return (
     <div className="absolute bottom-[max(76px,calc(68px+env(safe-area-inset-bottom,0px)))] inset-x-0 z-[75] flex justify-center px-3 pointer-events-none">
-      <div className="w-full max-w-[370px] pointer-events-auto px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] border border-[var(--kn-border-subtle)] flex items-center justify-between gap-2.5 anim-up">
+      <div className="w-full max-w-[370px] pointer-events-auto px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] border border-[var(--kn-border-subtle)] flex items-center justify-between gap-2.5 tutorial-card-spring-up">
         <div className="flex items-center gap-2.5 min-w-0">
           <UserAvatar doodleIdx={mascotIdx} sizeClass="w-8 h-8 shrink-0" />
           <div className="min-w-0">
             <div className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">全{totalSteps}ステップ完了</div>
-            <div className="text-[11px] text-[var(--kn-text-muted)] truncate">マイページから確認できます</div>
+            <div className="text-[11px] text-[var(--kn-text-muted)] truncate">マイページからいつでも見返せます</div>
           </div>
         </div>
         <button

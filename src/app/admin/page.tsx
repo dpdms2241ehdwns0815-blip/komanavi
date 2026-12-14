@@ -2066,7 +2066,7 @@ export default function AdminDashboardPage() {
                     type="url"
                     value={noticeSourceUrl}
                     onChange={(e) => setNoticeSourceUrl(e.target.value)}
-                    placeholder="出典URL（任意）"
+                    placeholder="出典URL"
                     className="kn-input w-full px-3 py-2 rounded-xl text-xs self-start"
                   />
                 </div>

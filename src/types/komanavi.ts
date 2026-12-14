@@ -201,7 +201,6 @@ export interface PostItem {
   blinded: boolean;
   hidden: boolean;
   fleaStatus?: '募集中' | '取引中' | '取引完了' | '手渡し完了';
-  questionStatus?: '回答受付中' | '解決済み';
   courseTag?: string;
   fleaSpot?: string;
   fleaSpotCoords?: { lat: number; lng: number } | null;
@@ -290,6 +289,9 @@ export interface ChatMessage {
   deliveryStatus?: ChatDeliveryStatus;
   mediaType?: ChatMediaType;
   mediaUrl?: string;
+  mediaUrls?: string[];
+  mediaWidth?: number;
+  mediaHeight?: number;
   scene?: KomaPhotoItem['scene'];
   fileName?: string;
   fileSize?: number;

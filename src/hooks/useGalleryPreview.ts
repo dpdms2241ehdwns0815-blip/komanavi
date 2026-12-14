@@ -47,7 +47,12 @@ export function useGalleryPreview(open: boolean, userId?: string | null) {
     void (async () => {
       try {
         const media = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' } }, audio: false,
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1080 },
+            height: { ideal: 1440 },
+          },
+          audio: false,
         });
         if (disposed) { media.getTracks().forEach(track => track.stop()); return; }
         stream = media;

@@ -168,6 +168,82 @@ export async function markUploadedMediaAssetDeleted(assetId: string): Promise<bo
   return false;
 }
 
+function postFormWithUploadProgress(
+  url: string,
+  form: FormData,
+  token: string,
+  onFraction: (fraction: number) => void
+): Promise<{ status: number; ok: boolean; json: PresignResponse }> {
+  if (typeof XMLHttpRequest === 'undefined') {
+    return fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    }).then(async (resp) => ({
+      status: resp.status,
+      ok: resp.ok,
+      json: (await resp.json().catch(() => ({}))) as PresignResponse,
+    }));
+  }
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && ev.total > 0) {
+        onFraction(Math.max(0, Math.min(1, ev.loaded / ev.total)));
+      }
+    };
+    xhr.onload = () => {
+      let json: PresignResponse = { ok: false };
+      try {
+        json = JSON.parse(xhr.responseText || '{}') as PresignResponse;
+      } catch {
+        json = { ok: false };
+      }
+      resolve({
+        status: xhr.status,
+        ok: xhr.status >= 200 && xhr.status < 300,
+        json,
+      });
+    };
+    xhr.onerror = () => reject(new Error('MEDIA_UPLOAD_NETWORK_ERROR'));
+    xhr.onabort = () => reject(new Error('MEDIA_UPLOAD_ABORTED'));
+    xhr.send(form);
+  });
+}
+
+function putBlobWithUploadProgress(
+  url: string,
+  blob: Blob,
+  contentType: string,
+  onFraction: (fraction: number) => void
+): Promise<{ status: number; ok: boolean }> {
+  if (typeof XMLHttpRequest === 'undefined') {
+    return fetch(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': contentType },
+      body: blob,
+    }).then((resp) => ({ status: resp.status, ok: resp.ok }));
+  }
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    xhr.setRequestHeader('Content-Type', contentType);
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && ev.total > 0) {
+        onFraction(Math.max(0, Math.min(1, ev.loaded / ev.total)));
+      }
+    };
+    xhr.onload = () => {
+      resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300 });
+    };
+    xhr.onerror = () => reject(new Error('R2_PUT_NETWORK_ERROR'));
+    xhr.onabort = () => reject(new Error('R2_PUT_ABORTED'));
+    xhr.send(blob);
+  });
+}
+
 export async function uploadImageHybrid(params: {
   file: Blob;
   purpose: MediaPurpose;
@@ -177,9 +253,22 @@ export async function uploadImageHybrid(params: {
   preprocessed?: ProcessedImageResult;
   /** When true, leaves `media_assets.status = 'pending'` until `confirmUploadedMediaAsset` is called on publish. */
   deferConfirm?: boolean;
+  /** Optional progress callback reporting integer percentage `0..100`. */
+  onProgress?: (pct: number) => void;
 }): Promise<HybridUploadOutcome> {
+  let maxReportedPct = 0;
+  const emitProgress = (pct: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    if (clamped > maxReportedPct) {
+      maxReportedPct = clamped;
+      params.onProgress?.(clamped);
+    }
+  };
+
   const safeMode: MediaQualityMode = params.purpose === 'avatar' ? 'standard' : (params.mode ?? 'standard');
+  emitProgress(params.preprocessed ? 15 : 8);
   const processed = params.preprocessed ?? (await processImageForUpload(params.file, params.purpose, safeMode));
+  emitProgress(20);
 
   if (!isMediaWorkerConfigured()) {
     return { ok: false, via: 'fallback-needed', processed };
@@ -213,18 +302,21 @@ export async function uploadImageHybrid(params: {
       if (params.threadId) form.append('threadId', params.threadId);
       if (params.deferConfirm) form.append('deferConfirm', 'true');
 
-      const resp = await fetch(`${MEDIA_API_BASE}/media/upload`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: form,
-      });
+      const resp = await postFormWithUploadProgress(
+        `${MEDIA_API_BASE}/media/upload`,
+        form,
+        token,
+        (fraction) => emitProgress(20 + fraction * 74)
+      );
+      emitProgress(96);
       if (resp.status === 404 || resp.status === 503) return 'fallback-presign';
-      const json = (await resp.json().catch(() => ({}))) as PresignResponse;
+      const json = resp.json;
       if (!resp.ok || !json.ok || !json.objectKey || !json.assetId) {
         const err = new Error(json.error || `MEDIA_UPLOAD_HTTP_${resp.status}`) as Error & { nonRetryable?: boolean };
         if (resp.status >= 400 && resp.status < 500) err.nonRetryable = true;
         throw err;
       }
+      emitProgress(100);
       const resolvedUrl =
         json.bucketKind === 'chat_private'
           ? `${R2_CHAT_KEY_PREFIX}${json.objectKey}`
@@ -312,13 +404,15 @@ export async function uploadImageHybrid(params: {
     }
 
     // Direct R2 PUT (main + thumbnail in parallel) with strict Content-Type & retry
+    emitProgress(25);
     const putTasks: Array<Promise<void>> = [
       uploadWithExponentialBackoff(async () => {
-        const putMain = await fetch(presign.uploadUrl!, {
-          method: 'PUT',
-          headers: { 'Content-Type': processed.contentType },
-          body: processed.blob,
-        });
+        const putMain = await putBlobWithUploadProgress(
+          presign.uploadUrl!,
+          processed.blob,
+          processed.contentType,
+          (fraction) => emitProgress(25 + fraction * 67)
+        );
         if (!putMain.ok) throw new Error(`R2_PUT_MAIN_${putMain.status}`);
       }),
     ];
@@ -335,6 +429,7 @@ export async function uploadImageHybrid(params: {
       );
     }
     await Promise.all(putTasks);
+    emitProgress(95);
 
     // Confirm attachment (pending -> attached) unless caller explicitly defers confirm until post publish
     if (!params.deferConfirm) {
@@ -350,6 +445,7 @@ export async function uploadImageHybrid(params: {
         if (!confirmResp.ok) throw new Error(`MEDIA_CONFIRM_${confirmResp.status}`);
       });
     }
+    emitProgress(100);
 
     const resolvedUrl =
       presign.bucketKind === 'chat_private'
@@ -382,7 +478,21 @@ export async function uploadImageHybrid(params: {
 const MAX_PRIVATE_CHAT_BLOB_CACHE = 48;
 const privateChatBlobCache = new Map<string, string>();
 const privateChatInFlight = new Map<string, Promise<string | null>>();
+const privateChatProgressListeners = new Map<string, Set<(pct: number) => void>>();
 let privateChatCacheEpoch = 0;
+
+function notifyPrivateChatProgress(objectKey: string, pct: number): void {
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  const listeners = privateChatProgressListeners.get(objectKey);
+  if (!listeners) return;
+  listeners.forEach((cb) => {
+    try {
+      cb(clamped);
+    } catch {
+      // Ignore listener errors
+    }
+  });
+}
 
 function storeInPrivateChatMemoryCache(objectKey: string, objUrl: string): void {
   if (privateChatBlobCache.size >= MAX_PRIVATE_CHAT_BLOB_CACHE) {
@@ -408,6 +518,13 @@ export function clearPrivateChatMediaUrlCache(): void {
   }
   privateChatBlobCache.clear();
   privateChatInFlight.clear();
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.removeItem('komanavi_sb_signed_v1');
+    } catch {
+      // Ignore storage access errors
+    }
+  }
   void clearChatThumbDiskCache();
 }
 
@@ -418,31 +535,156 @@ export function deriveChatThumbObjectKey(objectKey: string): string | null {
   return `${objectKey.slice(0, dot)}-thumb${objectKey.slice(dot)}`;
 }
 
+function normalizePrivateChatObjectKey(keyOrRef: string): string | null {
+  if (!keyOrRef) return null;
+  if (keyOrRef.startsWith(R2_CHAT_KEY_PREFIX)) {
+    return keyOrRef.slice(R2_CHAT_KEY_PREFIX.length);
+  }
+  if (keyOrRef.startsWith('chat/')) return keyOrRef;
+  return null;
+}
+
+/**
+ * Synchronous 0ms memory-cache lookup for private chat media so React renders
+ * cached thumbnails on frame 1 without waiting for an async effect.
+ */
+export function getCachedPrivateChatMediaUrlSync(
+  keyOrRef: string,
+  options?: { preferThumb?: boolean }
+): string | null {
+  const objectKey = normalizePrivateChatObjectKey(keyOrRef);
+  if (!objectKey) return null;
+  if (options?.preferThumb) {
+    const thumbKey = deriveChatThumbObjectKey(objectKey);
+    if (thumbKey) {
+      const thumbHit = privateChatBlobCache.get(thumbKey);
+      if (thumbHit) return thumbHit;
+    }
+  }
+  return privateChatBlobCache.get(objectKey) ?? null;
+}
+
+/**
+ * Seeds memory (and account-scoped IndexedDB for 320px thumbs) right after a
+ * local upload succeeds so reopening the chat never re-downloads the user's own photo.
+ */
+export function seedPrivateChatMediaCache(params: {
+  objectKey: string;
+  thumbKey?: string;
+  blob?: Blob;
+  thumbBlob?: Blob;
+  userId?: string | null;
+}): void {
+  const cleanKey = normalizePrivateChatObjectKey(params.objectKey) ?? params.objectKey;
+  if (!cleanKey || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
+
+  const resolvedThumbKey = params.thumbKey || deriveChatThumbObjectKey(cleanKey);
+  if (params.thumbBlob instanceof Blob && resolvedThumbKey && isThumbObjectKey(resolvedThumbKey)) {
+    if (!privateChatBlobCache.has(resolvedThumbKey)) {
+      storeInPrivateChatMemoryCache(resolvedThumbKey, URL.createObjectURL(params.thumbBlob));
+    }
+    if (params.userId) {
+      void putCachedChatThumbBlob(params.userId, resolvedThumbKey, params.thumbBlob);
+    }
+  }
+
+  if (params.blob instanceof Blob) {
+    if (!privateChatBlobCache.has(cleanKey)) {
+      storeInPrivateChatMemoryCache(cleanKey, URL.createObjectURL(params.blob));
+    }
+    if (params.userId && !(params.thumbBlob instanceof Blob) && params.blob.size <= 1_500_000) {
+      void putCachedChatThumbBlob(params.userId, cleanKey, params.blob);
+    }
+  }
+}
+
+/**
+ * Pre-warms memory `ObjectURL` cache strictly from local IndexedDB (0 network calls)
+ * while the user is browsing the chat list so entering a room paints photos at 0ms.
+ */
+export async function prewarmPrivateChatThumbsFromDisk(
+  refs: ReadonlyArray<string | null | undefined>,
+  explicitUserId?: string | null
+): Promise<void> {
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
+  const epoch = privateChatCacheEpoch;
+  const userId = explicitUserId || (await getSupabaseSessionInfo())?.userId || null;
+  if (!userId || epoch !== privateChatCacheEpoch) return;
+
+  const uniqueKeys: string[] = [];
+  const seen = new Set<string>();
+  for (const ref of refs) {
+    if (!ref || uniqueKeys.length >= 36) continue;
+    const objectKey = normalizePrivateChatObjectKey(ref);
+    if (!objectKey) continue;
+    const thumbKey = deriveChatThumbObjectKey(objectKey);
+    if (thumbKey && !seen.has(thumbKey) && !privateChatBlobCache.has(thumbKey)) {
+      seen.add(thumbKey);
+      uniqueKeys.push(thumbKey);
+    }
+    if (!seen.has(objectKey) && !privateChatBlobCache.has(objectKey)) {
+      seen.add(objectKey);
+      uniqueKeys.push(objectKey);
+    }
+  }
+  if (uniqueKeys.length === 0) return;
+
+  await Promise.all(
+    uniqueKeys.map(async (cacheKey) => {
+      const diskBlob = await getCachedChatThumbBlob(userId, cacheKey);
+      if (!diskBlob || epoch !== privateChatCacheEpoch || privateChatBlobCache.has(cacheKey)) return;
+      storeInPrivateChatMemoryCache(cacheKey, URL.createObjectURL(diskBlob));
+    })
+  );
+}
+
 async function fetchPrivateChatObjectKey(
   objectKey: string,
-  options?: { persistThumb?: boolean }
+  options?: { persistThumb?: boolean; onProgress?: (pct: number) => void }
 ): Promise<string | null> {
   const cached = privateChatBlobCache.get(objectKey);
   if (cached) {
     privateChatBlobCache.delete(objectKey);
     privateChatBlobCache.set(objectKey, cached);
+    options?.onProgress?.(100);
     return cached;
   }
 
+  let listenerSet = privateChatProgressListeners.get(objectKey);
+  if (!listenerSet) {
+    listenerSet = new Set();
+    privateChatProgressListeners.set(objectKey, listenerSet);
+  }
+  if (options?.onProgress) {
+    listenerSet.add(options.onProgress);
+  }
+
   const existing = privateChatInFlight.get(objectKey);
-  if (existing) return existing;
+  if (existing) {
+    try {
+      return await existing;
+    } finally {
+      if (options?.onProgress) {
+        privateChatProgressListeners.get(objectKey)?.delete(options.onProgress);
+      }
+    }
+  }
 
   const epoch = privateChatCacheEpoch;
-  const allowDiskThumb = Boolean(options?.persistThumb && isThumbObjectKey(objectKey));
+  const allowDiskCache =
+    Boolean(options?.persistThumb && isThumbObjectKey(objectKey)) ||
+    /\.(webp|jpe?g|png|avif)$/i.test(objectKey);
 
   const task = (async (): Promise<string | null> => {
+    notifyPrivateChatProgress(objectKey, 8);
     const session = await getSupabaseSessionInfo();
     if (!session || epoch !== privateChatCacheEpoch) return null;
 
-    if (allowDiskThumb && session.userId) {
+    if (allowDiskCache && session.userId) {
       const diskBlob = await getCachedChatThumbBlob(session.userId, objectKey);
       if (epoch !== privateChatCacheEpoch) return null;
       if (diskBlob) {
+        notifyPrivateChatProgress(objectKey, 100);
         const diskUrl = URL.createObjectURL(diskBlob);
         storeInPrivateChatMemoryCache(objectKey, diskUrl);
         return diskUrl;
@@ -450,16 +692,47 @@ async function fetchPrivateChatObjectKey(
     }
 
     try {
+      notifyPrivateChatProgress(objectKey, 18);
       const resp = await fetch(`${MEDIA_API_BASE}/media/chat/${encodeURIComponent(objectKey)}`, {
         method: 'GET',
         headers: { Authorization: `Bearer ${session.token}` },
         cache: 'no-store',
       });
       if (!resp.ok || epoch !== privateChatCacheEpoch) return null;
-      const blob = await resp.blob();
+
+      let blob: Blob;
+      const contentLen = Number(resp.headers?.get?.('content-length') ?? 0);
+      if (resp.body && typeof resp.body.getReader === 'function' && Number.isFinite(contentLen) && contentLen > 0) {
+        const reader = resp.body.getReader();
+        const chunks: BlobPart[] = [];
+        let received = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (epoch !== privateChatCacheEpoch) {
+            try {
+              await reader.cancel();
+            } catch {
+              // ignore
+            }
+            return null;
+          }
+          if (value) {
+            chunks.push(value);
+            received += value.byteLength;
+            notifyPrivateChatProgress(objectKey, 20 + Math.min(1, received / contentLen) * 76);
+          }
+        }
+        const mime = resp.headers.get('content-type') || 'image/webp';
+        blob = new Blob(chunks, { type: mime });
+      } else {
+        notifyPrivateChatProgress(objectKey, 55);
+        blob = await resp.blob();
+      }
       if (epoch !== privateChatCacheEpoch) return null;
 
-      if (allowDiskThumb && session.userId) {
+      notifyPrivateChatProgress(objectKey, 100);
+      if (allowDiskCache && session.userId && blob.size <= 1_200_000) {
         void putCachedChatThumbBlob(session.userId, objectKey, blob);
       }
 
@@ -475,6 +748,12 @@ async function fetchPrivateChatObjectKey(
   try {
     return await task;
   } finally {
+    if (options?.onProgress) {
+      privateChatProgressListeners.get(objectKey)?.delete(options.onProgress);
+    }
+    if ((privateChatProgressListeners.get(objectKey)?.size ?? 0) === 0) {
+      privateChatProgressListeners.delete(objectKey);
+    }
     if (privateChatInFlight.get(objectKey) === task) {
       privateChatInFlight.delete(objectKey);
     }
@@ -489,7 +768,7 @@ async function fetchPrivateChatObjectKey(
  */
 export async function resolvePrivateChatMediaUrl(
   keyOrRef: string,
-  options?: { preferThumb?: boolean }
+  options?: { preferThumb?: boolean; onProgress?: (pct: number) => void }
 ): Promise<string | null> {
   if (!keyOrRef) return null;
   const isR2Ref = keyOrRef.startsWith(R2_CHAT_KEY_PREFIX) || keyOrRef.startsWith('chat/');
@@ -502,10 +781,16 @@ export async function resolvePrivateChatMediaUrl(
   if (options?.preferThumb) {
     const thumbKey = deriveChatThumbObjectKey(objectKey);
     if (thumbKey) {
-      const thumbUrl = await fetchPrivateChatObjectKey(thumbKey, { persistThumb: true });
+      const thumbUrl = await fetchPrivateChatObjectKey(thumbKey, {
+        persistThumb: true,
+        onProgress: options.onProgress,
+      });
       if (thumbUrl) return thumbUrl;
     }
   }
 
-  return fetchPrivateChatObjectKey(objectKey, { persistThumb: false });
+  return fetchPrivateChatObjectKey(objectKey, {
+    persistThumb: false,
+    onProgress: options?.onProgress,
+  });
 }

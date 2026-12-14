@@ -8,6 +8,7 @@ import { formatChatBubbleTime } from '@/lib/chatTimestamp';
 import { processImageForUpload, type ProcessedImageResult } from '@/lib/media/imageProcessor';
 import { uploadImageHybrid } from '@/lib/media/mediaUploadClient';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
+import { formatSocialChatPushPreview } from '@/lib/pushNavigation';
 import { sharedRealtimeManager } from '@/lib/realtimeManager';
 import { withRequestTimeout } from '@/lib/requestTimeout';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -72,6 +73,9 @@ function mapMessageRow(row: LastMessageRow, viewerId: string): CampusOpenChatMes
     deliveryStatus: 'sent',
     mediaType: decoded.extra.mediaType,
     mediaUrl: decoded.extra.mediaUrl,
+    ...(decoded.extra.mediaUrls ? { mediaUrls: decoded.extra.mediaUrls } : {}),
+    mediaWidth: decoded.extra.mediaWidth,
+    mediaHeight: decoded.extra.mediaHeight,
     fileName: decoded.extra.fileName,
     fileSize: decoded.extra.fileSize,
     mimeType: decoded.extra.mimeType,
@@ -192,10 +196,16 @@ export async function updateCampusGroup(action: GroupAction, groupId: string, in
   const decodedInputBody =
     typeof input.body === 'string' ? decodeRemoteChatBody(input.body) : null;
   if (action === 'send' && decodedInputBody?.extra.from !== 'system') {
+    const rawFallback = typeof input.body === 'string' && !decodedInputBody ? input.body : '';
     void dispatchSocialPushEvent({
       eventType: 'group_chat',
       groupId,
-      previewText: decodedInputBody?.text || (typeof input.body === 'string' ? input.body : undefined),
+      previewText: formatSocialChatPushPreview({
+        text: decodedInputBody?.text ?? rawFallback,
+        mediaType: decodedInputBody?.extra.mediaType,
+        fileName: decodedInputBody?.extra.fileName,
+        fallback: '',
+      }),
     });
   } else if (action === 'join') {
     void dispatchSocialPushEvent({
@@ -215,6 +225,9 @@ export async function sendCampusGroupMessage(params: {
     actorName?: string;
     mediaType?: CampusOpenChatMessage['mediaType'];
     mediaUrl?: string;
+    mediaUrls?: string[];
+    mediaWidth?: number;
+    mediaHeight?: number;
     fileName?: string;
     fileSize?: number;
     mimeType?: string;

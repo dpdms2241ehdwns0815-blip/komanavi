@@ -128,15 +128,37 @@ test('uploadChatMediaFile fails closed (never returns ok:true with blob URL) whe
       }),
     },
   });
+  const r3Progress = [];
   const r3 = await r2Success.uploadChatMediaFile({
     threadId: 'group_1',
     userId: 'user-1',
     file: blob,
     fileName: 'photo.jpg',
     mimeType: 'image/jpeg',
+    onProgress: (pct) => r3Progress.push(pct),
   });
   assert.equal(r3.ok, true);
   assert.equal(r3.path, 'r2chat:chat/group_1/user-1/img.webp');
+  assert.ok(r3Progress.includes(5) && r3Progress.includes(100));
+
+  const uploadBubbleSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatUploadingPhotoBubble.tsx'), 'utf8');
+  assert.ok(uploadBubbleSrc.includes('object-contain'));
+  assert.ok(uploadBubbleSrc.includes('strokeDashoffset'));
+  assert.ok(uploadBubbleSrc.includes('{pct}%'));
+  assert.ok(uploadBubbleSrc.includes('ChatSentPhotoThumb'));
+  assert.ok(uploadBubbleSrc.includes('getChatPhotoAspectSize'));
+  assert.equal(/var\(--kn-[^)]+\)\/\d/.test(uploadBubbleSrc), false);
+
+  const envelope = loadTsModule('src/lib/chatMessageEnvelope.ts');
+  const encodedWithDims = envelope.encodeRemoteChatBody('[写真] test.jpg', {
+    mediaType: 'image',
+    mediaUrl: 'r2chat:chat/room/u/1.webp',
+    mediaWidth: 1080,
+    mediaHeight: 1920,
+  });
+  const decodedWithDims = envelope.decodeRemoteChatBody(encodedWithDims);
+  assert.equal(decodedWithDims.extra.mediaWidth, 1080);
+  assert.equal(decodedWithDims.extra.mediaHeight, 1920);
 });
 
 test('Chat components store up.path (not up.previewUrl), HomeBoardChapter confirms after publish, and SQL guards are intact', () => {
@@ -184,6 +206,7 @@ test('Chat components store up.path (not up.previewUrl), HomeBoardChapter confir
 test('Board bottom composer toolbar and Telegram 3-column chat gallery sheet UI contracts hold without var(--kn-*)/NN', () => {
   const boardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
   const gallerySrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramGalleryPanel.tsx'), 'utf8');
+  const locationSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatLocationPicker.tsx'), 'utf8');
   const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
   const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
 
@@ -195,21 +218,28 @@ test('Board bottom composer toolbar and Telegram 3-column chat gallery sheet UI 
   assert.ok(boardSrc.includes('画像は最大4枚まで・動画は下のリンクアイコンから共有'));
   assert.equal(boardSrc.includes('<span>写真を追加</span>'), false);
 
-  // Telegram gallery uses shared 3-col square grid + compact 1x1 camera + header アルバム + single bottom bar
+  // Telegram gallery uses shared 3-col square grid + tall portrait 1x2 camera + header アルバム + floating capsule dock + single caption bar on selection
   assert.ok(gallerySrc.includes('grid-cols-3 gap-[2px]'));
+  assert.ok(gallerySrc.includes('gridAutoRows'));
+  assert.ok(gallerySrc.includes('row-span-2'));
   assert.ok(gallerySrc.includes('aspect-square w-full'));
-  assert.ok(gallerySrc.includes('bg-[#2563EB]'));
+  assert.ok(gallerySrc.includes('bg-[#3182F6]'));
   assert.ok(gallerySrc.includes('キャプションを追加...'));
+  assert.ok(gallerySrc.includes('export function TelegramAttachBottomDock'));
+  assert.ok(gallerySrc.includes('export function TelegramAttachSheetHeader'));
   assert.equal(gallerySrc.includes('カメラ起動中'), false);
-  assert.equal(gallerySrc.includes('row-span-2'), false);
+  assert.ok(locationSrc.includes('選択した位置を送信') && locationSrc.includes('tutorial-meetup-send-btn'));
   assert.ok(richChatSrc.includes('TelegramGalleryPanel') && attachSheetSrc.includes('TelegramGalleryPanel'));
+  assert.ok(richChatSrc.includes('TelegramAttachBottomDock') && attachSheetSrc.includes('TelegramAttachBottomDock'));
 
   for (const [label, src] of [
     ['HomeBoardChapter.tsx', boardSrc],
     ['TelegramGalleryPanel.tsx', gallerySrc],
+    ['ChatLocationPicker.tsx', locationSrc],
     ['RichChatThreadView.tsx', richChatSrc],
     ['TelegramAttachSheetModal.tsx', attachSheetSrc],
   ]) {
     assert.equal(/var\(--kn-[^)]+\)\/\d/.test(src), false, `${label} must not use var(--kn-*)/NN modifiers`);
+    assert.equal(src.includes('任意'), false, `${label} must not contain 任意 optional label`);
   }
 });

@@ -20,16 +20,16 @@ describe('Phase A1 Client 2-Tier WebP Image Processor', () => {
     assert.equal(MEDIA_TIER_SPEC.avatar.thumb.hardCapBytes, 25_600);
 
     for (const [purpose, standardCap, thumbMaxSide, thumbCap] of [
-      ['board', 204_800, 320, 40_960],
-      ['chat', 204_800, 320, 40_960],
-      ['course_note', 204_800, 320, 40_960],
+      ['board', 409_600, 640, 98_304],
+      ['chat', 409_600, 640, 98_304],
+      ['course_note', 409_600, 640, 98_304],
     ]) {
       const policy = MEDIA_TIER_SPEC[purpose];
       assert.equal(policy.allowHd, true);
-      assert.equal(policy.standard.maxSide, 1200);
+      assert.equal(policy.standard.maxSide, 1600);
       assert.equal(policy.standard.hardCapBytes, standardCap);
-      assert.equal(policy.hd.maxSide, 1920);
-      assert.equal(policy.hd.hardCapBytes, 512_000);
+      assert.equal(policy.hd.maxSide, 2560);
+      assert.equal(policy.hd.hardCapBytes, 1_572_864);
       assert.equal(policy.thumb.maxSide, thumbMaxSide);
       assert.equal(policy.thumb.hardCapBytes, thumbCap);
     }
@@ -41,9 +41,9 @@ describe('Phase A1 Client 2-Tier WebP Image Processor', () => {
       /INVALID_MODE_FOR_PURPOSE:avatar:hd/
     );
     assert.equal(resolveTierSpec('avatar', 'standard').hardCapBytes, 122_880);
-    assert.equal(resolveTierSpec('board', 'hd').hardCapBytes, 512_000);
-    assert.equal(resolveTierSpec('chat', 'hd').maxSide, 1920);
-    assert.equal(resolveTierSpec('course_note', 'standard').maxSide, 1200);
+    assert.equal(resolveTierSpec('board', 'hd').hardCapBytes, 1_572_864);
+    assert.equal(resolveTierSpec('chat', 'hd').maxSide, 2560);
+    assert.equal(resolveTierSpec('course_note', 'standard').maxSide, 1600);
   });
 
   it('builds adaptive convergence schedule (-0.06 quality x3 then -15% maxSide x1)', () => {
@@ -52,11 +52,11 @@ describe('Phase A1 Client 2-Tier WebP Image Processor', () => {
     assert.deepEqual(
       steps.map((s) => [s.maxSide, s.quality]),
       [
-        [1200, 0.84],
-        [1200, 0.78],
-        [1200, 0.72],
-        [1200, 0.66],
-        [1020, 0.66],
+        [1600, 0.86],
+        [1600, 0.8],
+        [1600, 0.74],
+        [1600, 0.68],
+        [1360, 0.68],
       ]
     );
   });

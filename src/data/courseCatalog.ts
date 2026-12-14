@@ -59,7 +59,7 @@ export const INITIAL_COURSE_CATALOG: CourseCatalogItem[] = applyReleaseCatalogPo
         easiness: [5, 3, 5, 4, 4, 3, 4, 5][idx % 8],
         fulfillment: [4, 5, 5, 5, 4, 4, 5, 4][idx % 8],
         workload: [4, 4, 5, 4, 4, 3, 4, 5][idx % 8],
-        attendance: item.tags.includes('#出席重視') ? '毎回提出' : '任意/自由',
+        attendance: item.tags.includes('#出席重視') ? '毎回提出' : '自由出席',
         examFormat: item.examInfo,
         comment: item.sampleReview,
         createdAt: '2026/11',

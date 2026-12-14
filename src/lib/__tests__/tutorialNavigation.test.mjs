@@ -40,3 +40,17 @@ test('tutorial overlay prevents input swallow, layout thrash, and chapter-change
   assert.match(overlay, /transform: `translate3d\(0, \$\{-clampedBottom\}px, 0\)`/);
   assert.doesNotMatch(overlay, /transition:\s*'bottom /);
 });
+
+test('tutorial spotlight layering, single-target pins, KomaTomo chrome dedup, and writable DM fallback stay intact', () => {
+  const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
+  const koma = readFileSync(new URL('../../components/KomaTomoChapter.tsx', import.meta.url), 'utf8');
+  const messages = readFileSync(new URL('../../components/MessagesChapter.tsx', import.meta.url), 'utf8');
+  const timetable = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');
+
+  assert.match(overlay, /id="komanavi-tutorial-layer"[\s\S]*?z-\[500\]/);
+  assert.match(overlay, /const modalRoot = document\.getElementById\('komanavi-modal-root'\)/);
+  assert.match(koma, /const showTutorialTargets = !close;/);
+  assert.match(koma, /<TutorialLiveCoachHud[\s\S]*?chapterIdx=\{4\}[\s\S]*?onRecoverStepContext=/);
+  assert.match(messages, /if \(stepId === 'messages_meetup_pin'\)[\s\S]*?setDraftThread\(/);
+  assert.match(timetable, /c\.id === firstTutorialCourseId \? 'tutorial-timetable-course' : undefined/);
+});

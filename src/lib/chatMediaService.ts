@@ -2,8 +2,10 @@
 
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
+  getCachedPrivateChatMediaUrlSync,
   R2_CHAT_KEY_PREFIX,
   resolvePrivateChatMediaUrl,
+  seedPrivateChatMediaCache,
   uploadImageHybrid,
 } from '@/lib/media/mediaUploadClient';
 import type { MediaQualityMode } from '@/lib/media/imageProcessor';
@@ -51,6 +53,42 @@ async function blobToPersistentPreviewUrl(blob: Blob): Promise<string> {
   return URL.createObjectURL(blob);
 }
 
+export async function readLocalImageDimensions(
+  file: Blob
+): Promise<{ width: number; height: number } | null> {
+  if (typeof window === 'undefined') return null;
+  try {
+    if (typeof createImageBitmap === 'function') {
+      const bmp = await createImageBitmap(file);
+      const dims = bmp.width > 0 && bmp.height > 0 ? { width: bmp.width, height: bmp.height } : null;
+      bmp.close();
+      if (dims) return dims;
+    }
+  } catch {
+    // Fallback to HTMLImageElement
+  }
+  if (typeof Image === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return null;
+  }
+  const objUrl = URL.createObjectURL(file);
+  try {
+    return await new Promise<{ width: number; height: number } | null>((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        resolve(img.naturalWidth > 0 && img.naturalHeight > 0 ? { width: img.naturalWidth, height: img.naturalHeight } : null);
+      };
+      img.onerror = () => resolve(null);
+      img.src = objUrl;
+    });
+  } finally {
+    try {
+      URL.revokeObjectURL(objUrl);
+    } catch {
+      // ignore
+    }
+  }
+}
+
 export async function uploadChatMediaFile(params: {
   threadId: string;
   userId?: string | null;
@@ -58,11 +96,14 @@ export async function uploadChatMediaFile(params: {
   fileName: string;
   mimeType: string;
   qualityMode?: MediaQualityMode;
+  onProgress?: (pct: number) => void;
 }): Promise<{
   ok: boolean;
   path?: string;
   previewUrl: string;
   size: number;
+  width?: number;
+  height?: number;
   mimeType?: string;
   mode?: MediaQualityMode;
   error?: string;
@@ -76,6 +117,7 @@ export async function uploadChatMediaFile(params: {
     };
   }
 
+  params.onProgress?.(5);
   const isStaticRasterImage =
     /^image\/(jpeg|jpg|png|webp|heic|heif|avif|bmp)$/i.test(params.mimeType || '') ||
     (/\.(jpe?g|png|webp|heic|heif|avif)$/i.test(params.fileName) && !/\.gif$/i.test(params.fileName));
@@ -83,6 +125,8 @@ export async function uploadChatMediaFile(params: {
   let payloadBlob: Blob = params.file;
   let payloadMime = params.mimeType || 'application/octet-stream';
   let payloadName = params.fileName;
+  let imgWidth: number | undefined;
+  let imgHeight: number | undefined;
   const mode: MediaQualityMode = params.qualityMode ?? 'standard';
   let hybridError: string | undefined;
 
@@ -93,21 +137,38 @@ export async function uploadChatMediaFile(params: {
         purpose: 'chat',
         mode,
         threadId: params.threadId,
+        onProgress: params.onProgress,
       });
 
       if (hybrid.processed?.blob) {
         payloadBlob = hybrid.processed.blob;
         payloadMime = hybrid.processed.contentType;
         payloadName = params.fileName.replace(/\.[^.]+$/, '') + `.${hybrid.processed.ext}`;
+        if (hybrid.processed.width > 0 && hybrid.processed.height > 0) {
+          imgWidth = hybrid.processed.width;
+          imgHeight = hybrid.processed.height;
+        }
       }
 
       if (hybrid.ok && hybrid.objectKey) {
+        if (typeof seedPrivateChatMediaCache === 'function') {
+          seedPrivateChatMediaCache({
+            objectKey: hybrid.objectKey,
+            thumbKey: hybrid.thumbKey,
+            blob: hybrid.processed?.blob,
+            thumbBlob: hybrid.processed?.thumbBlob,
+            userId: params.userId,
+          });
+        }
+        params.onProgress?.(100);
         const localPreview = await blobToPersistentPreviewUrl(payloadBlob);
         return {
           ok: true,
           path: `${R2_CHAT_KEY_PREFIX}${hybrid.objectKey}`,
           previewUrl: localPreview,
           size: payloadBlob.size,
+          width: imgWidth,
+          height: imgHeight,
           mimeType: payloadMime,
           mode,
         };
@@ -132,6 +193,7 @@ export async function uploadChatMediaFile(params: {
   }
 
   try {
+    params.onProgress?.(65);
     const safeName = payloadName.replace(/[^a-zA-Z0-9._-]/g, '_');
     const storagePath = `${params.threadId}/${params.userId}/${Date.now()}_${safeName}`;
     const { error } = await supabase.storage
@@ -155,12 +217,25 @@ export async function uploadChatMediaFile(params: {
     const { data: signed } = await supabase.storage
       .from('chat-media')
       .createSignedUrl(storagePath, 3600);
+    if (signed?.signedUrl) {
+      rememberSupabaseSignedUrl(storagePath, signed.signedUrl);
+    }
+    if ((!imgWidth || !imgHeight) && payloadMime.startsWith('image/')) {
+      const dims = await readLocalImageDimensions(payloadBlob);
+      if (dims) {
+        imgWidth = dims.width;
+        imgHeight = dims.height;
+      }
+    }
+    params.onProgress?.(100);
 
     return {
       ok: true,
       path: storagePath,
       previewUrl: signed?.signedUrl || '',
       size: payloadBlob.size,
+      width: imgWidth,
+      height: imgHeight,
       mimeType: payloadMime,
       mode,
     };
@@ -176,24 +251,125 @@ export async function uploadChatMediaFile(params: {
   }
 }
 
-export async function getChatMediaSignedUrl(
+// Bounded cache for Supabase Storage `chat-media` signed URLs (45-min TTL)
+// persisted lightly in sessionStorage so fallback/dev uploads hydrate at 0ms across remounts.
+const MAX_SUPABASE_SIGNED_CACHE = 120;
+const SUPABASE_SIGNED_TTL_MS = 45 * 60 * 1000;
+const SUPABASE_SIGNED_SESSION_KEY = 'komanavi_sb_signed_v1';
+const supabaseSignedUrlCache = new Map<string, { url: string; expiresAt: number }>();
+const supabaseSignedInFlight = new Map<string, Promise<string>>();
+let signedCacheHydrated = false;
+
+function hydrateSupabaseSignedCacheOnce(): void {
+  if (signedCacheHydrated || typeof window === 'undefined') return;
+  signedCacheHydrated = true;
+  try {
+    const raw = window.sessionStorage.getItem(SUPABASE_SIGNED_SESSION_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, { url: string; expiresAt: number }>;
+    const now = Date.now();
+    for (const [k, v] of Object.entries(parsed)) {
+      if (v && typeof v.url === 'string' && typeof v.expiresAt === 'number' && v.expiresAt > now) {
+        supabaseSignedUrlCache.set(k, v);
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+}
+
+function rememberSupabaseSignedUrl(pathKey: string, url: string): void {
+  if (!pathKey || !url) return;
+  hydrateSupabaseSignedCacheOnce();
+  if (supabaseSignedUrlCache.size >= MAX_SUPABASE_SIGNED_CACHE) {
+    const oldestKey = supabaseSignedUrlCache.keys().next().value;
+    if (oldestKey) supabaseSignedUrlCache.delete(oldestKey);
+  }
+  supabaseSignedUrlCache.set(pathKey, { url, expiresAt: Date.now() + SUPABASE_SIGNED_TTL_MS });
+  if (typeof window !== 'undefined') {
+    try {
+      const obj: Record<string, { url: string; expiresAt: number }> = {};
+      supabaseSignedUrlCache.forEach((v, k) => { obj[k] = v; });
+      window.sessionStorage.setItem(SUPABASE_SIGNED_SESSION_KEY, JSON.stringify(obj));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+}
+
+function getCachedSupabaseSignedUrlSync(pathKey: string): string | null {
+  hydrateSupabaseSignedCacheOnce();
+  const hit = supabaseSignedUrlCache.get(pathKey);
+  if (!hit) return null;
+  if (Date.now() >= hit.expiresAt) {
+    supabaseSignedUrlCache.delete(pathKey);
+    return null;
+  }
+  return hit.url;
+}
+
+export function getChatMediaCachedUrlSync(
   pathOrUrl: string,
   options?: { preferThumb?: boolean }
+): string | null {
+  if (!pathOrUrl) return null;
+  if (pathOrUrl.startsWith('blob:') || pathOrUrl.startsWith('data:') || pathOrUrl.startsWith('http')) {
+    return pathOrUrl;
+  }
+  if (
+    (pathOrUrl.startsWith(R2_CHAT_KEY_PREFIX) || pathOrUrl.startsWith('chat/')) &&
+    typeof getCachedPrivateChatMediaUrlSync === 'function'
+  ) {
+    return getCachedPrivateChatMediaUrlSync(pathOrUrl, options);
+  }
+  return getCachedSupabaseSignedUrlSync(pathOrUrl);
+}
+
+export async function getChatMediaSignedUrl(
+  pathOrUrl: string,
+  options?: { preferThumb?: boolean; onProgress?: (pct: number) => void }
 ): Promise<string> {
   if (!pathOrUrl) return '';
   if (pathOrUrl.startsWith('blob:') || pathOrUrl.startsWith('data:') || pathOrUrl.startsWith('http')) {
+    options?.onProgress?.(100);
     return pathOrUrl;
   }
   if (pathOrUrl.startsWith(R2_CHAT_KEY_PREFIX) || pathOrUrl.startsWith('chat/')) {
     const proxied = await resolvePrivateChatMediaUrl(pathOrUrl, options);
     if (proxied) return proxied;
   }
+  const cachedSigned = getCachedSupabaseSignedUrlSync(pathOrUrl);
+  if (cachedSigned) {
+    options?.onProgress?.(100);
+    return cachedSigned;
+  }
   if (!isSupabaseConfigured || !supabase) return pathOrUrl;
+  const inflight = supabaseSignedInFlight.get(pathOrUrl);
+  if (inflight) return inflight;
+
+  const client = supabase;
+  const task = (async (): Promise<string> => {
+    try {
+      options?.onProgress?.(35);
+      const { data } = await client.storage.from('chat-media').createSignedUrl(pathOrUrl, 3600);
+      options?.onProgress?.(100);
+      if (data?.signedUrl) {
+        rememberSupabaseSignedUrl(pathOrUrl, data.signedUrl);
+        return data.signedUrl;
+      }
+      return pathOrUrl;
+    } catch {
+      return pathOrUrl;
+    }
+  })();
+
+  supabaseSignedInFlight.set(pathOrUrl, task);
   try {
-    const { data } = await supabase.storage.from('chat-media').createSignedUrl(pathOrUrl, 3600);
-    return data?.signedUrl || pathOrUrl;
-  } catch {
-    return pathOrUrl;
+    return await task;
+  } finally {
+    if (supabaseSignedInFlight.get(pathOrUrl) === task) {
+      supabaseSignedInFlight.delete(pathOrUrl);
+    }
   }
 }
 
