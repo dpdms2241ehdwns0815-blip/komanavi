@@ -1685,7 +1685,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   </div>
 
                   <p className="text-[10.5px] leading-relaxed text-[var(--kn-text-muted)]">
-                    入力アドレスは認証とメール配信のため処理されます。未登録の場合、登録状況が分かる応答になることがあります。
+                    入力アドレスは認証とメール配信のため処理されます。登録の有無にかかわらず同じ受付画面を表示します。
                   </p>
 
                   {isTurnstileConfigured() && (

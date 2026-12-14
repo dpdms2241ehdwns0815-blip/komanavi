@@ -2456,6 +2456,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           <div key={opt.id} className="flex flex-col items-end mt-1.5">
             <div className="max-w-[78%] rounded-[20px] rounded-tr-[6px] overflow-hidden border border-line-subtle bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)]">
               <div className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={opt.previewUrl} alt="" className="w-[min(58vw,240px)] max-h-[260px] object-cover opacity-85 block" />
                 <span className="absolute right-2 bottom-2 px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] font-semibold">
                   送信中...

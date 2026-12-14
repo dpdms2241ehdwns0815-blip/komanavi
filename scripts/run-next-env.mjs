@@ -59,6 +59,12 @@ child.on('error', (error) => {
 child.on('exit', (code, signal) => {
   if (signal || (code ?? 1) !== 0) process.exit(1);
   if (nextCommand !== 'build') process.exit(0);
+  if (mode === 'release') {
+    const outRoot = path.resolve(process.cwd(), 'out');
+    for (const adminTarget of ['admin.html', 'admin.txt', path.join('_next', 'static', 'chunks', 'app', 'admin')]) {
+      fs.rmSync(path.join(outRoot, adminTarget), { recursive: true, force: true });
+    }
+  }
   const verify = spawn(process.execPath, [path.resolve('scripts/verify-static-export.mjs'), mode], { stdio: 'inherit', env });
   verify.on('error', (error) => {
     console.error(`[Static export verification failed] ${error.message}`);

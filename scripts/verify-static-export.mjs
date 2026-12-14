@@ -78,6 +78,14 @@ for (const file of jsFiles) {
   }
 }
 
+if (mode === 'release') {
+  for (const adminTarget of ['admin.html', 'admin.txt', path.join('_next', 'static', 'chunks', 'app', 'admin')]) {
+    if (fs.existsSync(path.join(outputDir, adminTarget))) {
+      violations.push(`Release export must not contain ${adminTarget}`);
+    }
+  }
+}
+
 if (expectedMatches === 0) violations.push('No bundle contains the expected Supabase project ID.');
 if (violations.length) {
   console.error(`[Static export verification failed: ${mode}]`);

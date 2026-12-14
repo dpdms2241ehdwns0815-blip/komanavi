@@ -285,9 +285,14 @@ export function isSafeTransitUrl(rawUrl: string): boolean {
     if (parsed.protocol !== 'https:') return false;
     const host = parsed.hostname.toLowerCase();
     const allowedHosts = [
-      'transit.yahoo.co.jp',
+      'api.odpt.org',
+      'api-public.odpt.org',
+      'www.odpt.org',
       'traininfo.jreast.co.jp',
       'trafficinfo.westjr.co.jp',
+      'www.jrhokkaido.co.jp',
+      'traininfo.jr-central.co.jp',
+      'www.jrkyushu.co.jp',
     ];
     return allowedHosts.includes(host);
   } catch {
