@@ -28,7 +28,7 @@ import {
 import type { LegalDocTab } from '@/data/legalDocuments';
 import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { UserAvatar } from '@/components/UserAvatar';
+import { UserAvatar, isDefaultDoodleAssetUrl } from '@/components/UserAvatar';
 import { AppIcon } from '@/components/AppIcon';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import {
@@ -1768,7 +1768,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               </button>
             </div>
             <div className="flex-1 min-h-0 flex items-center justify-center p-4">
-              {props.customPhotoUrl ? (
+              {props.customPhotoUrl && !isDefaultDoodleAssetUrl(props.customPhotoUrl) ? (
                 <div onClick={(e) => e.stopPropagation()} className="relative max-w-[92vw] max-h-[82dvh] flex items-center justify-center">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -1781,7 +1781,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 <div onClick={(e) => e.stopPropagation()} className="flex flex-col items-center gap-3">
                   <div className="w-[240px] h-[240px] sm:w-[280px] sm:h-[280px] rounded-full bg-[#FFFFFF] border-4 border-white/20 shadow-2xl flex items-center justify-center overflow-hidden p-5">
                     <NextImage
-                      src={`/assets/doodles/doodle_${curDoodle.no}.png`}
+                      src={props.customPhotoUrl && isDefaultDoodleAssetUrl(props.customPhotoUrl) ? props.customPhotoUrl : `/assets/doodles/doodle_${curDoodle.no}.png`}
                       alt={`No.${curDoodle.no} ${curDoodle.name}`}
                       width={260}
                       height={260}

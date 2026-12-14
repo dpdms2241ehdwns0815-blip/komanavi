@@ -4,6 +4,7 @@ import React from 'react';
 import Image from 'next/image';
 import { AppIcon } from '@/components/AppIcon';
 import { EditorialPhoto } from '@/components/EditorialPhoto';
+import { isDefaultDoodleAssetUrl } from '@/components/UserAvatar';
 import { ModalPortal } from '@/components/ModalPortal';
 import { DOODLE_LIST } from '@/data/constants';
 import { useOverlayLock } from '@/lib/overlayNavigation';
@@ -28,6 +29,42 @@ export interface KomaAvatarLightboxProps {
 type LightboxSlide =
   | { kind: 'avatar'; customPhotoUrl?: string | null; doodleIdx?: number; caption?: string }
   | { kind: 'photo'; photo: KomaPhotoItem };
+
+function DoodleLightboxCircle({
+  src,
+  alt,
+  badge,
+  stopProp,
+  pointerNone,
+}: {
+  src: string;
+  alt: string;
+  badge?: string;
+  stopProp?: boolean;
+  pointerNone?: boolean;
+}) {
+  return (
+    <div
+      onClick={stopProp ? (e) => e.stopPropagation() : undefined}
+      className={`flex flex-col items-center gap-3${pointerNone ? ' pointer-events-none' : ''}`}
+    >
+      <div className="w-[240px] h-[240px] sm:w-[280px] sm:h-[280px] rounded-full bg-[#FFFFFF] border-4 border-white/20 shadow-2xl flex items-center justify-center overflow-hidden p-5">
+        <Image
+          src={src}
+          alt={alt}
+          width={260}
+          height={260}
+          className="w-full h-full object-contain select-none"
+        />
+      </div>
+      {badge && (
+        <span className="px-3 py-1 kn-tag bg-white/15 text-white/90 text-[11.5px]">
+          {badge}
+        </span>
+      )}
+    </div>
+  );
+}
 
 /**
  * Fullscreen lightbox for inspecting a KomaTomo profile photo, gallery photo, or character avatar.
@@ -317,7 +354,7 @@ export function KomaAvatarLightbox({
                     className="relative h-full shrink-0 flex items-center justify-center px-1"
                   >
                     {sl.kind === 'avatar' ? (
-                      sl.customPhotoUrl ? (
+                      sl.customPhotoUrl && !isDefaultDoodleAssetUrl(sl.customPhotoUrl) ? (
                         <div className="relative w-full h-full">
                           <Image
                             src={sl.customPhotoUrl}
@@ -328,31 +365,31 @@ export function KomaAvatarLightbox({
                           />
                         </div>
                       ) : (
-                        <div className="flex flex-col items-center gap-3 pointer-events-none">
-                          <div className="w-[240px] h-[240px] sm:w-[280px] sm:h-[280px] rounded-full bg-[#FFFFFF] border-4 border-white/20 shadow-2xl flex items-center justify-center overflow-hidden p-5">
-                            <Image
-                              src={`/assets/doodles/doodle_${doodle.no}.png`}
-                              alt={`No.${doodle.no} ${doodle.name}`}
-                              width={260}
-                              height={260}
-                              className="w-full h-full object-contain select-none"
-                            />
-                          </div>
-                          <span className="px-3 py-1 kn-tag bg-white/15 text-white/90 text-[11.5px]">
-                            代表プロフィール画像 · No.{doodle.no} {doodle.name}
-                          </span>
-                        </div>
+                        <DoodleLightboxCircle
+                          src={sl.customPhotoUrl && isDefaultDoodleAssetUrl(sl.customPhotoUrl) ? sl.customPhotoUrl : `/assets/doodles/doodle_${doodle.no}.png`}
+                          alt={`No.${doodle.no} ${doodle.name}`}
+                          badge={`代表プロフィール画像 · No.${doodle.no} ${doodle.name}`}
+                          pointerNone
+                        />
                       )
                     ) : sl.photo.customUrl ? (
-                      <div className="relative w-full h-full">
-                        <Image
+                      isDefaultDoodleAssetUrl(sl.photo.customUrl) ? (
+                        <DoodleLightboxCircle
                           src={sl.photo.customUrl}
                           alt={sl.photo.caption || `${name}のプロフィール写真 ${i + 1}`}
-                          fill
-                          sizes="100vw"
-                          className="object-contain pointer-events-none"
+                          pointerNone
                         />
-                      </div>
+                      ) : (
+                        <div className="relative w-full h-full">
+                          <Image
+                            src={sl.photo.customUrl}
+                            alt={sl.photo.caption || `${name}のプロフィール写真 ${i + 1}`}
+                            fill
+                            sizes="100vw"
+                            className="object-contain pointer-events-none"
+                          />
+                        </div>
+                      )
                     ) : (
                       <div className="relative aspect-[4/5] w-full max-w-[min(100%,440px)] rounded-3xl overflow-hidden border border-white/15 shadow-2xl">
                         <EditorialPhoto scene={sl.photo.scene} caption={sl.photo.caption} />
@@ -363,15 +400,23 @@ export function KomaAvatarLightbox({
               </div>
             </div>
           ) : resolvedCustomUrl ? (
-            <div onClick={(e) => e.stopPropagation()} className="relative w-full h-full max-w-full max-h-[75dvh]">
-              <Image
+            isDefaultDoodleAssetUrl(resolvedCustomUrl) ? (
+              <DoodleLightboxCircle
                 src={resolvedCustomUrl}
                 alt={resolvedCaption || `${name}のプロフィール写真`}
-                fill
-                sizes="100vw"
-                className="object-contain"
+                stopProp
               />
-            </div>
+            ) : (
+              <div onClick={(e) => e.stopPropagation()} className="relative w-full h-full max-w-full max-h-[75dvh]">
+                <Image
+                  src={resolvedCustomUrl}
+                  alt={resolvedCaption || `${name}のプロフィール写真`}
+                  fill
+                  sizes="100vw"
+                  className="object-contain"
+                />
+              </div>
+            )
           ) : resolvedScene ? (
             <div
               onClick={(e) => e.stopPropagation()}
@@ -380,23 +425,12 @@ export function KomaAvatarLightbox({
               <EditorialPhoto scene={resolvedScene} caption={resolvedCaption} />
             </div>
           ) : (
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="flex flex-col items-center gap-3"
-            >
-              <div className="w-[240px] h-[240px] sm:w-[280px] sm:h-[280px] rounded-full bg-[#FFFFFF] border-4 border-white/20 shadow-2xl flex items-center justify-center overflow-hidden p-5">
-                <Image
-                  src={`/assets/doodles/doodle_${doodle.no}.png`}
-                  alt={`No.${doodle.no} ${doodle.name}`}
-                  width={260}
-                  height={260}
-                  className="w-full h-full object-contain select-none"
-                />
-              </div>
-              <span className="px-3 py-1 kn-tag bg-white/15 text-white/90 text-[11.5px]">
-                キャラクターアイコン · No.{doodle.no} {doodle.name}
-              </span>
-            </div>
+            <DoodleLightboxCircle
+              src={`/assets/doodles/doodle_${doodle.no}.png`}
+              alt={`No.${doodle.no} ${doodle.name}`}
+              badge={`キャラクターアイコン · No.${doodle.no} ${doodle.name}`}
+              stopProp
+            />
           )}
 
           {hasGallery && total > 1 && onChangePhotoIndex && (

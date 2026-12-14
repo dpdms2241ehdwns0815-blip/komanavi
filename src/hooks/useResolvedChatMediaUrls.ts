@@ -12,7 +12,11 @@ export function isDirectPlayableMediaUrl(url?: string | null): boolean {
  * Resolves persisted `r2chat:...` keys and Supabase Storage paths into temporary
  * playable/displayable URLs (LRU blob URLs or signed URLs) keyed by the canonical ref.
  */
-export function useResolvedChatMediaUrls(rawRefs: ReadonlyArray<string | null | undefined>) {
+export function useResolvedChatMediaUrls(
+  rawRefs: ReadonlyArray<string | null | undefined>,
+  options?: { preferThumb?: boolean }
+) {
+  const preferThumb = options?.preferThumb ?? true;
   const [resolvedMap, setResolvedMap] = useState<Record<string, string>>({});
   const inFlightRef = useRef<Set<string>>(new Set());
 
@@ -36,7 +40,7 @@ export function useResolvedChatMediaUrls(rawRefs: ReadonlyArray<string | null | 
     void Promise.all(
       toFetch.map(async (ref) => {
         try {
-          const url = await getChatMediaSignedUrl(ref);
+          const url = await getChatMediaSignedUrl(ref, { preferThumb });
           return [ref, isDirectPlayableMediaUrl(url) ? url : ''] as const;
         } catch {
           return [ref, ''] as const;
@@ -63,7 +67,7 @@ export function useResolvedChatMediaUrls(rawRefs: ReadonlyArray<string | null | 
     return () => {
       cancelled = true;
     };
-  }, [pendingRefs]);
+  }, [pendingRefs, preferThumb]);
 
   return resolvedMap;
 }

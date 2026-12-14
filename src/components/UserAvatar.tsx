@@ -11,13 +11,19 @@ interface UserAvatarProps {
   framed?: boolean;
 }
 
+export function isDefaultDoodleAssetUrl(url?: string | null): boolean {
+  return Boolean(url && url.trim().startsWith('/assets/doodles/doodle_'));
+}
+
 export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10', framed = false }: UserAvatarProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const [customFailed, setCustomFailed] = useState(false);
   const safeIdx = ((doodleIdx % 35) + 35) % 35;
   const doodle = DOODLE_LIST[safeIdx];
-  const backgroundClass = framed
-    ? 'bg-[var(--kn-surface)]'
+  const isDoodleCustom = isDefaultDoodleAssetUrl(customPhotoUrl);
+  const isDefaultIcon = !customPhotoUrl || customFailed || isDoodleCustom;
+  const backgroundClass = isDefaultIcon || framed
+    ? 'bg-[#FFFFFF]'
     : 'bg-[var(--kn-surface-subtle)]';
 
   useEffect(() => {
@@ -35,7 +41,7 @@ export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10',
           height={96}
           loading="lazy"
           decoding="async"
-          className="w-full h-full object-cover"
+          className={`w-full h-full ${isDoodleCustom ? 'object-contain select-none' : 'object-cover'}`}
           onError={() => setCustomFailed(true)}
         />
       </div>

@@ -2890,20 +2890,48 @@ export async function fetchRemoteRoomPeerReadAtMs(
   return maxMs;
 }
 
+function mapRemoteDmMessageRow(
+  row: { id?: string; sender_id?: string; body?: string; created_at?: string },
+  currentUserId?: string | null
+): ChatMessage | null {
+  if (!row?.id || typeof row.body !== 'string' || !row.created_at) return null;
+  const decoded = decodeRemoteChatBody(row.body);
+  const isSystem = decoded.extra.from === 'system';
+  return {
+    id: row.id,
+    senderId: row.sender_id,
+    text: decoded.text,
+    ...decoded.extra,
+    from: isSystem ? 'system' : currentUserId && row.sender_id === currentUserId ? 'me' : 'them',
+    ...(isSystem ? {} : { deliveryStatus: 'sent' as const }),
+    time: formatChatBubbleTime(row.created_at),
+    createdAtIso: row.created_at,
+  };
+}
+
 /** Realtime is subscribed only while a UUID DM room is open. */
 export function subscribeRemoteDmRoomMessages(
   roomId: string,
-  onMessage: () => void,
-  onReadStateChange?: (userId: string, readAtMs: number) => void
+  onMessage: (insertedMsg?: ChatMessage) => void,
+  onReadStateChange?: (userId: string, readAtMs: number) => void,
+  currentUserId?: string | null
 ): () => void {
   if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId)) return () => {};
   const client = supabase;
   realtimeChannelSeq += 1;
   const channel = client
     .channel(`komanavi-dm-room-${roomId}-${realtimeChannelSeq}`)
-    .on('postgres_changes', {
-      event: 'INSERT', schema: 'public', table: 'messages', filter: `room_id=eq.${roomId}`,
-    }, onMessage);
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'messages', filter: `room_id=eq.${roomId}` },
+      (payload) => {
+        const nextRow = payload?.new as
+          | { id?: string; sender_id?: string; body?: string; created_at?: string }
+          | undefined;
+        const mapped = nextRow ? mapRemoteDmMessageRow(nextRow, currentUserId) : null;
+        onMessage(mapped ?? undefined);
+      }
+    );
   if (onReadStateChange) {
     channel.on(
       'postgres_changes',

@@ -30,6 +30,7 @@ import { useProgressiveList, useVirtualListWindow } from '@/hooks/useProgressive
 import { readCachedJson, removeCachedStorageKey, writeCachedJson } from '@/lib/localJsonCache';
 import {
   DEFAULT_RECENT_FALLBACK_BOARDS,
+  HIDDEN_OFFICIAL_DIRECTORY_BOARDS,
   recordRecentBoardVisit,
   removeRecentBoardEntry,
   resolveFavoriteBoardItems,
@@ -476,6 +477,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   >([]);
   const composeImagesRef = useRef(composeImages);
   composeImagesRef.current = composeImages;
+  const composeImageInputRef = useRef<HTMLInputElement | null>(null);
+  const composeCameraInputRef = useRef<HTMLInputElement | null>(null);
+  const composeEmbedInputRef = useRef<HTMLInputElement | null>(null);
+  const [composeLinkOpen, setComposeLinkOpen] = useState(false);
   const [lightboxState, setLightboxState] = useState<{ images: BoardPostImage[]; index: number } | null>(null);
 
   const runSingleBoardImageUpload = async (localId: string, file: File, mode: MediaQualityMode) => {
@@ -522,8 +527,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         return;
       }
 
-      // Offline / local preview fallback ONLY when R2 Media Worker URL is not configured
-      if (!isMediaWorkerConfigured() && outcome.processed) {
+      // Safe fallback to compressed Data URL when R2 upload is unavailable or fails
+      if (outcome.processed) {
         const [fullDataUrl, thumbDataUrl] = await Promise.all([
           blobToDataUrl(outcome.processed.blob),
           blobToDataUrl(outcome.processed.thumbBlob),
@@ -615,6 +620,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     }
     setComposeImages([]);
     setComposeMediaNotice(null);
+    setComposeLinkOpen(false);
     setComposeSubmitting(false);
     setShowCompose(false);
   };
@@ -701,6 +707,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       autoSyncedBodyUrlRef.current = null;
       suppressedBodyUrlRef.current = null;
       setComposeMediaNotice(null);
+      setComposeLinkOpen(false);
       setComposeHdMode(false);
       setComposeTitle('');
       setComposeBody('');
@@ -1024,6 +1031,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   }, [props.posts, props.isMasterUser, isPostAuthorBlocked, searchableBoards, miniActorId, miniMetaMap]);
   const pinnedRecentSet = useMemo(() => new Set(pinnedRecentBoards), [pinnedRecentBoards]);
   const canDisplayDirectoryBoard = useCallback((board: BoardDirectoryItem) => {
+    if (HIDDEN_OFFICIAL_DIRECTORY_BOARDS.has(board.name.trim())) return false;
     if (!FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket && board.name === 'フリマ・譲ります') return false;
     if (!board.minor) return true;
     return canViewMiniBoardInSearch(
@@ -1050,7 +1058,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     [searchableBoards, officialBoardSet, canDisplayDirectoryBoard]
   );
   const favoriteDirectoryItems = useMemo(
-    () => resolveFavoriteBoardItems(props.boardDirectory, pinnedRecentBoards, FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket).filter(canDisplayDirectoryBoard),
+    () =>
+      resolveFavoriteBoardItems(
+        props.boardDirectory.filter(canDisplayDirectoryBoard),
+        pinnedRecentBoards,
+        FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket,
+        8
+      ),
     [props.boardDirectory, pinnedRecentBoards, canDisplayDirectoryBoard]
   );
 
@@ -2923,7 +2937,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               </div>
               <div
                 ref={composeSheet.scrollRef}
-                className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-5 safe-sheet-pb flex flex-col gap-4"
+                className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-5 pb-4 flex flex-col gap-4"
               >
                 <div className="flex flex-col gap-3.5">
                   <div className="space-y-1.5 shrink-0">
@@ -3106,176 +3120,251 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   </div>
 
                   <div className="kn-count">タイトル {composeTitle.length}/48　本文 {composeBody.length}文字</div>
-                  {/* 2-Tier WebP Image Attachment Strip (Max 4, HD Toggle for Notes/Past Exams, Retry on Error) */}
-                  <div className="rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] border-0 p-3 space-y-2.5 shrink-0">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <label
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 kn-control text-[11.5px] font-bold transition smooth-tap ${
-                          composeImages.length >= BOARD_MAX_IMAGES
-                            ? 'bg-[var(--kn-surface-hover)] text-[var(--kn-text-muted)] cursor-not-allowed'
-                            : 'bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] hover:border-[var(--kn-border-strong)] cursor-pointer'
-                        }`}
-                      >
-                        <AppIcon name="camera" className="w-3.5 h-3.5 shrink-0" />
-                        <span>写真を追加</span>
-                        <span className="font-num text-[11px] text-[var(--kn-text-secondary)]">
-                          {composeImages.length}/{BOARD_MAX_IMAGES}
-                        </span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          multiple
-                          disabled={composeImages.length >= BOARD_MAX_IMAGES}
-                          onChange={(e) => {
-                            void handleSelectComposeImages(e.target.files);
-                            e.target.value = '';
-                          }}
-                          className="hidden"
-                        />
-                      </label>
+                  <input
+                    ref={composeImageInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={composeImages.length >= BOARD_MAX_IMAGES}
+                    onChange={(e) => {
+                      void handleSelectComposeImages(e.target.files);
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                  <input
+                    ref={composeCameraInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    disabled={composeImages.length >= BOARD_MAX_IMAGES}
+                    onChange={(e) => {
+                      void handleSelectComposeImages(e.target.files);
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
 
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={composeHdMode}
-                        onClick={() => setComposeHdMode((v) => !v)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 kn-control text-[11px] font-semibold border transition smooth-tap ${
-                          composeHdMode
-                            ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                            : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)]'
-                        }`}
-                      >
-                        <span>{composeHdMode ? 'HD 高画質 ON' : '標準画質'}</span>
-                        <span className="font-num text-[10.5px] opacity-80">
-                          {composeHdMode ? '1920px' : '1200px'}
-                        </span>
-                      </button>
-                    </div>
-
-                    <p className="text-[11px] text-[var(--kn-text-secondary)] leading-[1.4]">
-                      {composeHdMode
-                        ? 'HDモード: 過去問・板書・プリントの文字くっきり保存（最大500KB）'
-                        : '画像のみ最大4枚（動画は下の外部リンク欄からYouTube等で共有）'}
-                    </p>
-
-                    {composeImages.length > 0 && (
-                      <div className="grid grid-cols-4 gap-2">
-                        {composeImages.map((item) => (
-                          <div
-                            key={item.localId}
-                            className="relative aspect-square rounded-xl overflow-hidden bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)]"
-                          >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={item.result?.thumbUrl || item.previewUrl}
-                              alt="添付プレビュー"
-                              className={`w-full h-full object-cover ${
-                                item.status === 'uploading' ? 'opacity-60' : ''
-                              }`}
-                            />
-                            {item.mode === 'hd' && item.status === 'ready' && (
-                              <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/70 text-white text-[9.5px] font-bold">
-                                HD
-                              </span>
-                            )}
-                            {item.status === 'uploading' && (
-                              <span className="absolute inset-0 bg-black/45 text-white text-[10.5px] font-bold flex items-center justify-center">
-                                圧縮中…
-                              </span>
-                            )}
-                            {item.status === 'error' && (
-                              <div className="absolute inset-0 bg-black/70 text-white flex flex-col items-center justify-center gap-1 p-1 text-center">
-                                <span className="text-[10px] font-bold leading-tight">失敗</span>
-                                <button
-                                  type="button"
-                                  onClick={() => void runSingleBoardImageUpload(item.localId, item.file, item.mode)}
-                                  className="px-2 py-0.5 kn-control bg-white text-ink-primary text-[11px] font-bold smooth-tap"
-                                >
-                                  再試行
-                                </button>
-                              </div>
-                            )}
+                  {(composeImages.length > 0 || composeLinkOpen || composeEmbedUrl.trim().length > 0 || composePreviewUrls.length > 0 || composeMediaNotice) && (
+                    <div className="space-y-2.5 shrink-0">
+                      {composeImages.length > 0 && (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[12px] font-semibold text-[var(--kn-text-primary)] font-num">
+                              写真 {composeImages.length}枚選択中 ({composeImages.length}/{BOARD_MAX_IMAGES})
+                            </span>
                             <button
                               type="button"
-                              aria-label="画像を削除"
-                              onClick={() => handleRemoveComposeImage(item.localId)}
-                              className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/75 text-white flex items-center justify-center smooth-tap"
+                              role="switch"
+                              aria-checked={composeHdMode}
+                              onClick={() => setComposeHdMode((v) => !v)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition smooth-tap ${
+                                composeHdMode
+                                  ? 'bg-[#2563EB] text-white'
+                                  : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                              }`}
+                            >
+                              <span>{composeHdMode ? '高画質 1920px' : '標準画質 1200px'}</span>
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+                            {composeImages.length < BOARD_MAX_IMAGES && (
+                              <button
+                                type="button"
+                                aria-label="写真を追加"
+                                onClick={() => composeImageInputRef.current?.click()}
+                                className="w-[72px] h-[72px] shrink-0 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] flex flex-col items-center justify-center gap-1 text-[var(--kn-text-secondary)] smooth-tap"
+                              >
+                                <span className="text-[18px] leading-none font-medium">+</span>
+                                <span className="text-[10px] font-semibold font-num">{composeImages.length}/{BOARD_MAX_IMAGES}</span>
+                              </button>
+                            )}
+                            {composeImages.map((item) => (
+                              <div
+                                key={item.localId}
+                                className="relative w-[72px] h-[72px] shrink-0 rounded-xl overflow-hidden bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)]"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={item.result?.thumbUrl || item.previewUrl}
+                                  alt="添付プレビュー"
+                                  className={`w-full h-full object-cover ${
+                                    item.status === 'uploading' ? 'opacity-60' : ''
+                                  }`}
+                                />
+                                {item.mode === 'hd' && item.status === 'ready' && (
+                                  <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/70 text-white text-[9.5px] font-bold">
+                                    HD
+                                  </span>
+                                )}
+                                {item.status === 'uploading' && (
+                                  <span className="absolute inset-0 bg-black/45 text-white text-[10.5px] font-bold flex items-center justify-center">
+                                    圧縮中…
+                                  </span>
+                                )}
+                                {item.status === 'error' && (
+                                  <div className="absolute inset-0 bg-black/70 text-white flex flex-col items-center justify-center gap-1 p-1 text-center">
+                                    <span className="text-[10px] font-bold leading-tight">失敗</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => void runSingleBoardImageUpload(item.localId, item.file, item.mode)}
+                                      className="px-2 py-0.5 kn-control bg-white text-ink-primary text-[10.5px] font-bold smooth-tap"
+                                    >
+                                      再試行
+                                    </button>
+                                  </div>
+                                )}
+                                <button
+                                  type="button"
+                                  aria-label="画像を削除"
+                                  onClick={() => handleRemoveComposeImage(item.localId)}
+                                  className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/75 text-white flex items-center justify-center smooth-tap"
+                                >
+                                  <AppIcon name="close" className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+
+                          <p className="text-[11px] text-[var(--kn-text-muted)]">
+                            画像は最大4枚まで・動画は下のリンクアイコンから共有
+                          </p>
+                        </div>
+                      )}
+
+                      {(composeLinkOpen || composeEmbedUrl.trim().length > 0 || composePreviewUrls.length > 0) && (
+                        <div className="space-y-1.5 w-full min-w-0">
+                          <div className="flex items-center gap-2 w-full min-w-0 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] focus-within:bg-[var(--kn-surface)] focus-within:border-[var(--kn-border-focus)] px-3 py-2 transition">
+                            <AppIcon name="link" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                            <input
+                              ref={composeEmbedInputRef}
+                              type="url"
+                              inputMode="url"
+                              aria-label="外部メディアリンク"
+                              maxLength={2048}
+                              value={composeEmbedUrl}
+                              onPaste={() => {
+                                dedicatedPastePendingRef.current = true;
+                              }}
+                              onChange={(e) => {
+                                const nextVal = e.target.value;
+                                const fromPaste = dedicatedPastePendingRef.current;
+                                dedicatedPastePendingRef.current = false;
+                                autoSyncedBodyUrlRef.current = null;
+                                setComposeEmbedUrl(nextVal);
+                                setComposeMediaNotice(null);
+                                if (!nextVal.trim()) {
+                                  setCommittedDedicatedUrl('');
+                                } else if (fromPaste || /\s$/.test(nextVal)) {
+                                  setCommittedDedicatedUrl(sanitizeExternalMediaUrl(nextVal) ?? '');
+                                }
+                              }}
+                              onBlur={() => {
+                                setCommittedDedicatedUrl(sanitizeExternalMediaUrl(composeEmbedUrl) ?? '');
+                              }}
+                              placeholder="https:// YouTube / X / Instagram URL"
+                              className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              aria-label="リンク入力を閉じる"
+                              onClick={() => {
+                                if (primaryBodyUrl) {
+                                  suppressedBodyUrlRef.current = primaryBodyUrl;
+                                }
+                                autoSyncedBodyUrlRef.current = null;
+                                setComposeEmbedUrl('');
+                                setCommittedDedicatedUrl('');
+                                setComposeMediaNotice(null);
+                                setComposeLinkOpen(false);
+                              }}
+                              className="w-6 h-6 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
                             >
                               <AppIcon name="close" className="w-3 h-3" />
                             </button>
                           </div>
-                        ))}
-                      </div>
-                    )}
+                          {composePreviewUrls.length > 0 && (
+                            <BoardExternalEmbedList
+                              urls={composePreviewUrls}
+                              compact
+                              maxCount={BOARD_MAX_EMBED_LINKS}
+                            />
+                          )}
+                        </div>
+                      )}
 
-                    {/* External Media Link Input ($0 Server Cost Embed) */}
-                    <div className="pt-1 border-t border-[var(--kn-border-subtle)] space-y-1.5 w-full min-w-0">
-                      <div className="flex items-center gap-2 w-full min-w-0 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] focus-within:border-[var(--kn-border-focus)] px-3 py-2 transition">
-                        <AppIcon name="link" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] shrink-0" />
-                        <input
-                          type="url"
-                          inputMode="url"
-                          aria-label="外部メディアリンク"
-                          maxLength={2048}
-                          value={composeEmbedUrl}
-                          onPaste={() => {
-                            dedicatedPastePendingRef.current = true;
-                          }}
-                          onChange={(e) => {
-                            const nextVal = e.target.value;
-                            const fromPaste = dedicatedPastePendingRef.current;
-                            dedicatedPastePendingRef.current = false;
-                            autoSyncedBodyUrlRef.current = null;
-                            setComposeEmbedUrl(nextVal);
-                            setComposeMediaNotice(null);
-                            if (!nextVal.trim()) {
-                              setCommittedDedicatedUrl('');
-                            } else if (fromPaste || /\s$/.test(nextVal)) {
-                              setCommittedDedicatedUrl(sanitizeExternalMediaUrl(nextVal) ?? '');
-                            }
-                          }}
-                          onBlur={() => {
-                            setCommittedDedicatedUrl(sanitizeExternalMediaUrl(composeEmbedUrl) ?? '');
-                          }}
-                          placeholder="外部リンク（YouTube / X / Instagram の https:// URL）"
-                          className="flex-1 min-w-0 bg-transparent text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
-                        />
-                        {composeEmbedUrl && (
-                          <button
-                            type="button"
-                            aria-label="リンクをクリア"
-                            onClick={() => {
-                              if (primaryBodyUrl) {
-                                suppressedBodyUrlRef.current = primaryBodyUrl;
-                              }
-                              autoSyncedBodyUrlRef.current = null;
-                              setComposeEmbedUrl('');
-                              setCommittedDedicatedUrl('');
-                              setComposeMediaNotice(null);
-                            }}
-                            className="w-6 h-6 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
-                          >
-                            <AppIcon name="close" className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
-                      {composePreviewUrls.length > 0 && (
-                        <BoardExternalEmbedList
-                          urls={composePreviewUrls}
-                          compact
-                          maxCount={BOARD_MAX_EMBED_LINKS}
-                        />
+                      {composeMediaNotice && (
+                        <p role="alert" className="text-[11px] font-semibold text-[var(--kn-status-danger)] leading-[1.45]">
+                          {composeMediaNotice}
+                        </p>
                       )}
                     </div>
+                  )}
+                </div>
+              </div>
 
-                    {composeMediaNotice && (
-                      <p role="alert" className="text-[11px] font-semibold text-[var(--kn-status-danger)] leading-[1.45]">
-                        {composeMediaNotice}
-                      </p>
+              {/* Fixed Bottom Editor Toolbar */}
+              <div className="shrink-0 border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] pb-[var(--sab)]">
+                <div className="h-[46px] px-4 flex items-center gap-5">
+                  <button
+                    type="button"
+                    aria-label="写真を選択"
+                    disabled={composeImages.length >= BOARD_MAX_IMAGES}
+                    onClick={() => composeImageInputRef.current?.click()}
+                    className={`relative flex items-center justify-center smooth-tap disabled:opacity-35 ${
+                      composeImages.length > 0 ? 'text-[#2563EB]' : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                    }`}
+                  >
+                    <AppIcon name="image" className="w-[21px] h-[21px]" />
+                    {composeImages.length > 0 && (
+                      <span className="ml-1 font-num text-[11px] font-bold text-[#2563EB]">
+                        {composeImages.length}
+                      </span>
                     )}
-                  </div>
-
-
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="カメラで撮影"
+                    disabled={composeImages.length >= BOARD_MAX_IMAGES}
+                    onClick={() => composeCameraInputRef.current?.click()}
+                    className="flex items-center justify-center text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap disabled:opacity-35"
+                  >
+                    <AppIcon name="camera" className="w-[21px] h-[21px]" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="外部メディアリンク"
+                    aria-pressed={composeLinkOpen || composeEmbedUrl.trim().length > 0 || composePreviewUrls.length > 0}
+                    onClick={() => {
+                      const next = !composeLinkOpen;
+                      setComposeLinkOpen(next);
+                      if (next) {
+                        requestAnimationFrame(() => composeEmbedInputRef.current?.focus());
+                      }
+                    }}
+                    className={`flex items-center justify-center smooth-tap ${
+                      composeLinkOpen || composeEmbedUrl.trim().length > 0 || composePreviewUrls.length > 0
+                        ? 'text-[#2563EB]'
+                        : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                    }`}
+                  >
+                    <AppIcon name="link" className="w-[21px] h-[21px]" />
+                  </button>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={composeHdMode}
+                    aria-label="画質切替"
+                    onClick={() => setComposeHdMode((v) => !v)}
+                    className={`ml-auto px-2.5 py-1 rounded-full text-[11.5px] font-semibold transition-colors smooth-tap ${
+                      composeHdMode
+                        ? 'bg-[#2563EB] text-white'
+                        : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                    }`}
+                  >
+                    {composeHdMode ? '高画質' : '標準'}
+                  </button>
                 </div>
               </div>
             </div>

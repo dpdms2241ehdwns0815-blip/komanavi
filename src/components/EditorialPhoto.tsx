@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { AppIcon, type AppIconName } from '@/components/AppIcon';
-import { UserAvatar } from '@/components/UserAvatar';
+import { UserAvatar, isDefaultDoodleAssetUrl } from '@/components/UserAvatar';
 import { resolveKomaMemberAvatar } from '@/components/koma/komaShared';
 import type { KomaPhotoItem } from '@/types/komanavi';
 
@@ -64,13 +64,14 @@ const SCENE_STYLES: Record<
 export function EditorialPhoto({ scene, caption, customUrl }: EditorialPhotoProps) {
   const style = SCENE_STYLES[scene] ?? SCENE_STYLES.campus_coffee;
   const [imgLoaded, setImgLoaded] = useState(false);
+  const isDoodleCustom = isDefaultDoodleAssetUrl(customUrl);
 
   useEffect(() => {
     setImgLoaded(false);
   }, [customUrl]);
 
   return (
-    <div className="komanavi-photo-frame relative w-full h-full aspect-[4/5] bg-surface-subtle overflow-hidden">
+    <div className={`komanavi-photo-frame relative w-full h-full aspect-[4/5] ${isDoodleCustom ? 'bg-[#FFFFFF]' : 'bg-surface-subtle'} overflow-hidden`}>
       {customUrl ? (
         <>
           {!imgLoaded && (
@@ -85,7 +86,7 @@ export function EditorialPhoto({ scene, caption, customUrl }: EditorialPhotoProp
             decoding="async"
             onLoad={() => setImgLoaded(true)}
             onError={() => setImgLoaded(true)}
-            className={`object-cover select-none transition-opacity duration-200 ${
+            className={`${isDoodleCustom ? 'object-contain p-6' : 'object-cover'} select-none transition-opacity duration-200 ${
               imgLoaded ? 'opacity-100' : 'opacity-0'
             }`}
           />
@@ -134,14 +135,15 @@ export function KomaPhotoAvatar({
   const style = SCENE_STYLES[photo?.scene ?? 'campus_coffee'] ?? SCENE_STYLES.campus_coffee;
 
   if (photo?.customUrl && !customFailed) {
+    const isDoodleCustom = isDefaultDoodleAssetUrl(photo.customUrl);
     return (
-      <div className={`${sizeClass} relative rounded-full overflow-hidden shrink-0 bg-surface-subtle`}>
+      <div className={`${sizeClass} relative rounded-full overflow-hidden shrink-0 ${isDoodleCustom ? 'bg-[#FFFFFF]' : 'bg-surface-subtle'}`}>
         <Image
           src={photo.customUrl}
           alt={name ? `${name}のプロフィール写真` : 'プロフィール写真'}
           fill
           sizes="48px"
-          className="object-cover select-none"
+          className={`${isDoodleCustom ? 'object-contain' : 'object-cover'} select-none`}
           onError={() => setCustomFailed(true)}
         />
       </div>

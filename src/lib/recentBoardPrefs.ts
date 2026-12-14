@@ -3,6 +3,8 @@ import type { BoardDirectoryItem } from '@/types/komanavi';
 
 const OFFICIAL_BOARD_SET = new Set<string>(OFFICIAL_BOARDS);
 
+export const HIDDEN_OFFICIAL_DIRECTORY_BOARDS = new Set<string>(['落とし物・情報', '運営・要望']);
+
 export const DEFAULT_RECENT_FALLBACK_BOARDS = ['話題', '何でも板', '新入生板', '履修・過去問'] as const;
 
 export function resolveOfficialBoardDirectoryItems(
@@ -11,7 +13,7 @@ export function resolveOfficialBoardDirectoryItems(
 ): BoardDirectoryItem[] {
   const byName = new Map(boardDirectory.map((b) => [b.name.trim(), b]));
   return OFFICIAL_BOARDS
-    .filter((name) => includeFleaMarket || name !== 'フリマ・譲ります')
+    .filter((name) => !HIDDEN_OFFICIAL_DIRECTORY_BOARDS.has(name) && (includeFleaMarket || name !== 'フリマ・譲ります'))
     .map((name) => byName.get(name) ?? {
       id: `official_${name}`,
       name,
@@ -23,10 +25,14 @@ export function resolveOfficialBoardDirectoryItems(
 export function resolveFavoriteBoardItems(
   boardDirectory: BoardDirectoryItem[],
   pinnedNames: string[],
-  includeFleaMarket = true
+  includeFleaMarket = true,
+  maxSlots = 8
 ): BoardDirectoryItem[] {
   const favs = boardDirectory.filter(
-    (b) => b.fav && (includeFleaMarket || b.name !== 'フリマ・譲ります')
+    (b) =>
+      b.fav &&
+      !HIDDEN_OFFICIAL_DIRECTORY_BOARDS.has(b.name.trim()) &&
+      (includeFleaMarket || b.name !== 'フリマ・譲ります')
   );
   const rank = new Map(pinnedNames.map((name, idx) => [name.trim(), idx]));
   return [...favs].sort((a, b) => {
@@ -36,7 +42,7 @@ export function resolveFavoriteBoardItems(
     if (ra !== undefined) return -1;
     if (rb !== undefined) return 1;
     return 0;
-  });
+  }).slice(0, maxSlots);
 }
 
 export function resolveRecentBoardItems(

@@ -180,3 +180,36 @@ test('Chat components store up.path (not up.previewUrl), HomeBoardChapter confir
   assert.ok(syncSrc.includes('clearPrivateChatMediaUrlCache()') && syncSrc.includes('clearRecentChatFiles()'));
   assert.ok(richChatSrc.includes('tgStagedUploadError') && attachSheetSrc.includes('stagedUploadError'));
 });
+
+test('Board bottom composer toolbar and Telegram 3-column chat gallery sheet UI contracts hold without var(--kn-*)/NN', () => {
+  const boardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const gallerySrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramGalleryPanel.tsx'), 'utf8');
+  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
+
+  // Board composer uses conditional inline strip + fixed bottom toolbar
+  assert.ok(boardSrc.includes('aria-label="写真を選択"'));
+  assert.ok(boardSrc.includes('aria-label="カメラで撮影"'));
+  assert.ok(boardSrc.includes('aria-label="外部メディアリンク"'));
+  assert.ok(boardSrc.includes('aria-label="画質切替"'));
+  assert.ok(boardSrc.includes('画像は最大4枚まで・動画は下のリンクアイコンから共有'));
+  assert.equal(boardSrc.includes('<span>写真を追加</span>'), false);
+
+  // Telegram gallery uses shared 3-col square grid + compact 1x1 camera + header アルバム + single bottom bar
+  assert.ok(gallerySrc.includes('grid-cols-3 gap-[2px]'));
+  assert.ok(gallerySrc.includes('aspect-square w-full'));
+  assert.ok(gallerySrc.includes('bg-[#2563EB]'));
+  assert.ok(gallerySrc.includes('キャプションを追加...'));
+  assert.equal(gallerySrc.includes('カメラ起動中'), false);
+  assert.equal(gallerySrc.includes('row-span-2'), false);
+  assert.ok(richChatSrc.includes('TelegramGalleryPanel') && attachSheetSrc.includes('TelegramGalleryPanel'));
+
+  for (const [label, src] of [
+    ['HomeBoardChapter.tsx', boardSrc],
+    ['TelegramGalleryPanel.tsx', gallerySrc],
+    ['RichChatThreadView.tsx', richChatSrc],
+    ['TelegramAttachSheetModal.tsx', attachSheetSrc],
+  ]) {
+    assert.equal(/var\(--kn-[^)]+\)\/\d/.test(src), false, `${label} must not use var(--kn-*)/NN modifiers`);
+  }
+});

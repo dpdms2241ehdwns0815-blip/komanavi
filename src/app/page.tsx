@@ -2921,7 +2921,33 @@ function KomaNaviAppPageInner() {
       }
     };
 
-    const unsubscribe = subscribeRemoteDmRoomMessages(activeDmId, () => void refreshRoomDelta(), (readerId, readAtMs) => {
+    const unsubscribe = subscribeRemoteDmRoomMessages(activeDmId, (insertedMsg) => {
+        if (cancelled) return;
+        if (!insertedMsg) {
+          void refreshRoomDelta();
+          return;
+        }
+        if (insertedMsg.createdAtIso && (!cursorIso || insertedMsg.createdAtIso > cursorIso)) {
+          cursorIso = insertedMsg.createdAtIso;
+        }
+        setDmThreads((previous) =>
+          previous.map((thread) => {
+            if (thread.id !== activeDmId) return thread;
+            const existingIdx = thread.messages.findIndex((m) => m.id === insertedMsg.id);
+            const merged =
+              existingIdx >= 0
+                ? thread.messages.map((m, i) => (i === existingIdx ? { ...m, ...insertedMsg } : m))
+                : [...thread.messages, insertedMsg];
+            merged.sort((a, b) => (a.createdAtIso ?? '').localeCompare(b.createdAtIso ?? ''));
+            const latest = merged[merged.length - 1];
+            return { ...thread, messages: merged, unread: false, ...(latest ? { time: latest.time } : {}) };
+          })
+        );
+        if (insertedMsg.from === 'them') {
+          markDmThreadRead(activeDmId);
+        }
+      },
+      (readerId, readAtMs) => {
         if (cancelled || readerId === sessionUserId) return;
         setDmThreads((previous) =>
           previous.map((thread) =>
@@ -2930,7 +2956,8 @@ function KomaNaviAppPageInner() {
               : thread
           )
         );
-      }
+      },
+      sessionUserId
     );
     const onVisibility = () => {
       if (document.visibilityState === 'visible') void refreshRoomDelta();

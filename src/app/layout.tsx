@@ -28,9 +28,39 @@ export const viewport: Viewport = {
   themeColor: '#FFFFFF',
 };
 
+function toPreconnectOrigin(raw?: string): string | null {
+  const value = (raw ?? '').trim();
+  if (!value) return null;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'https:') return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+const PRECONNECT_ORIGINS = Array.from(
+  new Set(
+    [
+      toPreconnectOrigin(process.env.NEXT_PUBLIC_MEDIA_API_BASE_URL),
+      toPreconnectOrigin(process.env.NEXT_PUBLIC_R2_PUBLIC_MEDIA_URL),
+      toPreconnectOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL),
+    ].filter((origin): origin is string => Boolean(origin))
+  )
+);
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ja">
+      <head>
+        {PRECONNECT_ORIGINS.map((origin) => (
+          <link key={`preconnect-${origin}`} rel="preconnect" href={origin} crossOrigin="anonymous" />
+        ))}
+        {PRECONNECT_ORIGINS.map((origin) => (
+          <link key={`dns-${origin}`} rel="dns-prefetch" href={origin} />
+        ))}
+      </head>
       <body className="select-none">
         {children}
         {process.env.NODE_ENV === 'development' && <VisualEditorHost />}

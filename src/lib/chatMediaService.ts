@@ -176,13 +176,16 @@ export async function uploadChatMediaFile(params: {
   }
 }
 
-export async function getChatMediaSignedUrl(pathOrUrl: string): Promise<string> {
+export async function getChatMediaSignedUrl(
+  pathOrUrl: string,
+  options?: { preferThumb?: boolean }
+): Promise<string> {
   if (!pathOrUrl) return '';
   if (pathOrUrl.startsWith('blob:') || pathOrUrl.startsWith('data:') || pathOrUrl.startsWith('http')) {
     return pathOrUrl;
   }
   if (pathOrUrl.startsWith(R2_CHAT_KEY_PREFIX) || pathOrUrl.startsWith('chat/')) {
-    const proxied = await resolvePrivateChatMediaUrl(pathOrUrl);
+    const proxied = await resolvePrivateChatMediaUrl(pathOrUrl, options);
     if (proxied) return proxied;
   }
   if (!isSupabaseConfigured || !supabase) return pathOrUrl;

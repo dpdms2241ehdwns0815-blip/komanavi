@@ -12,6 +12,12 @@
 
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
+  clearChatThumbDiskCache,
+  getCachedChatThumbBlob,
+  isThumbObjectKey,
+  putCachedChatThumbBlob,
+} from '@/lib/media/chatThumbDiskCache';
+import {
   processImageForUpload,
   uploadWithExponentialBackoff,
   type MediaPurpose,
@@ -61,14 +67,22 @@ interface PresignResponse {
   error?: string;
 }
 
-async function getSupabaseAccessToken(): Promise<string | null> {
+async function getSupabaseSessionInfo(): Promise<{ token: string; userId: string | null } | null> {
   if (!isSupabaseConfigured || !supabase) return null;
   try {
     const { data } = await supabase.auth.getSession();
-    return data.session?.access_token ?? null;
+    const token = data.session?.access_token ?? null;
+    if (!token) return null;
+    const userId = data.session?.user?.id ?? null;
+    return { token, userId };
   } catch {
     return null;
   }
+}
+
+async function getSupabaseAccessToken(): Promise<string | null> {
+  const session = await getSupabaseSessionInfo();
+  return session?.token ?? null;
 }
 
 export function isMediaWorkerConfigured(): boolean {
@@ -177,6 +191,66 @@ export async function uploadImageHybrid(params: {
   }
 
   try {
+    // Prefer Worker-proxied direct R2 upload (single round-trip, avoids R2 PUT CORS preflight failures)
+    const tryDirectWorkerUpload = async (): Promise<HybridUploadOutcome | 'fallback-presign'> => {
+      if (typeof FormData === 'undefined') return 'fallback-presign';
+      const form = new FormData();
+      form.append('main', processed.blob, `main.${processed.ext}`);
+      if (processed.thumbBlob && processed.thumbBytes > 0) {
+        form.append('thumb', processed.thumbBlob, `thumb.${processed.ext}`);
+      }
+      form.append('purpose', processed.purpose);
+      form.append('mode', processed.mode);
+      form.append('contentType', processed.contentType);
+      form.append('sha256', processed.sha256);
+      form.append('width', String(processed.width));
+      form.append('height', String(processed.height));
+      if (processed.thumbBytes > 0) {
+        form.append('thumbWidth', String(processed.thumbWidth));
+        form.append('thumbHeight', String(processed.thumbHeight));
+        form.append('thumbContentType', processed.thumbContentType);
+      }
+      if (params.threadId) form.append('threadId', params.threadId);
+      if (params.deferConfirm) form.append('deferConfirm', 'true');
+
+      const resp = await fetch(`${MEDIA_API_BASE}/media/upload`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: form,
+      });
+      if (resp.status === 404 || resp.status === 503) return 'fallback-presign';
+      const json = (await resp.json().catch(() => ({}))) as PresignResponse;
+      if (!resp.ok || !json.ok || !json.objectKey || !json.assetId) {
+        const err = new Error(json.error || `MEDIA_UPLOAD_HTTP_${resp.status}`) as Error & { nonRetryable?: boolean };
+        if (resp.status >= 400 && resp.status < 500) err.nonRetryable = true;
+        throw err;
+      }
+      const resolvedUrl =
+        json.bucketKind === 'chat_private'
+          ? `${R2_CHAT_KEY_PREFIX}${json.objectKey}`
+          : json.publicUrl || (R2_PUBLIC_MEDIA_BASE ? `${R2_PUBLIC_MEDIA_BASE}/${json.objectKey}` : '');
+      return {
+        ok: true,
+        via: 'r2-worker',
+        assetId: json.assetId,
+        deduplicated: Boolean(json.deduplicated),
+        publicUrl: resolvedUrl,
+        thumbUrl: json.thumbUrl,
+        objectKey: json.objectKey,
+        thumbKey: json.thumbKey,
+        bucketKind: json.bucketKind,
+        processed,
+      };
+    };
+
+    const directResult = await tryDirectWorkerUpload().catch((err) => {
+      if ((err as { nonRetryable?: boolean })?.nonRetryable) throw err;
+      return 'fallback-presign' as const;
+    });
+    if (directResult !== 'fallback-presign') {
+      return directResult;
+    }
+
     const presign = await uploadWithExponentialBackoff<PresignResponse>(async () => {
       const resp = await fetch(`${MEDIA_API_BASE}/media/presign`, {
         method: 'POST',
@@ -304,22 +378,119 @@ export async function uploadImageHybrid(params: {
   }
 }
 
-// Bounded LRU Blob URL cache for authenticated private chat media proxy fetches
-const MAX_PRIVATE_CHAT_BLOB_CACHE = 36;
+// Bounded LRU Blob URL cache + in-flight request deduplication for private chat media proxy fetches
+const MAX_PRIVATE_CHAT_BLOB_CACHE = 48;
 const privateChatBlobCache = new Map<string, string>();
+const privateChatInFlight = new Map<string, Promise<string | null>>();
+let privateChatCacheEpoch = 0;
+
+function storeInPrivateChatMemoryCache(objectKey: string, objUrl: string): void {
+  if (privateChatBlobCache.size >= MAX_PRIVATE_CHAT_BLOB_CACHE) {
+    const oldest = privateChatBlobCache.entries().next().value;
+    if (oldest) {
+      privateChatBlobCache.delete(oldest[0]);
+      if (oldest[1].startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(oldest[1]);
+        } catch {
+          // Ignore revoke failures
+        }
+      }
+    }
+  }
+  privateChatBlobCache.set(objectKey, objUrl);
+}
 
 export function clearPrivateChatMediaUrlCache(): void {
+  privateChatCacheEpoch += 1;
   for (const url of privateChatBlobCache.values()) {
     if (url.startsWith('blob:')) URL.revokeObjectURL(url);
   }
   privateChatBlobCache.clear();
+  privateChatInFlight.clear();
+  void clearChatThumbDiskCache();
+}
+
+export function deriveChatThumbObjectKey(objectKey: string): string | null {
+  if (!objectKey || objectKey.includes('-thumb.')) return null;
+  const dot = objectKey.lastIndexOf('.');
+  if (dot <= 0) return null;
+  return `${objectKey.slice(0, dot)}-thumb${objectKey.slice(dot)}`;
+}
+
+async function fetchPrivateChatObjectKey(
+  objectKey: string,
+  options?: { persistThumb?: boolean }
+): Promise<string | null> {
+  const cached = privateChatBlobCache.get(objectKey);
+  if (cached) {
+    privateChatBlobCache.delete(objectKey);
+    privateChatBlobCache.set(objectKey, cached);
+    return cached;
+  }
+
+  const existing = privateChatInFlight.get(objectKey);
+  if (existing) return existing;
+
+  const epoch = privateChatCacheEpoch;
+  const allowDiskThumb = Boolean(options?.persistThumb && isThumbObjectKey(objectKey));
+
+  const task = (async (): Promise<string | null> => {
+    const session = await getSupabaseSessionInfo();
+    if (!session || epoch !== privateChatCacheEpoch) return null;
+
+    if (allowDiskThumb && session.userId) {
+      const diskBlob = await getCachedChatThumbBlob(session.userId, objectKey);
+      if (epoch !== privateChatCacheEpoch) return null;
+      if (diskBlob) {
+        const diskUrl = URL.createObjectURL(diskBlob);
+        storeInPrivateChatMemoryCache(objectKey, diskUrl);
+        return diskUrl;
+      }
+    }
+
+    try {
+      const resp = await fetch(`${MEDIA_API_BASE}/media/chat/${encodeURIComponent(objectKey)}`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${session.token}` },
+        cache: 'no-store',
+      });
+      if (!resp.ok || epoch !== privateChatCacheEpoch) return null;
+      const blob = await resp.blob();
+      if (epoch !== privateChatCacheEpoch) return null;
+
+      if (allowDiskThumb && session.userId) {
+        void putCachedChatThumbBlob(session.userId, objectKey, blob);
+      }
+
+      const objUrl = URL.createObjectURL(blob);
+      storeInPrivateChatMemoryCache(objectKey, objUrl);
+      return objUrl;
+    } catch {
+      return null;
+    }
+  })();
+
+  privateChatInFlight.set(objectKey, task);
+  try {
+    return await task;
+  } finally {
+    if (privateChatInFlight.get(objectKey) === task) {
+      privateChatInFlight.delete(objectKey);
+    }
+  }
 }
 
 /**
  * Resolves a private R2 chat media key (`r2chat:chat/{thread}/{uid}/{uuid}.webp`)
  * by streaming through `GET /media/chat/{key}` with the user's Supabase JWT.
+ * When `preferThumb` is true, checks the account-scoped IndexedDB 320px thumb cache first,
+ * then fetches `-thumb` for fast feed rendering (full originals are never stored on disk).
  */
-export async function resolvePrivateChatMediaUrl(keyOrRef: string): Promise<string | null> {
+export async function resolvePrivateChatMediaUrl(
+  keyOrRef: string,
+  options?: { preferThumb?: boolean }
+): Promise<string | null> {
   if (!keyOrRef) return null;
   const isR2Ref = keyOrRef.startsWith(R2_CHAT_KEY_PREFIX) || keyOrRef.startsWith('chat/');
   if (!isR2Ref || !isMediaWorkerConfigured()) return null;
@@ -328,41 +499,13 @@ export async function resolvePrivateChatMediaUrl(keyOrRef: string): Promise<stri
     ? keyOrRef.slice(R2_CHAT_KEY_PREFIX.length)
     : keyOrRef;
 
-  const cached = privateChatBlobCache.get(objectKey);
-  if (cached) {
-    privateChatBlobCache.delete(objectKey);
-    privateChatBlobCache.set(objectKey, cached);
-    return cached;
-  }
-
-  const token = await getSupabaseAccessToken();
-  if (!token) return null;
-
-  try {
-    const resp = await fetch(`${MEDIA_API_BASE}/media/chat/${encodeURIComponent(objectKey)}`, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${token}` },
-      cache: 'no-store',
-    });
-    if (!resp.ok) return null;
-    const blob = await resp.blob();
-    const objUrl = URL.createObjectURL(blob);
-    if (privateChatBlobCache.size >= MAX_PRIVATE_CHAT_BLOB_CACHE) {
-      const oldest = privateChatBlobCache.entries().next().value;
-      if (oldest) {
-        privateChatBlobCache.delete(oldest[0]);
-        if (oldest[1].startsWith('blob:')) {
-          try {
-            URL.revokeObjectURL(oldest[1]);
-          } catch {
-            // Ignore revoke failures
-          }
-        }
-      }
+  if (options?.preferThumb) {
+    const thumbKey = deriveChatThumbObjectKey(objectKey);
+    if (thumbKey) {
+      const thumbUrl = await fetchPrivateChatObjectKey(thumbKey, { persistThumb: true });
+      if (thumbUrl) return thumbUrl;
     }
-    privateChatBlobCache.set(objectKey, objUrl);
-    return objUrl;
-  } catch {
-    return null;
   }
+
+  return fetchPrivateChatObjectKey(objectKey, { persistThumb: false });
 }

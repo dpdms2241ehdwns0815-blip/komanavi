@@ -11,6 +11,11 @@ export interface R2ObjectLike {
 
 export interface R2BucketLike {
   get(key: string): Promise<R2ObjectLike | null>;
+  put?(
+    key: string,
+    value: ArrayBuffer | Uint8Array | ReadableStream,
+    options?: { httpMetadata?: { contentType?: string; cacheControl?: string } }
+  ): Promise<unknown>;
   delete(keys: string | string[]): Promise<void>;
 }
 

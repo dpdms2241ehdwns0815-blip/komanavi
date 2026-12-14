@@ -22,7 +22,7 @@ import { runWeeklyMediaCleanup, type CleanupStoreAdapter } from './cleanup.ts';
 import { verifySupabaseJwt } from './jwks.ts';
 import { createR2PresignedPutUrl } from './r2Presign.ts';
 import { UserUploadRateLimiter } from './rateLimit.ts';
-import { validateUploadedObject } from './uploadValidation.ts';
+import { detectImageMime, validateUploadedObject } from './uploadValidation.ts';
 import { parseSesSnsWebhookPayload, recordSesSuppressionsToSupabase } from './sesWebhook.ts';
 import type {
   BucketKind,
@@ -554,6 +554,188 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
           'X-Content-Type-Options': 'nosniff',
         },
       });
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /media/upload — Direct Worker-Proxied R2 Upload (avoids R2 PUT CORS)
+    // -------------------------------------------------------------------------
+    if (req.method === 'POST' && pathname === '/media/upload') {
+      const auth = await authenticate(req, env);
+      if (!auth.ok) return jsonResponse({ ok: false, error: auth.error }, auth.status, cors);
+
+      const contentTypeHeader = (req.headers.get('Content-Type') ?? '').toLowerCase();
+      if (!contentTypeHeader.includes('multipart/form-data')) {
+        return jsonResponse({ ok: false, error: 'MULTIPART_REQUIRED' }, 400, cors);
+      }
+
+      let form: FormData;
+      try {
+        form = await req.formData();
+      } catch {
+        return jsonResponse({ ok: false, error: 'INVALID_FORM_DATA' }, 400, cors);
+      }
+
+      const mainPart = form.get('main');
+      if (!(mainPart instanceof Blob)) {
+        return jsonResponse({ ok: false, error: 'MISSING_MAIN_FILE' }, 400, cors);
+      }
+      const thumbPart = form.get('thumb');
+      const thumbBlob = thumbPart instanceof Blob && thumbPart.size > 0 ? thumbPart : null;
+
+      const purpose = String(form.get('purpose') ?? '') as MediaPurpose;
+      const mode = String(form.get('mode') ?? 'standard') as MediaQualityMode;
+      const sha256 = String(form.get('sha256') ?? '').trim().toLowerCase();
+      const threadId = String(form.get('threadId') ?? '').trim() || undefined;
+      const deferConfirm = String(form.get('deferConfirm') ?? '') === 'true';
+      const width = Number(form.get('width') ?? '') || undefined;
+      const height = Number(form.get('height') ?? '') || undefined;
+      const thumbWidth = Number(form.get('thumbWidth') ?? '') || undefined;
+      const thumbHeight = Number(form.get('thumbHeight') ?? '') || undefined;
+      const mainMime = (mainPart.type || String(form.get('contentType') ?? '')).split(';')[0].trim().toLowerCase();
+      const thumbMime = thumbBlob
+        ? (thumbBlob.type || String(form.get('thumbContentType') ?? mainMime)).split(';')[0].trim().toLowerCase()
+        : undefined;
+
+      const validated = validatePresignPayload({
+        purpose,
+        mode,
+        contentType: mainMime,
+        bytes: mainPart.size,
+        sha256,
+        width,
+        height,
+        thumbBytes: thumbBlob ? thumbBlob.size : undefined,
+        thumbWidth,
+        thumbHeight,
+        thumbContentType: thumbMime,
+        threadId,
+      });
+      if (!validated.ok) {
+        return jsonResponse({ ok: false, error: validated.error }, 400, cors);
+      }
+      const data = validated.data;
+
+      const rate = await rateLimiter.consume(auth.userId);
+      if (!rate.allowed) {
+        return jsonResponse(
+          { ok: false, error: 'RATE_LIMIT_EXCEEDED', retryAfter: rate.retryAfterSec },
+          429,
+          { ...cors, 'Retry-After': String(rate.retryAfterSec) }
+        );
+      }
+
+      if (data.purpose === 'chat') {
+        const isMember = await store.isThreadParticipant(data.threadId!, auth.userId);
+        if (!isMember) {
+          return jsonResponse({ ok: false, error: 'FORBIDDEN_THREAD' }, 403, cors);
+        }
+      }
+
+      const mainBytes = new Uint8Array(await mainPart.arrayBuffer());
+      if (mainBytes.byteLength !== data.bytes || detectImageMime(mainBytes.subarray(0, 64)) !== data.contentType) {
+        return jsonResponse({ ok: false, error: 'UPLOAD_VALIDATION_FAILED' }, 400, cors);
+      }
+
+      let thumbBytesArr: Uint8Array | null = null;
+      if (thumbBlob && data.thumbBytes) {
+        thumbBytesArr = new Uint8Array(await thumbBlob.arrayBuffer());
+        const expectedThumbMime = data.thumbContentType || data.contentType;
+        if (
+          thumbBytesArr.byteLength !== data.thumbBytes ||
+          detectImageMime(thumbBytesArr.subarray(0, 64)) !== expectedThumbMime
+        ) {
+          return jsonResponse({ ok: false, error: 'THUMB_VALIDATION_FAILED' }, 400, cors);
+        }
+      }
+
+      const reusable =
+        data.purpose === 'board'
+          ? null
+          : await store.findReusableAsset({
+              ownerId: auth.userId,
+              purpose: data.purpose,
+              mode: data.mode,
+              sha256: data.sha256.toLowerCase(),
+              threadId: data.threadId,
+            });
+      const publicBase = (env.R2_PUBLIC_MEDIA_URL ?? '').replace(/\/+$/, '');
+      if (reusable) {
+        return jsonResponse(
+          {
+            ok: true,
+            deduplicated: true,
+            assetId: reusable.id,
+            bucketKind: reusable.bucket_kind,
+            objectKey: reusable.object_key,
+            thumbKey: reusable.thumb_key,
+            publicUrl:
+              reusable.bucket_kind === 'public' && publicBase
+                ? `${publicBase}/${reusable.object_key}`
+                : undefined,
+            thumbUrl:
+              reusable.bucket_kind === 'public' && publicBase && reusable.thumb_key
+                ? `${publicBase}/${reusable.thumb_key}`
+                : undefined,
+          },
+          200,
+          cors
+        );
+      }
+
+      const ext = data.contentType === 'image/jpeg' ? 'jpg' : data.contentType === 'image/png' ? 'png' : data.contentType === 'image/heic' ? 'heic' : 'webp';
+      const { bucketKind, objectKey, thumbKey } = buildMediaObjectKeys({
+        purpose: data.purpose,
+        userId: auth.userId,
+        ext,
+        threadId: data.threadId,
+      });
+      const bucket = bucketKind === 'chat_private' ? env.R2_CHAT_PRIVATE : env.R2_MEDIA;
+      if (!bucket?.put) {
+        return jsonResponse({ ok: false, error: 'R2_BINDING_UNAVAILABLE' }, 503, cors);
+      }
+
+      const cacheControl = bucketKind === 'chat_private' ? 'private, no-store' : 'public, max-age=31536000, immutable';
+      await bucket.put(objectKey, mainBytes, {
+        httpMetadata: { contentType: data.contentType, cacheControl },
+      });
+      if (thumbBytesArr && data.thumbBytes) {
+        await bucket.put(thumbKey, thumbBytesArr, {
+          httpMetadata: { contentType: data.thumbContentType || data.contentType, cacheControl },
+        });
+      }
+
+      const inserted = await store.insertPendingAsset({
+        owner_id: auth.userId,
+        purpose: data.purpose,
+        mode: data.mode,
+        bucket_kind: bucketKind,
+        object_key: objectKey,
+        thumb_key: thumbBytesArr ? thumbKey : null,
+        sha256: data.sha256.toLowerCase(),
+        bytes: data.bytes,
+        content_type: data.contentType,
+        thumb_content_type: thumbBytesArr ? data.thumbContentType || data.contentType : null,
+        thumb_bytes: thumbBytesArr ? data.thumbBytes ?? null : null,
+        width: data.width ?? null,
+        height: data.height ?? null,
+        status: deferConfirm ? 'pending' : 'attached',
+        thread_id: data.purpose === 'chat' ? (data.threadId ?? null) : null,
+      });
+
+      return jsonResponse(
+        {
+          ok: true,
+          deduplicated: false,
+          assetId: inserted.id,
+          bucketKind,
+          objectKey,
+          thumbKey: thumbBytesArr ? thumbKey : undefined,
+          publicUrl: bucketKind === 'public' && publicBase ? `${publicBase}/${objectKey}` : undefined,
+          thumbUrl: bucketKind === 'public' && publicBase && thumbBytesArr ? `${publicBase}/${thumbKey}` : undefined,
+        },
+        200,
+        cors
+      );
     }
 
     // -------------------------------------------------------------------------

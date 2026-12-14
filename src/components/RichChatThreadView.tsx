@@ -13,9 +13,13 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import Image from 'next/image';
 import { ChatFloatingDatePill, ChatInlineDateDivider } from '@/components/ChatFloatingDatePill';
 import { ChatEmojiPicker } from '@/components/chat/ChatEmojiPicker';
+import {
+  TelegramAttachSheetHeader,
+  TelegramGalleryPanel,
+} from '@/components/chat/TelegramGalleryPanel';
 import { EditorialPhoto } from '@/components/EditorialPhoto';
 import { UserAvatar } from '@/components/UserAvatar';
-import { AppIcon, type AppIconName } from '@/components/AppIcon';
+import { AppIcon } from '@/components/AppIcon';
 import { CampusMapAdapter, type CampusMapAdapterHandle } from '@/components/map/CampusMapAdapter';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { TossActionPopup } from '@/components/TossActionPopup';
@@ -64,6 +68,7 @@ import {
 import {
   cacheDeviceGalleryFile,
   resolveDeviceGalleryFile,
+  type DeviceGalleryPhotoItem,
 } from '@/lib/deviceGallery';
 import { sortMessagesChronologically } from '@/lib/threadSort';
 import {
@@ -710,12 +715,28 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     videoRef: tgCameraVideoRef,
     bindVideo,
     cameraReady: tgCameraReady,
-    cameraError: tgCameraError,
     deviceGalleryPhotos,
     loadingGallery,
     permissionRequired: galleryPermissionRequired,
     requestGalleryAccess,
   } = useGalleryPreview(tgAttachTab === 'gallery', props.userId);
+
+  const handleToggleTgDevicePhoto = async (photo: DeviceGalleryPhotoItem) => {
+    const targetId = `dev_${photo.id}`;
+    if (tgStagedPhotos.some((p) => p.id === targetId)) {
+      setTgStagedPhotos((prev) => prev.filter((p) => p.id !== targetId));
+      return;
+    }
+    const file = await resolveDeviceGalleryFile(photo);
+    if (!file) {
+      props.onToast?.('画像の読み込みに失敗しました');
+      return;
+    }
+    void cacheDeviceGalleryFile(file, props.userId || 'local');
+    setTgStagedPhotos((prev) =>
+      [...prev, { id: targetId, file, previewUrl: URL.createObjectURL(file) }].slice(0, 8)
+    );
+  };
 
   const handleCaptureTgCameraFrame = () => {
     const video = tgCameraVideoRef.current;
@@ -2780,14 +2801,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             />
             <div
               ref={tgAttachSheet.sheetRef}
-          data-attach-tab={tgAttachTab}
-          data-attach-selected={tgStagedPhotos.length > 0}
               {...tgAttachSheet.bodyHandlers}
               data-no-chapter-swipe="strict"
               className={`${getExpandableSheetFrameClass(
                 tgAttachSheet.isFullscreen,
                 tgAttachSheet.hasSheetInteracted,
-                'kn-attach-size'
+                'kn-attach-size rounded-t-[20px] bg-[var(--kn-surface)]'
               )} shadow-2xl`}
             >
               <input
@@ -2809,284 +2828,61 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 }}
               />
 
-              <div
-                data-attach-header ref={tgAttachSheet.headerDragZoneRef}
-                {...tgAttachSheet.headerHandlers}
-                className="px-4 pt-2.5 pb-2 border-b border-black/[0.06] bg-[#FFFFFF] shrink-0 cursor-grab active:cursor-grabbing select-none"
-              >
-                <SheetGrabberBar grabberProps={tgAttachSheet.grabberProps} isFullscreen={tgAttachSheet.isFullscreen} />
-                <div className="flex items-center justify-between gap-2">
-                  <div className="w-7" />
-                  <h4 className="text-[14.5px] font-bold text-ink-primary tracking-tight">
-                    {tgAttachTab === 'gallery'
-                      ? 'ギャラリー'
-                      : tgAttachTab === 'file'
-                        ? 'ファイル'
-                        : '位置情報'}
-                  </h4>
-                  <button
-                    type="button"
-                    aria-label="閉じる"
-                    onClick={() => {
-                      setTgAttachTab(null);
-                    }}
-                    className="w-7 h-7 rounded-full bg-surface-subtle text-ink-secondary text-[12px] flex items-center justify-center shrink-0"
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
+              <TelegramAttachSheetHeader
+                activeTab={tgAttachTab}
+                selectedCount={tgStagedPhotos.length}
+                isFullscreen={tgAttachSheet.isFullscreen}
+                grabberProps={tgAttachSheet.grabberProps}
+                headerDragZoneRef={tgAttachSheet.headerDragZoneRef}
+                headerHandlers={tgAttachSheet.headerHandlers}
+                onChangeTab={setTgAttachTab}
+                onOpenAlbum={() => tgPhotoInputRef.current?.click()}
+                onClose={() => setTgAttachTab(null)}
+              />
 
               <div
-                data-attach-body ref={tgAttachSheet.scrollRef}
-                className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[#FFFFFF]"
+                ref={tgAttachSheet.scrollRef}
+                className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[var(--kn-surface)]"
               >
                 {tgAttachTab === 'gallery' && (
-                  <div className="flex-1 min-h-0 flex flex-col">
-                    <div
-                      className={`flex-1 overflow-y-auto no-scrollbar p-1 ${
-                        tgStagedPhotos.length > 0 ? 'pb-[126px]' : 'pb-[62px]'
-                      }`}
-                    >
-                      <div data-gallery-grid className="grid grid-cols-3 gap-0.5 auto-rows-fr">
-                        {/* Telegram-style 2-row Tall Live Camera Preview (Top-Left) */}
-                        <button
-                          type="button"
-                          onClick={handleCaptureTgCameraFrame}
-                          aria-label="カメラで撮影" className="row-span-2 relative rounded-[10px] overflow-hidden bg-[#191F28] min-h-[210px] h-full smooth-tap"
-                        >
-                          <video
-                            ref={bindVideo}
-                            autoPlay
-                            playsInline
-                            muted
-                            className={`absolute inset-0 w-full h-full object-cover transition-opacity ${
-                              tgCameraReady ? 'opacity-100' : 'opacity-0'
-                            }`}
-                          />
-                          <span className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-[#191F28]/45 text-[#FFFFFF] flex items-center justify-center">
-                            <AppIcon name="camera" className="w-4 h-4" />
-                          </span>
-                          {!tgCameraReady && (
-                            <span className="absolute inset-x-2 bottom-3 z-10 text-[11px] font-semibold text-[#FFFFFF]/85 text-center leading-tight">
-                              {tgCameraError ? 'カメラを開く' : 'カメラ起動中'}
-                            </span>
-                          )}
-                        </button>
-                        {!loadingGallery && deviceGalleryPhotos.length === 0 && (
-                          galleryPermissionRequired ? (
-                            <button
-                              type="button"
-                              aria-label="写真へのアクセスを許可"
-                              className="kn-gallery-pick col-span-2"
-                              onClick={() => void requestGalleryAccess()}
-                            >
-                              <AppIcon name="image" className="h-6 w-6" />
-                              写真へのアクセスを許可
-                              <span>端末のギャラリーを表示</span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              aria-label="端末のアルバムを開く"
-                              className="kn-gallery-pick col-span-2"
-                              onClick={() => tgPhotoInputRef.current?.click()}
-                            >
-                              <AppIcon name="image" className="h-6 w-6" />
-                              写真を選ぶ
-                              <span>端末のアルバムを開く</span>
-                            </button>
-                          )
-                        )}
-
-                        {tgStagedPhotos
-                          .filter((item) => !item.id.startsWith('dev_'))
-                          .map((item, idx) => (
-                            <div
-                              key={item.id}
-                              className="relative aspect-square rounded-[4px] overflow-hidden bg-surface-subtle"
-                            >
-                              <Image
-                                src={item.previewUrl}
-                                alt={item.file.name}
-                                fill
-                                unoptimized
-                                sizes="150px"
-                                className="object-cover"
-                              />
-                              <button
-                                type="button"
-                                aria-label="選択を解除"
-                                onClick={() =>
-                                  setTgStagedPhotos((prev) => prev.filter((p) => p.id !== item.id))
-                                }
-                                className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[var(--kn-brand)] text-[#FFFFFF] font-num text-[11px] font-bold border-2 border-[#FFFFFF] flex items-center justify-center shadow"
-                              >
-                                {idx + 1}
-                              </button>
-                            </div>
-                          ))}
-
-                        {deviceGalleryPhotos.map((photo) => {
-                          const stagedIdx = tgStagedPhotos.findIndex((p) => p.id === `dev_${photo.id}`);
-                          return (
-                            <button
-                              key={photo.id}
-                              type="button"
-                              onClick={async () => {
-                                if (stagedIdx >= 0) {
-                                  setTgStagedPhotos((prev) =>
-                                    prev.filter((p) => p.id !== `dev_${photo.id}`)
-                                  );
-                                  return;
-                                }
-                                const file = await resolveDeviceGalleryFile(photo);
-                                if (!file) {
-                                  props.onToast?.('画像の読み込みに失敗しました');
-                                  return;
-                                }
-                                void cacheDeviceGalleryFile(file, props.userId || 'local');
-                                setTgStagedPhotos((prev) =>
-                                  [
-                                    ...prev,
-                                    {
-                                      id: `dev_${photo.id}`,
-                                      file,
-                                      previewUrl: URL.createObjectURL(file),
-                                    },
-                                  ].slice(0, 8)
-                                );
-                              }}
-                              className="relative aspect-square rounded-[4px] overflow-hidden bg-surface-subtle smooth-tap"
-                            >
-                              <Image
-                                src={photo.previewUrl}
-                                alt={photo.fileName}
-                                fill
-                                unoptimized
-                                sizes="150px"
-                                className={`object-cover transition-transform duration-150 ${
-                                  stagedIdx >= 0 ? 'scale-[0.94] rounded-[6px]' : ''
-                                }`}
-                              />
-                              <span
-                                className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full font-num text-[11px] font-bold flex items-center justify-center shadow ${
-                                  stagedIdx >= 0
-                                    ? 'bg-[var(--kn-brand)] text-[#FFFFFF] border-2 border-[#FFFFFF]'
-                                    : 'bg-[#191F28]/20 border-[1.75px] border-[#FFFFFF]'
-                                }`}
-                              >
-                                {stagedIdx >= 0 ? stagedIdx + 1 : null}
-                              </span>
-                            </button>
-                          );
-                        })}
-
-                        {deviceGalleryPhotos.length > 0 && (
-                          <button
-                            type="button"
-                            aria-label="端末のアルバムを開く"
-                            className="kn-gallery-pick aspect-square"
-                            onClick={() => tgPhotoInputRef.current?.click()}
-                          >
-                            <AppIcon name="image" className="h-5 w-5" />
-                            アルバム
-                          </button>
-                        )}
-
-                        {deviceGalleryPhotos.length === 0 && localMessages
-                          .filter((m) => m.mediaType === 'image' && m.mediaUrl)
-                          .slice(-9)
-                          .reverse()
-                          .map((m) => {
-                            const thumbUrl = resolveChatMediaDisplayUrl(m.mediaUrl, resolvedMediaMap);
-                            if (!thumbUrl) return null;
-                            return (
-                              <button
-                                key={`hist-${m.id}`}
-                                type="button"
-                                onClick={() => {
-                                  setTgAttachTab(null);
-                                  void openMediaBubble(m);
-                                }}
-                                className="relative aspect-square rounded-[4px] overflow-hidden bg-surface-subtle"
-                              >
-                                <Image
-                                  src={thumbUrl}
-                                  alt={m.fileName || '共有済み写真'}
-                                  fill
-                                  unoptimized
-                                  sizes="150px"
-                                  className="object-cover"
-                                />
-                              </button>
-                            );
-                          })}
-                      </div>
-                    </div>
-
-                    {tgStagedPhotos.length > 0 && (
-                      <div className="absolute inset-x-3 max-w-[420px] mx-auto bottom-[56px] z-20 p-2 rounded-[18px] bg-[#FFFFFF] border border-line-subtle shadow-[0_6px_20px_rgba(25,31,40,0.14)] space-y-1.5">
-                        <div className="flex items-center justify-between text-[10px] text-[var(--kn-text-muted)] px-1">
-                          <span>画質</span>
-                          <div className="flex items-center gap-0.5 bg-surface-subtle p-0.5 rounded-[var(--kn-radius-sm)]">
-                            {(['standard', 'hd'] as const).map((mode) => (
-                              <button
-                                key={mode}
-                                type="button"
-                                onClick={() => setPendingQualityMode(mode)}
-                                className={`px-2 py-0.5 kn-tag text-[10.5px] transition ${
-                                  pendingQualityMode === mode
-                                    ? 'bg-[#191F28] text-[#FFFFFF]'
-                                    : 'text-[var(--kn-text-muted)]'
-                                }`}
-                              >
-                                {mode === 'standard' ? '標準' : '高画質'}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                        {tgStagedUploadError && (
-                          <div role="alert" className="px-1 text-[11px] font-semibold text-[#BC1B2A] flex items-center justify-between gap-2">
-                            <span className="truncate">{tgStagedUploadError}</span>
-                            <button
-                              type="button"
-                              disabled={uploading}
-                              onClick={() => void handleSendTgPhotos()}
-                              className="shrink-0 px-2.5 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold text-[10.5px]"
-                            >
-                              再試行
-                            </button>
-                          </div>
-                        )}
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="text"
-                            value={tgCaption}
-                            onChange={(e) => setTgCaption(e.target.value)}
-                            placeholder="キャプションを追加..."
-                            className="flex-1 kn-control bg-[var(--kn-surface-subtle)] px-3 py-1 text-[12px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
-                          />
-                          <button
-                            type="button"
-                            disabled={uploading}
-                            onClick={() => void handleSendTgPhotos()}
-                            aria-label="写真を送信"
-                            className="w-7 h-7 rounded-full bg-[#191F28] text-[#FFFFFF] flex items-center justify-center shrink-0 disabled:opacity-45 smooth-tap"
-                          >
-                            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                              <line x1="12" y1="19" x2="12" y2="5" />
-                              <polyline points="5 12 12 5 19 12" />
-                            </svg>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                  <TelegramGalleryPanel
+                    stagedPhotos={tgStagedPhotos}
+                    deviceGalleryPhotos={deviceGalleryPhotos}
+                    loadingGallery={loadingGallery}
+                    permissionRequired={galleryPermissionRequired}
+                    cameraReady={tgCameraReady}
+                    bindVideo={bindVideo}
+                    onCaptureCamera={handleCaptureTgCameraFrame}
+                    onRequestGalleryAccess={() => void requestGalleryAccess()}
+                    onRemoveStagedPhoto={(id) =>
+                      setTgStagedPhotos((prev) => prev.filter((p) => p.id !== id))
+                    }
+                    onToggleDevicePhoto={(photo) => void handleToggleTgDevicePhoto(photo)}
+                    recentImages={localMessages
+                      .filter((m) => m.mediaType === 'image' && m.mediaUrl)
+                      .slice(-9)
+                      .reverse()
+                      .map((m) => ({
+                        id: `hist-${m.id}`,
+                        previewUrl: resolveChatMediaDisplayUrl(m.mediaUrl, resolvedMediaMap) ?? null,
+                        label: m.fileName || '共有済み写真',
+                        onSelect: () => {
+                          setTgAttachTab(null);
+                          void openMediaBubble(m);
+                        },
+                      }))}
+                    qualityMode={pendingQualityMode}
+                    onChangeQualityMode={setPendingQualityMode}
+                    caption={tgCaption}
+                    onChangeCaption={setTgCaption}
+                    uploading={uploading}
+                    uploadError={tgStagedUploadError}
+                    onSend={() => void handleSendTgPhotos()}
+                  />
                 )}
 
                 {tgAttachTab === 'file' && (
-                  <div className="flex-1 min-h-0 flex flex-col overflow-y-auto no-scrollbar p-3 pb-[64px] gap-3">
+                  <div className="flex-1 min-h-0 flex flex-col overflow-y-auto no-scrollbar p-3 pb-[max(1rem,var(--sab))] gap-3">
                     <div className="rounded-[20px] bg-[#F9FAFB] border border-line-subtle divide-y divide-[#F2F4F6] overflow-hidden shrink-0">
                       <button
                         type="button"
@@ -3237,36 +3033,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   }}
                 />
                 )}
-
-                {/* Solid White Bottom Floating Island Dock */}
-                <div data-attach-dock className="absolute left-1/2 -translate-x-1/2 w-[min(calc(100%-32px),312px)] bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] z-[430] p-[3px] rounded-full bg-[#FFFFFF] border border-line-subtle shadow-[0_3px_14px_rgba(25,31,40,0.12)] grid grid-cols-3 gap-0.5">
-                  {(
-                    [
-                      { id: 'gallery', label: 'ギャラリー', icon: 'image' },
-                      { id: 'file', label: 'ファイル', icon: 'clipboard' },
-                      { id: 'location', label: '位置', icon: 'pin' },
-                    ] as const
-                  ).map((tab) => {
-                    const active = tgAttachTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        aria-pressed={active}
-                    onClick={() => {
-                      if (active && tab.id === 'gallery') tgPhotoInputRef.current?.click();
-                      else setTgAttachTab(tab.id);
-                    }}
-                        className={`py-1.5 px-2 rounded-full flex items-center justify-center gap-1 transition smooth-tap ${
-                          active ? 'bg-[#191F28] text-[#FFFFFF]' : 'text-ink-secondary hover:bg-surface-subtle'
-                        }`}
-                      >
-                        <AppIcon name={tab.icon as AppIconName} className="w-3.5 h-3.5 shrink-0" />
-                        <span className="text-[11px] font-bold">{tab.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
             </div>
           </div>

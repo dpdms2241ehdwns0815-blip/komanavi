@@ -343,13 +343,25 @@ test('Home board layout swap: top 最近訪問 fallback + bottom 公式ボード
   ];
 
   const officialNoFlea = resolveOfficialBoardDirectoryItems(partialDir, false);
-  assert.equal(officialNoFlea.length, 9);
+  assert.equal(officialNoFlea.length, 7);
   assert.equal(officialNoFlea.some((b) => b.name === 'フリマ・譲ります'), false);
+  assert.equal(officialNoFlea.some((b) => b.name === '落とし物・情報' || b.name === '運営・要望'), false);
   assert.equal(officialNoFlea.find((b) => b.name === '何でも板')?.fav, true);
   assert.equal(officialNoFlea.find((b) => b.name === '新入生板')?.id, 'official_新入生板');
 
   const officialWithFlea = resolveOfficialBoardDirectoryItems(partialDir, true);
-  assert.equal(officialWithFlea.length, 10);
+  assert.equal(officialWithFlea.length, 8);
+  assert.equal(officialWithFlea.some((b) => b.name === '落とし物・情報' || b.name === '運営・要望'), false);
+
+  const manyFavs = Array.from({ length: 11 }, (_, idx) => ({
+    id: `fav_${idx}`,
+    name: idx === 10 ? '運営・要望' : `板${idx + 1}`,
+    minor: idx >= 8 && idx < 10,
+    fav: true,
+  }));
+  const cappedFavs = resolveFavoriteBoardItems(manyFavs, [], true, 8);
+  assert.equal(cappedFavs.length, 8);
+  assert.equal(cappedFavs.some((b) => b.name === '運営・要望'), false);
 
   const favsSorted = resolveFavoriteBoardItems(partialDir, ['カフェ巡り部', '就活・院試'], false);
   assert.deepEqual(

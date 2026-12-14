@@ -3,9 +3,12 @@
 import { useGalleryPreview } from '@/hooks/useGalleryPreview';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Image from 'next/image';
-import { AppIcon, type AppIconName } from '@/components/AppIcon';
-import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { AppIcon } from '@/components/AppIcon';
+import { ModalPortal } from '@/components/ModalPortal';
+import {
+  TelegramAttachSheetHeader,
+  TelegramGalleryPanel,
+} from '@/components/chat/TelegramGalleryPanel';
 import {
   resolveChatMediaDisplayUrl,
   useResolvedChatMediaUrls,
@@ -29,6 +32,7 @@ import {
 import {
   cacheDeviceGalleryFile,
   resolveDeviceGalleryFile,
+  type DeviceGalleryPhotoItem,
 } from '@/lib/deviceGallery';
 import {
   getExpandableSheetFrameClass,
@@ -122,7 +126,6 @@ export function TelegramAttachSheetModal({
     videoRef: cameraVideoRef,
     bindVideo,
     cameraReady,
-    cameraError,
     deviceGalleryPhotos,
     loadingGallery,
     permissionRequired: galleryPermissionRequired,
@@ -132,6 +135,23 @@ export function TelegramAttachSheetModal({
   const resolvedRecentUrls = useResolvedChatMediaUrls(recentImageRefs);
 
   if (!openTab) return null;
+
+  const handleToggleDevicePhoto = async (photo: DeviceGalleryPhotoItem) => {
+    const targetId = `dev_${photo.id}`;
+    if (stagedPhotos.some((p) => p.id === targetId)) {
+      setStagedPhotos((prev) => prev.filter((p) => p.id !== targetId));
+      return;
+    }
+    const file = await resolveDeviceGalleryFile(photo);
+    if (!file) {
+      onToast?.('画像の読み込みに失敗しました');
+      return;
+    }
+    void cacheDeviceGalleryFile(file, userId || 'local');
+    setStagedPhotos((prev) =>
+      [...prev, { id: targetId, file, previewUrl: URL.createObjectURL(file) }].slice(0, 8)
+    );
+  };
 
   const captureCameraFrame = () => {
     const video = cameraVideoRef.current;
@@ -329,255 +349,71 @@ export function TelegramAttachSheetModal({
         <div onClick={() => onChangeTab(null)} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
         <div
           ref={sheet.sheetRef}
-          data-attach-tab={openTab}
-          data-attach-selected={stagedPhotos.length > 0}
           {...sheet.bodyHandlers}
           data-no-chapter-swipe="strict"
           className={`${getExpandableSheetFrameClass(
             sheet.isFullscreen,
             sheet.hasSheetInteracted,
-            'kn-attach-size'
+            'kn-attach-size rounded-t-[20px] bg-[var(--kn-surface)]'
           )} shadow-2xl`}
         >
           <input ref={galleryInputRef} type="file" accept={CHAT_VISUAL_MEDIA_ACCEPT} multiple className="hidden" onChange={(e) => void handleStageGalleryFiles(e)} />
           <input ref={nativeCamInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => void handleStageGalleryFiles(e)} />
           <input ref={fileInputRef} type="file" accept={CHAT_ATTACHMENT_ACCEPT} className="hidden" onChange={(e) => void handlePickFile(e)} />
 
-          <div
-            data-attach-header ref={sheet.headerDragZoneRef}
-            {...sheet.headerHandlers}
-            className="px-4 pt-2.5 pb-2 border-b border-black/[0.06] bg-[#FFFFFF] shrink-0 cursor-grab active:cursor-grabbing select-none"
-          >
-            <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
-            <div className="flex items-center justify-between gap-2">
-              <div className="w-7" />
-              <h4 className="text-[14.5px] font-bold text-ink-primary tracking-tight">
-                {openTab === 'gallery' ? 'ギャラリー' : openTab === 'file' ? 'ファイル' : '位置情報'}
-              </h4>
-              <button
-                type="button"
-                aria-label="閉じる"
-                onClick={() => onChangeTab(null)}
-                className="w-7 h-7 rounded-full bg-surface-subtle text-ink-secondary text-[12px] flex items-center justify-center shrink-0"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
+          <TelegramAttachSheetHeader
+            activeTab={openTab}
+            selectedCount={stagedPhotos.length}
+            isFullscreen={sheet.isFullscreen}
+            grabberProps={sheet.grabberProps}
+            headerDragZoneRef={sheet.headerDragZoneRef}
+            headerHandlers={sheet.headerHandlers}
+            onChangeTab={onChangeTab}
+            onOpenAlbum={() => galleryInputRef.current?.click()}
+            onClose={() => onChangeTab(null)}
+          />
 
-          <div data-attach-body ref={sheet.scrollRef} className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[#FFFFFF]">
+          <div ref={sheet.scrollRef} className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[var(--kn-surface)]">
             {openTab === 'gallery' && (
-              <div className="flex-1 min-h-0 flex flex-col">
-                <div className={`flex-1 overflow-y-auto no-scrollbar p-1 ${stagedPhotos.length > 0 ? 'pb-[126px]' : 'pb-[62px]'}`}>
-                  <div data-gallery-grid className="grid grid-cols-3 gap-0.5 auto-rows-fr">
-                    <button
-                      type="button"
-                      onClick={captureCameraFrame}
-                      aria-label="カメラで撮影" className="row-span-2 relative rounded-[10px] overflow-hidden bg-[#191F28] min-h-[210px] smooth-tap"
-                    >
-                      <video
-                        ref={bindVideo}
-                        autoPlay
-                        playsInline
-                        muted
-                        className={`absolute inset-0 w-full h-full object-cover transition-opacity ${
-                          cameraReady ? 'opacity-100' : 'opacity-0'
-                        }`}
-                      />
-                      <span className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-[#191F28]/45 text-[#FFFFFF] flex items-center justify-center">
-                        <AppIcon name="camera" className="w-4 h-4" />
-                      </span>
-                      {!cameraReady && (
-                        <span className="absolute inset-x-2 bottom-3 z-10 text-[10px] font-semibold text-[#FFFFFF]/85 text-center leading-tight">
-                          {cameraError ? 'カメラを開く' : 'カメラ起動中'}
-                        </span>
-                      )}
-                    </button>
-                    {!loadingGallery && deviceGalleryPhotos.length === 0 && (
-                      galleryPermissionRequired ? (
-                        <button type="button" aria-label="写真へのアクセスを許可" className="kn-gallery-pick col-span-2" onClick={() => void requestGalleryAccess()}>
-                          <AppIcon name="image" className="h-6 w-6" />
-                          写真へのアクセスを許可
-                          <span>端末のギャラリーを表示</span>
-                        </button>
-                      ) : (
-                        <button type="button" aria-label="端末のアルバムを開く" className="kn-gallery-pick col-span-2" onClick={() => galleryInputRef.current?.click()}>
-                          <AppIcon name="image" className="h-6 w-6" />
-                          写真を選ぶ
-                          <span>端末のアルバムを開く</span>
-                        </button>
-                      )
-                    )}
-
-                    {stagedPhotos
-                      .filter((item) => !item.id.startsWith('dev_'))
-                      .map((item, idx) => (
-                        <div key={item.id} className="relative aspect-square rounded-[4px] overflow-hidden bg-surface-subtle">
-                          <Image src={item.previewUrl} alt={item.file.name} fill unoptimized sizes="150px" className="object-cover" />
-                          <button
-                            type="button"
-                            aria-label="選択を解除"
-                            onClick={() => setStagedPhotos((prev) => prev.filter((p) => p.id !== item.id))}
-                            className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[var(--kn-brand)] text-[#FFFFFF] font-num text-[11px] font-bold border-2 border-[#FFFFFF] flex items-center justify-center shadow"
-                          >
-                            {idx + 1}
-                          </button>
-                        </div>
-                      ))}
-
-                    {deviceGalleryPhotos.map((photo) => {
-                      const stagedIdx = stagedPhotos.findIndex((p) => p.id === `dev_${photo.id}`);
-                      return (
-                        <button
-                          key={photo.id}
-                          type="button"
-                          onClick={async () => {
-                            if (stagedIdx >= 0) {
-                              setStagedPhotos((prev) => prev.filter((p) => p.id !== `dev_${photo.id}`));
-                              return;
-                            }
-                            const file = await resolveDeviceGalleryFile(photo);
-                            if (!file) {
-                              onToast?.('画像の読み込みに失敗しました');
-                              return;
-                            }
-                            void cacheDeviceGalleryFile(file, userId || 'local');
-                            setStagedPhotos((prev) =>
-                              [
-                                ...prev,
-                                {
-                                  id: `dev_${photo.id}`,
-                                  file,
-                                  previewUrl: URL.createObjectURL(file),
-                                },
-                              ].slice(0, 8)
-                            );
-                          }}
-                          className="relative aspect-square rounded-[4px] overflow-hidden bg-surface-subtle smooth-tap"
-                        >
-                          <Image
-                            src={photo.previewUrl}
-                            alt={photo.fileName}
-                            fill
-                            unoptimized
-                            sizes="150px"
-                            className={`object-cover transition-transform duration-150 ${
-                              stagedIdx >= 0 ? 'scale-[0.94] rounded-[6px]' : ''
-                            }`}
-                          />
-                          <span
-                            className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full font-num text-[11px] font-bold flex items-center justify-center shadow ${
-                              stagedIdx >= 0
-                                ? 'bg-[var(--kn-brand)] text-[#FFFFFF] border-2 border-[#FFFFFF]'
-                                : 'bg-[#191F28]/20 border-[1.75px] border-[#FFFFFF]'
-                            }`}
-                          >
-                            {stagedIdx >= 0 ? stagedIdx + 1 : null}
-                          </span>
-                        </button>
-                      );
-                    })}
-
-                    {deviceGalleryPhotos.length > 0 && (
-                      <button
-                        type="button"
-                        aria-label="端末のアルバムを開く"
-                        className="kn-gallery-pick aspect-square"
-                        onClick={() => galleryInputRef.current?.click()}
-                      >
-                        <AppIcon name="image" className="h-5 w-5" />
-                        アルバム
-                      </button>
-                    )}
-
-                    {recentImages.slice(0, 9).map((img) => {
-                      const displayUrl = resolveChatMediaDisplayUrl(img.url, resolvedRecentUrls);
-                      return (
-                        <button
-                          key={img.id}
-                          type="button"
-                          onClick={() => {
-                            onSendAttachment({
-                              text: `[写真] ${img.fileName || '写真'}`,
-                              mediaType: 'image',
-                              mediaUrl: img.url,
-                              fileName: img.fileName || 'image.jpg',
-                            });
-                            onChangeTab(null);
-                          }}
-                          className="relative aspect-square rounded-[4px] overflow-hidden bg-surface-subtle"
-                        >
-                          {displayUrl ? (
-                            <Image src={displayUrl} alt={img.fileName || '写真'} fill unoptimized sizes="150px" className="object-cover" />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-[10px] text-[var(--kn-text-muted)]">読込中</div>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {stagedPhotos.length > 0 && (
-                  <div className="absolute inset-x-3 max-w-[420px] mx-auto bottom-[56px] z-20 p-2 rounded-[18px] bg-[#FFFFFF] border border-line-subtle shadow-[0_6px_20px_rgba(25,31,40,0.14)] space-y-1.5">
-                    <div className="flex items-center justify-between text-[10px] text-[var(--kn-text-muted)] px-1">
-                      <span>画質</span>
-                      <div className="flex items-center gap-0.5 bg-surface-subtle p-0.5 rounded-[var(--kn-radius-sm)]">
-                        {(['standard', 'hd'] as const).map((mode) => (
-                          <button
-                            key={mode}
-                            type="button"
-                            onClick={() => setPendingQualityMode(mode)}
-                            className={`px-2 py-0.5 kn-tag text-[10.5px] transition ${
-                              pendingQualityMode === mode ? 'bg-[#191F28] text-[#FFFFFF]' : 'text-[var(--kn-text-muted)]'
-                            }`}
-                          >
-                            {mode === 'standard' ? '標準' : '高画質'}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    {stagedUploadError && (
-                      <div role="alert" className="px-1 text-[11px] font-semibold text-[#BC1B2A] flex items-center justify-between gap-2">
-                        <span className="truncate">{stagedUploadError}</span>
-                        <button
-                          type="button"
-                          disabled={uploading}
-                          onClick={() => void handleSendStagedPhotos()}
-                          className="shrink-0 px-2.5 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold text-[10.5px]"
-                        >
-                          再試行
-                        </button>
-                      </div>
-                    )}
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={caption}
-                        onChange={(e) => setCaption(e.target.value)}
-                        placeholder="キャプションを追加..."
-                        className="flex-1 kn-control bg-[var(--kn-surface-subtle)] px-3 py-1 text-[12px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
-                      />
-                      <button
-                        type="button"
-                        disabled={uploading}
-                        onClick={() => void handleSendStagedPhotos()}
-                        aria-label="写真を送信"
-                        className="w-7 h-7 rounded-full bg-[#191F28] text-[#FFFFFF] flex items-center justify-center shrink-0 disabled:opacity-45 smooth-tap"
-                      >
-                        <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                          <line x1="12" y1="19" x2="12" y2="5" />
-                          <polyline points="5 12 12 5 19 12" />
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
+              <TelegramGalleryPanel
+                stagedPhotos={stagedPhotos}
+                deviceGalleryPhotos={deviceGalleryPhotos}
+                loadingGallery={loadingGallery}
+                permissionRequired={galleryPermissionRequired}
+                cameraReady={cameraReady}
+                bindVideo={bindVideo}
+                onCaptureCamera={captureCameraFrame}
+                onRequestGalleryAccess={() => void requestGalleryAccess()}
+                onRemoveStagedPhoto={(id) =>
+                  setStagedPhotos((prev) => prev.filter((p) => p.id !== id))
+                }
+                onToggleDevicePhoto={(photo) => void handleToggleDevicePhoto(photo)}
+                recentImages={recentImages.slice(0, 9).map((img) => ({
+                  id: img.id,
+                  previewUrl: resolveChatMediaDisplayUrl(img.url, resolvedRecentUrls) ?? null,
+                  label: img.fileName || '写真',
+                  onSelect: () => {
+                    onSendAttachment({
+                      text: `[写真] ${img.fileName || '写真'}`,
+                      mediaType: 'image',
+                      mediaUrl: img.url,
+                      fileName: img.fileName || 'image.jpg',
+                    });
+                    onChangeTab(null);
+                  },
+                }))}
+                qualityMode={pendingQualityMode}
+                onChangeQualityMode={setPendingQualityMode}
+                caption={caption}
+                onChangeCaption={setCaption}
+                uploading={uploading}
+                uploadError={stagedUploadError}
+                onSend={() => void handleSendStagedPhotos()}
+              />
             )}
 
             {openTab === 'file' && (
-              <div className="flex-1 min-h-0 flex flex-col overflow-y-auto no-scrollbar p-3 pb-[64px] gap-3">
+              <div className="flex-1 min-h-0 flex flex-col overflow-y-auto no-scrollbar p-3 pb-[max(1rem,var(--sab))] gap-3">
                 <div className="rounded-[20px] bg-[#F9FAFB] border border-line-subtle divide-y divide-[#F2F4F6] overflow-hidden shrink-0">
                   <button
                     type="button"
@@ -700,35 +536,6 @@ export function TelegramAttachSheetModal({
               }}
             />
             )}
-
-            <div data-attach-dock className="absolute left-1/2 -translate-x-1/2 w-[min(calc(100%-32px),312px)] bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] z-[430] p-[3px] rounded-full bg-[#FFFFFF] border border-line-subtle shadow-[0_3px_14px_rgba(25,31,40,0.12)] grid grid-cols-3 gap-0.5">
-              {(
-                [
-                  { id: 'gallery', label: 'ギャラリー', icon: 'image' },
-                  { id: 'file', label: 'ファイル', icon: 'clipboard' },
-                  { id: 'location', label: '位置', icon: 'pin' },
-                ] as const
-              ).map((tab) => {
-                const active = openTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      if (active && tab.id === 'gallery') galleryInputRef.current?.click();
-                      else onChangeTab(tab.id);
-                    }}
-                    className={`py-1.5 px-2 rounded-full flex items-center justify-center gap-1 transition smooth-tap ${
-                      active ? 'bg-[#191F28] text-[#FFFFFF]' : 'text-ink-secondary hover:bg-surface-subtle'
-                    }`}
-                  >
-                    <AppIcon name={tab.icon as AppIconName} className="w-3.5 h-3.5 shrink-0" />
-                    <span className="text-[11px] font-bold">{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
           </div>
         </div>
       </div>
