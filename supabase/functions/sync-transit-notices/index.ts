@@ -1,6 +1,6 @@
-// Supabase Edge Function: sync-transit-notices (v13.0 ODPT Open Data API + Official Portal Link-Only)
-// Fetches live Japanese rail disruption info from the official Public Transportation Open Data Center (ODPT API)
-// when `ODPT_API_TOKEN` is configured, and falls back to official rail operator status links (zero third-party HTML scraping).
+// Supabase Edge Function: sync-transit-notices (v12.0 Hardened Admin Function)
+// Fetches live Japanese rail disruption info by region from Yahoo! Transit (`transit.yahoo.co.jp/diainfo/area/{2..9}`),
+// matches lines near each supported university campus, and updates `public.university_notices` (`category = 'transit'`).
 // Auth: Requires timing-safe match of SUPABASE_SERVICE_ROLE_KEY (Bearer) or X-Internal-Secret (INTERNAL_CRON_SECRET)
 // Deploy: npx supabase functions deploy sync-transit-notices --no-verify-jwt
 
@@ -29,28 +29,9 @@ interface UniTransitProfile {
   lineKeywords: string[];
 }
 
-const ODPT_TRAIN_INFO_URL = 'https://api.odpt.org/api/v4/odpt:TrainInformation';
+const AREA_URL = (areaCode: number) => `https://transit.yahoo.co.jp/diainfo/area/${areaCode}`;
 
-function officialAreaPortalUrl(areaCode: number): string {
-  switch (areaCode) {
-    case 2:
-      return 'https://www.jrhokkaido.co.jp/';
-    case 3:
-    case 4:
-      return 'https://traininfo.jreast.co.jp/train_info/kanto.aspx';
-    case 5:
-      return 'https://traininfo.jr-central.co.jp/zairaisen/index.html';
-    case 6:
-    case 7:
-      return 'https://trafficinfo.westjr.co.jp/kinki.html';
-    case 9:
-      return 'https://www.jrkyushu.co.jp/trains/unkou.php';
-    default:
-      return 'https://www.odpt.org/';
-  }
-}
-
-// Region codes:
+// Area codes on transit.yahoo.co.jp:
 // 2=北海道, 3=東北, 4=関東, 5=中部, 6=近畿, 7=中国, 8=四国, 9=九州
 const UNIVERSITY_TRANSIT_PROFILES: UniTransitProfile[] = [
   // 関西 (area 6)
@@ -121,66 +102,43 @@ const UNIVERSITY_TRANSIT_PROFILES: UniTransitProfile[] = [
   { id: 'fukuoka', areaCode: 9, stationLabel: '福大前・七隈・梅林・薬院・天神南・博多', lineKeywords: ['七隈線', '西鉄天神', '鹿児島本線'] },
 ];
 
-interface OdptTrainInfoItem {
-  'odpt:railway'?: string;
-  'odpt:operator'?: string;
-  'odpt:trainInformationStatus'?: { ja?: string; en?: string } | string;
-  'odpt:trainInformationText'?: { ja?: string; en?: string } | string;
+function stripTags(input: string): string {
+  return input
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-function readOdptJa(field?: { ja?: string; en?: string } | string): string {
-  if (!field) return '';
-  if (typeof field === 'string') return field.trim();
-  return (field.ja ?? field.en ?? '').trim();
-}
-
-function formatOdptRailwayLabel(railwayUrn?: string, operatorUrn?: string): string {
-  const raw = (railwayUrn ?? operatorUrn ?? '').split(':').pop() ?? '';
-  return raw.replace(/\./g, ' ').trim();
-}
-
-export function parseOdptTrainInformation(items: unknown, fallbackPortalUrl: string): AreaRow[] {
-  if (!Array.isArray(items)) return [];
+export function parseYahooAreaHtml(html: string): AreaRow[] {
   const rows: AreaRow[] = [];
-  for (const item of items as OdptTrainInfoItem[]) {
-    if (!item || typeof item !== 'object') continue;
-    const lineName = formatOdptRailwayLabel(item['odpt:railway'], item['odpt:operator']);
-    const status = readOdptJa(item['odpt:trainInformationStatus']) || '運行情報';
-    const detail = readOdptJa(item['odpt:trainInformationText']);
-    if (!lineName || !detail) continue;
-    if (status.includes('平常') || detail.includes('平常運転') || detail.includes('平常通り')) continue;
+  const tableRows = [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)];
+  for (const m of tableRows) {
+    const inner = m[1];
+    if (!inner.includes('/diainfo/')) continue;
+    const tds = [...inner.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((td) => td[1]);
+    if (tds.length < 3) continue;
+    const hrefMatch = tds[0].match(/href=["']([^"']+)["']/i);
+    const detailPath = hrefMatch?.[1] ?? '';
+    const detailUrl = detailPath
+      ? `https://transit.yahoo.co.jp${detailPath.startsWith('/') ? '' : '/'}${detailPath}`
+      : 'https://transit.yahoo.co.jp/diainfo';
+    const lineName = stripTags(tds[0]);
+    const status = stripTags(tds[1]);
+    const detail = stripTags(tds[2]);
+    if (!lineName || !status) continue;
     rows.push({
       lineName,
       status,
       detail,
-      detailUrl: isSafeTransitUrl(fallbackPortalUrl) ? fallbackPortalUrl : 'https://www.odpt.org/',
+      detailUrl: isSafeTransitUrl(detailUrl) ? detailUrl : 'https://transit.yahoo.co.jp/diainfo',
     });
   }
   return rows;
-}
-
-async function fetchOdptDisruptions(areaCode: number): Promise<{ source: 'odpt' | 'link-only'; rows: AreaRow[] }> {
-  const odptToken = (Deno.env.get('ODPT_API_TOKEN') ?? '').trim();
-  const portalUrl = officialAreaPortalUrl(areaCode);
-  if (!odptToken || !isSafeTransitUrl(ODPT_TRAIN_INFO_URL)) {
-    return { source: 'link-only', rows: [] };
-  }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8500);
-  try {
-    const endpoint = `${ODPT_TRAIN_INFO_URL}?acl:consumerKey=${encodeURIComponent(odptToken)}`;
-    const resp = await fetch(endpoint, {
-      signal: controller.signal,
-      headers: { Accept: 'application/json' },
-    });
-    if (!resp.ok) return { source: 'link-only', rows: [] };
-    const payload = await resp.json();
-    return { source: 'odpt', rows: parseOdptTrainInformation(payload, portalUrl) };
-  } catch {
-    return { source: 'link-only', rows: [] };
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 function getJstClockLabel(): string {
@@ -223,29 +181,48 @@ function doesTransitMatchFavorites(lineName: string, detail: string, keywords: s
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: BASE_CORS_HEADERS });
 
-  // Read-only live area transit check via ODPT API (falls back to official portal link-only mode)
+  // Read-only live area transit check for client app & followed favorite lines (no DB writes)
   if (req.method === 'GET') {
     const urlObj = new URL(req.url);
     const areaParam = Number(urlObj.searchParams.get('area') ?? '6');
     const areaCode = Number.isInteger(areaParam) && areaParam >= 2 && areaParam <= 9 ? areaParam : 6;
-    const { source, rows } = await fetchOdptDisruptions(areaCode);
-    const seen = new Set<string>();
-    const troubles = rows.filter((r) => {
-      if (seen.has(r.lineName)) return false;
-      seen.add(r.lineName);
-      return true;
-    });
-    return jsonResponse(
-      {
-        ok: true,
-        source,
-        areaCode,
-        portalUrl: officialAreaPortalUrl(areaCode),
-        checkedAtJst: getJstClockLabel(),
-        troubles,
-      },
-      200
-    );
+    const areaUrl = AREA_URL(areaCode);
+    if (!isSafeTransitUrl(areaUrl)) {
+      return jsonResponse({ ok: false, error: 'Invalid area' }, 400);
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8500);
+    try {
+      const resp = await fetch(areaUrl, {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'Mozilla/5.0 KomaNaviTransitBot/12.0' },
+      });
+      if (!resp.ok) {
+        return jsonResponse({ ok: false, error: 'Upstream unavailable' }, 502);
+      }
+      const html = await resp.text();
+      const rows = parseYahooAreaHtml(html);
+      const seen = new Set<string>();
+      const troubles = rows.filter((r) => {
+        if (r.status.includes('平常運転') || r.status.includes('情報はありません')) return false;
+        if (seen.has(r.lineName)) return false;
+        seen.add(r.lineName);
+        return true;
+      });
+      return jsonResponse(
+        {
+          ok: true,
+          areaCode,
+          checkedAtJst: getJstClockLabel(),
+          troubles,
+        },
+        200
+      );
+    } catch (err) {
+      return jsonResponse({ ok: false, error: String(err) }, 502);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   if (req.method !== 'POST') {
@@ -275,13 +252,26 @@ Deno.serve(async (req: Request) => {
 
     const areaCodes = Array.from(new Set(targetProfiles.map((p) => p.areaCode)));
     const areaRowsByCode = new Map<number, AreaRow[]>();
-    let dataSource: 'odpt' | 'link-only' = 'link-only';
 
-    const odptFetch = await fetchOdptDisruptions(4);
-    dataSource = odptFetch.source;
-    for (const code of areaCodes) {
-      areaRowsByCode.set(code, odptFetch.rows);
-    }
+    await Promise.allSettled(
+      areaCodes.map(async (code) => {
+        const url = AREA_URL(code);
+        if (!isSafeTransitUrl(url)) return;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 9000);
+        try {
+          const resp = await fetch(url, {
+            signal: controller.signal,
+            headers: { 'User-Agent': 'Mozilla/5.0 KomaNaviTransitBot/12.0' },
+          });
+          if (!resp.ok) return;
+          const html = await resp.text();
+          areaRowsByCode.set(code, parseYahooAreaHtml(html));
+        } finally {
+          clearTimeout(timer);
+        }
+      })
+    );
 
     const todayJst = getJstDateString();
     const clockLabel = getJstClockLabel();
@@ -295,7 +285,7 @@ Deno.serve(async (req: Request) => {
 
     const processProfile = async (profile: UniTransitProfile) => {
       const areaRows = areaRowsByCode.get(profile.areaCode) ?? [];
-      const portalUrl = officialAreaPortalUrl(profile.areaCode);
+      if (areaRows.length === 0) return;
 
       const seenLines = new Set<string>();
       const troubleRows = areaRows.filter((r) => {
@@ -344,15 +334,9 @@ Deno.serve(async (req: Request) => {
           university_id: profile.id,
           category: 'transit',
           is_important: false,
-          title:
-            dataSource === 'odpt'
-              ? `${profile.stationLabel}周辺路線は平常運転（${clockLabel}確認）`
-              : `${profile.stationLabel}周辺の公式運行情報を確認`,
-          body:
-            dataSource === 'odpt'
-              ? `最寄り交通機関（${profile.lineKeywords.slice(0, 6).join('・')}等）に遅延・運転見合わせは確認されていません。`
-              : `最寄り路線（${profile.lineKeywords.slice(0, 6).join('・')}等）の最新運行状況は鉄道事業者の公式ページで確認できます。`,
-          source_url: portalUrl,
+          title: `${profile.stationLabel}周辺路線は平常運転（${clockLabel}確認）`,
+          body: `最寄り交通機関（${profile.lineKeywords.slice(0, 6).join('・')}等）に遅延・運転見合わせは確認されていません。`,
+          source_url: AREA_URL(profile.areaCode),
         });
       }
 

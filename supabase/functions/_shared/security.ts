@@ -285,6 +285,7 @@ export function isSafeTransitUrl(rawUrl: string): boolean {
     if (parsed.protocol !== 'https:') return false;
     const host = parsed.hostname.toLowerCase();
     const allowedHosts = [
+      'transit.yahoo.co.jp',
       'api.odpt.org',
       'api-public.odpt.org',
       'www.odpt.org',
