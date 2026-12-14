@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { AppIcon, type AppIconName } from '@/components/AppIcon';
 import { UserAvatar, isDefaultDoodleAssetUrl } from '@/components/UserAvatar';
 import { resolveKomaMemberAvatar } from '@/components/koma/komaShared';
+import { useCachedImageSrc } from '@/hooks/useCachedImageSrc';
 import type { KomaPhotoItem } from '@/types/komanavi';
 
 interface EditorialPhotoProps {
@@ -63,29 +64,35 @@ const SCENE_STYLES: Record<
 
 export function EditorialPhoto({ scene, caption, customUrl }: EditorialPhotoProps) {
   const style = SCENE_STYLES[scene] ?? SCENE_STYLES.campus_coffee;
-  const [imgLoaded, setImgLoaded] = useState(false);
   const isDoodleCustom = isDefaultDoodleAssetUrl(customUrl);
+  const cachedPhoto = useCachedImageSrc(customUrl && !isDoodleCustom ? customUrl : null);
+  const [imgLoaded, setImgLoaded] = useState(() => cachedPhoto.isCachedSync);
 
   useEffect(() => {
-    setImgLoaded(false);
-  }, [customUrl]);
+    setImgLoaded(cachedPhoto.isCachedSync);
+  }, [customUrl, cachedPhoto.isCachedSync]);
+
+  const resolvedCustomUrl = isDoodleCustom ? customUrl : (cachedPhoto.src || customUrl);
 
   return (
     <div className={`komanavi-photo-frame relative w-full h-full aspect-[4/5] ${isDoodleCustom ? 'bg-[#FFFFFF]' : 'bg-surface-subtle'} overflow-hidden`}>
-      {customUrl ? (
+      {resolvedCustomUrl ? (
         <>
           {!imgLoaded && (
             <span aria-hidden="true" className="kn-skeleton-block absolute inset-0 pointer-events-none" />
           )}
           <Image
-            src={customUrl}
+            src={resolvedCustomUrl}
             alt={caption ?? 'プロフィール写真'}
             fill
             sizes="(min-width: 640px) 430px, 100vw"
             loading="lazy"
             decoding="async"
             onLoad={() => setImgLoaded(true)}
-            onError={() => setImgLoaded(true)}
+            onError={() => {
+              if (!isDoodleCustom) cachedPhoto.onImageError();
+              setImgLoaded(true);
+            }}
             className={`${isDoodleCustom ? 'object-contain p-6' : 'object-cover'} select-none transition-opacity duration-200 ${
               imgLoaded ? 'opacity-100' : 'opacity-0'
             }`}
@@ -129,22 +136,27 @@ export function KomaPhotoAvatar({
   sizeClass?: string;
 }) {
   const [customFailed, setCustomFailed] = React.useState(false);
+  const isDoodleCustom = isDefaultDoodleAssetUrl(photo?.customUrl);
+  const cachedAvatar = useCachedImageSrc(photo?.customUrl && !isDoodleCustom ? photo.customUrl : null);
   React.useEffect(() => {
     setCustomFailed(false);
   }, [photo?.customUrl]);
   const style = SCENE_STYLES[photo?.scene ?? 'campus_coffee'] ?? SCENE_STYLES.campus_coffee;
 
   if (photo?.customUrl && !customFailed) {
-    const isDoodleCustom = isDefaultDoodleAssetUrl(photo.customUrl);
+    const resolvedSrc = isDoodleCustom ? photo.customUrl : (cachedAvatar.src || photo.customUrl);
     return (
       <div className={`${sizeClass} relative rounded-full overflow-hidden shrink-0 ${isDoodleCustom ? 'bg-[#FFFFFF]' : 'bg-surface-subtle'}`}>
         <Image
-          src={photo.customUrl}
+          src={resolvedSrc}
           alt={name ? `${name}のプロフィール写真` : 'プロフィール写真'}
           fill
           sizes="48px"
           className={`${isDoodleCustom ? 'object-contain' : 'object-cover'} select-none`}
-          onError={() => setCustomFailed(true)}
+          onError={() => {
+            if (!isDoodleCustom) cachedAvatar.onImageError();
+            setCustomFailed(true);
+          }}
         />
       </div>
     );

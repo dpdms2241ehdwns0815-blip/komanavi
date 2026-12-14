@@ -1371,7 +1371,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     setSearchTab(null);
   };
 
-  const renderCommunityChrome = (tab: CommunityTab, close?: () => void) => {
+  const renderCommunityChrome = (tab: CommunityTab, close?: () => void, part: 'all' | 'header' | 'nav' = 'all') => {
     const showTutorialTargets = !close;
     const openMenu = () => {
       menuOrigin.current = close;
@@ -1403,12 +1403,13 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
     return (
     <>
+      {part !== 'nav' && (
       <div className={`shrink-0 bg-[var(--kn-surface)] ${tab === 'feed' ? 'pb-1' : tab === 'talk' || tab === 'my' ? 'pb-[14px]' : ''} ${close ? 'pt-[var(--sat)]' : ''}`}>
         <AppHeader variant="canvas" title={communityTitles[tab]}
           className="!bg-[var(--kn-surface)]" right={
           <div className="flex gap-1">
             <button type="button" aria-label="検索" aria-expanded={searchTab === tab}
-              className="grid place-items-center w-[40px] h-[40px] bg-brand text-white rounded-full kn-press"
+              className="grid place-items-center w-[40px] h-[40px] bg-brand text-white rounded-full kn-press outline-none focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--kn-border-focus)] focus-visible:outline-offset-2"
               onClick={() => {
                 if (props.isGuest) return props.onRequireAuthGate?.('検索には在学生認証が必要です。', 'コマ友');
                 if (!close) komaScrollRef.current?.scrollTo({ top: 0 });
@@ -1416,7 +1417,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
               }}>
               <CampusIcon name="search" className="w-[24px] h-[24px]" />
             </button>
-            <button type="button" aria-label="メニュー" className="relative grid place-items-center w-[40px] h-[40px] text-ink-primary kn-press"
+            <button type="button" aria-label="メニュー" className="relative grid place-items-center w-[40px] h-[40px] text-ink-primary rounded-full kn-press outline-none focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--kn-border-focus)]"
               onClick={() => props.isGuest ? props.onRequireAuthGate?.('在学生認証後に利用できます。', 'コマ友') : openMenu()}>
               <CampusIcon name="menu" className="w-[23px] h-[23px]" />
               {komaUnreadNotifCount > 0 && <span aria-label="未読通知あり" className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#F04452]" />}
@@ -1424,6 +1425,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           </div>
         } />
       </div>
+      )}
+      {part !== 'header' && (
+      <>
       {!props.isGuest && (tab === 'groups' || tab === 'feed') && (
         <button
           type="button"
@@ -1469,6 +1473,8 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           </>
         )}
       </nav>
+      </>
+      )}
     </>
     );
   };
@@ -1487,13 +1493,17 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           refreshing={komaPull.refreshing}
           armed={komaPull.armed}
         />
-        <div {...communitySwipe} data-no-chapter-swipe="strict"
-          className="relative flex flex-col flex-1 min-h-0 touch-pan-y bg-[var(--kn-surface)]">
-        {renderCommunityChrome(komaMainView)}
         <div
           ref={komaPull.contentRef}
           style={komaPull.contentStyle}
-          className={`relative z-10 min-h-0 flex-1 w-full max-w-full overflow-y-auto overflow-x-hidden no-scrollbar pb-28 touch-pan-y bg-[var(--kn-surface)] ${komaPull.contentClassName}`}
+          {...communitySwipe}
+          data-no-chapter-swipe="strict"
+          className={`relative z-10 flex flex-col flex-1 min-h-0 touch-pan-y bg-[var(--kn-surface)] ${komaPull.contentClassName}`}
+        >
+        {renderCommunityChrome(komaMainView, undefined, 'header')}
+        <div
+          ref={komaScrollRef}
+          className="relative min-h-0 flex-1 w-full max-w-full overflow-y-auto overflow-x-hidden no-scrollbar pb-28 touch-pan-y bg-[var(--kn-surface)]"
         >
 
         <div data-community-panel className={subtabAnimClass}>
@@ -1559,6 +1569,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         </div>
         </div>
         </div>
+        {renderCommunityChrome(komaMainView, undefined, 'nav')}
       </div>
     );
   }
@@ -1611,30 +1622,27 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       {...komaPull.handlers}
       className="relative h-full w-full max-w-full overflow-hidden bg-[var(--kn-surface)]"
     >
+      <PullToRefreshIndicator
+        indicatorRef={komaPull.indicatorRef}
+        pullPx={komaPull.pullPx}
+        refreshing={komaPull.refreshing}
+        armed={komaPull.armed}
+      />
       <div
+        ref={komaPull.contentRef}
+        style={komaPull.contentStyle}
         {...communitySwipe}
         data-no-chapter-swipe="strict"
         title="コマ友"
-        className="relative h-full w-full max-w-full flex flex-col overflow-hidden touch-pan-y bg-[var(--kn-surface)]"
+        className={`relative z-10 h-full w-full max-w-full flex flex-col overflow-hidden touch-pan-y bg-[var(--kn-surface)] ${komaPull.contentClassName}`}
       >
-        {renderCommunityChrome(komaMainView)}
-        <div className="relative flex-1 min-h-0 overflow-hidden bg-[var(--kn-surface)]">
-          <PullToRefreshIndicator
-            indicatorRef={komaPull.indicatorRef}
-            pullPx={komaPull.pullPx}
-            refreshing={komaPull.refreshing}
-            armed={komaPull.armed}
-          />
-          <div
-            ref={(el) => {
-              komaScrollRef.current = el;
-              (komaPull.contentRef as React.MutableRefObject<HTMLElement | null>).current = el;
-            }}
-            data-campus-feed-scroll
-            data-community-panel
-            style={komaPull.contentStyle}
-            className={`${inboxOpen ? '' : subtabAnimClass} relative z-10 h-full overflow-y-auto overflow-x-hidden no-scrollbar pb-[calc(148px+var(--sab))] overscroll-y-contain touch-pan-y bg-[var(--kn-surface)] ${komaPull.contentClassName}`}
-          >
+        {renderCommunityChrome(komaMainView, undefined, 'header')}
+        <div
+          ref={komaScrollRef}
+          data-campus-feed-scroll
+          data-community-panel
+          className={`${inboxOpen ? '' : subtabAnimClass} relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-[calc(148px+var(--sab))] overscroll-y-contain touch-pan-y bg-[var(--kn-surface)]`}
+        >
         <div className="min-h-full">
         <div className={komaMainView === 'groups' ? 'min-h-full' : 'hidden'}>
           <CampusGroupsAndOpenChat
@@ -1750,9 +1758,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           />
         </div>}
           </div>
-          </div>
         </div>
       </div>
+      {renderCommunityChrome(komaMainView, undefined, 'nav')}
 
       <ViralShareModal
         input={viralShareInput}

@@ -43,6 +43,21 @@ const ENGAGEMENT_MILESTONES = [5, 10, 25, 50, 100, 250, 500, 1000];
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const PHOTO_PREVIEW_RE = /^\[写真(?:\s+\d+枚)?\](?:\s+.*)?$/;
+
+function sanitizeSocialPreview(raw?: string): string {
+  const clean = (raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  if (
+    PHOTO_PREVIEW_RE.test(clean) ||
+    clean === '写真を送信しました' ||
+    clean === '1回表示の写真を送信しました'
+  ) {
+    return '写真';
+  }
+  return clean;
+}
+
 function clipPreview(raw?: string, maxLen = 64): string {
   const clean = (raw ?? '').replace(/\s+/g, ' ').trim();
   if (!clean) return '';
@@ -92,7 +107,7 @@ async function resolveVerifiedRecipients(params: {
     targetUserId,
     previewText,
   } = params;
-  const preview = clipPreview(previewText);
+  const preview = clipPreview(sanitizeSocialPreview(previewText));
 
   if (eventType === 'dm') {
     if (!roomId || !UUID_RE.test(roomId)) {
@@ -112,6 +127,11 @@ async function resolveVerifiedRecipients(params: {
       title: senderName,
       body: preview || 'メッセージを送信しました',
       data: { type: 'dm', targetTab: '2', roomId },
+      inAppDraft: {
+        kind: 'dm',
+        targetTab: 2,
+        sourceRefPrefix: `dm:${roomId}:${Date.now()}`,
+      },
     };
   }
 
@@ -134,6 +154,11 @@ async function resolveVerifiedRecipients(params: {
       title: senderName,
       body: preview || 'メッセージを送信しました',
       data: { type: 'koma_dm', targetTab: '4', threadId, profileId: senderId },
+      inAppDraft: {
+        kind: 'dm',
+        targetTab: 4,
+        sourceRefPrefix: `koma_dm:${threadId}:${Date.now()}`,
+      },
     };
   }
 
@@ -406,12 +431,17 @@ async function resolveVerifiedRecipients(params: {
       title: senderName,
       body: preview ? `リクエスト: ${preview}` : 'トークリクエストを送信しました',
       data: { type: 'talk_request', targetTab: '4', profileId: senderId },
+      inAppDraft: {
+        kind: 'match',
+        targetTab: 4,
+        sourceRefPrefix: `talk_req:${senderId}:${targetUserId}:${Date.now()}`,
+      },
     };
   }
 
-  // koma_match
+  // koma_match (accepting a talk request via komatomo_threads, koma_talk_request_statuses, or campus_icebreaker_requests)
   const [userA, userB] = senderId < targetUserId ? [senderId, targetUserId] : [targetUserId, senderId];
-  const [{ data: thread }, { data: reqStatus }] = await Promise.all([
+  const [{ data: thread }, { data: reqStatus }, { data: acceptedIce }] = await Promise.all([
     admin.from('komatomo_threads').select('id').eq('user_a', userA).eq('user_b', userB).maybeSingle(),
     admin
       .from('koma_talk_request_statuses')
@@ -420,8 +450,16 @@ async function resolveVerifiedRecipients(params: {
       .eq('profile_id', targetUserId)
       .eq('status', 'accepted')
       .maybeSingle(),
+    admin
+      .from('campus_icebreaker_requests')
+      .select('id')
+      .eq('sender_id', targetUserId)
+      .eq('recipient_id', senderId)
+      .eq('status', 'accepted')
+      .limit(1)
+      .maybeSingle(),
   ]);
-  if (!thread && !reqStatus) {
+  if (!thread && !reqStatus && !acceptedIce) {
     return { ok: false, code: 'FORBIDDEN_NO_MATCH', recipients: [], title: '', body: '', data: {} };
   }
   return {
@@ -434,6 +472,11 @@ async function resolveVerifiedRecipients(params: {
       targetTab: '4',
       profileId: senderId,
       ...(thread?.id ? { threadId: String(thread.id) } : {}),
+    },
+    inAppDraft: {
+      kind: 'match',
+      targetTab: 4,
+      sourceRefPrefix: `koma_match:${senderId}:${targetUserId}:${Date.now()}`,
     },
   };
 }

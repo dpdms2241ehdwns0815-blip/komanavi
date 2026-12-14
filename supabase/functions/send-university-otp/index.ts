@@ -57,16 +57,31 @@ function escapeHtml(raw: string): string {
     .replaceAll("'", '&#39;');
 }
 
+const OTP_EMAIL_SERIF_FONT =
+  "'Noto Serif JP','Noto Serif','Hiragino Mincho ProN','Yu Mincho','MS PMincho',Georgia,'Times New Roman',serif";
+
 function buildKomaNaviAuthEmailHtml(params: {
   title: string;
   descriptionHtml: string;
   code: string;
   helperText: string;
 }): string {
-  return `<div style="margin:0;padding:32px 16px;background:#FAFAFA;font-family:'Noto Serif JP','Hiragino Mincho ProN','Yu Mincho',-apple-system,BlinkMacSystemFont,serif;color:#111111;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:440px;margin:0 auto;">
+  return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif:wght@400;600;700&family=Noto+Serif+JP:wght@400;600;700&display=swap" />
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Serif:wght@400;600;700&family=Noto+Serif+JP:wght@400;600;700&display=swap');
+    body, table, td, p, span { font-family:${OTP_EMAIL_SERIF_FONT}; }
+  </style>
+</head>
+<body style="margin:0;padding:0;background:#FAFAFA;font-family:${OTP_EMAIL_SERIF_FONT};color:#111111;">
+<div style="margin:0;padding:32px 16px;background:#FAFAFA;font-family:${OTP_EMAIL_SERIF_FONT};color:#111111;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:440px;margin:0 auto;font-family:${OTP_EMAIL_SERIF_FONT};">
     <tr>
-      <td style="background:#FFFFFF;border:1px solid #E4E4E7;border-radius:24px;padding:32px 26px 26px;">
+      <td style="background:#FFFFFF;border:1px solid #E4E4E7;border-radius:24px;padding:32px 26px 26px;font-family:${OTP_EMAIL_SERIF_FONT};">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr>
             <td align="center" style="padding-bottom:6px;">
@@ -76,29 +91,29 @@ function buildKomaNaviAuthEmailHtml(params: {
             </td>
           </tr>
           <tr>
-            <td align="center" style="padding-top:10px;">
-              <span style="font-size:20px;font-weight:700;letter-spacing:-0.02em;color:#111111;">コマナビ</span>
-              <span style="font-size:11px;font-weight:600;color:#71717A;letter-spacing:0.04em;">&nbsp;KomaNavi</span>
+            <td align="center" style="padding-top:10px;font-family:${OTP_EMAIL_SERIF_FONT};">
+              <span style="font-family:${OTP_EMAIL_SERIF_FONT};font-size:20px;font-weight:700;letter-spacing:-0.02em;color:#111111;">コマナビ</span>
+              <span style="font-family:${OTP_EMAIL_SERIF_FONT};font-size:11px;font-weight:600;color:#71717A;letter-spacing:0.04em;">&nbsp;KomaNavi</span>
             </td>
           </tr>
         </table>
 
-        <p style="margin:22px 0 6px;text-align:center;font-size:17px;font-weight:700;letter-spacing:-0.01em;color:#111111;">
+        <p style="margin:22px 0 6px;text-align:center;font-family:${OTP_EMAIL_SERIF_FONT};font-size:17px;font-weight:700;letter-spacing:-0.01em;color:#111111;">
           ${escapeHtml(params.title)}
         </p>
-        <p style="margin:0 0 18px;text-align:center;font-size:12.5px;line-height:1.7;color:#71717A;">
+        <p style="margin:0 0 18px;text-align:center;font-family:${OTP_EMAIL_SERIF_FONT};font-size:12.5px;line-height:1.7;color:#71717A;">
           ${params.descriptionHtml}
         </p>
 
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr>
-            <td align="center" style="background:#F4F4F5;border:1.5px solid #111111;border-radius:16px;padding:18px 8px;">
-              <span style="font-family:'SF Mono','Roboto Mono',Menlo,Consolas,monospace;font-size:30px;font-weight:700;letter-spacing:8px;color:#111111;">${escapeHtml(params.code)}</span>
+            <td align="center" style="background:#F4F4F5;border:1.5px solid #111111;border-radius:16px;padding:18px 8px;font-family:${OTP_EMAIL_SERIF_FONT};">
+              <span style="font-family:${OTP_EMAIL_SERIF_FONT};font-variant-numeric:tabular-nums;font-size:30px;font-weight:700;letter-spacing:8px;color:#111111;">${escapeHtml(params.code)}</span>
             </td>
           </tr>
         </table>
 
-        <p style="margin:12px 0 0;text-align:center;font-size:11px;color:#71717A;">
+        <p style="margin:12px 0 0;text-align:center;font-family:${OTP_EMAIL_SERIF_FONT};font-size:11px;color:#71717A;">
           ${escapeHtml(params.helperText)}
         </p>
 
@@ -106,19 +121,21 @@ function buildKomaNaviAuthEmailHtml(params: {
           <tr><td style="border-top:1px solid #E4E4E7;font-size:0;line-height:0;height:1px;">&nbsp;</td></tr>
         </table>
 
-        <p style="margin:16px 0 0;text-align:center;font-size:11px;line-height:1.7;color:#A1A1AA;">
+        <p style="margin:16px 0 0;text-align:center;font-family:${OTP_EMAIL_SERIF_FONT};font-size:11px;line-height:1.7;color:#A1A1AA;">
           お心当たりがない場合は、このメールを破棄してください。<br />
           コードを他人に共有しないでください。
         </p>
       </td>
     </tr>
     <tr>
-      <td align="center" style="padding-top:16px;font-size:10.5px;color:#A1A1AA;">
+      <td align="center" style="padding-top:16px;font-family:${OTP_EMAIL_SERIF_FONT};font-size:10.5px;color:#A1A1AA;">
         © KomaNavi · 大学生のための時間割・履修アプリ
       </td>
     </tr>
   </table>
-</div>`;
+</div>
+</body>
+</html>`;
 }
 
 const UNIVERSITY_ID_ALIASES: Record<string, string> = {

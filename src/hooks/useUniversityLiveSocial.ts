@@ -16,6 +16,11 @@ import {
   fetchLiveKomaThreads,
   subscribeUniversityRealtime,
 } from '@/lib/liveSocialService';
+import {
+  mergeBlockedAuthorsState,
+  mergeBoardPostsState,
+  mergeKomaProfilesState,
+} from '@/lib/socialStateMerge';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { reconcileThreadReadState, type DmThreadPrefs, type RoomReadWatermark } from '@/lib/unreadState';
 import type { FriendNote, KomaProfile, KomaThread, PostItem, UniversityName } from '@/types/komanavi';
@@ -87,9 +92,39 @@ export function useUniversityLiveSocial({
         qaSeedPromise,
       ]);
       if (cancelled) return;
+      const nextBlocked = mergeBlockedAuthorsState({
+        incoming: liveBlocks,
+        previous: blockedAuthorsRef.current,
+        source: 'live',
+        authoritative: true,
+      });
+      setBlockedAuthors(nextBlocked);
+
+      const hasSession = Boolean(activeUid);
+      setPosts((prev) =>
+        mergeBoardPostsState({
+          incoming: livePosts,
+          previous: prev,
+          source: 'live',
+          hasSession,
+          allowDemoSeed: preserveQaDemo,
+          blockedAuthors: nextBlocked,
+          demoSeed: preserveQaDemo && seedMod ? seedMod.INITIAL_POSTS : undefined,
+        })
+      );
+      setKomaProfiles((prev) =>
+        mergeKomaProfilesState({
+          incoming: liveKoma,
+          previous: prev,
+          source: 'live',
+          hasSession,
+          allowDemoSeed: preserveQaDemo,
+          blockedAuthors: nextBlocked,
+          demoSeed: preserveQaDemo && seedMod ? seedMod.INITIAL_KOMA_PROFILES : undefined,
+        })
+      );
+
       if (preserveQaDemo && seedMod) {
-        setPosts((prev) => mergeQaDemoById(livePosts, prev.length > 0 ? prev : seedMod.INITIAL_POSTS));
-        setKomaProfiles((prev) => mergeQaDemoById(liveKoma, prev.length > 0 ? prev : seedMod.INITIAL_KOMA_PROFILES));
         setFriendNotes((prev) => mergeQaDemoById(liveNotes, prev.length > 0 ? prev : seedMod.INITIAL_FRIEND_NOTES));
         setKomaThreads((prev) => {
           const merged = mergeQaDemoById(liveThreads, prev.length > 0 ? prev : seedMod.INITIAL_KOMA_THREADS);
@@ -98,21 +133,16 @@ export function useUniversityLiveSocial({
             watermarks: komaWatermarksRef.current,
             deletedIds: komaPrefsRef.current.deleted,
             mutedIds: komaPrefsRef.current.muted,
-            blockedIds: blockedAuthorsRef.current,
+            blockedIds: nextBlocked,
           });
         });
       } else if (sessionUserId) {
-        setPosts(livePosts);
-        setKomaProfiles(liveKoma);
         setFriendNotes(liveNotes);
         applyKomaThreads(liveThreads);
       } else {
-        if (livePosts.length > 0) setPosts(livePosts);
-        if (liveKoma.length > 0) setKomaProfiles(liveKoma);
         if (liveNotes.length > 0) setFriendNotes(liveNotes);
         if (liveThreads.length > 0) applyKomaThreads(liveThreads);
       }
-      if (liveBlocks.length > 0) setBlockedAuthors(liveBlocks);
     };
     void refreshLiveSocial();
 
@@ -122,11 +152,17 @@ export function useUniversityLiveSocial({
       onBoardChanged: () => {
         void Promise.all([fetchLiveBoardPosts(activeUniId), qaSeedPromise]).then(([list, seedMod]) => {
           if (cancelled) return;
-          if (preserveQaDemo && seedMod) {
-            setPosts((prev) => mergeQaDemoById(list, prev.length > 0 ? prev : seedMod.INITIAL_POSTS));
-          } else if (sessionUserId || list.length > 0) {
-            setPosts(list);
-          }
+          setPosts((prev) =>
+            mergeBoardPostsState({
+              incoming: list,
+              previous: prev,
+              source: 'live',
+              hasSession: Boolean(activeUid),
+              allowDemoSeed: preserveQaDemo,
+              blockedAuthors: blockedAuthorsRef.current,
+              demoSeed: preserveQaDemo && seedMod ? seedMod.INITIAL_POSTS : undefined,
+            })
+          );
         });
       },
       onNoteChanged: () => {

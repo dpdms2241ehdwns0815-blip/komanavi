@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { AppIcon } from '@/components/AppIcon';
 import { EditorialPhoto } from '@/components/EditorialPhoto';
+import { clampZoomValue, PHOTO_ZOOM_MAX_SCALE, PHOTO_ZOOM_MIN_SCALE, usePhotoZoom } from '@/hooks/usePhotoZoom';
 import { saveMediaUrlFile } from '@/lib/nativeFileSaver';
 import type { KomaPhotoItem } from '@/types/komanavi';
 
@@ -18,19 +19,11 @@ interface ChatPhotoLightboxProps {
   onClose: () => void;
 }
 
-const MIN_SCALE = 1;
-const MAX_SCALE = 4;
-
-function clamp(v: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, v));
-}
-
-function getTouchDistance(t1: React.Touch, t2: React.Touch): number {
-  return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
-}
+const MIN_SCALE = PHOTO_ZOOM_MIN_SCALE;
+const MAX_SCALE = PHOTO_ZOOM_MAX_SCALE;
 
 /**
- * Fullscreen photo & album lightbox with isolated pinch/wheel/double-tap zoom.
+ * Fullscreen photo & album lightbox with isolated pinch/wheel/double-tap/double-click zoom.
  * Uses `touch-action: none` on the stage so mobile browsers never zoom the
  * underlying app viewport (preventing the whole app staying zoomed after Back).
  */
@@ -39,11 +32,8 @@ export function ChatPhotoLightbox({
   initialIndex = 0,
   onClose,
 }: ChatPhotoLightboxProps) {
-  const safeInitial = clamp(initialIndex, 0, Math.max(0, items.length - 1));
+  const safeInitial = clampZoomValue(initialIndex, 0, Math.max(0, items.length - 1));
   const [index, setIndex] = useState(safeInitial);
-  const [scale, setScale] = useState(1);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const [isAnimating, setIsAnimating] = useState(false);
   const [dismissOffsetY, setDismissOffsetY] = useState(0);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
@@ -61,80 +51,35 @@ export function ChatPhotoLightbox({
     window.setTimeout(() => setSaveState('idle'), 2000);
   }, [index, items, saveState]);
 
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const lastTapRef = useRef<number>(0);
-  const gestureRef = useRef<{
-    mode: 'none' | 'pinch' | 'pan' | 'swipe';
-    startDist: number;
-    startScale: number;
-    startX: number;
-    startY: number;
-    startOffsetX: number;
-    startOffsetY: number;
-  }>({
-    mode: 'none',
-    startDist: 0,
-    startScale: 1,
-    startX: 0,
-    startY: 0,
-    startOffsetX: 0,
-    startOffsetY: 0,
-  });
-
   const current = items[index] ?? items[0];
-
-  const resetZoom = useCallback((animate = true) => {
-    setIsAnimating(animate);
-    setScale(1);
-    setOffset({ x: 0, y: 0 });
-    setDismissOffsetY(0);
-  }, []);
 
   const goToIndex = useCallback(
     (nextIdx: number) => {
       if (items.length <= 1) return;
-      const clamped = clamp(nextIdx, 0, items.length - 1);
+      const clamped = clampZoomValue(nextIdx, 0, items.length - 1);
       if (clamped === index) return;
       setIndex(clamped);
-      resetZoom(false);
+      setDismissOffsetY(0);
     },
-    [index, items.length, resetZoom]
+    [index, items.length]
   );
 
-  const clampOffset = useCallback((x: number, y: number, nextScale: number) => {
-    if (nextScale <= 1.01) return { x: 0, y: 0 };
-    const rect = stageRef.current?.getBoundingClientRect();
-    const maxX = rect ? (rect.width * (nextScale - 1)) / 2 : 300;
-    const maxY = rect ? (rect.height * (nextScale - 1)) / 2 : 300;
-    return {
-      x: clamp(x, -maxX, maxX),
-      y: clamp(y, -maxY, maxY),
-    };
-  }, []);
+  const zoom = usePhotoZoom({
+    resetKey: index,
+    onHorizontalSwipe: useCallback(
+      (dir: 'next' | 'prev') => {
+        if (dir === 'next' && index < items.length - 1) goToIndex(index + 1);
+        else if (dir === 'prev' && index > 0) goToIndex(index - 1);
+      },
+      [goToIndex, index, items.length]
+    ),
+    onVerticalDismissMove: setDismissOffsetY,
+    onVerticalDismissEnd: useCallback(() => {
+      onClose();
+    }, [onClose]),
+  });
 
-  const applyZoomStep = useCallback(
-    (targetScale: number) => {
-      const next = clamp(Number(targetScale.toFixed(2)), MIN_SCALE, MAX_SCALE);
-      setIsAnimating(true);
-      setScale(next);
-      setOffset((prev) => clampOffset(prev.x, prev.y, next));
-    },
-    [clampOffset]
-  );
-
-  // Prevent browser pinch-zoom on the lightbox overlay while open
-  useEffect(() => {
-    const preventNativeZoom = (e: Event) => {
-      e.preventDefault();
-    };
-    const stage = stageRef.current;
-    stage?.addEventListener('gesturestart', preventNativeZoom, { passive: false });
-    stage?.addEventListener('gesturechange', preventNativeZoom, { passive: false });
-    return () => {
-      stage?.removeEventListener('gesturestart', preventNativeZoom);
-      stage?.removeEventListener('gesturechange', preventNativeZoom);
-    };
-  }, []);
+  const { scale, offset, isAnimating, resetZoom, applyZoomStep, toggleZoomAtPoint, stageRef, handlers } = zoom;
 
   // Keyboard navigation (Esc, Left/Right, +/-)
   useEffect(() => {
@@ -158,121 +103,7 @@ export function ChatPhotoLightbox({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [applyZoomStep, goToIndex, index, onClose, resetZoom, scale]);
 
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    setIsAnimating(false);
-    if (e.touches.length >= 2) {
-      gestureRef.current = {
-        mode: 'pinch',
-        startDist: getTouchDistance(e.touches[0], e.touches[1]),
-        startScale: scale,
-        startX: (e.touches[0].clientX + e.touches[1].clientX) / 2,
-        startY: (e.touches[0].clientY + e.touches[1].clientY) / 2,
-        startOffsetX: offset.x,
-        startOffsetY: offset.y,
-      };
-      return;
-    }
-
-    if (e.touches.length === 1) {
-      const now = Date.now();
-      const touch = e.touches[0];
-      if (now - lastTapRef.current < 280) {
-        lastTapRef.current = 0;
-        if (scale > 1.1) {
-          resetZoom(true);
-        } else {
-          applyZoomStep(2.5);
-        }
-        return;
-      }
-      lastTapRef.current = now;
-
-      gestureRef.current = {
-        mode: scale > 1.02 ? 'pan' : 'swipe',
-        startDist: 0,
-        startScale: scale,
-        startX: touch.clientX,
-        startY: touch.clientY,
-        startOffsetX: offset.x,
-        startOffsetY: offset.y,
-      };
-    }
-  };
-
-  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    const g = gestureRef.current;
-    if (g.mode === 'pinch' && e.touches.length >= 2) {
-      const dist = getTouchDistance(e.touches[0], e.touches[1]);
-      if (g.startDist > 0) {
-        const nextScale = clamp(g.startScale * (dist / g.startDist), MIN_SCALE, MAX_SCALE);
-        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-        setScale(nextScale);
-        setOffset(
-          clampOffset(
-            g.startOffsetX + (midX - g.startX),
-            g.startOffsetY + (midY - g.startY),
-            nextScale
-          )
-        );
-      }
-      return;
-    }
-
-    if (e.touches.length !== 1) return;
-    const dx = e.touches[0].clientX - g.startX;
-    const dy = e.touches[0].clientY - g.startY;
-
-    if (g.mode === 'pan') {
-      setOffset(clampOffset(g.startOffsetX + dx, g.startOffsetY + dy, scale));
-    } else if (g.mode === 'swipe' && dy > 0 && Math.abs(dy) > Math.abs(dx)) {
-      setDismissOffsetY(Math.min(220, dy));
-    }
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    const g = gestureRef.current;
-    if (g.mode === 'pinch') {
-      if (scale < 1.05) {
-        resetZoom(true);
-      }
-      g.mode = 'none';
-      return;
-    }
-
-    if (g.mode === 'swipe' && e.changedTouches.length > 0) {
-      const dx = e.changedTouches[0].clientX - g.startX;
-      const dy = e.changedTouches[0].clientY - g.startY;
-      if (dy > 95 && Math.abs(dy) > Math.abs(dx)) {
-        onClose();
-        g.mode = 'none';
-        return;
-      }
-      if (items.length > 1 && Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy)) {
-        if (dx < 0 && index < items.length - 1) goToIndex(index + 1);
-        else if (dx > 0 && index > 0) goToIndex(index - 1);
-      }
-      setIsAnimating(true);
-      setDismissOffsetY(0);
-    }
-    g.mode = 'none';
-  };
-
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const delta = e.deltaY < 0 ? 0.35 : -0.35;
-    applyZoomStep(scale + delta);
-  };
-
-  const handleDoubleClick = () => {
-    if (scale > 1.1) {
-      resetZoom(true);
-    } else {
-      applyZoomStep(2.5);
-    }
-  };
-
-  const bgOpacity = clamp(1 - dismissOffsetY / 280, 0.45, 1);
+  const bgOpacity = clampZoomValue(1 - dismissOffsetY / 280, 0.45, 1);
 
   return (
     <div
@@ -332,13 +163,11 @@ export function ChatPhotoLightbox({
       {/* Interactive Zoom Stage (`touch-action: none` isolates gestures from browser page zoom) */}
       <div
         ref={stageRef}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        onWheel={handleWheel}
-        onDoubleClick={handleDoubleClick}
+        {...handlers}
         style={{ touchAction: 'none' }}
-        className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden px-2"
+        className={`relative flex-1 min-h-0 flex items-center justify-center overflow-hidden px-2 ${
+          zoom.isZoomed ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'
+        }`}
       >
         {items.length > 1 && index > 0 && scale <= 1.02 && (
           <button
@@ -429,7 +258,7 @@ export function ChatPhotoLightbox({
           </button>
           <button
             type="button"
-            onClick={() => (scale > 1.05 ? resetZoom(true) : applyZoomStep(2.5))}
+            onClick={() => toggleZoomAtPoint()}
             className="px-2.5 h-8 rounded-full hover:bg-white/15 text-[12px] font-num font-bold tabular-nums smooth-tap"
           >
             {Math.round(scale * 100)}%

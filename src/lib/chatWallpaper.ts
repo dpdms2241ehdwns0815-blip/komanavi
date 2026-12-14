@@ -17,15 +17,15 @@ export function backgroundName(value: string | null) {
 export function getChatWallpaperSystemColors(value: string | null): { topColor: string; bottomColor: string } {
   switch (value) {
     case 'sky':
-      return { topColor: '#CFE5FA', bottomColor: '#E5F1FC' };
+      return { topColor: '#FFFFFF', bottomColor: '#E5F1FC' };
     case 'mint':
-      return { topColor: '#E3F3ED', bottomColor: '#E3F3ED' };
+      return { topColor: '#FFFFFF', bottomColor: '#E3F3ED' };
     case 'cream':
-      return { topColor: '#FAF2E6', bottomColor: '#FAF2E6' };
+      return { topColor: '#FFFFFF', bottomColor: '#FAF2E6' };
     case 'plain':
       return { topColor: '#FFFFFF', bottomColor: '#FFFFFF' };
     default:
-      return { topColor: '#F6F9FC', bottomColor: '#F6F9FC' };
+      return { topColor: '#FFFFFF', bottomColor: '#F6F9FC' };
   }
 }
 

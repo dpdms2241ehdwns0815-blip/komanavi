@@ -13,6 +13,7 @@ import {
 import { getActiveSession, isSessionAdmin, subscribeAuthState, subscribeRemoteUpdates } from '@/lib/komanaviService';
 import { clearPrivateChatMediaUrlCache } from '@/lib/media/mediaUploadClient';
 import { clearRecentChatFiles } from '@/lib/recentChatFiles';
+import { runAccountExitCleanup } from '@/lib/sessionCleanup';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { preserveMandatoryOfficialThread } from '@/lib/universityNoticeService';
 import type {
@@ -45,6 +46,7 @@ interface UseSupabaseSessionSyncOptions {
   setCampusData: React.Dispatch<React.SetStateAction<Record<CampusName, CampusMapData>>>;
   setRemoteSynced: React.Dispatch<React.SetStateAction<boolean>>;
   setRemotePlanIds: React.Dispatch<React.SetStateAction<Partial<Record<PlanCode, string>>>>;
+  setBlockedAuthors?: React.Dispatch<React.SetStateAction<string[]>>;
   setIsAdminUser?: (isAdmin: boolean) => void;
 }
 
@@ -67,6 +69,7 @@ export function useSupabaseSessionSync({
   setCampusData,
   setRemoteSynced,
   setRemotePlanIds,
+  setBlockedAuthors,
   setIsAdminUser,
 }: UseSupabaseSessionSyncOptions): void {
   useEffect(() => {
@@ -137,11 +140,26 @@ export function useSupabaseSessionSync({
         applyAuthenticatedSession(session.user);
         void syncFromSupabaseRef.current(session.user.id, uniRef.current);
       } else {
+        const expiredUid = prevAuthUserIdRef.current;
         clearSessionMediaOnSwitch(null);
         setSessionUserId(null);
         setIsAdminUserRef.current?.(false);
         setRemoteSynced(false);
         setRemotePlanIds((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+        if (expiredUid) {
+          void runAccountExitCleanup({
+            prevUserId: expiredUid,
+            reason: 'session_expired',
+            onResetState: () => {
+              setPosts([]);
+              setFriendNotes([]);
+              setDmThreads([]);
+              setKomaProfiles([]);
+              setKomaThreads([]);
+              setBlockedAuthors?.([]);
+            },
+          });
+        }
       }
     });
 
@@ -163,6 +181,7 @@ export function useSupabaseSessionSync({
     setCampusData,
     setRemoteSynced,
     setRemotePlanIds,
+    setBlockedAuthors,
   ]);
 
   useEffect(() => {

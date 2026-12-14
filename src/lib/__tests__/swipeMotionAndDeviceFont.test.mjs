@@ -121,12 +121,12 @@ test('3. Pull-to-refresh uses zero-re-render compositor refs, native passive-fal
   assert.ok(homeSrc.includes('homePull.indicatorRef') && homeSrc.includes('roomPull.indicatorRef'));
   const homePtrIdx = homeSrc.indexOf('indicatorRef={homePull.indicatorRef}');
   const homeContentIdx = homeSrc.indexOf('ref={homePull.contentRef}');
-  const homeHeaderIdx = homeSrc.indexOf('/* Home Header */');
-  assert.ok(homePtrIdx !== -1 && homeContentIdx > homePtrIdx && homeHeaderIdx > homeContentIdx, 'Home PullToRefresh must pull from very top including AppHeader');
+  const homeHeaderIdx = homeSrc.indexOf('<AppHeader');
+  assert.ok(homePtrIdx !== -1 && homeContentIdx > homePtrIdx && homeHeaderIdx > homeContentIdx, 'Home PullToRefresh pulls from very top including AppHeader');
 
   const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
-  const komaPtrIdx = komaSrc.indexOf('indicatorRef={komaPull.indicatorRef}');
-  const komaContentIdx = komaSrc.indexOf('ref={komaPull.contentRef}');
+  const komaPtrIdx = komaSrc.lastIndexOf('indicatorRef={komaPull.indicatorRef}');
+  const komaContentIdx = komaSrc.lastIndexOf('ref={komaPull.contentRef}');
   const komaHeaderIdx = komaSrc.indexOf('title="コマ友"');
   assert.ok(komaPtrIdx !== -1 && komaContentIdx > komaPtrIdx && komaHeaderIdx > komaContentIdx, 'KomaTomo PullToRefresh must pull from very top including AppHeader');
 });

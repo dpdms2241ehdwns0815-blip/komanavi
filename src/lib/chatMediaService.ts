@@ -308,6 +308,11 @@ function getCachedSupabaseSignedUrlSync(pathKey: string): string | null {
   return hit.url;
 }
 
+export function clearChatMediaSignedUrlCache(): void {
+  supabaseSignedUrlCache.clear();
+  supabaseSignedInFlight.clear();
+}
+
 export function getChatMediaCachedUrlSync(
   pathOrUrl: string,
   options?: { preferThumb?: boolean }

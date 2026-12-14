@@ -14,6 +14,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
   clearChatThumbDiskCache,
   getCachedChatThumbBlob,
+  getRecentCachedChatThumbs,
   isThumbObjectKey,
   putCachedChatThumbBlob,
 } from '@/lib/media/chatThumbDiskCache';
@@ -475,7 +476,7 @@ export async function uploadImageHybrid(params: {
 }
 
 // Bounded LRU Blob URL cache + in-flight request deduplication for private chat media proxy fetches
-const MAX_PRIVATE_CHAT_BLOB_CACHE = 48;
+const MAX_PRIVATE_CHAT_BLOB_CACHE = 160;
 const privateChatBlobCache = new Map<string, string>();
 const privateChatInFlight = new Map<string, Promise<string | null>>();
 const privateChatProgressListeners = new Map<string, Set<(pct: number) => void>>();
@@ -614,7 +615,7 @@ export async function prewarmPrivateChatThumbsFromDisk(
   const uniqueKeys: string[] = [];
   const seen = new Set<string>();
   for (const ref of refs) {
-    if (!ref || uniqueKeys.length >= 36) continue;
+    if (!ref || uniqueKeys.length >= 80) continue;
     const objectKey = normalizePrivateChatObjectKey(ref);
     if (!objectKey) continue;
     const thumbKey = deriveChatThumbObjectKey(objectKey);
@@ -636,6 +637,33 @@ export async function prewarmPrivateChatThumbsFromDisk(
       storeInPrivateChatMemoryCache(cacheKey, URL.createObjectURL(diskBlob));
     })
   );
+}
+
+/**
+ * Pre-warms up to `limit` most recently accessed private chat thumbnails from IndexedDB
+ * immediately on app startup / session hydration so entering any room renders photos at 0ms.
+ */
+export async function prewarmRecentPrivateChatThumbsFromDisk(
+  explicitUserId?: string | null,
+  limit = 80
+): Promise<void> {
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
+  const epoch = privateChatCacheEpoch;
+  const userId = explicitUserId || (await getSupabaseSessionInfo())?.userId || null;
+  if (!userId || epoch !== privateChatCacheEpoch) return;
+
+  const entries = await getRecentCachedChatThumbs(userId, limit);
+  if (epoch !== privateChatCacheEpoch || entries.length === 0) return;
+
+  for (const entry of entries) {
+    if (!privateChatBlobCache.has(entry.objectKey)) {
+      try {
+        storeInPrivateChatMemoryCache(entry.objectKey, URL.createObjectURL(entry.blob));
+      } catch {
+        // Ignore ObjectURL errors
+      }
+    }
+  }
 }
 
 async function fetchPrivateChatObjectKey(

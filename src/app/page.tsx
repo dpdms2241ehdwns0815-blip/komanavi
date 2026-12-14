@@ -112,7 +112,18 @@ import {
 } from '@/lib/universityNoticeService';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { logSafeError } from '@/lib/safeLogger';
-import { clearPrivateChatMediaUrlCache, markUploadedMediaAssetDeleted } from '@/lib/media/mediaUploadClient';
+import {
+  clearPrivateChatMediaUrlCache,
+  markUploadedMediaAssetDeleted,
+  prewarmRecentPrivateChatThumbsFromDisk,
+} from '@/lib/media/mediaUploadClient';
+import { prewarmPublicImagesFromDisk } from '@/lib/media/publicImageCache';
+import { runAccountExitCleanup } from '@/lib/sessionCleanup';
+import {
+  mergeBlockedAuthorsState,
+  mergeBoardPostsState,
+  mergeKomaProfilesState,
+} from '@/lib/socialStateMerge';
 import { clearRecentChatFiles } from '@/lib/recentChatFiles';
 import {
   addRemotePostComment,
@@ -974,7 +985,12 @@ function KomaNaviAppPageInner() {
       }
       setIncomingIcebreakerRequests(remoteIncomingIce);
       if (!remote) return;
-      setBlockedAuthors(remoteBlockedIds);
+      const normalizedBlocked = mergeBlockedAuthorsState({
+        incoming: remoteBlockedIds,
+        source: 'remote',
+        authoritative: true,
+      });
+      setBlockedAuthors(normalizedBlocked);
 
     remoteUserRowExistsRef.current = Boolean(remote.profile);
     if (remote.profile) {
@@ -1172,14 +1188,19 @@ function KomaNaviAppPageInner() {
     const qaSeedMod = IS_DEMO_SEED_ENABLED ? await import('@/data/seed') : null;
     if (remote.boardDirectory.length > 0) setBoardDirectory(remote.boardDirectory);
     setRemoteNotices(remote.notices);
+    setPosts((prev) =>
+      mergeBoardPostsState({
+        incoming: remote.posts,
+        previous: prev,
+        source: 'remote',
+        hasSession: true,
+        allowDemoSeed: false,
+        blockedAuthors: normalizedBlocked,
+      })
+    );
     if (IS_DEMO_SEED_ENABLED && qaSeedMod) {
-      setPosts(mergeQaDemoById(remote.posts, qaSeedMod.INITIAL_POSTS));
       setFriendNotes((prev) => mergeQaDemoById(prev, qaSeedMod.INITIAL_FRIEND_NOTES));
       setKomaThreads((prev) => mergeQaDemoById(prev, qaSeedMod.INITIAL_KOMA_THREADS));
-    } else if (remote.profile) {
-      setPosts(remote.posts);
-    } else {
-      setPosts((prev) => filterOutDemoPosts(prev));
     }
     if (remote.syllabusCourses.length > 0) setSyllabusCourses(remote.syllabusCourses);
 
@@ -1329,12 +1350,17 @@ function KomaNaviAppPageInner() {
         protectedIds: merged.filter((t) => t.category === '公式・通知').map((t) => t.id),
       });
     });
-    if (IS_DEMO_SEED_ENABLED && qaSeedMod) {
-      setKomaProfiles(mergeQaDemoById(remote.komaProfiles, qaSeedMod.INITIAL_KOMA_PROFILES));
-    } else if (remote.profile) {
-      setKomaProfiles(remote.komaProfiles);
-    } else if (remote.komaProfiles.length > 0) {
-      setKomaProfiles(remote.komaProfiles);
+    if (remote.profile || remote.komaProfiles.length > 0) {
+      setKomaProfiles((prev) =>
+        mergeKomaProfilesState({
+          incoming: remote.komaProfiles,
+          previous: prev,
+          source: 'remote',
+          hasSession: true,
+          allowDemoSeed: false,
+          blockedAuthors: normalizedBlocked,
+        })
+      );
     }
 
     if (remote.myKomaProfile) {
@@ -1520,7 +1546,14 @@ function KomaNaviAppPageInner() {
         setByokAiProvider(saved.byokAiProvider);
       }
       if (Array.isArray(saved.dismissedTips)) setDismissedTips(saved.dismissedTips.filter((x): x is string => typeof x === 'string'));
-      if (Array.isArray(saved.blockedAuthors)) setBlockedAuthors(saved.blockedAuthors.filter((x): x is string => typeof x === 'string'));
+      const restoredBlocked = Array.isArray(saved.blockedAuthors)
+        ? mergeBlockedAuthorsState({ incoming: saved.blockedAuthors, source: 'local' })
+        : [];
+      if (Array.isArray(saved.blockedAuthors)) {
+        setBlockedAuthors((prev) =>
+          mergeBlockedAuthorsState({ incoming: restoredBlocked, previous: prev, source: 'local' })
+        );
+      }
       if (typeof saved.officialAccountVerified === 'boolean') setOfficialAccountVerified(saved.officialAccountVerified);
       const allowLocalDemo = shouldUseDemoSeeds(null, saved.email);
       if (typeof saved.exp === 'number') {
@@ -1693,9 +1726,28 @@ function KomaNaviAppPageInner() {
             setDmThreads(seedMod.getInitialDemoDmThreads(true));
           }
           if (!Array.isArray(saved.komaProfiles) || saved.komaProfiles.length === 0) {
-            setKomaProfiles(seedMod.getInitialDemoKomaProfiles(true));
+            setKomaProfiles((prev) =>
+              mergeKomaProfilesState({
+                incoming: seedMod.getInitialDemoKomaProfiles(true),
+                previous: prev,
+                source: 'demo',
+                hasSession: false,
+                allowDemoSeed: allowLocalDemo,
+                blockedAuthors: restoredBlocked,
+              })
+            );
           } else {
-            setKomaProfiles((prev) => mergeQaDemoById(prev, seedMod.INITIAL_KOMA_PROFILES));
+            setKomaProfiles((prev) =>
+              mergeKomaProfilesState({
+                incoming: prev,
+                previous: prev,
+                source: 'local',
+                hasSession: false,
+                allowDemoSeed: allowLocalDemo,
+                blockedAuthors: restoredBlocked,
+                demoSeed: seedMod.INITIAL_KOMA_PROFILES,
+              })
+            );
           }
           if (!Array.isArray(saved.komaThreads) || saved.komaThreads.length === 0) {
             setKomaThreads(seedMod.getInitialDemoKomaThreads(true));
@@ -1723,7 +1775,16 @@ function KomaNaviAppPageInner() {
       if (Array.isArray(saved.komaProfiles)) {
         const validKoma = saved.komaProfiles.filter((p): p is NonNullable<typeof p> => Boolean(p && typeof p === 'object' && p.specs && p.konomiCards));
         if (validKoma.length === saved.komaProfiles.length && validKoma.length > 0) {
-          setKomaProfiles(allowLocalDemo ? validKoma : filterOutDemoKomaProfiles(validKoma));
+          setKomaProfiles((prev) =>
+            mergeKomaProfilesState({
+              incoming: validKoma,
+              previous: prev,
+              source: 'local',
+              hasSession: false,
+              allowDemoSeed: allowLocalDemo,
+              blockedAuthors: restoredBlocked,
+            })
+          );
         }
       }
       if (Array.isArray(saved.komaThreads)) {
@@ -2445,6 +2506,13 @@ function KomaNaviAppPageInner() {
   }, []);
 
   const uniRef = useRef(uni);
+  useEffect(() => {
+    void prewarmPublicImagesFromDisk(140);
+  }, []);
+  useEffect(() => {
+    if (!sessionUserId) return;
+    void prewarmRecentPrivateChatThumbsFromDisk(sessionUserId, 80);
+  }, [sessionUserId]);
   useSupabaseSessionSync({
     uni,
     isGuest,
@@ -2463,6 +2531,7 @@ function KomaNaviAppPageInner() {
     setCampusData,
     setRemoteSynced,
     setRemotePlanIds,
+    setBlockedAuthors,
     setIsAdminUser,
   });
 
@@ -7056,22 +7125,14 @@ function KomaNaviAppPageInner() {
             setEmail('');
             setAuthPrefill((prev) => ({ seq: prev.seq + 1, mode: 'login', signupStep: 1 }));
             saveByokApiKey('');
-            if (prevUid && typeof window !== 'undefined') {
-              try {
-                window.localStorage.removeItem('kn.location.optIn.' + prevUid);
-              } catch {
-                // Ignore storage failures
-              }
-            }
-            clearPersistedState();
-            void clearDeviceIndexedDbCaches();
-            clearPrivateChatMediaUrlCache();
-            clearRecentChatFiles();
+            void runAccountExitCleanup({
+              prevUserId: prevUid,
+              reason: 'logout',
+            });
             if (prevUid) {
               setSessionUserId(null);
               void Promise.allSettled([
                 clearCampusLocationPing(prevUid),
-                clearTimetableWidgetSnapshot(),
                 cancelAllTaskReminderNotifications(),
               ]);
               void signOutSupabase();
@@ -7112,15 +7173,10 @@ function KomaNaviAppPageInner() {
             clearMemberPreservedLocalState();
             guestPlansBeforeAuthRef.current.wasGuest = false;
             saveByokApiKey('');
-            if (prevUid && typeof window !== 'undefined') {
-              try {
-                window.localStorage.removeItem('kn.location.optIn.' + prevUid);
-              } catch {
-                // Ignore storage failures
-              }
-            }
-            clearPersistedState();
-            void clearDeviceIndexedDbCaches();
+            await runAccountExitCleanup({
+              prevUserId: prevUid,
+              reason: 'delete_account',
+            });
             clearAppInstallAnchor();
             setExp(0);
             setPeerDriftPts(0);

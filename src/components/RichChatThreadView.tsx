@@ -1851,8 +1851,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         wallpaperUrl?.startsWith('data:image/') ? 'bg-[#FFFFFF]' : ''
       }`}
     >
-      {/* Top Header with Clickable Profile + Search + Menu Drawer — KakaoTalk Continuous Top */}
-      <header className="px-2.5 sm:px-3.5 py-2.5 border-b border-black/[0.06] flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 w-full max-w-full">
+      {/* Top Header with Clickable Profile + Search + Menu Drawer — White Top Bar */}
+      <header className="px-2.5 sm:px-3.5 py-2.5 bg-[var(--kn-surface)] border-b border-black/[0.06] flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 w-full max-w-full">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
           <button
             type="button"

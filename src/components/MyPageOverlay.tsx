@@ -10,6 +10,8 @@ import {
   useExpandableSheet,
 } from '@/lib/useSwipeToClose';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { CachedNativeImg } from '@/components/CachedImage';
+import { ZoomablePhotoStage } from '@/components/ZoomablePhotoStage';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
 import { processImageForUpload } from '@/lib/media/imageProcessor';
 import { blobToDataUrl, clearPrivateChatMediaUrlCache } from '@/lib/media/mediaUploadClient';
@@ -1797,31 +1799,33 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               </button>
             </div>
             <div className="flex-1 min-h-0 flex items-center justify-center p-4">
-              {props.customPhotoUrl && !isDefaultDoodleAssetUrl(props.customPhotoUrl) ? (
-                <div onClick={(e) => e.stopPropagation()} className="relative max-w-[92vw] max-h-[82dvh] flex items-center justify-center">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={props.customPhotoUrl}
-                    alt="プロフィール写真"
-                    className="max-w-full max-h-[82dvh] w-auto h-auto object-contain rounded-2xl shadow-2xl select-none"
-                  />
-                </div>
-              ) : (
-                <div onClick={(e) => e.stopPropagation()} className="flex flex-col items-center gap-3">
-                  <div className="w-[240px] h-[240px] sm:w-[280px] sm:h-[280px] rounded-full bg-[#FFFFFF] border-4 border-white/20 shadow-2xl flex items-center justify-center overflow-hidden p-5">
-                    <NextImage
-                      src={props.customPhotoUrl && isDefaultDoodleAssetUrl(props.customPhotoUrl) ? props.customPhotoUrl : `/assets/doodles/doodle_${curDoodle.no}.png`}
-                      alt={`No.${curDoodle.no} ${curDoodle.name}`}
-                      width={260}
-                      height={260}
-                      className="w-full h-full object-contain select-none"
+              <ZoomablePhotoStage resetKey={props.customPhotoUrl ?? curDoodle.no}>
+                {props.customPhotoUrl && !isDefaultDoodleAssetUrl(props.customPhotoUrl) ? (
+                  <div className="relative max-w-[92vw] max-h-[82dvh] flex items-center justify-center pointer-events-none">
+                    <CachedNativeImg
+                      src={props.customPhotoUrl}
+                      alt="プロフィール写真"
+                      draggable={false}
+                      className="max-w-full max-h-[82dvh] w-auto h-auto object-contain rounded-2xl shadow-2xl select-none"
                     />
                   </div>
-                  <span className="px-3 py-1 kn-tag bg-white/15 text-white/90 text-[11.5px]">
-                    No.{curDoodle.no} {curDoodle.name}
-                  </span>
-                </div>
-              )}
+                ) : (
+                  <div className="flex flex-col items-center gap-3 pointer-events-none">
+                    <div className="w-[240px] h-[240px] sm:w-[280px] sm:h-[280px] rounded-full bg-[#FFFFFF] border-4 border-white/20 shadow-2xl flex items-center justify-center overflow-hidden p-5">
+                      <NextImage
+                        src={props.customPhotoUrl && isDefaultDoodleAssetUrl(props.customPhotoUrl) ? props.customPhotoUrl : `/assets/doodles/doodle_${curDoodle.no}.png`}
+                        alt={`No.${curDoodle.no} ${curDoodle.name}`}
+                        width={260}
+                        height={260}
+                        className="w-full h-full object-contain select-none"
+                      />
+                    </div>
+                    <span className="px-3 py-1 kn-tag bg-white/15 text-white/90 text-[11.5px]">
+                      No.{curDoodle.no} {curDoodle.name}
+                    </span>
+                  </div>
+                )}
+              </ZoomablePhotoStage>
             </div>
             <div className="pb-[max(1rem,env(safe-area-inset-bottom,0px))]" />
           </div>

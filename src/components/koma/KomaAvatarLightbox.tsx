@@ -3,10 +3,12 @@
 import React from 'react';
 import Image from 'next/image';
 import { AppIcon } from '@/components/AppIcon';
+import { CachedNextImage } from '@/components/CachedImage';
 import { EditorialPhoto } from '@/components/EditorialPhoto';
 import { isDefaultDoodleAssetUrl } from '@/components/UserAvatar';
 import { ModalPortal } from '@/components/ModalPortal';
 import { DOODLE_LIST } from '@/data/constants';
+import { usePhotoZoom } from '@/hooks/usePhotoZoom';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import type { KomaPhotoItem } from '@/types/komanavi';
@@ -104,8 +106,6 @@ export function KomaAvatarLightbox({
     suppressClick: boolean;
   }>({ active: false, mode: null, sx: 0, sy: 0, dx: 0, dy: 0, t0: 0, pointerId: null, suppressClick: false });
 
-  if (!open) return null;
-
   const basePhotos = photos ?? [];
   const slides: LightboxSlide[] =
     basePhotos.length > 0
@@ -137,6 +137,13 @@ export function KomaAvatarLightbox({
       : activeSlide?.kind === 'avatar'
         ? activeSlide.caption
         : caption;
+
+  const zoom = usePhotoZoom({
+    resetKey: `${open ? '1' : '0'}:${safeIdx}:${resolvedCustomUrl ?? resolvedScene ?? ''}`,
+    disabled: !open,
+  });
+
+  if (!open) return null;
 
   const safeDoodleIdx =
     typeof doodleIdx === 'number' ? ((doodleIdx % DOODLE_LIST.length) + DOODLE_LIST.length) % DOODLE_LIST.length : 0;
@@ -269,6 +276,14 @@ export function KomaAvatarLightbox({
     onChangePhotoIndex((safeIdx + delta + total) % total);
   };
 
+  const zoomLayerStyle: React.CSSProperties = {
+    transform: `translate3d(${zoom.offset.x}px, ${zoom.offset.y}px, 0) scale(${zoom.scale})`,
+    transition: zoom.isAnimating
+      ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)'
+      : 'none',
+    willChange: 'transform',
+  };
+
   return (
     <ModalPortal>
       <div
@@ -276,6 +291,7 @@ export function KomaAvatarLightbox({
         aria-modal="true"
         aria-label={`${name}のプロフィール写真`}
         onClick={(e) => {
+          if (zoom.consumeSuppressedClick() || zoom.isZoomed) return;
           if (swipeStateRef.current.suppressClick) {
             swipeStateRef.current.suppressClick = false;
             return;
@@ -289,12 +305,24 @@ export function KomaAvatarLightbox({
           onClick={(e) => e.stopPropagation()}
           className="px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-2 flex items-center justify-between gap-2 shrink-0"
         >
-          <div className="min-w-0">
-            <div className="text-sm font-bold truncate">{name}</div>
-            {(subtitle || (hasGallery && total > 1)) && (
-              <div className="text-[11px] text-white/70 truncate font-num">
-                {[hasGallery && total > 1 ? `${safeIdx + 1} / ${total}` : null, subtitle].filter(Boolean).join(' · ')}
-              </div>
+          <div className="min-w-0 flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="text-sm font-bold truncate">{name}</div>
+              {(subtitle || (hasGallery && total > 1)) && (
+                <div className="text-[11px] text-white/70 truncate font-num">
+                  {[hasGallery && total > 1 ? `${safeIdx + 1} / ${total}` : null, subtitle].filter(Boolean).join(' · ')}
+                </div>
+              )}
+            </div>
+            {zoom.isZoomed && (
+              <button
+                type="button"
+                onClick={() => zoom.resetZoom(true)}
+                aria-label="拡大率をリセット"
+                className="px-2 py-0.5 rounded-full bg-white/15 text-[11px] font-num font-bold text-white/90 shrink-0 smooth-tap"
+              >
+                {Math.round(zoom.scale * 100)}%
+              </button>
             )}
           </div>
           <button
@@ -308,32 +336,63 @@ export function KomaAvatarLightbox({
         </div>
 
         <div
-          ref={lightboxWrapRef}
+          ref={(el) => {
+            lightboxWrapRef.current = el;
+            zoom.stageRef.current = el;
+          }}
           onTouchStart={(e) => {
+            zoom.handlers.onTouchStart(e);
+            if (e.touches.length >= 2 || zoom.isZoomed) {
+              swipeStateRef.current.active = false;
+              swipeStateRef.current.mode = null;
+              return;
+            }
             if (e.touches.length === 1) beginSwipe(e.touches[0].clientX, e.touches[0].clientY, null);
           }}
           onTouchMove={(e) => {
+            zoom.handlers.onTouchMove(e);
+            if (e.touches.length >= 2 || zoom.isZoomed) return;
             if (e.touches.length === 1) moveSwipe(e.touches[0].clientX, e.touches[0].clientY, null);
           }}
-          onTouchEnd={endSwipe}
+          onTouchEnd={(e) => {
+            zoom.handlers.onTouchEnd(e);
+            if (zoom.isZoomed || e.touches.length > 0) {
+              swipeStateRef.current.active = false;
+              swipeStateRef.current.mode = null;
+              return;
+            }
+            endSwipe();
+          }}
           onTouchCancel={() => {
+            zoom.handlers.onTouchCancel();
             swipeStateRef.current.active = false;
             resetLightboxGesture(true);
           }}
           onPointerDown={(e) => {
-            if (e.pointerType === 'touch' || e.button !== 0) return;
+            if (e.pointerType === 'touch' || e.button !== 0 || zoom.isZoomed) return;
             beginSwipe(e.clientX, e.clientY, e.pointerId);
           }}
           onPointerMove={(e) => {
-            if (e.pointerType === 'touch') return;
+            if (e.pointerType === 'touch' || zoom.isZoomed) return;
             moveSwipe(e.clientX, e.clientY, e.pointerId);
           }}
-          onPointerUp={endSwipe}
+          onPointerUp={() => {
+            if (zoom.isZoomed) return;
+            endSwipe();
+          }}
           onPointerCancel={() => {
             swipeStateRef.current.active = false;
             resetLightboxGesture(true);
           }}
-          className="relative flex-1 min-h-0 w-full flex items-center justify-center p-4 select-none overflow-hidden touch-none"
+          onMouseDown={zoom.handlers.onMouseDown}
+          onMouseMove={zoom.handlers.onMouseMove}
+          onMouseUp={zoom.handlers.onMouseUp}
+          onMouseLeave={zoom.handlers.onMouseLeave}
+          onDoubleClick={zoom.handlers.onDoubleClick}
+          style={{ touchAction: 'none' }}
+          className={`relative flex-1 min-h-0 w-full flex items-center justify-center p-4 select-none overflow-hidden touch-none ${
+            zoom.isZoomed ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'
+          }`}
         >
           {hasGallery && total > 1 ? (
             <div onClick={(e) => e.stopPropagation()} className="relative w-full h-full max-w-full max-h-[75dvh] overflow-hidden">
@@ -351,89 +410,100 @@ export function KomaAvatarLightbox({
                   <div
                     key={i}
                     style={{ width: `${100 / total}%` }}
-                    className="relative h-full shrink-0 flex items-center justify-center px-1"
+                    className="relative h-full shrink-0 flex items-center justify-center px-1 overflow-hidden"
                   >
-                    {sl.kind === 'avatar' ? (
-                      sl.customPhotoUrl && !isDefaultDoodleAssetUrl(sl.customPhotoUrl) ? (
-                        <div className="relative w-full h-full">
-                          <Image
-                            src={sl.customPhotoUrl}
-                            alt={sl.caption || `${name}のプロフィール写真`}
-                            fill
-                            sizes="100vw"
-                            className="object-contain pointer-events-none"
+                    <div
+                      style={i === safeIdx ? zoomLayerStyle : undefined}
+                      className="w-full h-full flex items-center justify-center"
+                    >
+                      {sl.kind === 'avatar' ? (
+                        sl.customPhotoUrl && !isDefaultDoodleAssetUrl(sl.customPhotoUrl) ? (
+                          <div className="relative w-full h-full">
+                            <CachedNextImage
+                              src={sl.customPhotoUrl}
+                              alt={sl.caption || `${name}のプロフィール写真`}
+                              fill
+                              sizes="100vw"
+                              className="object-contain pointer-events-none"
+                            />
+                          </div>
+                        ) : (
+                          <DoodleLightboxCircle
+                            src={sl.customPhotoUrl && isDefaultDoodleAssetUrl(sl.customPhotoUrl) ? sl.customPhotoUrl : `/assets/doodles/doodle_${doodle.no}.png`}
+                            alt={`No.${doodle.no} ${doodle.name}`}
+                            badge={`代表プロフィール画像 · No.${doodle.no} ${doodle.name}`}
+                            pointerNone
                           />
-                        </div>
-                      ) : (
-                        <DoodleLightboxCircle
-                          src={sl.customPhotoUrl && isDefaultDoodleAssetUrl(sl.customPhotoUrl) ? sl.customPhotoUrl : `/assets/doodles/doodle_${doodle.no}.png`}
-                          alt={`No.${doodle.no} ${doodle.name}`}
-                          badge={`代表プロフィール画像 · No.${doodle.no} ${doodle.name}`}
-                          pointerNone
-                        />
-                      )
-                    ) : sl.photo.customUrl ? (
-                      isDefaultDoodleAssetUrl(sl.photo.customUrl) ? (
-                        <DoodleLightboxCircle
-                          src={sl.photo.customUrl}
-                          alt={sl.photo.caption || `${name}のプロフィール写真 ${i + 1}`}
-                          pointerNone
-                        />
-                      ) : (
-                        <div className="relative w-full h-full">
-                          <Image
+                        )
+                      ) : sl.photo.customUrl ? (
+                        isDefaultDoodleAssetUrl(sl.photo.customUrl) ? (
+                          <DoodleLightboxCircle
                             src={sl.photo.customUrl}
                             alt={sl.photo.caption || `${name}のプロフィール写真 ${i + 1}`}
-                            fill
-                            sizes="100vw"
-                            className="object-contain pointer-events-none"
+                            pointerNone
                           />
+                        ) : (
+                          <div className="relative w-full h-full">
+                            <CachedNextImage
+                              src={sl.photo.customUrl}
+                              alt={sl.photo.caption || `${name}のプロフィール写真 ${i + 1}`}
+                              fill
+                              sizes="100vw"
+                              className="object-contain pointer-events-none"
+                            />
+                          </div>
+                        )
+                      ) : (
+                        <div className="relative aspect-[4/5] w-full max-w-[min(100%,440px)] rounded-3xl overflow-hidden border border-white/15 shadow-2xl">
+                          <EditorialPhoto scene={sl.photo.scene} caption={sl.photo.caption} />
                         </div>
-                      )
-                    ) : (
-                      <div className="relative aspect-[4/5] w-full max-w-[min(100%,440px)] rounded-3xl overflow-hidden border border-white/15 shadow-2xl">
-                        <EditorialPhoto scene={sl.photo.scene} caption={sl.photo.caption} />
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
           ) : resolvedCustomUrl ? (
-            isDefaultDoodleAssetUrl(resolvedCustomUrl) ? (
-              <DoodleLightboxCircle
-                src={resolvedCustomUrl}
-                alt={resolvedCaption || `${name}のプロフィール写真`}
-                stopProp
-              />
-            ) : (
-              <div onClick={(e) => e.stopPropagation()} className="relative w-full h-full max-w-full max-h-[75dvh]">
-                <Image
+            <div style={zoomLayerStyle} className="w-full h-full max-w-full max-h-[75dvh] flex items-center justify-center">
+              {isDefaultDoodleAssetUrl(resolvedCustomUrl) ? (
+                <DoodleLightboxCircle
                   src={resolvedCustomUrl}
                   alt={resolvedCaption || `${name}のプロフィール写真`}
-                  fill
-                  sizes="100vw"
-                  className="object-contain"
+                  stopProp
                 />
-              </div>
-            )
+              ) : (
+                <div onClick={(e) => e.stopPropagation()} className="relative w-full h-full">
+                  <CachedNextImage
+                    src={resolvedCustomUrl}
+                    alt={resolvedCaption || `${name}のプロフィール写真`}
+                    fill
+                    sizes="100vw"
+                    className="object-contain pointer-events-none"
+                  />
+                </div>
+              )}
+            </div>
           ) : resolvedScene ? (
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="relative aspect-[4/5] w-full max-w-[min(100%,440px)] rounded-3xl overflow-hidden border border-white/15 shadow-2xl"
-            >
-              <EditorialPhoto scene={resolvedScene} caption={resolvedCaption} />
+            <div style={zoomLayerStyle} className="w-full h-full flex items-center justify-center">
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="relative aspect-[4/5] w-full max-w-[min(100%,440px)] rounded-3xl overflow-hidden border border-white/15 shadow-2xl"
+              >
+                <EditorialPhoto scene={resolvedScene} caption={resolvedCaption} />
+              </div>
             </div>
           ) : (
-            <DoodleLightboxCircle
-              src={`/assets/doodles/doodle_${doodle.no}.png`}
-              alt={`No.${doodle.no} ${doodle.name}`}
-              badge={`キャラクターアイコン · No.${doodle.no} ${doodle.name}`}
-              stopProp
-            />
+            <div style={zoomLayerStyle} className="flex items-center justify-center">
+              <DoodleLightboxCircle
+                src={`/assets/doodles/doodle_${doodle.no}.png`}
+                alt={`No.${doodle.no} ${doodle.name}`}
+                badge={`キャラクターアイコン · No.${doodle.no} ${doodle.name}`}
+                stopProp
+              />
+            </div>
           )}
 
-          {hasGallery && total > 1 && onChangePhotoIndex && (
+          {hasGallery && total > 1 && onChangePhotoIndex && !zoom.isZoomed && (
             <>
               {(
                 [

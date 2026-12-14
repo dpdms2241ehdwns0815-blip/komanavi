@@ -89,12 +89,15 @@ test('0-2 & Item 4 contracts: migration timestamps unique, logout cancels timers
   assert.ok(deletedDbs.includes('komanavi_catalog_v3'));
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const cleanupSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/sessionCleanup.ts'), 'utf8');
   const logoutSection = pageSrc.slice(pageSrc.indexOf('onLogout={() =>'), pageSrc.indexOf('onDeleteAccount={async'));
   assert.ok(logoutSection.includes('cancelPendingPersistedState()'));
-  assert.ok(logoutSection.includes("window.localStorage.removeItem('kn.location.optIn.' + prevUid)"));
-  assert.ok(logoutSection.includes('clearPersistedState()'));
-  assert.ok(logoutSection.includes('clearDeviceIndexedDbCaches()'));
+  assert.ok(logoutSection.includes('runAccountExitCleanup('));
   assert.ok(logoutSection.includes('clearCampusLocationPing(prevUid)'));
+  assert.ok(cleanupSrc.includes('kn.location.optIn.'));
+  assert.ok(cleanupSrc.includes('clearPersistedState()'));
+  assert.ok(cleanupSrc.includes('clearDeviceIndexedDbCaches()'));
+  assert.ok(cleanupSrc.includes('clearTimetableWidgetSnapshot()'));
 });
 
 test('Item 1: liveLocationAndPush resolves registration vs transit favorites race and sync-transit checks all area troubles', async () => {

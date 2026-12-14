@@ -20,6 +20,7 @@ import { coerceCourseTextField } from '@/lib/textNormalize';
 import { OFFICIAL_BOARDS, TT_COLORS } from '@/data/constants';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { dispatchSocialPushEvent, unregisterNativePushToken } from '@/lib/liveLocationAndPush';
+import { clearPublicImageCache } from '@/lib/media/publicImageCache';
 import { formatSocialChatPushPreview } from '@/lib/pushNavigation';
 import { classifyQualityTier } from '@/lib/aiModelPolicy';
 import { getCurrentSemester } from '@/config/appMode';
@@ -358,8 +359,15 @@ export function clearPersistedState(): void {
 }
 
 export async function clearDeviceIndexedDbCaches(): Promise<void> {
+  void clearPublicImageCache();
   if (typeof indexedDB === 'undefined') return;
-  const dbNames = ['komanavi_device_gallery_v1', 'komanavi_catalog_v3', 'komanavi_catalog_v2'];
+  const dbNames = [
+    'komanavi_chat_thumb_cache_v1',
+    'komanavi_public_image_cache_v1',
+    'komanavi_device_gallery_v1',
+    'komanavi_catalog_v3',
+    'komanavi_catalog_v2',
+  ];
   await Promise.all(
     dbNames.map(
       (name) =>

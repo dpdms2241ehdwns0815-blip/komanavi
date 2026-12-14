@@ -3693,8 +3693,8 @@ export function CampusGroupsAndOpenChat({
               activeRoomWallpaper?.startsWith('data:image/') ? 'bg-[#FFFFFF]' : ''
             }`}
           >
-            {/* Header with Clean Club Info + Search + Menu Drawer — KakaoTalk Continuous Top */}
-            <div className="px-2.5 sm:px-4 py-2.5 sm:py-3 border-b border-black/[0.06] flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 w-full max-w-full">
+            {/* Header with Clean Club Info + Search + Menu Drawer — White Top Bar */}
+            <div className="px-2.5 sm:px-4 py-2.5 sm:py-3 bg-[var(--kn-surface)] border-b border-black/[0.06] flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 w-full max-w-full">
               <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
                 <button
                   type="button"

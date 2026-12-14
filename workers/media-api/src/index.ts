@@ -36,10 +36,10 @@ import type {
 
 export const STRICT_BYTE_CAPS = {
   avatar: 122_880, // 120 KB
-  standard: 204_800, // 200 KB
-  hd: 512_000, // 500 KB
+  standard: 409_600, // 400 KB
+  hd: 1_572_864, // 1.5 MB
   thumbAvatar: 25_600, // 25 KB
-  thumbDefault: 40_960, // 40 KB
+  thumbDefault: 98_304, // 96 KB (640px Retina thumb)
 } as const;
 
 const VALID_PURPOSES = new Set<MediaPurpose>(['avatar', 'board', 'chat', 'course_note']);
@@ -173,7 +173,7 @@ export function validatePresignPayload(
   if (body.bytes > maxBytes) {
     return { ok: false, error: `BYTES_EXCEED_CAP:${maxBytes}` };
   }
-  const maxSide = body.purpose === 'avatar' ? 800 : body.mode === 'hd' ? 1920 : 1200;
+  const maxSide = body.purpose === 'avatar' ? 800 : body.mode === 'hd' ? 2560 : 1600;
   if ([body.width, body.height].some((value) => value !== undefined && (!Number.isSafeInteger(value) || value <= 0 || value > maxSide))) {
     return { ok: false, error: 'DIMENSIONS_EXCEED_CAP' };
   }
@@ -486,6 +486,37 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
     return { ok: true, userId: verified.claims.sub };
   }
 
+  async function enforceUploadRateLimit(
+    env: MediaApiEnv,
+    userId: string,
+    cors: Record<string, string>
+  ): Promise<Response | null> {
+    const rateLimiter =
+      deps.rateLimiter ??
+      new UserUploadRateLimiter((key, maxHits, windowSec) =>
+        checkUploadRateLimitRpc(env, fetcher, key, maxHits, windowSec)
+      );
+    const rl = await rateLimiter.checkAndConsume(userId);
+    if (!rl.available) {
+      return jsonResponse({ ok: false, error: 'UPLOAD_RATE_LIMIT_UNAVAILABLE' }, 503, cors, {
+        'Retry-After': String(rl.retryAfterSec),
+      });
+    }
+    if (!rl.allowed) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: 'UPLOAD_RATE_LIMIT_EXCEEDED',
+          retryAfterSec: rl.retryAfterSec,
+        },
+        429,
+        cors,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+    return null;
+  }
+
   async function fetchHandler(req: Request, env: MediaApiEnv): Promise<Response> {
     const cors = buildCorsHeaders(req, env);
     if (req.method === 'OPTIONS') {
@@ -615,14 +646,8 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
       }
       const data = validated.data;
 
-      const rate = await rateLimiter.consume(auth.userId);
-      if (!rate.allowed) {
-        return jsonResponse(
-          { ok: false, error: 'RATE_LIMIT_EXCEEDED', retryAfter: rate.retryAfterSec },
-          429,
-          { ...cors, 'Retry-After': String(rate.retryAfterSec) }
-        );
-      }
+      const rateLimitResponse = await enforceUploadRateLimit(env, auth.userId, cors);
+      if (rateLimitResponse) return rateLimitResponse;
 
       if (data.purpose === 'chat') {
         const isMember = await store.isThreadParticipant(data.threadId!, auth.userId);
@@ -745,29 +770,8 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
       const auth = await authenticate(req, env);
       if (!auth.ok) return jsonResponse({ ok: false, error: auth.error }, auth.status, cors);
 
-      const rateLimiter =
-        deps.rateLimiter ??
-        new UserUploadRateLimiter((key, maxHits, windowSec) =>
-          checkUploadRateLimitRpc(env, fetcher, key, maxHits, windowSec)
-        );
-      const rl = await rateLimiter.checkAndConsume(auth.userId);
-      if (!rl.available) {
-        return jsonResponse({ ok: false, error: 'UPLOAD_RATE_LIMIT_UNAVAILABLE' }, 503, cors, {
-          'Retry-After': String(rl.retryAfterSec),
-        });
-      }
-      if (!rl.allowed) {
-        return jsonResponse(
-          {
-            ok: false,
-            error: 'UPLOAD_RATE_LIMIT_EXCEEDED',
-            retryAfterSec: rl.retryAfterSec,
-          },
-          429,
-          cors,
-          { 'Retry-After': String(rl.retryAfterSec) }
-        );
-      }
+      const rateLimitResponse = await enforceUploadRateLimit(env, auth.userId, cors);
+      if (rateLimitResponse) return rateLimitResponse;
 
       const rawBody = (await req.json().catch(() => null)) as Partial<PresignRequestBody> | null;
       if (!rawBody) {

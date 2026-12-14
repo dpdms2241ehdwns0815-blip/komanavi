@@ -2,7 +2,11 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { AppIcon } from '@/components/AppIcon';
+import { CachedNativeImg } from '@/components/CachedImage';
 import { ModalPortal } from '@/components/ModalPortal';
+import { ZoomablePhotoStage } from '@/components/ZoomablePhotoStage';
+import { useCachedImageSrc } from '@/hooks/useCachedImageSrc';
+import { prefetchPublicImages } from '@/lib/media/publicImageCache';
 import {
   BOARD_MAX_EMBED_LINKS,
   parseExternalMediaEmbed,
@@ -26,17 +30,19 @@ function ShimmerBoardImg({
   height: number;
   objectFit?: 'cover' | 'contain';
 }) {
+  const cached = useCachedImageSrc(src);
+  const resolvedSrc = cached.src || src;
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(() => cached.isCachedSync);
 
   useEffect(() => {
     const el = imgRef.current;
-    if (el && el.complete && el.naturalWidth > 0) {
+    if (cached.isCachedSync || (el && el.complete && el.naturalWidth > 0)) {
       setLoaded(true);
     } else {
       setLoaded(false);
     }
-  }, [src]);
+  }, [resolvedSrc, cached.isCachedSync]);
 
   return (
     <>
@@ -46,14 +52,17 @@ function ShimmerBoardImg({
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         ref={imgRef}
-        src={src}
+        src={resolvedSrc}
         alt={alt}
         width={width}
         height={height}
         loading="lazy"
         decoding="async"
         onLoad={() => setLoaded(true)}
-        onError={() => setLoaded(true)}
+        onError={() => {
+          cached.onImageError();
+          setLoaded(true);
+        }}
         className={`relative z-10 w-full ${
           objectFit === 'contain' ? 'h-auto max-h-[75dvh] object-contain mx-auto' : 'h-full object-cover'
         } transition-opacity duration-150 ${loaded ? 'opacity-100' : 'opacity-0'}`}
@@ -159,6 +168,14 @@ export function BoardDetailImageGallery({
   images?: BoardPostImage[];
   onOpenLightbox: (index: number) => void;
 }) {
+  useEffect(() => {
+    if (!images || images.length === 0) return;
+    prefetchPublicImages(
+      images.map((img) => img.url || img.thumbUrl),
+      12
+    );
+  }, [images]);
+
   if (!images || images.length === 0) return null;
 
   return (
@@ -377,7 +394,6 @@ export function BoardImageLightboxModal({
     { topColor: '#000000', bottomColor: '#000000', dark: true },
     { topColor: '#000000', bottomColor: '#000000', dark: true }
   );
-  const swipeRef = useRef<{ x: number; y: number; axis: 'pending' | 'horizontal' | 'vertical' } | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
   if (images.length === 0) return null;
@@ -400,36 +416,6 @@ export function BoardImageLightboxModal({
     <ModalPortal>
       <div
         onClick={onClose}
-        onTouchStart={(e) => {
-          const touch = e.touches.length === 1 ? e.touches[0] : null;
-          swipeRef.current = touch ? { x: touch.clientX, y: touch.clientY, axis: 'pending' } : null;
-        }}
-        onTouchMove={(e) => {
-          const st = swipeRef.current;
-          if (!st) return;
-          if (e.touches.length !== 1) {
-            swipeRef.current = null;
-            return;
-          }
-          if (st.axis !== 'pending') return;
-          const dx = e.touches[0].clientX - st.x;
-          const dy = e.touches[0].clientY - st.y;
-          if (Math.hypot(dx, dy) < 12) return;
-          st.axis = Math.abs(dx) > Math.abs(dy) * 1.5 ? 'horizontal' : 'vertical';
-        }}
-        onTouchEnd={(e) => {
-          const st = swipeRef.current;
-          swipeRef.current = null;
-          if (!st || st.axis !== 'horizontal' || e.touches.length !== 0) return;
-          const endX = e.changedTouches[0]?.clientX ?? st.x;
-          const dx = endX - st.x;
-          if (dx <= -48 && safeIdx < images.length - 1) {
-            onChangeIndex(safeIdx + 1);
-          } else if (dx >= 48 && safeIdx > 0) {
-            onChangeIndex(safeIdx - 1);
-          }
-        }}
-        onTouchCancel={() => { swipeRef.current = null; }}
         className="absolute inset-0 z-[75] bg-black text-white flex flex-col justify-between anim-fade"
       >
         <div
@@ -483,15 +469,22 @@ export function BoardImageLightboxModal({
         </div>
 
         <div className="relative flex-1 min-h-0 w-full flex items-center justify-center px-2 select-none">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={current.url}
-            alt={`拡大画像 ${safeIdx + 1}`}
-            width={current.width || 1200}
-            height={current.height || 900}
-            onClick={(e) => e.stopPropagation()}
-            className="max-w-full max-h-full object-contain rounded-lg"
-          />
+          <ZoomablePhotoStage
+            resetKey={`${safeIdx}:${current.url}`}
+            onHorizontalSwipe={(dir) => {
+              if (dir === 'next' && safeIdx < images.length - 1) onChangeIndex(safeIdx + 1);
+              else if (dir === 'prev' && safeIdx > 0) onChangeIndex(safeIdx - 1);
+            }}
+          >
+            <CachedNativeImg
+              src={current.url}
+              alt={`拡大画像 ${safeIdx + 1}`}
+              width={current.width || 1200}
+              height={current.height || 900}
+              draggable={false}
+              className="max-w-full max-h-full object-contain rounded-lg pointer-events-none"
+            />
+          </ZoomablePhotoStage>
 
           {images.length > 1 && safeIdx > 0 && (
             <div

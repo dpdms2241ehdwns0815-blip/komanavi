@@ -1696,7 +1696,17 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       {...homePull.handlers}
       className="pb-4 relative min-h-full bg-[var(--kn-bg)]"
     >
-      {/* Home Header stays pinned outside Pull-to-Refresh transform so sticky top-0 never detaches on scroll */}
+      <PullToRefreshIndicator
+        indicatorRef={homePull.indicatorRef}
+        pullPx={homePull.pullPx}
+        refreshing={homePull.refreshing}
+        armed={homePull.armed}
+      />
+      <div
+        ref={homePull.contentRef}
+        style={homePull.contentStyle}
+        className={`relative z-10 ${homePull.contentClassName}`}
+      >
       <AppHeader
         variant="canvas"
         left={<span className="kn-chapter-title min-w-0 truncate">{props.uni}</span>}
@@ -1729,18 +1739,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           </>
         }
       />
-      <div className="relative">
-      <PullToRefreshIndicator
-        indicatorRef={homePull.indicatorRef}
-        pullPx={homePull.pullPx}
-        refreshing={homePull.refreshing}
-        armed={homePull.armed}
-      />
-      <div
-        ref={homePull.contentRef}
-        style={homePull.contentStyle}
-        className={`relative z-10 ${homePull.contentClassName}`}
-      >
       {searchOpen && <HomeSearchOverlay
         query={searchQuery}
         uni={props.uni}
@@ -2220,12 +2218,26 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         )}
       </div>
     </div>
-    </div>
 
     {/* Dedicated Board Room Overlay (DCInside + Everytime Anonymity System) */}
       {activeBoardRoom && (
         <ModalPortal>
-          <div className="absolute inset-0 z-40 bg-[var(--kn-bg)] flex flex-col anim-slide">
+          <div
+            ref={roomPull.containerRef}
+            {...roomPull.handlers}
+            className="absolute inset-0 z-40 bg-[var(--kn-bg)] flex flex-col overflow-hidden anim-slide"
+          >
+            <PullToRefreshIndicator
+              indicatorRef={roomPull.indicatorRef}
+              pullPx={roomPull.pullPx}
+              refreshing={roomPull.refreshing}
+              armed={roomPull.armed}
+            />
+            <div
+              ref={roomPull.contentRef}
+              style={roomPull.contentStyle}
+              className={`relative z-10 flex-1 min-h-0 flex flex-col ${roomPull.contentClassName}`}
+            >
             <header className="glass-bar min-h-[52px] px-4 py-2.5 border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <button
@@ -2360,11 +2372,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             </div>
 
             <div
-              ref={(el) => {
-                boardRoomScrollRef.current = el;
-                roomPull.containerRef(el);
-              }}
-              {...roomPull.handlers}
+              ref={boardRoomScrollRef}
               onScroll={(e) => {
                 const next = e.currentTarget.scrollTop > 220;
                 if (next !== showScrollTopRef.current) {
@@ -2374,13 +2382,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               }}
               className="relative flex-1 overflow-y-auto no-scrollbar bg-[var(--kn-bg)] px-3.5 pt-2.5 pb-3.5"
             >
-              <PullToRefreshIndicator
-                indicatorRef={roomPull.indicatorRef}
-                pullPx={roomPull.pullPx}
-                refreshing={roomPull.refreshing}
-                armed={roomPull.armed}
-              />
-              <div ref={roomPull.contentRef} className="space-y-3 min-h-full">
+              <div className="space-y-3 min-h-full">
               {activeCourseTagFilter && (
                 <div className="px-3 py-2 kn-section-card flex items-center justify-between gap-2">
                   <span className="text-[12px] font-medium text-[var(--kn-text-primary)] truncate">
@@ -2479,6 +2481,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 </button>
               )}
               </div>
+            </div>
             </div>
           </div>
         </ModalPortal>

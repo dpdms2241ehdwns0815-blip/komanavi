@@ -489,12 +489,14 @@ export function PullToRefreshIndicator({
   refreshing,
   armed,
   inline = false,
+  safeTop = false,
 }: {
   indicatorRef?: React.RefObject<HTMLDivElement | null>;
   pullPx: number;
   refreshing: boolean;
   armed: boolean;
   inline?: boolean;
+  safeTop?: boolean;
 }) {
   const active = refreshing || pullPx > 4;
 
@@ -545,7 +547,7 @@ export function PullToRefreshIndicator({
         transform: refreshing ? 'translate3d(0, 10px, 0) scale(1)' : 'translate3d(0, -28px, 0) scale(0.72)',
         opacity: refreshing ? 1 : 0,
       }}
-      className="pointer-events-none absolute top-0 inset-x-0 z-30 flex items-center justify-center select-none will-change-transform"
+      className={`pointer-events-none absolute ${safeTop ? 'top-[var(--sat)]' : 'top-0'} inset-x-0 z-30 flex items-center justify-center select-none will-change-transform`}
     >
       <div className="px-3 py-1.5 rounded-full bg-[#FFFFFF] border border-line-subtle shadow-sm inline-flex items-center gap-2 text-[11px] font-semibold text-ink-secondary">
         <svg

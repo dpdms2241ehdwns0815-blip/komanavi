@@ -34,7 +34,7 @@ interface KomaInboxModalProps {
   searchOpen: boolean;
   onCloseSearch: () => void;
   onSwipeTab: (tab: 'feed' | 'my') => void;
-  renderChrome: (close: () => void) => React.ReactNode;
+  renderChrome: (close: () => void, part?: 'all' | 'header' | 'nav') => React.ReactNode;
   threads: KomaThread[];
   profiles: KomaProfile[];
   incomingRequests?: KomaIncomingTalkRequest[];
@@ -260,7 +260,24 @@ export function KomaInboxModal({
           {...inboxSwipe}
           className="relative w-full max-w-full h-full bg-[var(--kn-surface)] overflow-hidden flex flex-col touch-pan-y"
         >
-          {renderChrome(onCloseInbox)}
+          <div
+            ref={inboxPull.containerRef}
+            {...inboxPull.handlers}
+            className="relative flex-1 min-h-0 flex flex-col overflow-hidden"
+          >
+            <PullToRefreshIndicator
+              safeTop
+              indicatorRef={inboxPull.indicatorRef}
+              pullPx={inboxPull.pullPx}
+              refreshing={inboxPull.refreshing}
+              armed={inboxPull.armed}
+            />
+            <div
+              ref={inboxPull.contentRef}
+              style={inboxPull.contentStyle}
+              className={`relative z-10 flex-1 min-h-0 flex flex-col ${inboxPull.contentClassName}`}
+            >
+          {renderChrome(onCloseInbox, 'header')}
           {searchOpen && (
             <div className="mx-4 flex items-center gap-1 pb-2">
               <button type="button" aria-label="戻る" title="検索を閉じる" onClick={onCloseSearch} className="kn-press w-[44px] h-[44px]">←</button>
@@ -306,23 +323,13 @@ export function KomaInboxModal({
           <div key={activeTab} data-community-panel className={`flex flex-col flex-1 min-h-0 touch-pan-y ${tabAnimClass}`}>
           {activeTab === 'requests' ? (
             <div
-              ref={(el) => {
-                scrollBodyRef.current = el;
-                inboxPull.containerRef(el);
-              }}
-              {...inboxPull.handlers}
+              ref={scrollBodyRef}
               onClick={() => {
                 if (openMenuReqId) setOpenMenuReqId(null);
               }}
               className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-[var(--kn-surface)] overscroll-y-contain touch-pan-y"
             >
-              <PullToRefreshIndicator
-                indicatorRef={inboxPull.indicatorRef}
-                pullPx={inboxPull.pullPx}
-                refreshing={inboxPull.refreshing}
-                armed={inboxPull.armed}
-              />
-              <div ref={inboxPull.contentRef} className="min-h-full">
+              <div className="min-h-full">
               <div
                 className="px-3.5 pt-1 pb-[calc(7rem+var(--sab))] space-y-3 min-h-full"
               >
@@ -432,20 +439,10 @@ export function KomaInboxModal({
             </div>
           ) : combinedTalkItems.length === 0 ? (
             <div
-              ref={(el) => {
-                scrollBodyRef.current = el;
-                inboxPull.containerRef(el);
-              }}
-              {...inboxPull.handlers}
+              ref={scrollBodyRef}
               className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-[var(--kn-surface)] overscroll-y-contain touch-pan-y"
             >
-              <PullToRefreshIndicator
-                indicatorRef={inboxPull.indicatorRef}
-                pullPx={inboxPull.pullPx}
-                refreshing={inboxPull.refreshing}
-                armed={inboxPull.armed}
-              />
-              <div ref={inboxPull.contentRef} className="min-h-full px-3.5 pt-1 pb-[calc(7rem+var(--sab))]">
+              <div className="min-h-full px-3.5 pt-1 pb-[calc(7rem+var(--sab))]">
                 <div className="kn-section-card py-16 px-6 text-center space-y-3 text-[13px] text-[var(--kn-text-secondary)]">
                   <div className="font-semibold text-[var(--kn-text-primary)]">まだ進行中のトークはありません</div>
                   {incomingRequests.length > 0 && (
@@ -462,20 +459,10 @@ export function KomaInboxModal({
             </div>
           ) : (
             <div
-              ref={(el) => {
-                scrollBodyRef.current = el;
-                inboxPull.containerRef(el);
-              }}
-              {...inboxPull.handlers}
+              ref={scrollBodyRef}
               className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-[var(--kn-surface)] overscroll-y-contain touch-pan-y"
             >
-              <PullToRefreshIndicator
-                indicatorRef={inboxPull.indicatorRef}
-                pullPx={inboxPull.pullPx}
-                refreshing={inboxPull.refreshing}
-                armed={inboxPull.armed}
-              />
-              <div ref={inboxPull.contentRef} className="min-h-full px-3.5 pt-1 pb-[calc(7rem+var(--sab))]">
+              <div className="min-h-full px-3.5 pt-1 pb-[calc(7rem+var(--sab))]">
               <div
                 className="kn-inbox-list rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] overflow-hidden"
               >
@@ -647,6 +634,9 @@ export function KomaInboxModal({
           )}
 
           </div>
+            </div>
+          </div>
+          {renderChrome(onCloseInbox, 'nav')}
 
           {actionSheetThread && (() => {
             const isGroup = actionSheetThread.kind === 'group';

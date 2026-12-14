@@ -440,7 +440,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   if (props.isGuest) {
     return (
       <div className="relative w-full max-w-full min-h-full bg-[var(--kn-bg)] flex flex-col pb-16">
-        <AppHeader title="メッセージ" />
+        <AppHeader title="メッセージ" className="!bg-[#FFFFFF]" />
         <div className="flex-1 flex items-center justify-center px-4 py-10">
           <div className="w-full max-w-[340px] kn-section-card p-6 text-center space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-primary)]">
@@ -499,7 +499,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
       <div>
         <AppHeader
           title="メッセージ"
-          className="!border-b-0"
+          className="!bg-[#FFFFFF] !border-b-0"
           right={
             <HeaderPill
               type="button"

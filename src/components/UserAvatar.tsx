@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { DOODLE_LIST } from '@/data/constants';
+import { useCachedImageSrc } from '@/hooks/useCachedImageSrc';
 
 interface UserAvatarProps {
   doodleIdx: number;
@@ -21,6 +22,7 @@ export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10',
   const safeIdx = ((doodleIdx % 35) + 35) % 35;
   const doodle = DOODLE_LIST[safeIdx];
   const isDoodleCustom = isDefaultDoodleAssetUrl(customPhotoUrl);
+  const cachedAvatar = useCachedImageSrc(customPhotoUrl && !isDoodleCustom ? customPhotoUrl : null);
   const isDefaultIcon = !customPhotoUrl || customFailed || isDoodleCustom;
   const backgroundClass = isDefaultIcon || framed
     ? 'bg-[#FFFFFF]'
@@ -32,18 +34,22 @@ export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10',
   }, [doodle.no, customPhotoUrl]);
 
   if (customPhotoUrl && !customFailed) {
+    const resolvedSrc = isDoodleCustom ? customPhotoUrl : (cachedAvatar.src || customPhotoUrl);
     return (
       <div className={`${sizeClass} aspect-square rounded-full overflow-hidden ${backgroundClass} shrink-0 transition-transform duration-200`}>
         <Image
-          key={customPhotoUrl}
-          src={customPhotoUrl}
+          key={resolvedSrc}
+          src={resolvedSrc}
           alt="プロフィール写真"
           width={96}
           height={96}
           loading="lazy"
           decoding="async"
           className={`w-full h-full kn-avatar-swap ${isDoodleCustom ? 'object-contain select-none' : 'object-cover'}`}
-          onError={() => setCustomFailed(true)}
+          onError={() => {
+            if (!isDoodleCustom) cachedAvatar.onImageError();
+            setCustomFailed(true);
+          }}
         />
       </div>
     );

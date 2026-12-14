@@ -319,22 +319,22 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
     });
     assert.equal(rAvatarCap.status, 400);
 
-    // board standard > 204,800 B -> 400
+    // board standard > 409,600 B -> 400
     const rStdCap = await postPresign({
       purpose: 'board',
       mode: 'standard',
       contentType: 'image/webp',
-      bytes: 204_801,
+      bytes: 409_601,
       sha256: VALID_SHA256,
     });
     assert.equal(rStdCap.status, 400);
 
-    // board hd > 512,000 B -> 400
+    // board hd > 1,572,864 B -> 400
     const rHdCap = await postPresign({
       purpose: 'board',
       mode: 'hd',
       contentType: 'image/webp',
-      bytes: 512_001,
+      bytes: 1_572_865,
       sha256: VALID_SHA256,
     });
     assert.equal(rHdCap.status, 400);
@@ -344,12 +344,12 @@ describe('Phase A1 Cloudflare Workers Media API & Cron', () => {
       purpose: 'board',
       mode: 'hd',
       contentType: 'image/webp',
-      bytes: 512_000,
-      thumbBytes: 40_960,
+      bytes: 1_572_864,
+      thumbBytes: 98_304,
       thumbContentType: 'image/webp',
       sha256: VALID_SHA256,
-      width: 1920,
-      height: 1080,
+      width: 2560,
+      height: 1440,
     });
     assert.equal(rOk.status, 200);
     const body = await rOk.json();

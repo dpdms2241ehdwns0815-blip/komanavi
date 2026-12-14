@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { UserAvatar } from '@/components/UserAvatar';
 import { resolveKomaMemberAvatar as resolveCampusMemberAvatar } from '@/components/koma/komaShared';
+import { useCachedImageSrc } from '@/hooks/useCachedImageSrc';
 import type { CampusGroupCategory } from '@/lib/campusGroups';
 
 export function GroupAvatarTile({
@@ -26,6 +27,7 @@ export function GroupAvatarTile({
   sizeClass?: string;
 }) {
   const [coverFailed, setCoverFailed] = useState(false);
+  const cachedCover = useCachedImageSrc(coverImageUrl);
   useEffect(() => {
     setCoverFailed(false);
   }, [coverImageUrl]);
@@ -44,12 +46,15 @@ export function GroupAvatarTile({
     <div className={sizeClass ? `relative overflow-hidden shrink-0 flex items-center justify-center ${sizeClass}` : frameCls}>
       {hasCover && coverImageUrl ? (
         <Image
-          src={coverImageUrl}
+          src={cachedCover.src || coverImageUrl}
           alt={`${category} グループ代表画像`}
           fill
           sizes={compact ? '36px' : '56px'}
           className="object-cover"
-          onError={() => setCoverFailed(true)}
+          onError={() => {
+            cachedCover.onImageError();
+            setCoverFailed(true);
+          }}
         />
       ) : (
         <div className={`w-full h-full flex items-center justify-center ${compact ? 'p-0.5' : 'p-1.5'}`}>

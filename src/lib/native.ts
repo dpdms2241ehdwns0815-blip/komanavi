@@ -7,6 +7,7 @@ import { logSafeError } from '@/lib/safeLogger';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { getClassHours } from '@/data/classHours';
+import { normalizeTimetableColorIdx } from '@/data/constants';
 import { hapticLight } from '@/lib/haptics';
 import { saveTextOrBlobFile } from '@/lib/nativeFileSaver';
 import type { TimetableCourse } from '@/types/komanavi';
@@ -19,8 +20,24 @@ interface TimetableWidgetPlugin {
 const TimetableWidget = registerPlugin<TimetableWidgetPlugin>('TimetableWidget');
 
 export async function clearTimetableWidgetSnapshot(): Promise<void> {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem('komanavi_widget_timetable_snapshot_v1');
+      window.dispatchEvent(
+        new CustomEvent('komanavi-timetable-widget-sync', {
+          detail: { university: '', planCode: 'A', courses: [], updatedAt: new Date().toISOString() },
+        })
+      );
+    } catch {
+      // Ignore storage failures
+    }
+  }
   if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable('TimetableWidget')) return;
-  await TimetableWidget.clearSnapshot();
+  try {
+    await TimetableWidget.clearSnapshot();
+  } catch {
+    // Ignore native widget plugin errors
+  }
 }
 
 export {
@@ -409,6 +426,8 @@ export function syncTimetableWidgetSnapshot(params: {
     room: string;
     prof: string;
     credits: number;
+    colorIdx?: number;
+    status?: 'normal' | 'cancelled' | 'makeup';
   }>;
 }): void {
   if (typeof window === 'undefined') return;
@@ -422,6 +441,7 @@ export function syncTimetableWidgetSnapshot(params: {
         const span = typeof c.spanPeriods === 'number' && Number.isFinite(c.spanPeriods) ? Math.max(1, Math.trunc(c.spanPeriods)) : 1;
         const slot = classHours?.[c.period - 1];
         const endSlot = classHours?.[c.period + span - 2] ?? slot;
+        const colorIdx = normalizeTimetableColorIdx(c.colorIdx);
         return {
           id: c.id,
           day: c.day,
@@ -431,6 +451,8 @@ export function syncTimetableWidgetSnapshot(params: {
           room: c.room,
           prof: c.prof,
           credits: c.credits,
+          colorIdx,
+          ...(c.status && c.status !== 'normal' ? { status: c.status } : {}),
           startTime: slot?.[0] ?? '',
           endTime: endSlot?.[1] ?? '',
         };

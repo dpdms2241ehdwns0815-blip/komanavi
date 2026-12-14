@@ -67,6 +67,9 @@ import { TossActionPopup } from '@/components/TossActionPopup';
 import { KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { UserAvatar } from '@/components/UserAvatar';
 import { KomaAvatarLightbox } from '@/components/koma/KomaAvatarLightbox';
+import { CachedNativeImg, CachedNextImage } from '@/components/CachedImage';
+import { ZoomablePhotoStage } from '@/components/ZoomablePhotoStage';
+import { prefetchPublicImages } from '@/lib/media/publicImageCache';
 import { saveMediaUrlFile } from '@/lib/nativeFileSaver';
 import { resolveKomaMemberAvatar as resolveFeedAvatar } from '@/components/koma/komaShared';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
@@ -271,8 +274,16 @@ function KomaEditorialVisual({
   onOpenFullscreen?: (index: number) => void;
   onDoubleTapSave: () => void;
 }) {
-  const photos = post.photoUrls && post.photoUrls.length > 0 ? post.photoUrls : post.photoUrl ? [post.photoUrl] : [];
+  const photos = React.useMemo(
+    () => (post.photoUrls && post.photoUrls.length > 0 ? post.photoUrls : post.photoUrl ? [post.photoUrl] : []),
+    [post.photoUrls, post.photoUrl]
+  );
   const filterCls = FILTER_CSS[post.filterPreset ?? 'none'];
+  React.useEffect(() => {
+    if (photos.length > 0) {
+      prefetchPublicImages(photos, 8);
+    }
+  }, [photos]);
   const trackRef = React.useRef<HTMLDivElement | null>(null);
   const swipeRef = React.useRef<{
     active: boolean;
@@ -438,15 +449,14 @@ function KomaEditorialVisual({
               className={`relative shrink-0 ${edgeToEdge ? 'flex items-center justify-center' : 'h-full'}`}
             >
               {edgeToEdge ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
+                <CachedNativeImg
                   src={photoSrc}
                   alt={post.caption.slice(0, 24) || 'キャンパス投稿'}
                   decoding="async"
                   className={`w-full h-auto max-h-[78dvh] object-contain pointer-events-none ${filterCls}`}
                 />
               ) : (
-                <Image
+                <CachedNextImage
                   src={photoSrc}
                   alt={post.caption.slice(0, 24) || 'キャンパス投稿'}
                   fill
@@ -2482,7 +2492,11 @@ export function CampusInstagramFeed({
         <ModalPortal>
           <div
             {...(resolvedProfileTarget.isMe ? myPageSwipe : {})}
-            className={`absolute inset-0 z-50 bg-[var(--kn-surface)] flex flex-col overflow-hidden ${resolvedProfileTarget.isMe ? '' : 'anim-slide'}`}
+            role="dialog"
+            aria-modal="true"
+            aria-label={resolvedProfileTarget.isMe ? 'マイページ' : `${resolvedProfileTarget.name}のプロフィール`}
+            tabIndex={-1}
+            className={`absolute inset-0 z-50 bg-[var(--kn-surface)] flex flex-col overflow-hidden outline-none focus:outline-none ${resolvedProfileTarget.isMe ? '' : 'anim-slide'}`}
           >
             {resolvedProfileTarget.isMe ? renderMyChrome(() => setProfileTarget(null)) : (
             <header className="px-4 h-12 flex items-center justify-between gap-2 shrink-0 bg-[var(--kn-surface)]">
@@ -3247,13 +3261,24 @@ export function CampusInstagramFeed({
               </div>
 
               <div className="relative flex-1 min-h-0 w-full flex items-center justify-center select-none">
-                <Image
-                  src={fsPhotos[safeIdx]}
-                  alt={fullscreenMedia.post.caption.slice(0, 32) || '投稿写真'}
-                  fill
-                  sizes="100vw"
-                  className={`object-contain ${fsFilter}`}
-                />
+                <ZoomablePhotoStage
+                  resetKey={`${fullscreenMedia.post.id}:${safeIdx}`}
+                  onHorizontalSwipe={(dir) => {
+                    if (dir === 'next' && safeIdx < fsPhotos.length - 1) {
+                      setFullscreenMedia({ ...fullscreenMedia, index: safeIdx + 1 });
+                    } else if (dir === 'prev' && safeIdx > 0) {
+                      setFullscreenMedia({ ...fullscreenMedia, index: safeIdx - 1 });
+                    }
+                  }}
+                >
+                  <CachedNextImage
+                    src={fsPhotos[safeIdx]}
+                    alt={fullscreenMedia.post.caption.slice(0, 32) || '投稿写真'}
+                    fill
+                    sizes="100vw"
+                    className={`object-contain pointer-events-none ${fsFilter}`}
+                  />
+                </ZoomablePhotoStage>
                 {fsPhotos.length > 1 && safeIdx > 0 && (
                   <button
                     type="button"

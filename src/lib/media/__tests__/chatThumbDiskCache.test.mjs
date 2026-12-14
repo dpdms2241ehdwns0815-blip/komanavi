@@ -90,8 +90,53 @@ test('instant 0ms chat photo hydration: sync lookup, send seeding, disk prewarm,
   assert.match(uploadClientSrc, /export function getCachedPrivateChatMediaUrlSync/);
   assert.match(uploadClientSrc, /export function seedPrivateChatMediaCache/);
   assert.match(uploadClientSrc, /export async function prewarmPrivateChatThumbsFromDisk/);
+  assert.match(uploadClientSrc, /export async function prewarmRecentPrivateChatThumbsFromDisk/);
   assert.match(hookSrc, /getChatMediaCachedUrlSync/);
   assert.doesNotMatch(hookSrc, /Promise\.all\(/);
   assert.match(chatMediaSrc, /seedPrivateChatMediaCache\(/);
   assert.match(messagesSrc, /prewarmPrivateChatThumbsFromDisk\(/);
+});
+
+test('publicImageCache enforces LRU eviction, URL filtering, UI wiring, and logout cleanup', async () => {
+  const pubCache = await import('../publicImageCache.ts');
+  const serviceSrc = fs.readFileSync(
+    path.join(ROOT, 'src/lib/komanaviService.ts'),
+    'utf8'
+  );
+  const pageSrc = fs.readFileSync(path.join(ROOT, 'src/app/page.tsx'), 'utf8');
+  const avatarSrc = fs.readFileSync(path.join(ROOT, 'src/components/UserAvatar.tsx'), 'utf8');
+  const boardMediaSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/BoardMediaComponents.tsx'),
+    'utf8'
+  );
+  const feedSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/koma/CampusInstagramFeed.tsx'),
+    'utf8'
+  );
+
+  assert.equal(pubCache.isCacheablePublicImageUrl('https://media.komanavi.jp/a.webp'), true);
+  assert.equal(pubCache.isCacheablePublicImageUrl('/assets/doodles/doodle_1.png'), false);
+  assert.equal(pubCache.isCacheablePublicImageUrl('data:image/png;base64,AAA'), false);
+  assert.equal(pubCache.isCacheablePublicImageUrl('blob:https://localhost/123'), false);
+  assert.equal(pubCache.isCacheablePublicImageUrl('r2chat:chat/a/b/c.webp'), false);
+
+  const evicted = pubCache.selectPublicImageEvictionKeys(
+    [
+      { url: 'https://cdn.example.com/1.webp', bytes: 400_000, accessedAt: 100 },
+      { url: 'https://cdn.example.com/2.webp', bytes: 500_000, accessedAt: 300 },
+      { url: 'https://cdn.example.com/3.webp', bytes: 300_000, accessedAt: 200 },
+    ],
+    2,
+    2_000_000
+  );
+  assert.deepEqual(evicted, ['https://cdn.example.com/1.webp']);
+
+  assert.match(diskCacheSrc, /export async function getRecentCachedChatThumbs/);
+  assert.match(serviceSrc, /komanavi_public_image_cache_v1/);
+  assert.match(serviceSrc, /clearPublicImageCache\(\)/);
+  assert.match(pageSrc, /prewarmPublicImagesFromDisk\(/);
+  assert.match(pageSrc, /prewarmRecentPrivateChatThumbsFromDisk\(/);
+  assert.match(avatarSrc, /useCachedImageSrc\(/);
+  assert.match(boardMediaSrc, /useCachedImageSrc\(/);
+  assert.match(feedSrc, /prefetchPublicImages\(/);
 });

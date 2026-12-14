@@ -6,6 +6,7 @@ import React, { useRef, useState } from 'react';
 import Image from 'next/image';
 import { getCircleBadgeClass, type CampusGroupRoom, type ClubMeetupSchedule } from '@/lib/campusGroups';
 import { AppIcon } from '@/components/AppIcon';
+import { CachedNextImage } from '@/components/CachedImage';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { UserAvatar } from '@/components/UserAvatar';
 import { ScheduleFormFields } from '@/components/koma/ScheduleFormFields';
@@ -116,6 +117,22 @@ export function ClubDetailView({
 
   return (
     <div className="absolute inset-0 z-50 w-full max-w-full overflow-x-hidden bg-[#FFFFFF] flex flex-col anim-slide">
+      <div
+        ref={detailPull.containerRef}
+        {...detailPull.handlers}
+        className="relative flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
+        <PullToRefreshIndicator
+          indicatorRef={detailPull.indicatorRef}
+          pullPx={detailPull.pullPx}
+          refreshing={detailPull.refreshing}
+          armed={detailPull.armed}
+        />
+        <div
+          ref={detailPull.contentRef}
+          style={detailPull.contentStyle}
+          className={`relative z-10 flex-1 min-h-0 flex flex-col ${detailPull.contentClassName}`}
+        >
       {/* Top Sticky Navigation Bar */}
       <header className="px-3.5 sm:px-4 py-3 border-b border-[#F2F4F6] bg-[#FFFFFF] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -167,26 +184,16 @@ export function ClubDetailView({
 
       {/* Main Scroll Body (3 Clean Sections + Pull-to-Refresh) */}
       <div
-        ref={(el) => {
-          detailScrollRef.current = el;
-          detailPull.containerRef(el);
-        }}
-        {...detailPull.handlers}
+        ref={detailScrollRef}
         className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-24"
       >
-        <PullToRefreshIndicator
-          indicatorRef={detailPull.indicatorRef}
-          pullPx={detailPull.pullPx}
-          refreshing={detailPull.refreshing}
-          armed={detailPull.armed}
-        />
-        <div ref={detailPull.contentRef} style={detailPull.contentStyle} className={`divide-y divide-[#F2F4F6] ${detailPull.contentClassName}`}>
+        <div className="divide-y divide-[#F2F4F6]">
           {/* Section 1: Header · Intro · Activity Location/Time */}
           <section className="kn-club-profile px-5 pt-3 pb-5 space-y-4">
             <div className="flex items-start gap-3">
               <div className="relative w-16 h-16 rounded-2xl bg-surface-subtle border border-line-subtle overflow-hidden shrink-0 flex items-center justify-center">
                 {room.coverImageUrl ? (
-                  <Image
+                  <CachedNextImage
                     src={room.coverImageUrl}
                     alt={room.title}
                     fill
@@ -424,6 +431,8 @@ export function ClubDetailView({
               </div>
             )}
           </section>
+        </div>
+      </div>
         </div>
       </div>
 

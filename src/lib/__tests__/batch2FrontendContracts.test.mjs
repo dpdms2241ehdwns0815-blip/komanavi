@@ -85,6 +85,11 @@ test('[Batch2-Cleanup] Logout and account deletion clear active scope, opt-in ke
   assert.match(serviceSrc, /komanavi_device_gallery_v1/);
   assert.match(serviceSrc, /komanavi_catalog_v3/);
 
+  const cleanupSrc = readSrc('lib/sessionCleanup.ts');
+  assert.match(cleanupSrc, /clearPersistedState\(\)/);
+  assert.match(cleanupSrc, /clearDeviceIndexedDbCaches\(\)/);
+  assert.match(cleanupSrc, /clearTimetableWidgetSnapshot\(\)/);
+
   const logoutStart = pageSrc.indexOf('onLogout={() => {');
   const deleteStart = pageSrc.indexOf('onDeleteAccount={async () => {');
   const deleteEnd = pageSrc.indexOf('void recordAccountDeletionCooldown', deleteStart);
@@ -93,8 +98,7 @@ test('[Batch2-Cleanup] Logout and account deletion clear active scope, opt-in ke
   const deleteBlock = pageSrc.slice(deleteStart, deleteEnd);
   for (const block of [logoutBlock, deleteBlock]) {
     assert.match(block, /saveByokApiKey\(''\)/);
-    assert.match(block, /clearPersistedState\(\)/);
-    assert.match(block, /clearDeviceIndexedDbCaches\(\)/);
+    assert.match(block, /runAccountExitCleanup\(/);
   }
 });
 

@@ -260,3 +260,51 @@ export async function clearChatThumbDiskCache(): Promise<void> {
     }
   });
 }
+
+/**
+ * Loads up to `limit` most recently accessed thumbnails for `userId` in one IDB pass
+ * so app startup can warm the synchronous 0ms memory ObjectURL cache before chats open.
+ */
+export async function getRecentCachedChatThumbs(
+  userId: string,
+  limit = 80
+): Promise<Array<{ objectKey: string; blob: Blob }>> {
+  if (!userId || limit <= 0) return [];
+  const db = await openCacheDb();
+  if (!db) return [];
+
+  const now = Date.now();
+  return new Promise<Array<{ objectKey: string; blob: Blob }>>((resolve) => {
+    const out: Array<{ objectKey: string; blob: Blob }> = [];
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const index = store.index('accessedAt');
+      const cursorReq = index.openCursor(null, 'prev');
+
+      cursorReq.onsuccess = () => {
+        const cursor = cursorReq.result;
+        if (!cursor || out.length >= limit) {
+          resolve(out);
+          return;
+        }
+        const rec = cursor.value as ChatThumbDiskCacheRecord | undefined;
+        if (
+          rec &&
+          rec.userId === userId &&
+          isThumbObjectKey(rec.objectKey) &&
+          rec.blob instanceof Blob &&
+          now - rec.createdAt <= CHAT_THUMB_DISK_CACHE_TTL_MS
+        ) {
+          out.push({ objectKey: rec.objectKey, blob: rec.blob });
+        }
+        cursor.continue();
+      };
+      cursorReq.onerror = () => resolve(out);
+      tx.onerror = () => resolve(out);
+      tx.onabort = () => resolve(out);
+    } catch {
+      resolve(out);
+    }
+  });
+}

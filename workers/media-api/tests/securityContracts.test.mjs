@@ -57,12 +57,12 @@ test('upload verification checks actual metadata, declared size, magic bytes and
 
 test('presign enforces exact Standard/HD/Thumbnail boundaries and main dimensions', () => {
   const base = { purpose: 'board', mode: 'standard', contentType: 'image/webp', sha256: 'a'.repeat(64) };
-  for (const [mode, cap] of [['standard', 204800], ['hd', 512000]]) {
-    assert.equal(validatePresignPayload({ ...base, mode, bytes: cap, thumbBytes: 40960 }).ok, true);
+  for (const [mode, cap] of [['standard', 409600], ['hd', 1572864]]) {
+    assert.equal(validatePresignPayload({ ...base, mode, bytes: cap, thumbBytes: 98304 }).ok, true);
     assert.equal(validatePresignPayload({ ...base, mode, bytes: cap + 1 }).ok, false);
-    assert.equal(validatePresignPayload({ ...base, mode, bytes: cap, thumbBytes: 40961 }).ok, false);
+    assert.equal(validatePresignPayload({ ...base, mode, bytes: cap, thumbBytes: 98305 }).ok, false);
   }
-  assert.equal(validatePresignPayload({ ...base, bytes: 12, width: 1201 }).ok, false);
+  assert.equal(validatePresignPayload({ ...base, bytes: 12, width: 1601 }).ok, false);
 });
 
 test('DeleteObjects parses explicit success, errors, missing results and escaped keys', async () => {
