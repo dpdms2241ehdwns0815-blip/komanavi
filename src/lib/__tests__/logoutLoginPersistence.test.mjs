@@ -48,7 +48,7 @@ test('clearPersistedState preserves member setup/prefs across logout while clear
     [`komanavi_initial_setup_done_v1_${uid}`, '1'],
     [`komanavi_tutorial_done_v1_${uid}`, '["home_step"]'],
     [`komanavi_transit_follow_v1_${uid}`, '{"favoriteStations":["南草津駅"],"favoriteLines":["JR東海道・山陽本線"]}'],
-    [`komanavi_user_prefs_v1_${uid}`, '{"selectedCampus":"びわこ・くさつキャンパス(BKC)","themeMode":"dark"}'],
+    [`komanavi_user_prefs_v1_${uid}`, '{"selectedCampus":"びわこ・くさつキャンパス(BKC)","themeMode":"light"}'],
     ['komanavi_initial_setup_done_v1_guest_dev1', '1'],
     ['komanavi_tutorial_done_v1_local', '["home"]'],
   ]);
@@ -88,7 +88,7 @@ test('clearPersistedState preserves member setup/prefs across logout while clear
   assert.equal(store.get(`komanavi_initial_setup_done_v1_${uid}`), '1');
   assert.equal(store.get(`komanavi_tutorial_done_v1_${uid}`), '["home_step"]');
   assert.equal(service.loadMemberUserPrefs(uid)?.selectedCampus, 'びわこ・くさつキャンパス(BKC)');
-  assert.equal(service.loadMemberUserPrefs(uid)?.themeMode, 'dark');
+  assert.equal(service.loadMemberUserPrefs(uid)?.themeMode, 'light');
 
   service.clearMemberPreservedLocalState();
   assert.equal(store.has(`komanavi_initial_setup_done_v1_${uid}`), false);
@@ -150,7 +150,7 @@ test('updateRemoteUserSettings & fetchRemoteWorkspace restore setup/prefs and fa
                             first_period_reminder: false,
                             academic_notice_push: false,
                             app_prefs: {
-                              themeMode: 'dark',
+                              themeMode: 'light',
                               activePlan: 'B',
                               tutorialSeen: true,
                               tutorialCompletedSteps: ['home_card'],
@@ -231,7 +231,7 @@ test('updateRemoteUserSettings & fetchRemoteWorkspace restore setup/prefs and fa
   assert.deepEqual([...(snap?.profile?.favoriteLines ?? [])], ['JR山陰本線(嵯峨野線)']);
   assert.equal(snap?.profile?.firstPeriodReminder, false);
   assert.equal(snap?.profile?.academicNoticePush, false);
-  assert.equal(snap?.profile?.appPrefs?.themeMode, 'dark');
+  assert.equal(snap?.profile?.appPrefs?.themeMode, 'light');
   assert.equal(snap?.profile?.appPrefs?.activePlan, 'B');
 
   // Verify graceful fallback when remote DB migration hasn't added columns yet (42703)
@@ -272,4 +272,8 @@ test('Logout -> Login restore contracts exist in page.tsx, InitialSetupModal.tsx
   assert.ok(pageSrc.includes('if (!isGuestRef.current && sessionUserId && !remoteSynced) return false;'));
   assert.ok(pageSrc.includes('flushPendingRemoteUserPrefs(prevUid)'));
   assert.ok(pageSrc.includes('clearMemberPreservedLocalState()'));
+
+  const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
+  assert.ok(myPageSrc.includes('{!props.isGuest && (\n              <button type="button" onClick={() => setConfirmDelete(true)}') || myPageSrc.includes('{!props.isGuest && (\r\n              <button type="button" onClick={() => setConfirmDelete(true)}'));
+  assert.ok(myPageSrc.includes('{!props.isGuest && confirmDelete && ('));
 });

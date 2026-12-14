@@ -13,6 +13,7 @@ export interface CampusFollowUserItem {
   id: string;
   nickname: string;
   avatarUrl?: string;
+  doodleIdx?: number;
   faculty?: string;
   grade?: string;
   isFollowingByMe: boolean;
@@ -29,10 +30,16 @@ export interface ToggleCampusFollowResult {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LOCAL_FOLLOW_KEY_PREFIX = 'komanavi_campus_follows_v1_';
 
+function normalizeLocalFollowScope(scope?: string | null): string {
+  const s = (scope ?? '').trim();
+  if (!s || s === 'local-student' || s === 'local') return 'local';
+  return s;
+}
+
 function readLocalFollowingIds(scope = 'local'): string[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(`${LOCAL_FOLLOW_KEY_PREFIX}${scope}`);
+    const raw = window.localStorage.getItem(`${LOCAL_FOLLOW_KEY_PREFIX}${normalizeLocalFollowScope(scope)}`);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string' && v.length > 0) : [];
@@ -44,9 +51,24 @@ function readLocalFollowingIds(scope = 'local'): string[] {
 function writeLocalFollowingIds(ids: string[], scope = 'local'): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(`${LOCAL_FOLLOW_KEY_PREFIX}${scope}`, JSON.stringify(Array.from(new Set(ids))));
+    window.localStorage.setItem(
+      `${LOCAL_FOLLOW_KEY_PREFIX}${normalizeLocalFollowScope(scope)}`,
+      JSON.stringify(Array.from(new Set(ids)))
+    );
   } catch {
     // ignore storage quota errors
+  }
+}
+
+export function removeLocalFollowingIds(blockedIds: readonly string[], scope?: string | null): void {
+  if (blockedIds.length === 0) return;
+  const blocked = new Set(blockedIds);
+  for (const targetScope of Array.from(new Set(['local', normalizeLocalFollowScope(scope)]))) {
+    const current = readLocalFollowingIds(targetScope);
+    const filtered = current.filter((id) => !blocked.has(id));
+    if (filtered.length !== current.length) {
+      writeLocalFollowingIds(filtered, targetScope);
+    }
   }
 }
 
@@ -85,7 +107,7 @@ export async function fetchMyFollowingIdsRemote(options?: { isGuest?: boolean })
 
 export async function fetchFollowSummaryRemote(
   userId?: string | null,
-  options?: { isGuest?: boolean }
+  options?: { isGuest?: boolean; isSelf?: boolean }
 ): Promise<CampusFollowSummary> {
   const empty: CampusFollowSummary = {
     targetUserId: userId ?? '',
@@ -93,27 +115,56 @@ export async function fetchFollowSummaryRemote(
     followerCount: 0,
     isFollowing: false,
   };
-  if (options?.isGuest || !isSupabaseConfigured || !supabase) return empty;
+  if (options?.isGuest) return empty;
+
+  const isLocalSelfTarget = (scope: string) =>
+    Boolean(options?.isSelf) || !userId || userId === scope || userId === 'local-student' || userId === 'local';
+
+  const buildLocalSummary = (scope: string): CampusFollowSummary => {
+    const localIds = readLocalFollowingIds(scope);
+    if (isLocalSelfTarget(scope)) {
+      return {
+        targetUserId: userId || scope,
+        followingCount: localIds.length,
+        followerCount: 0,
+        isFollowing: false,
+      };
+    }
+    const isFollowing = Boolean(userId && localIds.includes(userId));
+    return {
+      targetUserId: userId ?? '',
+      followingCount: 0,
+      followerCount: isFollowing ? 1 : 0,
+      isFollowing,
+    };
+  };
+
+  if (!isSupabaseConfigured || !supabase) return buildLocalSummary('local');
   const { data: sessionData } = await supabase.auth.getSession();
-  if (!sessionData.session?.user?.id) return empty;
-  if (userId && !UUID_RE.test(userId)) return empty;
+  const me = sessionData.session?.user?.id;
+  if (!me) return buildLocalSummary('local');
+  if (userId && !UUID_RE.test(userId)) return buildLocalSummary(me);
 
   const { data, error } = await supabase.rpc('get_campus_follow_summary', {
     p_user_id: userId && UUID_RE.test(userId) ? userId : null,
   });
 
-  if (error || !Array.isArray(data) || data.length === 0) return empty;
+  if (error || !Array.isArray(data) || data.length === 0) return buildLocalSummary(me);
   const row = data[0] as {
     target_user_id?: unknown;
     following_count?: unknown;
     follower_count?: unknown;
     is_following?: unknown;
   };
+  const localIds = readLocalFollowingIds(me);
+  const remoteFollowingCount = Math.max(0, Number(row.following_count ?? 0) || 0);
+  const remoteFollowerCount = Math.max(0, Number(row.follower_count ?? 0) || 0);
+  const isSelf = isLocalSelfTarget(me);
   return {
-    targetUserId: String(row.target_user_id ?? userId ?? ''),
-    followingCount: Math.max(0, Number(row.following_count ?? 0) || 0),
-    followerCount: Math.max(0, Number(row.follower_count ?? 0) || 0),
-    isFollowing: Boolean(row.is_following),
+    targetUserId: String(row.target_user_id ?? userId ?? me),
+    followingCount: isSelf ? Math.max(remoteFollowingCount, localIds.length) : remoteFollowingCount,
+    followerCount: !isSelf && userId && localIds.includes(userId) ? Math.max(remoteFollowerCount, 1) : remoteFollowerCount,
+    isFollowing: Boolean(row.is_following) || Boolean(userId && localIds.includes(userId)),
   };
 }
 
@@ -122,10 +173,23 @@ export async function listCampusFollowsRemote(
   kind: FollowListKind,
   options?: { limit?: number; offset?: number; isGuest?: boolean }
 ): Promise<CampusFollowUserItem[]> {
-  if (options?.isGuest || !isSupabaseConfigured || !supabase) return [];
+  const buildLocalList = (scope: string): CampusFollowUserItem[] => {
+    if (kind !== 'following') return [];
+    const localIds = readLocalFollowingIds(scope);
+    return localIds.map((id) => ({
+      id,
+      nickname: '',
+      isFollowingByMe: true,
+    }));
+  };
+
+  if (options?.isGuest) return [];
+  if (!isSupabaseConfigured || !supabase) return buildLocalList('local');
   const { data: sessionData } = await supabase.auth.getSession();
-  if (!sessionData.session?.user?.id) return [];
-  if (userId && !UUID_RE.test(userId)) return [];
+  const me = sessionData.session?.user?.id;
+  if (!me) return buildLocalList('local');
+  const isSelf = !userId || userId === me || userId === 'local-student' || userId === 'local';
+  if (userId && !UUID_RE.test(userId)) return isSelf ? buildLocalList(me) : [];
 
   const { data, error } = await supabase.rpc('list_campus_follows', {
     p_user_id: userId && UUID_RE.test(userId) ? userId : null,
@@ -134,8 +198,8 @@ export async function listCampusFollowsRemote(
     p_offset: options?.offset ?? 0,
   });
 
-  if (error || !Array.isArray(data)) return [];
-  return data.map((raw) => {
+  if (error || !Array.isArray(data)) return isSelf ? buildLocalList(me) : [];
+  const remoteRows = data.map((raw) => {
     const row = raw as Record<string, unknown>;
     return {
       id: String(row.id ?? ''),
@@ -146,6 +210,11 @@ export async function listCampusFollowsRemote(
       isFollowingByMe: Boolean(row.is_following_by_me),
     };
   }).filter((u) => UUID_RE.test(u.id));
+
+  if (!isSelf || kind !== 'following') return remoteRows;
+  const seenIds = new Set(remoteRows.map((r) => r.id));
+  const localExtras = buildLocalList(me).filter((item) => !seenIds.has(item.id));
+  return [...remoteRows, ...localExtras];
 }
 
 export async function toggleCampusFollowRemote(

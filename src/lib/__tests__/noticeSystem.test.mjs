@@ -156,7 +156,9 @@ test('1. Enrolled course matching accurately matches enrolled courses and exclud
 
 test('2. University fallback notices use actual university metadata with zero Ritsumeikan leak', () => {
   const tokyoNotices = buildUniversityFallbackNotices('東京大学', []);
-  assert.ok(tokyoNotices.some((n) => n.category === 'transit' && n.title.includes('本郷三丁目駅')));
+  const transitFb = tokyoNotices.find((n) => n.category === 'transit');
+  assert.ok(transitFb && transitFb.title === '主要駅・路線の運行情報をリアルタイムでお知らせします');
+  assert.ok(transitFb && transitFb.detail.includes('本郷三丁目駅') && !transitFb.tag.includes('平常'));
   assert.ok(tokyoNotices.some((n) => n.category === 'university' && n.title.includes('東京大学')));
   assert.equal(tokyoNotices.some((n) => n.title.includes('憲法Ⅰ') || n.detail.includes('manaba+R')), false);
 });
@@ -442,10 +444,17 @@ test('9. Faculty-to-campus mapping, adaptive popular comments, multi-transit ale
   assert.equal(winners.length, 1);
   assert.equal(winners[0].id, 'c_0');
 
-  // Multi-trouble transit notices + favorite prioritization + single-campus-only 3-station/line cap fallback
+  // Multi-trouble transit notices + favorite prioritization + normal-operation suppression + single-campus-only 3-station/line cap fallback
   const fbOic = buildUniversityFallbackNotices('立命館大学', [], { faculty: '情報理工学部' });
   const transitFb = fbOic.find((n) => n.category === 'transit');
-  assert.ok(transitFb && transitFb.title.includes('OIC') && !transitFb.detail.includes('BKC') && !transitFb.detail.includes('衣笠'));
+  assert.ok(
+    transitFb &&
+      transitFb.title === '主要駅・路線の運行情報をリアルタイムでお知らせします' &&
+      !transitFb.tag.includes('平常') &&
+      transitFb.detail.includes('OIC') &&
+      !transitFb.detail.includes('BKC') &&
+      !transitFb.detail.includes('衣笠')
+  );
   const fbKinugasa = buildUniversityFallbackNotices('立命館大学', [], { faculty: '法学部' }).find((n) => n.category === 'transit');
   assert.ok(fbKinugasa && fbKinugasa.detail.includes('他4駅') && fbKinugasa.detail.includes('他3路線'));
 
@@ -454,6 +463,16 @@ test('9. Faculty-to-campus mapping, adaptive popular comments, multi-transit ale
     faculty: '情報理工学部',
     favoriteLines: ['阪急京都線'],
     liveTransitNotices: [
+      {
+        id: 't_normal',
+        important: false,
+        category: 'transit',
+        tag: '交通情報',
+        title: '京阪本線：平常運転',
+        time: '08:15更新',
+        detail: '現在、平常通り運転しています。',
+        publishedAtIso: new Date().toISOString(),
+      },
       {
         id: 't1',
         important: true,
@@ -480,8 +499,32 @@ test('9. Faculty-to-campus mapping, adaptive popular comments, multi-transit ale
     enrolledCourses: [],
   });
   const transitItems = multiTransit.filter((n) => n.category === 'transit');
-  assert.equal(transitItems.length, 2, 'Both disrupted lines must appear as separate notices');
+  assert.equal(transitItems.length, 2, 'Normal operations must be omitted while both disrupted lines appear');
   assert.ok(transitItems[0].title.includes('阪急京都線') && transitItems[0].tag.includes('★'));
+
+  const normalOnly = composeEffectiveNotices({
+    uni: '立命館大学',
+    faculty: '情報理工学部',
+    liveTransitNotices: [
+      {
+        id: 't_normal_only',
+        important: false,
+        category: 'transit',
+        tag: '交通情報',
+        title: '京阪本線：平常運転',
+        time: '08:15更新',
+        detail: '平常運転',
+        publishedAtIso: new Date().toISOString(),
+      },
+    ],
+    remoteNotices: [],
+    cancelNotices: [],
+    enrolledCourses: [],
+  });
+  const normalFallback = normalOnly.filter((n) => n.category === 'transit');
+  assert.equal(normalFallback.length, 1);
+  assert.equal(normalFallback[0].title, '主要駅・路線の運行情報をリアルタイムでお知らせします');
+  assert.equal(normalFallback[0].tag.includes('平常'), false);
 
   // Static UI & Group contracts
   const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');

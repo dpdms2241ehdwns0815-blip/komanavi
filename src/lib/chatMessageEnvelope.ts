@@ -189,7 +189,7 @@ export function encodeRemoteCircleBadge(badge?: CircleBadgeConfig | null): strin
 
 export function decodeRemoteCircleBadge(raw: string | null | undefined): CircleBadgeConfig | null {
   const clean = (raw ?? '').trim();
-  if (!clean) return null;
+  if (!clean || clean === 'none' || clean === 'null') return null;
   if (clean === 'official') return { label: '大学公認', tone: 'blue' };
   const sepIdx = clean.indexOf('|');
   if (sepIdx > 0) {

@@ -34,7 +34,7 @@ import {
   parseFriendInvitePayload as parseSharedFriendInvitePayload,
 } from '@/lib/appUrl';
 import { isAndroidNativeApp, saveMediaUrlFile, shareDataUrlNative } from '@/lib/nativeFileSaver';
-import type { AccountRoleMode, ByokAiProvider, ThemeMode, UniversityName } from '@/types/komanavi';
+import type { AccountRoleMode, ByokAiProvider, UniversityName } from '@/types/komanavi';
 import { AppHeader } from '@/components/ui/AppHeader';
 
 interface RankSheetProps {
@@ -164,7 +164,6 @@ interface MyPageOverlayProps {
   customPhotoUrl: string | null;
   exp: number;
   peerDriftPts?: number;
-  themeMode: ThemeMode;
   accountRoleMode: AccountRoleMode;
   byokAiProvider?: ByokAiProvider;
   byokGeminiKey: string;
@@ -183,7 +182,6 @@ interface MyPageOverlayProps {
   blockedAuthorsCount?: number;
   onClose: () => void;
   onOpenRank: () => void;
-  onToggleTheme: () => void;
   onToggleAccountRoleMode: () => void;
   onSaveByokGeminiKey: (key: string) => void;
   onRollRandomDoodle: () => void;
@@ -905,42 +903,19 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         <div className="space-y-2">
           <div className="px-1 text-[11.5px] font-bold tracking-wide text-[var(--kn-text-secondary)]">設定</div>
           <div className="kn-section-card w-full min-w-0 max-w-full box-border divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
-            <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">ダークモード</div>
-                <div className="text-[11px] text-[var(--kn-text-secondary)]">夜間テーマに切り替え</div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={props.themeMode === 'dark'}
-                aria-label="ダークモード"
-                onClick={props.onToggleTheme}
-                style={{
-                  backgroundColor: props.themeMode === 'dark' ? '#03B26C' : '#D1D6DB',
-                  borderColor: props.themeMode === 'dark' ? '#03B26C' : '#D1D6DB',
-                }}
-                className="relative w-11 h-6 rounded-full border transition-colors shrink-0 smooth-tap"
-              >
-                <span
-                  style={{ backgroundColor: '#FFFFFF' }}
-                  className={`block w-5 h-5 rounded-full shadow-[var(--kn-shadow-xs)] transition-transform ${
-                    props.themeMode === 'dark' ? 'translate-x-5' : 'translate-x-0.5'
-                  }`}
-                />
-              </button>
-            </div>
-            {FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation && <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--kn-text-primary)]">
-                  <span>キャンパス外周 位置共有</span>
-                  {props.permLocation && <span className="w-1.5 h-1.5 rounded-full bg-[#03B26C]" />}
+            {FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation && <div className="px-4 py-3.5 flex items-center justify-between gap-3 min-w-0">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--kn-text-primary)] min-w-0">
+                  <span className="truncate">接続中の友だちへの公開</span>
+                  {props.permLocation && <span className="w-1.5 h-1.5 rounded-full bg-[#03B26C] shrink-0" />}
                 </div>
-                <div className="text-[11px] text-[var(--kn-text-secondary)]">入域〜退出 自動公開</div>
+                <div className="text-[11px] text-[var(--kn-text-secondary)] leading-snug break-words">
+                  アプリを使用中のみ位置・状態が共有されます
+                </div>
               </div>
               <SettingsToggleSwitch
                 checked={props.permLocation}
-                label="キャンパス位置共有"
+                label="接続中の友だちへの公開"
                 onToggle={props.onToggleLocation}
               />
             </div>}
@@ -1174,10 +1149,12 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               <span className="font-semibold text-[var(--kn-text-primary)]">ログアウト</span>
               <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
             </button>
-            <button type="button" onClick={() => setConfirmDelete(true)} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
-              <span className="font-semibold text-[var(--kn-status-danger)]">アカウント削除</span>
-              <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-status-danger)] shrink-0" />
-            </button>
+            {!props.isGuest && (
+              <button type="button" onClick={() => setConfirmDelete(true)} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
+                <span className="font-semibold text-[var(--kn-status-danger)]">アカウント削除</span>
+                <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-status-danger)] shrink-0" />
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -1194,7 +1171,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         }}
       />
 
-      {confirmDelete && (
+      {!props.isGuest && confirmDelete && (
         <div className="absolute inset-0 z-50">
           <div onClick={() => setConfirmDelete(false)} className="absolute inset-0 bg-[#191F28]/30" />
           <div className="absolute inset-x-5 top-1/2 -translate-y-1/2 bg-[var(--kn-surface)] rounded-[22px] p-5 border-0 shadow-[var(--kn-shadow-sheet)]">

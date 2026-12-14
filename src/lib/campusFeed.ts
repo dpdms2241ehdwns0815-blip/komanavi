@@ -159,32 +159,26 @@ export function validateCampusFeedPostDraft(input: {
 
 export function validateIcebreakerRequest(input: {
   targetAuthorId: string;
-  purpose: IcebreakerPurposeTag | '';
+  purpose?: IcebreakerPurposeTag | '';
   message: string;
   existingRequests: CampusIcebreakerRequest[];
   todayDateKey: string;
   isMaster?: boolean;
 }): { ok: true } | { ok: false; code: string; error: string } {
-  if (!input.purpose || !(ICEBREAKER_PURPOSE_TAGS as readonly string[]).includes(input.purpose)) {
-    return {
-      ok: false,
-      code: 'PURPOSE_TAG_REQUIRED',
-      error: '目的タグを1つ選択してください。',
-    };
-  }
-
   const msg = (input.message ?? '').trim();
-  if (msg.length < 4 || msg.length > 180) {
+  if (msg.length > 180) {
     return {
       ok: false,
       code: 'INVALID_MESSAGE_LENGTH',
-      error: 'メッセージは4〜180文字で入力してください。',
+      error: 'メッセージは180文字以内で入力してください。',
     };
   }
 
-  const safety = checkCampusFeedSafety(msg);
-  if (!safety.ok) {
-    return { ok: false, code: 'SAFETY_POLICY_VIOLATION', error: safety.error };
+  if (msg.length > 0) {
+    const safety = checkCampusFeedSafety(msg);
+    if (!safety.ok) {
+      return { ok: false, code: 'SAFETY_POLICY_VIOLATION', error: safety.error };
+    }
   }
 
   const nowMs = Date.now();

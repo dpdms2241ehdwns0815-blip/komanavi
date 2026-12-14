@@ -186,7 +186,23 @@ export function reconcileOptimisticChatMessages<T extends EngineChatMessageLike>
     ordered.push(local);
   }
 
-  return sortMessagesChronologically(ordered, refNowMs);
+  const seenOneTimeSysTexts = new Set<string>();
+  const deduped: T[] = [];
+  for (const msg of sortMessagesChronologically(ordered, refNowMs)) {
+    const cleanText = (msg.text || '').trim();
+    const isOneTimeSys =
+      msg.from === 'system' &&
+      (msg.sysKind === 'create' ||
+        msg.sysKind === 'join' ||
+        msg.sysKind === 'invite' ||
+        /とのトークに参加しました|グループを作成しました/.test(cleanText));
+    if (isOneTimeSys && cleanText) {
+      if (seenOneTimeSysTexts.has(cleanText)) continue;
+      seenOneTimeSysTexts.add(cleanText);
+    }
+    deduped.push(msg);
+  }
+  return deduped;
 }
 
 /**

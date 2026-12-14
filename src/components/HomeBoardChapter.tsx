@@ -97,7 +97,7 @@ import {
   markUploadedMediaAssetDeleted,
   uploadImageHybrid,
 } from '@/lib/media/mediaUploadClient';
-import type { AccountRoleMode, BoardDirectoryItem, BoardPostImage, NoticeItem, PostComment, PostItem, ThemeMode, UniversityName } from '@/types/komanavi';
+import type { AccountRoleMode, BoardDirectoryItem, BoardPostImage, NoticeItem, PostComment, PostItem, UniversityName } from '@/types/komanavi';
 import { HeaderPill } from '@/components/ui/AppHeader';
 import { HomeSearchOverlay } from '@/components/HomeSearchOverlay';
 import { cleanSearchInput } from '@/lib/searchInput';
@@ -113,7 +113,6 @@ interface HomeBoardChapterProps {
   customPhotoUrl: string | null;
   exp: number;
   peerDriftPts?: number;
-  themeMode?: ThemeMode;
   accountRoleMode?: AccountRoleMode;
   boardDirectory: BoardDirectoryItem[];
   notices: NoticeItem[];
@@ -122,7 +121,6 @@ interface HomeBoardChapterProps {
   blockedAuthors?: string[];
   showDelayedTip?: boolean;
   onDismissTip?: () => void;
-  onToggleTheme?: () => void;
   onOpenRank: () => void;
   onOpenMyPage: () => void;
   onSearchOpenChange?: (open: boolean) => void;
@@ -180,6 +178,7 @@ interface HomeBoardChapterProps {
   isGuest?: boolean;
   onRequireAuthGate?: (reasonText: string, title?: string) => void;
   onMergeGuestPostDetail?: (post: PostItem) => void;
+  resetSignal?: number;
 }
 
 const HOT_PAGE_SIZE = 4;
@@ -206,6 +205,19 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       setSearchOpen(false);
     }
   }, [props.isActive]);
+
+  const onHomeRefreshRef = useRef(props.onRefresh);
+  onHomeRefreshRef.current = props.onRefresh;
+  useEffect(() => {
+    if (!props.resetSignal) return;
+    setActiveBoardRoom(null);
+    setSearchQuery('');
+    setSearchOpen(false);
+    setHotCategory('話題');
+    setHotPage(1);
+    homeRootRef.current?.parentElement?.scrollTo({ top: 0 });
+    void onHomeRefreshRef.current?.();
+  }, [props.resetSignal]);
 
   const boardDraftScope = `komanavi_board_draft_v2_${props.userId || 'local'}_${props.uni}`;
   const [drawerTab, setDrawerTab] = useState<'recent' | 'favorite'>('recent');
@@ -696,7 +708,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       if (elapsed < 320) {
         await new Promise((r) => setTimeout(r, 320 - elapsed));
       }
-      props.onToast('最新の情報に更新しました');
     }
   };
 
@@ -1646,7 +1657,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             className="w-full px-1 py-3 rounded-[var(--kn-radius-xs)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-[13px] transition-colors smooth-tap"
           >
             <span className="font-semibold text-[var(--kn-text-primary)] truncate inline-flex items-center gap-2">
-              <AppIcon name="book" className="w-4 h-4 text-[var(--kn-text-secondary)]" />
+              <span aria-hidden="true" className="text-[15px] leading-none shrink-0 native-emoji">📖</span>
               <span className="truncate">講義・先生・授業評価を探す</span>
             </span>
             <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
@@ -2476,7 +2487,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                               )}
                             </div>
                             <p className="text-[11px] text-[var(--kn-text-secondary)] mt-1 leading-snug">
-                              お気に入り駅・路線の遅延・運転見合わせを登下校時間帯（6:00–10:30 / 15:00–22:00）にお知らせします
+                              お気に入り駅・路線の遅延・運転見合わせをリアルタイムでお知らせします
                             </p>
                           </div>
                           {props.onRefreshTransit && (
@@ -2521,7 +2532,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                       : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                                   }`}
                                 >
-                                  <AppIcon name="star" className={`w-3 h-3 ${activeFav ? 'text-[#E45600]' : 'text-[var(--kn-text-muted)]'}`} />
+                                  <AppIcon name="star" className={`w-3 h-3 ${activeFav ? '' : 'text-[var(--kn-text-muted)]'}`} />
                                   <span>{st}</span>
                                 </button>
                               );
@@ -2554,7 +2565,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                       : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                                   }`}
                                 >
-                                  <AppIcon name="star" className={`w-3 h-3 ${activeFav ? 'text-[#E45600]' : 'text-[var(--kn-text-muted)]'}`} />
+                                  <AppIcon name="star" className={`w-3 h-3 ${activeFav ? '' : 'text-[var(--kn-text-muted)]'}`} />
                                   <span>{ln}</span>
                                 </button>
                               );

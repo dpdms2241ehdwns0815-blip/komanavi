@@ -31,7 +31,13 @@ import {
   useSwipeToClose,
 } from '@/lib/useSwipeToClose';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
+import { CircleBadgePicker } from '@/components/koma/CircleBadgePicker';
 import { getCircleBadgeClass } from '@/lib/campusGroups';
+import { buildChatInviteCandidates } from '@/lib/dmInviteCandidates';
+import {
+  fetchSameUniversityPublicProfiles,
+  type SameUniversityPublicProfile,
+} from '@/lib/komanaviService';
 import { normalizeOfficialNoticeMessages } from '@/lib/universityNoticeService';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
 import { useProgressiveList, useVirtualListWindow } from '@/hooks/useProgressiveList';
@@ -40,15 +46,19 @@ import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
 import type {
   ChatMessage,
   CircleBadgeConfig,
+  CircleBadgeTone,
   DmThread,
   DmThreadMember,
   FriendNote,
   KomaProfile,
+  KomaThread,
   UniversityName,
 } from '@/types/komanavi';
 
 interface MessagesChapterProps {
   swipeEdges?: { left?: () => void; right?: () => void };
+  toggleFilterSignal?: number;
+  resetToAllSignal?: number;
   uni: UniversityName;
   userId?: string | null;
   myName?: string;
@@ -60,6 +70,7 @@ interface MessagesChapterProps {
   dmThreads: DmThread[];
   isLoadingThreads?: boolean;
   komaProfiles?: KomaProfile[];
+  komaThreads?: KomaThread[];
   myCourseNames?: string[];
   mapCenter?: [number, number];
   activeThreadId: string | null;
@@ -139,7 +150,44 @@ function MessagesChapterInner(props: MessagesChapterProps) {
     setThreadFilter(next);
     msgRootRef.current?.parentElement?.scrollTo({ top: 0 });
   };
-  const filterSwipe = useCategorySwipe(['all', 'unread'] as const, threadFilter, selectThreadFilter, props.swipeEdges);
+  const filterSwipe = useCategorySwipe(
+    ['all', 'unread'] as const,
+    threadFilter,
+    selectThreadFilter,
+    props.swipeEdges
+  );
+  const toggleThreadFilter = () => {
+    selectThreadFilter(threadFilter === 'all' ? 'unread' : 'all');
+  };
+  const handleSurfaceTapToToggle = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (
+      e.target instanceof Element &&
+      e.target.closest('button, a, input, textarea, select, [role="button"], [data-thread-row], [data-no-filter-toggle]')
+    ) {
+      return;
+    }
+    toggleThreadFilter();
+  };
+
+  useEffect(() => {
+    if (!props.toggleFilterSignal) return;
+    setThreadFilter((prev) => {
+      const next = prev === 'all' ? 'unread' : 'all';
+      setFilterAnimClass(next === 'unread' ? 'koma-subtab-enter-right' : 'koma-subtab-enter-left');
+      return next;
+    });
+    msgRootRef.current?.parentElement?.scrollTo({ top: 0 });
+  }, [props.toggleFilterSignal]);
+
+  useEffect(() => {
+    if (!props.resetToAllSignal) return;
+    setThreadFilter((prev) => {
+      if (prev === 'all') return prev;
+      setFilterAnimClass('koma-subtab-enter-left');
+      return 'all';
+    });
+    msgRootRef.current?.parentElement?.scrollTo({ top: 0 });
+  }, [props.resetToAllSignal]);
 
   // Official university portal onboarding modal
   const [officialPortalOpen, setOfficialPortalOpen] = useState(false);
@@ -153,17 +201,48 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   const [inviteSearchQuery, setInviteSearchQuery] = useState('');
   const [selectedInviteIds, setSelectedInviteIds] = useState<string[]>([]);
   const [circleTitle, setCircleTitle] = useState('');
+  const [circleBadgeEnabled, setCircleBadgeEnabled] = useState(false);
+  const [circleBadgeLabel, setCircleBadgeLabel] = useState('新歓中');
+  const [circleBadgeTone, setCircleBadgeTone] = useState<CircleBadgeTone>('green');
+  const [remoteCampusProfiles, setRemoteCampusProfiles] = useState<SameUniversityPublicProfile[]>([]);
+  const loadedCampusUserRef = useRef<string | null>(null);
   const [draftThread, setDraftThread] = useState<{
     category: '友だち' | 'サークル';
     name: string;
     sub: string;
     doodleIdx: number;
+    circleBadge?: CircleBadgeConfig | null;
     members?: DmThreadMember[];
   } | null>(null);
 
   const portalSheet = useExpandableSheet({ onClose: () => setOfficialPortalOpen(false) });
   const partnerProfileSheet = useExpandableSheet({ onClose: () => setPartnerProfileOpen(false) });
   const composeSheet = useExpandableSheet({ onClose: () => setComposeOpen(false) });
+
+  useEffect(() => {
+    const uid = props.userId ?? '';
+    if (props.isGuest || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uid)) {
+      loadedCampusUserRef.current = null;
+      setRemoteCampusProfiles([]);
+      return;
+    }
+    if (!composeOpen && !props.activeThreadId && !draftThread) return;
+    if (loadedCampusUserRef.current === uid) return;
+    let cancelled = false;
+    loadedCampusUserRef.current = uid;
+    void fetchSameUniversityPublicProfiles()
+      .then((rows) => {
+        if (!cancelled) setRemoteCampusProfiles(rows);
+      })
+      .catch(() => {
+        if (!cancelled && loadedCampusUserRef.current === uid) {
+          loadedCampusUserRef.current = null;
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [composeOpen, props.activeThreadId, draftThread, props.isGuest, props.userId]);
   const inviteChipsDrag = useHorizontalDragScroll();
   const [threadMenuId, setThreadMenuId] = useState<string | null>(null);
   const locallyDeletedIds = threadPrefs.deleted;
@@ -258,36 +337,29 @@ function MessagesChapterInner(props: MessagesChapterProps) {
     th.officialTier === 'official_verified' ||
     (th.category === '公式・通知' && Boolean(props.officialAccountVerified));
 
-  const allInviteCandidates = React.useMemo(() => {
-    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    const candidateMap = new Map<string, { id: string; name: string; sub: string; doodleIdx: number; avatarUrl?: string | null }>();
-    for (const prof of props.komaProfiles ?? []) {
-      if (!uuidRe.test(prof.id) || blockedSet.has(prof.id) || prof.id === props.userId) continue;
-      candidateMap.set(prof.id, {
-        id: prof.id,
-        name: prof.name,
-        sub: prof.sub || 'キャンパスメンバー',
-        doodleIdx: prof.doodleIdx,
-        avatarUrl: prof.avatarUrl,
-      });
-    }
-    for (const th of props.dmThreads) {
-      if (th.category !== '友だち') continue;
-      const peerMember = th.members?.find((m) => m.id !== props.userId && uuidRe.test(m.id));
-      const peerId = (th.profileId && uuidRe.test(th.profileId) ? th.profileId : peerMember?.id) ?? '';
-      if (!peerId || blockedSet.has(peerId) || peerId === props.userId) continue;
-      if (!candidateMap.has(peerId)) {
-        candidateMap.set(peerId, {
-          id: peerId,
-          name: peerMember?.name ?? th.name,
-          sub: peerMember?.sub ?? th.sub ?? '友だち',
-          doodleIdx: peerMember?.doodleIdx ?? th.doodleIdx,
-          avatarUrl: peerMember?.avatarUrl ?? th.avatarUrl,
-        });
-      }
-    }
-    return Array.from(candidateMap.values());
-  }, [props.komaProfiles, props.dmThreads, props.userId, blockedSet]);
+  const allInviteCandidates = React.useMemo(
+    () =>
+      buildChatInviteCandidates({
+        userId: props.userId,
+        myName: props.myName,
+        blockedAuthors: props.blockedAuthors,
+        komaProfiles: props.komaProfiles,
+        komaThreads: props.komaThreads,
+        remoteCampusProfiles,
+        dmThreads: props.dmThreads,
+        friendNotes: props.friendNotes,
+      }),
+    [
+      props.userId,
+      props.myName,
+      props.blockedAuthors,
+      props.komaProfiles,
+      props.komaThreads,
+      remoteCampusProfiles,
+      props.dmThreads,
+      props.friendNotes,
+    ]
+  );
 
   const msgRootRef = useRef<HTMLDivElement | null>(null);
   const msgPull = usePullToRefresh({
@@ -299,7 +371,6 @@ function MessagesChapterInner(props: MessagesChapterProps) {
       } finally {
         const remain = 320 - (Date.now() - started);
         if (remain > 0) await new Promise((r) => setTimeout(r, remain));
-        props.onToast?.('メッセージを最新に更新しました');
       }
     },
   });
@@ -320,7 +391,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               </h2>
               <p className="text-[12.5px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal]">
                 大学メール（<span className="font-num font-semibold">.ac.jp</span>
-                ）の認証後、同じ大学の友だちとメッセージや位置情報を共有できます。
+                ）の認証後、同じ大学の友だちとメッセージや待ち合わせ位置を共有できます。
               </p>
             </div>
             <button
@@ -348,7 +419,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         msgPull.containerRef(el);
       }}
       {...msgPull.handlers}
-      className="relative w-full max-w-full overflow-x-clip pb-16 min-h-full bg-[var(--kn-surface)]"
+      className="relative w-full max-w-full overflow-x-clip min-h-full flex flex-col bg-[var(--kn-surface)]"
     >
       <PullToRefreshIndicator
         indicatorRef={msgPull.indicatorRef}
@@ -356,27 +427,47 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         refreshing={msgPull.refreshing}
         armed={msgPull.armed}
       />
-      <div {...filterSwipe} data-no-chapter-swipe="strict" ref={msgPull.contentRef} style={msgPull.contentStyle} className={`${msgPull.contentClassName} touch-pan-y min-h-[calc(100dvh-140px)]`}>
-      <AppHeader
-        title="メッセージ"
-        className="!border-b-0"
-        right={
-          <HeaderPill
-            type="button"
-            onClick={() => setComposeOpen(true)}
-          >
-            <span>+ 新規トーク</span>
-          </HeaderPill>
-        }
-      />
+      <div
+        ref={msgPull.contentRef}
+        {...filterSwipe}
+        data-no-chapter-swipe="strict"
+        onClick={handleSurfaceTapToToggle}
+        style={msgPull.contentStyle}
+        className={`${msgPull.contentClassName} flex-1 touch-pan-y pb-16 min-h-[calc(100dvh-140px)]`}
+      >
+      <div>
+        <AppHeader
+          title="メッセージ"
+          className="!border-b-0"
+          right={
+            <HeaderPill
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setComposeOpen(true);
+              }}
+            >
+              <span>+ 新規トーク</span>
+            </HeaderPill>
+          }
+        />
+      </div>
 
-        <div className="flex items-center gap-2 px-4 pt-2.5 pb-2" role="group" aria-label="トークの絞り込み">
+        <div
+          className="flex items-center gap-2 px-4 pt-2.5 pb-2"
+          role="group"
+          aria-label="トークの絞り込み"
+        >
           {(['all', 'unread'] as const).map((filter) => (
             <button
               type="button"
               key={filter}
               aria-pressed={threadFilter === filter}
-              onClick={() => selectThreadFilter(filter)}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (threadFilter === filter) toggleThreadFilter();
+                else selectThreadFilter(filter);
+              }}
               className="kn-control kn-press inline-flex min-h-[40px] items-center gap-1.5 px-4 text-[14px] font-bold bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] aria-pressed:bg-[var(--kn-text-primary)] aria-pressed:text-[var(--kn-surface)]"
             >
               {filter === 'all' ? 'すべて' : '未読'}
@@ -393,7 +484,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
           props.isLoadingThreads || msgPull.refreshing ? (
             showThreadsSkeleton ? <SkeletonLoader variant="messagesRows" /> : null
           ) : (
-            <div className="px-4 py-6">
+            <div className="px-4 py-6 cursor-pointer">
               <EmptyStateCard
                 borderless
                 icon="message"
@@ -424,6 +515,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
             <div
               key={th.id}
               ref={measureThreadRowRef(absIdx)}
+              data-thread-row="true"
               data-tutorial-target={absIdx === 0 ? 'tutorial-dm-first-thread' : undefined}
               onPointerDown={() => {
                 threadLongPressedRef.current = false;
@@ -945,6 +1037,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                         name: draftThread.name,
                         sub: draftThread.sub,
                         doodleIdx: draftThread.doodleIdx,
+                        circleBadge: draftThread.circleBadge,
                         members: draftThread.members,
                         initialMessage: sendText,
                         initialExtra: extraPayload,
@@ -963,7 +1056,21 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     currentView.category === '公式・通知' ? props.onApplyCancelNoticeToTimetable : undefined
                   }
                   externalPartnerTyping={Boolean(props.typingThreadIds?.[currentView.id])}
-                  lastOutgoingRead={!props.unreadPendingThreadIds?.[currentView.id]}
+                  lastOutgoingRead={(() => {
+                    if (props.unreadPendingThreadIds?.[currentView.id]) return false;
+                    if (currentView.category === '公式・通知') return true;
+                    const lastOutgoing = [...currentView.messages].reverse().find((m) => m.from === 'me');
+                    const isRemoteId = /^[0-9a-f-]{36}$/i.test(currentView.id);
+                    const isRemoteSession = Boolean(props.userId && /^[0-9a-f-]{36}$/i.test(props.userId));
+                    if (!isRemoteId) {
+                      if (currentView.id.startsWith('dm_custom_') && isRemoteSession) return false;
+                      return true;
+                    }
+                    if (!lastOutgoing) return true;
+                    const lastMeMs = lastOutgoing.createdAtIso ? Date.parse(lastOutgoing.createdAtIso) : 0;
+                    if (!Number.isFinite(lastMeMs) || lastMeMs <= 0) return false;
+                    return (activeThread?.peerLastReadAtMs ?? 0) >= lastMeMs;
+                  })()}
                 />
               </div>
             </div>
@@ -1236,16 +1343,28 @@ function MessagesChapterInner(props: MessagesChapterProps) {
           );
         };
 
+        const resetComposeModal = () => {
+          setComposeOpen(false);
+          setCircleTitle('');
+          setCircleBadgeEnabled(false);
+          setCircleBadgeLabel('新歓中');
+          setCircleBadgeTone('green');
+          setSelectedInviteIds([]);
+          setInviteSearchQuery('');
+        };
+
         const handleStartChat = () => {
           if (selectedCandidates.length === 0) return;
           if (selectedCandidates.length === 1) {
             const target = selectedCandidates[0];
             const existing = props.dmThreads.find(
-              (t) => t.name === target.name && t.category === '友だち'
+              (t) =>
+                t.category === '友だち' &&
+                ((t.profileId && t.profileId === target.id) ||
+                  t.members?.some((m) => m.id === target.id) ||
+                  t.name === target.name)
             );
-            setComposeOpen(false);
-            setSelectedInviteIds([]);
-            setInviteSearchQuery('');
+            resetComposeModal();
             if (existing) {
               props.onOpenThread(existing.id);
               return;
@@ -1255,6 +1374,16 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               name: target.name,
               sub: target.sub || '友だち',
               doodleIdx: target.doodleIdx,
+              members: [
+                {
+                  id: target.id,
+                  name: target.name,
+                  sub: target.sub || '友だち',
+                  doodleIdx: target.doodleIdx,
+                  ...(target.avatarUrl ? { avatarUrl: target.avatarUrl } : {}),
+                  role: 'member',
+                },
+              ],
             });
             return;
           }
@@ -1262,6 +1391,11 @@ function MessagesChapterInner(props: MessagesChapterProps) {
           const cleanTitle =
             circleTitle.trim() ||
             `${selectedCandidates.slice(0, 3).map((s) => s.name).join('・')} (${selectedCandidates.length + 1}名)`;
+          const cleanBadgeLabel = circleBadgeLabel.trim().slice(0, 14);
+          const nextCircleBadge: CircleBadgeConfig | null =
+            circleBadgeEnabled && cleanBadgeLabel
+              ? { label: cleanBadgeLabel, tone: circleBadgeTone }
+              : null;
           const myNick = (props.myName || 'あなた').trim();
           const groupMembers: DmThreadMember[] = [
             {
@@ -1274,15 +1408,13 @@ function MessagesChapterInner(props: MessagesChapterProps) {
             ...selectedCandidates.map((s) => ({ ...s, role: 'member' as const })),
           ];
           const invitedSub = `メンバー: ${groupMembers.map((m) => m.name).join('・')}`;
-          setComposeOpen(false);
-          setCircleTitle('');
-          setSelectedInviteIds([]);
-          setInviteSearchQuery('');
+          resetComposeModal();
           setDraftThread({
             category: 'サークル',
             name: cleanTitle,
-            sub: invitedSub,
+            sub: nextCircleBadge?.label || invitedSub,
             doodleIdx: (cleanTitle.length * 5) % 35,
+            circleBadge: nextCircleBadge,
             members: groupMembers,
           });
         };
@@ -1361,16 +1493,26 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     </div>
                   )}
 
-                  {/* Optional Group Name when 2+ members selected */}
+                  {/* Optional Group Name & Circle Badge when 2+ members selected */}
                   {selectedCandidates.length >= 2 && (
-                    <input
-                      type="text"
-                      maxLength={48}
-                      value={circleTitle}
-                      onChange={(e) => setCircleTitle(e.target.value)}
-                      placeholder={`グループ名（任意 · 例: ${selectedCandidates.slice(0, 2).map((s) => s.name).join('・')}）`}
-                      className="mt-2.5 w-full rounded-[14px] bg-[var(--kn-surface-subtle)] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[13px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
-                    />
+                    <div className="mt-2.5 space-y-2 max-h-[210px] overflow-y-auto no-scrollbar">
+                      <input
+                        type="text"
+                        maxLength={48}
+                        value={circleTitle}
+                        onChange={(e) => setCircleTitle(e.target.value)}
+                        placeholder={`グループ名（任意 · 例: ${selectedCandidates.slice(0, 2).map((s) => s.name).join('・')}）`}
+                        className="w-full rounded-[14px] bg-[var(--kn-surface-subtle)] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[13px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
+                      />
+                      <CircleBadgePicker
+                        enabled={circleBadgeEnabled}
+                        onToggleEnabled={setCircleBadgeEnabled}
+                        label={circleBadgeLabel}
+                        onChangeLabel={setCircleBadgeLabel}
+                        tone={circleBadgeTone}
+                        onChangeTone={setCircleBadgeTone}
+                      />
+                    </div>
                   )}
                 </div>
 

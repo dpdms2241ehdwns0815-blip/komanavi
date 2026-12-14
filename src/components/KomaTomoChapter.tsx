@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic';
 import {
   fetchMyFollowingIdsRemote,
+  removeLocalFollowingIds,
   toggleCampusFollowRemote,
 } from '@/lib/campusFollowService';
 import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
@@ -40,7 +41,8 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import type { ViralCardInput } from '@/lib/viralCardRenderer';
 import { FEED_FILTERS, type FeedFilter } from '@/lib/campusFeed';
-import { GROUP_FILTERS, type GroupFilter, type CampusGroupRoom } from '@/lib/campusGroups';
+import type { CampusGroupRoom } from '@/lib/campusGroups';
+import { GROUP_FILTERS, type GroupFilter } from '@/lib/campusGroups';
 import { KomaAgeWheelPicker } from '@/components/koma/KomaAgeWheelPicker';
 import { categorySwipeOptions, useCommunitySwipe } from '@/components/koma/useCommunitySwipe';
 import type { KomaIncomingTalkRequest } from '@/components/koma/KomaInboxModal';
@@ -102,7 +104,8 @@ import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh
 import { KOMA_POST_ONBOARDING_STEPS, TutorialLiveCoachHud } from '@/components/TutorialOverlay';
 import { hapticLight, hapticSuccess } from '@/lib/haptics';
 import { closeAllOverlays, useOverlayLock } from '@/lib/overlayNavigation';
-import { derivePendingKomaRequests } from '@/lib/unreadState';
+import { derivePendingKomaRequests, type IncomingIcebreakerLike } from '@/lib/unreadState';
+import { updateIcebreakerRequestStatus } from '@/lib/campusFeedService';
 import { createVoiceIntroRecorder, VOICE_INTRO_LIMIT_SECONDS, type VoiceIntroError, type VoiceIntroState } from '@/lib/media/voiceIntroRecorder';
 import type {
   AccountRoleMode,
@@ -162,6 +165,8 @@ interface KomaTomoChapterProps {
   onOpenLegalCenter?: (tab?: 'terms' | 'privacy' | 'copyright') => void;
   profiles: KomaProfile[];
   threads: KomaThread[];
+  incomingIcebreakerRequests?: IncomingIcebreakerLike[];
+  onRespondIcebreakerRequest?: (requestId: string, decision: 'accepted' | 'declined') => void;
   myKonomiCards: string[];
   mySpecs: KomaSpecs;
   myPhotos: KomaPhotoItem[];
@@ -214,6 +219,7 @@ interface KomaTomoChapterProps {
   unreadPendingThreadIds?: Record<string, boolean>;
   isGuest?: boolean;
   onRequireAuthGate?: (reasonText: string, title?: string) => void;
+  resetSignal?: number;
 }
 
 type KomaTabMode = 'all' | 'konomi' | 'free';
@@ -308,6 +314,16 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     };
   }, [props.isGuest, props.userId]);
 
+  useEffect(() => {
+    if (!props.blockedUserIds || props.blockedUserIds.length === 0) return;
+    const blockedSet = new Set(props.blockedUserIds);
+    setFollowingIds((prev) => {
+      const next = prev.filter((id) => !blockedSet.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+    removeLocalFollowingIds(props.blockedUserIds, props.userId);
+  }, [props.blockedUserIds, props.userId]);
+
   const handleToggleFollowUser = useCallback(
     async (targetUserId: string) => {
       if (!targetUserId || targetUserId === props.userId) return;
@@ -351,6 +367,38 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const [openComposerSeq, setOpenComposerSeq] = useState(0);
   const [openCreateGroupSeq, setOpenCreateGroupSeq] = useState(0);
   const [openLinkedGroupId, setOpenLinkedGroupId] = useState<string | null>(null);
+  const [openLinkedGroupMode, setOpenLinkedGroupMode] = useState<'chat' | 'detail' | undefined>(undefined);
+  const [joinedGroupRooms, setJoinedGroupRooms] = useState<CampusGroupRoom[]>([]);
+  const groupMuteStorageKey = `komanavi_group_chat_mutes_v1_${props.uni}_${props.userId || 'guest'}`;
+  const groupPinStorageKey = `komanavi_group_chat_pins_v1_${props.uni}_${props.userId || 'guest'}`;
+  const [mutedGroupRoomIds, setMutedGroupRoomIds] = useState<string[]>(() =>
+    readCachedJson<string[]>(groupMuteStorageKey, [])
+  );
+  const [pinnedGroupRoomIds, setPinnedGroupRoomIds] = useState<string[]>(() =>
+    readCachedJson<string[]>(groupPinStorageKey, [])
+  );
+  useEffect(() => {
+    setMutedGroupRoomIds(readCachedJson<string[]>(groupMuteStorageKey, []));
+  }, [groupMuteStorageKey]);
+  useEffect(() => {
+    setPinnedGroupRoomIds(readCachedJson<string[]>(groupPinStorageKey, []));
+  }, [groupPinStorageKey]);
+  const toggleGroupRoomPin = (roomId: string) => {
+    const nextPinned = pinnedGroupRoomIds.includes(roomId)
+      ? pinnedGroupRoomIds.filter((id) => id !== roomId)
+      : [...pinnedGroupRoomIds, roomId];
+    setPinnedGroupRoomIds(nextPinned);
+    writeCachedJson(groupPinStorageKey, nextPinned);
+    props.onToast?.(nextPinned.includes(roomId) ? 'トークをピン留めしました' : 'ピン留めを解除しました');
+  };
+  const toggleGroupRoomMute = (roomId: string) => {
+    const nextMuted = mutedGroupRoomIds.includes(roomId)
+      ? mutedGroupRoomIds.filter((id) => id !== roomId)
+      : [...mutedGroupRoomIds, roomId];
+    setMutedGroupRoomIds(nextMuted);
+    writeCachedJson(groupMuteStorageKey, nextMuted);
+    props.onToast?.(nextMuted.includes(roomId) ? '通知をオフにしました' : '通知をオンにしました');
+  };
   const [feedExternalPostId, setFeedExternalPostId] = useState<string | null>(null);
   const [pendingShareFeedGroup, setPendingShareFeedGroup] = useState<{ id: string; title: string; category: string } | null>(null);
   const [searchTab, setSearchTab] = useState<CommunityTab | null>(null);
@@ -365,10 +413,11 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   useEffect(() => {
     if (externalOpenGroupId) {
       setKomaMainView('groups');
+      setOpenLinkedGroupMode(props.externalOpenGroupMode);
       setOpenLinkedGroupId(externalOpenGroupId);
       onClearExternalOpenGroupId?.();
     }
-  }, [externalOpenGroupId, onClearExternalOpenGroupId]);
+  }, [externalOpenGroupId, onClearExternalOpenGroupId, props.externalOpenGroupMode]);
 
   // Eligibility uses verified .ac.jp email and admission year.
   const isMessagingApproved = true;
@@ -622,12 +671,13 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       derivePendingKomaRequests({
         profiles: props.profiles,
         threads: props.threads,
+        incomingIcebreakers: props.incomingIcebreakerRequests,
         deletedThreadIds: deletedKthIds,
         blockedIds: props.blockedUserIds,
         respondedRequestIds,
         allowDemoFallback: IS_DEMO_SEED_ENABLED,
       }),
-    [props.profiles, props.threads, deletedKthIds, props.blockedUserIds, respondedRequestIds]
+    [props.profiles, props.threads, props.incomingIcebreakerRequests, deletedKthIds, props.blockedUserIds, respondedRequestIds]
   );
 
   useEffect(() => {
@@ -683,7 +733,16 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   };
 
   const handleAcceptIncomingRequest = (req: KomaIncomingTalkRequest) => {
-    const statusWritePromise = markRequestStatus(req.profile.id, 'accepted');
+    const icePromise = req.icebreakerId
+      ? updateIcebreakerRequestStatus(req.icebreakerId, 'accepted')
+      : Promise.resolve(true);
+    if (req.icebreakerId) {
+      props.onRespondIcebreakerRequest?.(req.icebreakerId, 'accepted');
+    }
+    const statusWritePromise = Promise.all([
+      markRequestStatus(req.profile.id, 'accepted'),
+      icePromise,
+    ]).then(() => undefined);
     let matchPushSent = false;
     const triggerMatchPush = (remoteThreadId?: string) => {
       if (matchPushSent) return;
@@ -701,7 +760,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       name: req.profile.name,
       sub: `${props.uni} ${req.profile.faculty}`,
       doodleIdx: 0,
-      receivedRequest: `【${req.purposeTag}】${req.message}`,
+      receivedRequest: req.message.trim(),
       onRemoteThreadReady: (remoteThreadId) => {
         triggerMatchPush(remoteThreadId);
       },
@@ -720,6 +779,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   };
 
   const handleDeclineIncomingRequest = (req: KomaIncomingTalkRequest) => {
+    if (req.icebreakerId) {
+      void updateIcebreakerRequestStatus(req.icebreakerId, 'declined');
+      props.onRespondIcebreakerRequest?.(req.icebreakerId, 'declined');
+    }
     markRequestStatus(req.profile.id, 'declined');
     setKomaCooldowns(recordKomaRequestRejected(cooldownScope, req.profile.id));
     void hapticLight();
@@ -733,6 +796,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     }
     try {
       await props.onBlockProfile(req.profile.id, req.profile.name);
+      if (req.icebreakerId) {
+        await updateIcebreakerRequestStatus(req.icebreakerId, 'declined');
+        props.onRespondIcebreakerRequest?.(req.icebreakerId, 'declined');
+      }
       await markRequestStatus(req.profile.id, 'declined');
     } catch {
       props.onToast?.('ブロックに失敗しました。もう一度お試しください。');
@@ -901,7 +968,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         id: nid,
         kind: 'like',
         title: `${req.profile.name}さんからトークリクエスト`,
-        body: `【${req.purposeTag}】${req.message}`,
+        body: req.message.trim() || '新しいトークリクエストが届いています。',
         time: req.receivedAt,
         read: readKomaNotifIds.includes(nid) || seenRequestIds.includes(req.id),
         komaAction: 'requests',
@@ -1204,9 +1271,39 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   // When crossing sections, enter on the adjacent topic so a reverse swipe undoes it.
   const [groupFilter, setGroupFilter] = useState<GroupFilter>('すべて');
   const [feedFilter, setFeedFilter] = useState<FeedFilter>('すべて');
+  const [groupResetSeq, setGroupResetSeq] = useState(0);
+  const [feedResetSeq, setFeedResetSeq] = useState(0);
+  const onKomaRefreshRef = useRef(props.onRefresh);
+  onKomaRefreshRef.current = props.onRefresh;
   const scrollToTop = () => komaScrollRef.current?.scrollTo({ top: 0 });
   const chooseGroup = (filter: GroupFilter) => { setGroupFilter(filter); scrollToTop(); };
   const chooseFeed = (filter: FeedFilter) => { setFeedFilter(filter); scrollToTop(); };
+  const resetCurrentTab = (id: CommunityTab) => {
+    setSearchTab(null);
+    if (id === 'groups') {
+      setGroupFilter('すべて');
+      setGroupResetSeq((s) => s + 1);
+      scrollToTop();
+      void groupsRefreshRef.current?.();
+    } else if (id === 'feed') {
+      setFeedFilter('すべて');
+      setFeedResetSeq((s) => s + 1);
+      scrollToTop();
+      void feedRefreshRef.current?.();
+    }
+  };
+  useEffect(() => {
+    if (!props.resetSignal) return;
+    setSearchTab(null);
+    setGroupFilter('すべて');
+    setFeedFilter('すべて');
+    setGroupResetSeq((s) => s + 1);
+    setFeedResetSeq((s) => s + 1);
+    scrollToTop();
+    void onKomaRefreshRef.current?.();
+    void groupsRefreshRef.current?.();
+    void feedRefreshRef.current?.();
+  }, [props.resetSignal]);
   const swipeOptions = { onLock: komaPull.cancelPull, disabled: inboxOpen || quickActionOpen };
   const groupsSwipe = categorySwipeOptions(props.isGuest ? ['すべて'] : GROUP_FILTERS, groupFilter, chooseGroup, {
     ...swipeOptions,
@@ -1252,6 +1349,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     const tabProps = (id: CommunityTab) => ({
       'aria-current': tab === id ? 'page' as const : undefined,
       onClick: () => {
+        if (tab === id && typeof resetCurrentTab === 'function') resetCurrentTab(id);
         if (tab === id) return;
         close?.();
         selectCommunityTab(id);
@@ -1473,34 +1571,38 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     <div
       ref={komaPull.containerRef}
       {...komaPull.handlers}
-      className={`relative h-full w-full max-w-full overflow-hidden bg-[var(--kn-surface)]`}
+      className="relative h-full w-full max-w-full overflow-hidden bg-[var(--kn-surface)]"
     >
-      <PullToRefreshIndicator
-        indicatorRef={komaPull.indicatorRef}
-        pullPx={komaPull.pullPx}
-        refreshing={komaPull.refreshing}
-        armed={komaPull.armed}
-      />
       <div
-        ref={komaPull.contentRef}
         {...communitySwipe}
         data-no-chapter-swipe="strict"
         title="コマ友"
-        style={komaPull.contentStyle}
-        className={`relative z-10 h-full w-full max-w-full flex flex-col overflow-hidden touch-pan-y bg-[var(--kn-surface)] ${komaPull.contentClassName}`}
+        className="relative h-full w-full max-w-full flex flex-col overflow-hidden touch-pan-y bg-[var(--kn-surface)]"
       >
-      {renderCommunityChrome(komaMainView)}
-      <div
-        ref={komaScrollRef}
-        data-campus-feed-scroll
-        data-community-panel
-        className={`${inboxOpen ? '' : subtabAnimClass} relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-[calc(148px+var(--sab))] overscroll-y-contain touch-pan-y bg-[var(--kn-surface)]`}
-      >
+        {renderCommunityChrome(komaMainView)}
+        <div className="relative flex-1 min-h-0 overflow-hidden bg-[var(--kn-surface)]">
+          <PullToRefreshIndicator
+            indicatorRef={komaPull.indicatorRef}
+            pullPx={komaPull.pullPx}
+            refreshing={komaPull.refreshing}
+            armed={komaPull.armed}
+          />
+          <div
+            ref={(el) => {
+              komaScrollRef.current = el;
+              (komaPull.contentRef as React.MutableRefObject<HTMLElement | null>).current = el;
+            }}
+            data-campus-feed-scroll
+            data-community-panel
+            style={komaPull.contentStyle}
+            className={`${inboxOpen ? '' : subtabAnimClass} relative z-10 h-full overflow-y-auto overflow-x-hidden no-scrollbar pb-[calc(148px+var(--sab))] overscroll-y-contain touch-pan-y bg-[var(--kn-surface)] ${komaPull.contentClassName}`}
+          >
         <div className="min-h-full">
         <div className={komaMainView === 'groups' ? 'min-h-full' : 'hidden'}>
           <CampusGroupsAndOpenChat
             catFilter={groupFilter}
             setCatFilter={chooseGroup}
+            resetSignal={groupResetSeq}
             isActive={komaMainView === 'groups'}
             searchOpen={searchTab === 'groups'}
             key={`${props.uni}:${props.userId ?? ''}:${komaTourActive}:${isMasterUser}:${Boolean(props.isGuest)}`}
@@ -1520,9 +1622,17 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             externalOpenCreateSignal={openCreateGroupSeq}
             onConsumedCreate={() => setOpenCreateGroupSeq(0)}
             externalOpenRoomId={openLinkedGroupId}
-            externalOpenRoomMode={props.externalOpenGroupMode}
+            externalOpenRoomMode={openLinkedGroupMode ?? props.externalOpenGroupMode}
             externalCloseModalsSignal={komaTourCloseModalsSeq}
-            onClearExternalRoomId={() => setOpenLinkedGroupId(null)}
+            onClearExternalRoomId={() => {
+              setOpenLinkedGroupId(null);
+              setOpenLinkedGroupMode(undefined);
+            }}
+            onJoinedRoomsChange={setJoinedGroupRooms}
+            pinnedGroupRoomIds={pinnedGroupRoomIds}
+            mutedGroupRoomIds={mutedGroupRoomIds}
+            onTogglePinGroupRoom={toggleGroupRoomPin}
+            onToggleMuteGroupRoom={toggleGroupRoomMute}
             onRegisterRefresh={(fn) => {
               groupsRefreshRef.current = fn;
             }}
@@ -1543,6 +1653,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         {FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed && <div className={komaMainView === 'feed' ? 'min-h-full' : 'hidden'}>
           <CampusInstagramFeed
               catFilter={feedFilter} setCatFilter={chooseFeed}
+            resetSignal={feedResetSeq}
             searchOpen={searchTab === 'feed'}
             profileSearchOpen={searchTab === 'my'}
             savedSignal={savedSignal}
@@ -1591,18 +1702,11 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
               setOpenLinkedGroupId(gid);
             }}
             onOpenProfileSettings={openProfileSettings}
-            onStartPurposeChat={(peerId, peerName, purpose, introMessage) => {
-              if (!FIRST_RELEASE_FEATURE_FLAGS.enableKomaPersonalRequests) return;
-              props.onStartChat(peerId, {
-                name: peerName,
-                sub: `${props.uni} 在学生`,
-                initialMessage: `【${purpose}】${introMessage}`,
-              });
-            }}
             onToast={props.onToast}
           />
         </div>}
-        </div>
+          </div>
+          </div>
         </div>
       </div>
 
@@ -2150,6 +2254,20 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           onSwipeTab={selectCommunityTab}
           renderChrome={(close) => renderCommunityChrome('talk', close)}
           threads={props.threads.filter((t) => !deletedKthIds.includes(t.id))}
+          groupRooms={joinedGroupRooms}
+          myName={props.myName || 'キャンパスメンバー'}
+          myDoodleIdx={props.doodleIdx ?? 0}
+          pinnedGroupRoomIds={pinnedGroupRoomIds}
+          mutedGroupRoomIds={mutedGroupRoomIds}
+          onTogglePinGroupRoom={toggleGroupRoomPin}
+          onToggleMuteGroupRoom={toggleGroupRoomMute}
+          onOpenGroupRoom={(roomId) => {
+            setInboxOpen(false);
+            setActiveKthId(null);
+            setKomaMainView('groups');
+            setOpenLinkedGroupMode('chat');
+            setOpenLinkedGroupId(roomId);
+          }}
           profiles={props.profiles}
           incomingRequests={incomingRequests}
           initialTab={inboxTab}
@@ -2271,11 +2389,11 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                       >
                         {isPromoted ? (
                           <>
-                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-status-success)]" />
-                            <span>マップ追加済</span>
+                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-status-success)] shrink-0" />
+                            <span className="truncate">マップに表示済</span>
                           </>
                         ) : (
-                          'マップ友だちに追加'
+                          <span className="truncate">接続中の友だちに追加</span>
                         )}
                       </button>
                     }

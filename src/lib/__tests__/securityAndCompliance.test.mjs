@@ -59,6 +59,11 @@ test('client source contains zero hardcoded personal emails, zero OTP 202704 byp
     assert.equal(content.includes(publicQaAllowlistEnv), false);
     assert.equal(content.includes('NEXT_PUBLIC_ALLOW_NON_AC_JP'), false);
   }
+
+  const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
+  const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
+  assert.ok(serviceSrc.includes('!IS_DEMO_SEED_ENABLED && !isExempt && !isValidAcademicEmail('));
+  assert.ok(onboardingSrc.includes('!IS_DEMO_SEED_ENABLED && !isExempt && !isValidAcademicEmail('));
 });
 
 test('send-university-otp fails closed on missing OTP_PEPPER and course-ai-tips bounds privileged quota', () => {

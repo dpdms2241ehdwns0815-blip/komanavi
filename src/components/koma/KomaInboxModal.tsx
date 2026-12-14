@@ -11,16 +11,19 @@ import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
-import { getLatestThreadMessage, sortThreadsPinnedFirstNewest } from '@/lib/threadSort';
+import { getLatestThreadMessage, getThreadLastMessageTimestamp, sortThreadsPinnedFirstNewest } from '@/lib/threadSort';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
 import { getKomaAccountAvatarPhoto } from '@/components/koma/komaShared';
+import { GroupAvatarTile } from '@/components/koma/GroupAvatarTile';
+import type { CampusGroupRoom } from '@/lib/campusGroups';
 import type { KomaProfile, KomaThread } from '@/types/komanavi';
 
 export interface KomaIncomingTalkRequest {
   id: string;
+  icebreakerId?: string;
   profile: KomaProfile;
-  purposeTag: string;
+  purposeTag?: string;
   message: string;
   receivedAt: string;
   createdAtIso?: string;
@@ -41,6 +44,14 @@ interface KomaInboxModalProps {
   onTogglePinThread?: (kthId: string) => void;
   onToggleMuteThread?: (kthId: string) => void;
   onDeleteThread?: (kthId: string) => void;
+  groupRooms?: CampusGroupRoom[];
+  myName?: string;
+  myDoodleIdx?: number;
+  pinnedGroupRoomIds?: string[];
+  mutedGroupRoomIds?: string[];
+  onTogglePinGroupRoom?: (roomId: string) => void;
+  onToggleMuteGroupRoom?: (roomId: string) => void;
+  onOpenGroupRoom?: (roomId: string) => void;
   onAcceptRequest?: (req: KomaIncomingTalkRequest) => void;
   onDeclineRequest?: (req: KomaIncomingTalkRequest) => void;
   onBlockRequest?: (req: KomaIncomingTalkRequest) => void;
@@ -69,6 +80,14 @@ export function KomaInboxModal({
   onTogglePinThread,
   onToggleMuteThread,
   onDeleteThread,
+  groupRooms = [],
+  myName = 'あなた',
+  myDoodleIdx = 0,
+  pinnedGroupRoomIds = [],
+  mutedGroupRoomIds = [],
+  onTogglePinGroupRoom,
+  onToggleMuteGroupRoom,
+  onOpenGroupRoom,
   onAcceptRequest,
   onDeclineRequest,
   onBlockRequest,
@@ -88,12 +107,24 @@ export function KomaInboxModal({
       .some((text) => text?.toLowerCase().includes(term))) : allThreads, [allThreads, profiles, term]);
   const incomingRequests = useMemo(() => term ? allRequests.filter((r) =>
     [r.profile.name, r.message].some((text) => text.toLowerCase().includes(term))) : allRequests, [allRequests, term]);
+  const filteredGroupRooms = useMemo(() => {
+    const joined = groupRooms.filter((room) => room.joined);
+    if (!term) return joined;
+    return joined.filter((room) =>
+      [room.title, room.category, room.campusSpot, room.scheduleLabel, ...room.messages.map((m) => m.text)]
+        .some((text) => text?.toLowerCase().includes(term))
+    );
+  }, [groupRooms, term]);
   const chatNowMs = useChatClockTick();
   const [activeTab, setActiveTab] = useState<'threads' | 'requests'>(initialTab);
   const [tabAnimClass, setTabAnimClass] = useState(
     initialTab === 'requests' ? 'koma-subtab-enter-left' : 'koma-subtab-enter-right'
   );
-  const [actionSheetThread, setActionSheetThread] = useState<KomaThread | null>(null);
+  const [actionSheetThread, setActionSheetThread] = useState<
+    | { kind: 'thread'; thread: KomaThread }
+    | { kind: 'group'; room: CampusGroupRoom }
+    | null
+  >(null);
   useOverlayLock(Boolean(actionSheetThread), () => setActionSheetThread(null));
   const [openMenuReqId, setOpenMenuReqId] = useState<string | null>(null);
   useOverlayLock(Boolean(openMenuReqId), () => setOpenMenuReqId(null));
@@ -151,6 +182,30 @@ export function KomaInboxModal({
     () => sortThreadsPinnedFirstNewest(threads, pinnedThreadIds, chatNowMs),
     [threads, pinnedThreadIds, chatNowMs]
   );
+
+  type CombinedTalkItem =
+    | { kind: 'thread'; id: string; pinned: boolean; ts: number; thread: KomaThread }
+    | { kind: 'group'; id: string; pinned: boolean; ts: number; room: CampusGroupRoom };
+
+  const combinedTalkItems = useMemo<CombinedTalkItem[]>(() => {
+    const items: CombinedTalkItem[] = [
+      ...sortedThreads.map((thread) => ({
+        kind: 'thread' as const,
+        id: thread.id,
+        pinned: pinnedThreadIds.includes(thread.id),
+        ts: getThreadLastMessageTimestamp(thread, chatNowMs),
+        thread,
+      })),
+      ...filteredGroupRooms.map((room) => ({
+        kind: 'group' as const,
+        id: room.id,
+        pinned: pinnedGroupRoomIds.includes(room.id),
+        ts: getThreadLastMessageTimestamp(room, chatNowMs),
+        room,
+      })),
+    ];
+    return items.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.ts - a.ts);
+  }, [sortedThreads, filteredGroupRooms, pinnedThreadIds, pinnedGroupRoomIds, chatNowMs]);
 
   useSystemBarOverride(
     true,
@@ -217,7 +272,7 @@ export function KomaInboxModal({
                     : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
-                <span>トーク ({sortedThreads.length})</span>
+                <span>トーク ({combinedTalkItems.length})</span>
                 {hasUnreadThreads && (
                   <span className="w-2 h-2 rounded-full bg-[#F04452]" aria-label="未読トークあり" />
                 )}
@@ -300,9 +355,6 @@ export function KomaInboxModal({
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                             <span className="text-[15px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate">{req.profile.name}</span>
-                            <span className="px-2.5 py-0.5 kn-tag crayon-blue-badge truncate max-w-full">
-                              {req.purposeTag}
-                            </span>
                           </div>
                           <div className="text-[12px] text-[var(--kn-text-secondary)] truncate mt-0.5">
                             {req.profile.faculty || req.profile.sub} · {req.profile.ageOrYear}
@@ -375,9 +427,11 @@ export function KomaInboxModal({
                     </div>
 
                     <div className="space-y-3">
-                      <p className="py-1 text-[14px] text-[var(--kn-text-primary)] leading-[1.6] break-words">
-                        {req.message}
-                      </p>
+                      {req.message.trim().length > 0 && (
+                        <p className="py-1 text-[14px] text-[var(--kn-text-primary)] leading-[1.6] break-words">
+                          {req.message}
+                        </p>
+                      )}
 
                       <div className="flex items-center gap-2">
                         <button
@@ -408,7 +462,7 @@ export function KomaInboxModal({
               </div>
               </div>
             </div>
-          ) : sortedThreads.length === 0 ? (
+          ) : combinedTalkItems.length === 0 ? (
             <div
               ref={(el) => {
                 scrollBodyRef.current = el;
@@ -457,7 +511,95 @@ export function KomaInboxModal({
               <div
                 className="kn-inbox-list rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] overflow-hidden"
               >
-              {sortedThreads.map((kth) => {
+              {combinedTalkItems.map((entry) => {
+                if (entry.kind === 'group') {
+                  const room = entry.room;
+                  const last = getLatestThreadMessage(room.messages, chatNowMs);
+                  const isPinned = pinnedGroupRoomIds.includes(room.id);
+                  const isMuted = mutedGroupRoomIds.includes(room.id);
+                  return (
+                    <div
+                      key={`group-${room.id}`}
+                      onPointerDown={(e) => {
+                        longPressFiredRef.current = false;
+                        pressStartPosRef.current = { x: e.clientX, y: e.clientY };
+                        clearLongPress();
+                        longPressTimerRef.current = window.setTimeout(() => {
+                          longPressFiredRef.current = true;
+                          setActionSheetThread({ kind: 'group', room });
+                        }, 480);
+                      }}
+                      onPointerMove={(e) => {
+                        const dx = Math.abs(e.clientX - pressStartPosRef.current.x);
+                        const dy = Math.abs(e.clientY - pressStartPosRef.current.y);
+                        if (dx > 10 || dy > 10) clearLongPress();
+                      }}
+                      onPointerUp={clearLongPress}
+                      onPointerCancel={clearLongPress}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        clearLongPress();
+                        setActionSheetThread({ kind: 'group', room });
+                      }}
+                      onClick={() => {
+                        if (longPressFiredRef.current) {
+                          longPressFiredRef.current = false;
+                          return;
+                        }
+                        onOpenGroupRoom?.(room.id);
+                      }}
+                      className="kn-inbox-row px-4 py-4 flex items-center gap-3.5 cursor-pointer hover:bg-[var(--kn-surface-subtle)] transition-colors select-none"
+                    >
+                      <GroupAvatarTile
+                        memberNames={room.memberNames}
+                        category={room.category}
+                        coverImageUrl={room.coverImageUrl}
+                        myName={myName}
+                        myDoodleIdx={myDoodleIdx}
+                        sizeClass="w-12 h-12 rounded-[16px] bg-[var(--kn-surface-subtle)]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                            <span className="text-[15px] font-semibold text-[var(--kn-text-primary)] truncate">
+                              {room.title}
+                            </span>
+                            <span className="font-num text-[12px] font-semibold text-[var(--kn-text-muted)] shrink-0">
+                              {room.memberNames.length}
+                            </span>
+                            <span className="px-2 py-0.5 kn-tag crayon-green-badge shrink-0">
+                              グループ
+                            </span>
+                            {isPinned && (
+                              <span className="px-1.5 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[10px] font-bold text-[var(--kn-text-primary)] shrink-0">
+                                固定
+                              </span>
+                            )}
+                            {isMuted && (
+                              <span className="px-1.5 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[10px] font-semibold text-[var(--kn-text-secondary)] shrink-0">
+                                通知オフ
+                              </span>
+                            )}
+                          </div>
+                          <span className="font-num text-[11px] font-normal shrink-0 text-[var(--kn-text-muted)]">
+                            {last ? formatNoticeRelativeDate(last.createdAtIso ?? last.time, { now: chatNowMs }) : room.category}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 mt-1 min-w-0">
+                          {last ? (
+                            <ChatListMessagePreview message={last} />
+                          ) : (
+                            <p className="text-[13px] text-[var(--kn-text-secondary)] truncate">
+                              {room.scheduleLabel || room.campusSpot || room.category}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                const kth = entry.thread;
                 const profMatch = profiles.find((p) => p.id === kth.profileId);
                 const last = getLatestThreadMessage(kth.messages, chatNowMs);
                 const isPinned = pinnedThreadIds.includes(kth.id);
@@ -472,7 +614,7 @@ export function KomaInboxModal({
                       clearLongPress();
                       longPressTimerRef.current = window.setTimeout(() => {
                         longPressFiredRef.current = true;
-                        setActionSheetThread(kth);
+                        setActionSheetThread({ kind: 'thread', thread: kth });
                       }, 480);
                     }}
                     onPointerMove={(e) => {
@@ -485,7 +627,7 @@ export function KomaInboxModal({
                     onContextMenu={(e) => {
                       e.preventDefault();
                       clearLongPress();
-                      setActionSheetThread(kth);
+                      setActionSheetThread({ kind: 'thread', thread: kth });
                     }}
                     onClick={() => {
                       if (longPressFiredRef.current) {
@@ -550,38 +692,56 @@ export function KomaInboxModal({
               >
                 <div className="kn-inbox-list rounded-[20px] bg-[var(--kn-surface)] overflow-hidden">
                   <div className="px-4 py-2.5 text-center text-[11.5px] font-semibold text-[var(--kn-text-secondary)] truncate">
-                    {actionSheetThread.name}
+                    {actionSheetThread.kind === 'group' ? actionSheetThread.room.title : actionSheetThread.thread.name}
                   </div>
                   <button
                     type="button"
                     onClick={() => {
-                      onTogglePinThread?.(actionSheetThread.id);
+                      if (actionSheetThread.kind === 'group') {
+                        onTogglePinGroupRoom?.(actionSheetThread.room.id);
+                      } else {
+                        onTogglePinThread?.(actionSheetThread.thread.id);
+                      }
                       setActionSheetThread(null);
                     }}
                     className="w-full px-4 py-3.5 text-center text-[14px] font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] transition-colors"
                   >
-                    {pinnedThreadIds.includes(actionSheetThread.id) ? '上部の固定を解除' : 'トークを上部に固定'}
+                    {(actionSheetThread.kind === 'group'
+                      ? pinnedGroupRoomIds.includes(actionSheetThread.room.id)
+                      : pinnedThreadIds.includes(actionSheetThread.thread.id))
+                      ? '上部の固定を解除'
+                      : 'トークを上部に固定'}
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      onToggleMuteThread?.(actionSheetThread.id);
+                      if (actionSheetThread.kind === 'group') {
+                        onToggleMuteGroupRoom?.(actionSheetThread.room.id);
+                      } else {
+                        onToggleMuteThread?.(actionSheetThread.thread.id);
+                      }
                       setActionSheetThread(null);
                     }}
                     className="w-full px-4 py-3.5 text-center text-[14px] font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] transition-colors"
                   >
-                    {mutedThreadIds.includes(actionSheetThread.id) ? '通知をオンにする' : '通知をオフにする'}
+                    {(actionSheetThread.kind === 'group'
+                      ? mutedGroupRoomIds.includes(actionSheetThread.room.id)
+                      : mutedThreadIds.includes(actionSheetThread.thread.id))
+                      ? '通知をオンにする'
+                      : '通知をオフにする'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onDeleteThread?.(actionSheetThread.id);
-                      setActionSheetThread(null);
-                    }}
-                    className="w-full px-4 py-3.5 text-center text-[14px] font-bold text-[#F04452] hover:bg-[#FFEEEE] transition-colors"
-                  >
-                    トークを削除
-                  </button>
+                  {actionSheetThread.kind === 'thread' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDeleteThread?.(actionSheetThread.thread.id);
+                        setActionSheetThread(null);
+                      }}
+                      className="w-full px-4 py-3.5 text-center text-[14px] font-bold text-[#F04452] hover:bg-[#FFEEEE] transition-colors"
+                    >
+                      トークを削除
+                    </button>
+                  )}
                 </div>
                 <button
                   type="button"

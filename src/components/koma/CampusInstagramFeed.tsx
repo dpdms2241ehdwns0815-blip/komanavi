@@ -22,7 +22,6 @@ import {
   FEED_FILTERS,
   type FeedFilter,
   feedTopic,
-  ICEBREAKER_PURPOSE_TAGS,
   MAX_DAILY_ICEBREAKERS,
   checkCampusFeedSafety,
   isDemoFeedEnabled,
@@ -35,7 +34,6 @@ import {
   type CampusFeedCategory,
   type CampusFeedPost,
   type CampusIcebreakerRequest,
-  type IcebreakerPurposeTag,
   type PhotoFilterPreset,
 } from '@/lib/campusFeed';
 import {
@@ -145,8 +143,8 @@ interface CampusInstagramFeedProps {
   onRegisterRefresh?: (fn: (() => Promise<void>) | null) => void;
   onOpenProfileSettings?: () => void;
   onOpenLinkedGroup?: (groupId: string) => void;
-  onStartPurposeChat?: (peerId: string, peerName: string, purpose: IcebreakerPurposeTag, introMessage: string) => void;
   onToast?: (msg: string) => void;
+  resetSignal?: number;
 }
 
 function getTodayKey(): string {
@@ -545,8 +543,8 @@ export function CampusInstagramFeed({
   onRegisterRefresh,
   onOpenProfileSettings,
   onOpenLinkedGroup,
-  onStartPurposeChat,
   onToast,
+  resetSignal = 0,
 }: CampusInstagramFeedProps) {
   const feedNowMs = useChatClockTick();
   const prevFeedCatRef = useRef(catFilter);
@@ -769,6 +767,12 @@ export function CampusInstagramFeed({
   useEffect(() => { if (!searchOpen) setSearchQuery(''); }, [searchOpen]);
   const [activeTagFilter, setActiveTagFilter] = useState<string | null>(null);
   const [activeSpotFilter, setActiveSpotFilter] = useState<string | null>(null);
+  useEffect(() => {
+    if (!resetSignal) return;
+    setSearchQuery('');
+    setActiveTagFilter(null);
+    setActiveSpotFilter(null);
+  }, [resetSignal]);
   const [slideIndices, setSlideIndices] = useState<Record<string, number>>({});
   const topicDrag = useHorizontalDragScroll();
   const [postMenuId, setPostMenuId] = useState<string | null>(null);
@@ -926,9 +930,7 @@ export function CampusInstagramFeed({
 
   const [profileTab, setProfileTab] = useState<'grid' | 'saved'>('grid');
 
-  // 1-Shot Purpose-Tagged Talk Request Modal — STRICTLY starts empty ('')!
   const [icebreakerTarget, setIcebreakerTarget] = useState<{ authorId: string; authorName: string } | null>(null);
-  const [icePurpose, setIcePurpose] = useState<IcebreakerPurposeTag | ''>('');
   const [iceMessage, setIceMessage] = useState('');
   const [iceError, setIceError] = useState<string | null>(null);
 
@@ -1149,7 +1151,6 @@ export function CampusInstagramFeed({
   const sentTodayCount = requests.filter((r) => r.createdDateKey === todayKey).length;
 
   const openTalkRequestModal = (authorId: string, authorName: string) => {
-    setIcePurpose('');
     setIceMessage('');
     setIceError(null);
     setIcebreakerTarget({ authorId, authorName });
@@ -1270,13 +1271,43 @@ export function CampusInstagramFeed({
       return;
     }
     let cancelled = false;
-    void fetchFollowSummaryRemote(targetId, { isGuest }).then((summary) => {
+    void fetchFollowSummaryRemote(targetId, { isGuest, isSelf: Boolean(profileTarget?.isMe) }).then((summary) => {
       if (!cancelled) setProfileFollowSummary(summary);
     });
     return () => {
       cancelled = true;
     };
-  }, [profileTarget?.userId, isGuest, activeFollowingIds.length]);
+  }, [profileTarget?.userId, profileTarget?.isMe, isGuest, activeFollowingIds.length]);
+
+  const knownFollowUsers = useMemo(() => {
+    const byId = new Map<
+      string,
+      { id: string; nickname: string; avatarUrl?: string | null; doodleIdx?: number; faculty?: string; grade?: string }
+    >();
+    for (const kp of komaProfiles) {
+      if (!kp.id) continue;
+      byId.set(kp.id, {
+        id: kp.id,
+        nickname: kp.name,
+        avatarUrl: kp.avatarUrl ?? null,
+        doodleIdx: kp.doodleIdx,
+        faculty: kp.faculty,
+        grade: kp.ageOrYear,
+      });
+    }
+    for (const p of posts) {
+      if (!p.authorId || byId.has(p.authorId)) continue;
+      byId.set(p.authorId, {
+        id: p.authorId,
+        nickname: p.authorName,
+        avatarUrl: p.authorAvatarUrl ?? null,
+        doodleIdx: p.authorDoodleIdx,
+        faculty: p.authorFaculty,
+        grade: p.authorYear,
+      });
+    }
+    return Array.from(byId.values());
+  }, [komaProfiles, posts]);
 
   const handleToggleFollowUser = useCallback(
     async (targetUserId: string) => {
@@ -1351,8 +1382,11 @@ export function CampusInstagramFeed({
 
   const persistPosts = (next: CampusFeedPost[]) => {
     setPosts(next);
-    if (!isRemoteFeed) {
-      saveCampusFeedPosts(uni, next);
+    if (!isRemoteFeed || preserveQaDemoFeed) {
+      saveCampusFeedPosts(
+        uni,
+        isRemoteFeed ? next.filter((p) => !/^[0-9a-f-]{36}$/i.test(p.id)) : next
+      );
     }
   };
 
@@ -1705,7 +1739,6 @@ export function CampusInstagramFeed({
     if (!icebreakerTarget) return;
     const check = validateIcebreakerRequest({
       targetAuthorId: icebreakerTarget.authorId,
-      purpose: icePurpose,
       message: iceMessage,
       existingRequests: requests,
       todayDateKey: todayKey,
@@ -1716,12 +1749,11 @@ export function CampusInstagramFeed({
       return;
     }
 
-    const chosenPurpose = icePurpose as IcebreakerPurposeTag;
     const recipient = icebreakerTarget;
     const body = iceMessage.trim();
     setPendingConfirm({
       title: `${recipient.authorName}さんにトークリクエストを送りますか？`,
-      message: `目的「${chosenPurpose}」として1通目のリクエストを送信します（承認まで追加送信不可）。`,
+      message: '承認されるまで相手には1通のリクエストとして届きます。',
       confirmLabel: 'リクエストを送信する',
       onConfirm: () => {
         setPendingConfirm(null);
@@ -1729,7 +1761,7 @@ export function CampusInstagramFeed({
           id: `ice_${Date.now()}`,
           targetAuthorId: recipient.authorId,
           targetAuthorName: recipient.authorName,
-          purpose: chosenPurpose,
+          purpose: '趣味・サークル',
           message: body,
           status: 'pending',
           createdDateKey: todayKey,
@@ -1743,14 +1775,11 @@ export function CampusInstagramFeed({
             universityName: uni,
             senderId: userId,
             recipientId: recipient.authorId,
-            purpose: chosenPurpose,
             message: body,
           });
         }
-        onStartPurposeChat?.(recipient.authorId, recipient.authorName, chosenPurpose, body);
-        onToast?.(`${recipient.authorName}さんへ「${chosenPurpose}」トークリクエストを送りました`);
+        onToast?.(`${recipient.authorName}さんへトークリクエストを送りました`);
         setIcebreakerTarget(null);
-        setIcePurpose('');
         setIceMessage('');
         setIceError(null);
       },
@@ -2727,7 +2756,7 @@ export function CampusInstagramFeed({
                               ? '辞退済み（1ヶ月制限中）'
                               : hasPendingReq
                                 ? 'リクエスト済み（3日間有効）'
-                                : '目的タグ付きトークリクエストを送る'}
+                                : 'トークリクエストを送る'}
                           </span>
                         </button>
                       );
@@ -3201,47 +3230,6 @@ export function CampusInstagramFeed({
                   iceSheet.isFullscreen ? 'pb-5' : ''
                 }`}
               >
-
-              <div className="space-y-2.5 shrink-0">
-                <div className="flex items-center justify-between">
-                  <span className={`${iceSheet.isFullscreen ? 'text-[13px]' : 'text-[12px]'} font-bold text-[var(--kn-text-primary)]`}>目的タグを選択</span>
-                  <span className={`text-[11px] font-semibold ${icePurpose ? 'text-[var(--kn-text-primary)]' : 'text-[var(--kn-text-muted)]'}`}>
-                    {icePurpose || '1つ選択'}
-                  </span>
-                </div>
-                <div className={`grid grid-cols-2 ${iceSheet.isFullscreen ? 'gap-2' : 'gap-1.5'}`}>
-                  {ICEBREAKER_PURPOSE_TAGS.map((tag) => {
-                    const active = icePurpose === tag;
-                    return (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => {
-                          setIceError(null);
-                          setIcePurpose(tag);
-                        }}
-                        className={`px-3 ${iceSheet.isFullscreen ? 'py-3 text-[13px]' : 'py-2.5 text-[12px]'} rounded-2xl font-semibold inline-flex items-center justify-between gap-2 border transition smooth-tap ${
-                          active
-                            ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] border-[var(--kn-brand)]'
-                            : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] border-transparent hover:bg-[var(--kn-surface-hover)]'
-                        }`}
-                      >
-                        <span className="inline-flex items-center gap-1.5 min-w-0">
-                          <span className="truncate">{tag}</span>
-                        </span>
-                        <span
-                          className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
-                            active ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]' : 'bg-[var(--kn-border-subtle)] text-transparent'
-                          }`}
-                        >
-                          ✓
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               <div
                 className={`rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] p-4 flex flex-col focus-within:bg-[var(--kn-surface)] focus-within:border-[var(--kn-border-focus)] transition ${
                   iceSheet.isFullscreen ? 'flex-1 min-h-[200px]' : ''
@@ -3255,7 +3243,7 @@ export function CampusInstagramFeed({
                     setIceError(null);
                     setIceMessage(e.target.value);
                   }}
-                  placeholder="例：投稿見ました！同じく憲法のレポート進めているので情報交換しませんか？"
+                  placeholder="ひとことメッセージ（書かずにそのまま送ることもできます）"
                   className={`w-full bg-transparent text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] leading-[1.7] outline-none resize-none ${
                     iceSheet.isFullscreen ? 'flex-1 min-h-[160px] text-[15px]' : 'text-[13px]'
                   }`}
@@ -3274,13 +3262,9 @@ export function CampusInstagramFeed({
               <button
                 type="button"
                 onClick={handleSendIcebreaker}
-                className={`mt-auto shrink-0 w-full h-[50px] rounded-2xl text-[13.5px] font-bold transition smooth-tap ${
-                  icePurpose && iceMessage.trim().length >= 4
-                    ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
-                    : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
-                }`}
+                className="mt-auto shrink-0 w-full h-[50px] rounded-2xl text-[13.5px] font-bold transition smooth-tap bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]"
               >
-                目的タグ付きで1通リクエストを送る
+                リクエストを送る
               </button>
               </div>
             </div>
@@ -3439,6 +3423,7 @@ export function CampusInstagramFeed({
         currentUserId={userId}
         isGuest={isGuest}
         followingIds={followingSet}
+        knownUsers={knownFollowUsers}
         onToggleFollow={handleToggleFollowUser}
         onClose={() => setFollowSheetState((prev) => ({ ...prev, open: false }))}
       />

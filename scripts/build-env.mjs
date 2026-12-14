@@ -84,7 +84,7 @@ export function validateBuildEnvironment(mode, { root = process.cwd(), envFileVa
   if (mode === 'release' && serverBypass === 'true') {
     throw new Error(`${profile.file} must keep server-only ALLOW_NON_AC_JP disabled for Release.`);
   }
-  if (publicBypass === 'true') {
+  if (mode === 'release' && publicBypass === 'true') {
     throw new Error(`${profile.file} must not enable the client-side non-.ac.jp bypass.`);
   }
   if (mode === 'release' && demoSeed === 'true') {

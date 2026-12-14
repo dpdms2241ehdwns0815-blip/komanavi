@@ -21,7 +21,7 @@ export function useAppShellPreferences() {
   const [minSplashElapsed, setMinSplashElapsed] = useState(false);
   const [splashPhase, setSplashPhase] = useState<'showing' | 'exiting' | 'done'>('showing');
 
-  const [themeMode, setThemeMode] = useState<ThemeMode>('light');
+  const themeMode: ThemeMode = 'light';
   const [accountRoleMode, setAccountRoleMode] = useState<AccountRoleMode>('student');
   const [byokAiProvider, setByokAiProvider] = useState<'gemini' | 'openai'>('gemini');
   const [byokGeminiKey, setByokGeminiKey] = useState('');
@@ -57,8 +57,8 @@ export function useAppShellPreferences() {
   }, [splashPhase]);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = themeMode;
-  }, [themeMode]);
+    document.documentElement.dataset.theme = 'light';
+  }, []);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -114,7 +114,6 @@ export function useAppShellPreferences() {
     setAuthBootSettled,
     splashPhase,
     themeMode,
-    setThemeMode,
     accountRoleMode,
     setAccountRoleMode,
     byokAiProvider,

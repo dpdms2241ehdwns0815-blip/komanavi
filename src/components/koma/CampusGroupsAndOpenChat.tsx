@@ -1,6 +1,7 @@
 'use client';
 
 import { GroupScheduleField } from './GroupScheduleField';
+import { GroupAvatarTile } from './GroupAvatarTile';
 import { groupSchedule } from '@/lib/groupSchedule';
 import { meetupDate } from '@/lib/meetupDate';
 import { useDraftText } from '@/hooks/useDraftText';
@@ -139,90 +140,6 @@ const GROUP_DEFAULT_COVER = 'data:image/svg+xml;charset=UTF-8,' + encodeURICompo
 );
 
 
-function GroupAvatarTile({
-  memberNames,
-  category,
-  coverImageUrl,
-  myName,
-  myDoodleIdx,
-  compact = false,
-  sizeClass,
-}: {
-  memberNames: string[];
-  category: CampusGroupCategory;
-  coverImageUrl?: string | null;
-  myName: string;
-  myDoodleIdx: number;
-  myAvatarUrl?: string | null;
-  compact?: boolean;
-  showBadge?: boolean;
-  sizeClass?: string;
-}) {
-  const [coverFailed, setCoverFailed] = useState(false);
-  useEffect(() => {
-    setCoverFailed(false);
-  }, [coverImageUrl]);
-
-  // Never use a member's uploaded profile photo as a group's default cover thumbnail
-  const avatars = memberNames
-    .slice(0, 4)
-    .map((m) => resolveCampusMemberAvatar(m, myName, myDoodleIdx, null));
-  const hasCover = Boolean(coverImageUrl && !coverFailed);
-
-  const frameCls = compact
-    ? 'relative w-9 h-9 rounded-[12px] bg-surface-subtle overflow-hidden shrink-0 flex items-center justify-center'
-    : 'relative w-14 h-14 rounded-[18px] bg-surface-subtle overflow-hidden shrink-0 flex items-center justify-center';
-
-  return (
-    <div className={sizeClass ? `relative overflow-hidden shrink-0 flex items-center justify-center ${sizeClass}` : frameCls}>
-      {hasCover && coverImageUrl ? (
-        <Image
-          src={coverImageUrl}
-          alt={`${category} グループ代表画像`}
-          fill
-          sizes={compact ? '36px' : '56px'}
-          className="object-cover"
-          onError={() => setCoverFailed(true)}
-        />
-      ) : (
-        <div className={`w-full h-full flex items-center justify-center ${compact ? 'p-0.5' : 'p-1.5'}`}>
-          {avatars.length <= 1 ? (
-            <UserAvatar
-              doodleIdx={avatars[0]?.doodleIdx ?? myDoodleIdx}
-              sizeClass={compact ? 'w-7 h-7' : 'w-10 h-10'}
-            />
-          ) : avatars.length === 2 ? (
-            <div className="relative w-full h-full">
-              <div className="absolute top-0.5 left-0.5 rounded-full ring-2 ring-[#F2F4F6]">
-                <UserAvatar
-                  doodleIdx={avatars[0].doodleIdx}
-                  sizeClass={compact ? 'w-5 h-5' : 'w-7 h-7'}
-                />
-              </div>
-              <div className="absolute bottom-0.5 right-0.5 rounded-full ring-2 ring-[#F2F4F6]">
-                <UserAvatar
-                  doodleIdx={avatars[1].doodleIdx}
-                  sizeClass={compact ? 'w-5 h-5' : 'w-7 h-7'}
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-0.5 place-items-center w-full h-full">
-              {avatars.slice(0, 4).map((av, idx) => (
-                <UserAvatar
-                  key={idx}
-                  doodleIdx={av.doodleIdx}
-                  sizeClass={compact ? 'w-3.5 h-3.5' : 'w-5.5 h-5.5'}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function ParticipantAvatarStrip({
   memberNames,
   myName,
@@ -294,9 +211,15 @@ interface CampusGroupsAndOpenChatProps {
   onClearExternalRoomId?: () => void;
   onRegisterRefresh?: (fn: (() => Promise<void>) | null) => void;
   onShareToFeed?: (room: CampusGroupRoom) => void;
+  onJoinedRoomsChange?: (rooms: CampusGroupRoom[]) => void;
+  pinnedGroupRoomIds?: string[];
+  mutedGroupRoomIds?: string[];
+  onTogglePinGroupRoom?: (roomId: string) => void;
+  onToggleMuteGroupRoom?: (roomId: string) => void;
   onToast?: (msg: string) => void;
   blockedUserIds?: string[];
   onBlockUser?: (userId: string, name: string) => Promise<void> | void;
+  resetSignal?: number;
 }
 
 interface OpenChatComposerProps {
@@ -549,9 +472,15 @@ export function CampusGroupsAndOpenChat({
   onClearExternalRoomId,
   onRegisterRefresh,
   onShareToFeed,
+  onJoinedRoomsChange,
+  pinnedGroupRoomIds: controlledPinnedIds,
+  mutedGroupRoomIds: controlledMutedIds,
+  onTogglePinGroupRoom,
+  onToggleMuteGroupRoom,
   onToast,
   blockedUserIds,
   onBlockUser,
+  resetSignal = 0,
 }: CampusGroupsAndOpenChatProps) {
   const blockedUserSet = React.useMemo(() => new Set(blockedUserIds ?? []), [blockedUserIds]);
   const remoteUserId = !practice && supabase ? userId : null;
@@ -637,13 +566,45 @@ export function CampusGroupsAndOpenChat({
     };
   }, []);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!resetSignal) return;
+    setQuickFilter('all');
+    setSearchQuery('');
+    setActiveRoomId(null);
+  }, [resetSignal]);
   const [detailRoomId, setDetailRoomId] = useState<string | null>(null);
   const [managerRoomId, setManagerRoomId] = useState<string | null>(null);
   const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
   const groupMuteStorageKey = `komanavi_group_chat_mutes_v1_${uni}_${userId || 'guest'}`;
   const groupPinStorageKey = `komanavi_group_chat_pins_v1_${uni}_${userId || 'guest'}`;
-  const [mutedGroupRoomIds, setMutedGroupRoomIds] = useState<string[]>([]);
-  const [pinnedGroupRoomIds, setPinnedGroupRoomIds] = useState<string[]>([]);
+  const [localMutedGroupRoomIds, setLocalMutedGroupRoomIds] = useState<string[]>([]);
+  const [localPinnedGroupRoomIds, setLocalPinnedGroupRoomIds] = useState<string[]>([]);
+  const mutedGroupRoomIds = controlledMutedIds ?? localMutedGroupRoomIds;
+  const pinnedGroupRoomIds = controlledPinnedIds ?? localPinnedGroupRoomIds;
+  const toggleGroupMute = (roomId: string) => {
+    if (onToggleMuteGroupRoom) {
+      onToggleMuteGroupRoom(roomId);
+      return;
+    }
+    const nextMuted = mutedGroupRoomIds.includes(roomId)
+      ? mutedGroupRoomIds.filter((id) => id !== roomId)
+      : [...mutedGroupRoomIds, roomId];
+    setLocalMutedGroupRoomIds(nextMuted);
+    try { window.localStorage.setItem(groupMuteStorageKey, JSON.stringify(nextMuted)); } catch { /* ignore restricted storage */ }
+    onToast?.(nextMuted.includes(roomId) ? '通知をオフにしました' : '通知をオンにしました');
+  };
+  const toggleGroupPin = (roomId: string) => {
+    if (onTogglePinGroupRoom) {
+      onTogglePinGroupRoom(roomId);
+      return;
+    }
+    const nextPinned = pinnedGroupRoomIds.includes(roomId)
+      ? pinnedGroupRoomIds.filter((id) => id !== roomId)
+      : [...pinnedGroupRoomIds, roomId];
+    setLocalPinnedGroupRoomIds(nextPinned);
+    try { window.localStorage.setItem(groupPinStorageKey, JSON.stringify(nextPinned)); } catch { /* ignore restricted storage */ }
+    onToast?.(nextPinned.includes(roomId) ? 'トークをピン留めしました' : 'ピン留めを解除しました');
+  };
   const [expandedChatParticipantsRoomId, setExpandedChatParticipantsRoomId] = useState<string | null>(null);
   const chatDrawerAsideRef = useRef<HTMLElement | null>(null);
   const chatDrawerSettingsRef = useRef<HTMLDivElement | null>(null);
@@ -1068,9 +1029,9 @@ export function CampusGroupsAndOpenChat({
     try {
       const saved = window.localStorage.getItem(groupMuteStorageKey);
       const parsed: unknown = saved ? JSON.parse(saved) : [];
-      setMutedGroupRoomIds(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []);
+      setLocalMutedGroupRoomIds(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []);
     } catch {
-      setMutedGroupRoomIds([]);
+      setLocalMutedGroupRoomIds([]);
     }
   }, [groupMuteStorageKey]);
 
@@ -1078,9 +1039,9 @@ export function CampusGroupsAndOpenChat({
     try {
       const saved = window.localStorage.getItem(groupPinStorageKey);
       const parsed: unknown = saved ? JSON.parse(saved) : [];
-      setPinnedGroupRoomIds(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []);
+      setLocalPinnedGroupRoomIds(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []);
     } catch {
-      setPinnedGroupRoomIds([]);
+      setLocalPinnedGroupRoomIds([]);
     }
   }, [groupPinStorageKey]);
 
@@ -1106,6 +1067,14 @@ export function CampusGroupsAndOpenChat({
     setChatToolModal(null);
   }, [activeRoomId]);
 
+  const groups = useMemo(
+    () =>
+      [...remoteGroups, ...localGroups].map((room) =>
+        mergeClubExtras(room, clubExtrasMap[room.id])
+      ),
+    [remoteGroups, localGroups, clubExtrasMap]
+  );
+
   useEffect(() => {
     if (!externalOpenRoomId) return;
     const openResolvedRoom = (room: CampusGroupRoom) => {
@@ -1117,7 +1086,7 @@ export function CampusGroupsAndOpenChat({
         setDetailRoomId(room.id);
       }
     };
-    const localHit = localGroups.find((g) => g.id === externalOpenRoomId);
+    const localHit = localGroups.find((g) => g.id === externalOpenRoomId) ?? remoteGroups.find((g) => g.id === externalOpenRoomId);
     if (localHit) {
       openResolvedRoom(localHit);
       onClearExternalRoomId?.();
@@ -1160,7 +1129,7 @@ export function CampusGroupsAndOpenChat({
       }
     });
     return () => controller.abort();
-  }, [canUseLocalDemoGroups, clubExtrasMap, externalOpenRoomId, externalOpenRoomMode, localGroups, onClearExternalRoomId, onToast, remoteUserId, uni]);
+  }, [canUseLocalDemoGroups, clubExtrasMap, externalOpenRoomId, externalOpenRoomMode, localGroups, onClearExternalRoomId, onToast, remoteGroups, remoteUserId, uni]);
 
   useOverlayLock(Boolean(managerRoomId), () => setManagerRoomId(null));
   useOverlayLock(Boolean(activeRoomId), () => setActiveRoomId(null));
@@ -1180,9 +1149,6 @@ export function CampusGroupsAndOpenChat({
       saveCampusGroups(uni, next, canUseLocalDemoGroups);
     }
   };
-  const groups = [...remoteGroups, ...localGroups].map((room) =>
-    mergeClubExtras(room, clubExtrasMap[room.id])
-  );
   const selectedRoom = activeRoomId ? groups.find((g) => g.id === activeRoomId) ?? null : null;
   const activeRoom = (() => {
     if (!selectedRoom) return null;
@@ -2976,6 +2942,20 @@ export function CampusGroupsAndOpenChat({
       Number(pinnedGroupRoomIds.includes(b.id)) - Number(pinnedGroupRoomIds.includes(a.id)) ||
       getThreadLastMessageTimestamp(b, chatNowMs) - getThreadLastMessageTimestamp(a, chatNowMs)
     );
+  const lastJoinedRoomsSigRef = useRef('');
+  const onJoinedRoomsChangeRef = useRef(onJoinedRoomsChange);
+  onJoinedRoomsChangeRef.current = onJoinedRoomsChange;
+  useEffect(() => {
+    const sig = joinedRooms
+      .map((r) => {
+        const last = r.messages[r.messages.length - 1];
+        return `${r.id}:${r.title}:${r.memberNames.length}:${r.coverImageUrl ?? ''}:${r.messages.length}:${last?.id ?? ''}:${last?.text ?? ''}`;
+      })
+      .join('|');
+    if (sig === lastJoinedRoomsSigRef.current) return;
+    lastJoinedRoomsSigRef.current = sig;
+    onJoinedRoomsChangeRef.current?.(joinedRooms);
+  }, [joinedRooms]);
 
   return (
     <div ref={rootRef} className="bg-[var(--kn-surface)] min-h-full w-full max-w-full">
@@ -5032,30 +5012,10 @@ export function CampusGroupsAndOpenChat({
                       type="button"
                       aria-label={mutedGroupRoomIds.includes(activeRoom.id) ? '通知をオンにする' : '通知をオフにする'}
                       aria-pressed={!mutedGroupRoomIds.includes(activeRoom.id)}
-                      onClick={() => {
-                        const nextMuted = mutedGroupRoomIds.includes(activeRoom.id)
-                          ? mutedGroupRoomIds.filter((id) => id !== activeRoom.id)
-                          : [...mutedGroupRoomIds, activeRoom.id];
-                        setMutedGroupRoomIds(nextMuted);
-                        try { window.localStorage.setItem(groupMuteStorageKey, JSON.stringify(nextMuted)); } catch { /* ignore restricted storage */ }
-                        onToast?.(nextMuted.includes(activeRoom.id) ? '通知をオフにしました' : '通知をオンにしました');
-                      }}
+                      onClick={() => toggleGroupMute(activeRoom.id)}
                       className={`w-9 h-9 rounded-full flex items-center justify-center smooth-tap ${mutedGroupRoomIds.includes(activeRoom.id) ? 'text-[var(--kn-text-muted)]' : 'text-[var(--kn-brand)]'}`}
                     >
                       <AppIcon name="bell" className="w-5 h-5" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="フィードに共有"
-                      disabled={!activeRoom.joined || isGroupAutoArchived(activeRoom) || !onShareToFeed}
-                      onClick={() => {
-                        if (!activeRoom.joined || isGroupAutoArchived(activeRoom) || !onShareToFeed) return;
-                        setChatDrawerOpen(false);
-                        onShareToFeed(activeRoom);
-                      }}
-                      className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap disabled:opacity-40"
-                    >
-                      <AppIcon name="share" className="w-5 h-5" />
                     </button>
                     <button
                       type="button"
@@ -5151,14 +5111,7 @@ export function CampusGroupsAndOpenChat({
                       type="button"
                       role="switch"
                       aria-checked={!mutedGroupRoomIds.includes(activeRoom.id)}
-                      onClick={() => {
-                        const nextMuted = mutedGroupRoomIds.includes(activeRoom.id)
-                          ? mutedGroupRoomIds.filter((id) => id !== activeRoom.id)
-                          : [...mutedGroupRoomIds, activeRoom.id];
-                        setMutedGroupRoomIds(nextMuted);
-                        try { window.localStorage.setItem(groupMuteStorageKey, JSON.stringify(nextMuted)); } catch { /* ignore restricted storage */ }
-                        onToast?.(nextMuted.includes(activeRoom.id) ? '通知をオフにしました' : '通知をオンにしました');
-                      }}
+                      onClick={() => toggleGroupMute(activeRoom.id)}
                       className="w-full py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap"
                     >
                       <span>通知設定</span>
@@ -5170,14 +5123,7 @@ export function CampusGroupsAndOpenChat({
                       type="button"
                       role="switch"
                       aria-checked={pinnedGroupRoomIds.includes(activeRoom.id)}
-                      onClick={() => {
-                        const nextPinned = pinnedGroupRoomIds.includes(activeRoom.id)
-                          ? pinnedGroupRoomIds.filter((id) => id !== activeRoom.id)
-                          : [...pinnedGroupRoomIds, activeRoom.id];
-                        setPinnedGroupRoomIds(nextPinned);
-                        try { window.localStorage.setItem(groupPinStorageKey, JSON.stringify(nextPinned)); } catch { /* ignore restricted storage */ }
-                        onToast?.(nextPinned.includes(activeRoom.id) ? 'トークをピン留めしました' : 'ピン留めを解除しました');
-                      }}
+                      onClick={() => toggleGroupPin(activeRoom.id)}
                       className="w-full py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap"
                     >
                       <span>ピン留め</span>
@@ -5186,10 +5132,31 @@ export function CampusGroupsAndOpenChat({
                       </span>
                     </button>
                     {activeRoom.joined && !isGroupAutoArchived(activeRoom) && onShareToFeed && (
-                      <button type="button" onClick={() => { setChatDrawerOpen(false); onShareToFeed(activeRoom); }} className="w-full py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap">
-                        <span>友だちに共有</span><AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setChatDrawerOpen(false);
+                          setActiveRoomId(null);
+                          onShareToFeed(activeRoom);
+                        }}
+                        className="w-full py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <span>フィードに共有</span>
+                        </span>
+                        <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChatDrawerOpen(false);
+                        requestShareGroupInvite(activeRoom);
+                      }}
+                      className="w-full py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap"
+                    >
+                      <span>友だちに共有</span><AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
+                    </button>
                     <WallpaperChoices scope={wallpaperScope} room={activeRoom.id} value={activeRoomWallpaper} change={setActiveRoomWallpaper} toast={onToast} />
                     <button type="button" onClick={() => roomWallpaperInputRef.current?.click()} className="w-full py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap">
                       <span>トーク背景を変更</span>

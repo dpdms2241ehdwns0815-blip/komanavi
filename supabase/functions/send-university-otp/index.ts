@@ -27,7 +27,7 @@ const OTP_LOCKOUT_MS = 15 * 60_000;
 const MIN_PASSWORD_LENGTH = 8;
 const PASSWORD_RESET_OTP_EXPIRY_MS = 10 * 60_000;
 const PASSWORD_RESET_SCOPE = 'PASSWORD_RESET';
-const BRAND_LOGO_URL = 'https://komanavi.app/assets/brand/komanavi-logo.png?v=4';
+const BRAND_LOGO_URL = 'https://pub-1a5d0ae0d2584b69a53167d8a47bd6da.r2.dev/assets/brand/komanavi-logo.png?v=5';
 
 type OtpAction = 'send' | 'verify' | 'complete_signup' | 'send_reset' | 'confirm_reset';
 

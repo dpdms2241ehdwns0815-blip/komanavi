@@ -149,9 +149,9 @@ export function buildUniversityFallbackNotices(
       id: `fallback_transit_${meta.id}_${focusCampus?.code ?? 'main'}`,
       important: false,
       category: 'transit',
-      tag: favLines.length > 0 || favStations.length > 0 ? '★ 交通フォロー · 平常' : '交通情報',
-      title: `${stationTitleLabel}周辺の運行情報`,
-      time: focusCampus ? `${focusCampus.name}固定` : '路線情報',
+      tag: favLines.length > 0 || favStations.length > 0 ? '★ 交通フォロー' : '交通情報',
+      title: '主要駅・路線の運行情報をリアルタイムでお知らせします',
+      time: focusCampus ? `${focusCampus.name} · ${stationTitleLabel}` : '路線情報',
       detail: detailLines.join('\n'),
       sourceUrl: `https://transit.yahoo.co.jp/diainfo/area/${areaCode}`,
     },
@@ -329,11 +329,14 @@ export function composeEffectiveNotices(params: {
         : null;
     const effectiveTitle = rewritten?.title ?? n.title;
     const effectiveDetail = rewritten ? (n.detail?.includes('『運転状況』') ? rewritten.detail : n.detail) : n.detail;
+    const isNormalOperation = /平常運転|平常通り|現在、事故・遅延に関する情報はありません/.test(
+      `${effectiveTitle} ${effectiveDetail ?? ''}`
+    );
     const isFavHit =
       watchFavKeywords.length > 0 &&
       doesTransitMatchKeywordList(effectiveTitle, effectiveDetail, watchFavKeywords);
-    if (!n.important) {
-      return rewritten ? { ...n, title: effectiveTitle, detail: effectiveDetail } : n;
+    if (!n.important || isNormalOperation) {
+      return rewritten ? { ...n, important: false, title: effectiveTitle, detail: effectiveDetail } : { ...n, important: false };
     }
     // Highlight followed line/station disruptions first and preserve anomaly headline
     return {
@@ -345,14 +348,20 @@ export function composeEffectiveNotices(params: {
     };
   });
 
-  const transitTroubles = inCommuteHours ? normalizedTransit.filter((n) => n.important) : [];
-  const transitNormal = normalizedTransit.filter((n) => !n.important);
+  const rawTransitTroubles = inCommuteHours ? normalizedTransit.filter((n) => n.important) : [];
+  const seenTroubleTitles = new Set<string>();
+  const transitTroubles = rawTransitTroubles
+    .sort((a, b) => Number(b.tag.startsWith('★')) - Number(a.tag.startsWith('★')))
+    .filter((n) => {
+      const key = n.title.trim();
+      if (seenTroubleTitles.has(key)) return false;
+      seenTroubleTitles.add(key);
+      return true;
+    });
   const effectiveTransit =
     transitTroubles.length > 0
-      ? transitTroubles.sort((a, b) => Number(b.tag.startsWith('★')) - Number(a.tag.startsWith('★')))
-      : transitNormal.length > 0
-        ? transitNormal
-        : fallback.filter((n) => n.category === 'transit');
+      ? transitTroubles
+      : fallback.filter((n) => n.category === 'transit');
 
   const uniNotices = remoteNotices.filter(
     (n) => (n.category === 'university' || n.category === 'circle') && isSameJstDay(n.publishedAtIso, nowMs)

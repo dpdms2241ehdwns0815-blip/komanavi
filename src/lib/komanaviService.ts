@@ -534,7 +534,7 @@ export async function requestUniversityEmailOtp(
 ): Promise<{ ok: boolean; mode?: 'edge-resend' | 'supabase-auth' | 'demo'; error?: string }> {
   const cleanEmail = email.trim().toLowerCase();
   const isExempt = await isDeletionCooldownExemptEmail(cleanEmail);
-  if (!isExempt && !isValidAcademicEmail(cleanEmail, universityName)) {
+  if (!IS_DEMO_SEED_ENABLED && !isExempt && !isValidAcademicEmail(cleanEmail, universityName)) {
     return { ok: false, error: '対象の大学メールアドレス（.ac.jp 等）を入力してください。' };
   }
   const cooldown = await checkAccountDeletionCooldown(cleanEmail);
@@ -1056,25 +1056,38 @@ export async function saveRemoteIdentityProfile(params: {
   return data === true ? { ok: true } : { ok: false, error: 'プロフィールが保存されませんでした。再度ログインしてお試しください。' };
 }
 
-export async function fetchPublicUsersByIds(
-  userIds: string[]
-): Promise<Array<{ id: string; nickname: string; faculty?: string | null; grade?: string | null; doodle_no?: number | null; custom_photo_key?: string | null; exp_points?: number | null }>> {
-  if (!isSupabaseConfigured || !supabase || userIds.length === 0) return [];
+export type SameUniversityPublicProfile = {
+  id: string;
+  nickname: string;
+  faculty?: string | null;
+  grade?: string | null;
+  doodle_no?: number | null;
+  custom_photo_key?: string | null;
+  exp_points?: number | null;
+};
+
+async function querySameUniversityPublicProfiles(
+  userIds: string[] | null
+): Promise<SameUniversityPublicProfile[]> {
+  if (!isSupabaseConfigured || !supabase) return [];
   const { data, error } = await supabase.rpc('get_same_university_public_profiles', {
     p_user_ids: userIds,
   });
   if (!error && Array.isArray(data)) {
-    return data as Array<{
-      id: string;
-      nickname: string;
-      faculty?: string | null;
-      grade?: string | null;
-      doodle_no?: number | null;
-      custom_photo_key?: string | null;
-      exp_points?: number | null;
-    }>;
+    return data as SameUniversityPublicProfile[];
   }
   return [];
+}
+
+export async function fetchPublicUsersByIds(
+  userIds: string[]
+): Promise<SameUniversityPublicProfile[]> {
+  if (userIds.length === 0) return [];
+  return querySameUniversityPublicProfiles(userIds);
+}
+
+export async function fetchSameUniversityPublicProfiles(): Promise<SameUniversityPublicProfile[]> {
+  return querySameUniversityPublicProfiles(null);
 }
 
 export async function deleteRemoteUserAccount(userId: string, email?: string): Promise<void> {
@@ -1378,12 +1391,12 @@ export async function fetchRemoteWorkspace(
             .order('created_at', { ascending: true }),
           supabase
             .from('chat_members')
-            .select('room_id, user_id, role')
+            .select('room_id, user_id, role, last_read_at')
             .in('room_id', roomIds),
         ])
       : [
           { data: [] as { id: string; room_id: string; sender_id: string; body: string | null; created_at: string }[] },
-          { data: [] as { room_id: string; user_id: string; role: string | null }[] },
+          { data: [] as { room_id: string; user_id: string; role: string | null; last_read_at?: string | null }[] },
         ];
 
   const memberUserIds = Array.from(
@@ -1399,10 +1412,23 @@ export async function fetchRemoteWorkspace(
 
   const membersByRoom = new Map<string, DmThreadMember[]>();
   const managersByRoom = new Map<string, string[]>();
+  const myLastReadAtByRoom = new Map<string, number>();
+  const peerLastReadAtByRoom = new Map<string, number>();
   for (const row of roomMembersRes.data ?? []) {
     const prof = memberProfileMap.get(row.user_id);
     const displayName = prof?.nickname || 'キャンパスメンバー';
     const isMgr = row.role === 'owner' || row.role === 'admin';
+    const rawReadIso = typeof (row as { last_read_at?: string | null }).last_read_at === 'string'
+      ? (row as { last_read_at?: string | null }).last_read_at
+      : null;
+    const readAtMs = rawReadIso ? Date.parse(rawReadIso) : 0;
+    if (Number.isFinite(readAtMs) && readAtMs > 0) {
+      if (row.user_id === userId) {
+        myLastReadAtByRoom.set(row.room_id, Math.max(myLastReadAtByRoom.get(row.room_id) ?? 0, readAtMs));
+      } else {
+        peerLastReadAtByRoom.set(row.room_id, Math.max(peerLastReadAtByRoom.get(row.room_id) ?? 0, readAtMs));
+      }
+    }
     const list = membersByRoom.get(row.room_id) ?? [];
     list.push({
       id: row.user_id,
@@ -1421,6 +1447,7 @@ export async function fetchRemoteWorkspace(
   }
 
   const msgsByRoom = new Map<string, DmThread['messages']>();
+  const seenOneTimeSysByRoom = new Map<string, Set<string>>();
   for (const m of msgsRes.data ?? []) {
     const list = msgsByRoom.get(m.room_id) ?? [];
     const decoded = decodeRemoteChatBody(m.body);
@@ -1430,6 +1457,20 @@ export async function fetchRemoteWorkspace(
       : m.sender_id === userId
         ? 'me'
         : 'them';
+    if (isSystem) {
+      const cleanText = decoded.text.trim();
+      const isOneTimeJoin =
+        decoded.extra.sysKind === 'create' ||
+        decoded.extra.sysKind === 'join' ||
+        decoded.extra.sysKind === 'invite' ||
+        /とのトークに参加しました|グループを作成しました/.test(cleanText);
+      if (isOneTimeJoin && cleanText) {
+        const seenSet = seenOneTimeSysByRoom.get(m.room_id) ?? new Set<string>();
+        if (seenSet.has(cleanText)) continue;
+        seenSet.add(cleanText);
+        seenOneTimeSysByRoom.set(m.room_id, seenSet);
+      }
+    }
     list.push({
       id: m.id,
       senderId: m.sender_id,
@@ -1454,6 +1495,14 @@ export async function fetchRemoteWorkspace(
       const roomMembers = membersByRoom.get(r.id);
       const managerNames = managersByRoom.get(r.id);
       const directPeer = cat === '友だち' ? roomMembers?.find((member) => member.id !== userId) : undefined;
+      const myReadAtMs = myLastReadAtByRoom.get(r.id) ?? 0;
+      const peerReadAtMs = peerLastReadAtByRoom.get(r.id) ?? 0;
+      let latestIncomingMs = 0;
+      for (const msg of msgs) {
+        if (msg.from !== 'them' || !msg.createdAtIso) continue;
+        const ts = Date.parse(msg.createdAtIso);
+        if (Number.isFinite(ts) && ts > latestIncomingMs) latestIncomingMs = ts;
+      }
       return {
         id: r.id,
         ...(directPeer?.id ? { profileId: directPeer.id } : {}),
@@ -1462,7 +1511,8 @@ export async function fetchRemoteWorkspace(
         avatarUrl: directPeer?.avatarUrl ?? null,
         sub: circleBadge?.label ?? (cat === 'サークル' ? 'サークル・グループ' : cat),
         doodleIdx: directPeer?.doodleIdx ?? (idx * 5) % 35,
-        unread: Boolean(msgs.length > 0 && msgs[msgs.length - 1].from === 'them'),
+        unread: Boolean(latestIncomingMs > 0 && latestIncomingMs > myReadAtMs),
+        ...(peerReadAtMs > 0 ? { peerLastReadAtMs: peerReadAtMs } : {}),
         time: formatNoticeRelativeDate(lastMsgIso),
         lastMessageAt: lastMsgIso,
         circleBadge,
@@ -2158,6 +2208,26 @@ export async function sendRemoteDmSystemEvent(params: {
   return { ok: res.ok, messageId: res.messageId };
 }
 
+export async function markRemoteChatRoomRead(
+  roomId: string,
+  userId: string,
+  readAtIso?: string
+): Promise<void> {
+  if (
+    !isSupabaseConfigured ||
+    !supabase ||
+    !REMOTE_UUID_RE.test(roomId) ||
+    !REMOTE_UUID_RE.test(userId)
+  ) {
+    return;
+  }
+  await supabase
+    .from('chat_members')
+    .update({ last_read_at: readAtIso || new Date().toISOString() })
+    .eq('room_id', roomId)
+    .eq('user_id', userId);
+}
+
 export async function createRemoteChatRoom(params: {
   universityId: string;
   creatorId: string;
@@ -2165,6 +2235,7 @@ export async function createRemoteChatRoom(params: {
   title: string;
   circleBadge?: CircleBadgeConfig | null;
   memberUserIds?: string[];
+  initialSystemId?: string;
   initialSystemText?: string;
   initialMessage?: string;
   initialExtra?: Partial<ChatMessage>;
@@ -2189,8 +2260,9 @@ export async function createRemoteChatRoom(params: {
   }
   if (params.initialSystemText?.trim()) {
     await sendRemoteDmMessage(roomId, params.creatorId, params.initialSystemText.trim(), {
+      ...(params.initialSystemId ? { id: params.initialSystemId } : {}),
       from: 'system',
-      sysKind: params.roomType === 'circle' ? 'create' : 'join',
+      sysKind: params.roomType === 'circle' ? 'create' : 'invite',
     });
   }
   if (params.initialMessage?.trim() || params.initialExtra?.mediaUrl || params.initialExtra?.fileName) {
@@ -2625,16 +2697,65 @@ export async function fetchRemoteDmRoomMessages(
   });
 }
 
+export async function fetchRemoteRoomPeerReadAtMs(
+  roomId: string,
+  myUserId: string
+): Promise<number> {
+  if (
+    !isSupabaseConfigured ||
+    !supabase ||
+    !REMOTE_UUID_RE.test(roomId) ||
+    !REMOTE_UUID_RE.test(myUserId)
+  ) {
+    return 0;
+  }
+  const { data } = await supabase
+    .from('chat_members')
+    .select('user_id, last_read_at')
+    .eq('room_id', roomId)
+    .neq('user_id', myUserId);
+  let maxMs = 0;
+  for (const row of data ?? []) {
+    const iso = (row as { last_read_at?: string | null }).last_read_at;
+    const ms = iso ? Date.parse(iso) : 0;
+    if (Number.isFinite(ms) && ms > maxMs) maxMs = ms;
+  }
+  return maxMs;
+}
+
 /** Realtime is subscribed only while a UUID DM room is open. */
-export function subscribeRemoteDmRoomMessages(roomId: string, onMessage: () => void): () => void {
+export function subscribeRemoteDmRoomMessages(
+  roomId: string,
+  onMessage: () => void,
+  onReadStateChange?: (userId: string, readAtMs: number) => void
+): () => void {
   if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId)) return () => {};
   const client = supabase;
   const channel = client
     .channel(`komanavi-dm-room-${roomId}`)
     .on('postgres_changes', {
       event: 'INSERT', schema: 'public', table: 'messages', filter: `room_id=eq.${roomId}`,
-    }, onMessage)
-    .subscribe();
+    }, onMessage);
+  if (onReadStateChange) {
+    channel.on(
+      'postgres_changes',
+      {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'chat_members',
+        filter: `room_id=eq.${roomId}`,
+      },
+      (payload) => {
+        const nextRow = payload.new as { user_id?: string; last_read_at?: string | null } | undefined;
+        if (!nextRow?.user_id || !nextRow.last_read_at) return;
+        const ms = Date.parse(nextRow.last_read_at);
+        if (Number.isFinite(ms) && ms > 0) {
+          onReadStateChange(nextRow.user_id, ms);
+        }
+      }
+    );
+  }
+  channel.subscribe();
   return () => { void client.removeChannel(channel); };
 }
 

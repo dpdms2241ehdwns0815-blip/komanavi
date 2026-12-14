@@ -168,7 +168,6 @@ import type {
   GraduationSettings,
   PlanCode,
   SemesterArchiveRecord,
-  ThemeMode,
   TimetableCourse,
   UniversityName,
 } from '@/types/komanavi';
@@ -189,7 +188,6 @@ interface TimetableChapterProps {
   syllabusCourses?: SyllabusCourseEntry[];
   courseCatalog: CourseCatalogItem[];
   graduationSettings: GraduationSettings;
-  themeMode?: ThemeMode;
   accountRoleMode?: AccountRoleMode;
   permCalendar?: boolean;
   onOpenCalendarSettings?: () => void;
@@ -253,7 +251,17 @@ interface TimetableChapterProps {
 
 const EMPTY_TIMETABLE: readonly TimetableCourse[] = [];
 
-function TimetableRoomMarquee({ room }: { room: string }) {
+function AutoMarqueeText({
+  text,
+  className,
+  staticTextClassName = 'block truncate',
+  overflowThresholdPx = 2,
+}: {
+  text: string;
+  className: string;
+  staticTextClassName?: string;
+  overflowThresholdPx?: number;
+}) {
   const viewportRef = useRef<HTMLSpanElement | null>(null);
   const measureRef = useRef<HTMLSpanElement | null>(null);
   const [isOverflowing, setIsOverflowing] = useState(false);
@@ -274,7 +282,7 @@ function TimetableRoomMarquee({ room }: { room: string }) {
     if (!viewport || !measure) return;
 
     const recalc = () => {
-      const next = measure.scrollWidth > viewport.clientWidth + 2;
+      const next = measure.scrollWidth > viewport.clientWidth + overflowThresholdPx;
       setIsOverflowing((current) => (current === next ? current : next));
     };
     recalc();
@@ -283,68 +291,15 @@ function TimetableRoomMarquee({ room }: { room: string }) {
     observer.observe(viewport);
     observer.observe(measure);
     return () => observer.disconnect();
-  }, [room]);
+  }, [text, overflowThresholdPx]);
 
   const shouldAnimate = isOverflowing && !prefersReducedMotion;
 
-  return (
-    <span
-      ref={viewportRef}
-      title={room}
-      className={`relative block w-full min-w-0 overflow-hidden text-left text-[10px] kn-course-room tracking-tight font-medium leading-tight ${
-        shouldAnimate ? 'komanavi-marquee-mask' : ''
-      }`}
-    >
-      <span ref={measureRef} aria-hidden="true" className="pointer-events-none absolute w-max whitespace-nowrap opacity-0">
-        {room}
-      </span>
-      {shouldAnimate ? (
-        <span className="komanavi-marquee-loop" aria-hidden="true">
-          <span className="pr-8">{room}</span>
-          <span className="pr-8">{room}</span>
-        </span>
-      ) : (
-        <span className="block truncate">{room}</span>
-      )}
-      {shouldAnimate && <span className="sr-only">{room}</span>}
-    </span>
-  );
-}
-
-function NextClassTicker({ text }: { text: string }) {
-  const viewportRef = useRef<HTMLSpanElement | null>(null);
-  const measureRef = useRef<HTMLSpanElement | null>(null);
-  const [isOverflowing, setIsOverflowing] = useState(false);
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => setPrefersReducedMotion(media.matches);
-    sync();
-    media.addEventListener?.('change', sync);
-    return () => media.removeEventListener?.('change', sync);
-  }, []);
-
-  useEffect(() => {
-    const viewport = viewportRef.current;
-    const measure = measureRef.current;
-    if (!viewport || !measure) return;
-    const recalc = () => setIsOverflowing(measure.scrollWidth > viewport.clientWidth + 4);
-    recalc();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(recalc);
-    observer.observe(viewport);
-    observer.observe(measure);
-    return () => observer.disconnect();
-  }, [text]);
-
-  const shouldAnimate = isOverflowing && !prefersReducedMotion;
   return (
     <span
       ref={viewportRef}
       title={text}
-      className={`relative block flex-1 min-w-0 overflow-hidden text-[16px] leading-snug font-bold tracking-tight text-[var(--kn-text-primary)] ${
+      className={`relative block min-w-0 overflow-hidden ${className} ${
         shouldAnimate ? 'komanavi-marquee-mask' : ''
       }`}
     >
@@ -352,15 +307,35 @@ function NextClassTicker({ text }: { text: string }) {
         {text}
       </span>
       {shouldAnimate ? (
-        <span className="komanavi-marquee-loop" aria-hidden="true">
-          <span className="pr-8">{text}</span>
-          <span className="pr-8">{text}</span>
+        <span className="komanavi-marquee-loop align-top text-left" aria-hidden="true">
+          <span className="pr-8 whitespace-nowrap">{text}</span>
+          <span className="pr-8 whitespace-nowrap">{text}</span>
         </span>
       ) : (
-        <span className="block truncate">{text}</span>
+        <span className={staticTextClassName}>{text}</span>
       )}
       {shouldAnimate && <span className="sr-only">{text}</span>}
     </span>
+  );
+}
+
+function TimetableRoomMarquee({ room }: { room: string }) {
+  return (
+    <AutoMarqueeText
+      text={room}
+      overflowThresholdPx={2}
+      className="w-full text-left text-[10px] kn-course-room tracking-tight font-medium leading-tight"
+    />
+  );
+}
+
+function NextClassTicker({ text }: { text: string }) {
+  return (
+    <AutoMarqueeText
+      text={text}
+      overflowThresholdPx={4}
+      className="flex-1 text-[16px] leading-snug font-bold tracking-tight text-[var(--kn-text-primary)]"
+    />
   );
 }
 
@@ -1010,7 +985,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
       const [logoImg, templateImg] = await Promise.all([
         loadBrandLogoImage(),
         loadSketchTemplateImage(),
-        ensureUiFontsReady(),
+        ensureUiFontsReady(`${props.uni || uniMeta.shortName || ''}マイ時間割試算GPA${gpa}`),
       ]);
       if (cancelled) return;
 
@@ -1623,9 +1598,9 @@ function TimetableChapterInner(props: TimetableChapterProps) {
           }}
           className="kn-section-card w-full px-3.5 py-1.5 text-left disabled:cursor-default kn-press"
         >
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="flex flex-nowrap items-center gap-2 min-w-0">
             <span
-              className={`inline-flex items-center gap-1 text-[11px] font-bold shrink-0 ${
+              className={`inline-flex items-center gap-1 text-[11px] font-bold shrink-0 whitespace-nowrap ${
                 liveTimetableStatus.mode === 'in_progress'
                   ? 'text-[#029359]'
                   : 'text-[var(--kn-text-muted)]'
@@ -1638,7 +1613,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
             </span>
             {liveTimetableStatus.countdownText && (
               <span
-                className={`font-num px-1.5 py-0.5 kn-tag shrink-0 ${
+                className={`font-num px-1.5 py-0.5 kn-tag shrink-0 whitespace-nowrap ${
                   liveTimetableStatus.mode === 'in_progress'
                     ? 'bg-[#F0FAF6] text-[#029359]'
                     : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
@@ -1648,7 +1623,12 @@ function TimetableChapterInner(props: TimetableChapterProps) {
               </span>
             )}
             {nextHudSchedule && (
-              <span className="min-w-0 ml-auto text-[11px] leading-snug text-[var(--kn-text-secondary)] [overflow-wrap:anywhere]">{nextHudSchedule}</span>
+              <AutoMarqueeText
+                text={nextHudSchedule}
+                overflowThresholdPx={2}
+                className="flex-1 text-[11px] leading-snug text-[var(--kn-text-secondary)]"
+                staticTextClassName="block truncate text-right"
+              />
             )}
           </span>
           <span className="mt-0.5 flex items-center gap-2">

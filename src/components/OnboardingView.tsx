@@ -41,6 +41,7 @@ import { AppIcon } from '@/components/AppIcon';
 import { UserAvatar } from '@/components/UserAvatar';
 import { TurnstileWidget, isTurnstileConfigured } from '@/components/TurnstileWidget';
 import { DOODLE_LIST } from '@/data/constants';
+import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import type { AccountRoleMode, UniversityName } from '@/types/komanavi';
 
@@ -139,7 +140,7 @@ const PERMISSION_ITEMS = [
     key: 'location' as const,
     icon: 'pin' as const,
     title: '位置情報',
-    desc: 'キャンパスマップ現在地確認',
+    desc: 'アプリ使用中の接続中の友だち表示',
   },
   {
     key: 'camera' as const,
@@ -593,7 +594,7 @@ export function OnboardingView(props: OnboardingViewProps) {
       return;
     }
     const isExempt = await isDeletionCooldownExemptEmail(cleanEmail);
-    if (!isExempt && !isValidAcademicEmail(cleanEmail, props.uni)) {
+    if (!IS_DEMO_SEED_ENABLED && !isExempt && !isValidAcademicEmail(cleanEmail, props.uni)) {
       setOtpError(`末尾 ${universityDomain} の学生メールを入力してください。`);
       return;
     }
@@ -1358,7 +1359,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                             : 'コード送信'}
                     </button>
                   </div>
-                  {props.email.includes('@') && !isEmailExempt && !isValidAcademicEmail(props.email, props.uni) && (
+                  {!IS_DEMO_SEED_ENABLED && props.email.includes('@') && !isEmailExempt && !isValidAcademicEmail(props.email, props.uni) && (
                     <p className="pt-0.5 text-[11px] font-semibold text-ink-secondary break-words [word-break:normal]">
                       末尾 <span className="font-num font-bold">{universityDomain}</span> の学生メールを入力してください。
                     </p>

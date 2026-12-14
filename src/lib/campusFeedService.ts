@@ -6,7 +6,7 @@ import type {
   IcebreakerPurposeTag,
   PhotoFilterPreset,
 } from '@/lib/campusFeed';
-import { getUniversityId } from '@/lib/komanaviService';
+import { fetchPublicUsersByIds, getUniversityId } from '@/lib/komanaviService';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { withRequestTimeout } from '@/lib/requestTimeout';
@@ -273,6 +273,30 @@ export function campusFeedError(error: unknown): string {
   return 'キャンパスフィードの読み込みに失敗しました。通信状況をご確認ください。';
 }
 
+const ICEBREAKER_EMPTY_SENTINEL = '\u200B';
+
+function encodeIcebreakerIntroMessage(raw: string): string {
+  const cleaned = raw.replace(/\u200B/g, '').trim().slice(0, 180);
+  if (cleaned.length >= 4) return cleaned;
+  return cleaned.padEnd(4, ICEBREAKER_EMPTY_SENTINEL);
+}
+
+function decodeIcebreakerIntroMessage(raw: unknown): string {
+  return String(raw ?? '').replace(/\u200B/g, '').trim();
+}
+
+export interface IncomingIcebreakerRequest {
+  id: string;
+  senderId: string;
+  senderName: string;
+  senderFaculty: string;
+  senderGrade: string;
+  senderDoodleIdx: number;
+  senderAvatarUrl: string | null;
+  message: string;
+  createdAtIso: string;
+}
+
 export async function fetchLiveIcebreakerRequests(userId: string): Promise<CampusIcebreakerRequest[]> {
   const client = supabase;
   if (!client || !/^[0-9a-f-]{36}$/i.test(userId)) return [];
@@ -293,8 +317,8 @@ export async function fetchLiveIcebreakerRequests(userId: string): Promise<Campu
         id: String(r.id),
         targetAuthorId: String(r.recipient_id),
         targetAuthorName: '在学生',
-        purpose: String(r.purpose_tag).replace(/^[^\p{L}\p{N}]+/u, '') as IcebreakerPurposeTag,
-        message: String(r.intro_message ?? ''),
+        purpose: (String(r.purpose_tag || '趣味・サークル').replace(/^[^\p{L}\p{N}]+/u, '') || '趣味・サークル') as IcebreakerPurposeTag,
+        message: decodeIcebreakerIntroMessage(r.intro_message),
         status:
           r.status === 'accepted'
             ? 'accepted'
@@ -310,11 +334,76 @@ export async function fetchLiveIcebreakerRequests(userId: string): Promise<Campu
   }
 }
 
+export async function fetchIncomingIcebreakerRequests(userId: string): Promise<IncomingIcebreakerRequest[]> {
+  const client = supabase;
+  if (!client || !/^[0-9a-f-]{36}$/i.test(userId)) return [];
+  try {
+    const { data, error } = await withRequestTimeout(10_000, (signal) =>
+      client
+        .from('campus_icebreaker_requests')
+        .select('id, sender_id, intro_message, status, created_at')
+        .eq('recipient_id', userId)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false })
+        .limit(50)
+        .abortSignal(signal)
+    );
+    if (error || !data || data.length === 0) return [];
+    const senderIds = Array.from(
+      new Set(
+        data
+          .map((row) => String(row.sender_id ?? ''))
+          .filter((id) => /^[0-9a-f-]{36}$/i.test(id))
+      )
+    );
+    const profiles = senderIds.length > 0 ? await fetchPublicUsersByIds(senderIds) : [];
+    const profileMap = new Map(profiles.map((p) => [p.id, p]));
+    return data.map((row) => {
+      const senderId = String(row.sender_id ?? '');
+      const prof = profileMap.get(senderId);
+      const doodleNo = Number(prof?.doodle_no ?? 1);
+      return {
+        id: String(row.id),
+        senderId,
+        senderName: prof?.nickname || '在学生',
+        senderFaculty: prof?.faculty || '',
+        senderGrade: prof?.grade || '',
+        senderDoodleIdx: Number.isFinite(doodleNo) ? Math.max(0, Math.min(34, doodleNo - 1)) : 0,
+        senderAvatarUrl: prof?.custom_photo_key ?? null,
+        message: decodeIcebreakerIntroMessage(row.intro_message),
+        createdAtIso: String(row.created_at ?? new Date().toISOString()),
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function updateIcebreakerRequestStatus(
+  requestId: string,
+  status: 'accepted' | 'declined'
+): Promise<boolean> {
+  const client = supabase;
+  if (!client || !/^[0-9a-f-]{36}$/i.test(requestId)) return false;
+  try {
+    const { error } = await withRequestTimeout(10_000, (signal) =>
+      client
+        .from('campus_icebreaker_requests')
+        .update({ status })
+        .eq('id', requestId)
+        .abortSignal(signal)
+    );
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 export async function sendLiveIcebreakerRequest(params: {
   universityName: string;
   senderId: string;
   recipientId: string;
-  purpose: IcebreakerPurposeTag;
+  purpose?: IcebreakerPurposeTag | '';
   message: string;
 }): Promise<{ ok: boolean; error?: string }> {
   const client = supabase;
@@ -323,6 +412,7 @@ export async function sendLiveIcebreakerRequest(params: {
   }
   try {
     const universityId = getUniversityId(params.universityName);
+    const cleanMessage = params.message.replace(/\u200B/g, '').trim();
     const { error } = await withRequestTimeout(10_000, (signal) =>
       client
         .from('campus_icebreaker_requests')
@@ -330,8 +420,8 @@ export async function sendLiveIcebreakerRequest(params: {
           university_id: universityId,
           sender_id: params.senderId,
           recipient_id: params.recipientId,
-          purpose_tag: params.purpose,
-          intro_message: params.message.trim(),
+          purpose_tag: params.purpose || '趣味・サークル',
+          intro_message: encodeIcebreakerIntroMessage(cleanMessage),
         })
         .abortSignal(signal)
     );
@@ -344,7 +434,7 @@ export async function sendLiveIcebreakerRequest(params: {
     void dispatchSocialPushEvent({
       eventType: 'talk_request',
       targetUserId: params.recipientId,
-      previewText: params.message.trim(),
+      previewText: cleanMessage || 'トークリクエストが届きました',
     });
     return { ok: true };
   } catch {

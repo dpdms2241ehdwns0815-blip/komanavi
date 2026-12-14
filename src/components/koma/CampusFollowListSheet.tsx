@@ -11,6 +11,15 @@ import {
 } from '@/lib/campusFollowService';
 import { useExpandableSheet } from '@/lib/useSwipeToClose';
 
+interface KnownFollowUserMeta {
+  id: string;
+  nickname: string;
+  avatarUrl?: string | null;
+  doodleIdx?: number;
+  faculty?: string;
+  grade?: string;
+}
+
 interface CampusFollowListSheetProps {
   open: boolean;
   targetUserId: string | null;
@@ -19,6 +28,7 @@ interface CampusFollowListSheetProps {
   currentUserId?: string | null;
   isGuest?: boolean;
   followingIds: Set<string>;
+  knownUsers?: KnownFollowUserMeta[];
   onToggleFollow: (targetId: string) => Promise<void> | void;
   onClose: () => void;
 }
@@ -31,6 +41,7 @@ export function CampusFollowListSheet({
   currentUserId,
   isGuest = false,
   followingIds,
+  knownUsers = [],
   onToggleFollow,
   onClose,
 }: CampusFollowListSheetProps) {
@@ -137,19 +148,25 @@ export function CampusFollowListSheet({
               </div>
             ) : (
               items.map((person) => {
+                const known = knownUsers.find((u) => u.id === person.id);
+                const displayName = person.nickname.trim() || known?.nickname || '在学生';
+                const displayAvatar = person.avatarUrl ?? known?.avatarUrl ?? undefined;
+                const displayDoodle = person.doodleIdx ?? known?.doodleIdx ?? 0;
+                const displayFaculty = person.faculty ?? known?.faculty;
+                const displayGrade = person.grade ?? known?.grade;
                 const isMe = Boolean(currentUserId && person.id === currentUserId);
                 const isFollowing = followingIds.has(person.id) || person.isFollowingByMe;
-                const meta = [person.faculty, person.grade].filter(Boolean).join(' · ');
+                const meta = [displayFaculty, displayGrade].filter(Boolean).join(' · ');
                 return (
                   <div
                     key={person.id}
                     className="flex items-center justify-between gap-3 py-2 border-b border-[var(--kn-border-subtle)] last:border-b-0"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <UserAvatar doodleIdx={0} customPhotoUrl={person.avatarUrl} sizeClass="w-10 h-10 shrink-0" />
+                      <UserAvatar doodleIdx={displayDoodle} customPhotoUrl={displayAvatar} sizeClass="w-10 h-10 shrink-0" />
                       <div className="min-w-0">
                         <div className="text-[13.5px] font-bold text-[var(--kn-text-primary)] truncate">
-                          {person.nickname}
+                          {displayName}
                         </div>
                         {meta && (
                           <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">

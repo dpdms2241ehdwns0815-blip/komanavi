@@ -45,10 +45,24 @@ export interface IncomingRequestLike {
 
 export interface PendingKomaRequestItem {
   id: string;
+  icebreakerId?: string;
   profile: KomaProfile;
-  purposeTag: string;
+  purposeTag?: string;
   message: string;
   receivedAt: string;
+  createdAtIso?: string;
+}
+
+export interface IncomingIcebreakerLike {
+  id: string;
+  senderId: string;
+  senderName: string;
+  senderFaculty?: string;
+  senderGrade?: string;
+  senderDoodleIdx?: number;
+  senderAvatarUrl?: string | null;
+  message: string;
+  createdAtIso?: string;
 }
 
 /**
@@ -58,6 +72,7 @@ export interface PendingKomaRequestItem {
 export function derivePendingKomaRequests(params: {
   profiles: KomaProfile[];
   threads: KomaThread[];
+  incomingIcebreakers?: IncomingIcebreakerLike[];
   deletedThreadIds?: string[];
   blockedIds?: string[];
   respondedRequestIds?: Record<string, 'accepted' | 'declined'>;
@@ -69,10 +84,63 @@ export function derivePendingKomaRequests(params: {
   const activeThreadProfiles = new Set(
     params.threads.filter((t) => !deletedSet.has(t.id)).map((t) => t.profileId)
   );
+  const profileMap = new Map(params.profiles.map((p) => [p.id, p]));
+
+  const fromIcebreakers: PendingKomaRequestItem[] = (params.incomingIcebreakers ?? [])
+    .filter(
+      (req) =>
+        !blockedSet.has(req.senderId) &&
+        !blockedSet.has(req.senderName) &&
+        !responded[req.senderId] &&
+        !responded[`ice_${req.id}`] &&
+        !isIncomingKomaRequestExpired(req.createdAtIso)
+    )
+    .map((req) => {
+      const existing = profileMap.get(req.senderId);
+      const fallbackProfile: KomaProfile = existing ?? {
+        id: req.senderId,
+        name: req.senderName || '在学生',
+        avatarUrl: req.senderAvatarUrl ?? null,
+        sub: [req.senderFaculty, req.senderGrade].filter(Boolean).join(' · ') || '同じ大学',
+        faculty: req.senderFaculty || '',
+        ageOrYear: req.senderGrade || '在学生',
+        gender: '非公開',
+        konomiCards: [],
+        freeMatch: [],
+        doodleIdx: req.senderDoodleIdx ?? 0,
+        photos: [],
+        specs: {
+          height: '',
+          birthplace: '',
+          bloodType: '',
+          mbti: '',
+          alcohol: '',
+          smoking: '',
+          holiday: '',
+          replyPace: '',
+          meetPref: '',
+          bio: '',
+        },
+        qa: [],
+        promotedToMap: false,
+        liked: false,
+      };
+      return {
+        id: `ice_${req.id}`,
+        icebreakerId: req.id,
+        profile: fallbackProfile,
+        message: req.message.trim(),
+        receivedAt: req.createdAtIso || '今日',
+        createdAtIso: req.createdAtIso,
+      };
+    });
+
+  const iceSenderSet = new Set(fromIcebreakers.map((item) => item.profile.id));
 
   const explicit = params.profiles
     .filter(
       (p) =>
+        !iceSenderSet.has(p.id) &&
         (p.receivedLike === 'super' || Boolean(p.receivedMessage?.trim())) &&
         !blockedSet.has(p.id) &&
         !blockedSet.has(p.name) &&
@@ -83,12 +151,13 @@ export function derivePendingKomaRequests(params: {
     .map((p) => ({
       id: `inreq_${p.id}`,
       profile: p,
-      purposeTag: p.purposeBadge || '授業・勉強',
-      message: p.receivedMessage?.trim() || '空きコマや授業が近そうなので、よかったらお話ししませんか？',
+      message: p.receivedMessage?.trim() || '',
       receivedAt: p.superLikedAt || '今日',
+      createdAtIso: p.superLikedAt,
     }));
 
-  if (explicit.length > 0 || !params.allowDemoFallback) return explicit;
+  const combined = [...fromIcebreakers, ...explicit];
+  if (combined.length > 0 || !params.allowDemoFallback) return combined;
 
   return params.profiles
     .filter(
@@ -102,7 +171,6 @@ export function derivePendingKomaRequests(params: {
     .map((p, idx) => ({
       id: `inreq_${p.id}`,
       profile: p,
-      purposeTag: idx === 0 ? 'ごはん・カフェ' : 'テスト対策',
       message:
         idx === 0
           ? '空きコマの時間に近くのカフェか学食で雑談できる仲間を探しています！'

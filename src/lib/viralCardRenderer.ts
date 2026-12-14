@@ -133,23 +133,29 @@ export function getMinchoFontFamily(): string {
   return KOMANAVI_MINCHO_FONT_STACK;
 }
 
-export async function ensureUiFontsReady(): Promise<void> {
+const CARD_PRELOAD_SAMPLE_TEXT =
+  '東京京都大阪北海道東北名古屋九州立命館早稲田慶應義塾筑波神戸一橋マイ時間割成績サマリー試算GPA登録単位上限単位数0123456789/.·-ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzあいうえおかきくけこアイウエオカキクケココマナビ';
+
+export async function ensureUiFontsReady(extraText = ''): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return;
   try {
     const minchoFont = getMinchoFontFamily();
     const uiFont = getLiveUiFontFamily();
+    const sampleText = extraText ? `${CARD_PRELOAD_SAMPLE_TEXT}${extraText}` : CARD_PRELOAD_SAMPLE_TEXT;
     await Promise.race([
       Promise.all([
         document.fonts.ready,
-        document.fonts.load(`400 32px ${minchoFont}`).catch(() => undefined),
-        document.fonts.load(`700 32px ${minchoFont}`).catch(() => undefined),
-        document.fonts.load(`900 44px ${minchoFont}`).catch(() => undefined),
-        document.fonts.load(`400 24px ${uiFont}`).catch(() => undefined),
-        document.fonts.load(`700 24px ${uiFont}`).catch(() => undefined),
-        document.fonts.load(`900 37px ${uiFont}`).catch(() => undefined),
-        document.fonts.load(`700 40px ${KOMANAVI_BRAND_FONT_STACK}`).catch(() => undefined),
+        document.fonts.load(`700 13.5px ${minchoFont}`, sampleText).catch(() => undefined),
+        document.fonts.load(`700 22px ${minchoFont}`, sampleText).catch(() => undefined),
+        document.fonts.load(`700 24px ${minchoFont}`, sampleText).catch(() => undefined),
+        document.fonts.load(`700 29px ${minchoFont}`, sampleText).catch(() => undefined),
+        document.fonts.load(`700 32px ${minchoFont}`, sampleText).catch(() => undefined),
+        document.fonts.load(`900 44px ${minchoFont}`, sampleText).catch(() => undefined),
+        document.fonts.load(`700 24px ${uiFont}`, sampleText).catch(() => undefined),
+        document.fonts.load(`900 37px ${uiFont}`, sampleText).catch(() => undefined),
+        document.fonts.load(`700 40px ${KOMANAVI_BRAND_FONT_STACK}`, sampleText).catch(() => undefined),
       ]),
-      new Promise<void>((resolve) => setTimeout(resolve, 260)),
+      new Promise<void>((resolve) => setTimeout(resolve, 2000)),
     ]);
   } catch {
     // Fallback gracefully to system UI font
@@ -1457,7 +1463,7 @@ function drawEditorialUniTitle(
   const minchoFont = getMinchoFontFamily();
   let uniFontSize = 44;
   ctx.font = `900 ${uniFontSize}px ${minchoFont}`;
-  while (uniFontSize > 26 && measureEditorialTextWidth(ctx, uniTitle) > innerW - 12) {
+  while (uniFontSize > 26 && measureEditorialTextWidth(ctx, uniTitle, true) > innerW - 12) {
     uniFontSize -= 2;
     ctx.font = `900 ${uniFontSize}px ${minchoFont}`;
   }
@@ -1472,7 +1478,7 @@ function drawEditorialUniTitle(
   // Secondary mint colored-pencil accent swipe below the primary gold pencil underline
   ctx.save();
   ctx.font = `900 ${uniFontSize}px ${minchoFont}`;
-  const titleMetrics = measureEditorialText(ctx, uniTitle);
+  const titleMetrics = measureEditorialText(ctx, uniTitle, true);
   const underlineWidth = Math.min(innerW - 12, titleMetrics.width * 1.12);
   const underlineY = titleY + (titleMetrics.descent || uniFontSize * 0.42) + 11;
   const x1 = (W - underlineWidth) / 2 + underlineWidth * 0.25;
@@ -2240,12 +2246,12 @@ function drawViralCardToCanvas(
         ctx.font = isCreditMetric
           ? `700 13.5px ${getMinchoFontFamily()}`
           : `600 13.5px ${uiFont}`;
-        fillEditorialText(ctx, m.label, tx + 12, ty + 22);
+        fillEditorialText(ctx, m.label, tx + 12, ty + 22, { keepKanaWeight: true });
         ctx.fillStyle = '#191F28';
         ctx.font = isCreditMetric
           ? `700 24px ${getMinchoFontFamily()}`
           : `700 24px ${uiFont}`;
-        fillEditorialText(ctx, fitTextWithEllipsis(ctx, m.value, mTileW - 22), tx + 12, ty + th - 12);
+        fillEditorialText(ctx, fitTextWithEllipsis(ctx, m.value, mTileW - 22), tx + 12, ty + th - 12, { keepKanaWeight: true });
       });
 
       // Top 3 Best Grades Section filling remainder down to 85% cleanly
@@ -2369,10 +2375,11 @@ export function renderViralCardDataUrl(spec: ViralCardSpec): string | null {
 }
 
 export async function renderViralCardDataUrlAsync(spec: ViralCardSpec): Promise<string | null> {
+  const sampleText = `${spec.universityName || ''}${spec.badgeText || ''}${spec.headline || ''}${spec.subline || ''}${(spec.metrics || []).map((m) => `${m.label}${m.value}`).join('')}`;
   const [logoImg, templateImg] = await Promise.all([
     loadBrandLogoImage(),
     loadSketchTemplateImage(),
-    ensureUiFontsReady(),
+    ensureUiFontsReady(sampleText),
   ]);
   return drawViralCardToCanvas(spec, logoImg, templateImg);
 }

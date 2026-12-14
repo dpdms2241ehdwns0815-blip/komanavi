@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
+import { markRemoteChatRoomRead } from '@/lib/komanaviService';
 import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
 import {
   MonotonicRoomReadGuard,
@@ -12,6 +13,7 @@ import {
   loadRoomReadWatermarks,
   saveRoomReadWatermarks,
   type DmThreadPrefs,
+  type IncomingIcebreakerLike,
   type RoomReadWatermark,
 } from '@/lib/unreadState';
 import type {
@@ -34,6 +36,7 @@ interface UseUnreadPreferencesParams {
   readNoteIds: string[];
   komaProfiles: KomaProfile[];
   komaThreads: KomaThread[];
+  incomingIcebreakerRequests?: IncomingIcebreakerLike[];
   notifications: AppNotificationItem[];
   setDmThreads: React.Dispatch<React.SetStateAction<DmThread[]>>;
   setFriendNotes: React.Dispatch<React.SetStateAction<FriendNote[]>>;
@@ -56,6 +59,7 @@ export function useUnreadPreferencesState({
   readNoteIds,
   komaProfiles,
   komaThreads,
+  incomingIcebreakerRequests = [],
   notifications,
   setDmThreads,
   setFriendNotes,
@@ -82,6 +86,9 @@ export function useUnreadPreferencesState({
   const komaPrefsRef = useRef(komaPrefs);
   const blockedAuthorsRef = useRef(blockedAuthors);
   const activeDmIdRef = useRef(activeDmId);
+  const dmThreadsRef = useRef(dmThreads);
+  const komaThreadsRef = useRef(komaThreads);
+  const friendNotesRef = useRef(friendNotes);
 
   useEffect(() => { dmWatermarksRef.current = dmWatermarks; }, [dmWatermarks]);
   useEffect(() => { komaWatermarksRef.current = komaWatermarks; }, [komaWatermarks]);
@@ -89,6 +96,9 @@ export function useUnreadPreferencesState({
   useEffect(() => { komaPrefsRef.current = komaPrefs; }, [komaPrefs]);
   useEffect(() => { blockedAuthorsRef.current = blockedAuthors; }, [blockedAuthors]);
   useEffect(() => { activeDmIdRef.current = activeDmId; }, [activeDmId]);
+  useEffect(() => { dmThreadsRef.current = dmThreads; }, [dmThreads]);
+  useEffect(() => { komaThreadsRef.current = komaThreads; }, [komaThreads]);
+  useEffect(() => { friendNotesRef.current = friendNotes; }, [friendNotes]);
 
   const reloadLocalReadPreferences = useCallback(() => {
     setDmPrefs(loadDmThreadPrefs(sessionUserId));
@@ -151,42 +161,57 @@ export function useUnreadPreferencesState({
     (threadId: string) => {
       if (!threadId) return;
       dmReadGuardRef.current.beginRead(threadId);
-      setFriendNotes((prevNotes) => {
-        const matchedIds = prevNotes.filter((n) => n.threadId === threadId && n.unread).map((n) => n.id);
-        if (matchedIds.length === 0) return prevNotes;
+      const matchedIds = friendNotesRef.current
+        .filter((n) => n.threadId === threadId && n.unread)
+        .map((n) => n.id);
+      if (matchedIds.length > 0) {
         setReadNoteIds((prevIds) => Array.from(new Set([...prevIds, ...matchedIds])));
-        return prevNotes.map((n) => (n.threadId === threadId ? { ...n, unread: false } : n));
-      });
-      setDmThreads((prev) => {
-        const target = prev.find((t) => t.id === threadId);
-        setDmWatermarks((prevWm) => {
-          const nextWm = createReadWatermark(prevWm, target ?? { id: threadId, messages: [] });
-          saveRoomReadWatermarks(dmWmStorageKey, nextWm);
-          return nextWm;
-        });
-        return prev.some((t) => t.id === threadId && t.unread)
+        setFriendNotes((prevNotes) =>
+          prevNotes.map((n) => (n.threadId === threadId ? { ...n, unread: false } : n))
+        );
+      }
+      const target = dmThreadsRef.current.find((t) => t.id === threadId);
+      const nextWatermarks = createReadWatermark(
+        dmWatermarksRef.current,
+        target ?? { id: threadId, messages: [] }
+      );
+      dmWatermarksRef.current = nextWatermarks;
+      saveRoomReadWatermarks(dmWmStorageKey, nextWatermarks);
+      setDmWatermarks(nextWatermarks);
+      setDmThreads((prev) =>
+        prev.some((t) => t.id === threadId && t.unread)
           ? prev.map((t) => (t.id === threadId ? { ...t, unread: false } : t))
-          : prev;
-      });
+          : prev
+      );
+      const remoteReadAtIso = new Date(nextWatermarks[threadId]?.lastReadAtMs ?? Date.now()).toISOString();
+      if (
+        sessionUserId &&
+        /^[0-9a-f-]{36}$/i.test(sessionUserId) &&
+        /^[0-9a-f-]{36}$/i.test(threadId)
+      ) {
+        void markRemoteChatRoomRead(threadId, sessionUserId, remoteReadAtIso);
+      }
     },
-    [dmWmStorageKey, setDmThreads, setFriendNotes, setReadNoteIds]
+    [dmWmStorageKey, sessionUserId, setDmThreads, setFriendNotes, setReadNoteIds]
   );
 
   const markKomaThreadRead = useCallback(
     (kthId: string) => {
       if (!kthId) return;
       komaReadGuardRef.current.beginRead(kthId);
-      setKomaThreads((prev) => {
-        const target = prev.find((t) => t.id === kthId);
-        setKomaWatermarks((prevWm) => {
-          const nextWm = createReadWatermark(prevWm, target ?? { id: kthId, messages: [] });
-          saveRoomReadWatermarks(komaWmStorageKey, nextWm);
-          return nextWm;
-        });
-        return prev.some((t) => t.id === kthId && t.unread)
+      const target = komaThreadsRef.current.find((t) => t.id === kthId);
+      const nextWatermarks = createReadWatermark(
+        komaWatermarksRef.current,
+        target ?? { id: kthId, messages: [] }
+      );
+      komaWatermarksRef.current = nextWatermarks;
+      saveRoomReadWatermarks(komaWmStorageKey, nextWatermarks);
+      setKomaWatermarks(nextWatermarks);
+      setKomaThreads((prev) =>
+        prev.some((t) => t.id === kthId && t.unread)
           ? prev.map((t) => (t.id === kthId ? { ...t, unread: false } : t))
-          : prev;
-      });
+          : prev
+      );
     },
     [komaWmStorageKey, setKomaThreads]
   );
@@ -196,12 +221,13 @@ export function useUnreadPreferencesState({
       derivePendingKomaRequests({
         profiles: komaProfiles,
         threads: komaThreads,
+        incomingIcebreakers: incomingIcebreakerRequests,
         deletedThreadIds: komaPrefs.deleted,
         blockedIds: blockedAuthors,
         respondedRequestIds: komaRespondedRequests,
         allowDemoFallback: IS_DEMO_SEED_ENABLED,
       }).filter((r) => !seenKomaRequests.includes(r.id)).map((r) => r.id),
-    [komaProfiles, komaThreads, komaPrefs.deleted, blockedAuthors, komaRespondedRequests, seenKomaRequests]
+    [komaProfiles, komaThreads, incomingIcebreakerRequests, komaPrefs.deleted, blockedAuthors, komaRespondedRequests, seenKomaRequests]
   );
 
   const unreadSummary = useMemo(

@@ -72,10 +72,10 @@ test('Repeated community bottom-tab taps never open the menu; changing tabs stil
   assert.deepEqual(selected, ['talk']);
 });
 
-test('Light and dark accent tokens use Toss blue', () => {
+test('Light accent tokens use Toss blue', () => {
   const css = source('../../app/globals.css');
-  assert.equal((css.match(/--kn-brand: #2563EB;/g) ?? []).length, 2);
-  assert.equal((css.match(/--brand-primary-rgb: 49 130 246;/g) ?? []).length, 2);
+  assert.equal((css.match(/--kn-brand: #2563EB;/g) ?? []).length, 1);
+  assert.equal((css.match(/--brand-primary-rgb: 49 130 246;/g) ?? []).length, 1);
 });
 
 test('Received requests open by tab, swipe and direct navigation even with outbound requests off', () => {

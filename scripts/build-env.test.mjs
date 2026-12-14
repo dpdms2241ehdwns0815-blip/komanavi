@@ -81,3 +81,21 @@ test('release builds can use Cloudflare CI environment without local env files o
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('release strictly blocks NEXT_PUBLIC_ALLOW_NON_AC_JP=true while qa allows it without exposing it to the client', () => {
+  const root = createFixture();
+  try {
+    fs.appendFileSync(path.join(root, '.env.development'), '\nNEXT_PUBLIC_ALLOW_NON_AC_JP=true\n');
+    const qa = makeBuildEnvironment('qa', { root });
+    assert.equal(qa.env.NEXT_PUBLIC_ALLOW_NON_AC_JP, 'false');
+    assert.equal(qa.env.ALLOW_NON_AC_JP, 'true');
+
+    fs.appendFileSync(path.join(root, '.env.production'), '\nNEXT_PUBLIC_ALLOW_NON_AC_JP=true\n');
+    assert.throws(
+      () => validateBuildEnvironment('release', { root }),
+      /must not enable the client-side non-\.ac\.jp bypass/
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -103,7 +103,16 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
   const sheet = useExpandableSheet({ onClose });
   useOverlayLock(open, onClose);
 
-  const { videoRef, bindVideo, cameraReady, cameraError, deviceGalleryPhotos } = useGalleryPreview(open && activeTab === 'gallery', userId);
+  const {
+    videoRef,
+    bindVideo,
+    cameraReady,
+    cameraError,
+    deviceGalleryPhotos,
+    loadingGallery,
+    permissionRequired: galleryPermissionRequired,
+    requestGalleryAccess,
+  } = useGalleryPreview(open && activeTab === 'gallery', userId);
 
   useEffect(() => {
     if (!open) { setSheetError(null); return; }
@@ -392,11 +401,21 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                       </span>
                     )}
                   </button>
-                  <button type="button" aria-label="端末のアルバムを開く" className="kn-gallery-pick col-span-2" onClick={() => galleryInputRef.current?.click()}>
-                    <AppIcon name="image" className="h-6 w-6" />
-                    写真を選ぶ
-                    <span>端末のアルバムを開く</span>
-                  </button>
+                  {!loadingGallery && deviceGalleryPhotos.length === 0 && (
+                    galleryPermissionRequired ? (
+                      <button type="button" aria-label="写真へのアクセスを許可" className="kn-gallery-pick col-span-2" onClick={() => void requestGalleryAccess()}>
+                        <AppIcon name="image" className="h-6 w-6" />
+                        写真へのアクセスを許可
+                        <span>端末のギャラリーを表示</span>
+                      </button>
+                    ) : (
+                      <button type="button" aria-label="端末のアルバムを開く" className="kn-gallery-pick col-span-2" onClick={() => galleryInputRef.current?.click()}>
+                        <AppIcon name="image" className="h-6 w-6" />
+                        写真を選ぶ
+                        <span>端末のアルバムを開く</span>
+                      </button>
+                    )
+                  )}
 
                   {/* Device / PC Downloads Gallery Thumbnails */}
                   {deviceGalleryPhotos.map((photo) => {
@@ -436,9 +455,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                             prev.length < remainingSlots ? [...prev, poolId] : prev
                           );
                         }}
-                        className={`aspect-square relative rounded-[4px] overflow-hidden transition smooth-tap ${
-                          selected ? 'ring-2 ring-[#191F28]' : 'bg-surface-subtle'
-                        }`}
+                        className="aspect-square relative rounded-[4px] overflow-hidden bg-surface-subtle transition smooth-tap"
                       >
                         <Image
                           src={photo.previewUrl}
@@ -446,20 +463,34 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                           fill
                           unoptimized
                           sizes="140px"
-                          className="object-cover"
+                          className={`object-cover transition-transform duration-150 ${
+                            selected ? 'scale-[0.94] rounded-[6px]' : ''
+                          }`}
                         />
                         <span
-                          className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full text-[10px] font-bold flex items-center justify-center ${
+                          className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center shadow ${
                             selected
-                              ? 'bg-[#191F28] text-[#FFFFFF] ring-2 ring-[#FFFFFF]'
-                              : 'bg-[#191F28]/25 ring-[1.5px] ring-[#FFFFFF]/90 text-transparent'
+                              ? 'bg-[var(--kn-brand)] text-[#FFFFFF] border-2 border-[#FFFFFF]'
+                              : 'bg-[#191F28]/20 border-[1.75px] border-[#FFFFFF]'
                           }`}
                         >
-                          ✓
+                          {selected ? '✓' : null}
                         </span>
                       </button>
                     );
                   })}
+
+                  {deviceGalleryPhotos.length > 0 && (
+                    <button
+                      type="button"
+                      aria-label="端末のアルバムを開く"
+                      className="kn-gallery-pick aspect-square"
+                      onClick={() => galleryInputRef.current?.click()}
+                    >
+                      <AppIcon name="image" className="h-5 w-5" />
+                      アルバム
+                    </button>
+                  )}
 
                   {/* Side-by-side Staged & Captured Gallery Thumbnails */}
                   {galleryPool

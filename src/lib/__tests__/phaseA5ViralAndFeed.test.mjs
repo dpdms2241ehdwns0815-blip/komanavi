@@ -92,16 +92,24 @@ test('Instagram Campus Feed allows casual 1-char photo captions, blocks dating/s
   assert.equal(badPost.code, 'SAFETY_POLICY_VIOLATION');
 
   const today = '2026-12-03';
-  // Empty purpose ('') must fail with PURPOSE_TAG_REQUIRED
-  const missingPurpose = validateIcebreakerRequest({
+  // Purpose tag is optional and empty intro message is allowed cleanly
+  const openEmptyRequest = validateIcebreakerRequest({
     targetAuthorId: 'peer_1',
     purpose: '',
-    message: '憲法の過去問ぜひ情報交換したいです！',
+    message: '',
     existingRequests: [],
     todayDateKey: today,
   });
-  assert.equal(missingPurpose.ok, false);
-  assert.equal(missingPurpose.code, 'PURPOSE_TAG_REQUIRED');
+  assert.equal(openEmptyRequest.ok, true);
+
+  const overlongRequest = validateIcebreakerRequest({
+    targetAuthorId: 'peer_1',
+    message: 'あ'.repeat(181),
+    existingRequests: [],
+    todayDateKey: today,
+  });
+  assert.equal(overlongRequest.ok, false);
+  assert.equal(overlongRequest.code, 'INVALID_MESSAGE_LENGTH');
 
   const existing = [
     {
@@ -469,4 +477,63 @@ test('GPA card keeps course colors paired with the sorted highlights', () => {
   }, 'https://komanavi.app');
   assert.deepEqual(spec.highlights, ['英語｜A｜月1']);
   assert.deepEqual(spec.highlightColors, [color]);
+});
+
+test('Talk request inbox & join system notices deduplicate and skip purpose tags', async () => {
+  const { derivePendingKomaRequests } = await import('../unreadState.ts');
+  const { reconcileOptimisticChatMessages } = await import('../chatEngine.ts');
+
+  const pending = derivePendingKomaRequests({
+    profiles: [],
+    threads: [],
+    incomingIcebreakers: [
+      {
+        id: 'ice_uuid_1',
+        senderId: 'user_abc',
+        senderName: 'さくら',
+        senderFaculty: '法学部',
+        senderGrade: '2回生',
+        message: '',
+        createdAtIso: new Date().toISOString(),
+      },
+    ],
+  });
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].icebreakerId, 'ice_uuid_1');
+  assert.equal(pending[0].message, '');
+
+  const deduped = reconcileOptimisticChatMessages(
+    [
+      {
+        id: 'sys_remote',
+        from: 'system',
+        sysKind: 'invite',
+        text: 'さくらさんとのトークに参加しました。',
+        time: '10:00',
+        createdAtIso: '2026-12-14T01:00:00.000Z',
+      },
+      {
+        id: 'm1',
+        from: 'me',
+        text: 'こんにちは！',
+        time: '10:01',
+        createdAtIso: '2026-12-14T01:01:00.000Z',
+      },
+    ],
+    [
+      {
+        id: 'sys_local',
+        from: 'system',
+        sysKind: 'invite',
+        text: 'さくらさんとのトークに参加しました。',
+        time: '10:02',
+        createdAtIso: '2026-12-14T01:02:00.000Z',
+      },
+    ],
+    { refNowMs: Date.parse('2026-12-14T01:02:10.000Z') }
+  );
+  assert.equal(
+    deduped.filter((m) => m.text === 'さくらさんとのトークに参加しました。').length,
+    1
+  );
 });

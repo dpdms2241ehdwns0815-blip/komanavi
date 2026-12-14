@@ -364,7 +364,7 @@ const RichChatComposer = React.memo(function RichChatComposer({
             </div>
           </div>
         ) : (
-          <div className="flex items-end gap-1.5 px-2 py-1.5 rounded-[28px] bg-[#FFFFFF] shadow-[0_2px_14px_rgba(25,31,40,0.09)]">
+          <div className="flex items-end gap-1.5 px-1.5 py-1 rounded-[24px] bg-[#FFFFFF] shadow-[0_2px_12px_rgba(25,31,40,0.08)]">
             <button
               type="button"
               disabled={uploading}
@@ -373,11 +373,11 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 onOpenAttachTab('gallery');
               }}
               aria-label="写真・カメラ"
-              className={`w-[34px] h-[34px] rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
                 tgAttachTab === 'gallery' ? 'bg-[#191F28] text-[#FFFFFF]' : 'bg-surface-subtle text-ink-primary'
               }`}
             >
-              <svg className="w-[19px] h-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg className="w-[17px] h-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
                 <circle cx="12" cy="13" r="4" />
               </svg>
@@ -390,11 +390,11 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 onOpenAttachTab('file');
               }}
               aria-label="ファイル添付"
-              className={`min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
                 tgAttachTab === 'file' ? 'bg-[#191F28] text-[#FFFFFF]' : 'bg-surface-subtle text-ink-primary'
               }`}
             >
-              <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
               </svg>
             </button>
@@ -407,11 +407,11 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 onOpenAttachTab('location');
               }}
               aria-label="学内待ち合わせスポット"
-              className={`min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
                 tgAttachTab === 'location' || spotDrawerOpen ? 'bg-[#191F28] text-[#FFFFFF]' : 'bg-surface-subtle text-ink-primary'
               }`}
             >
-              <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 21s-6-5.2-6-10.2a6 6 0 1 1 12 0c0 5-6 10.2-6 10.2Z" />
                 <circle cx="12" cy="10.2" r="2.2" />
               </svg>
@@ -712,7 +712,16 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     setContextMenuMsgId(null);
   };
 
-  const { videoRef: tgCameraVideoRef, bindVideo, cameraReady: tgCameraReady, cameraError: tgCameraError, deviceGalleryPhotos } = useGalleryPreview(tgAttachTab === 'gallery', props.userId);
+  const {
+    videoRef: tgCameraVideoRef,
+    bindVideo,
+    cameraReady: tgCameraReady,
+    cameraError: tgCameraError,
+    deviceGalleryPhotos,
+    loadingGallery,
+    permissionRequired: galleryPermissionRequired,
+    requestGalleryAccess,
+  } = useGalleryPreview(tgAttachTab === 'gallery', props.userId);
 
   const handleCaptureTgCameraFrame = () => {
     const video = tgCameraVideoRef.current;
@@ -2886,7 +2895,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   <div className="flex-1 min-h-0 flex flex-col">
                     <div
                       className={`flex-1 overflow-y-auto no-scrollbar p-1 ${
-                        tgStagedPhotos.length > 0 ? 'pb-[148px]' : 'pb-[84px]'
+                        tgStagedPhotos.length > 0 ? 'pb-[126px]' : 'pb-[62px]'
                       }`}
                     >
                       <div data-gallery-grid className="grid grid-cols-3 gap-0.5 auto-rows-fr">
@@ -2894,7 +2903,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         <button
                           type="button"
                           onClick={handleCaptureTgCameraFrame}
-                          aria-label="カメラで撮影" className="row-span-2 relative rounded-[10px] overflow-hidden bg-[#191F28] min-h-[210px] smooth-tap"
+                          aria-label="カメラで撮影" className="row-span-2 relative rounded-[10px] overflow-hidden bg-[#191F28] min-h-[210px] h-full smooth-tap"
                         >
                           <video
                             ref={bindVideo}
@@ -2909,16 +2918,36 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                             <AppIcon name="camera" className="w-4 h-4" />
                           </span>
                           {!tgCameraReady && (
-                            <span className="absolute inset-x-2 bottom-3 z-10 text-[10px] font-semibold text-[#FFFFFF]/85 text-center leading-tight">
+                            <span className="absolute inset-x-2 bottom-3 z-10 text-[11px] font-semibold text-[#FFFFFF]/85 text-center leading-tight">
                               {tgCameraError ? 'カメラを開く' : 'カメラ起動中'}
                             </span>
                           )}
                         </button>
-                        <button type="button" aria-label="端末のアルバムを開く" className="kn-gallery-pick col-span-2" onClick={() => tgPhotoInputRef.current?.click()}>
-                          <AppIcon name="image" className="h-6 w-6" />
-                          写真を選ぶ
-                          <span>端末のアルバムを開く</span>
-                        </button>
+                        {!loadingGallery && deviceGalleryPhotos.length === 0 && (
+                          galleryPermissionRequired ? (
+                            <button
+                              type="button"
+                              aria-label="写真へのアクセスを許可"
+                              className="kn-gallery-pick col-span-2"
+                              onClick={() => void requestGalleryAccess()}
+                            >
+                              <AppIcon name="image" className="h-6 w-6" />
+                              写真へのアクセスを許可
+                              <span>端末のギャラリーを表示</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label="端末のアルバムを開く"
+                              className="kn-gallery-pick col-span-2"
+                              onClick={() => tgPhotoInputRef.current?.click()}
+                            >
+                              <AppIcon name="image" className="h-6 w-6" />
+                              写真を選ぶ
+                              <span>端末のアルバムを開く</span>
+                            </button>
+                          )
+                        )}
 
                         {tgStagedPhotos
                           .filter((item) => !item.id.startsWith('dev_'))
@@ -2941,7 +2970,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                                 onClick={() =>
                                   setTgStagedPhotos((prev) => prev.filter((p) => p.id !== item.id))
                                 }
-                                className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[#191F28] text-[#FFFFFF] font-num text-[11px] font-bold ring-2 ring-[#FFFFFF] flex items-center justify-center shadow"
+                                className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[var(--kn-brand)] text-[#FFFFFF] font-num text-[11px] font-bold border-2 border-[#FFFFFF] flex items-center justify-center shadow"
                               >
                                 {idx + 1}
                               </button>
@@ -2986,22 +3015,36 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                                 fill
                                 unoptimized
                                 sizes="150px"
-                                className="object-cover"
+                                className={`object-cover transition-transform duration-150 ${
+                                  stagedIdx >= 0 ? 'scale-[0.94] rounded-[6px]' : ''
+                                }`}
                               />
                               <span
                                 className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full font-num text-[11px] font-bold flex items-center justify-center shadow ${
                                   stagedIdx >= 0
-                                    ? 'bg-[#191F28] text-[#FFFFFF] ring-2 ring-[#FFFFFF]'
-                                    : 'bg-[#191F28]/25 ring-[1.5px] ring-[#FFFFFF]/90 text-transparent'
+                                    ? 'bg-[var(--kn-brand)] text-[#FFFFFF] border-2 border-[#FFFFFF]'
+                                    : 'bg-[#191F28]/20 border-[1.75px] border-[#FFFFFF]'
                                 }`}
                               >
-                                {stagedIdx >= 0 ? stagedIdx + 1 : '✓'}
+                                {stagedIdx >= 0 ? stagedIdx + 1 : null}
                               </span>
                             </button>
                           );
                         })}
 
-                        {localMessages
+                        {deviceGalleryPhotos.length > 0 && (
+                          <button
+                            type="button"
+                            aria-label="端末のアルバムを開く"
+                            className="kn-gallery-pick aspect-square"
+                            onClick={() => tgPhotoInputRef.current?.click()}
+                          >
+                            <AppIcon name="image" className="h-5 w-5" />
+                            アルバム
+                          </button>
+                        )}
+
+                        {deviceGalleryPhotos.length === 0 && localMessages
                           .filter((m) => m.mediaType === 'image' && m.mediaUrl)
                           .slice(-9)
                           .reverse()
@@ -3033,16 +3076,16 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     </div>
 
                     {tgStagedPhotos.length > 0 && (
-                      <div className="absolute inset-x-3 bottom-[76px] z-20 p-2.5 rounded-[22px] bg-[#FFFFFF] border border-line-subtle shadow-[0_8px_24px_rgba(25,31,40,0.14)] space-y-2">
-                        <div className="flex items-center justify-between text-[10.5px] text-[var(--kn-text-muted)] px-1">
+                      <div className="absolute inset-x-3 max-w-[420px] mx-auto bottom-[56px] z-20 p-2 rounded-[18px] bg-[#FFFFFF] border border-line-subtle shadow-[0_6px_20px_rgba(25,31,40,0.14)] space-y-1.5">
+                        <div className="flex items-center justify-between text-[10px] text-[var(--kn-text-muted)] px-1">
                           <span>画質</span>
-                          <div className="flex items-center gap-1 bg-surface-subtle p-0.5 rounded-[var(--kn-radius-sm)]">
+                          <div className="flex items-center gap-0.5 bg-surface-subtle p-0.5 rounded-[var(--kn-radius-sm)]">
                             {(['standard', 'hd'] as const).map((mode) => (
                               <button
                                 key={mode}
                                 type="button"
                                 onClick={() => setPendingQualityMode(mode)}
-                                className={`px-2.5 py-0.5 kn-tag transition ${
+                                className={`px-2 py-0.5 kn-tag text-[10.5px] transition ${
                                   pendingQualityMode === mode
                                     ? 'bg-[#191F28] text-[#FFFFFF]'
                                     : 'text-[var(--kn-text-muted)]'
@@ -3053,22 +3096,22 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                             ))}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5">
                           <input
                             type="text"
                             value={tgCaption}
                             onChange={(e) => setTgCaption(e.target.value)}
                             placeholder="キャプションを追加..."
-                            className="flex-1 kn-control bg-[var(--kn-surface-subtle)] px-3.5 py-1.5 text-[12.5px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
+                            className="flex-1 kn-control bg-[var(--kn-surface-subtle)] px-3 py-1 text-[12px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
                           />
                           <button
                             type="button"
                             disabled={uploading}
                             onClick={() => void handleSendTgPhotos()}
                             aria-label="写真を送信"
-                            className="w-8 h-8 rounded-full bg-[#191F28] text-[#FFFFFF] flex items-center justify-center shrink-0 disabled:opacity-45 smooth-tap"
+                            className="w-7 h-7 rounded-full bg-[#191F28] text-[#FFFFFF] flex items-center justify-center shrink-0 disabled:opacity-45 smooth-tap"
                           >
-                            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                               <line x1="12" y1="19" x2="12" y2="5" />
                               <polyline points="5 12 12 5 19 12" />
                             </svg>
@@ -3080,7 +3123,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 )}
 
                 {tgAttachTab === 'file' && (
-                  <div className="flex-1 min-h-0 flex flex-col overflow-y-auto no-scrollbar p-3 pb-[88px] gap-3">
+                  <div className="flex-1 min-h-0 flex flex-col overflow-y-auto no-scrollbar p-3 pb-[64px] gap-3">
                     <div className="rounded-[20px] bg-[#F9FAFB] border border-line-subtle divide-y divide-[#F2F4F6] overflow-hidden shrink-0">
                       <button
                         type="button"
@@ -3233,7 +3276,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 )}
 
                 {/* Solid White Bottom Floating Island Dock */}
-                <div data-attach-dock className="absolute inset-x-3 bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] z-[430] px-1.5 py-1 kn-control bg-[#FFFFFF] border border-line-subtle shadow-[0_8px_28px_rgba(25,31,40,0.16)] grid grid-cols-3 gap-1">
+                <div data-attach-dock className="absolute left-1/2 -translate-x-1/2 w-[min(calc(100%-32px),312px)] bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] z-[430] p-[3px] rounded-full bg-[#FFFFFF] border border-line-subtle shadow-[0_3px_14px_rgba(25,31,40,0.12)] grid grid-cols-3 gap-0.5">
                   {(
                     [
                       { id: 'gallery', label: 'ギャラリー', icon: 'image' },
@@ -3251,7 +3294,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       if (active && tab.id === 'gallery') tgPhotoInputRef.current?.click();
                       else setTgAttachTab(tab.id);
                     }}
-                        className={`py-1.5 kn-control flex items-center justify-center gap-1.5 transition smooth-tap ${
+                        className={`py-1.5 px-2 rounded-full flex items-center justify-center gap-1 transition smooth-tap ${
                           active ? 'bg-[#191F28] text-[#FFFFFF]' : 'text-ink-secondary hover:bg-surface-subtle'
                         }`}
                       >

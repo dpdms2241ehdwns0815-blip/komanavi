@@ -374,13 +374,13 @@ export function InitialSetupModal({
                               }}
                               className={`min-h-[36px] px-3 py-1 kn-control text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1 ${
                                 active
-                                  ? 'crayon-yellow-badge'
+                                  ? 'kn-transit-star'
                                   : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                               }`}
                             >
                               <AppIcon
                                 name="star"
-                                className={`w-3 h-3 ${active ? 'text-[#E45600]' : 'text-[var(--kn-text-muted)]'}`}
+                                className={`w-3 h-3 ${active ? '' : 'text-[var(--kn-text-muted)]'}`}
                               />
                               <span>{st}</span>
                             </button>
@@ -391,9 +391,9 @@ export function InitialSetupModal({
                             key={`setup_cst_${st}`}
                             type="button"
                             onClick={() => setDraftStations((prev) => prev.filter((x) => x !== st))}
-                            className="crayon-yellow-badge min-h-[36px] px-3 py-1 kn-control text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1"
+                            className="kn-transit-star min-h-[36px] px-3 py-1 kn-control text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1"
                           >
-                            <AppIcon name="star" className="w-3 h-3 text-[#E45600]" />
+                            <AppIcon name="star" className="w-3 h-3" />
                             <span>{st}</span>
                           </button>
                         ))}
@@ -423,13 +423,13 @@ export function InitialSetupModal({
                               }}
                               className={`min-h-[36px] px-3 py-1 kn-control text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1 ${
                                 active
-                                  ? 'crayon-yellow-badge'
+                                  ? 'kn-transit-star'
                                   : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                               }`}
                             >
                               <AppIcon
                                 name="star"
-                                className={`w-3 h-3 ${active ? 'text-[#E45600]' : 'text-[var(--kn-text-muted)]'}`}
+                                className={`w-3 h-3 ${active ? '' : 'text-[var(--kn-text-muted)]'}`}
                               />
                               <span>{ln}</span>
                             </button>
@@ -440,9 +440,9 @@ export function InitialSetupModal({
                             key={`setup_cln_${ln}`}
                             type="button"
                             onClick={() => setDraftLines((prev) => prev.filter((x) => x !== ln))}
-                            className="crayon-yellow-badge min-h-[36px] px-3 py-1 kn-control text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1"
+                            className="kn-transit-star min-h-[36px] px-3 py-1 kn-control text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1"
                           >
-                            <AppIcon name="star" className="w-3 h-3 text-[#E45600]" />
+                            <AppIcon name="star" className="w-3 h-3" />
                             <span>{ln}</span>
                           </button>
                         ))}
@@ -606,20 +606,20 @@ export function InitialSetupModal({
                   </div>
 
                   {FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation && (!isGuest ? (
-                    <div className="pt-2.5 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">
-                          キャンパスマップ位置共有
+                    <div className="pt-2.5 flex items-center justify-between gap-3 min-w-0">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] break-words">
+                          接続中の友だち表示・共有
                         </div>
-                        <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
-                          同じキャンパスの友だちとエリアを共有
+                        <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 leading-snug break-words">
+                          アプリを使用中のみ同じキャンパスの友だちとエリアを共有
                         </div>
                       </div>
                       <button
                         type="button"
                         role="switch"
                         aria-checked={draftLocationSharing}
-                        aria-label="キャンパスマップ位置共有"
+                        aria-label="接続中の友だち表示・共有"
                         onClick={() => setDraftLocationSharing((v) => !v)}
                         className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
                           draftLocationSharing ? 'bg-[var(--kn-status-success)]' : 'bg-[var(--kn-border-strong)]'
@@ -633,8 +633,8 @@ export function InitialSetupModal({
                       </button>
                     </div>
                   ) : (
-                    <div className="pt-2.5 text-[11px] text-[var(--kn-text-muted)]">
-                      ※ キャンパスマップ位置共有は .ac.jp 会員登録後に設定できます
+                    <div className="pt-2.5 text-[11px] text-[var(--kn-text-muted)] break-words">
+                      ※ 接続中の友だち表示は .ac.jp 会員登録後に設定できます
                     </div>
                   ))}
                 </div>

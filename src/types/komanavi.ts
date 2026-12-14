@@ -6,7 +6,7 @@ export type GradeLabel = 'A+' | 'S' | 'A' | 'B' | 'C' | 'D' | 'F' | 'P';
 export type MsgFilter = 'すべて' | '友だち' | 'サークル' | '公式・通知';
 export type CampusName = string;
 export type FontPresetId = 'standard';
-export type ThemeMode = 'light' | 'dark';
+export type ThemeMode = 'light';
 export type AccountRoleMode = 'student' | 'obog';
 export type ByokAiProvider = 'gemini' | 'openai';
 export type MapRadiusMeters = 500 | 1000 | 1500;
@@ -328,6 +328,7 @@ export interface DmThread {
   sub: string;
   doodleIdx: number;
   unread: boolean;
+  peerLastReadAtMs?: number;
   time: string;
   lastMessageAt?: number | string;
   officialTier?: OfficialVerificationTier;
@@ -464,6 +465,7 @@ export interface KomaThread {
   sub: string;
   doodleIdx: number;
   unread: boolean;
+  peerLastReadAtMs?: number;
   time: string;
   messages: KomaMessage[];
 }

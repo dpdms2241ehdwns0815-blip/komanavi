@@ -291,7 +291,7 @@ export function useLiveNoticeAlerts({
         campusName: assignedCampus || selectedCampus,
         favoriteStations,
         favoriteLines,
-        commuteHoursOnly: true,
+        commuteHoursOnly: false,
         nowMs: jstDayKey || commuteWindowActive ? Date.now() : Date.now(),
       }),
     [

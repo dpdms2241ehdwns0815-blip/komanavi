@@ -1,7 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { loadDeviceGalleryPhotos, type DeviceGalleryPhotoItem } from '@/lib/deviceGallery';
+import { openNativeAppSettings, requestRealOsPermission } from '@/lib/nativePermissions';
 
 function releasePhotos(items: DeviceGalleryPhotoItem[]) {
   for (const item of items) {
@@ -19,6 +21,10 @@ export function useGalleryPreview(open: boolean, userId?: string | null) {
   const [cameraReady, setReady] = useState(false);
   const [cameraError, setError] = useState<string | null>(null);
   const [deviceGalleryPhotos, setPhotos] = useState<DeviceGalleryPhotoItem[]>([]);
+  const [loadingGallery, setLoadingGallery] = useState(false);
+  const [permissionRequired, setPermissionRequired] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const autoPromptedRef = useRef(false);
   const [visible, setVisible] = useState(true);
   useEffect(() => {
     if (!open) return;
@@ -58,17 +64,68 @@ export function useGalleryPreview(open: boolean, userId?: string | null) {
     };
   }, [open, visible, video]);
 
+  const requestGalleryAccess = useCallback(async () => {
+    const res = await requestRealOsPermission('storage');
+    if (res.granted) {
+      setPermissionRequired(false);
+      setReloadNonce((v) => v + 1);
+      return true;
+    }
+    if (res.state === 'denied' && Capacitor.isNativePlatform()) {
+      await openNativeAppSettings();
+    }
+    return false;
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     let disposed = false;
     let photos: DeviceGalleryPhotoItem[] = [];
+    setLoadingGallery(true);
     setPhotos([]);
-    void loadDeviceGalleryPhotos(60, userId || 'local').then(result => {
-      photos = result.photos;
-      if (disposed) releasePhotos(photos);
-      else setPhotos(photos);
-    }).catch(() => { /* System picker remains available. */ });
+    void (async () => {
+      try {
+        let result = await loadDeviceGalleryPhotos(45, userId || 'local');
+        if (disposed) {
+          releasePhotos(result.photos);
+          return;
+        }
+        if (result.permissionRequired && !autoPromptedRef.current && Capacitor.isNativePlatform()) {
+          autoPromptedRef.current = true;
+          const perm = await requestRealOsPermission('storage');
+          if (disposed) {
+            releasePhotos(result.photos);
+            return;
+          }
+          if (perm.granted) {
+            releasePhotos(result.photos);
+            result = await loadDeviceGalleryPhotos(45, userId || 'local');
+          }
+        }
+        photos = result.photos;
+        if (disposed) {
+          releasePhotos(photos);
+          return;
+        }
+        setPermissionRequired(Boolean(result.permissionRequired && photos.length === 0));
+        setPhotos(photos);
+      } catch {
+        // System picker remains available.
+      } finally {
+        if (!disposed) setLoadingGallery(false);
+      }
+    })();
     return () => { disposed = true; releasePhotos(photos); };
-  }, [open, userId]);
-  return { videoRef, bindVideo, cameraReady, cameraError, deviceGalleryPhotos };
+  }, [open, userId, reloadNonce]);
+
+  return {
+    videoRef,
+    bindVideo,
+    cameraReady,
+    cameraError,
+    deviceGalleryPhotos,
+    loadingGallery,
+    permissionRequired,
+    requestGalleryAccess,
+  };
 }
