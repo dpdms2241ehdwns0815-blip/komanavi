@@ -142,7 +142,6 @@ export function CourseRoutinePanel({
     setTitleDraft('');
     setDueDraft(buildDefaultDueLocalValue());
     setAddingTask(false);
-    onToast?.('課題を追加しました');
   };
 
   return (

@@ -144,7 +144,7 @@ const PERMISSION_ITEMS = [
     key: 'location' as const,
     icon: 'pin' as const,
     title: '位置情報',
-    desc: 'オンラインの友だち表示（アプリ使用中）',
+    desc: '近くの友だち表示（アプリ使用中）',
   },
   {
     key: 'camera' as const,
@@ -409,8 +409,6 @@ export function OnboardingView(props: OnboardingViewProps) {
     setAppPermValue(k, res.granted);
     if (!res.granted && res.message) {
       props.onToast(res.message);
-    } else if (res.granted) {
-      props.onToast('端末権限を許可しました');
     }
   };
 
@@ -443,11 +441,10 @@ export function OnboardingView(props: OnboardingViewProps) {
         setTurnstileToken(null);
         setTurnstileResetSignal((n) => n + 1);
       }
-      setLoginError(res.error ?? 'ログインに失敗しました。');
+      setLoginError(res.error ?? 'ログインできませんでした');
       return;
     }
     props.onChangeEmail(cleanEmail);
-    props.onToast('ログインしました');
     if (props.onLoginSuccess) {
       props.onLoginSuccess();
     } else {
@@ -471,7 +468,7 @@ export function OnboardingView(props: OnboardingViewProps) {
         setForgotPwTurnstileToken(null);
         setForgotPwTurnstileResetSignal((n) => n + 1);
       }
-      setForgotPwError(res.error ?? '再設定メールの送信に失敗しました。');
+      setForgotPwError(res.error ?? '再設定メールを送れませんでした');
       return;
     }
     setForgotPwDeliveryMode(res.mode ?? 'edge-resend');
@@ -520,7 +517,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     });
     if (!resetRes.ok) {
       setForgotPwConfirming(false);
-      setForgotPwError(resetRes.error ?? 'パスワードの変更に失敗しました。');
+      setForgotPwError(resetRes.error ?? 'パスワードを変更できませんでした');
       return;
     }
 
@@ -532,7 +529,6 @@ export function OnboardingView(props: OnboardingViewProps) {
     props.onChangeEmail(cleanEmail);
 
     if (loginRes.ok) {
-      props.onToast('パスワードを変更してログインしました');
       if (props.onLoginSuccess) {
         props.onLoginSuccess();
       } else {
@@ -588,7 +584,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     try {
       await sendSignupOtp();
     } catch {
-      setOtpError('確認コードを送信できませんでした。接続をご確認ください。');
+      setOtpError('確認コードを送れませんでした');
       setTurnstileToken(null);
       setTurnstileResetSignal(n => n + 1);
     } finally {
@@ -635,7 +631,7 @@ export function OnboardingView(props: OnboardingViewProps) {
       setTurnstileResetSignal((n) => n + 1);
     }
     if (!res.ok) {
-      setOtpError(res.error ?? '認証メールの送信に失敗しました。');
+      setOtpError(res.error ?? '認証メールを送れませんでした');
       return;
     }
     setOtpSent(true);
@@ -646,7 +642,6 @@ export function OnboardingView(props: OnboardingViewProps) {
         ? '確認コードを送信しました'
         : `${cleanEmail} 宛に${OTP_LENGTH}桁コードを送信しました`
     );
-    props.onToast('認証コードを送信しました');
   };
 
   // Signup Step 2 OTP verify
@@ -663,11 +658,10 @@ export function OnboardingView(props: OnboardingViewProps) {
     setOtpVerifying(false);
     if (!verifyRes.ok) {
       setOtpVerified(false);
-      setOtpError(verifyRes.error ?? '認証コードが違います。もう一度ご確認ください。');
+      setOtpError(verifyRes.error ?? '認証コードが正しくありません');
       return;
     }
     setOtpVerified(true);
-    props.onToast('認証コードが確認されました');
   };
 
   const tryClipboardAutoPaste = async (target: 'signup' | 'reset' = 'signup') => {
@@ -682,7 +676,6 @@ export function OnboardingView(props: OnboardingViewProps) {
         setOtpVerified(false);
         setOtpError(null);
       }
-      props.onToast(`確認コード「${digits}」を貼り付けました`);
     } else if (res.ok) {
       props.onToast(`${OTP_LENGTH}桁コードをコピーしてから貼り付けてください`);
     } else if (res.error) {
@@ -720,7 +713,7 @@ export function OnboardingView(props: OnboardingViewProps) {
         setAuthMode('login');
         return;
       }
-      setSignupError(pwRes.error ?? 'パスワードの設定に失敗しました。');
+      setSignupError(pwRes.error ?? 'パスワードを設定できませんでした');
       if (pwRes.sessionRequired) {
         setLoginError(pwRes.error ?? 'ログイン画面から再度ログインしてください。');
         setAuthMode('login');
@@ -1033,7 +1026,7 @@ export function OnboardingView(props: OnboardingViewProps) {
 
                 {visibleUnis.length === 0 ? (
                   <p className="flex-1 px-4 py-8 text-center text-xs text-[var(--kn-text-secondary)]">
-                    該当する大学が見つかりませんでした
+                    一致する大学がありません
                   </p>
                 ) : (
                   <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar divide-y divide-[var(--kn-border-subtle)]">
@@ -1464,7 +1457,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   </div>
                   {signupPassword.length > 0 && signupPassword.length < MIN_PASSWORD_LENGTH && (
                     <p className="pt-0.5 text-[11px] font-medium text-[var(--kn-status-danger)]">
-                      あと{MIN_PASSWORD_LENGTH - signupPassword.length}文字以上入力してください
+                      あと{MIN_PASSWORD_LENGTH - signupPassword.length}文字必要です
                     </p>
                   )}
                 </div>
@@ -1651,8 +1644,8 @@ export function OnboardingView(props: OnboardingViewProps) {
                   </h2>
                   <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed break-words [word-break:normal] whitespace-normal">
                     {forgotPwSent
-                      ? '登録済みのアドレスであれば、6桁コードを送信しました。有効期限は10分です。'
-                      : '登録済みの大学メールアドレスの場合、10分有効の6桁コードを送信します。'}
+                      ? '6桁コードを送りました（10分有効）'
+                      : '登録済みの大学メールに6桁コードを送ります（10分有効）'}
                   </p>
                 </div>
                 <button
@@ -1708,7 +1701,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 <div className="space-y-3">
                   <div className="px-0.5 text-[11.5px] font-semibold text-[#027648] space-y-1">
                     <div className="break-all">
-                      登録済みのアドレスであれば、入力した大学メールにコードを送信しました。10分以内に入力してください。届かない場合はアドレスと迷惑メールフォルダをご確認ください。
+                      コードを送りました（10分以内に入力）。届かない場合は迷惑メールを確認してください。
                     </div>
                     <div className="flex items-center justify-between gap-2 pt-0.5">
                       <button
@@ -1826,7 +1819,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                         setForgotPwConfirmPassword(e.target.value);
                         if (forgotPwError) setForgotPwError(null);
                       }}
-                      placeholder="もう一度入力してください"
+                      placeholder="もう一度入力"
                       className="kn-input w-full px-3.5 py-2.5 text-[13px] rounded-2xl"
                     />
                   </div>

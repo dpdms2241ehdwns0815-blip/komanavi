@@ -38,8 +38,10 @@ const POST_ID = '33333333-3333-4333-8333-333333333333';
 const COMMENT_ID = '44444444-4444-4444-8444-444444444444';
 
 test('mapMaskedPostRow restores media/embed/flea fields and exposes authorId only for non-anonymous posts', () => {
+  const boardPostMeta = loadTsModule('src/lib/boardPostMeta.ts');
   const { mapMaskedPostRow } = loadTsModule('src/lib/anonymousAuthorMask.ts', {
     '@/data/constants': { getRankForExp: () => ({ lv: 2, label: 'ルーキー' }) },
+    '@/lib/boardPostMeta': boardPostMeta,
     '@/lib/boardMedia': {
       normalizeBoardPostImages: (v) => (Array.isArray(v) ? v : []),
       sanitizeExternalMediaUrl: (v) => (typeof v === 'string' && v.startsWith('https://') ? v : null),

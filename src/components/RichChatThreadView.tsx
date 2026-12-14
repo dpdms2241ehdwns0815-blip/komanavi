@@ -18,6 +18,7 @@ import { UserAvatar } from '@/components/UserAvatar';
 import { AppIcon, type AppIconName } from '@/components/AppIcon';
 import { CampusMapAdapter, type CampusMapAdapterHandle } from '@/components/map/CampusMapAdapter';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { TossActionPopup } from '@/components/TossActionPopup';
 import {
   CHAT_ATTACHMENT_ACCEPT,
   CHAT_VISUAL_MEDIA_ACCEPT,
@@ -640,22 +641,15 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [tgAttachTab, setTgAttachTab] = useState<'gallery' | 'file' | 'location' | null>(null);
   const [tgStagedPhotos, setTgStagedPhotos] = useState<Array<{ id: string; file: File; previewUrl: string }>>([]);
+  const [localUploadingPhotos, setLocalUploadingPhotos] = useState<Array<{ id: string; previewUrl: string; caption?: string }>>([]);
   const activeTgBlobUrlsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    const url = pendingPhoto?.previewUrl;
-    if (!url || !url.startsWith('blob:')) return;
-    return () => {
-      try {
-        URL.revokeObjectURL(url);
-      } catch {
-        // Ignore already-revoked object URLs
-      }
-    };
-  }, [pendingPhoto?.previewUrl]);
-
-  useEffect(() => {
-    const nextUrls = new Set(tgStagedPhotos.map((p) => p.previewUrl));
+    const nextUrls = new Set([
+      ...(pendingPhoto?.previewUrl ? [pendingPhoto.previewUrl] : []),
+      ...tgStagedPhotos.map((p) => p.previewUrl),
+      ...localUploadingPhotos.map((p) => p.previewUrl),
+    ]);
     activeTgBlobUrlsRef.current.forEach((prevUrl) => {
       if (!nextUrls.has(prevUrl) && prevUrl.startsWith('blob:')) {
         try {
@@ -666,7 +660,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       }
     });
     activeTgBlobUrlsRef.current = nextUrls;
-  }, [tgStagedPhotos]);
+  }, [pendingPhoto?.previewUrl, tgStagedPhotos, localUploadingPhotos]);
 
   useEffect(() => {
     return () => {
@@ -706,7 +700,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     setPinnedNoticeText(clean || null);
     if (clean) {
       writeCachedString(`komanavi_thread_pin_notice_${props.threadId}`, clean);
-      props.onToast?.('お知らせに固定しました');
     } else {
       removeCachedStorageKey(`komanavi_thread_pin_notice_${props.threadId}`);
     }
@@ -1063,47 +1056,47 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
   const handleSendPendingPhoto = async () => {
     if (!pendingPhoto) return;
-    setUploading(true);
+    const item = pendingPhoto;
+    const qMode = pendingQualityMode;
+    const replySnapshot = replyTarget;
+    const uploadId = `opt_p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setPhotoUploadError(null);
-    const up = await uploadChatMediaFile({
-      threadId: props.threadId,
-      userId: props.userId,
-      file: pendingPhoto.file,
-      fileName: pendingPhoto.file.name,
-      mimeType: pendingPhoto.file.type || 'image/jpeg',
-      qualityMode: pendingQualityMode,
-    });
-    setUploading(false);
-    if (!up.ok || !up.path) {
-      const msg = up.error ?? 'アップロードに失敗しました。通信状況を確認して再試行してください。';
-      setPhotoUploadError(msg);
-      props.onToast?.(msg);
-      return;
-    }
-    props.onSendMessage({
-      from: 'me',
-      text: `[写真] ${pendingPhoto.file.name || '写真'}`,
-      mediaType: 'image',
-      mediaUrl: up.path,
-      fileName: pendingPhoto.file.name,
-      fileSize: up.size,
-      mimeType: up.mimeType || pendingPhoto.file.type || 'image/webp',
-      viewMode: 'keep',
-      maxViews: null,
-      viewCount: 0,
-      replyToId: replyTarget?.id,
-      replyPreview: replyTarget?.text,
-    });
-    setPhotoUploadError(null);
-    if (pendingPhoto.previewUrl.startsWith('blob:')) {
-      try {
-        URL.revokeObjectURL(pendingPhoto.previewUrl);
-      } catch {
-        // Ignore revoke failure
-      }
-    }
     setPendingPhoto(null);
     setReplyTarget(null);
+    setLocalUploadingPhotos((prev) => [...prev, { id: uploadId, previewUrl: item.previewUrl }]);
+    requestAnimationFrame(() => scrollThreadToBottom('smooth'));
+    try {
+      const up = await uploadChatMediaFile({
+        threadId: props.threadId,
+        userId: props.userId,
+        file: item.file,
+        fileName: item.file.name,
+        mimeType: item.file.type || 'image/jpeg',
+        qualityMode: qMode,
+      });
+      if (!up.ok || !up.path) {
+        const msg = up.error ?? '送信できませんでした。もう一度試してください';
+        setPhotoUploadError(msg);
+        props.onToast?.(msg);
+        return;
+      }
+      props.onSendMessage({
+        from: 'me',
+        text: `[写真] ${item.file.name || '写真'}`,
+        mediaType: 'image',
+        mediaUrl: up.path,
+        fileName: item.file.name,
+        fileSize: up.size,
+        mimeType: up.mimeType || item.file.type || 'image/webp',
+        viewMode: 'keep',
+        maxViews: null,
+        viewCount: 0,
+        replyToId: replySnapshot?.id,
+        replyPreview: replySnapshot?.text,
+      });
+    } finally {
+      setLocalUploadingPhotos((prev) => prev.filter((p) => p.id !== uploadId));
+    }
   };
 
   const handlePickTgPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1159,61 +1152,73 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
   const handleSendTgPhotos = async () => {
     if (tgStagedPhotos.length === 0 || uploading) return;
-    setUploading(true);
-    setTgStagedUploadError(null);
+    const batch = [...tgStagedPhotos];
     const captionTrim = tgCaption.trim();
+    const qMode = pendingQualityMode;
+    const replySnapshot = replyTarget;
+    setTgStagedUploadError(null);
+    setTgStagedPhotos([]);
+    setTgCaption('');
+    setReplyTarget(null);
+    setTgAttachTab(null);
+    setLocalUploadingPhotos((prev) => [
+      ...prev,
+      ...batch.map((item, i) => ({
+        id: item.id,
+        previewUrl: item.previewUrl,
+        ...(i === 0 && captionTrim ? { caption: captionTrim } : {}),
+      })),
+    ]);
+    requestAnimationFrame(() => scrollThreadToBottom('smooth'));
+
     try {
-      for (let i = 0; i < tgStagedPhotos.length; i++) {
-        const item = tgStagedPhotos[i];
-        const up = await uploadChatMediaFile({
-          threadId: props.threadId,
-          userId: props.userId,
-          file: item.file,
-          fileName: item.file.name,
-          mimeType: item.file.type || 'image/jpeg',
-          qualityMode: pendingQualityMode,
-        });
-        if (!up.ok || !up.path) {
-          const errMsg = up.error ?? 'アップロードに失敗しました。通信状況を確認して再試行してください。';
-          setTgStagedUploadError(errMsg);
-          props.onToast?.(errMsg);
-          return;
-        }
-        recordRecentChatFile({
-          name: item.file.name || '写真.jpg',
-          size: up.size ?? item.file.size,
-          mimeType: up.mimeType || item.file.type || 'image/webp',
-          mediaType: 'image',
-          mediaUrl: up.path,
-        });
-        props.onSendMessage({
-          from: 'me',
-          text: i === 0 && captionTrim ? captionTrim : `[写真] ${item.file.name || '写真'}`,
-          mediaType: 'image',
-          mediaUrl: up.path,
-          fileName: item.file.name,
-          fileSize: up.size,
-          mimeType: up.mimeType || item.file.type || 'image/webp',
-          viewMode: 'keep',
-          maxViews: null,
-          viewCount: 0,
-          replyToId: i === 0 ? replyTarget?.id : undefined,
-          replyPreview: i === 0 ? replyTarget?.text : undefined,
-        });
-        setTgStagedPhotos(current => current.filter(photo => photo.id !== item.id));
-        if (i === 0) {
-          setTgCaption('');
-          setReplyTarget(null);
-        }
-      }
-      setTgAttachTab(null);
-      setTgStagedUploadError(null);
+      await Promise.all(
+        batch.map(async (item, i) => {
+          try {
+            const up = await uploadChatMediaFile({
+              threadId: props.threadId,
+              userId: props.userId,
+              file: item.file,
+              fileName: item.file.name,
+              mimeType: item.file.type || 'image/jpeg',
+              qualityMode: qMode,
+            });
+            if (!up.ok || !up.path) {
+              const errMsg = up.error ?? '送信できませんでした。もう一度試してください';
+              setTgStagedUploadError(errMsg);
+              props.onToast?.(errMsg);
+              return;
+            }
+            recordRecentChatFile({
+              name: item.file.name || '写真.jpg',
+              size: up.size ?? item.file.size,
+              mimeType: up.mimeType || item.file.type || 'image/webp',
+              mediaType: 'image',
+              mediaUrl: up.path,
+            });
+            props.onSendMessage({
+              from: 'me',
+              text: i === 0 && captionTrim ? captionTrim : `[写真] ${item.file.name || '写真'}`,
+              mediaType: 'image',
+              mediaUrl: up.path,
+              fileName: item.file.name,
+              fileSize: up.size,
+              mimeType: up.mimeType || item.file.type || 'image/webp',
+              viewMode: 'keep',
+              maxViews: null,
+              viewCount: 0,
+              replyToId: i === 0 ? replySnapshot?.id : undefined,
+              replyPreview: i === 0 ? replySnapshot?.text : undefined,
+            });
+          } finally {
+            setLocalUploadingPhotos((prev) => prev.filter((p) => p.id !== item.id));
+          }
+        })
+      );
     } catch {
-      const errMsg = '写真を送信できませんでした。残りの写真を再送してください。';
+      const errMsg = '写真を送れませんでした。もう一度試してください';
       setTgStagedUploadError(errMsg);
       props.onToast?.(errMsg);
-    } finally {
-      setUploading(false);
     }
   };
 
@@ -1598,12 +1603,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         return;
       }
       await navigator.clipboard.writeText(shareUrl);
-      props.onToast?.('アプリのリンクをコピーしました');
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') return;
       try {
         await navigator.clipboard.writeText(shareUrl);
-        props.onToast?.('アプリのリンクをコピーしました');
       } catch {
         props.onToast?.('共有できませんでした');
       }
@@ -1973,89 +1976,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   {incomingLabel}
                 </span>
               )}
-              {/* Long-Press Real Emoji Reaction + Reply + Announcement Menu */}
-              {contextMenuMsgId === m.id && (
-                <div
-                  data-rich-context-menu="true"
-                  onClick={(e) => e.stopPropagation()}
-                  className={`mb-1.5 px-2.5 py-1.5 rounded-2xl bg-[#FFFFFF] shadow-[0_6px_22px_rgba(25,31,40,0.14)] ring-1 ring-black/[0.06] flex flex-wrap items-center gap-1 max-w-[92%] z-20 anim-pop ${
-                    isMe ? 'self-end' : 'self-start'
-                  }`}
-                >
-                  {QUICK_REACTIONS.map((em) => {
-                    const normalizedMine = myReactions[m.id] ? normalizeReactionEmoji(myReactions[m.id]) : '';
-                    const active = normalizedMine === em;
-                    return (
-                      <button
-                        key={em}
-                        type="button"
-                        aria-label={`リアクション ${em}`}
-                        onClick={() => toggleReaction(m.id, em)}
-                        className={`native-emoji w-7 h-7 flex items-center justify-center hover:scale-125 transition-transform rounded-full text-[17px] leading-none ${
-                          active ? 'bg-[#191F28]/10 ring-1 ring-[#191F28]' : ''
-                        }`}
-                      >
-                        {em}
-                      </button>
-                    );
-                  })}
-                  {!isMe && m.senderId && props.userId && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            await submitChatSafetyReport({ reporterId: props.userId!, targetUserId: m.senderId!, universityId: props.universityId ?? '', messageId: m.id, messageText: m.text });
-                            setContextMenuMsgId(null);
-                            props.onToast?.('メッセージを運営に通報しました');
-                          } catch (error) { props.onToast?.(error instanceof Error ? error.message : '通報に失敗しました'); }
-                        }}
-                        className="text-[11px] font-bold text-[var(--kn-status-danger)] px-2 py-1 kn-control bg-[var(--kn-surface-subtle)]"
-                      >通報する</button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            if (props.onBlockUser) await props.onBlockUser(m.senderId!, m.senderName || props.partnerName);
-                            else await blockAuthorRemote(props.userId!, props.universityId ?? '', m.senderName || props.partnerName, m.senderId);
-                            setLocallyBlockedIds((prev) => prev.includes(m.senderId!) ? prev : [...prev, m.senderId!]);
-                            setContextMenuMsgId(null);
-                            props.onToast?.('ユーザーをブロックしました');
-                            props.onBack();
-                          } catch (error) { props.onToast?.(error instanceof Error ? error.message : 'ブロックに失敗しました'); }
-                        }}
-                        className="text-[11px] font-bold text-[var(--kn-status-danger)] px-2 py-1 kn-control bg-[var(--kn-surface-subtle)]"
-                      >ブロックする</button>
-                    </>
-                  )}
-                  {!props.isReadOnlyChannel && (
-                    <>
-                      <span className="w-[1px] h-4 bg-[#E5E8EB] mx-0.5" />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setReplyTarget(m);
-                          setContextMenuMsgId(null);
-                          composerFocusRef.current?.();
-                        }}
-                        className="text-[11px] font-bold text-ink-primary px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)]"
-                      >
-                        返信
-                      </button>
-                    </>
-                  )}
-                  {canManagePinnedAnnouncement && (
-                    <button
-                      type="button"
-                      onClick={() => setPinnedAnnouncementMessage(m.text || getReplyPreviewText(m) || 'お知らせ')}
-                      className="text-[11px] font-bold text-ink-primary px-2.5 py-1 kn-control bg-[#FFFFFF] border border-line-subtle"
-                    >
-                      お知らせ
-                    </button>
-                  )}
-                  <MessageCopy text={m.text || ''} close={() => setContextMenuMsgId(null)} toast={props.onToast} />
-                </div>
-              )}
 
               <div
                 {...replySwipe(() => {
@@ -2137,7 +2057,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                                   url: downloadUrl,
                                   filename: m.fileName || 'image.png',
                                   mimeType: m.mimeType || 'image/png',
-                                  showNativeToast: true,
+                                  showNativeToast: false,
                                 });
                                 return;
                               }
@@ -2209,7 +2129,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                                     url: downloadUrl,
                                     filename: m.fileName || 'video.mp4',
                                     mimeType: m.mimeType || 'video/mp4',
-                                    showNativeToast: true,
+                                    showNativeToast: false,
                                   });
                                   return;
                                 }
@@ -2275,7 +2195,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                           url: resolved,
                           filename: m.fileName || 'attachment',
                           mimeType: m.mimeType,
-                          showNativeToast: true,
+                          showNativeToast: false,
                         });
                         return;
                       }
@@ -2531,6 +2451,22 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           );
         })}
         </div>
+
+        {localUploadingPhotos.map((opt) => (
+          <div key={opt.id} className="flex flex-col items-end mt-1.5">
+            <div className="max-w-[78%] rounded-[20px] rounded-tr-[6px] overflow-hidden border border-line-subtle bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)]">
+              <div className="relative">
+                <img src={opt.previewUrl} alt="" className="w-[min(58vw,240px)] max-h-[260px] object-cover opacity-85 block" />
+                <span className="absolute right-2 bottom-2 px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] font-semibold">
+                  送信中...
+                </span>
+              </div>
+              {opt.caption && (
+                <div className="px-3 py-1.5 text-[12.5px] text-ink-primary whitespace-pre-wrap">{opt.caption}</div>
+              )}
+            </div>
+          </div>
+        ))}
 
         {(partnerTyping || props.externalPartnerTyping) && (
           <div className="flex items-start mt-2">
@@ -3163,7 +3099,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                           <AppIcon name="folder" className="w-4 h-4" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="text-[13.5px] font-bold text-ink-primary">内部ストレージ・ファイル</div>
+                          <div className="text-[13.5px] font-bold text-ink-primary">端末のファイル</div>
                           <div className="text-[11px] text-[var(--kn-text-muted)]">PDF · Office資料 · ZIP（最大25MB）</div>
                         </div>
                         <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
@@ -4024,7 +3960,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       const dataUrl = await processChatWallpaperFile(file);
                       if (!saveChatWallpaper(userScope, props.threadId, dataUrl)) { props.onToast?.('背景を保存できませんでした'); return; }
                       setWallpaperUrl(dataUrl);
-                      props.onToast?.('トーク背景を変更しました');
                     } catch {
                       props.onToast?.('画像の読み込みに失敗しました');
                     }
@@ -4047,7 +3982,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     onClick={() => {
                       if (!saveChatWallpaper(userScope, props.threadId, null)) { props.onToast?.('背景を保存できませんでした'); return; }
                       setWallpaperUrl(null);
-                      props.onToast?.('白い方眼背景に戻しました');
                     }}
                     className="px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0 smooth-tap"
                   >
@@ -4163,6 +4097,106 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           </div>
         </aside>
       </div>
+
+      {contextMenuMsgId && (() => {
+        const m = localMessages.find((item) => item.id === contextMenuMsgId);
+        if (!m) return null;
+        const isMeMsg = m.from === 'me';
+        const actions = [
+          ...(!props.isReadOnlyChannel
+            ? [
+                {
+                  key: 'reply',
+                  label: '返信',
+                  onClick: () => {
+                    setReplyTarget(m);
+                    setContextMenuMsgId(null);
+                    composerFocusRef.current?.();
+                  },
+                },
+              ]
+            : []),
+          ...(canManagePinnedAnnouncement
+            ? [
+                {
+                  key: 'announce',
+                  label: 'お知らせに固定',
+                  onClick: () => setPinnedAnnouncementMessage(m.text || getReplyPreviewText(m) || 'お知らせ'),
+                },
+              ]
+            : []),
+          ...(!isMeMsg && m.senderId && props.userId
+            ? [
+                {
+                  key: 'report',
+                  label: '通報する',
+                  tone: 'danger' as const,
+                  onClick: async () => {
+                    try {
+                      await submitChatSafetyReport({
+                        reporterId: props.userId!,
+                        targetUserId: m.senderId!,
+                        universityId: props.universityId ?? '',
+                        messageId: m.id,
+                        messageText: m.text,
+                      });
+                      setContextMenuMsgId(null);
+                    } catch (error) {
+                      props.onToast?.(error instanceof Error ? error.message : '通報に失敗しました');
+                    }
+                  },
+                },
+                {
+                  key: 'block',
+                  label: 'ブロックする',
+                  tone: 'danger' as const,
+                  onClick: async () => {
+                    try {
+                      if (props.onBlockUser) await props.onBlockUser(m.senderId!, m.senderName || props.partnerName);
+                      else await blockAuthorRemote(props.userId!, props.universityId ?? '', m.senderName || props.partnerName, m.senderId);
+                      setLocallyBlockedIds((prev) => (prev.includes(m.senderId!) ? prev : [...prev, m.senderId!]));
+                      setContextMenuMsgId(null);
+                      props.onBack();
+                    } catch (error) {
+                      props.onToast?.(error instanceof Error ? error.message : 'ブロックに失敗しました');
+                    }
+                  },
+                },
+              ]
+            : []),
+        ];
+        return (
+          <TossActionPopup
+            open
+            subtitle={m.text || getReplyPreviewText(m) || undefined}
+            dataAttr={{ 'data-rich-context-menu': 'true' }}
+            topSlot={
+              <div className="flex items-center justify-between gap-1">
+                {QUICK_REACTIONS.map((em) => {
+                  const normalizedMine = myReactions[m.id] ? normalizeReactionEmoji(myReactions[m.id]) : '';
+                  const active = normalizedMine === em;
+                  return (
+                    <button
+                      key={em}
+                      type="button"
+                      aria-label={`リアクション ${em}`}
+                      onClick={() => toggleReaction(m.id, em)}
+                      className={`native-emoji w-9 h-9 flex items-center justify-center hover:scale-110 transition-transform rounded-full text-[20px] leading-none ${
+                        active ? 'bg-[#191F28]/10 ring-1 ring-[#191F28]' : ''
+                      }`}
+                    >
+                      {em}
+                    </button>
+                  );
+                })}
+              </div>
+            }
+            actions={actions}
+            extraRowsSlot={<MessageCopy rowMode text={m.text || ''} close={() => setContextMenuMsgId(null)} toast={props.onToast} />}
+            onClose={() => setContextMenuMsgId(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

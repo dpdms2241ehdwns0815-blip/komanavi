@@ -1,6 +1,7 @@
 'use client';
 
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
+import { TossActionPopup } from '@/components/TossActionPopup';
 import { useDraftText } from '@/hooks/useDraftText';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -27,8 +28,11 @@ import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { useProgressiveList, useVirtualListWindow } from '@/hooks/useProgressiveList';
 import { readCachedJson, removeCachedStorageKey, writeCachedJson } from '@/lib/localJsonCache';
 import {
+  DEFAULT_RECENT_FALLBACK_BOARDS,
   recordRecentBoardVisit,
   removeRecentBoardEntry,
+  resolveFavoriteBoardItems,
+  resolveOfficialBoardDirectoryItems,
   resolveRecentBoardItems,
   togglePinnedRecentBoard,
 } from '@/lib/recentBoardPrefs';
@@ -99,7 +103,13 @@ import {
   markUploadedMediaAssetDeleted,
   uploadImageHybrid,
 } from '@/lib/media/mediaUploadClient';
-import type { AccountRoleMode, BoardDirectoryItem, BoardPostImage, NoticeItem, PostComment, PostItem, UniversityName } from '@/types/komanavi';
+import type { AccountRoleMode, BoardDirectoryItem, BoardPostImage, NoticeItem, PostComment, PostItem, TimetableCourse, UniversityName } from '@/types/komanavi';
+import {
+  inferQuestionPostIntent,
+  normalizeFleaPostStatus,
+  sanitizeCourseTagLabel,
+  type QuestionPostStatus,
+} from '@/lib/boardPostMeta';
 import { HeaderPill } from '@/components/ui/AppHeader';
 import { HomeSearchOverlay } from '@/components/HomeSearchOverlay';
 import { cleanSearchInput } from '@/lib/searchInput';
@@ -117,6 +127,7 @@ interface HomeBoardChapterProps {
   peerDriftPts?: number;
   accountRoleMode?: AccountRoleMode;
   boardDirectory: BoardDirectoryItem[];
+  myCourses?: TimetableCourse[];
   notices: NoticeItem[];
   posts: PostItem[];
   isLoadingFeed?: boolean;
@@ -136,6 +147,7 @@ interface HomeBoardChapterProps {
   onClearExternalOpenMiniSlug?: () => void;
   onTogglePostLike: (id: string) => void;
   onCycleFleaStatus?: (postId: string) => void;
+  onToggleQuestionStatus?: (postId: string) => void;
   onReportPost: (id: string) => void;
   onBlockAuthor?: (
     authorLabel: string,
@@ -152,7 +164,12 @@ interface HomeBoardChapterProps {
     title: string,
     body: string,
     fleaSpot?: string,
-    media?: { images?: BoardPostImage[]; embedUrl?: string | null },
+    media?: {
+      images?: BoardPostImage[];
+      embedUrl?: string | null;
+      courseTag?: string;
+      questionStatus?: QuestionPostStatus;
+    },
     fleaSpotCoords?: { lat: number; lng: number } | null
   ) => Promise<boolean>;
   onHidePost: (id: string) => void;
@@ -217,12 +234,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     setSearchOpen(false);
     setHotCategory('話題');
     setHotPage(1);
+    setActiveCourseTagFilter(null);
     homeRootRef.current?.parentElement?.scrollTo({ top: 0 });
     void onHomeRefreshRef.current?.();
   }, [props.resetSignal]);
 
   const boardDraftScope = `komanavi_board_draft_v2_${props.userId || 'local'}_${props.uni}`;
-  const [drawerTab, setDrawerTab] = useState<'recent' | 'favorite'>('recent');
+  const [drawerTab, setDrawerTab] = useState<'official' | 'favorite'>('official');
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [recentBoardMenuName, setRecentBoardMenuName] = useState<string | null>(null);
   const [cardActionMenuId, setCardActionMenuId] = useState<string | null>(null);
@@ -236,6 +254,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
   useEffect(() => {
     if (!cardActionMenuId) return;
+    if (!props.posts.some((item) => item.id === cardActionMenuId)) {
+      setCardActionMenuId(null);
+      return;
+    }
 
     // Capture-phase click blocker so tapping ANY other post ONLY closes the open menu
     const handleOutsideClickCapture = (e: MouseEvent) => {
@@ -252,11 +274,12 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     return () => {
       document.removeEventListener('click', handleOutsideClickCapture, true);
     };
-  }, [cardActionMenuId]);
+  }, [cardActionMenuId, props.posts]);
 
   // FMKorea Poten-style HOT Board category ('話題' trending vs '最新' fresh poten) + pagination
   const [hotCategory, setHotCategory] = useState<'話題' | '最新'>('話題');
   const [hotPage, setHotPage] = useState(1);
+  const [activeCourseTagFilter, setActiveCourseTagFilter] = useState<string | null>(null);
 
   // DC-Inside / Everytime-style dedicated Board Room state
   const [activeBoardRoom, setActiveBoardRoom] = useState<string | null>(null);
@@ -316,6 +339,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const [showCompose, setShowCompose] = useState(false);
   const [composeBoard, setComposeBoard] = useState<string>(OFFICIAL_BOARDS[0]);
   const [composeAnon, setComposeAnon] = useState(true);
+  const [composeCourseTag, setComposeCourseTag] = useState<string>('');
+  const [composeQuestionOverride, setComposeQuestionOverride] = useState<boolean | null>(null);
   const [composeFleaSpot, setComposeFleaSpot] = useState<string>(FLEA_MEETUP_SPOTS[0]);
   const [composeFleaCoords, setComposeFleaCoords] = useState<FleaSpotCoords | null>(null);
   const [fleaPickerOpen, setFleaPickerOpen] = useState(false);
@@ -334,6 +359,27 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const [composeTitle, setComposeTitle] = useDraftText(draftKey + '.title');
   const [composeBody, setComposeBody] = useDraftText(draftKey + '.body');
   const [composeHdMode, setComposeHdMode] = useState(false);
+  const myCourseTagOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const c of props.myCourses ?? []) {
+      const label = sanitizeCourseTagLabel(c.name);
+      if (!label || seen.has(label)) continue;
+      seen.add(label);
+      list.push(label);
+    }
+    return list;
+  }, [props.myCourses]);
+  const effectiveComposeIsQuestion =
+    composeBoard !== 'フリマ・譲ります' &&
+    (composeQuestionOverride !== null
+      ? composeQuestionOverride
+      : inferQuestionPostIntent({
+          board: composeBoard,
+          title: composeTitle,
+          body: composeBody,
+          courseTag: composeCourseTag,
+        }));
   const [composeEmbedUrl, setComposeEmbedUrl] = useDraftText(draftKey + '.link');
   const [composeBodyIncludeTrailing, setComposeBodyIncludeTrailing] = useState(false);
   const [committedDedicatedUrl, setCommittedDedicatedUrl] = useState('');
@@ -534,10 +580,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     }));
     setComposeImages((prev) => [...prev, ...queued]);
 
-    // Sequential 1-by-1 upload loop to prevent iOS WebView Canvas OOM
-    for (const item of queued) {
-      await runSingleBoardImageUpload(item.localId, item.file, item.mode);
-    }
+    // Run concurrently; imageProcessor queue safely caps heavy Canvas/Worker encoding on low-RAM devices
+    await Promise.all(queued.map((item) => runSingleBoardImageUpload(item.localId, item.file, item.mode)));
   };
 
   const handleRemoveComposeImage = (localId: string) => {
@@ -594,8 +638,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     if (rawEmbed) {
       const sanitized = sanitizeExternalMediaUrl(rawEmbed);
       if (!sanitized) {
-        setComposeMediaNotice('外部リンクは https:// から始まる有効なURLを入力してください。');
-        props.onToast('外部リンクは https:// から始まる有効なURLを入力してください');
+        setComposeMediaNotice('https:// から始まるURLを入力してください');
+        props.onToast('https:// から始まるURLを入力してください');
         return;
       }
       finalEmbedUrl = sanitized;
@@ -611,20 +655,27 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
     setComposeSubmitting(true);
     try {
+      const cleanCourseTag = sanitizeCourseTagLabel(composeCourseTag);
+      const questionStatus = effectiveComposeIsQuestion ? ('回答受付中' as const) : undefined;
       const published = await props.onCreatePost(
         composeBoard,
         composeAnon,
         composeTitle.trim(),
         composeBody.trim(),
         composeBoard === 'フリマ・譲ります' ? (composeFleaSpot.trim() || '正門前') : undefined,
-        readyImages.length > 0 || finalEmbedUrl
-          ? { images: readyImages, embedUrl: finalEmbedUrl }
+        readyImages.length > 0 || finalEmbedUrl || cleanCourseTag || questionStatus
+          ? {
+              ...(readyImages.length > 0 ? { images: readyImages } : {}),
+              ...(finalEmbedUrl ? { embedUrl: finalEmbedUrl } : {}),
+              ...(cleanCourseTag ? { courseTag: cleanCourseTag } : {}),
+              ...(questionStatus ? { questionStatus } : {}),
+            }
           : undefined,
         composeBoard === 'フリマ・譲ります' ? composeFleaCoords : undefined
       );
 
       if (!published) {
-        setComposeMediaNotice('投稿できませんでした。入力内容を残しました。接続を確認して再試行してください。');
+        setComposeMediaNotice('投稿できませんでした。もう一度試してください');
         return;
       }
 
@@ -633,7 +684,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         .map((img) => img.assetId)
         .filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
       if (assetIds.length > 0) {
-        await Promise.allSettled(assetIds.map((assetId) => confirmUploadedMediaAsset(assetId)));
+        void Promise.allSettled(assetIds.map((assetId) => confirmUploadedMediaAsset(assetId)));
       }
       for (const item of composeImages) {
         try {
@@ -652,12 +703,14 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       setComposeHdMode(false);
       setComposeTitle('');
       setComposeBody('');
+      setComposeCourseTag('');
+      setComposeQuestionOverride(null);
       setComposeFleaSpot(FLEA_MEETUP_SPOTS[0]);
       setComposeFleaCoords(null);
 
       setShowCompose(false);
     } catch {
-      setComposeMediaNotice('投稿できませんでした。添付ファイルと接続を確認してください。');
+      setComposeMediaNotice('投稿できませんでした。もう一度試してください');
     } finally {
       setComposeSubmitting(false);
     }
@@ -753,7 +806,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const noticeSheet = useExpandableSheet({ onClose: () => setActiveNotice(null) });
   const composeSheet = useExpandableSheet({ onClose: closeComposeWithCleanup });
   const postSheet = useExpandableSheet({ onClose: () => setDetailPostId(null) });
-  const recentBoardMenuSwipe = useSwipeToClose({ onClose: () => setRecentBoardMenuName(null) });
 
   useOverlayLock(Boolean(activeBoardRoom), () => setActiveBoardRoom(null));
   useOverlayLock(Boolean(activeNotice), () => setActiveNotice(null));
@@ -948,7 +1000,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     const directory = new Map(props.boardDirectory.map((board) => [board.name, board]));
     for (const meta of Object.values(miniMetaMap)) {
       if (!directory.has(meta.name)) directory.set(meta.name, {
-        ...meta, id: meta.boardId || `mini-${meta.slug}`, minor: true, fav: false,
+        ...meta, id: meta.boardId || `board_${meta.name}`, minor: true, fav: false,
       });
     }
     return [...directory.values()].filter((board) => canViewMiniBoardInSearch(
@@ -970,12 +1022,36 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       && canReadMiniBoardPosts(miniMetaMap[post.board], miniActorId, props.isMasterUser));
   }, [props.posts, props.isMasterUser, isPostAuthorBlocked, searchableBoards, miniActorId, miniMetaMap]);
   const pinnedRecentSet = useMemo(() => new Set(pinnedRecentBoards), [pinnedRecentBoards]);
-  const drawerItems = useMemo(() => {
-    if (drawerTab === 'favorite') {
-      return props.boardDirectory.filter((b) => b.fav);
-    }
-    return resolveRecentBoardItems(recentBoardNames, pinnedRecentBoards, props.boardDirectory, 10);
-  }, [drawerTab, props.boardDirectory, recentBoardNames, pinnedRecentBoards]);
+  const canDisplayDirectoryBoard = useCallback((board: BoardDirectoryItem) => {
+    if (!FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket && board.name === 'フリマ・譲ります') return false;
+    if (!board.minor) return true;
+    return canViewMiniBoardInSearch(
+      miniMetaMap[board.name] ?? {
+        visibility: board.visibility ?? 'public',
+        managerId: board.managerId ?? '',
+        subManagerIds: board.subManagerIds ?? [],
+        memberIds: board.memberIds ?? [],
+      },
+      miniActorId,
+      props.isMasterUser
+    );
+  }, [miniMetaMap, miniActorId, props.isMasterUser]);
+  const topRecentBoardItems = useMemo(
+    () => resolveRecentBoardItems(recentBoardNames, pinnedRecentBoards, props.boardDirectory, 10).filter(canDisplayDirectoryBoard),
+    [recentBoardNames, pinnedRecentBoards, props.boardDirectory, canDisplayDirectoryBoard]
+  );
+  const officialDirectoryItems = useMemo(
+    () => resolveOfficialBoardDirectoryItems(props.boardDirectory, FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket),
+    [props.boardDirectory]
+  );
+  const miniDirectoryItems = useMemo(
+    () => searchableBoards.filter((b) => Boolean(b.minor) && !officialBoardSet.has(b.name) && canDisplayDirectoryBoard(b)),
+    [searchableBoards, officialBoardSet, canDisplayDirectoryBoard]
+  );
+  const favoriteDirectoryItems = useMemo(
+    () => resolveFavoriteBoardItems(props.boardDirectory, pinnedRecentBoards, FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket).filter(canDisplayDirectoryBoard),
+    [props.boardDirectory, pinnedRecentBoards, canDisplayDirectoryBoard]
+  );
 
   const hotSorted = useMemo(() => {
     const isObOg = (p: PostItem) =>
@@ -993,6 +1069,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       const miniMeta = miniMetaMap[p.board];
       if (miniMeta && !canViewMiniBoardInSearch(miniMeta, miniActorId, props.isMasterUser)) return false;
       if (obogFilterOnly && !isObOg(p)) return false;
+      if (activeCourseTagFilter && p.courseTag !== activeCourseTagFilter) return false;
       return true;
     });
 
@@ -1018,7 +1095,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       }
       return (a.createdMinutesAgo ?? 0) - (b.createdMinutesAgo ?? 0);
     });
-  }, [isPostAuthorBlocked, hotCategory, miniActorId, miniMetaMap, obogFilterOnly, props.isMasterUser, props.posts, props.uni]);
+  }, [activeCourseTagFilter, isPostAuthorBlocked, hotCategory, miniActorId, miniMetaMap, obogFilterOnly, props.isMasterUser, props.posts, props.uni]);
 
   const hotTotalPages = Math.max(1, Math.ceil(hotSorted.length / HOT_PAGE_SIZE));
   const clampedHotPage = Math.min(hotPage, hotTotalPages);
@@ -1037,14 +1114,20 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     const raw = props.posts.filter((p) => {
       if (p.hidden || p.board !== activeBoardRoom || isPostAuthorBlocked(p)) return false;
       if (obogFilterOnly && !isObOg(p)) return false;
-      return !bq || p.title.toLowerCase().includes(bq) || p.body.toLowerCase().includes(bq);
+      if (activeCourseTagFilter && p.courseTag !== activeCourseTagFilter) return false;
+      return (
+        !bq ||
+        p.title.toLowerCase().includes(bq) ||
+        p.body.toLowerCase().includes(bq) ||
+        (p.courseTag ?? '').toLowerCase().includes(bq)
+      );
     });
     const sorted = boardSort === 'popular' ? [...raw].sort((a, b) => b.likes - a.likes) : [...raw];
     if (pinnedId) {
       sorted.sort((a, b) => (a.id === pinnedId ? -1 : b.id === pinnedId ? 1 : 0));
     }
     return sorted;
-  }, [activeBoardRoom, isPostAuthorBlocked, boardSort, bq, miniMetaMap, obogFilterOnly, props.posts]);
+  }, [activeBoardRoom, activeCourseTagFilter, isPostAuthorBlocked, boardSort, bq, miniMetaMap, obogFilterOnly, props.posts]);
   const {
     visibleItems: progressiveRoomPosts,
     hasMore: hasMoreRoomPosts,
@@ -1053,7 +1136,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     initialCount: 25,
     step: 25,
     direction: 'forward',
-    resetKey: `${activeBoardRoom ?? ''}::${boardSort}::${bq}`,
+    resetKey: `${activeBoardRoom ?? ''}::${boardSort}::${bq}::${activeCourseTagFilter ?? ''}`,
   });
   const {
     listWrapperRef: roomPostsWrapperRef,
@@ -1066,7 +1149,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     scrollContainerRef: boardRoomScrollRef,
     estimatedHeight: 148,
     minItemsToVirtualize: 35,
-    resetKey: `${activeBoardRoom ?? ''}::${boardSort}::${bq}`,
+    resetKey: `${activeBoardRoom ?? ''}::${boardSort}::${bq}::${activeCourseTagFilter ?? ''}`,
   });
 
   const activeBoardMeta = activeBoardRoom
@@ -1175,11 +1258,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       writeCachedJson(recentStorageKey, nextRecent);
     }
     setRecentBoardMenuName(null);
-    props.onToast(
-      pinnedNow
-        ? `「${boardName}」を最近訪問に固定しました`
-        : `「${boardName}」の固定を解除しました`
-    );
   };
 
   const handleDeleteRecentBoard = (boardName: string) => {
@@ -1195,7 +1273,128 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     writeCachedJson(recentStorageKey, nextRecent);
     writeCachedJson(pinnedRecentStorageKey, nextPinned);
     setRecentBoardMenuName(null);
-    props.onToast(`「${boardName}」を最近訪問の履歴から削除しました`);
+  };
+
+  const clearRecentHoldTimer = () => {
+    if (recentBoardHoldTimerRef.current) {
+      clearTimeout(recentBoardHoldTimerRef.current);
+      recentBoardHoldTimerRef.current = null;
+    }
+    recentBoardHoldOriginRef.current = null;
+  };
+
+  const getRecentPinHandlers = (boardName: string, enabled: boolean) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      if (!enabled) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const t = e.target as HTMLElement;
+      if (t.closest('button[aria-label="お気に入り切替"]')) return;
+      recentBoardLongPressedRef.current = false;
+      clearRecentHoldTimer();
+      recentBoardHoldOriginRef.current = { x: e.clientX, y: e.clientY };
+      recentBoardHoldTimerRef.current = setTimeout(() => {
+        recentBoardLongPressedRef.current = true;
+        recentBoardHoldTimerRef.current = null;
+        void triggerLightHaptic();
+        setRecentBoardMenuName(boardName);
+      }, 450);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      const origin = recentBoardHoldOriginRef.current;
+      if (!origin || !recentBoardHoldTimerRef.current) return;
+      if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 10) {
+        clearRecentHoldTimer();
+      }
+    },
+    onPointerUp: clearRecentHoldTimer,
+    onPointerLeave: clearRecentHoldTimer,
+    onPointerCancel: clearRecentHoldTimer,
+    onContextMenu: (e: React.MouseEvent<HTMLElement>) => {
+      if (!enabled) return;
+      e.preventDefault();
+      clearRecentHoldTimer();
+      setRecentBoardMenuName(boardName);
+    },
+  });
+
+  const openCreateMiniBoardModal = () => {
+    if (
+      requireAuthForGuest(
+        'ミニ板の作成・参加申請には、在学生認証（.ac.jp）が必要です。',
+        'ミニ板作成は在学生限定です'
+      )
+    ) {
+      return;
+    }
+    setMiniBoardInitialName('');
+    setShowMiniModal(true);
+  };
+
+  const topRowHasRishuChip =
+    topRecentBoardItems.length === 0 || topRecentBoardItems.some((b) => b.name === '履修・過去問');
+
+  const renderBoardDirectoryCell = (b: BoardDirectoryItem, allowPinHold: boolean) => {
+    const isPinnedRecent = allowPinHold && pinnedRecentSet.has(b.name);
+    const pinHandlers = getRecentPinHandlers(b.name, allowPinHold);
+    return (
+      <div
+        key={b.id}
+        data-tutorial-target={!topRowHasRishuChip && b.name === '履修・過去問' ? 'tutorial-board-chip' : undefined}
+        {...pinHandlers}
+        onClick={() => {
+          if (recentBoardLongPressedRef.current) {
+            recentBoardLongPressedRef.current = false;
+            return;
+          }
+          openBoardRoom(b.name);
+        }}
+        className={`px-3.5 py-2.5 flex items-center justify-between gap-1.5 cursor-pointer select-none transition-colors ${
+          isPinnedRecent
+            ? 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)]'
+            : 'bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)]'
+        }`}
+      >
+        <div className="min-w-0 flex items-center gap-1.5">
+          {isPinnedRecent && (
+            <span className="text-[var(--kn-text-primary)] shrink-0 inline-flex" title="固定表示中">
+              <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 17v5" />
+                <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+              </svg>
+            </span>
+          )}
+          <span className={`text-[12px] truncate ${isPinnedRecent ? 'font-bold text-[var(--kn-text-primary)]' : 'font-medium text-[var(--kn-text-primary)]'}`}>
+            {b.name}
+          </span>
+          {b.minor && (
+            <span className="crayon-blue-badge font-num text-[11px] px-1 py-0.5 rounded font-semibold inline-flex items-center shrink-0">
+              <AppIcon name="boardM" className="w-2.5 h-2.5" />
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (
+              requireAuthForGuest(
+                'お気に入り掲示板の同期と管理には、在学生認証（.ac.jp）が必要です。',
+                'お気に入り設定は在学生認証が必要です'
+              )
+            ) {
+              return;
+            }
+            props.onToggleBoardFav(b.id);
+          }}
+          aria-label="お気に入り切替"
+          className={`text-[14px] leading-none shrink-0 smooth-tap ${
+            b.fav ? 'text-[#FE9800]' : 'text-[var(--kn-text-muted)]'
+          }`}
+        >
+          ★
+        </button>
+      </div>
+    );
   };
 
   const renderPostCard = (p: PostItem, idx: number, isHotFeed: boolean) => (
@@ -1253,7 +1452,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               longPressTimerRef.current = null;
             }
           }}
-          className="kn-section-card kn-board-story relative px-4 py-3 cursor-pointer kn-press komanavi-list-item"
+          className={`kn-section-card kn-board-story relative px-4 py-3 cursor-pointer kn-press komanavi-list-item ${
+            cardActionMenuId === p.id ? 'z-30' : ''
+          }`}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
@@ -1268,6 +1469,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 {p.board}
               </span>
               {p.board === 'フリマ・譲ります' && (() => {
+                const displayFleaStatus = normalizeFleaPostStatus(p.fleaStatus);
                 const parsedSpot = parseFleaSpotValue(
                   p.fleaSpot,
                   p.fleaSpotCoords?.lat,
@@ -1282,24 +1484,28 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                           e.stopPropagation();
                           props.onCycleFleaStatus?.(p.id);
                         }}
-                        title="手渡しステータスを切替"
+                        title="取引ステータスを切替"
                         className={`px-2 py-0.5 rounded-[var(--kn-radius-xs)] text-[11px] font-semibold shrink-0 smooth-tap bg-[var(--kn-surface-subtle)] ${
-                          p.fleaStatus === '手渡し完了'
-                            ? 'text-[var(--kn-text-secondary)]'
-                            : 'text-[var(--kn-text-primary)]'
+                          displayFleaStatus === '取引完了'
+                            ? 'text-[var(--kn-text-muted)]'
+                            : displayFleaStatus === '取引中'
+                              ? 'text-[var(--kn-brand)]'
+                              : 'text-[var(--kn-text-primary)]'
                         }`}
                       >
-                        {p.fleaStatus ?? '募集中'}
+                        {displayFleaStatus}
                       </button>
                     ) : (
                       <span
                         className={`px-2 py-0.5 rounded-[var(--kn-radius-xs)] text-[11px] font-semibold shrink-0 bg-[var(--kn-surface-subtle)] ${
-                          p.fleaStatus === '手渡し完了'
-                            ? 'text-[var(--kn-text-secondary)]'
-                            : 'text-[var(--kn-text-primary)]'
+                          displayFleaStatus === '取引完了'
+                            ? 'text-[var(--kn-text-muted)]'
+                            : displayFleaStatus === '取引中'
+                              ? 'text-[var(--kn-brand)]'
+                              : 'text-[var(--kn-text-primary)]'
                         }`}
                       >
-                        {p.fleaStatus ?? '募集中'}
+                        {displayFleaStatus}
                       </span>
                     )}
                     <button
@@ -1317,6 +1523,35 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   </>
                 );
               })()}
+              {p.board !== 'フリマ・譲ります' && p.questionStatus && (
+                p.isMine && props.onToggleQuestionStatus ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      props.onToggleQuestionStatus?.(p.id);
+                    }}
+                    title="質問ステータスを切替"
+                    className={`px-2 py-0.5 rounded-[var(--kn-radius-xs)] text-[11px] font-semibold shrink-0 smooth-tap bg-[var(--kn-surface-subtle)] ${
+                      p.questionStatus === '解決済み'
+                        ? 'text-[var(--kn-text-muted)]'
+                        : 'text-[var(--kn-brand)]'
+                    }`}
+                  >
+                    {p.questionStatus}
+                  </button>
+                ) : (
+                  <span
+                    className={`px-2 py-0.5 rounded-[var(--kn-radius-xs)] text-[11px] font-semibold shrink-0 bg-[var(--kn-surface-subtle)] ${
+                      p.questionStatus === '解決済み'
+                        ? 'text-[var(--kn-text-muted)]'
+                        : 'text-[var(--kn-brand)]'
+                    }`}
+                  >
+                    {p.questionStatus}
+                  </span>
+                )
+              )}
             </div>
             <div className="flex items-center gap-1.5 font-num text-[11px] text-[var(--kn-text-muted)] shrink-0">
               {miniMetaMap[p.board]?.pinnedNoticePostId === p.id && (
@@ -1379,164 +1614,26 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             </div>
           </div>
 
-          {cardActionMenuId === p.id && (() => {
-            const boardMiniMeta = miniMetaMap[p.board];
-            const viewerStaffRole = boardMiniMeta
-              ? getMiniBoardRole(boardMiniMeta, miniActorId, props.nickname)
-              : null;
-            const canStaffModerate = Boolean(boardMiniMeta && (viewerStaffRole !== null || props.isMasterUser));
-            const isPinnedNotice = boardMiniMeta?.pinnedNoticePostId === p.id;
-            const authorBanned = Boolean(boardMiniMeta?.bannedAuthorNames?.includes(p.author));
-            return (
-            <div
-              data-card-action-menu="true"
-              onClick={(e) => e.stopPropagation()}
-              className="absolute right-3 top-11 z-30 w-48 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-elevated)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-sm)] py-1 anim-pop divide-y divide-[var(--kn-border-subtle)] text-[12px]"
-            >
-              {canStaffModerate && boardMiniMeta && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextMeta: MiniBoardMetaRecord = {
-                        ...boardMiniMeta,
-                        pinnedNoticePostId: isPinnedNotice ? null : p.id,
-                      };
-                      const nextMap = { ...miniMetaMap, [p.board]: nextMeta };
-                      saveMiniBoardMetaMap(props.uni, nextMap);
-                      setMiniMetaMap(nextMap);
-                      setCardActionMenuId(null);
-                      props.onToast(isPinnedNotice ? '固定お知らせを解除しました' : '板内お知らせに固定しました');
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left font-bold text-[#E45600] hover:bg-[var(--kn-surface-subtle)]"
-                  >
-                    {isPinnedNotice ? '固定お知らせ解除' : '板内お知らせに固定'}
-                  </button>
-                  {props.onDeletePost && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCardActionMenuId(null);
-                        props.onDeletePost?.(p.id);
-                      }}
-                      className="w-full px-3.5 py-2.5 text-left font-bold text-[var(--kn-status-danger)] hover:bg-[var(--kn-surface-subtle)]"
-                    >
-                      スタッフ管理削除
-                    </button>
-                  )}
-                  {!p.anon && !p.isMine && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const prevBanned = boardMiniMeta.bannedAuthorNames ?? [];
-                        const nextBanned = authorBanned
-                          ? prevBanned.filter((n) => n !== p.author)
-                          : [...prevBanned, p.author];
-                        const nextMeta: MiniBoardMetaRecord = {
-                          ...boardMiniMeta,
-                          bannedAuthorNames: nextBanned,
-                        };
-                        const nextMap = { ...miniMetaMap, [p.board]: nextMeta };
-                        saveMiniBoardMetaMap(props.uni, nextMap);
-                        setMiniMetaMap(nextMap);
-                        setCardActionMenuId(null);
-                        props.onToast(authorBanned ? `${p.author}の制限を解除しました` : `${p.author}をこの板で書込制限しました`);
-                      }}
-                      className="w-full px-3.5 py-2.5 text-left font-semibold text-[#333D4B] hover:bg-[var(--kn-surface-subtle)]"
-                    >
-                      {authorBanned ? '書込制限を解除' : 'この板で書込制限'}
-                    </button>
-                  )}
-                </>
-              )}
-              {p.isMine && props.onDeletePost && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCardActionMenuId(null);
-                    setPendingConfirm({
-                      title: 'この投稿を削除しますか？',
-                      message: 'あなたが投稿したスレッドとコメントを完全に削除します。',
-                      confirmLabel: '削除する',
-                      danger: true,
-                      onConfirm: () => {
-                        setPendingConfirm(null);
-                        props.onDeletePost?.(p.id);
-                      },
-                    });
-                  }}
-                  className="w-full px-3.5 py-2.5 text-left font-bold text-[var(--kn-status-danger)] hover:bg-[var(--kn-surface-subtle)]"
-                >
-                  この投稿を削除
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  props.onHidePost(p.id);
-                  setCardActionMenuId(null);
-                }}
-                className="w-full px-3.5 py-2.5 text-left font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)]"
-              >
-                この投稿を非表示
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCardActionMenuId(null);
-                  setPendingConfirm({
-                    title: 'この投稿を通報しますか？',
-                    message: '不適切な投稿としてコミュニティ運営・モデレーションへ報告します。',
-                    confirmLabel: '通報する',
-                    danger: true,
-                    onConfirm: () => {
-                      setPendingConfirm(null);
-                      props.onReportPost(p.id);
-                    },
-                  });
-                }}
-                className="w-full px-3.5 py-2.5 text-left font-semibold text-[var(--kn-status-danger)] hover:bg-[var(--kn-surface-subtle)]"
-              >
-                通報する
-              </button>
-              {!p.isMine && props.onBlockAuthor && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCardActionMenuId(null);
-                    setPendingConfirm({
-                      title: `${p.author}さんをブロックしますか？`,
-                      message: '今後この投稿者の投稿がタイムラインに表示されなくなります。',
-                      confirmLabel: 'ブロックする',
-                      danger: true,
-                      onConfirm: () => {
-                        setPendingConfirm(null);
-                        props.onBlockAuthor?.(p.author);
-                      },
-                    });
-                  }}
-                  className="w-full px-3.5 py-2.5 text-left font-semibold text-[var(--kn-status-danger)] hover:bg-[var(--kn-surface-subtle)]"
-                >
-                  投稿者をブロック
-                </button>
-              )}
-              {props.onOpenLegalReport && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    props.onOpenLegalReport?.(`投稿「${p.title}」`);
-                    setCardActionMenuId(null);
-                  }}
-                  className="w-full px-3.5 py-2.5 text-left font-medium text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)]"
-                >
-                  権利・削除申告
-                </button>
-              )}
-            </div>
-            );
-          })()}
-
           <h3 className="kn-readable mt-1 text-[15px] font-bold leading-[1.45]">{p.title}</h3>
+          {p.courseTag && (
+            <div className="mt-1">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveCourseTagFilter((cur) => (cur === p.courseTag ? null : p.courseTag!));
+                  setHotPage(1);
+                }}
+                className={`inline-flex items-center text-[11.5px] font-medium border-b leading-tight pb-[1px] transition-colors smooth-tap ${
+                  activeCourseTagFilter === p.courseTag
+                    ? 'text-[var(--kn-brand)] border-[var(--kn-brand)] font-semibold'
+                    : 'text-[var(--kn-text-secondary)] border-[var(--kn-border-subtle)] hover:text-[var(--kn-brand)]'
+                }`}
+              >
+                #{p.courseTag}
+              </button>
+            </div>
+          )}
           <p className="text-[14px] text-[var(--kn-text-secondary)] mt-1.5 line-clamp-2 whitespace-pre-line leading-[1.6]">
             {p.body}
           </p>
@@ -1751,7 +1848,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           </button>
         )}
 
-        {/* Horizontal Board Launcher: HOT (Home) + 10 Official Boards + Apply Mini Board (Drag & Scroll Guarded) */}
+        {/* Horizontal Recent Board Launcher ('最近訪問', fallback to default primary boards when empty) */}
         <div
           ref={boardChipScrollRef}
           data-no-chapter-swipe="strict"
@@ -1769,57 +1866,90 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           }}
           className="-mx-3.5 px-3.5 flex items-center gap-2 overflow-x-auto no-scrollbar touch-manipulation cursor-grab active:cursor-grabbing"
         >
-          <span className="kn-control px-4 py-2 bg-[var(--kn-brand)] text-[13px] font-bold shrink-0 text-[var(--kn-brand-ink)] whitespace-nowrap">
-            話題
-          </span>
-          {OFFICIAL_BOARDS.filter(board => FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket || board !== 'フリマ・譲ります').map((boardName) => (
-            <button
-              key={boardName}
-              data-tutorial-target={boardName === '履修・過去問' ? 'tutorial-board-chip' : undefined}
-              onClick={() => openBoardRoom(boardName)}
-              className="kn-control px-3.5 py-2 text-[13px] font-medium shrink-0 bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap whitespace-nowrap"
-            >
-              {boardName}
-            </button>
-          ))}
           <button
+            type="button"
             onClick={() => {
-              if (
-                requireAuthForGuest(
-                  'ミニ板の作成・参加申請には、在学生認証（.ac.jp）が必要です。',
-                  'ミニ板作成は在学生限定です'
-                )
-              ) {
-                return;
-              }
-              setMiniBoardInitialName('');
-              setShowMiniModal(true);
+              setHotCategory('話題');
+              goToHotPage(1);
             }}
-            className="px-3.5 py-2 kn-control text-[12px] font-semibold shrink-0 bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap whitespace-nowrap"
+            className="kn-control px-4 py-2 bg-[var(--kn-brand)] text-[13px] font-bold shrink-0 text-[var(--kn-brand-ink)] whitespace-nowrap smooth-tap"
           >
-            + ミニ板
+            話題
           </button>
+          {topRecentBoardItems.length === 0 ? (
+            DEFAULT_RECENT_FALLBACK_BOARDS.filter((boardName) => boardName !== '話題').map((boardName) => (
+              <button
+                key={boardName}
+                type="button"
+                data-tutorial-target={boardName === '履修・過去問' ? 'tutorial-board-chip' : undefined}
+                onClick={() => openBoardRoom(boardName)}
+                className="kn-control px-3.5 py-2 text-[13px] font-medium shrink-0 bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap whitespace-nowrap"
+              >
+                {boardName}
+              </button>
+            ))
+          ) : (
+            topRecentBoardItems.filter((b) => b.name !== '話題').map((b) => {
+              const isPinned = pinnedRecentSet.has(b.name);
+              const pinHandlers = getRecentPinHandlers(b.name, true);
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  data-tutorial-target={b.name === '履修・過去問' ? 'tutorial-board-chip' : undefined}
+                  {...pinHandlers}
+                  onClick={() => {
+                    if (recentBoardLongPressedRef.current) {
+                      recentBoardLongPressedRef.current = false;
+                      return;
+                    }
+                    openBoardRoom(b.name);
+                  }}
+                  className={`kn-control px-3.5 py-2 text-[13px] shrink-0 inline-flex items-center gap-1.5 transition-colors smooth-tap whitespace-nowrap ${
+                    isPinned
+                      ? 'bg-[var(--kn-surface)] font-bold text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
+                      : 'bg-[var(--kn-surface-subtle)] font-medium text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
+                  }`}
+                >
+                  {isPinned && (
+                    <svg className="w-3 h-3 text-[var(--kn-brand)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 17v5" />
+                      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+                    </svg>
+                  )}
+                  <span>{b.name}</span>
+                  {b.minor && (
+                    <span className="crayon-blue-badge font-num text-[10.5px] px-1 py-0.5 rounded font-semibold inline-flex items-center shrink-0">
+                      <AppIcon name="boardM" className="w-2.5 h-2.5" />
+                    </span>
+                  )}
+                </button>
+              );
+            })
+          )}
         </div>
       </div>
 
-      {/* Collapsible Recent / Favorite 10-Slot 2-Column Grid */}
+      {/* Collapsible Official Boards / Favorite 2-Column Directory Card */}
       <div className="mx-3.5 mb-3.5 kn-section-card overflow-hidden">
         <div className="px-3.5 pt-2 pb-1.5 flex items-center justify-between gap-2 border-b border-[var(--kn-border-subtle)]">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
+              type="button"
               onClick={() => {
-                setDrawerTab('recent');
+                setDrawerTab('official');
                 setDrawerOpen(true);
               }}
               className={`px-1 py-1 border-b-2 text-[12.5px] whitespace-nowrap transition-colors smooth-tap ${
-                drawerTab === 'recent'
+                drawerTab === 'official'
                   ? 'border-[var(--kn-text-primary)] font-bold text-[var(--kn-text-primary)]'
                   : 'border-transparent font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
               }`}
             >
-              最近訪問
+              公式ボード
             </button>
             <button
+              type="button"
               onClick={() => {
                 setDrawerTab('favorite');
                 setDrawerOpen(true);
@@ -1833,11 +1963,22 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               お気に入り
             </button>
           </div>
-          <div className="flex items-center gap-1.5 min-w-0">
-            {drawerOpen && drawerTab === 'recent' && drawerItems.length > 0 && (
-              <span className="text-[11px] text-[var(--kn-text-muted)] truncate">長押しで固定</span>
+          <div className="flex items-center gap-1 min-w-0 shrink-0">
+            {drawerTab === 'official' ? (
+              <button
+                type="button"
+                onClick={openCreateMiniBoardModal}
+                className="px-2 py-1.5 rounded-[var(--kn-radius-xs)] text-[11.5px] font-semibold text-[var(--kn-brand)] hover:bg-[var(--kn-surface-subtle)] whitespace-nowrap shrink-0 smooth-tap"
+              >
+                + ミニ板を作る
+              </button>
+            ) : (
+              drawerOpen && favoriteDirectoryItems.length > 0 && (
+                <span className="text-[11px] text-[var(--kn-text-muted)] truncate">長押しで固定</span>
+              )
             )}
             <button
+              type="button"
               onClick={() => setDrawerOpen(!drawerOpen)}
               aria-label={drawerOpen ? '閉じる' : '開く'}
               className="min-w-[36px] min-h-[36px] rounded-[var(--kn-radius-xs)] hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
@@ -1848,116 +1989,38 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         </div>
 
         {drawerOpen && (
-          <div className="grid grid-cols-2 gap-[1px] bg-[var(--kn-border-subtle)] anim-fade">
-            {drawerItems.length === 0 ? (
-              <div className="col-span-2 py-5 text-center text-[12px] text-[var(--kn-text-secondary)] bg-[var(--kn-surface)]">
-                {drawerTab === 'favorite'
-                  ? 'お気に入り登録された掲示板はありません'
-                  : '最近訪問した掲示板はありません'}
+          drawerTab === 'official' ? (
+            <div className="anim-fade">
+              <div className="grid grid-cols-2 gap-[1px] bg-[var(--kn-border-subtle)]">
+                {officialDirectoryItems.map((b) => renderBoardDirectoryCell(b, false))}
+                {officialDirectoryItems.length % 2 === 1 && <div className="bg-[var(--kn-surface)]" />}
               </div>
-            ) : (
-              <>
-                {drawerItems.map((b) => {
-                  const isPinnedRecent = drawerTab === 'recent' && pinnedRecentSet.has(b.name);
-                  const clearHoldTimer = () => {
-                    if (recentBoardHoldTimerRef.current) {
-                      clearTimeout(recentBoardHoldTimerRef.current);
-                      recentBoardHoldTimerRef.current = null;
-                    }
-                    recentBoardHoldOriginRef.current = null;
-                  };
-                  return (
-                    <div
-                      key={b.id}
-                      onPointerDown={(e) => {
-                        if (drawerTab !== 'recent') return;
-                        if (e.pointerType === 'mouse' && e.button !== 0) return;
-                        const t = e.target as HTMLElement;
-                        if (t.closest('button')) return;
-                        recentBoardLongPressedRef.current = false;
-                        clearHoldTimer();
-                        recentBoardHoldOriginRef.current = { x: e.clientX, y: e.clientY };
-                        recentBoardHoldTimerRef.current = setTimeout(() => {
-                          recentBoardLongPressedRef.current = true;
-                          recentBoardHoldTimerRef.current = null;
-                          void triggerLightHaptic();
-                          setRecentBoardMenuName(b.name);
-                        }, 450);
-                      }}
-                      onPointerMove={(e) => {
-                        const origin = recentBoardHoldOriginRef.current;
-                        if (!origin || !recentBoardHoldTimerRef.current) return;
-                        if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 10) {
-                          clearHoldTimer();
-                        }
-                      }}
-                      onPointerUp={clearHoldTimer}
-                      onPointerLeave={clearHoldTimer}
-                      onPointerCancel={clearHoldTimer}
-                      onContextMenu={(e) => {
-                        if (drawerTab !== 'recent') return;
-                        e.preventDefault();
-                        clearHoldTimer();
-                        setRecentBoardMenuName(b.name);
-                      }}
-                      onClick={() => {
-                        if (recentBoardLongPressedRef.current) {
-                          recentBoardLongPressedRef.current = false;
-                          return;
-                        }
-                        openBoardRoom(b.name);
-                      }}
-                      className={`px-3.5 py-2.5 flex items-center justify-between gap-1.5 cursor-pointer select-none transition-colors ${
-                        isPinnedRecent
-                          ? 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)]'
-                          : 'bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)]'
-                      }`}
-                    >
-                      <div className="min-w-0 flex items-center gap-1.5">
-                        {isPinnedRecent && (
-                          <span className="text-[var(--kn-text-primary)] shrink-0 inline-flex" title="固定表示中">
-                            <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                              <path d="M12 17v5" />
-                              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
-                            </svg>
-                          </span>
-                        )}
-                        <span className={`text-[12px] truncate ${isPinnedRecent ? 'font-bold text-[var(--kn-text-primary)]' : 'font-medium text-[var(--kn-text-primary)]'}`}>
-                          {b.name}
-                        </span>
-                        {b.minor && (
-                          <span className="crayon-blue-badge font-num text-[11px] px-1 py-0.5 rounded font-semibold inline-flex items-center shrink-0">
-                            <AppIcon name="boardM" className="w-2.5 h-2.5" />
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (
-                            requireAuthForGuest(
-                              'お気に入り掲示板の同期と管理には、在学生認証（.ac.jp）が必要です。',
-                              'お気に入り設定は在学生認証が必要です'
-                            )
-                          ) {
-                            return;
-                          }
-                          props.onToggleBoardFav(b.id);
-                        }}
-                        aria-label="お気に入り切替"
-                        className={`text-[14px] leading-none shrink-0 smooth-tap ${
-                          b.fav ? 'text-[#FE9800]' : 'text-[var(--kn-text-muted)]'
-                        }`}
-                      >
-                        ★
-                      </button>
-                    </div>
-                  );
-                })}
-                {drawerItems.length % 2 === 1 && <div className="bg-[var(--kn-surface)]" />}
-              </>
-            )}
-          </div>
+              {miniDirectoryItems.length > 0 && (
+                <>
+                  <div className="px-3.5 py-1.5 bg-[var(--kn-surface-subtle)] border-t border-[var(--kn-border-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)]">
+                    ユーザー作成ミニ板
+                  </div>
+                  <div className="grid grid-cols-2 gap-[1px] bg-[var(--kn-border-subtle)] border-t border-[var(--kn-border-subtle)]">
+                    {miniDirectoryItems.map((b) => renderBoardDirectoryCell(b, false))}
+                    {miniDirectoryItems.length % 2 === 1 && <div className="bg-[var(--kn-surface)]" />}
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-[1px] bg-[var(--kn-border-subtle)] anim-fade">
+              {favoriteDirectoryItems.length === 0 ? (
+                <div className="col-span-2 py-5 text-center text-[12px] text-[var(--kn-text-secondary)] bg-[var(--kn-surface)]">
+                  お気に入り登録された掲示板はありません
+                </div>
+              ) : (
+                <>
+                  {favoriteDirectoryItems.map((b) => renderBoardDirectoryCell(b, true))}
+                  {favoriteDirectoryItems.length % 2 === 1 && <div className="bg-[var(--kn-surface)]" />}
+                </>
+              )}
+            </div>
+          )
         )}
       </div>
 
@@ -2064,6 +2127,23 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
       {/* HOT Feed List + FMKorea-style Pagination */}
       <div className="mx-3.5 space-y-3">
+        {activeCourseTagFilter && (
+          <div className="px-3 py-2 kn-section-card flex items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-[var(--kn-text-primary)] truncate">
+              <span className="text-[var(--kn-brand)] font-semibold">#{activeCourseTagFilter}</span> の投稿を表示中
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveCourseTagFilter(null);
+                setHotPage(1);
+              }}
+              className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 smooth-tap"
+            >
+              解除
+            </button>
+          </div>
+        )}
         {pagedHotPosts.length === 0 ? (
           props.isLoadingFeed || homePull.refreshing ? (
             showHomeFeedSkeleton ? <SkeletonLoader variant="board" /> : null
@@ -2282,6 +2362,20 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 armed={roomPull.armed}
               />
               <div ref={roomPull.contentRef} className="space-y-3 min-h-full">
+              {activeCourseTagFilter && (
+                <div className="px-3 py-2 kn-section-card flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-medium text-[var(--kn-text-primary)] truncate">
+                    <span className="text-[var(--kn-brand)] font-semibold">#{activeCourseTagFilter}</span> で絞り込み中
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveCourseTagFilter(null)}
+                    className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 smooth-tap"
+                  >
+                    解除
+                  </button>
+                </div>
+              )}
               {!canReadMiniBoardPosts(miniMetaMap[activeBoardRoom], miniActorId, props.isMasterUser) ? (
                 <EmptyStateCard
                   borderless
@@ -2826,6 +2920,66 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       ]}
                     />
                   </div>
+                  {myCourseTagOptions.length > 0 && (
+                    <div className="space-y-1.5 shrink-0">
+                      <span className="block text-[12px] font-bold text-[var(--kn-text-secondary)]">
+                        時間割の講義タグ（任意）
+                      </span>
+                      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setComposeCourseTag('')}
+                          className={`px-2.5 py-1 kn-control text-[11.5px] font-medium border shrink-0 transition smooth-tap ${
+                            !composeCourseTag
+                              ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)] font-semibold'
+                              : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)]'
+                          }`}
+                        >
+                          なし
+                        </button>
+                        {myCourseTagOptions.map((courseName) => {
+                          const selected = composeCourseTag === courseName;
+                          return (
+                            <button
+                              key={courseName}
+                              type="button"
+                              onClick={() => setComposeCourseTag(selected ? '' : courseName)}
+                              className={`px-2.5 py-1 kn-control text-[11.5px] font-medium border shrink-0 max-w-[160px] truncate transition smooth-tap ${
+                                selected
+                                  ? 'bg-[var(--kn-brand)] border-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-semibold'
+                                  : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)]'
+                              }`}
+                            >
+                              #{courseName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                  {composeBoard !== 'フリマ・譲ります' && (
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] shrink-0">
+                      <span className="text-[12px] font-semibold text-[var(--kn-text-primary)]">
+                        質問ステータス（回答受付中）
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={effectiveComposeIsQuestion}
+                        onClick={() => {
+                          const nextVal = !effectiveComposeIsQuestion;
+                          setComposeQuestionOverride(nextVal);
+                        }}
+                        className={`px-2.5 py-1 kn-control text-[11px] font-bold transition smooth-tap ${
+                          effectiveComposeIsQuestion
+                            ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                            : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] border border-[var(--kn-border-subtle)]'
+                        }`}
+                      >
+                        {effectiveComposeIsQuestion ? 'ON' : 'OFF'}
+                      </button>
+                    </div>
+                  )}
                   {composeBoard === 'フリマ・譲ります' && (
                     <div className="rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] border-0 p-3 space-y-2.5 shrink-0">
                       <div className="flex items-center justify-between gap-2">
@@ -3164,7 +3318,52 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               <div ref={postSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4">
                 <div>
                   <h2 className="text-[16px] font-bold leading-[1.4]">{activePost.title}</h2>
+                  {(activePost.courseTag || (activePost.board !== 'フリマ・譲ります' && activePost.questionStatus)) && (
+                    <div className="mt-2 flex items-center gap-2.5 flex-wrap">
+                      {activePost.board !== 'フリマ・譲ります' && activePost.questionStatus && (
+                        activePost.isMine && props.onToggleQuestionStatus ? (
+                          <button
+                            type="button"
+                            onClick={() => props.onToggleQuestionStatus?.(activePost.id)}
+                            title="タップして質問ステータスを切替"
+                            className={`px-2.5 py-0.5 rounded-[var(--kn-radius-xs)] text-[11px] font-semibold smooth-tap bg-[var(--kn-surface-subtle)] ${
+                              activePost.questionStatus === '解決済み'
+                                ? 'text-[var(--kn-text-muted)]'
+                                : 'text-[var(--kn-brand)]'
+                            }`}
+                          >
+                            {activePost.questionStatus} · 切替
+                          </button>
+                        ) : (
+                          <span
+                            className={`px-2 py-0.5 rounded-[var(--kn-radius-xs)] text-[11px] font-semibold bg-[var(--kn-surface-subtle)] ${
+                              activePost.questionStatus === '解決済み'
+                                ? 'text-[var(--kn-text-muted)]'
+                                : 'text-[var(--kn-brand)]'
+                            }`}
+                          >
+                            {activePost.questionStatus}
+                          </span>
+                        )
+                      )}
+                      {activePost.courseTag && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const tag = activePost.courseTag!;
+                            setDetailPostId(null);
+                            setActiveCourseTagFilter(tag);
+                            setHotPage(1);
+                          }}
+                          className="inline-flex items-center text-[12px] font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-brand)] border-b border-[var(--kn-border-subtle)] leading-tight pb-[1px] smooth-tap"
+                        >
+                          #{activePost.courseTag}
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {activePost.board === 'フリマ・譲ります' && (() => {
+                    const detailFleaStatus = normalizeFleaPostStatus(activePost.fleaStatus);
                     const detailSpot = parseFleaSpotValue(
                       activePost.fleaSpot,
                       activePost.fleaSpotCoords?.lat,
@@ -3180,11 +3379,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                 onClick={() => props.onCycleFleaStatus?.(activePost.id)}
                                 className="px-2 py-0.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] smooth-tap"
                               >
-                                {activePost.fleaStatus ?? '募集中'}
+                                {detailFleaStatus}
                               </button>
                             ) : (
                               <span className="px-2 py-0.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)]">
-                                {activePost.fleaStatus ?? '募集中'}
+                                {detailFleaStatus}
                               </span>
                             )}
                             <span className="text-[11px] font-bold text-[var(--kn-text-secondary)]">
@@ -3627,67 +3826,225 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         onConfirm={() => {
           if (!pendingTransitAdd) return;
           props.onAddCustomTransitFavorite?.(pendingTransitAdd.kind, pendingTransitAdd.value);
-          props.onToast(`「${pendingTransitAdd.value}」をお気に入りに追加しました`);
           setCustomTransitInput('');
           setPendingTransitAdd(null);
         }}
       />
 
+      {cardActionMenuId && (() => {
+        const p = props.posts.find((item) => item.id === cardActionMenuId);
+        if (!p) return null;
+        const boardMiniMeta = miniMetaMap[p.board];
+        const viewerStaffRole = boardMiniMeta
+          ? getMiniBoardRole(boardMiniMeta, miniActorId, props.nickname)
+          : null;
+        const canStaffModerate = Boolean(boardMiniMeta && (viewerStaffRole !== null || props.isMasterUser));
+        const isPinnedNotice = boardMiniMeta?.pinnedNoticePostId === p.id;
+        const authorBanned = Boolean(boardMiniMeta?.bannedAuthorNames?.includes(p.author));
+        const actions = [
+          ...(canStaffModerate && boardMiniMeta
+            ? [
+                {
+                  key: 'pinNotice',
+                  label: isPinnedNotice ? '固定お知らせ解除' : '板内お知らせに固定',
+                  tone: 'warning' as const,
+                  onClick: () => {
+                    const nextMeta: MiniBoardMetaRecord = {
+                      ...boardMiniMeta,
+                      pinnedNoticePostId: isPinnedNotice ? null : p.id,
+                    };
+                    const nextMap = { ...miniMetaMap, [p.board]: nextMeta };
+                    saveMiniBoardMetaMap(props.uni, nextMap);
+                    setMiniMetaMap(nextMap);
+                    setCardActionMenuId(null);
+                  },
+                },
+                ...(props.onDeletePost
+                  ? [
+                      {
+                        key: 'staffDelete',
+                        label: 'スタッフ管理削除',
+                        tone: 'danger' as const,
+                        onClick: () => {
+                          setCardActionMenuId(null);
+                          props.onDeletePost?.(p.id);
+                        },
+                      },
+                    ]
+                  : []),
+                ...(!p.anon && !p.isMine
+                  ? [
+                      {
+                        key: 'banAuthor',
+                        label: authorBanned ? '書込制限を解除' : 'この板で書込制限',
+                        onClick: () => {
+                          const prevBanned = boardMiniMeta.bannedAuthorNames ?? [];
+                          const nextBanned = authorBanned
+                            ? prevBanned.filter((n) => n !== p.author)
+                            : [...prevBanned, p.author];
+                          const nextMeta: MiniBoardMetaRecord = {
+                            ...boardMiniMeta,
+                            bannedAuthorNames: nextBanned,
+                          };
+                          const nextMap = { ...miniMetaMap, [p.board]: nextMeta };
+                          saveMiniBoardMetaMap(props.uni, nextMap);
+                          setMiniMetaMap(nextMap);
+                          setCardActionMenuId(null);
+                        },
+                      },
+                    ]
+                  : []),
+              ]
+            : []),
+          ...(p.isMine && p.board === 'フリマ・譲ります' && FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket && props.onCycleFleaStatus
+            ? [
+                {
+                  key: 'fleaStatus',
+                  label: '取引ステータスを切り替え',
+                  badge: normalizeFleaPostStatus(p.fleaStatus),
+                  onClick: () => {
+                    props.onCycleFleaStatus?.(p.id);
+                    setCardActionMenuId(null);
+                  },
+                },
+              ]
+            : []),
+          ...(p.isMine && p.board !== 'フリマ・譲ります' && p.questionStatus && props.onToggleQuestionStatus
+            ? [
+                {
+                  key: 'questionStatus',
+                  label: p.questionStatus === '解決済み' ? '回答受付中に戻す' : '質問を解決済みにする',
+                  badge: p.questionStatus,
+                  onClick: () => {
+                    props.onToggleQuestionStatus?.(p.id);
+                    setCardActionMenuId(null);
+                  },
+                },
+              ]
+            : []),
+          ...(p.isMine && props.onDeletePost
+            ? [
+                {
+                  key: 'delete',
+                  label: 'この投稿を削除',
+                  tone: 'danger' as const,
+                  onClick: () => {
+                    setCardActionMenuId(null);
+                    setPendingConfirm({
+                      title: 'この投稿を削除しますか？',
+                      message: 'あなたが投稿したスレッドとコメントを完全に削除します。',
+                      confirmLabel: '削除する',
+                      danger: true,
+                      onConfirm: () => {
+                        setPendingConfirm(null);
+                        props.onDeletePost?.(p.id);
+                      },
+                    });
+                  },
+                },
+              ]
+            : []),
+          {
+            key: 'hide',
+            label: 'この投稿を非表示',
+            onClick: () => {
+              props.onHidePost(p.id);
+              setCardActionMenuId(null);
+            },
+          },
+          {
+            key: 'report',
+            label: '通報する',
+            tone: 'danger' as const,
+            onClick: () => {
+              setCardActionMenuId(null);
+              setPendingConfirm({
+                title: 'この投稿を通報しますか？',
+                message: '不適切な投稿としてコミュニティ運営・モデレーションへ報告します。',
+                confirmLabel: '通報する',
+                danger: true,
+                onConfirm: () => {
+                  setPendingConfirm(null);
+                  props.onReportPost(p.id);
+                },
+              });
+            },
+          },
+          ...(!p.isMine && props.onBlockAuthor
+            ? [
+                {
+                  key: 'block',
+                  label: '投稿者をブロック',
+                  tone: 'danger' as const,
+                  onClick: () => {
+                    setCardActionMenuId(null);
+                    setPendingConfirm({
+                      title: `${p.author}さんをブロックしますか？`,
+                      message: '今後この投稿者の投稿がタイムラインに表示されなくなります。',
+                      confirmLabel: 'ブロックする',
+                      danger: true,
+                      onConfirm: () => {
+                        setPendingConfirm(null);
+                        props.onBlockAuthor?.(p.author);
+                      },
+                    });
+                  },
+                },
+              ]
+            : []),
+          ...(props.onOpenLegalReport
+            ? [
+                {
+                  key: 'legal',
+                  label: '権利・削除申告',
+                  onClick: () => {
+                    props.onOpenLegalReport?.(`投稿「${p.title}」`);
+                    setCardActionMenuId(null);
+                  },
+                },
+              ]
+            : []),
+        ];
+        return (
+          <TossActionPopup
+            open
+            title={p.title}
+            subtitle={p.board}
+            dataAttr={{ 'data-card-action-menu': 'true' }}
+            actions={actions}
+            onClose={() => setCardActionMenuId(null)}
+          />
+        );
+      })()}
+
       {recentBoardMenuName && (() => {
         const isPinned = pinnedRecentSet.has(recentBoardMenuName);
         return (
-          <ModalPortal>
-            <div className="absolute inset-0 z-50 flex items-end justify-center p-0">
-              <div onClick={() => setRecentBoardMenuName(null)} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
-              <div
-                ref={recentBoardMenuSwipe.sheetRef}
-                {...recentBoardMenuSwipe.sheetHandlers}
-                className="relative w-full max-w-full bg-[var(--kn-surface-elevated)] rounded-t-[var(--kn-radius-sheet)] shadow-[var(--kn-shadow-sheet)] p-4 safe-sheet-pb space-y-2.5 anim-up"
-              >
-                <div {...recentBoardMenuSwipe.handleHandlers} className="w-10 h-1 bg-[var(--kn-border-strong)] rounded-full mx-auto mb-1 cursor-grab" />
-                <div className="px-1 pb-2 border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="kn-title truncate">{recentBoardMenuName}</span>
-                    {isPinned && (
-                      <span className="px-2 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0">
-                        固定中
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="閉じる"
-                    onClick={() => setRecentBoardMenuName(null)}
-                    className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 smooth-tap"
-                  >
-                    <AppIcon name="close" className="w-4 h-4" />
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleTogglePinRecentBoard(recentBoardMenuName)}
-                  className="w-full px-4 py-3 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-[13px] font-bold text-[var(--kn-text-primary)] transition-colors smooth-tap"
-                >
-                  <span className="inline-flex items-center gap-2 min-w-0">
-                    <svg className="w-4 h-4 text-[var(--kn-text-primary)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M12 17v5" />
-                      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
-                    </svg>
-                    <span className="truncate">{isPinned ? 'ピン留めを解除する' : '最近訪問にピン留めする'}</span>
-                  </span>
-                  <span className="text-[12px] text-[var(--kn-text-secondary)] shrink-0">{isPinned ? '解除' : '固定'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteRecentBoard(recentBoardMenuName)}
-                  className="w-full px-4 py-3 rounded-[var(--kn-radius-md)] bg-[#FFEEEE] hover:bg-[#FFEEEE] flex items-center justify-between text-[13px] font-bold text-[#D22030] transition-colors smooth-tap"
-                >
-                  <span>最近訪問の履歴から削除</span>
-                  <span className="text-[12px] shrink-0">削除</span>
-                </button>
-              </div>
-            </div>
-          </ModalPortal>
+          <TossActionPopup
+            open
+            title={recentBoardMenuName}
+            badge={isPinned ? '固定中' : undefined}
+            actions={[
+              {
+                key: 'pin',
+                label: isPinned ? 'ピン留めを解除する' : '最近訪問にピン留めする',
+                badge: isPinned ? '解除' : '固定',
+                onClick: () => handleTogglePinRecentBoard(recentBoardMenuName),
+              },
+              ...(recentBoardNames.includes(recentBoardMenuName) || isPinned
+                ? [
+                    {
+                      key: 'delete',
+                      label: '最近訪問の履歴から削除',
+                      badge: '削除',
+                      tone: 'danger' as const,
+                      onClick: () => handleDeleteRecentBoard(recentBoardMenuName),
+                    },
+                  ]
+                : []),
+            ]}
+            onClose={() => setRecentBoardMenuName(null)}
+          />
         );
       })()}
 

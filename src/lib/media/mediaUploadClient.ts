@@ -159,11 +159,13 @@ export async function uploadImageHybrid(params: {
   purpose: MediaPurpose;
   mode?: MediaQualityMode;
   threadId?: string;
+  /** Optional already-processed result to skip duplicate compression/hashing. */
+  preprocessed?: ProcessedImageResult;
   /** When true, leaves `media_assets.status = 'pending'` until `confirmUploadedMediaAsset` is called on publish. */
   deferConfirm?: boolean;
 }): Promise<HybridUploadOutcome> {
   const safeMode: MediaQualityMode = params.purpose === 'avatar' ? 'standard' : (params.mode ?? 'standard');
-  const processed = await processImageForUpload(params.file, params.purpose, safeMode);
+  const processed = params.preprocessed ?? (await processImageForUpload(params.file, params.purpose, safeMode));
 
   if (!isMediaWorkerConfigured()) {
     return { ok: false, via: 'fallback-needed', processed };
@@ -235,26 +237,30 @@ export async function uploadImageHybrid(params: {
       return { ok: false, via: 'fallback-needed', processed, error: 'PRESIGN_INCOMPLETE' };
     }
 
-    // Direct R2 PUT (main + thumbnail) with strict Content-Type & retry
-    await uploadWithExponentialBackoff(async () => {
-      const putMain = await fetch(presign.uploadUrl!, {
-        method: 'PUT',
-        headers: { 'Content-Type': processed.contentType },
-        body: processed.blob,
-      });
-      if (!putMain.ok) throw new Error(`R2_PUT_MAIN_${putMain.status}`);
-    });
-
-    if (presign.thumbUploadUrl) {
-      await uploadWithExponentialBackoff(async () => {
-        const putThumb = await fetch(presign.thumbUploadUrl!, {
+    // Direct R2 PUT (main + thumbnail in parallel) with strict Content-Type & retry
+    const putTasks: Array<Promise<void>> = [
+      uploadWithExponentialBackoff(async () => {
+        const putMain = await fetch(presign.uploadUrl!, {
           method: 'PUT',
-          headers: { 'Content-Type': processed.thumbContentType },
-          body: processed.thumbBlob,
+          headers: { 'Content-Type': processed.contentType },
+          body: processed.blob,
         });
-        if (!putThumb.ok) throw new Error(`R2_PUT_THUMB_${putThumb.status}`);
-      });
+        if (!putMain.ok) throw new Error(`R2_PUT_MAIN_${putMain.status}`);
+      }),
+    ];
+    if (presign.thumbUploadUrl) {
+      putTasks.push(
+        uploadWithExponentialBackoff(async () => {
+          const putThumb = await fetch(presign.thumbUploadUrl!, {
+            method: 'PUT',
+            headers: { 'Content-Type': processed.thumbContentType },
+            body: processed.thumbBlob,
+          });
+          if (!putThumb.ok) throw new Error(`R2_PUT_THUMB_${putThumb.status}`);
+        })
+      );
     }
+    await Promise.all(putTasks);
 
     // Confirm attachment (pending -> attached) unless caller explicitly defers confirm until post publish
     if (!params.deferConfirm) {

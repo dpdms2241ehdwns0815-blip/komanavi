@@ -2123,7 +2123,7 @@ export function saveDataUrlPngSync(dataUrl: string, filename: string): boolean {
   const androidSaver = getAndroidFileSaverBridge();
   if (androidSaver?.saveFile) {
     void androidSaver
-      .saveFile({ filename, mimeType: 'image/png', dataUrlOrBase64: dataUrl, showNativeToast: true })
+      .saveFile({ filename, mimeType: 'image/png', dataUrlOrBase64: dataUrl, showNativeToast: false })
       .catch(() => {});
     return true;
   }

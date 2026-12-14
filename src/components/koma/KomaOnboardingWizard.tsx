@@ -1020,7 +1020,7 @@ export function KomaOnboardingWizard({
                       handleAddCustomFocus();
                     }
                   }}
-                  placeholder="自由に追加（例：公認会計士・建築）"
+                  placeholder="自由に追加（例：資格勉強・建築）"
                   className="flex-1 min-w-0 bg-[var(--kn-surface)] focus:ring-[1.5px] focus:ring-[var(--kn-border-focus)] rounded-[var(--kn-radius-sm)] px-3.5 py-2 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none transition"
                 />
                 <button

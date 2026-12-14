@@ -551,7 +551,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                       <AppIcon name="folder" className="w-4 h-4" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[13px] font-bold text-ink-primary">内部ストレージ・ファイル</div>
+                      <div className="text-[13px] font-bold text-ink-primary">端末のファイル</div>
                       <div className="text-[10.5px] text-[var(--kn-text-muted)] truncate">PDF・資料・TXT・CSV (12MBまで)</div>
                     </div>
                     <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />

@@ -544,7 +544,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
       if (active.overTrash) {
         void hapticMedium();
         propsRef.current.onDeleteCourse(dragged.id);
-        propsRef.current.onToast?.(`「${dragged.name}」を時間割から削除しました`);
       } else if (
         active.hoverDay !== null &&
         active.hoverPeriod !== null &&
@@ -591,11 +590,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         propsRef.current.onUpdateCourse(dragged.id, { day: targetDay, period: targetPeriod });
         if (occupant) {
           propsRef.current.onUpdateCourse(occupant.id, { day: dragged.day, period: dragged.period });
-          propsRef.current.onToast?.(`「${dragged.name}」と「${occupant.name}」を入れ替えました`);
-        } else {
-          propsRef.current.onToast?.(
-            `「${dragged.name}」を${DAYS[targetDay]}${formatCoursePeriodLabel({ period: targetPeriod, spanPeriods: draggedSpan })}へ移動しました`
-          );
         }
 
         setTtDropBounceId(dragged.id);
@@ -1176,7 +1170,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     if (isIosDevice() && sharePreviewUrl) {
       const outcome = saveOrShareViralCardSync(buildTimetableShareSpec(), sharePreviewUrl, 'share');
       if (outcome === 'shared') {
-        props.onToast?.('「画像を保存」で写真アプリに保存できます');
         return;
       }
     }
@@ -1186,9 +1179,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
       : shareCanvasEl
         ? saveCanvasAsPngSync(shareCanvasEl, filename)
         : false;
-    if (ok) {
-      props.onToast?.('高画質時間割画像 (PNG) を保存しました');
-    } else {
+    if (!ok) {
       props.onToast?.('画像を長押しして「画像を保存」をお試しください');
     }
   };
@@ -1204,11 +1195,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         }
       })();
     const outcome = saveOrShareViralCardSync(buildTimetableShareSpec(), readyUrl, 'share');
-    if (outcome === 'shared') {
-      props.onToast?.('シェアシートを開きました');
-    } else if (outcome === 'downloaded') {
-      props.onToast?.('高画質時間割画像 (PNG) を保存しました');
-    } else {
+    if (outcome !== 'shared' && outcome !== 'downloaded') {
       props.onToast?.('共有できない場合は「PNGとして保存」をお使いください');
     }
   };
@@ -1371,11 +1358,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
       billingSource: res.billingSource,
     });
     setExamTipsRefreshing(false);
-    if (res.alreadyUpgraded) {
-      props.onToast?.('分析済みの内容を表示しました');
-    } else if (upgrade || forceRefresh) {
-      props.onToast?.(`${res.attribution} で更新しました`);
-    }
   };
 
   useEffect(() => {
@@ -1465,9 +1447,8 @@ function TimetableChapterInner(props: TimetableChapterProps) {
             if (cleared) {
               setDetailCourseId(null);
               setAddSlot(null);
-              props.onToast?.(`Plan ${props.activePlan} の講義をすべて削除しました`);
             } else {
-              props.onToast?.('講義の一括削除に失敗しました。通信状況を確認して再試行してください。');
+              props.onToast?.('一括削除できませんでした。もう一度試してください');
             }
           } finally {
             setClearingAll(false);
@@ -1509,7 +1490,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                         setPlanMenuOpen(false);
                         setEnabledPlans(['A', 'B', 'C']);
                         props.onSelectPlan('C');
-                        props.onToast?.('Plan C を追加しました（最大3プラン）');
                       }}>
                       + プラン追加
                     </button>
@@ -2120,7 +2100,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                         const calRange: readonly [string, string] | undefined = startT && endT ? [startT, endT] : classHours?.[activeCourse.period - 1];
                         const url = buildGoogleCalendarCourseUrl(props.uni, activeCourse, calRange);
                         window.open(url, '_blank', 'noopener,noreferrer');
-                        props.onToast?.('Googleカレンダーの予定作成画面を開きました');
                       }}
                       className="px-2.5 py-0.5 kn-control text-[11px] font-semibold bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors"
                     >
@@ -2293,11 +2272,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                         disabled={disabled}
                         onClick={() => {
                           props.onUpdateCourse(activeCourse.id, { spanPeriods: spanOpt });
-                          props.onToast?.(
-                            spanOpt > 1
-                              ? `${formatCoursePeriodLabel({ period: activeCourse.period, spanPeriods: spanOpt })}の連続講義に設定しました`
-                              : `${activeCourse.period}限のみの講義に変更しました`
-                          );
                         }}
                         className={`px-2.5 py-1 kn-control font-num text-[11px] font-bold transition-colors smooth-tap disabled:opacity-40 ${
                           currentSpan === spanOpt
@@ -2797,7 +2771,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                           props.onAddReview(activeCourse.id, txt);
                           props.onAddCourseReview?.(courseKey, payload);
                           setReviewInput('');
-                          props.onToast?.('レビューを投稿しました');
                         },
                       });
                     }}
@@ -2933,7 +2906,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                 {addSlotCandidates.length === 0 ? (
                   <EmptyStateCard
                     icon="search"
-                    title="一致する講義が見つかりませんでした"
+                    title="一致する講義がありません"
                     action={
                       <button
                         type="button"
@@ -3435,7 +3408,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
             } else {
               props.onAddReview(activeCourse.id, review.comment);
             }
-            props.onToast?.('在学生レビューを投稿しました');
           }}
           onClose={() => setReviewWriteOpen(false)}
         />
@@ -3510,7 +3482,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
               </div>
               <h3 className="kn-title">個人AI APIキーが未登録です</h3>
               <p className="kn-meta leading-[1.6]">
-                マイAIチューターはご自身のAPIキーを登録している場合のみ利用できます。設定から登録してください。
+                マイAIチューターは自分のAPIキーを登録すると使えます。
               </p>
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button

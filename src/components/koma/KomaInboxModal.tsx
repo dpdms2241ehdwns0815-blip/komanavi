@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
+import { TossActionPopup } from '@/components/TossActionPopup';
 import { useCommunitySwipe } from './useCommunitySwipe';
 import { hapticLight } from '@/lib/haptics';
 import { ChatListMessagePreview } from '@/components/chat/ChatListMessagePreview';
@@ -383,46 +384,6 @@ export function KomaInboxModal({
                         >
                           •••
                         </button>
-                        {openMenuReqId === req.id && (
-                          <div
-                            data-inbox-req-menu="true"
-                            onClick={(e) => e.stopPropagation()}
-                            className="absolute right-0 top-8 z-20 w-28 rounded-[16px] bg-[var(--kn-surface)] shadow-[0_10px_28px_rgba(0,0,0,0.14)] ring-1 ring-black/[0.06] py-1 overflow-hidden"
-                          >
-                            {onBlockRequest && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenMenuReqId(null);
-                                  void hapticLight();
-                                  onBlockRequest(req);
-                                }}
-                                className="w-full px-3.5 py-2.5 text-left text-[12px] font-semibold text-[#D22030] hover:bg-[var(--kn-surface-subtle)]"
-                              >
-                                ブロック
-                              </button>
-                            )}
-                            {onReportRequest && !reportedRequestIds.includes(req.id) && (
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  setOpenMenuReqId(null);
-                                  void hapticLight();
-                                  try {
-                                    await onReportRequest(req);
-                                    setReportedRequestIds((prev) => [...prev, req.id]);
-                                    onToast?.(`${req.profile.name}さんのリクエストを通報しました`);
-                                  } catch {
-                                    onToast?.('通報できませんでした。もう一度お試しください。');
-                                  }
-                                }}
-                                className="w-full px-3.5 py-2.5 text-left text-[12px] font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)]"
-                              >
-                                通報
-                              </button>
-                            )}
-                          </div>
-                        )}
                       </div>
                     </div>
 
@@ -680,79 +641,113 @@ export function KomaInboxModal({
 
           </div>
 
-          {/* Apple iOS Action Sheet for Long-Press Thread Settings */}
-          {actionSheetThread && (
-            <div
-              className="absolute inset-0 z-50 bg-black/35 flex items-end justify-center p-3 pb-[max(0.85rem,env(safe-area-inset-bottom))]"
-              onClick={() => setActionSheetThread(null)}
-            >
-              <div
-                className="w-full max-w-full space-y-2 anim-up"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="kn-inbox-list rounded-[20px] bg-[var(--kn-surface)] overflow-hidden">
-                  <div className="px-4 py-2.5 text-center text-[11.5px] font-semibold text-[var(--kn-text-secondary)] truncate">
-                    {actionSheetThread.kind === 'group' ? actionSheetThread.room.title : actionSheetThread.thread.name}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
+          {actionSheetThread && (() => {
+            const isGroup = actionSheetThread.kind === 'group';
+            const isPinnedItem = isGroup
+              ? pinnedGroupRoomIds.includes(actionSheetThread.room.id)
+              : pinnedThreadIds.includes(actionSheetThread.thread.id);
+            const isMutedItem = isGroup
+              ? mutedGroupRoomIds.includes(actionSheetThread.room.id)
+              : mutedThreadIds.includes(actionSheetThread.thread.id);
+            return (
+              <TossActionPopup
+                open
+                title={isGroup ? actionSheetThread.room.title : actionSheetThread.thread.name}
+                actions={[
+                  {
+                    key: 'pin',
+                    label: isPinnedItem ? '上部の固定を解除' : 'トークを上部に固定',
+                    badge: isPinnedItem ? '解除' : '固定',
+                    onClick: () => {
                       if (actionSheetThread.kind === 'group') {
                         onTogglePinGroupRoom?.(actionSheetThread.room.id);
                       } else {
                         onTogglePinThread?.(actionSheetThread.thread.id);
                       }
                       setActionSheetThread(null);
-                    }}
-                    className="w-full px-4 py-3.5 text-center text-[14px] font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] transition-colors"
-                  >
-                    {(actionSheetThread.kind === 'group'
-                      ? pinnedGroupRoomIds.includes(actionSheetThread.room.id)
-                      : pinnedThreadIds.includes(actionSheetThread.thread.id))
-                      ? '上部の固定を解除'
-                      : 'トークを上部に固定'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
+                    },
+                  },
+                  {
+                    key: 'mute',
+                    label: isMutedItem ? '通知をオンにする' : '通知をオフにする',
+                    badge: isMutedItem ? 'ON' : 'OFF',
+                    onClick: () => {
                       if (actionSheetThread.kind === 'group') {
                         onToggleMuteGroupRoom?.(actionSheetThread.room.id);
                       } else {
                         onToggleMuteThread?.(actionSheetThread.thread.id);
                       }
                       setActionSheetThread(null);
-                    }}
-                    className="w-full px-4 py-3.5 text-center text-[14px] font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] transition-colors"
-                  >
-                    {(actionSheetThread.kind === 'group'
-                      ? mutedGroupRoomIds.includes(actionSheetThread.room.id)
-                      : mutedThreadIds.includes(actionSheetThread.thread.id))
-                      ? '通知をオンにする'
-                      : '通知をオフにする'}
-                  </button>
-                  {actionSheetThread.kind === 'thread' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onDeleteThread?.(actionSheetThread.thread.id);
-                        setActionSheetThread(null);
-                      }}
-                      className="w-full px-4 py-3.5 text-center text-[14px] font-bold text-[#F04452] hover:bg-[#FFEEEE] transition-colors"
-                    >
-                      トークを削除
-                    </button>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActionSheetThread(null)}
-                  className="kn-section-card w-full py-3.5 text-center text-[14px] font-bold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] transition-colors"
-                >
-                  キャンセル
-                </button>
-              </div>
-            </div>
-          )}
+                    },
+                  },
+                  ...(actionSheetThread.kind === 'thread'
+                    ? [
+                        {
+                          key: 'delete',
+                          label: 'トークを削除',
+                          badge: '削除',
+                          tone: 'danger' as const,
+                          onClick: () => {
+                            onDeleteThread?.(actionSheetThread.thread.id);
+                            setActionSheetThread(null);
+                          },
+                        },
+                      ]
+                    : []),
+                ]}
+                cancelLabel="キャンセル"
+                onClose={() => setActionSheetThread(null)}
+              />
+            );
+          })()}
+
+          {openMenuReqId && (() => {
+            const targetReq = incomingRequests.find((r) => r.id === openMenuReqId);
+            if (!targetReq) return null;
+            return (
+              <TossActionPopup
+                open
+                title={targetReq.profile.name}
+                subtitle={[targetReq.profile.faculty || targetReq.profile.sub, targetReq.profile.ageOrYear].filter(Boolean).join(' · ') || undefined}
+                dataAttr={{ 'data-inbox-req-menu': 'true' }}
+                actions={[
+                  ...(onBlockRequest
+                    ? [
+                        {
+                          key: 'block',
+                          label: 'ブロック',
+                          tone: 'danger' as const,
+                          onClick: () => {
+                            setOpenMenuReqId(null);
+                            void hapticLight();
+                            onBlockRequest(targetReq);
+                          },
+                        },
+                      ]
+                    : []),
+                  ...(onReportRequest && !reportedRequestIds.includes(targetReq.id)
+                    ? [
+                        {
+                          key: 'report',
+                          label: '通報',
+                          onClick: async () => {
+                            setOpenMenuReqId(null);
+                            void hapticLight();
+                            try {
+                              await onReportRequest(targetReq);
+                              setReportedRequestIds((prev) => [...prev, targetReq.id]);
+                            } catch {
+                              onToast?.('通報できませんでした。もう一度試してください');
+                            }
+                          },
+                        },
+                      ]
+                    : []),
+                ]}
+                onClose={() => setOpenMenuReqId(null)}
+              />
+            );
+          })()}
         </div>
       </div>
     </ModalPortal>

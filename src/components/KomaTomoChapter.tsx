@@ -118,6 +118,7 @@ import type {
   KomaPurposeBadge,
   KomaSpecs,
   KomaThread,
+  TimetableCourse,
   UniversityName,
 } from '@/types/komanavi';
 
@@ -154,6 +155,7 @@ interface KomaTomoChapterProps {
   myPrivateCustomCards: string[];
   myFreeSlotLabels?: string[];
   myCourseNames?: string[];
+  myCourses?: TimetableCourse[];
   mapCenter?: [number, number];
   blockedUserIds?: string[];
   onBlockProfile?: (profileId: string, name: string) => Promise<void> | void;
@@ -285,9 +287,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       ? pinnedKthIds.filter((id) => id !== kthId)
       : [...pinnedKthIds, kthId];
     persistKomaThreadPrefs({ pinned: nextPinned });
-    props.onToast?.(
-      nextPinned.includes(kthId) ? 'トークを上部に固定しました' : '固定を解除しました'
-    );
   };
 
   const toggleKomaMute = (kthId: string) => {
@@ -296,9 +295,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       : [...mutedKthIds, kthId];
     persistKomaThreadPrefs({ muted: nextMuted });
     if (nextMuted.includes(kthId)) props.onMarkThreadRead(kthId);
-    props.onToast?.(
-      nextMuted.includes(kthId) ? '通知をオフにしました' : '通知をオンにしました'
-    );
   };
   const [matchCelebrateProf, setMatchCelebrateProf] = useState<KomaProfile | null>(null);
   const [followingIds, setFollowingIds] = useState<string[]>([]);
@@ -392,7 +388,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       : [...pinnedGroupRoomIds, roomId];
     setPinnedGroupRoomIds(nextPinned);
     writeCachedJson(groupPinStorageKey, nextPinned);
-    props.onToast?.(nextPinned.includes(roomId) ? 'トークをピン留めしました' : 'ピン留めを解除しました');
   };
   const toggleGroupRoomMute = (roomId: string) => {
     const nextMuted = mutedGroupRoomIds.includes(roomId)
@@ -400,7 +395,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       : [...mutedGroupRoomIds, roomId];
     setMutedGroupRoomIds(nextMuted);
     writeCachedJson(groupMuteStorageKey, nextMuted);
-    props.onToast?.(nextMuted.includes(roomId) ? '通知をオフにしました' : '通知をオンにしました');
   };
   const [feedExternalPostId, setFeedExternalPostId] = useState<string | null>(null);
   const [pendingShareFeedGroup, setPendingShareFeedGroup] = useState<{ id: string; title: string; category: string } | null>(null);
@@ -818,7 +812,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       triggerMatchPush(kthId);
     }
     void hapticSuccess();
-    props.onToast?.(`${req.profile.name}さんのリクエストを承認しトークを開始しました`);
   };
 
   const handleDeclineIncomingRequest = (req: KomaIncomingTalkRequest) => {
@@ -829,12 +822,11 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     markRequestStatus(req.profile.id, 'declined');
     setKomaCooldowns(recordKomaRequestRejected(cooldownScope, req.profile.id));
     void hapticLight();
-    props.onToast?.('トークリクエストを辞退しました');
   };
 
   const handleBlockFromRequest = async (req: KomaIncomingTalkRequest) => {
     if (!props.onBlockProfile || !props.userId) {
-      props.onToast?.('ログイン状態を確認できません。再ログインしてください。');
+      props.onToast?.('ログイン状態を確認できません。再ログインしてください');
       return;
     }
     try {
@@ -845,7 +837,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       }
       await markRequestStatus(req.profile.id, 'declined');
     } catch {
-      props.onToast?.('ブロックに失敗しました。もう一度お試しください。');
+      props.onToast?.('ブロックできませんでした。もう一度試してください');
     }
   };
 
@@ -1186,7 +1178,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       qa: cleanQa,
     });
     requestFirstKomaTour();
-    props.onToast?.('コマ友の初期登録が完了しました！');
   };
 
   const handleSaveMyCard = () => {
@@ -1510,7 +1501,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   {props.uni} のグループ募集
                 </div>
                 <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed">
-                  3名以上の募集・参加は在学生認証後に利用できます。
+                  在学生認証すると3名以上の募集・参加ができます
                 </p>
               </div>
               <button
@@ -1518,7 +1509,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 data-tutorial-target="tutorial-koma-create-group"
                 onClick={() =>
                   props.onRequireAuthGate?.(
-                    '3名以上の勉強会・カフェ募集の作成・参加は、在学生認証（.ac.jp）後に利用できます。',
+                    '在学生認証（.ac.jp）すると3名以上の募集・参加ができます',
                     '募集の作成・参加は在学生限定です'
                   )
                 }
@@ -1540,7 +1531,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 </h2>
                 <p className="text-[12.5px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal]">
                   <span className="font-num font-semibold">.ac.jp</span>
-                  の認証後、同じ大学の募集やキャンパスフィードを利用できます。
+                  認証すると、同じ大学の募集やフィードが使えます
                 </p>
               </div>
               <button
@@ -2264,7 +2255,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   setPendingConfirm(null);
                   setSheetProfileId(null);
                 } catch (error) {
-                  props.onToast?.(error instanceof Error ? error.message : '報告・ブロックに失敗しました。再試行してください。');
+                  props.onToast?.(error instanceof Error ? error.message : '通報・ブロックできませんでした。もう一度試してください');
                 }
               },
             })
@@ -2335,7 +2326,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
               : [...deletedKthIds, kthId];
             persistKomaThreadPrefs({ deleted: nextDeleted });
             props.onMarkThreadRead(kthId);
-            props.onToast?.('トークを削除しました');
           }}
           onRefresh={props.onRefresh}
           onCloseInbox={() => {
@@ -2437,7 +2427,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                             <span className="truncate">マップに表示済</span>
                           </>
                         ) : (
-                          <span className="truncate">オンラインの友だちに追加</span>
+                          <span className="truncate">マップに表示</span>
                         )}
                       </button>
                     }
@@ -2790,7 +2780,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
               setPendingConfirm(null);
               setKomaTourActive(false);
               setKomaMainView('groups');
-              props.onToast?.('コマ友チュートリアルを完了しました！');
             } else {
               const targetId = KOMA_POST_ONBOARDING_STEPS[next]?.targetId;
               if (targetId === 'tutorial-koma-tab-groups' || targetId === 'tutorial-koma-create-group') {
@@ -2806,7 +2795,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             setPendingConfirm(null);
             setKomaTourCloseModalsSeq((s) => s + 1);
             setKomaTourActive(false);
-            props.onToast?.('コマ友ガイドを終了しました');
           }}
         />
       )}

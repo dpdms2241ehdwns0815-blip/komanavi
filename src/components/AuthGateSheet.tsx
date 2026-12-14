@@ -219,7 +219,7 @@ export function GuestMigrationConflictModal({
               サーバーにも登録済みの時間割があります
             </h2>
             <p className="text-[12.5px] text-[var(--kn-text-secondary)] leading-[1.6]">
-              大切なデータが消えないよう、どちらを残すかお選びください。
+              残す時間割を選んでください
             </p>
           </div>
 

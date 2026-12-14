@@ -125,7 +125,6 @@ export function InitialSetupModal({
       setDraftLines((prev) => (prev.includes(value) ? prev : [...prev, value]));
     }
     if (!onReplaceTransitFavorites) onAddCustomTransitFavorite(kind, value);
-    onToast?.(`「${value}」をお気に入りに追加しました`);
     setCustomInput('');
   };
   useEffect(() => {
@@ -609,7 +608,7 @@ export function InitialSetupModal({
                     <div className="pt-2.5 flex items-center justify-between gap-3 min-w-0">
                       <div className="min-w-0 flex-1">
                         <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] break-words">
-                          オンラインの友だち表示・共有
+                          近くの友だち表示・位置共有
                         </div>
                         <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 leading-snug break-words">
                           アプリを使用中のみ同じキャンパスの友だちとエリアを共有
@@ -619,7 +618,7 @@ export function InitialSetupModal({
                         type="button"
                         role="switch"
                         aria-checked={draftLocationSharing}
-                        aria-label="オンラインの友だち表示・共有"
+                        aria-label="近くの友だち表示・位置共有"
                         onClick={() => setDraftLocationSharing((v) => !v)}
                         className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
                           draftLocationSharing ? 'bg-[var(--kn-status-success)]' : 'bg-[var(--kn-border-strong)]'
@@ -634,7 +633,7 @@ export function InitialSetupModal({
                     </div>
                   ) : (
                     <div className="pt-2.5 text-[11px] text-[var(--kn-text-muted)] break-words">
-                      ※ オンラインの友だち表示は .ac.jp 会員登録後に設定できます
+                      ※ 近くの友だち表示は .ac.jp 会員登録後に設定できます
                     </div>
                   ))}
                 </div>

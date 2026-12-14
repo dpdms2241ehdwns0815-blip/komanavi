@@ -593,7 +593,7 @@ export function CourseSearchSheet({
           v10?.errorCode === 'DAILY_LIMIT_EXCEEDED' ||
           upgrade
         ) {
-          const errMsg = v10?.error ?? 'AI分析の実行に失敗しました。';
+          const errMsg = v10?.error ?? 'AI分析できませんでした';
           setCrawlError({ code: v10?.errorCode, message: errMsg });
           onToast?.(errMsg);
           setCrawling(false);
@@ -601,7 +601,7 @@ export function CourseSearchSheet({
         }
       } catch {
         if (upgrade) {
-          const errMsg = 'ご自身のGemini APIキーでの再分析に失敗しました。キー設定を確認してください。';
+          const errMsg = 'Gemini APIキーで再分析できませんでした。設定を確認してください';
           setCrawlError({ message: errMsg });
           onToast?.(errMsg);
           setCrawling(false);
@@ -634,7 +634,7 @@ export function CourseSearchSheet({
       result.errorCode === 'DAILY_LIMIT_EXCEEDED' ||
       (upgrade && result.error)
     ) {
-      const errMsg = result.error ?? 'AI分析に失敗しました。';
+      const errMsg = result.error ?? 'AI分析できませんでした';
       setCrawlError({ code: result.errorCode, message: errMsg });
       onToast?.(errMsg);
       setCrawling(false);
@@ -728,7 +728,6 @@ export function CourseSearchSheet({
                       onClick={async () => {
                         try {
                           await navigator.clipboard.writeText(activeCourse.courseCode);
-                          onToast?.(`科目コード「${activeCourse.courseCode}」をコピーしました`);
                         } catch {
                           onToast?.(`科目コード: ${activeCourse.courseCode}`);
                         }
@@ -892,10 +891,10 @@ export function CourseSearchSheet({
                     </div>
                     <p className="text-[11px] text-[var(--kn-text-secondary)] leading-relaxed mt-1">
                       {ownUniCatalog.length === 0
-                        ? '検索できる講義データがありません。読み取りや手動登録をご利用ください。'
+                        ? '講義データがありません。読取や手動登録を使えます'
                         : usingCatalogFallback
-                          ? 'オフライン用の講義カタログが未取得です。手動登録も利用できます。'
-                          : '曜日・時限を指定して授業を登録できます。'}
+                          ? 'オフライン講義データがありません。手動登録できます'
+                          : '曜日・時限を指定して授業を登録できます'}
                     </p>
                     {officialSyllabusUrl && (
                       <a href={officialSyllabusUrl} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-[var(--kn-text-primary)] underline mt-1 inline-block">
@@ -1044,7 +1043,7 @@ export function CourseSearchSheet({
                 <EmptyStateCard
                   borderless
                   icon="search"
-                  title="該当する講義・教授が見つかりませんでした"
+                  title="一致する講義・教授がありません"
                   action={
                     <div className="flex flex-wrap items-center justify-center gap-2">
                       <button
@@ -1611,7 +1610,6 @@ export function CourseSearchSheet({
                             setPendingConfirm(null);
                             onAddCourseReview(activeCourse.courseCode, payload);
                             setRevComment('');
-                            onToast?.('レビューを投稿しました');
                           },
                         });
                       }}

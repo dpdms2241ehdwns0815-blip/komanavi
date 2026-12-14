@@ -249,8 +249,8 @@ test('Persistent clubs do not auto-expire and mergeClubExtras applies schedules,
   );
   assert.match(
     openChatSrc,
-    /\{isClubManager\(activeRoom\)\s*&&\s*\(\s*<button[\s\S]{0,160}pinOpenChatMessageAsAnnouncement\(msg\)/,
-    'Long-press announcement button in recruitment group open chat must render only for managers'
+    /isClubManager\(activeRoom\)[\s\S]{0,200}pinOpenChatMessageAsAnnouncement\(msg\)/,
+    'Long-press announcement action in recruitment group open chat must render only for managers'
   );
 
   const richChatSrc = fs.readFileSync(

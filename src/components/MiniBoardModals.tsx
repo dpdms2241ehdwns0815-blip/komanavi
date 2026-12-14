@@ -97,7 +97,7 @@ export function MiniBoardApplyModal({
       { instantApprove: true }
     );
     if (!res.ok) {
-      const err = res.error ?? 'ミニ板の開設に失敗しました';
+      const err = res.error ?? 'ミニ板を作成できませんでした';
       setFormError(err);
       onToast(err);
       return;
@@ -496,9 +496,7 @@ export function MiniBoardManagerModal({
 
   const handleCopyUrl = () => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(shareUrl).then(() => {
-        onToast('ミニ板の共有リンクをコピーしました');
-      });
+      void navigator.clipboard.writeText(shareUrl);
     } else {
       onToast(shareUrl);
     }
@@ -516,13 +514,11 @@ export function MiniBoardManagerModal({
       return;
     }
     onUpdateMeta({ ...meta, name: clean }, meta.name);
-    onToast(`タイトルを「${clean}」に変更しました`);
   };
 
   const handleSaveDescription = () => {
     const cleanDesc = descDraft.trim().slice(0, MINI_BOARD_DESC_MAX_LEN);
     onUpdateMeta({ ...meta, description: cleanDesc });
-    onToast('説明・ローカルルールを更新しました');
   };
 
   const handleAddSubManager = () => {
@@ -541,7 +537,6 @@ export function MiniBoardManagerModal({
       subManagerNames: [...subManagerNames, clean],
     });
     setNewSubManagerName('');
-    onToast(`${clean}さんを副マネに任命しました`);
   };
 
   const handleTransferManager = () => {
@@ -553,7 +548,6 @@ export function MiniBoardManagerModal({
       subManagerNames: subManagerNames.filter((n) => n !== clean),
     });
     setNewManagerTargetName('');
-    onToast(`主マネ権限を「${clean}」さんに委譲しました`);
   };
 
   const handleRequestMember = () => {
@@ -570,7 +564,6 @@ export function MiniBoardManagerModal({
         },
       ],
     });
-    onToast('参加リクエストを送信しました');
   };
 
   return (
@@ -654,7 +647,6 @@ export function MiniBoardManagerModal({
                             ...meta,
                             subManagerNames: subManagerNames.filter((n) => n !== subName),
                           });
-                          onToast(`${subName}さんの副マネ権限を解除しました`);
                         }}
                         className="ml-0.5 text-[10px] opacity-75 hover:opacity-100"
                       >
@@ -714,7 +706,6 @@ export function MiniBoardManagerModal({
                           aria-checked={meta.memberOnly}
                           onClick={() => {
                             onUpdateMeta({ ...meta, memberOnly: !meta.memberOnly });
-                            onToast(`メンバー承認制を${!meta.memberOnly ? 'ON' : 'OFF'}にしました`);
                           }}
                           className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
                             meta.memberOnly ? 'bg-[var(--kn-brand)]' : 'bg-[var(--kn-border-strong)]'
@@ -835,7 +826,6 @@ export function MiniBoardManagerModal({
                               ...meta,
                               bannedAuthorNames: bannedAuthors.filter((n) => n !== name),
                             });
-                            onToast(`${name}さんの書込制限を解除しました`);
                           }}
                           className="px-2.5 py-1 kn-control bg-[#FFEEEE] text-[#D22030] text-[11px] font-bold inline-flex items-center gap-1"
                         >
@@ -877,7 +867,6 @@ export function MiniBoardManagerModal({
                                     (r) => r.userId !== req.userId
                                   ),
                                 });
-                                onToast(`${req.name}さんを承認しました`);
                               }}
                               className="px-3 py-1.5 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold smooth-tap"
                             >
@@ -892,7 +881,6 @@ export function MiniBoardManagerModal({
                                     (r) => r.userId !== req.userId
                                   ),
                                 });
-                                onToast(`${req.name}さんの申請を見送りました`);
                               }}
                               className="px-3 py-1.5 kn-control bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] text-[11px] font-semibold smooth-tap"
                             >

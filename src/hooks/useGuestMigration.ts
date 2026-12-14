@@ -212,7 +212,6 @@ export function useGuestMigration(params: {
             await syncPlanCoursesToRemote(pCode, args.guestPlansSnapshot[pCode]);
           }
         }
-        onToast('ゲスト中に作成した時間割・出席・課題をアカウントへ引き継ぎました');
         return 'applied_empty';
       }
 
@@ -230,8 +229,7 @@ export function useGuestMigration(params: {
     migrateGuestCourseRoutineToUser(conflict.userId, { discardGuestRoutine: true });
     clearGuestSessionFlagsAfterAuth();
     setConflict(null);
-    onToast('サーバーに保存されていた時間割を読み込みました');
-  }, [conflict, onToast, setActivePlan, setPlans]);
+  }, [conflict, setActivePlan, setPlans]);
 
   const chooseAddGuestAsSeparatePlan = useCallback(async () => {
     if (!conflict) return;
@@ -247,8 +245,7 @@ export function useGuestMigration(params: {
     const targetCourses = merged[targetPlan] ?? [];
     setConflict(null);
     await syncPlanCoursesToRemote(targetPlan, targetCourses);
-    onToast(`ゲスト時の時間割を Plan ${targetPlan} に追加しました`);
-  }, [conflict, onToast, setActivePlan, setPlans, syncPlanCoursesToRemote]);
+  }, [conflict, setActivePlan, setPlans, syncPlanCoursesToRemote]);
 
   return {
     migrationConflict: conflict,

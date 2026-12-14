@@ -577,7 +577,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
               </div>
               <h3 className="text-[15px] font-bold text-ink-primary">APIキーが未登録です</h3>
               <p className="text-[11.5px] text-[var(--kn-text-muted)] leading-relaxed">
-                利用にはGeminiまたはChatGPTのAPIキーが必要です。マイページで設定してください。
+                マイページでGeminiまたはChatGPTのAPIキーを登録すると使えます。
               </p>
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button

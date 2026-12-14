@@ -153,4 +153,14 @@ test('4. Push token registration syncs permPush, falls back to OS permission, av
   assert.ok(sendPushSrc.includes("lastErrCode === 'UNREGISTERED'"), 'Must prune dead/unregistered FCM tokens');
   assert.ok(sendPushSrc.includes('FCM_QA_SERVICE_ACCOUNT_JSON'), 'Must support QA Firebase project service account fallback');
   assert.ok(sendPushSrc.includes('SENDER_ID_MISMATCH'), 'Must retry fallback Firebase project on SENDER_ID_MISMATCH');
+
+  const dispatchSrc = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/dispatch-social-push/index.ts'),
+    'utf8'
+  );
+  assert.equal(dispatchSrc.includes('マッチ'), false, 'Social push copy must never use dating-app マッチ phrasing');
+  assert.ok(
+    dispatchSrc.includes('トークリクエストが承認されました · メッセージを送れます'),
+    'Approved talk request push must use natural campus talk-approval copy'
+  );
 });

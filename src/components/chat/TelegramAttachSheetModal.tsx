@@ -213,22 +213,29 @@ export function TelegramAttachSheetModal({
     setUploading(true);
     setStagedUploadError(null);
     const captionTrim = caption.trim();
+    const batch = [...stagedPhotos];
+    const qMode = pendingQualityMode;
     try {
-      for (let i = 0; i < stagedPhotos.length; i++) {
-        const item = stagedPhotos[i];
-        const up = await uploadChatMediaFile({
-          threadId,
-          userId,
-          file: item.file,
-          fileName: item.file.name,
-          mimeType: item.file.type || 'image/jpeg',
-          qualityMode: pendingQualityMode,
-        });
+      const results = await Promise.all(
+        batch.map(async (item, i) => {
+          const up = await uploadChatMediaFile({
+            threadId,
+            userId,
+            file: item.file,
+            fileName: item.file.name,
+            mimeType: item.file.type || 'image/jpeg',
+            qualityMode: qMode,
+          });
+          return { item, i, up };
+        })
+      );
+      let firstErr: string | null = null;
+      const failedIds = new Set<string>();
+      for (const { item, i, up } of results) {
         if (!up.ok || !up.path) {
-          const errMsg = up.error ?? 'アップロードに失敗しました。再試行してください。';
-          setStagedUploadError(errMsg);
-          onToast?.(errMsg);
-          return;
+          failedIds.add(item.id);
+          if (!firstErr) firstErr = up.error ?? '送信できませんでした。もう一度試してください';
+          continue;
         }
         recordRecentChatFile({
           name: item.file.name || '写真.jpg',
@@ -245,15 +252,19 @@ export function TelegramAttachSheetModal({
           fileSize: up.size,
           mimeType: up.mimeType || item.file.type || 'image/webp',
         });
-        setStagedPhotos(current => current.filter(photo => photo.id !== item.id));
-        if (i === 0) {
-          setCaption('');
-        }
       }
+      if (firstErr) {
+        setStagedPhotos((current) => current.filter((photo) => failedIds.has(photo.id)));
+        setStagedUploadError(firstErr);
+        onToast?.(firstErr);
+        return;
+      }
+      setStagedPhotos([]);
+      setCaption('');
       setStagedUploadError(null);
       onChangeTab(null);
     } catch {
-      const errMsg = '写真を送信できませんでした。残りの写真を再送してください。';
+      const errMsg = '写真を送れませんでした。もう一度試してください';
       setStagedUploadError(errMsg);
       onToast?.(errMsg);
     } finally {
@@ -577,7 +588,7 @@ export function TelegramAttachSheetModal({
                       <AppIcon name="folder" className="w-4 h-4" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[13.5px] font-bold text-ink-primary">内部ストレージ・ファイル</div>
+                      <div className="text-[13.5px] font-bold text-ink-primary">端末のファイル</div>
                       <div className="text-[11px] text-[var(--kn-text-muted)]">PDF · Office資料 · ZIP（最大25MB）</div>
                     </div>
                     <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />

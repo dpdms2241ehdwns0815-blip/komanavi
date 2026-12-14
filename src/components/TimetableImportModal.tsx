@@ -857,7 +857,7 @@ export function TimetableImportModal({
             );
           } else {
             if (text.trim().length > 0) setTab('text');
-            setStatusNote(vis.error ?? 'PDFから講義を検出できませんでした。文字列貼付をお試しください。');
+            setStatusNote(vis.error ?? 'PDFから読み取れませんでした。テキスト貼付を試してください');
           }
         }
       } else {
@@ -878,7 +878,7 @@ export function TimetableImportModal({
         );
       }
     } catch {
-      setStatusNote('ファイル処理中にエラーが発生しました。別画像または文字列貼付をお試しください。');
+      setStatusNote('読み込めませんでした。別画像かテキスト貼付を試してください');
     } finally {
       setBusy(false);
     }
@@ -888,7 +888,7 @@ export function TimetableImportModal({
     const startedAtMs = performance.now();
     const parsed = parseTimetableFromText(rawText);
     if (parsed.length === 0) {
-      setStatusNote('曜日・時限（例: 月1 基礎マクロ経済学 / 1号館 101）を含む行が見つかりませんでした。');
+      setStatusNote('曜日・時限を含む行がありません（例: 月1 マクロ経済学）');
       return;
     }
     const catRes = await getOrStartCatalogLoad();
@@ -1082,10 +1082,10 @@ export function TimetableImportModal({
         void hapticSuccess();
         if (tutorialActive) window.dispatchEvent(new Event('komanavi-tutorial-sample-applied'));
       } else {
-        setApplyError('時間割を反映できませんでした。科目の曜日・時限や通信状況を確認して再試行してください。');
+        setApplyError('時間割を反映できませんでした。もう一度試してください');
       }
     } catch {
-      setApplyError('時間割の保存中にエラーが発生しました。時間をおいて再試行してください。');
+      setApplyError('保存できませんでした。時間をおいて試してください');
     } finally {
       setSaving(false);
     }
@@ -1770,7 +1770,7 @@ export function TimetableImportModal({
                             </div>
                             {inlineSearchResults.length === 0 ? (
                               <div className="text-[11px] text-[var(--kn-text-secondary)] py-1">
-                                一致するシラバスが見つかりませんでした。下の編集欄でそのまま登録できます。
+                                一致するシラバスがありません。下の編集欄でそのまま登録できます。
                               </div>
                             ) : (
                               <div

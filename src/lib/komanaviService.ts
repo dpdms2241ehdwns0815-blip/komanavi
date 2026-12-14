@@ -32,6 +32,11 @@ import {
   encodeRemoteCircleBadge,
 } from '@/lib/chatMessageEnvelope';
 import { encodeFleaSpotFallback, normalizeWorldCoordinates } from '@/lib/fleaMeetupSpot';
+import {
+  encodeCourseTagIntoBody,
+  type FleaPostStatus,
+  type QuestionPostStatus,
+} from '@/lib/boardPostMeta';
 import { collapseConsecutiveTimetableCourses, getCourseCoveredPeriods } from '@/lib/timetableSpan';
 import { sortMessagesChronologically } from '@/lib/threadSort';
 import type {
@@ -1815,9 +1820,11 @@ export async function createRemotePost(params: {
   isAnonymous: boolean;
   title: string;
   body: string;
+  courseTag?: string;
+  questionStatus?: QuestionPostStatus;
   images?: BoardPostImage[];
   embedUrl?: string | null;
-  fleaStatus?: '募集中' | '取引中' | '手渡し完了';
+  fleaStatus?: FleaPostStatus | '手渡し完了';
   fleaSpot?: string;
   fleaSpotCoords?: { lat: number; lng: number } | null;
 }): Promise<{ id: string } | null> {
@@ -1828,7 +1835,7 @@ export async function createRemotePost(params: {
     author_id: params.userId,
     is_anonymous: params.isAnonymous,
     title: params.title,
-    body: params.body,
+    body: encodeCourseTagIntoBody(params.body, params.courseTag),
     like_count: 0,
   };
   const hasMedia = (params.images && params.images.length > 0) || Boolean(params.embedUrl);
@@ -1852,7 +1859,11 @@ export async function createRemotePost(params: {
           flea_spot: fleaSpotLabel,
           ...(normCoords ? { flea_lat: normCoords.lat, flea_lng: normCoords.lng } : {}),
         }
-      : {}),
+      : params.questionStatus
+        ? {
+            flea_status: params.questionStatus,
+          }
+        : {}),
   };
 
   let { data, error } = await supabase
@@ -2411,20 +2422,28 @@ export async function createRemoteChatRoom(params: {
   if (peerIds.length && !(await inviteRemoteChatMembers(roomId, peerIds))) {
     return { ok: false, roomId, error: 'CHAT_INVITE_FAILED' };
   }
+  const initialSendTasks: Array<Promise<unknown>> = [];
   if (params.initialSystemText?.trim()) {
-    await sendRemoteDmMessage(roomId, params.creatorId, params.initialSystemText.trim(), {
-      ...(params.initialSystemId ? { id: params.initialSystemId } : {}),
-      from: 'system',
-      sysKind: params.roomType === 'circle' ? 'create' : 'invite',
-    });
+    initialSendTasks.push(
+      sendRemoteDmMessage(roomId, params.creatorId, params.initialSystemText.trim(), {
+        ...(params.initialSystemId ? { id: params.initialSystemId } : {}),
+        from: 'system',
+        sysKind: params.roomType === 'circle' ? 'create' : 'invite',
+      })
+    );
   }
   if (params.initialMessage?.trim() || params.initialExtra?.mediaUrl || params.initialExtra?.fileName) {
-    await sendRemoteDmMessage(
-      roomId,
-      params.creatorId,
-      (params.initialMessage ?? '').trim() || 'メディアを送信しました',
-      params.initialExtra
+    initialSendTasks.push(
+      sendRemoteDmMessage(
+        roomId,
+        params.creatorId,
+        (params.initialMessage ?? '').trim() || 'メディアを送信しました',
+        params.initialExtra
+      )
     );
+  }
+  if (initialSendTasks.length > 0) {
+    await Promise.all(initialSendTasks);
   }
   return { ok: true, roomId };
 }

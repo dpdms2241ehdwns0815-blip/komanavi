@@ -96,7 +96,7 @@ export function KomaNaviSpotPickerModal({
       const results = await searchCampusNearbyPlaces(q, defaultCenter);
       setSearchResults(results);
       if (results.length === 0) {
-        setStatusNote('該当する場所が見つかりませんでした。別の地名や施設名をお試しください。');
+        setStatusNote('一致する場所がありません。別の地名で検索してください');
       }
     } finally {
       setSearching(false);
@@ -157,7 +157,7 @@ export function KomaNaviSpotPickerModal({
       },
       () => {
         setLocatingGps(false);
-        setStatusNote('現在地を取得できませんでした。位置情報権限または検索をご利用ください。');
+        setStatusNote('現在地を取得できません。位置情報の許可か検索を使ってください');
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 30_000 }
     );

@@ -62,23 +62,18 @@ export function ViralShareModal({ input, onClose, onToast }: ViralShareModalProp
     const readyUrl = previewUrl ?? renderViralCardDataUrl(spec);
     const mode = isIosDevice() ? 'share' : 'download';
     const outcome = saveOrShareViralCardSync(spec, readyUrl, mode);
-    if (outcome === 'shared') onToast?.('「画像を保存」で写真アプリに保存できます');
-    else if (outcome === 'downloaded') onToast?.('高画質PNGカードを保存しました');
-    else onToast?.('画像の保存に失敗しました。画像を長押しして保存してください');
+    if (outcome === 'failed') onToast?.('保存できませんでした。画像を長押しして保存してください');
   };
 
   const handleShareSheet = () => {
     const readyUrl = previewUrl ?? renderViralCardDataUrl(spec);
     const outcome = saveOrShareViralCardSync(spec, readyUrl, 'share');
-    if (outcome === 'shared') onToast?.('シェアシートを開きました');
-    else if (outcome === 'downloaded') onToast?.('高画質PNGカードを保存しました');
-    else onToast?.('共有できない場合は「画像を保存」をお使いください');
+    if (outcome === 'failed') onToast?.('共有できないときは「画像を保存」を使ってください');
   };
 
   const handleCopyLink = async () => {
     try {
       await navigator.clipboard.writeText(spec.shareUrl);
-      onToast?.('招待リンクをコピーしました');
     } catch {
       onToast?.(spec.shareUrl);
     }

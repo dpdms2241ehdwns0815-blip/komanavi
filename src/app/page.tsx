@@ -44,6 +44,7 @@ import { generateClientMessageUuid, reconcileOptimisticChatMessages } from '@/li
 import { buildChatSystemEventText } from '@/lib/chatMessageEnvelope';
 import { parseFriendInvitePayload } from '@/lib/appUrl';
 import { courseSlotsOverlap, getCourseCoveredPeriods } from '@/lib/timetableSpan';
+import { cycleFleaPostStatus, toggleQuestionPostStatus } from '@/lib/boardPostMeta';
 import { syncAndroidDeviceSystemFont } from '@/lib/nativeDeviceFont';
 import { clearAppInstallAnchor, setAppInstallAnchorIso } from '@/lib/universityNoticeService';
 import {
@@ -620,7 +621,7 @@ function KomaNaviAppPageInner() {
   const sharingDisplay = sharingPending ? sharingIntent.enabled : permLocation;
   const changeSharing = async (next: boolean) => {
     const uid = sessionUserId;
-    if (!uid || isGuest) { showToast('オンラインの友だち共有にはログインが必要です'); return; }
+    if (!uid || isGuest) { showToast('位置共有の利用にはログインが必要です'); return; }
     if (locationBusy.current || tutorialLiveRef.current || !FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation) return;
     locationBusy.current = true;
     setSharingIntent({ uid, enabled: next });
@@ -2659,7 +2660,6 @@ function KomaNaviAppPageInner() {
       if (parsedFriend?.name) {
         const cleanFriend = parsedFriend.name;
         if (qrHandledNamesRef.current.has(cleanFriend)) {
-          showToast(`${cleanFriend}さんはすでに友だちです`);
           return;
         }
         qrHandledNamesRef.current.add(cleanFriend);
@@ -2709,7 +2709,6 @@ function KomaNaviAppPageInner() {
           ];
         });
         setExp((v) => v + 50);
-        showToast(`${cleanFriend}さんを友だちに追加しました（+50 EXP）`);
         return;
       }
       try {
@@ -2723,7 +2722,7 @@ function KomaNaviAppPageInner() {
         // ignore invalid deep-link URL
       }
     },
-    [setDmThreads, setExp, setFriendNotes, setPendingGroupInviteId, showToast, switchChapter]
+    [setDmThreads, setExp, setFriendNotes, setPendingGroupInviteId, switchChapter]
   );
 
   useEffect(() => {
@@ -3336,7 +3335,6 @@ function KomaNaviAppPageInner() {
       ...prev,
       [targetPlan]: [...(prev[targetPlan] ?? []).filter((x) => !courseSlotsOverlap(x, course)), newCourse],
     }));
-    showToast(`「${course.name}」を追加しました`);
     const remotePlanId = remotePlanIds[targetPlan];
     if (!tutorialLiveRef.current && sessionUserId && remotePlanId) {
       void addRemoteTimetableCourse(remotePlanId, newCourse).then((created) => {
@@ -3406,22 +3404,13 @@ function KomaNaviAppPageInner() {
       setScheduleNoticeDraft(null);
       if (payload.closeDmOnApply) setActiveDmId(null);
       switchChapter(1);
-      const statusSuffix =
-        nextStatus === 'cancelled'
-          ? '（休講）'
-          : nextStatus === 'makeup'
-            ? '（補講）'
-            : payload.action === 'room_change'
-              ? `（教室: ${newCourseInput.room}）`
-              : '';
-      showToast(`Plan ${targetPlan} に「${newCourseInput.name}」${statusSuffix}を反映しました`);
       return;
     }
 
     const currentCourses = plans[targetPlan] ?? [];
     const targetCourse = currentCourses.find((c) => c.id === payload.courseId);
     if (!targetCourse) {
-      showToast('対象の講義が見つかりませんでした');
+      showToast('対象の講義がありません');
       return;
     }
 
@@ -3466,16 +3455,6 @@ function KomaNaviAppPageInner() {
     setScheduleNoticeDraft(null);
     if (payload.closeDmOnApply) setActiveDmId(null);
     switchChapter(1);
-
-    if (payload.action === 'cancelled') {
-      showToast(`「${targetCourse.name}」を休講に設定しました`);
-    } else if (payload.action === 'makeup') {
-      showToast(`「${targetCourse.name}」を補講に設定しました`);
-    } else if (payload.action === 'room_change') {
-      showToast(`「${targetCourse.name}」の教室を「${updatedCourse.room}」に更新しました`);
-    } else {
-      showToast(`「${targetCourse.name}」を通常授業に戻しました`);
-    }
   };
 
   const importingPlanRef = useRef(false);
@@ -3515,7 +3494,7 @@ function KomaNaviAppPageInner() {
               planCode: targetPlan,
             }));
           if (!planId) {
-            showToast('時間割プランを同期できませんでした。通信状況を確認して再試行してください。');
+            showToast('時間割を同期できませんでした。もう一度試してください');
             return false;
           }
           if (planId !== remotePlanIds[targetPlan]) {
@@ -3556,7 +3535,6 @@ function KomaNaviAppPageInner() {
         if (current.activePlan === targetPlan) {
           syncTimetableWidgetSnapshot({ universityName: uni, activePlan: targetPlan, courses: savedCourses });
         }
-        showToast(`Plan ${targetPlan} を新しい時間割（${savedCourses.length}科目）で更新しました`);
         return true;
       } finally {
         importingPlanRef.current = false;
@@ -3657,7 +3635,6 @@ function KomaNaviAppPageInner() {
         };
       })
     );
-    showToast('レビューを削除しました');
     if (sessionUserId && UUID_RE.test(reviewId)) {
       void deleteRemoteCourseReview(reviewId, sessionUserId).then((ok) => {
         if (!ok) enqueueOfflineMutation(offlineQueueScope, 'delete_course_review', { reviewId });
@@ -3916,6 +3893,7 @@ function KomaNaviAppPageInner() {
                   peerDriftPts={peerDriftPts}
                   accountRoleMode={accountRoleMode}
                   boardDirectory={releaseBoardDirectory}
+                  myCourses={plans[activePlan] ?? []}
                   notices={notices}
                   posts={posts}
                   isLoadingFeed={remoteSyncInFlight && posts.length === 0}
@@ -4070,7 +4048,6 @@ function KomaNaviAppPageInner() {
                       ...prev.filter((b) => b.name !== name),
                     ]);
                     setExp((v) => v + 15);
-                    showToast(`ミニ板「${name}」を開設しました · +15 EXP`);
                     if (sessionUserId) {
                       void createRemoteMinorBoard(uni, sessionUserId, name, meta?.slug).then((created) => {
                         if (!created) return;
@@ -4113,9 +4090,8 @@ function KomaNaviAppPageInner() {
                   onCycleFleaStatus={(postId) => {
                     const target = posts.find((p) => p.id === postId);
                     if (!target || !target.isMine) return;
-                    const order: ('募集中' | '取引中' | '手渡し完了')[] = ['募集中', '取引中', '手渡し完了'];
                     const prevStatus = target.fleaStatus ?? '募集中';
-                    const nextFlea = order[(order.indexOf(prevStatus) + 1) % order.length];
+                    const nextFlea = cycleFleaPostStatus(prevStatus);
                     setPosts((prev) =>
                       prev.map((p) => (p.id === postId ? { ...p, fleaStatus: nextFlea } : p))
                     );
@@ -4125,7 +4101,25 @@ function KomaNaviAppPageInner() {
                         setPosts((prev) =>
                           prev.map((p) => (p.id === postId ? { ...p, fleaStatus: prevStatus } : p))
                         );
-                        showToast('手渡しステータスを更新できませんでした');
+                        showToast('ステータスを更新できませんでした');
+                      });
+                    }
+                  }}
+                  onToggleQuestionStatus={(postId) => {
+                    const target = posts.find((p) => p.id === postId);
+                    if (!target || !target.isMine) return;
+                    const prevStatus = target.questionStatus;
+                    const nextQuestion = toggleQuestionPostStatus(prevStatus);
+                    setPosts((prev) =>
+                      prev.map((p) => (p.id === postId ? { ...p, questionStatus: nextQuestion } : p))
+                    );
+                    if (sessionUserId && UUID_RE.test(postId)) {
+                      void updatePostFleaStatusRemote(postId, nextQuestion).then((ok) => {
+                        if (ok) return;
+                        setPosts((prev) =>
+                          prev.map((p) => (p.id === postId ? { ...p, questionStatus: prevStatus } : p))
+                        );
+                        showToast('質問ステータスを更新できませんでした');
                       });
                     }
                   }}
@@ -4143,7 +4137,6 @@ function KomaNaviAppPageInner() {
                         if (blinded && p.isMine) {
                           setUserStrikes((s) => s + 1);
                         }
-                        showToast(blinded ? '通報が3件に達したため自動非表示になりました' : `通報を受け付けました · ${nextRep}/3`);
                         return { ...p, reportedByMe: true, reports: nextRep, blinded };
                       })
                     );
@@ -4162,7 +4155,7 @@ function KomaNaviAppPageInner() {
                           reports: previousPost?.reports ?? Math.max(0, post.reports - 1),
                           blinded: previousPost?.blinded ?? false,
                         } : post));
-                        showToast(error instanceof Error ? error.message : '通報を保存できませんでした。再試行してください。');
+                        showToast(error instanceof Error ? error.message : '通報を保存できませんでした。もう一度試してください');
                       });
                     }
                   }}
@@ -4352,37 +4345,20 @@ function KomaNaviAppPageInner() {
                     const postCreatedIso = new Date().toISOString();
                     const cleanImages = media?.images && media.images.length > 0 ? media.images : undefined;
                     const cleanEmbedUrl = media?.embedUrl ?? null;
+                    const cleanCourseTag = media?.courseTag?.trim() || undefined;
                     const isFleaBoard = board === 'フリマ・譲ります';
+                    const nextQuestionStatus = !isFleaBoard ? media?.questionStatus : undefined;
                     const resolvedFleaSpot = isFleaBoard ? (fleaSpot?.trim() || '正門前') : undefined;
                     const resolvedFleaCoords = isFleaBoard ? (fleaSpotCoords ?? null) : null;
                     const targetBoard = boardDirectory.find((b) => b.name === board);
-                    let resolvedQaPostId = tempId;
-                    if (sessionUserId && targetBoard && UUID_RE.test(targetBoard.id)) {
-                      const created = await createRemotePost({
-                        uni,
-                        userId: sessionUserId,
-                        boardId: targetBoard.id,
-                        isAnonymous: anon,
-                        title,
-                        body,
-                        images: cleanImages,
-                        embedUrl: cleanEmbedUrl,
-                        ...(isFleaBoard
-                          ? {
-                              fleaStatus: '募集中' as const,
-                              fleaSpot: resolvedFleaSpot ?? '正門前',
-                              fleaSpotCoords: resolvedFleaCoords,
-                            }
-                          : {}),
-                      }).catch(() => null);
-                      if (!created || sessionUserIdRef.current !== sessionUserId) return false;
-                      resolvedQaPostId = created.id;
-                    } else if (sessionUserId && isSupabaseConfigured && !allowQaLocalDemo) {
+                    if (sessionUserId && isSupabaseConfigured && !allowQaLocalDemo && (!targetBoard || !UUID_RE.test(targetBoard.id))) {
                       return false;
                     }
+                    const shouldPersistRemote = Boolean(sessionUserId && targetBoard && UUID_RE.test(targetBoard.id));
+                    const captureUserId = sessionUserId;
                     setPosts((prev) => [
                       {
-                        id: resolvedQaPostId,
+                        id: tempId,
                         board,
                         author: anon ? '匿名' : `${nickname || 'ゲスト'}`,
                         authorRankBadge: rankLabel,
@@ -4394,6 +4370,8 @@ function KomaNaviAppPageInner() {
                         createdMinutesAgo: 0,
                         title,
                         body,
+                        ...(cleanCourseTag ? { courseTag: cleanCourseTag } : {}),
+                        ...(nextQuestionStatus ? { questionStatus: nextQuestionStatus } : {}),
                         ...(cleanImages ? { images: cleanImages } : {}),
                         ...(cleanEmbedUrl ? { embedUrl: cleanEmbedUrl } : {}),
                         likes: 0,
@@ -4411,9 +4389,51 @@ function KomaNaviAppPageInner() {
                           : {}),
                         comments: [],
                       },
-                      ...prev.filter(post => post.id !== resolvedQaPostId),
+                      ...prev.filter((post) => post.id !== tempId),
                     ]);
                     setExp((v) => v + 20);
+                    if (shouldPersistRemote && captureUserId && targetBoard) {
+                      void createRemotePost({
+                        uni,
+                        userId: captureUserId,
+                        boardId: targetBoard.id,
+                        isAnonymous: anon,
+                        title,
+                        body,
+                        ...(cleanCourseTag ? { courseTag: cleanCourseTag } : {}),
+                        ...(nextQuestionStatus ? { questionStatus: nextQuestionStatus } : {}),
+                        images: cleanImages,
+                        embedUrl: cleanEmbedUrl,
+                        ...(isFleaBoard
+                          ? {
+                              fleaStatus: '募集中' as const,
+                              fleaSpot: resolvedFleaSpot ?? '正門前',
+                              fleaSpotCoords: resolvedFleaCoords,
+                            }
+                          : {}),
+                      })
+                        .then((created) => {
+                          if (!created || sessionUserIdRef.current !== captureUserId) {
+                            setPosts((prev) => prev.filter((post) => post.id !== tempId));
+                            if (sessionUserIdRef.current === captureUserId) {
+                              showToast('投稿を保存できませんでした。もう一度試してください');
+                            }
+                            return;
+                          }
+                          setPosts((prev) => {
+                            const hasDup = prev.some((post) => post.id === created.id);
+                            if (hasDup) return prev.filter((post) => post.id !== tempId);
+                            return prev.map((post) => (post.id === tempId ? { ...post, id: created.id } : post));
+                          });
+                        })
+                        .catch(() => {
+                          setPosts((prev) => prev.filter((post) => post.id !== tempId));
+                          if (sessionUserIdRef.current === captureUserId) {
+                            showToast('投稿を保存できませんでした。もう一度試してください');
+                          }
+                        });
+                    }
+                    const resolvedQaPostId = tempId;
 
                     if (shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) && !tutorialLiveRef.current) {
                       window.setTimeout(() => {
@@ -4507,7 +4527,6 @@ function KomaNaviAppPageInner() {
                           for (const assetId of orphanAssetIds) {
                             void markUploadedMediaAssetDeleted(assetId);
                           }
-                          showToast('投稿を削除しました');
                           return;
                         }
                         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -4515,7 +4534,6 @@ function KomaNaviAppPageInner() {
                             postId,
                             assetIds: orphanAssetIds,
                           });
-                          showToast('オフラインのため削除を予約しました');
                           return;
                         }
                         if (targetPost) {
@@ -4527,7 +4545,6 @@ function KomaNaviAppPageInner() {
                       for (const assetId of orphanAssetIds) {
                         void markUploadedMediaAssetDeleted(assetId);
                       }
-                      showToast('投稿を削除しました');
                     }
                   }}
                   onDeleteComment={(postId, commentId) => {
@@ -4543,12 +4560,10 @@ function KomaNaviAppPageInner() {
                     if (sessionUserId && UUID_RE.test(commentId)) {
                       void deleteRemotePostComment(commentId, sessionUserId).then((ok) => {
                         if (ok) {
-                          showToast('コメントを削除しました');
                           return;
                         }
                         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
                           enqueueOfflineMutation(offlineQueueScope, 'delete_comment', { commentId });
-                          showToast('オフラインのため削除を予約しました');
                           return;
                         }
                         if (targetComment) {
@@ -4562,8 +4577,6 @@ function KomaNaviAppPageInner() {
                         }
                         showToast('コメントを削除できませんでした');
                       });
-                    } else {
-                      showToast('コメントを削除しました');
                     }
                   }}
                   onRestoreHiddenPosts={() => setPosts((prev) => prev.map((p) => ({ ...p, hidden: false })))}
@@ -4598,7 +4611,6 @@ function KomaNaviAppPageInner() {
                       termGpa: 3.9,
                     };
                     setSemesterArchives((prev) => [rec, ...prev]);
-                    showToast(`「${semesterLabel}」の時間割をアーカイブしました`);
                   }}
                   permCalendar={permCalendar}
                   onOpenCalendarSettings={() => setShowMyPage(true)}
@@ -4684,7 +4696,6 @@ function KomaNaviAppPageInner() {
                       ...prev,
                       [activePlan]: prev[activePlan].filter((c) => c.id !== courseId),
                     }));
-                    showToast('講義を削除しました');
                     if (!tutorialLiveRef.current && sessionUserId && UUID_RE.test(courseId)) {
                       void deleteRemoteTimetableCourse(ids.length > 1 ? ids : courseId);
                     }
@@ -4930,7 +4941,6 @@ function KomaNaviAppPageInner() {
                     markDmThreadRead(threadId);
                     setDmThreads((prev) => prev.filter((t) => t.id !== threadId));
                     if (activeDmId === threadId) setActiveDmId(null);
-                    showToast('トークを削除しました');
                   }}
                   onLeaveThread={(threadId) => {
                     const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
@@ -4968,7 +4978,6 @@ function KomaNaviAppPageInner() {
                         .filter((t) => t.id !== threadId && t.id !== resolvedThreadId)
                     );
                     if (activeDmId === threadId || activeDmId === resolvedThreadId) setActiveDmId(null);
-                    showToast('トークから退出しました');
                     if (sessionUserId && UUID_RE.test(resolvedThreadId)) {
                       void sendRemoteDmSystemEvent({
                         roomId: resolvedThreadId,
@@ -5012,7 +5021,6 @@ function KomaNaviAppPageInner() {
                           : t
                       )
                     );
-                    showToast(`トーク名を「${clean}」に変更しました`);
                     if (sessionUserId && UUID_RE.test(resolvedThreadId)) {
                       void renameRemoteChatRoom(resolvedThreadId, clean);
                       void sendRemoteDmSystemEvent({
@@ -5091,7 +5099,6 @@ function KomaNaviAppPageInner() {
                         };
                       })
                     );
-                    showToast(`${members.length}名をトークに招待しました`);
                     if (sessionUserId && UUID_RE.test(resolvedThreadId)) {
                       const invitedUuids = members.map((m) => m.id).filter((id) => UUID_RE.test(id));
                       if (invitedUuids.length > 0) {
@@ -5121,7 +5128,6 @@ function KomaNaviAppPageInner() {
                         const kickText = buildChatSystemEventText('kick', target.name, 'dm');
                         const sysMsgId = generateClientMessageUuid();
                         remoteKickPayload = { msgId: sysMsgId, text: kickText, actorName: target.name };
-                        showToast(`${target.name}さんをトークから退出させました`);
                         return {
                           ...t,
                           members: nextMembers,
@@ -5170,9 +5176,8 @@ function KomaNaviAppPageInner() {
                         officialEmail: payload.officialEmail,
                         badgeTier: 'official_verified',
                       });
-                      showToast('大学公式アカウント連携の申請を受け付けました（審査完了後に認証バッジが反映されます）');
                     } catch {
-                      showToast('公式アカウント連携の申請に失敗しました。時間をおいて再試行してください。');
+                      showToast('申請できませんでした。時間をおいて試してください');
                     }
                   }}
                   onOpenThread={(id) => {
@@ -5572,9 +5577,6 @@ function KomaNaviAppPageInner() {
                         setActiveDmId(resolvedDmId);
                       }, 160);
                     }
-                    if (areaLabel) {
-                      showToast(`${cleanFriendName || areaLabel}さんとのトークを開きました`);
-                    }
                   }}
                 />
               </section>
@@ -5616,6 +5618,7 @@ function KomaNaviAppPageInner() {
                   myCourseNames={Array.from(
                     new Set((plans[activePlan] ?? []).map((c) => c.name).filter(Boolean))
                   )}
+                  myCourses={plans[activePlan] ?? []}
                   blockedUserIds={blockedAuthors}
                   onBlockProfile={(profileId, name) => {
                     setBlockedAuthors((prev) => (prev.includes(profileId) ? prev : [...prev, profileId]));
@@ -5625,7 +5628,6 @@ function KomaNaviAppPageInner() {
                       return;
                     }
                     return blockAuthorRemote(sessionUserId, getUniversityId(uni), name, profileId)
-                      .then(() => showToast(`${name}さんをブロックしました`))
                       .catch((error) => {
                         setBlockedAuthors((prev) => prev.filter((id) => id !== profileId));
                         throw error;
@@ -5676,7 +5678,6 @@ function KomaNaviAppPageInner() {
                           },
                           activeUid
                         );
-                        showToast(`+${cnt} リクエスト枠を追加しました`);
                       } else if (res.error) {
                         showToast(res.error);
                       }
@@ -5758,7 +5759,6 @@ function KomaNaviAppPageInner() {
                         },
                         ...prev,
                       ]);
-                      showToast(`${target.name}さんとトークできるようになりました`);
                     }
                     if (sessionUserId && UUID_RE.test(profileId)) {
                       void toggleRemoteKomaLike(sessionUserId, profileId, nextLiked, likeMessage, isMutualMatch);
@@ -5766,7 +5766,6 @@ function KomaNaviAppPageInner() {
                   }}
                   onCreatePrivateKonomiCard={(label) => {
                     setMyPrivateCustomCards((prev) => (prev.includes(label) ? prev : [label, ...prev]));
-                    showToast(`個人メモ「${label}」を非公開で追加しました`);
                   }}
                   onUpdateMyKomaProfile={(next) => {
                     setMyKonomiCards(next.konomiCards);
@@ -5778,7 +5777,6 @@ function KomaNaviAppPageInner() {
                     setKomaShowFaculty(next.showFaculty);
                     setKomaShowGrade(next.showGrade);
                     if (Array.isArray(next.qa)) setMyQaAnswers(next.qa);
-                    showToast('マイコマ友プロフィールを保存しました');
 
                     const activeUid = sessionUserId || email || 'local-student';
                     const activeUniId = getUniversityId(uni);
@@ -6216,7 +6214,6 @@ function KomaNaviAppPageInner() {
                     const prof = kth ? komaProfiles.find((p) => p.id === kth.profileId) : null;
                     if (!prof) return;
                     if (prof.promotedToMap) {
-                      showToast(`${prof.name}はすでにマップ友だちに追加済みです`);
                       return;
                     }
                     const newDmId = `dm_promoted_${prof.id}`;
@@ -6261,7 +6258,6 @@ function KomaNaviAppPageInner() {
                         },
                       };
                     });
-                    showToast(`${prof.name}をマップ友だち＆メインDMに追加しました`);
                   }}
                 />
               </section>
@@ -6499,7 +6495,6 @@ function KomaNaviAppPageInner() {
                     // Keep the in-memory preview active if storage is unavailable.
                   }
                   applyUniversityContext(nextUni);
-                  showToast(`管理者切替: ${nextUni}`);
                 }
               : undefined
           }
@@ -6531,7 +6526,6 @@ function KomaNaviAppPageInner() {
           onToggleAccountRoleMode={() => {
             const next: AccountRoleMode = accountRoleMode === 'student' ? 'obog' : 'student';
             setAccountRoleMode(next);
-            showToast(next === 'obog' ? 'OB/OG・就活相談モードに切り替えました' : '在学生モードに戻しました');
           }}
           onSaveByokGeminiKey={saveByokApiKey}
           onRollRandomDoodle={rollRandomDoodle}
@@ -6548,7 +6542,7 @@ function KomaNaviAppPageInner() {
               if (!publicUrl) return showToast('プロフィール写真のアップロードに失敗しました');
               setCustomPhotoUrl(publicUrl);
               void saveRemoteIdentityProfile({ nickname, avatarType: 'photo', customPhotoUrl: publicUrl, doodleIdx })
-                .then((result) => showToast(result.ok ? 'プロフィール写真を同期しました' : result.error || 'プロフィール写真を同期できませんでした'))
+                .then((result) => { if (!result.ok) showToast(result.error || 'プロフィール写真を同期できませんでした'); })
                 .catch(() => showToast('プロフィール写真を同期できませんでした'));
             });
           }}
@@ -6568,7 +6562,6 @@ function KomaNaviAppPageInner() {
               if (!result.ok) throw new Error(result.error || 'ニックネームを同期できませんでした');
             }
             setNickname(cleanName);
-            showToast(sessionUserId ? 'ニックネームを保存・同期しました' : 'ニックネームを保存しました');
             if (sessionUserId) void syncFromSupabase(sessionUserId, uni);
           }}
           focusSection={focusMyPageSection}
@@ -6583,7 +6576,6 @@ function KomaNaviAppPageInner() {
             if (mappedCamp && campusData[mappedCamp]) {
               setSelectedCampus(mappedCamp);
             }
-            showToast(`学部を「${f}」に変更しました`);
           }}
           onChangeYear={async (y) => {
             if (!y.trim()) return;
@@ -6596,7 +6588,6 @@ function KomaNaviAppPageInner() {
             if (mappedCamp && campusData[mappedCamp]) {
               setSelectedCampus(mappedCamp);
             }
-            showToast(`学年を「${y}」に変更しました`);
           }}
           onToggleLocation={() => void changeSharing(!permLocation)}
           onTogglePush={async () => {
@@ -6680,7 +6671,7 @@ function KomaNaviAppPageInner() {
             const firstPeriodStart = getClassHours(uni, faculty)?.[0]?.[0];
             void scheduleFirstPeriodReminder(next, firstCourse?.name, firstCourse?.room, firstPeriodStart).then((res) => {
               if (res.ok) setFirstPeriodReminder(next);
-              showToast(res.message);
+              else showToast(res.message);
             });
           }}
           onToggleAcademicNoticePush={async () => {
@@ -6706,11 +6697,6 @@ function KomaNaviAppPageInner() {
               } catch {
                 // ignore
               }
-              showToast(
-                next
-                  ? 'AIリアルタイム通知テストをONにしました（数秒ごとに擬似プッシュ発火）'
-                  : 'AIリアルタイム通知テストをOFFにしました'
-              );
               return next;
             });
           }}
@@ -6742,9 +6728,8 @@ function KomaNaviAppPageInner() {
               content: JSON.stringify(payload, null, 2),
               filename: `komanavi-backup-${new Date().toISOString().slice(0, 10)}.json`,
               mimeType: 'application/json',
-              showNativeToast: true,
+              showNativeToast: false,
             });
-            showToast('バックアップJSONを書き出しました');
           }}
           onImportBackup={(jsonText) => {
             try {
@@ -6770,7 +6755,6 @@ function KomaNaviAppPageInner() {
               if (Array.isArray(parsed.tutorialCompletedSteps)) {
                 setTutorialCompletedSteps(parsed.tutorialCompletedSteps);
               }
-              showToast('バックアップから時間割・設定を復元しました');
             } catch {
               showToast('バックアップファイルの形式が正しくありません');
             }
@@ -6782,7 +6766,7 @@ function KomaNaviAppPageInner() {
               void clearBlockedAuthorsRemote(sessionUserId).then((ok) => {
                 if (!ok) {
                   setBlockedAuthors(prevBlocked);
-                  showToast('ブロック解除の保存に失敗しました');
+                  showToast('ブロック解除を保存できませんでした');
                 }
               });
             }
@@ -7023,7 +7007,6 @@ function KomaNaviAppPageInner() {
               dmThreads.some((t) => t.name === friendLabel && t.category === '友だち') ||
               friendNotes.some((n) => n.name === friendLabel && n.id.startsWith('qr_'));
             if (alreadyFriend) {
-              showToast(`${friendLabel}さんはすでに友だちです`);
               return;
             }
             qrHandledNamesRef.current.add(friendLabel);
@@ -7062,7 +7045,6 @@ function KomaNaviAppPageInner() {
               },
               ...prev,
             ]);
-            showToast(`${friendLabel}さんを友だちに追加しました（+50 EXP）`);
           }}
         />
       )}
@@ -7173,7 +7155,6 @@ function KomaNaviAppPageInner() {
             }
             if (item.targetTicketId) {
               setShowMyPage(true);
-              showToast('お問い合わせの対応状況を確認できます');
               return;
             }
             if (item.kind === 'reply') {
@@ -7218,7 +7199,6 @@ function KomaNaviAppPageInner() {
               detail: payload.detail,
               contactEmail: payload.contactEmail,
             });
-            showToast('権利侵害・訂正申告を受け付けました');
             return id;
           }}
         />
@@ -7466,7 +7446,6 @@ function KomaNaviAppPageInner() {
             // Setup still completes if the operating system cannot show permission prompts.
           }
           setShowInitialSetup(false);
-          showToast('初期設定を保存しました');
           maybeOpenPostTutorialGuestPopup();
         }}
         onToast={showToast}

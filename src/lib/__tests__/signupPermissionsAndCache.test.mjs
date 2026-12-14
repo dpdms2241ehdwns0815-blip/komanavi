@@ -18,11 +18,11 @@ test('AndroidManifest declares scoped permissions and disables broad storage/med
   ]) {
     assert.ok(manifest.includes(perm), `AndroidManifest.xml must declare ${perm}`);
   }
-  assert.ok(manifest.includes('android.permission.READ_MEDIA_IMAGES'));
-  assert.equal(manifest.includes('android.permission.READ_MEDIA_VIDEO'), false, 'MediaStore.Images only: no unused READ_MEDIA_VIDEO');
-  assert.ok(manifest.includes('android.permission.READ_MEDIA_VISUAL_USER_SELECTED'));
+  assert.equal(manifest.includes('android.permission.READ_MEDIA_IMAGES'), false, 'System Photo Picker is used: no broad READ_MEDIA_IMAGES');
+  assert.equal(manifest.includes('android.permission.READ_MEDIA_VIDEO'), false, 'System Photo Picker is used: no broad READ_MEDIA_VIDEO');
+  assert.equal(manifest.includes('android.permission.READ_MEDIA_VISUAL_USER_SELECTED'), false, 'System Photo Picker is used: no READ_MEDIA_VISUAL_USER_SELECTED');
   assert.match(manifest, /<uses-permission android:name="android.permission\.RECORD_AUDIO" \/>/);
-  assert.ok(manifest.includes('android.permission.READ_EXTERNAL_STORAGE'));
+  assert.equal(manifest.includes('android.permission.READ_EXTERNAL_STORAGE'), false, 'System Photo Picker is used: no legacy READ_EXTERNAL_STORAGE');
   assert.match(manifest, /android:usesCleartextTraffic="false"/);
   assert.equal(manifest.includes('WRITE_EXTERNAL_STORAGE'), false, 'Legacy external storage write access is not used');
   assert.match(manifest, /com\.google\.firebase\.messaging\.default_notification_channel_id/);

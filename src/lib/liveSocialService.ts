@@ -621,7 +621,7 @@ export async function clearBlockedAuthorsRemote(userId: string): Promise<boolean
 
 export async function updatePostFleaStatusRemote(
   postId: string,
-  fleaStatus: '募集中' | '取引中' | '手渡し完了'
+  fleaStatus: '募集中' | '取引中' | '取引完了' | '手渡し完了' | '回答受付中' | '解決済み'
 ): Promise<boolean> {
   if (!isSupabaseConfigured || !supabase || !UUID_RE.test(postId)) return false;
   try {
@@ -758,7 +758,7 @@ export async function sendLiveKomaMessageRemote(params: {
       .insert(insertPayload)
       .select('id')
       .single();
-    await supabase
+    void supabase
       .from('komatomo_threads')
       .update({ updated_at: new Date().toISOString() })
       .eq('id', params.threadId);

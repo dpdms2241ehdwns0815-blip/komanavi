@@ -26,12 +26,12 @@ const GUEST_ENTRY_HIGHLIGHTS = [
   {
     icon: 'calendar' as const,
     title: '時間割・講義検索',
-    sub: '出欠管理とGPA計算も利用できます',
+    sub: '出欠管理・GPA計算に対応',
   },
   {
     icon: 'message' as const,
     title: '学内コミュニティ',
-    sub: '.ac.jp認証後、掲示板とコマ友を利用できます',
+    sub: '.ac.jp認証すると掲示板・コマ友が使えます',
   },
 ] as const;
 
@@ -212,7 +212,7 @@ export function GuestEntryPopup({
               <div className="flex-1 min-h-[150px] max-h-[220px] overflow-y-auto no-scrollbar divide-y divide-[var(--kn-border-subtle)]">
                 {visibleUnis.length === 0 ? (
                   <p className="px-4 py-6 text-center text-xs text-[var(--kn-text-secondary)]">
-                    該当する大学が見つかりませんでした
+                    一致する大学がありません
                   </p>
                 ) : (
                   visibleUnis.map((uMeta) => {

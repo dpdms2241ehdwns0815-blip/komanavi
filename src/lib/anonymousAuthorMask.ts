@@ -1,4 +1,9 @@
 import { getRankForExp } from '@/data/constants';
+import {
+  extractCourseTagFromBody,
+  normalizeFleaPostStatus,
+  normalizeQuestionPostStatus,
+} from '@/lib/boardPostMeta';
 import { normalizeBoardPostImages, sanitizeExternalMediaUrl } from '@/lib/boardMedia';
 import { parseFleaSpotValue } from '@/lib/fleaMeetupSpot';
 import type { PostComment, PostItem } from '@/types/komanavi';
@@ -167,15 +172,14 @@ export function mapMaskedPostRow(params: {
   const minutesAgo = Math.max(0, Math.floor((Date.now() - new Date(row.created_at).getTime()) / 60_000));
   const images = normalizeBoardPostImages(row.images);
   const embedUrl = sanitizeExternalMediaUrl(row.embed_url);
-  const validFleaStatus =
-    row.flea_status === '募集中' || row.flea_status === '取引中' || row.flea_status === '手渡し完了'
-      ? row.flea_status
-      : undefined;
+  const { cleanBody, courseTag } = extractCourseTagFromBody(row.body);
   const hasFleaFields =
     boardName === 'フリマ・譲ります' ||
     Boolean(row.flea_spot) ||
     typeof row.flea_lat === 'number' ||
     typeof row.flea_lng === 'number';
+  const validFleaStatus = hasFleaFields ? normalizeFleaPostStatus(row.flea_status) : undefined;
+  const questionStatus = hasFleaFields ? undefined : normalizeQuestionPostStatus(row.flea_status);
   const parsedFlea = hasFleaFields
     ? parseFleaSpotValue(row.flea_spot, row.flea_lat, row.flea_lng)
     : null;
@@ -192,7 +196,9 @@ export function mapMaskedPostRow(params: {
     createdAtIso: row.created_at,
     createdMinutesAgo: minutesAgo,
     title: row.title,
-    body: row.body,
+    body: cleanBody,
+    ...(courseTag ? { courseTag } : {}),
+    ...(questionStatus ? { questionStatus } : {}),
     ...(images.length > 0 ? { images } : {}),
     ...(embedUrl ? { embedUrl } : {}),
     ...(hasFleaFields

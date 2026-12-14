@@ -207,8 +207,8 @@ export function TurnstileWidget({
         <div className="flex items-center justify-center gap-2 text-[10.5px] text-[var(--kn-text-muted)]">
           <span>
             {expired
-              ? 'セキュリティ確認の有効期限が切れました。'
-              : 'ボット対策認証の読み込みに失敗しました。'}
+              ? '確認の有効期限が切れました'
+              : 'セキュリティ確認を読み込めませんでした'}
           </span>
           <button
             type="button"

@@ -87,9 +87,9 @@ export function ChatLocationPicker({ center, pin, label, setPin, setLabel, send 
       const rows = await searchCampusNearbyPlaces(query.trim(), pin);
       if (request.current !== id) return;
       setResults(rows);
-      if (!rows.length) setHint('場所が見つかりませんでした');
+      if (!rows.length) setHint('一致する場所がありません');
     } catch {
-      if (request.current === id) setHint('検索できませんでした。もう一度お試しください');
+      if (request.current === id) setHint('検索できませんでした。もう一度試してください');
     } finally {
       if (request.current === id) setBusy(false);
     }

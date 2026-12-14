@@ -43,8 +43,11 @@ const {
   isDemoCampusGroupId,
 } = await import('../campusGroups.ts');
 const {
+  DEFAULT_RECENT_FALLBACK_BOARDS,
   recordRecentBoardVisit,
   removeRecentBoardEntry,
+  resolveFavoriteBoardItems,
+  resolveOfficialBoardDirectoryItems,
   resolveRecentBoardItems,
   togglePinnedRecentBoard,
 } = await import('../recentBoardPrefs.ts');
@@ -327,6 +330,42 @@ test('resolveRecentBoardItems keeps visited official/mini boards even when board
   for (const officialName of ['何でも板', '新入生板', '履修・過去問', 'サークル・部活', 'フリマ・譲ります', '留学生板', '就活・院試', 'バイト・生活', '落とし物・情報', '運営・要望']) {
     assert.ok(qaDir.some((b) => b.name === officialName), `QA directory should include ${officialName}`);
   }
+});
+
+test('Home board layout swap: top 最近訪問 fallback + bottom 公式ボード / お気に入り helpers & contracts', () => {
+  assert.deepEqual([...DEFAULT_RECENT_FALLBACK_BOARDS], ['話題', '何でも板', '新入生板', '履修・過去問']);
+
+  const partialDir = [
+    { id: 'b1', name: '何でも板', minor: false, fav: true },
+    { id: 'b2', name: '就活・院試', minor: false, fav: true },
+    { id: 'm1', name: 'カフェ巡り部', minor: true, fav: true },
+    { id: 'f1', name: 'フリマ・譲ります', minor: false, fav: true },
+  ];
+
+  const officialNoFlea = resolveOfficialBoardDirectoryItems(partialDir, false);
+  assert.equal(officialNoFlea.length, 9);
+  assert.equal(officialNoFlea.some((b) => b.name === 'フリマ・譲ります'), false);
+  assert.equal(officialNoFlea.find((b) => b.name === '何でも板')?.fav, true);
+  assert.equal(officialNoFlea.find((b) => b.name === '新入生板')?.id, 'official_新入生板');
+
+  const officialWithFlea = resolveOfficialBoardDirectoryItems(partialDir, true);
+  assert.equal(officialWithFlea.length, 10);
+
+  const favsSorted = resolveFavoriteBoardItems(partialDir, ['カフェ巡り部', '就活・院試'], false);
+  assert.deepEqual(
+    favsSorted.map((b) => b.name),
+    ['カフェ巡り部', '就活・院試', '何でも板']
+  );
+
+  const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.ok(homeSrc.includes("useState<'official' | 'favorite'>('official')"));
+  assert.ok(homeSrc.includes('DEFAULT_RECENT_FALLBACK_BOARDS'));
+  assert.ok(homeSrc.includes('公式ボード'));
+  assert.ok(homeSrc.includes('お気に入り'));
+  assert.ok(homeSrc.includes('+ ミニ板を作る'));
+  assert.ok(homeSrc.includes('長押しで固定'));
+  assert.ok(homeSrc.includes("b.fav ? 'text-[#FE9800]' : 'text-[var(--kn-text-muted)]'"));
+  assert.equal(homeSrc.includes('最近訪問した掲示板はありません'), false);
 });
 
 test('Full Release audit: zero demo plans, groups, unchosen tags, pre-favorited Supabase boards, or fake super-likes', () => {

@@ -36,8 +36,8 @@ export function OfflineStatusBanner({ pendingSyncCount = 0 }: OfflineStatusBanne
     >
       <span className="truncate">
         {readOnly
-          ? '閲覧専用モード：時間割・オフライン講義検索は引き続きご利用いただけます'
-          : 'オフライン中：時間割と0ms講義検索は利用可能です'}
+          ? '閲覧専用モード：時間割・講義検索のみ使えます'
+          : 'オフライン中：時間割・講義検索は使えます'}
       </span>
       {pendingSyncCount > 0 && (
         <span className="font-num px-2 py-0.5 kn-tag bg-[#FFFFFF]/15 shrink-0">

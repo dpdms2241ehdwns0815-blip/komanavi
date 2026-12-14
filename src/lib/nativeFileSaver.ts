@@ -82,7 +82,7 @@ export async function saveTextOrBlobFile(params: {
   mimeType: string;
   showNativeToast?: boolean;
 }): Promise<boolean> {
-  const { content, blob, filename, mimeType, showNativeToast = true } = params;
+  const { content, blob, filename, mimeType, showNativeToast = false } = params;
 
   if (isAndroidNativeApp()) {
     try {
@@ -129,7 +129,7 @@ export async function saveMediaUrlFile(params: {
   mimeType?: string;
   showNativeToast?: boolean;
 }): Promise<boolean> {
-  const { url, filename, mimeType, showNativeToast = true } = params;
+  const { url, filename, mimeType, showNativeToast = false } = params;
   if (!url) return false;
 
   if (isAndroidNativeApp()) {

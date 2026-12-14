@@ -152,7 +152,7 @@ export function ReviewWriteModal({
         setErrorMsg(
           err instanceof Error && err.message
             ? err.message
-            : 'レビューの送信に失敗しました。通信状況をご確認のうえ再試行してください。'
+            : '送信できませんでした。もう一度試してください'
         );
         return;
       }

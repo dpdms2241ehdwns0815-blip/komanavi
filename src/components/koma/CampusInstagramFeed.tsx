@@ -18,10 +18,10 @@ import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { cleanSearchInput } from '@/lib/searchInput';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import {
-  FEED_TOPICS,
   FEED_FILTERS,
   type FeedFilter,
-  feedTopic,
+  resolveCurrentFreePeriodSlot,
+  scoreRecommendedFeedPost,
   MAX_DAILY_ICEBREAKERS,
   checkCampusFeedSafety,
   isDemoFeedEnabled,
@@ -63,6 +63,7 @@ import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { CampusIcon } from '@/components/ui/CampusIcon';
 import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { TossActionPopup } from '@/components/TossActionPopup';
 import { KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { UserAvatar } from '@/components/UserAvatar';
 import { KomaAvatarLightbox } from '@/components/koma/KomaAvatarLightbox';
@@ -75,7 +76,9 @@ import {
   getExpandableSheetOverlayClass,
   useExpandableSheet,
 } from '@/lib/useSwipeToClose';
-import type { KomaPhotoItem, KomaProfile, KomaPurposeBadge, UniversityName } from '@/types/komanavi';
+import type { KomaPhotoItem, KomaProfile, KomaPurposeBadge, TimetableCourse, UniversityName } from '@/types/komanavi';
+import { getClassHours } from '@/data/classHours';
+import type { CampusGroupRoom } from '@/lib/campusGroups';
 
 function matchesPostSearch(p: CampusFeedPost, q: string) {
   return (
@@ -128,6 +131,8 @@ interface CampusInstagramFeedProps {
   myInterestTags?: string[];
   myVoiceIntro?: { url: string; duration: number } | null;
   komaProfiles?: KomaProfile[];
+  myCourses?: TimetableCourse[];
+  myGroupRooms?: CampusGroupRoom[];
   blockedUserIds?: string[];
   followingIds?: string[];
   onToggleFollow?: (targetUserId: string) => Promise<void> | void;
@@ -528,6 +533,8 @@ export function CampusInstagramFeed({
   myFocusAreas = [],
   myVoiceIntro = null,
   komaProfiles = [],
+  myCourses = [],
+  myGroupRooms = [],
   blockedUserIds = [],
   followingIds: followingIdsProp,
   onToggleFollow: onToggleFollowProp,
@@ -795,14 +802,27 @@ export function CampusInstagramFeed({
 
   // Composer Modal (Backdrop close + top-right X button only; zero top-left Cancel / top-right Share)
   const [composerOpen, setComposerOpen] = useState(false);
-  const [newCategory, setNewCategory] = useState<CampusFeedCategory>('日常・スナップ');
+  const newCategory: CampusFeedCategory = '日常・スナップ';
   const draftScope = 'komanavi.feed.' + (userId || 'local') + '.' + uni;
-  const [newTitle, setNewTitle] = useDraftText(draftScope && draftScope + '.newTitle');
   const [newCaption, setNewCaption] = useDraftText(draftScope && draftScope + '.newCaption');
   const [newSpot, setNewSpot] = useDraftText(draftScope && draftScope + '.newSpot');
   const [newTagsText, setNewTagsText] = useDraftText(draftScope && draftScope + '.newTagsText');
   const [sharedGroupDraft, setSharedGroupDraft] = useState<{ id: string; title: string; category: string } | null>(null);
-  const [composeTool, setComposeTool] = useState<'spot' | 'tags' | null>(null);
+  const [shareFreePeriod, setShareFreePeriod] = useState(true);
+  const [composeTool, setComposeTool] = useState<'spot' | 'tags' | 'group' | null>(null);
+  const currentFreePeriod = useMemo(
+    () =>
+      resolveCurrentFreePeriodSlot({
+        courses: myCourses,
+        classHours: getClassHours(uni, myFaculty),
+        nowMs: feedNowMs,
+      }),
+    [myCourses, uni, myFaculty, feedNowMs]
+  );
+  const eligibleGroupRooms = useMemo(
+    () => myGroupRooms.filter((room) => !room.archived && (room.joined || room.isHost)),
+    [myGroupRooms]
+  );
   const photoInput = useRef<HTMLInputElement>(null);
   const spotInput = useRef<HTMLInputElement>(null);
   const tagsInput = useRef<HTMLInputElement>(null);
@@ -1140,6 +1160,7 @@ export function CampusInstagramFeed({
     { topColor: '#000000', bottomColor: '#000000', dark: true }
   );
   useOverlayLock(Boolean(commentSheetPostId), () => setCommentSheetPostId(null));
+  useOverlayLock(Boolean(postMenuId), () => setPostMenuId(null));
   useOverlayLock(Boolean(profileTarget), () => setProfileTarget(null));
   useOverlayLock(Boolean(icebreakerTarget), () => setIcebreakerTarget(null));
 
@@ -1347,8 +1368,12 @@ export function CampusInstagramFeed({
       base = base.filter((p) => followingSet.has(p.authorId));
     } else if (catFilter === '保存済み') {
       base = base.filter((p) => p.bookmarked);
-    } else if (catFilter !== 'すべて') {
-      base = base.filter((p) => feedTopic(p.category) === catFilter);
+    } else if (catFilter === 'おすすめ') {
+      base = [...base].sort(
+        (a, b) =>
+          scoreRecommendedFeedPost(b, followingSet, feedNowMs) -
+          scoreRecommendedFeedPost(a, followingSet, feedNowMs)
+      );
     }
     if (activeTagFilter) {
       base = base.filter((p) => p.tags.includes(activeTagFilter));
@@ -1361,7 +1386,7 @@ export function CampusInstagramFeed({
       base = base.filter((p) => matchesPostSearch(p, q));
     }
     return base;
-  }, [posts, catFilter, activeTagFilter, activeSpotFilter, searchQuery, blockedUserSet, followingSet]);
+  }, [posts, catFilter, activeTagFilter, activeSpotFilter, searchQuery, blockedUserSet, followingSet, feedNowMs]);
 
   const {
     visibleItems: progressivePosts,
@@ -1396,15 +1421,12 @@ export function CampusInstagramFeed({
     }
   };
 
-  const toggleBookmark = (postId: string, silent = false) => {
+  const toggleBookmark = (postId: string, _silent = false) => {
     void hapticLight();
     let nextSavedState = false;
     const next = posts.map((p) => {
       if (p.id !== postId) return p;
       nextSavedState = !p.bookmarked;
-      if (!silent) {
-        onToast?.(nextSavedState ? 'コレクションに保存しました' : '保存を解除しました');
-      }
       return { ...p, bookmarked: nextSavedState };
     });
     persistPosts(next);
@@ -1427,7 +1449,6 @@ export function CampusInstagramFeed({
       });
     }
     setPostMenuId(null);
-    onToast?.('この投稿を非表示にしました');
   };
 
   const handleReportPost = (postId: string) => {
@@ -1447,7 +1468,6 @@ export function CampusInstagramFeed({
       }
     }
     setPostMenuId(null);
-    onToast?.('通報を受け付けました（累計3件で自動非表示となります）');
   };
 
   const handleDeletePost = async (postId: string) => {
@@ -1462,7 +1482,6 @@ export function CampusInstagramFeed({
     }
     persistPosts(posts.filter((p) => p.id !== postId));
     if (detailPostId === postId) setDetailPostId(null);
-    onToast?.('投稿を削除しました');
   };
 
   const handleComposerPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1471,16 +1490,13 @@ export function CampusInstagramFeed({
     if (files.length === 0) return;
     setPhotosUploading(true);
     setComposerError(null);
-    const loaded: string[] = [];
-    let firstError: string | null = null;
     try {
-      for (const file of files) {
-        const res = await uploadGroupCoverImage(file, userId, isRemoteFeed);
-        if (res.ok) {
-          loaded.push(res.url);
-        } else if (!firstError) {
-          firstError = res.error;
-        }
+      const results = await Promise.all(files.map((file) => uploadGroupCoverImage(file, userId, isRemoteFeed)));
+      const loaded: string[] = [];
+      let firstError: string | null = null;
+      for (const res of results) {
+        if (res.ok) loaded.push(res.url);
+        else if (!firstError) firstError = res.error;
       }
       if (loaded.length > 0) {
         setNewPhotos((prev) => [...prev, ...loaded].slice(0, 4));
@@ -1501,11 +1517,13 @@ export function CampusInstagramFeed({
       .filter((t, i, values) => t.length >= 2 && values.indexOf(t) === i)
       .slice(0, 6);
 
+    const captionText = newCaption.trim();
     const check = validateCampusFeedPostDraft({
-      caption: [newTitle.trim(), newCaption.trim()].filter(Boolean).join('\n\n'),
+      caption: captionText,
       hasPhoto: newPhotos.length > 0,
       category: newCategory,
       tags: parsedTags,
+      maxLength: 140,
     });
     if (!check.ok) {
       setComposerError(check.error);
@@ -1513,51 +1531,92 @@ export function CampusInstagramFeed({
     }
 
     const linkedRoom = sharedGroupDraft;
+    const activeFreePeriodLabel = currentFreePeriod && shareFreePeriod ? currentFreePeriod.label : undefined;
 
-    const resolvedScene: CampusFeedPost['photoScene'] =
-      newCategory === '勉強・ゼミ'
-        ? 'library_desk'
-        : newCategory === '就活・資格'
-          ? 'studio_camera'
-          : newCategory === 'サークル・趣味'
-            ? 'circle_stage'
-            : newCategory === '日常・スナップ'
-              ? 'sunset_walk'
-              : 'campus_coffee';
+    const resolvedScene: CampusFeedPost['photoScene'] = 'sunset_walk';
 
     const resolvedTags = Array.from(new Set(parsedTags));
 
     if (isRemoteFeed) {
+      const draftCaption = newCaption;
+      const draftSpot = newSpot;
+      const draftTagsText = newTagsText;
+      const draftPhotos = [...newPhotos];
+      const draftFilter = newFilter;
+      const draftShareFreePeriod = shareFreePeriod;
+      const tempPostId = `feed_temp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const optimisticPost: CampusFeedPost = {
+        id: tempPostId,
+        universityName: uni,
+        authorId: userId,
+        authorName: myName.trim() || 'あなた',
+        authorFaculty: myFaculty || '在学生',
+        authorYear: myYear || '',
+        authorDoodleIdx: myDoodleIdx,
+        authorAvatarUrl: myAvatarUrl ?? undefined,
+        authorBio: '',
+        authorLifeStyle: myLifeStyle,
+        authorTemp: 36.8,
+        category: newCategory,
+        caption: captionText,
+        photoUrl: draftPhotos[0],
+        photoUrls: draftPhotos.length > 0 ? draftPhotos : undefined,
+        filterPreset: draftFilter,
+        photoScene: resolvedScene,
+        spotLabel: draftSpot.trim() || undefined,
+        ...(activeFreePeriodLabel ? { freePeriodLabel: activeFreePeriodLabel } : {}),
+        linkedGroupId: linkedRoom?.id,
+        linkedGroupTitle: linkedRoom?.title,
+        tags: resolvedTags,
+        createdAt: 'たった今',
+        createdAtIso: new Date().toISOString(),
+        comments: [],
+      };
+      setPosts((prev) => [optimisticPost, ...prev]);
+      setComposerOpen(false); setComposeTool(null);
+      setNewCaption('');
+      setNewSpot('');
+      setNewTagsText('');
+      setSharedGroupDraft(null);
+      setShareFreePeriod(true);
+      setNewPhotos([]);
+      setNewFilter('none');
+      setComposerError(null);
       publishingRef.current = true;
       setPublishing(true);
-      setComposerError(null);
-      try {
-        const created = await createLiveCampusFeedPost(uni, {
-          category: newCategory,
-          caption: [newTitle.trim(), newCaption.trim()].filter(Boolean).join('\n\n'),
-          photoUrls: newPhotos,
-          filterPreset: newFilter,
-          photoScene: resolvedScene,
-          spotLabel: newSpot.trim() || undefined,
-          linkedGroupId: linkedRoom?.id,
-          tags: resolvedTags,
+      void createLiveCampusFeedPost(uni, {
+        category: newCategory,
+        caption: captionText,
+        photoUrls: draftPhotos,
+        filterPreset: draftFilter,
+        photoScene: resolvedScene,
+        spotLabel: draftSpot.trim() || undefined,
+        ...(activeFreePeriodLabel ? { freePeriodLabel: activeFreePeriodLabel } : {}),
+        linkedGroupId: linkedRoom?.id,
+        tags: resolvedTags,
+      })
+        .then((created) => {
+          setPosts((prev) => {
+            const withoutTempOrDup = prev.filter((p) => p.id !== tempPostId && p.id !== created.id);
+            return [created, ...withoutTempOrDup];
+          });
+        })
+        .catch((error) => {
+          setPosts((prev) => prev.filter((p) => p.id !== tempPostId));
+          setNewCaption(draftCaption);
+          setNewSpot(draftSpot);
+          setNewTagsText(draftTagsText);
+          setSharedGroupDraft(linkedRoom);
+          setShareFreePeriod(draftShareFreePeriod);
+          setNewPhotos(draftPhotos);
+          setNewFilter(draftFilter);
+          setComposerError(campusFeedError(error));
+          onToast?.(campusFeedError(error));
+        })
+        .finally(() => {
+          publishingRef.current = false;
+          setPublishing(false);
         });
-        setPosts((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
-        setComposerOpen(false); setComposeTool(null);
-        setNewCaption('');
-        setNewTitle('');
-        setNewSpot('');
-        setNewTagsText('');
-        setSharedGroupDraft(null);
-        setNewPhotos([]);
-        setNewFilter('none');
-        onToast?.('キャンパスフィードに投稿しました');
-      } catch (error) {
-        setComposerError(campusFeedError(error));
-      } finally {
-        publishingRef.current = false;
-        setPublishing(false);
-      }
       return;
     }
 
@@ -1574,12 +1633,13 @@ export function CampusInstagramFeed({
       authorLifeStyle: myLifeStyle,
       authorTemp: 36.8,
       category: newCategory,
-      caption: [newTitle.trim(), newCaption.trim()].filter(Boolean).join('\n\n'),
+      caption: captionText,
       photoUrl: newPhotos[0],
       photoUrls: newPhotos.length > 0 ? newPhotos : undefined,
       filterPreset: newFilter,
       photoScene: resolvedScene,
       spotLabel: newSpot.trim() || undefined,
+      ...(activeFreePeriodLabel ? { freePeriodLabel: activeFreePeriodLabel } : {}),
       linkedGroupId: linkedRoom?.id,
       linkedGroupTitle: linkedRoom?.title,
       tags: resolvedTags,
@@ -1591,14 +1651,13 @@ export function CampusInstagramFeed({
     persistPosts([created, ...posts]);
     setComposerOpen(false); setComposeTool(null);
     setNewCaption('');
-    setNewTitle('');
     setNewSpot('');
     setNewTagsText('');
     setSharedGroupDraft(null);
+    setShareFreePeriod(true);
     setNewPhotos([]);
     setNewFilter('none');
     setComposerError(null);
-    onToast?.('キャンパスフィードに投稿しました');
 
     if (preserveQaDemoFeed) {
       window.setTimeout(() => {
@@ -1784,7 +1843,6 @@ export function CampusInstagramFeed({
             message: body,
           });
         }
-        onToast?.(`${recipient.authorName}さんへトークリクエストを送りました`);
         setIcebreakerTarget(null);
         setIceMessage('');
         setIceError(null);
@@ -1846,71 +1904,6 @@ export function CampusInstagramFeed({
         }
       : null;
 
-    const safetyMenu = postMenuId === post.id && (
-      <div
-        data-feed-menu
-        className="mt-2 flex flex-wrap items-center justify-end gap-2 rounded-xl bg-[var(--kn-surface-subtle)] p-2 text-xs anim-fade"
-      >
-        {(isMine || isMasterUser) && (
-          <button
-            type="button"
-            onClick={() =>
-              setPendingConfirm({
-                title: 'この投稿を削除しますか？',
-                message: '削除すると他の学生のタイムラインからも完全に削除されます。',
-                confirmLabel: '削除する',
-                danger: true,
-                onConfirm: () => {
-                  setPendingConfirm(null);
-                  void handleDeletePost(post.id);
-                },
-              })
-            }
-            className="px-2.5 py-1 rounded-lg bg-[#FFEEEE] border border-[#FFD4D6] font-bold text-[#BC1B2A]"
-          >
-            削除する
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() =>
-            setPendingConfirm({
-              title: 'この投稿を非表示にしますか？',
-              message: 'あなたのキャンパスフィードからこの投稿を非表示にします。',
-              confirmLabel: '非表示にする',
-              onConfirm: () => {
-                setPendingConfirm(null);
-                handleHidePost(post.id);
-              },
-            })
-          }
-          className="px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-line-subtle font-semibold text-ink-secondary"
-        >
-          非表示にする
-        </button>
-        {!isMine && (
-          <button
-            type="button"
-            onClick={() =>
-              setPendingConfirm({
-                title: 'この投稿を通報しますか？',
-                message: '規約違反の報告を送信します（累計3件で自動非表示になります）。',
-                confirmLabel: '通報する',
-                danger: true,
-                onConfirm: () => {
-                  setPendingConfirm(null);
-                  handleReportPost(post.id);
-                },
-              })
-            }
-            className="px-2.5 py-1 rounded-lg bg-[#FFEEEE] border border-[#FFD4D6] font-bold text-[#BC1B2A]"
-          >
-            不適切な投稿を通報
-          </button>
-        )}
-      </div>
-    );
-
     const openPost = () => {
       setCommentDraft('');
       setReplyTargetComment(null);
@@ -1937,6 +1930,14 @@ export function CampusInstagramFeed({
                   {meta && <span className="truncate">{meta}</span>}
                   {meta && <span aria-hidden="true">·</span>}
                   <span className="shrink-0">{when}</span>
+                  {post.freePeriodLabel && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="shrink-0 font-semibold text-[var(--kn-brand)]">
+                        {post.freePeriodLabel}
+                      </span>
+                    </>
+                  )}
                 </span>
               </span>
             </button>
@@ -1956,14 +1957,12 @@ export function CampusInstagramFeed({
                 {followingSet.has(post.authorId) ? 'フォロー中' : 'フォロー'}
               </button>
             )}
-            <span className="max-w-[34%] truncate text-[12px] font-medium text-[var(--kn-text-secondary)]">{post.category}</span>
             <button type="button" data-feed-menu aria-label="投稿メニュー" aria-expanded={postMenuId === post.id}
               onClick={() => setPostMenuId(postMenuId === post.id ? null : post.id)}
               className="kn-press -mx-2 flex h-11 w-10 shrink-0 items-center justify-center gap-[3px] text-[var(--kn-text-muted)]">
               {[0, 1, 2].map(i => <span key={i} className="h-[3px] w-[3px] rounded-full bg-current" />)}
             </button>
           </div>
-          {safetyMenu}
 
           {hasPhotos && (
             <div className="mt-3">
@@ -1979,7 +1978,11 @@ export function CampusInstagramFeed({
             </div>
           )}
           <button type="button" onClick={() => { if (!window.getSelection()?.toString()) openPost(); }}
-            className="kn-readable mt-2.5 block w-full text-left text-[15px] leading-[1.65] whitespace-pre-wrap [overflow-wrap:anywhere] active:opacity-70">
+            className={`kn-readable block w-full text-left whitespace-pre-wrap [overflow-wrap:anywhere] active:opacity-70 ${
+              hasPhotos
+                ? 'mt-2.5 text-[14.5px] leading-[1.6]'
+                : 'mt-1.5 py-2.5 text-[16px] leading-[1.8] tracking-[-0.01em] text-[var(--kn-text-primary)]'
+            }`}>
             <span className={hasPhotos ? 'line-clamp-4' : 'line-clamp-6'}>{renderFeedPostText(post.caption)}</span>
           </button>
           {(post.spotLabel || post.tags.length > 0) && (
@@ -2001,7 +2004,10 @@ export function CampusInstagramFeed({
             <button type="button" onClick={() => onOpenLinkedGroup?.(post.linkedGroupId!)}
               className="kn-press mt-2 flex min-h-12 w-full items-center gap-2.5 rounded-xl bg-[var(--kn-surface-subtle)] px-3 py-2 text-left">
               <CampusIcon name="users" className="h-5 w-5 shrink-0 text-[var(--kn-link)]" />
-              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{post.linkedGroupTitle}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[10.5px] font-semibold text-[var(--kn-brand)]">募集 · タップで参加</span>
+                <span className="block truncate text-[13px] font-semibold text-[var(--kn-text-primary)]">{post.linkedGroupTitle}</span>
+              </span>
               <CampusIcon name="chevronRight" className="h-4 w-4 shrink-0 text-[var(--kn-text-muted)]" />
             </button>
           )}
@@ -2206,14 +2212,14 @@ export function CampusInstagramFeed({
             <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
               {catFilter === 'フォロー中'
                 ? 'フォロー中の投稿がありません'
-                : !searchQuery.trim() && catFilter === 'すべて' && !activeTagFilter && !activeSpotFilter
+                : !searchQuery.trim() && (catFilter === 'すべて' || catFilter === 'おすすめ') && !activeTagFilter && !activeSpotFilter
                   ? 'まだ投稿がありません'
                   : '該当する投稿がありません'}
             </div>
             <p className="text-[12px] text-[var(--kn-text-secondary)]">
               {catFilter === 'フォロー中'
                 ? '気になる学生をフォローすると、ここに投稿がまとまります。'
-                : !searchQuery.trim() && catFilter === 'すべて' && !activeTagFilter && !activeSpotFilter
+                : !searchQuery.trim() && (catFilter === 'すべて' || catFilter === 'おすすめ') && !activeTagFilter && !activeSpotFilter
                   ? '最初の投稿でキャンパスの近況をシェアしましょう。'
                   : '条件を変えて、もう一度探してみてください。'}
             </p>
@@ -2262,12 +2268,24 @@ export function CampusInstagramFeed({
                 <div className="kn-byline">
                   <UserAvatar doodleIdx={myDoodleIdx} customPhotoUrl={myAvatarUrl} sizeClass="h-8 w-8 shrink-0" />
                   <span className="truncate">{myName || 'あなた'}</span>
-                  <CampusIcon name="chevronRight" className="w-3.5 h-3.5 shrink-0" />
-                <select aria-label="カテゴリーを選択" value={newCategory} onChange={(e) => setNewCategory(e.target.value as CampusFeedCategory)} className="max-w-[55%] bg-transparent text-left text-[14px] text-[var(--kn-text-primary)] outline-none">
-                  {FEED_TOPICS.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
-                </select>
+                  {currentFreePeriod && (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={shareFreePeriod}
+                      onClick={() => setShareFreePeriod((v) => !v)}
+                      className={`ml-auto inline-flex items-center gap-1.5 px-2.5 py-1 kn-control text-[11px] font-bold shrink-0 transition-colors smooth-tap ${
+                        shareFreePeriod
+                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                      }`}
+                    >
+                      <span>{currentFreePeriod.label}</span>
+                      <span className="text-[10px] opacity-85">{shareFreePeriod ? 'ON' : 'OFF'}</span>
+                    </button>
+                  )}
                 </div>
-              {/* Joined Group Card Badge (Only injected when sharing from joined Group Menu) */}
+              {/* Attached Group Recruitment Card Badge */}
               {sharedGroupDraft && (
                 <div className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -2275,7 +2293,7 @@ export function CampusInstagramFeed({
                       <CampusIcon name="users" className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">参加中グループをシェア</div>
+                      <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">募集を添付中</div>
                       <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] truncate">{sharedGroupDraft.title}</div>
                     </div>
                   </div>
@@ -2290,10 +2308,9 @@ export function CampusInstagramFeed({
                 </div>
               )}
                 <div className="kn-feed-writing">
-                <input type="text" maxLength={Math.min(80, Math.max(0, 500 - newCaption.length - (newCaption.trim() ? 2 : 0)))} value={newTitle} onChange={(e) => { setComposerError(null); setNewTitle(e.target.value); }} placeholder="タイトル" aria-label="投稿タイトル" className="w-full bg-transparent py-1 text-[16px] font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none" />
-                  <textarea rows={4} maxLength={500 - newTitle.length - (newTitle.trim() ? 2 : 0)}
+                  <textarea rows={4} maxLength={140}
                     value={newCaption} onChange={e => { setComposerError(null); setNewCaption(e.target.value); }}
-                    aria-label="投稿本文" placeholder="本文を入力" className="w-full flex-1 resize-none outline-none bg-transparent" />
+                    aria-label="投稿本文" placeholder="本文を入力" className="w-full flex-1 resize-none outline-none bg-transparent text-[16px] leading-[1.7]" />
                 </div>
                 {newPhotos.length > 0 && (
                   <div className="space-y-2.5">
@@ -2360,8 +2377,39 @@ export function CampusInstagramFeed({
                 </label>}
                 <div className="kn-write-meta">
                   <span>{newPhotos.length ? '写真 ' + newPhotos.length + '/4 · 位置情報は自動削除' : ''}</span>
-                  <span className="kn-count">{500 - [newTitle.trim(), newCaption.trim()].filter(Boolean).join('\n\n').length}</span>
+                  <span className="kn-count">{Math.max(0, 140 - newCaption.length)}</span>
                 </div>
+                {composeTool === 'group' && eligibleGroupRooms.length > 0 && (
+                  <div className="px-4 pb-2 space-y-1.5">
+                    <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">
+                      参加中・作成した募集を添付（1件）
+                    </div>
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                      {eligibleGroupRooms.map((room) => {
+                        const selected = sharedGroupDraft?.id === room.id;
+                        return (
+                          <button
+                            key={room.id}
+                            type="button"
+                            onClick={() => {
+                              setSharedGroupDraft(
+                                selected ? null : { id: room.id, title: room.title, category: room.category }
+                              );
+                              setComposeTool(null);
+                            }}
+                            className={`px-3 py-1.5 kn-control text-[12px] font-semibold shrink-0 max-w-[200px] truncate transition-colors smooth-tap ${
+                              selected
+                                ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                                : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
+                            }`}
+                          >
+                            {room.title}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 <div className="kn-tool-row">
                   <input ref={photoInput} type="file" accept="image/*" multiple hidden onChange={e => void handleComposerPhotos(e)} />
                   <button type="button" disabled={newPhotos.length >= 4 || photosUploading} onClick={() => photoInput.current?.click()}>
@@ -2373,6 +2421,15 @@ export function CampusInstagramFeed({
                   <button type="button" aria-pressed={!!newTagsText || composeTool === 'tags'} onClick={() => {
                     setComposeTool('tags'); requestAnimationFrame(() => tagsInput.current?.focus());
                   }}><b className="text-[19px]">#</b>タグ</button>
+                  {eligibleGroupRooms.length > 0 && (
+                    <button
+                      type="button"
+                      aria-pressed={Boolean(sharedGroupDraft) || composeTool === 'group'}
+                      onClick={() => setComposeTool((cur) => (cur === 'group' ? null : 'group'))}
+                    >
+                      <CampusIcon name="users" className="w-5 h-5" />募集
+                    </button>
+                  )}
                   <button type="button" aria-label="キーボードを閉じる" className="ml-auto" onClick={e => {
                     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
                     e.currentTarget.blur(); setComposeTool(null);
@@ -2930,10 +2987,24 @@ export function CampusInstagramFeed({
                     <div className="text-sm font-bold text-ink-primary truncate">{detailPost.authorName}</div>
                     <div className="text-[11px] text-[var(--kn-text-muted)] truncate">
                       {detailPost.authorFaculty} {detailPost.authorYear}
+                      {detailPost.freePeriodLabel ? ` · ${detailPost.freePeriodLabel}` : ''}
                       {detailPost.spotLabel ? ` · ${detailPost.spotLabel}` : ''}
                     </div>
                   </div>
                 </button>
+                {detailPost.authorId && detailPost.authorId !== userId && (
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleFollowUser(detailPost.authorId)}
+                    className={`px-3 py-1.5 kn-control text-[11px] font-bold shrink-0 transition-colors smooth-tap ${
+                      followingSet.has(detailPost.authorId)
+                        ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                        : 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                    }`}
+                  >
+                    {followingSet.has(detailPost.authorId) ? 'フォロー中' : 'フォロー'}
+                  </button>
+                )}
                 {detailPost.authorId !== userId && FIRST_RELEASE_FEATURE_FLAGS.enableKomaPersonalRequests && (
                   <button
                     type="button"
@@ -3408,6 +3479,84 @@ export function CampusInstagramFeed({
           </div>
         </ModalPortal>
       )}
+
+      {postMenuId && (() => {
+        const menuPost = posts.find((item) => item.id === postMenuId);
+        if (!menuPost) return null;
+        const isMineMenu = menuPost.authorId === userId;
+        const subtitle = menuPost.caption.trim().split(/\r?\n/)[0]?.slice(0, 60) || undefined;
+        return (
+          <TossActionPopup
+            open
+            title={menuPost.authorName}
+            subtitle={subtitle}
+            dataAttr={{ 'data-feed-menu': 'true' }}
+            actions={[
+              ...(isMineMenu || isMasterUser
+                ? [
+                    {
+                      key: 'delete',
+                      label: 'この投稿を削除',
+                      tone: 'danger' as const,
+                      onClick: () => {
+                        setPostMenuId(null);
+                        setPendingConfirm({
+                          title: 'この投稿を削除しますか？',
+                          message: '削除すると他の学生のタイムラインからも完全に削除されます。',
+                          confirmLabel: '削除する',
+                          danger: true,
+                          onConfirm: () => {
+                            setPendingConfirm(null);
+                            void handleDeletePost(menuPost.id);
+                          },
+                        });
+                      },
+                    },
+                  ]
+                : []),
+              {
+                key: 'hide',
+                label: 'この投稿を非表示',
+                onClick: () => {
+                  setPostMenuId(null);
+                  setPendingConfirm({
+                    title: 'この投稿を非表示にしますか？',
+                    message: 'あなたのキャンパスフィードからこの投稿を非表示にします。',
+                    confirmLabel: '非表示にする',
+                    onConfirm: () => {
+                      setPendingConfirm(null);
+                      handleHidePost(menuPost.id);
+                    },
+                  });
+                },
+              },
+              ...(!isMineMenu
+                ? [
+                    {
+                      key: 'report',
+                      label: '不適切な投稿を通報',
+                      tone: 'danger' as const,
+                      onClick: () => {
+                        setPostMenuId(null);
+                        setPendingConfirm({
+                          title: 'この投稿を通報しますか？',
+                          message: '規約違反の報告を送信します（累計3件で自動非表示になります）。',
+                          confirmLabel: '通報する',
+                          danger: true,
+                          onConfirm: () => {
+                            setPendingConfirm(null);
+                            handleReportPost(menuPost.id);
+                          },
+                        });
+                      },
+                    },
+                  ]
+                : []),
+            ]}
+            onClose={() => setPostMenuId(null)}
+          />
+        );
+      })()}
 
       {pendingConfirm && (
         <ConfirmDialog

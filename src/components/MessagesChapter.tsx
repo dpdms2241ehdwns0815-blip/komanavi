@@ -9,6 +9,7 @@ import { AppHeader } from '@/components/ui/AppHeader';
 import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { TossActionPopup } from '@/components/TossActionPopup';
 import type { UnifiedChatMessage } from '@/components/RichChatThreadView';
 import { HeaderPill } from '@/components/ui/AppHeader';
 
@@ -270,7 +271,6 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   }, [props.dmThreads, threadPrefs.muted, locallyDeletedIds]);
   const threadHoldTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const threadLongPressedRef = React.useRef(false);
-  const threadMenuSwipe = useSwipeToClose({ onClose: () => setThreadMenuId(null) });
 
   useOverlayLock(officialPortalOpen, () => setOfficialPortalOpen(false));
   useOverlayLock(partnerProfileOpen, () => setPartnerProfileOpen(false));
@@ -336,6 +336,26 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   const isThreadVerified = (th: DmThread) =>
     th.officialTier === 'official_verified' ||
     (th.category === '公式・通知' && Boolean(props.officialAccountVerified));
+
+  const friendInviteCandidates = React.useMemo(
+    () =>
+      buildChatInviteCandidates({
+        userId: props.userId,
+        myName: props.myName,
+        blockedAuthors: props.blockedAuthors,
+        komaThreads: props.komaThreads,
+        dmThreads: props.dmThreads,
+        friendNotes: props.friendNotes,
+      }),
+    [
+      props.userId,
+      props.myName,
+      props.blockedAuthors,
+      props.komaThreads,
+      props.dmThreads,
+      props.friendNotes,
+    ]
+  );
 
   const allInviteCandidates = React.useMemo(
     () =>
@@ -836,7 +856,6 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   onRenameThread={(nextName) => {
                     if (isDraft && draftThread) {
                       setDraftThread({ ...draftThread, category: 'サークル', name: nextName });
-                      props.onToast?.(`グループ名を「${nextName}」に設定しました`);
                     } else if (activeThread) {
                       props.onRenameThread?.(activeThread.id, nextName);
                     }
@@ -847,7 +866,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   onTogglePin={activeThread ? () => togglePinThread(activeThread.id) : undefined}
                   inviteCandidates={
                     currentView.category !== '公式・通知'
-                      ? allInviteCandidates.filter(
+                      ? friendInviteCandidates.filter(
                           (c) =>
                             !currentView.name.includes(c.name) &&
                             !currentView.sub.includes(c.name) &&
@@ -889,7 +908,6 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                         sub: `メンバー: ${nextMembers.map((m) => m.name).join('・')}`,
                         members: nextMembers,
                       });
-                      props.onToast?.(`${friends.length}名をトークに追加しました`);
                     } else if (activeThread) {
                       props.onInviteToThread?.(activeThread.id, friends);
                     }
@@ -915,7 +933,6 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     isDraft
                       ? () => {
                           setDraftThread(null);
-                          props.onToast?.('トークから退出しました');
                         }
                       : activeThread && activeThread.category !== '公式・通知'
                         ? () => {
@@ -1256,87 +1273,70 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         const menuPinned = threadPrefs.pinned.includes(menuThread.id);
         const menuMuted = threadPrefs.muted.includes(menuThread.id);
         const menuTitle = menuThread.category === '公式・通知' ? `${props.uni} 教務・学事通知` : menuThread.name;
+        const actions = [
+          {
+            key: 'pin',
+            label: menuPinned ? '上部固定を解除する' : 'トークを上部に固定する',
+            badge: menuPinned ? '解除' : '固定',
+            onClick: () => {
+              togglePinThread(menuThread.id);
+              setThreadMenuId(null);
+            },
+          },
+          {
+            key: 'mute',
+            label: menuMuted ? '通知をオンにする' : '通知をオフにする',
+            badge: menuMuted ? 'ON' : 'OFF',
+            onClick: () => {
+              toggleMuteThread(menuThread.id);
+              setThreadMenuId(null);
+            },
+          },
+          ...(menuThread.category !== '公式・通知'
+            ? [
+                {
+                  key: 'delete',
+                  label: 'このトークを削除する',
+                  badge: '削除',
+                  tone: 'danger' as const,
+                  onClick: () => {
+                    const tid = menuThread.id;
+                    const nextDeleted = threadPrefs.deleted.includes(tid)
+                      ? threadPrefs.deleted
+                      : [...threadPrefs.deleted, tid];
+                    persistPrefs({ ...threadPrefs, deleted: nextDeleted });
+                    props.onMarkThreadRead?.(tid);
+                    props.onDeleteThread?.(tid);
+                    setThreadMenuId(null);
+                  },
+                },
+              ]
+            : []),
+        ];
         return (
-          <ModalPortal>
-            <div className="absolute inset-0 z-50 flex items-end justify-center p-0">
-              <div onClick={() => setThreadMenuId(null)} className="absolute inset-0 bg-[#191F28]/30 anim-fade" />
-              <div
-                ref={threadMenuSwipe.sheetRef}
-                {...threadMenuSwipe.sheetHandlers}
-                className="relative w-full max-w-full bg-[#FFFFFF] rounded-t-3xl border border-b-0 border-[var(--kn-border-subtle)] p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-2 anim-up"
-              >
-                <div {...threadMenuSwipe.handleHandlers} className="w-9 h-1 bg-[var(--kn-border-subtle)] rounded-full mx-auto mb-1 cursor-grab" />
-                <div className="px-1 pb-1 border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2">
-                  <span className="text-[13px] font-bold text-ink-primary truncate">{menuTitle}</span>
-                  <button
-                    type="button"
-                    onClick={() => setThreadMenuId(null)}
-                    className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[12px] shrink-0"
-                  >
-                    ✕
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    togglePinThread(menuThread.id);
-                    setThreadMenuId(null);
-                  }}
-                  className="w-full px-3.5 py-3 rounded-2xl bg-[#F9FAFB] border border-[var(--kn-border-subtle)] hover:border-[#191F28] flex items-center justify-between text-[12.5px] font-bold text-ink-primary smooth-tap"
-                >
-                  <span>{menuPinned ? '上部固定を解除する' : 'トークを上部に固定する'}</span>
-                  <span className="text-[11px] text-[var(--kn-text-secondary)]">{menuPinned ? '解除' : '固定'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    toggleMuteThread(menuThread.id);
-                    setThreadMenuId(null);
-                  }}
-                  className="w-full px-3.5 py-3 rounded-2xl bg-[#F9FAFB] border border-[var(--kn-border-subtle)] hover:border-[#191F28] flex items-center justify-between text-[12.5px] font-bold text-ink-primary smooth-tap"
-                >
-                  <span>{menuMuted ? '通知をオンにする' : '通知をオフにする'}</span>
-                  <span className="text-[11px] text-[var(--kn-text-secondary)]">{menuMuted ? 'ON' : 'OFF'}</span>
-                </button>
-                {menuThread.category === '公式・通知' ? (
-                  <div className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F9FAFB] border border-[var(--kn-border-subtle)] text-[11px] text-[var(--kn-text-secondary)] leading-snug">
-                    大学の教務・学事通知アカウントは全学生に自動配信されるため削除できません（上の「通知をオフにする」でミュートできます）。
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const tid = menuThread.id;
-                      const nextDeleted = threadPrefs.deleted.includes(tid)
-                        ? threadPrefs.deleted
-                        : [...threadPrefs.deleted, tid];
-                      persistPrefs({ ...threadPrefs, deleted: nextDeleted });
-                      props.onMarkThreadRead?.(tid);
-                      props.onDeleteThread?.(tid);
-                      setThreadMenuId(null);
-                    }}
-                    className="w-full px-3.5 py-3 rounded-2xl bg-[#FFEEEE] border border-[#FFD4D6] flex items-center justify-between text-[12.5px] font-bold text-[#D22030] smooth-tap"
-                  >
-                    <span>このトークを削除する</span>
-                    <span className="text-[11px]">削除</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </ModalPortal>
+          <TossActionPopup
+            open
+            title={menuTitle}
+            actions={actions}
+            footerNote={
+              menuThread.category === '公式・通知'
+                ? '大学の教務・学事通知アカウントは全学生に自動配信されるため削除できません（「通知をオフにする」でミュートできます）。'
+                : undefined
+            }
+            onClose={() => setThreadMenuId(null)}
+          />
         );
       })()}
 
       {/* KakaoTalk-style Clean New Chat Modal (Search + Friend List, Responsive to Fullscreen) */}
       {composeOpen && (() => {
-        const allCandidates = allInviteCandidates;
         const q = inviteSearchQuery.trim().toLowerCase();
         const filteredCandidates = q
-          ? allCandidates.filter(
+          ? allInviteCandidates.filter(
               (c) => c.name.toLowerCase().includes(q) || c.sub.toLowerCase().includes(q)
             )
-          : allCandidates;
-        const selectedCandidates = allCandidates.filter((c) => selectedInviteIds.includes(c.id));
+          : friendInviteCandidates;
+        const selectedCandidates = allInviteCandidates.filter((c) => selectedInviteIds.includes(c.id));
         const toggleInviteId = (id: string) => {
           setSelectedInviteIds((prev) =>
             prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
@@ -1521,7 +1521,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                 <div className="flex-1 min-h-0 flex flex-col px-5 pb-3 gap-2 overflow-hidden">
                   <div className="flex items-center justify-between shrink-0">
                     <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">
-                      {q ? `検索結果 (${filteredCandidates.length})` : `友だち・キャンパスメンバー (${filteredCandidates.length})`}
+                      {q ? `検索結果 (${filteredCandidates.length})` : `友だち (${filteredCandidates.length})`}
                     </span>
                     {selectedCandidates.length > 0 && (
                       <button
@@ -1536,7 +1536,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
 
                   {filteredCandidates.length === 0 ? (
                     <div className="flex-1 flex items-center justify-center text-[13px] text-[var(--kn-text-secondary)] bg-[var(--kn-surface-subtle)] rounded-2xl">
-                      一致する友だちが見つかりません
+                      {q ? '一致する友だちが見つかりません' : 'まだ友だちがいません'}
                     </div>
                   ) : (
                     <div

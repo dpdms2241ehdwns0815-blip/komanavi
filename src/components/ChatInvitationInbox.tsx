@@ -25,9 +25,9 @@ export function ChatInvitationInbox({ onAccepted }: { onAccepted?: () => void } 
         setInvitations((rows) => rows.filter((row) => row.room_id !== roomId));
         if (accept) onAccepted?.();
       }
-      else setError('処理できませんでした。もう一度お試しください。');
+      else setError('処理できませんでした。もう一度試してください');
     } catch {
-      setError('処理できませんでした。もう一度お試しください。');
+      setError('処理できませんでした。もう一度試してください');
     } finally { setBusy(false); }
   }
 

@@ -50,8 +50,8 @@ export function useReplySwipe() {
   });
 }
 
-export function MessageCopy({ text, close, toast }: {
-  text: string; close: () => void; toast?: (message: string) => void;
+export function MessageCopy({ text, close, toast, rowMode }: {
+  text: string; close: () => void; toast?: (message: string) => void; rowMode?: boolean;
 }) {
   const [selecting, setSelecting] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -62,12 +62,45 @@ export function MessageCopy({ text, close, toast }: {
     try {
       await navigator.clipboard.writeText(part);
       close();
-      toast?.('コピーしました');
     } catch {
       setSelecting(true);
       toast?.('テキストを選択してコピーしてください');
     }
   };
+  if (rowMode) {
+    return (
+      <div className="divide-y divide-[var(--kn-border-subtle)]">
+        <button
+          type="button"
+          onClick={() => void copy()}
+          className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left text-[14px] font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] transition-colors smooth-tap"
+        >
+          <span>{selecting ? '選択範囲をコピー' : 'コピー'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSelecting((value) => !value)}
+          className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left text-[14px] font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] transition-colors smooth-tap"
+        >
+          <span>{selecting ? '選択を閉じる' : 'テキストを選択'}</span>
+        </button>
+        {selecting && (
+          <div className="px-4 py-3 bg-[var(--kn-surface-subtle)]">
+            <textarea
+              ref={field}
+              aria-label="コピーするテキスト"
+              readOnly
+              autoFocus
+              rows={Math.min(6, Math.max(2, Math.ceil(text.length / 16)))}
+              value={text}
+              onFocus={(e) => e.currentTarget.select()}
+              className="w-full rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] p-2.5 text-[12.5px] text-[var(--kn-text-primary)] outline-none resize-none"
+            />
+          </div>
+        )}
+      </div>
+    );
+  }
   return <>
     <button type="button" onClick={() => void copy()}>{selecting ? '選択範囲をコピー' : 'コピー'}</button>
     <button type="button" onClick={() => setSelecting(value => !value)}>{selecting ? '選択を閉じる' : 'テキストを選択'}</button>

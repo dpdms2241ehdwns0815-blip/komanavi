@@ -1,10 +1,12 @@
-import type {
-  CampusFeedCategory,
-  CampusFeedComment,
-  CampusFeedPost,
-  CampusIcebreakerRequest,
-  IcebreakerPurposeTag,
-  PhotoFilterPreset,
+import {
+  encodeFeedFreePeriodTags,
+  extractFeedFreePeriodFromTags,
+  type CampusFeedCategory,
+  type CampusFeedComment,
+  type CampusFeedPost,
+  type CampusIcebreakerRequest,
+  type IcebreakerPurposeTag,
+  type PhotoFilterPreset,
 } from '@/lib/campusFeed';
 import { fetchPublicUsersByIds, getUniversityId } from '@/lib/komanaviService';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
@@ -101,6 +103,7 @@ export function mapRemoteFeedPost(row: FeedPostRow, universityName: string): Cam
       ? (row.photo_scene as NonNullable<CampusFeedPost['photoScene']>)
       : undefined;
 
+  const parsedFreeTags = extractFeedFreePeriodFromTags(Array.isArray(row.tags) ? row.tags : []);
   return {
     id: row.id,
     universityName,
@@ -119,9 +122,10 @@ export function mapRemoteFeedPost(row: FeedPostRow, universityName: string): Cam
     filterPreset: resolvedFilter,
     photoScene: resolvedScene,
     spotLabel: row.spot_label || undefined,
+    ...(parsedFreeTags.freePeriodLabel ? { freePeriodLabel: parsedFreeTags.freePeriodLabel } : {}),
     linkedGroupId: row.linked_group_id || undefined,
     linkedGroupTitle: row.linked_group_title || undefined,
-    tags: Array.isArray(row.tags) ? row.tags : [],
+    tags: parsedFreeTags.tags,
     createdAt: formatFeedRelativeJa(row.created_at),
     createdAtIso: row.created_at,
     reportCount: row.report_count ?? 0,
@@ -154,6 +158,7 @@ export async function createLiveCampusFeedPost(
     filterPreset?: PhotoFilterPreset;
     photoScene?: CampusFeedPost['photoScene'];
     spotLabel?: string;
+    freePeriodLabel?: string;
     linkedGroupId?: string;
     tags?: string[];
   }
@@ -169,7 +174,7 @@ export async function createLiveCampusFeedPost(
     photo_scene: input.photoScene ?? null,
     spot_label: input.spotLabel?.trim() || null,
     linked_group_id: input.linkedGroupId?.trim() || null,
-    tags: input.tags ?? [],
+    tags: encodeFeedFreePeriodTags(input.tags ?? [], input.freePeriodLabel),
   };
   const { data, error } = await withRequestTimeout(15_000, (signal) =>
     client.rpc('create_campus_feed_post', { p_input: payload }).abortSignal(signal)

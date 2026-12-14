@@ -5,7 +5,7 @@ import {
   encodeRemoteChatBody,
 } from '@/lib/chatMessageEnvelope';
 import { formatChatBubbleTime } from '@/lib/chatTimestamp';
-import { processImageForUpload } from '@/lib/media/imageProcessor';
+import { processImageForUpload, type ProcessedImageResult } from '@/lib/media/imageProcessor';
 import { uploadImageHybrid } from '@/lib/media/mediaUploadClient';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
 import { sharedRealtimeManager } from '@/lib/realtimeManager';
@@ -351,8 +351,10 @@ export async function uploadGroupCoverImage(
 
   let uploadBlob: Blob = file;
   let uploadExt = file.type.includes('png') ? 'png' : file.type.includes('webp') ? 'webp' : 'jpg';
+  let preprocessed: ProcessedImageResult | undefined;
   try {
     const processed = await processImageForUpload(file, 'board', 'standard');
+    preprocessed = processed;
     uploadBlob = processed.blob;
     uploadExt = processed.ext;
   } catch {
@@ -372,6 +374,7 @@ export async function uploadGroupCoverImage(
         file: uploadBlob,
         purpose: 'board',
         mode: 'standard',
+        preprocessed,
       });
       if (hybrid.ok && hybrid.publicUrl) {
         return { ok: true, url: hybrid.publicUrl };

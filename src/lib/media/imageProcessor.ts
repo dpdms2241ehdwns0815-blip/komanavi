@@ -511,12 +511,18 @@ export async function processImageForUpload(
       mainEncoded = await encodeWithMainThreadCanvas(fileOrBlob, mainSpec);
     }
 
-    let thumbEncoded = usedWorker ? await encodeWithWorker(mainEncoded.blob, thumbSpec) : null;
-    if (!thumbEncoded) {
-      thumbEncoded = await encodeWithMainThreadCanvas(mainEncoded.blob, thumbSpec);
-    }
+    const encodeThumb = async () => {
+      let encoded = usedWorker ? await encodeWithWorker(mainEncoded.blob, thumbSpec) : null;
+      if (!encoded) {
+        encoded = await encodeWithMainThreadCanvas(mainEncoded.blob, thumbSpec);
+      }
+      return encoded;
+    };
 
-    const sha256 = await computeSha256Hex(await mainEncoded.blob.arrayBuffer());
+    const [thumbEncoded, sha256] = await Promise.all([
+      encodeThumb(),
+      mainEncoded.blob.arrayBuffer().then((buf) => computeSha256Hex(buf)),
+    ]);
     return {
       purpose,
       mode,

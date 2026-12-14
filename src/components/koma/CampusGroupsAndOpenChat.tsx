@@ -2,6 +2,7 @@
 
 import { GroupScheduleField } from './GroupScheduleField';
 import { GroupAvatarTile } from './GroupAvatarTile';
+import { TossActionPopup } from '@/components/TossActionPopup';
 import { groupSchedule } from '@/lib/groupSchedule';
 import { meetupDate } from '@/lib/meetupDate';
 import { useDraftText } from '@/hooks/useDraftText';
@@ -596,7 +597,6 @@ export function CampusGroupsAndOpenChat({
       : [...mutedGroupRoomIds, roomId];
     setLocalMutedGroupRoomIds(nextMuted);
     try { window.localStorage.setItem(groupMuteStorageKey, JSON.stringify(nextMuted)); } catch { /* ignore restricted storage */ }
-    onToast?.(nextMuted.includes(roomId) ? '通知をオフにしました' : '通知をオンにしました');
   };
   const toggleGroupPin = (roomId: string) => {
     if (onTogglePinGroupRoom) {
@@ -608,7 +608,6 @@ export function CampusGroupsAndOpenChat({
       : [...pinnedGroupRoomIds, roomId];
     setLocalPinnedGroupRoomIds(nextPinned);
     try { window.localStorage.setItem(groupPinStorageKey, JSON.stringify(nextPinned)); } catch { /* ignore restricted storage */ }
-    onToast?.(nextPinned.includes(roomId) ? 'トークをピン留めしました' : 'ピン留めを解除しました');
   };
   const [expandedChatParticipantsRoomId, setExpandedChatParticipantsRoomId] = useState<string | null>(null);
   const chatDrawerAsideRef = useRef<HTMLElement | null>(null);
@@ -1118,7 +1117,7 @@ export function CampusGroupsAndOpenChat({
     void fetchCampusGroups(uni, readRemoteUserId, controller.signal, externalOpenRoomId).then(([room]) => {
       if (controller.signal.aborted) return;
       if (!room) {
-        onToast?.('この募集は見つかりませんでした。');
+        onToast?.('この募集は見つかりません');
       } else {
         setRemoteGroups((previous) => previous.some((item) => item.id === room.id) ? previous : [...previous, room]);
         openResolvedRoom(room);
@@ -1450,7 +1449,6 @@ export function CampusGroupsAndOpenChat({
         return;
       }
       setNewCoverImageUrl(result.url);
-      onToast?.('代表画像を設定しました');
     } finally {
       setCoverUploading(false);
     }
@@ -1481,7 +1479,6 @@ export function CampusGroupsAndOpenChat({
           { cover_image_url: nextCoverUrl },
           () => {
             setShowCoverSettings(false);
-            onToast?.(nextCoverUrl ? '代表画像を更新しました' : '代表画像をデフォルトに戻しました');
           }
         );
         return;
@@ -1492,7 +1489,6 @@ export function CampusGroupsAndOpenChat({
       );
       persistLocalOnly(next);
       setShowCoverSettings(false);
-      onToast?.(nextCoverUrl ? '代表画像を更新しました' : '代表画像をデフォルトに戻しました');
     } finally {
       setRoomCoverUploading(false);
     }
@@ -1500,7 +1496,7 @@ export function CampusGroupsAndOpenChat({
 
   const handleSafetyCheckIn = (roomId: string) => {
     if (remoteUserId && isRemoteGroupUuid(roomId)) {
-      void performRemoteAction('check_in', roomId, { message_id: crypto.randomUUID() }, () => onToast?.('安全チェックインを記録しました'));
+      void performRemoteAction('check_in', roomId, { message_id: crypto.randomUUID() }, () => {});
       return;
     }
     const nowIso = new Date().toISOString();
@@ -1526,16 +1522,13 @@ export function CampusGroupsAndOpenChat({
         : g
     );
     persistLocalOnly(next);
-    onToast?.('安全チェックインを記録しました');
   };
 
   const handleRateManner = (roomId: string, feedbackId: MannerFeedbackId) => {
     void hapticLight();
-    const opt = MANNER_FEEDBACK_OPTIONS.find((o) => o.id === feedbackId);
     if (remoteUserId && isRemoteGroupUuid(roomId)) {
       void performRemoteAction('rate', roomId, { feedback_code: feedbackId }, () => {
         setShowMannerPicker(false);
-        onToast?.(`匿名フィードバック「${opt?.label || ''}」を反映しました`);
       });
       return;
     }
@@ -1550,7 +1543,6 @@ export function CampusGroupsAndOpenChat({
     );
     persistLocalOnly(next);
     setShowMannerPicker(false);
-    onToast?.(`匿名フィードバック「${opt?.label || ''}」を反映しました`);
   };
 
   const myDisplayTag = `${myName.trim() || 'あなた'}（${myFaculty ? myFaculty.slice(0, 3) : '在学生'}${myYear ? myYear.slice(0, 1) : ''}）`;
@@ -1729,7 +1721,6 @@ export function CampusGroupsAndOpenChat({
         applyJoinClubUpdates(room);
         setDetailRoomId(null);
         setActiveRoomId(room.id);
-        onToast?.(`「${room.title}」に参加しました`);
       });
       return;
     }
@@ -1737,7 +1728,6 @@ export function CampusGroupsAndOpenChat({
     applyJoinClubUpdates(room);
     setDetailRoomId(null);
     setActiveRoomId(room.id);
-    onToast?.(`「${room.title}」に参加しました`);
   };
 
   const handleJoinAndOpen = (room: CampusGroupRoom) => {
@@ -1827,7 +1817,6 @@ export function CampusGroupsAndOpenChat({
             : `新しい予定「${input.title}」（${input.dateMonth}/${input.dateDay} ${input.timeLabel}）`,
       });
     }
-    onToast?.(input.kind === 'lightning' ? '突発集合をトークに共有しました' : '新しい日程を作成しました');
   };
 
   const handleToggleJoinSchedule = (room: CampusGroupRoom, scheduleId: string) => {
@@ -1900,7 +1889,6 @@ export function CampusGroupsAndOpenChat({
         detail: cleanQ,
       });
     }
-    onToast?.('投票をトークルームに送信しました');
   };
 
   const handleVotePoll = (room: CampusGroupRoom, pollId: string, optionId: string) => {
@@ -1946,7 +1934,6 @@ export function CampusGroupsAndOpenChat({
       ...prev,
       boardPosts: [post, ...(prev.boardPosts ?? base.boardPosts ?? [])],
     }));
-    onToast?.('掲示板に投稿しました');
   };
 
   const handleToggleLikeBoardPost = (room: CampusGroupRoom, postId: string) => {
@@ -2034,7 +2021,6 @@ export function CampusGroupsAndOpenChat({
         detail: patch.pinnedAnnouncement.slice(0, 60),
       });
     }
-    onToast?.('グループ設定を保存しました');
   };
 
   const handleChangeMemberRole = (room: CampusGroupRoom, memberId: string, role: ClubMemberRole) => {
@@ -2091,13 +2077,6 @@ export function CampusGroupsAndOpenChat({
         text: roleSys.text,
       });
     }
-    onToast?.(
-      role === 'manager'
-        ? `${target.name}さんをマネージャーに任命しました`
-        : role === 'sub_manager'
-          ? `${target.name}さんを副マネージャーに任命しました`
-          : `${target.name}さんを通常メンバーに変更しました`
-    );
   };
 
   const handleRemoveMember = (room: CampusGroupRoom, memberId: string) => {
@@ -2151,7 +2130,6 @@ export function CampusGroupsAndOpenChat({
             text: kickEv.text,
           });
         }
-        onToast?.(`${target.name}さんを退出させました`);
       },
     });
   };
@@ -2208,7 +2186,6 @@ export function CampusGroupsAndOpenChat({
         text: appEv.text,
       });
     }
-    onToast?.(`${req.name}さんの参加を承認しました`);
   };
 
   const handleRejectJoinRequest = (room: CampusGroupRoom, reqId: string) => {
@@ -2216,7 +2193,6 @@ export function CampusGroupsAndOpenChat({
       ...prev,
       pendingRequests: (prev.pendingRequests ?? base.pendingRequests ?? []).filter((r) => r.id !== reqId),
     }));
-    onToast?.('参加申請を却下しました');
   };
 
   const handleArchiveClub = (room: CampusGroupRoom) => {
@@ -2239,7 +2215,6 @@ export function CampusGroupsAndOpenChat({
           persistLocalOnly(groups.map((g) => (g.id === room.id ? { ...g, archived: true } : g)));
         }
         updateClubExtras(room.id, (prev) => ({ ...prev, recruitmentClosed: true }));
-        onToast?.('グループを運営終了にしました');
       },
     });
   };
@@ -2273,7 +2248,6 @@ export function CampusGroupsAndOpenChat({
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(shareUrl);
-        onToast?.(`「${room.title}」の招待リンクをコピーしました`);
         return;
       }
     } catch {
@@ -2326,7 +2300,6 @@ export function CampusGroupsAndOpenChat({
       void performRemoteAction('leave', roomId, undefined, () => {
         setActiveRoomId(null);
         setDetailRoomId(null);
-        onToast?.('グループから退出しました');
       });
       return;
     }
@@ -2342,7 +2315,6 @@ export function CampusGroupsAndOpenChat({
     persistLocalOnly(next);
     setActiveRoomId(null);
     setDetailRoomId(null);
-    onToast?.('グループから退出しました');
   };
 
   const getOpenChatReplyPreview = (target?: CampusOpenChatMessage | null): string | undefined => {
@@ -2763,7 +2735,6 @@ export function CampusGroupsAndOpenChat({
       pinnedAnnouncement: cleanNotice,
     }));
     setOpenChatContextMenuMsgId(null);
-    onToast?.('お知らせに固定しました');
   };
 
   const handleCreateGroup = () => {
@@ -2827,7 +2798,6 @@ export function CampusGroupsAndOpenChat({
       setNewCircleBadgeTone('neutral');
       setNewCoverImageUrl(GROUP_DEFAULT_COVER);
       setDetailRoomId(groupId);
-      onToast?.(newUnlimited ? '定員無制限のグループを作成しました' : 'グループを作成しました');
     };
     if (remoteUserId) {
       const id = crypto.randomUUID();
@@ -2913,7 +2883,7 @@ export function CampusGroupsAndOpenChat({
           id: `init_${Date.now()}`,
           senderName: hostNick,
           senderMeta: `マネージャー · ${myFaculty || '在学生'} ${myYear || ''}`.trim(),
-          text: `「${newTitle.trim()}」のグループを作成しました！日程や掲示板で自由に集合予定を立てましょう。`,
+          text: `「${newTitle.trim()}」を作成しました。日程や掲示板で集合予定を立てましょう。`,
           time: 'たった今',
           createdAtIso: new Date().toISOString(),
           isMe: true,
@@ -4199,7 +4169,7 @@ export function CampusGroupsAndOpenChat({
                                       url: downloadUrl,
                                       filename: msg.fileName || 'video.mp4',
                                       mimeType: msg.mimeType || 'video/mp4',
-                                      showNativeToast: true,
+                                      showNativeToast: false,
                                     });
                                     return;
                                   }
@@ -4267,7 +4237,7 @@ export function CampusGroupsAndOpenChat({
                                 url: resolved,
                                 filename: msg.fileName || 'attachment',
                                 mimeType: msg.mimeType,
-                                showNativeToast: true,
+                                showNativeToast: false,
                               });
                               return;
                             }
@@ -4456,83 +4426,6 @@ export function CampusGroupsAndOpenChat({
                         })}
                       </div>
                     ) : null;
-                  const renderLongPressMenu = (alignEnd: boolean) =>
-                    openChatContextMenuMsgId === msg.id ? (
-                      <div
-                        data-openchat-context-menu="true"
-                        onClick={(e) => e.stopPropagation()}
-                        className={`mb-1.5 px-2.5 py-1.5 rounded-2xl bg-[#FFFFFF] shadow-[var(--kn-shadow-sm)] ring-1 ring-black/[0.06] flex flex-wrap items-center gap-1 max-w-[92%] z-20 anim-pop ${
-                          alignEnd ? 'self-end' : 'self-start'
-                        }`}
-                      >
-                        {OPEN_CHAT_QUICK_REACTIONS.map((em) => {
-                          const active = msg.myReaction === em;
-                          return (
-                            <button
-                              key={em}
-                              type="button"
-                              aria-label={`リアクション ${em}`}
-                              onClick={() => toggleOpenChatReaction(msg.id, em)}
-                              className={`native-emoji w-7 h-7 flex items-center justify-center hover:scale-125 transition-transform rounded-full text-[17px] leading-none ${
-                                active ? 'bg-[#191F28]/10 ring-1 ring-[#191F28]' : ''
-                              }`}
-                            >
-                              {em}
-                            </button>
-                          );
-                        })}
-                        <span className="w-[1px] h-4 bg-[#E5E8EB] mx-0.5" />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOpenChatReplyTarget(msg);
-                            setOpenChatContextMenuMsgId(null);
-                            openChatComposerFocusRef.current?.();
-                          }}
-                          className="text-[11px] font-bold text-ink-primary px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)]"
-                        >
-                          返信
-                        </button>
-                        {isClubManager(activeRoom) && (
-                          <button
-                            type="button"
-                            onClick={() => pinOpenChatMessageAsAnnouncement(msg)}
-                            className="text-[11px] font-bold text-ink-primary px-2.5 py-1 kn-control bg-[#FFFFFF] border border-line-subtle"
-                          >
-                            お知らせ
-                          </button>
-                        )}
-                        {!msg.isMe && msg.senderId && remoteUserId && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                try {
-                                  await submitChatSafetyReport({ reporterId: remoteUserId, targetUserId: msg.senderId!, universityId: getUniversityId(uni), messageId: msg.id, messageText: msg.text });
-                                  setOpenChatContextMenuMsgId(null);
-                                  onToast?.('メッセージを運営に通報しました');
-                                } catch (error) { onToast?.(error instanceof Error ? error.message : '通報に失敗しました'); }
-                              }}
-                              className="text-[11px] font-bold text-[var(--kn-status-danger)] px-2 py-1 kn-control bg-[var(--kn-surface-subtle)]"
-                            >通報する</button>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                try {
-                                  if (onBlockUser) await onBlockUser(msg.senderId!, msg.senderName);
-                                  else await blockAuthorRemote(remoteUserId, getUniversityId(uni), msg.senderName, msg.senderId);
-                                  setOpenChatLocallyBlockedIds((prev) => prev.includes(msg.senderId!) ? prev : [...prev, msg.senderId!]);
-                                  setOpenChatContextMenuMsgId(null);
-                                  onToast?.('ユーザーをブロックしました');
-                                } catch (error) { onToast?.(error instanceof Error ? error.message : 'ブロックに失敗しました'); }
-                              }}
-                              className="text-[11px] font-bold text-[var(--kn-status-danger)] px-2 py-1 kn-control bg-[var(--kn-surface-subtle)]"
-                            >ブロックする</button>
-                          </>
-                        )}
-                        <MessageCopy text={msg.text || ''} close={() => setOpenChatContextMenuMsgId(null)} toast={onToast} />
-                      </div>
-                    ) : null;
 
                   if (msg.isMe) {
                     return (
@@ -4547,7 +4440,6 @@ export function CampusGroupsAndOpenChat({
                         } ${openChatHighlightedMsgId === msg.id ? 'bg-[#FFEFBF]/70 p-1' : isHighlighted ? 'bg-[#FFF9E7]/55 p-1' : ''}`}
                       >
                         {renderDateDividerIfNeeded()}
-                        {renderLongPressMenu(true)}
                         <div
                           {...replySwipe(() => {
                             setOpenChatReplyTarget(msg);
@@ -4611,7 +4503,6 @@ export function CampusGroupsAndOpenChat({
                       } ${openChatHighlightedMsgId === msg.id ? 'bg-[#FFEFBF]/70 p-1' : isHighlighted ? 'bg-[#FFF9E7]/55 p-1' : ''}`}
                     >
                       {renderDateDividerIfNeeded()}
-                      {renderLongPressMenu(false)}
                       <div className="flex items-start gap-2.5 min-w-0 w-full">
                         {cluster.showSenderHeader || showDateDivider ? (
                           <UserAvatar
@@ -4836,7 +4727,7 @@ export function CampusGroupsAndOpenChat({
                             url: openChatViewerMedia.url!,
                             filename: openChatViewerMedia.fileName || 'image.jpg',
                             mimeType: openChatViewerMedia.mimeType || 'image/jpeg',
-                            showNativeToast: true,
+                            showNativeToast: false,
                           });
                         } else {
                           const a = document.createElement('a');
@@ -4912,6 +4803,101 @@ export function CampusGroupsAndOpenChat({
                 </div>
               </div>
             )}
+
+            {openChatContextMenuMsgId && (() => {
+              const msg = activeRoomSortedMessages.find((item) => item.id === openChatContextMenuMsgId);
+              if (!msg) return null;
+              const actions = [
+                {
+                  key: 'reply',
+                  label: '返信',
+                  onClick: () => {
+                    setOpenChatReplyTarget(msg);
+                    setOpenChatContextMenuMsgId(null);
+                    openChatComposerFocusRef.current?.();
+                  },
+                },
+                ...(isClubManager(activeRoom)
+                  ? [
+                      {
+                        key: 'announce',
+                        label: 'お知らせに固定',
+                        onClick: () => pinOpenChatMessageAsAnnouncement(msg),
+                      },
+                    ]
+                  : []),
+                ...(!msg.isMe && msg.senderId && remoteUserId
+                  ? [
+                      {
+                        key: 'report',
+                        label: '通報する',
+                        tone: 'danger' as const,
+                        onClick: async () => {
+                          try {
+                            await submitChatSafetyReport({
+                              reporterId: remoteUserId,
+                              targetUserId: msg.senderId!,
+                              universityId: getUniversityId(uni),
+                              messageId: msg.id,
+                              messageText: msg.text,
+                            });
+                            setOpenChatContextMenuMsgId(null);
+                          } catch (error) {
+                            onToast?.(error instanceof Error ? error.message : '通報に失敗しました');
+                          }
+                        },
+                      },
+                      {
+                        key: 'block',
+                        label: 'ブロックする',
+                        tone: 'danger' as const,
+                        onClick: async () => {
+                          try {
+                            if (onBlockUser) await onBlockUser(msg.senderId!, msg.senderName);
+                            else await blockAuthorRemote(remoteUserId, getUniversityId(uni), msg.senderName, msg.senderId);
+                            setOpenChatLocallyBlockedIds((prev) =>
+                              prev.includes(msg.senderId!) ? prev : [...prev, msg.senderId!]
+                            );
+                            setOpenChatContextMenuMsgId(null);
+                          } catch (error) {
+                            onToast?.(error instanceof Error ? error.message : 'ブロックに失敗しました');
+                          }
+                        },
+                      },
+                    ]
+                  : []),
+              ];
+              return (
+                <TossActionPopup
+                  open
+                  subtitle={msg.text || getOpenChatReplyPreview(msg) || undefined}
+                  dataAttr={{ 'data-openchat-context-menu': 'true' }}
+                  topSlot={
+                    <div className="flex items-center justify-between gap-1">
+                      {OPEN_CHAT_QUICK_REACTIONS.map((em) => {
+                        const active = msg.myReaction === em;
+                        return (
+                          <button
+                            key={em}
+                            type="button"
+                            aria-label={`リアクション ${em}`}
+                            onClick={() => toggleOpenChatReaction(msg.id, em)}
+                            className={`native-emoji w-9 h-9 flex items-center justify-center hover:scale-110 transition-transform rounded-full text-[20px] leading-none ${
+                              active ? 'bg-[#191F28]/10 ring-1 ring-[#191F28]' : ''
+                            }`}
+                          >
+                            {em}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  }
+                  actions={actions}
+                  extraRowsSlot={<MessageCopy rowMode text={msg.text || ''} close={() => setOpenChatContextMenuMsgId(null)} toast={onToast} />}
+                  onClose={() => setOpenChatContextMenuMsgId(null)}
+                />
+              );
+            })()}
 
             {/* Chat Room Slide-Over Drawer (☰ / Swipe): Always mounted inside activeRoom for 120fps GPU slide */}
             <div
@@ -5178,7 +5164,6 @@ export function CampusGroupsAndOpenChat({
                         onClick={() => {
                           if (!saveChatWallpaper(wallpaperScope, activeRoom.id, null)) { onToast?.('背景を保存できませんでした'); return; }
                           setActiveRoomWallpaper(null);
-                          onToast?.('デフォルトの背景に戻しました');
                         }}
                         className="w-full py-2 text-left text-[12px] font-semibold text-[var(--kn-text-secondary)] smooth-tap"
                       >
@@ -5225,7 +5210,6 @@ export function CampusGroupsAndOpenChat({
                           const dataUrl = await processChatWallpaperFile(file);
                           if (!saveChatWallpaper(wallpaperScope, activeRoom.id, dataUrl)) { onToast?.('背景を保存できませんでした'); return; }
                           setActiveRoomWallpaper(dataUrl);
-                          onToast?.('トーク背景を変更しました');
                         } catch {
                           onToast?.('画像の読み込みに失敗しました');
                         }
@@ -5389,7 +5373,7 @@ export function CampusGroupsAndOpenChat({
                         setChatDrawerOpen(false);
                         setPendingConfirm({
                           title: 'グループから退出しますか？',
-                          message: `「${activeRoom.title}」のメンバーから抜けます。後から再参加も可能です。`,
+                          message: `「${activeRoom.title}」から退出します。あとから再参加できます。`,
                           confirmLabel: '退出する',
                           danger: true,
                           onConfirm: () => {
@@ -5647,7 +5631,7 @@ export function CampusGroupsAndOpenChat({
             onLeaveClub={() =>
               setPendingConfirm({
                 title: 'グループから退出しますか？',
-                message: `「${detailRoom.title}」から退出します。後から再参加も可能です。`,
+                message: `「${detailRoom.title}」から退出します。あとから再参加できます。`,
                 confirmLabel: '退出する',
                 danger: true,
                 onConfirm: () => {

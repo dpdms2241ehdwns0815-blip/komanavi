@@ -200,7 +200,9 @@ export interface PostItem {
   reportedByMe: boolean;
   blinded: boolean;
   hidden: boolean;
-  fleaStatus?: '募集中' | '取引中' | '手渡し完了';
+  fleaStatus?: '募集中' | '取引中' | '取引完了' | '手渡し完了';
+  questionStatus?: '回答受付中' | '解決済み';
+  courseTag?: string;
   fleaSpot?: string;
   fleaSpotCoords?: { lat: number; lng: number } | null;
   comments: PostComment[];

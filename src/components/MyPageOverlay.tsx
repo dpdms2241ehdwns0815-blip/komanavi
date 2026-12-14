@@ -490,7 +490,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         rafId = window.requestAnimationFrame(tick);
       } catch {
         if (disposed) return;
-        setQrScanStatus('カメラを起動できませんでした。権限を確認するか「QR画像読取」をご利用ください。');
+        setQrScanStatus('カメラを起動できません。権限確認か「QR画像読取」を使ってください');
         setQrCameraOn(false);
       }
     };
@@ -807,7 +807,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           <div>
             <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">マイAI API 連携</div>
             <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
-              APIキーを登録すると、マイAIと画像解析を利用できます。
+              APIキーを登録すると、マイAIと画像解析が使えます
             </p>
           </div>
           <div className="grid w-full min-w-0 max-w-full grid-cols-2 gap-1.5">
@@ -913,7 +913,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             {FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation && <div className="px-4 py-3.5 flex items-center justify-between gap-3 min-w-0">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--kn-text-primary)] min-w-0">
-                  <span className="truncate">オンラインの友だちへの公開</span>
+                  <span className="truncate">近くの友だちへの位置共有</span>
                   {props.permLocation && <span className="w-1.5 h-1.5 rounded-full bg-[#03B26C] shrink-0" />}
                 </div>
                 <div className="text-[11px] text-[var(--kn-text-secondary)] leading-snug break-words">
@@ -922,7 +922,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               </div>
               <SettingsToggleSwitch
                 checked={props.permLocation}
-                label="オンラインの友だちへの公開"
+                label="近くの友だちへの位置共有"
                 onToggle={props.onToggleLocation}
               />
             </div>}
@@ -974,10 +974,10 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             )}
             {props.onToggleStorage && (
               <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">ストレージ・写真アクセス</div>
+                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">写真・ファイルアクセス</div>
                 <SettingsToggleSwitch
                   checked={Boolean(props.permStorage)}
-                  label="ストレージ・写真アクセス"
+                  label="写真・ファイルアクセス"
                   onToggle={props.onToggleStorage}
                 />
               </div>
@@ -1170,7 +1170,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         open={confirmLogout}
         title="ログアウトしますか？"
         message="時間割やプロフィールデータはそのまま保持されます。次回ログイン時にすぐ復元できます。"
-        confirmLabel="ログアウト"
+        confirmLabel="ログアウトする"
         onCancel={() => setConfirmLogout(false)}
         onConfirm={() => {
           setConfirmLogout(false);
@@ -1184,7 +1184,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           <div className="absolute inset-x-5 top-1/2 -translate-y-1/2 bg-[var(--kn-surface)] rounded-[22px] p-5 border-0 shadow-[var(--kn-shadow-sheet)]">
             <h3 className="text-[15px] font-bold text-ink-primary">アカウントを削除しますか？</h3>
             <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1.5 leading-relaxed">
-              退会するとプロフィール・時間割などのアカウントデータを削除し、画像・音声は削除キューから外部ストレージへ削除依頼します。メディア削除は定期処理で行われ、失敗時は再試行されるため完了まで時間がかかる場合があります。再登録はメールアドレスのハッシュによる制限のため、退会後<strong className="text-[#F04452] font-num">30日間</strong>できません。
+              退会するとアカウントデータを削除し、画像・音声も順次削除されます。再登録は退会後<strong className="text-[#F04452] font-num">30日間</strong>できません。
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button onClick={() => setConfirmDelete(false)} className="py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border-0 text-[12px] font-semibold text-ink-primary kn-press">
@@ -1199,7 +1199,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   try {
                     await props.onDeleteAccount();
                   } catch {
-                    setDeleteAccountError('アカウント削除に失敗しました。通信状態を確認して再度お試しください。');
+                    setDeleteAccountError('削除できませんでした。もう一度試してください');
                   } finally {
                     setDeleteAccountBusy(false);
                   }
@@ -1527,7 +1527,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                         url: outUrl,
                         filename: `komanavi_my_qr_${Date.now()}.png`,
                         mimeType: 'image/png',
-                        showNativeToast: true,
+                        showNativeToast: false,
                       });
                       setQrScanStatus('マイQR画像を保存しました');
                     }}

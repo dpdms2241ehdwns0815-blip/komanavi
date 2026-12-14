@@ -74,6 +74,7 @@ export interface CampusFeedPost {
   filterPreset?: PhotoFilterPreset;
   photoScene?: 'campus_coffee' | 'library_desk' | 'sunset_walk' | 'studio_camera' | 'circle_stage';
   spotLabel?: string;
+  freePeriodLabel?: string;
   linkedGroupId?: string;
   linkedGroupTitle?: string;
   tags: string[];
@@ -137,16 +138,18 @@ export function validateCampusFeedPostDraft(input: {
   hasPhoto?: boolean;
   category?: CampusFeedCategory;
   tags?: string[];
+  maxLength?: number;
 }): { ok: true } | { ok: false; code: string; error: string } {
   const caption = (input.caption ?? '').trim();
   const minLen = input.hasPhoto ? 1 : 2;
-  if (caption.length < minLen || caption.length > 500) {
+  const maxLen = Math.max(20, input.maxLength ?? 500);
+  if (caption.length < minLen || caption.length > maxLen) {
     return {
       ok: false,
       code: 'INVALID_CAPTION_LENGTH',
       error: input.hasPhoto
-        ? 'キャプションは1〜500文字で入力してください。'
-        : '写真または本文（2〜500文字）を入力してください。',
+        ? `キャプションは1〜${maxLen}文字で入力してください。`
+        : `本文は2〜${maxLen}文字で入力してください。`,
     };
   }
   const combined = `${caption} ${(input.tags ?? []).join(' ')}`;
@@ -523,10 +526,137 @@ export function saveIcebreakerRequests(userId: string, requests: CampusIcebreake
   }
 }
 
-// Keep stored categories intact when combining topics in the browse and compose views.
+// Keep stored categories intact when combining topics in legacy/DB records.
 export function feedTopic(category: CampusFeedCategory): CampusFeedCategory {
   return category === '交流' ? '日常・スナップ' : category;
 }
 export const FEED_TOPICS = Array.from(new Set(CAMPUS_FEED_CATEGORIES.map(feedTopic)));
-export const FEED_FILTERS = ['すべて', 'フォロー中', ...FEED_TOPICS] as const;
+export const FEED_FILTERS = ['すべて', 'おすすめ', 'フォロー中'] as const;
 export type FeedFilter = typeof FEED_FILTERS[number] | '保存済み';
+
+export function scoreRecommendedFeedPost(
+  post: CampusFeedPost,
+  followingIds: ReadonlySet<string>,
+  nowMs: number
+): number {
+  const hasPhoto = Boolean(post.photoUrl || (post.photoUrls && post.photoUrls.length > 0));
+  const createdMs = post.createdAtIso ? Date.parse(post.createdAtIso) : NaN;
+  const ageHours = Number.isFinite(createdMs) ? Math.max(0, (nowMs - createdMs) / 3_600_000) : 24;
+  const recencyScore = 48 / (1 + ageHours / 12);
+  const engagementScore =
+    post.comments.length * 4 +
+    (hasPhoto ? 6 : 0) +
+    (post.linkedGroupId ? 3 : 0) +
+    (post.spotLabel ? 2 : 0) +
+    Math.min(post.tags.length, 3) +
+    (followingIds.has(post.authorId) ? 3 : 0);
+  return recencyScore + engagementScore;
+}
+
+const DEFAULT_PERIOD_WINDOWS: ReadonlyArray<readonly [string, string]> = [
+  ['09:00', '10:30'],
+  ['10:40', '12:10'],
+  ['13:00', '14:30'],
+  ['14:40', '16:10'],
+  ['16:20', '17:50'],
+  ['18:00', '19:30'],
+];
+
+const FREE_PERIOD_TAG_PREFIX = '__akikoma:';
+const FREE_PERIOD_LABEL_RE = /^(\d{1,2}限空き)$/;
+
+function parseHmMinutes(hm: string): number {
+  const [hStr, mStr] = hm.split(':');
+  const h = Number(hStr);
+  const m = Number(mStr);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return -1;
+  return h * 60 + m;
+}
+
+export interface FreePeriodCourseSlotInput {
+  day: number;
+  period: number;
+  spanPeriods?: number;
+}
+
+export interface CurrentFreePeriodMatch {
+  dayIndex: number;
+  periodNum: number;
+  label: string;
+}
+
+/**
+ * Determines if the student is currently in a scheduled university class period (JST)
+ * with no course scheduled (accounting for multi-period `spanPeriods`).
+ */
+export function resolveCurrentFreePeriodSlot(params: {
+  courses: ReadonlyArray<FreePeriodCourseSlotInput>;
+  classHours?: ReadonlyArray<readonly [string, string]>;
+  nowMs?: number;
+}): CurrentFreePeriodMatch | null {
+  const nowMs = typeof params.nowMs === 'number' && Number.isFinite(params.nowMs) ? params.nowMs : Date.now();
+  const jstDate = new Date(nowMs + 9 * 3_600_000);
+  const utcDay = jstDate.getUTCDay(); // 0 = Sun, 1 = Mon .. 6 = Sat
+  if (utcDay === 0) return null;
+  const dayIndex = utcDay - 1;
+  // Saturday only counts as campus free period when the student actually attends Saturday classes
+  if (dayIndex === 5 && !params.courses.some((c) => c.day === 5)) {
+    return null;
+  }
+
+  const windows = params.classHours && params.classHours.length > 0 ? params.classHours : DEFAULT_PERIOD_WINDOWS;
+  const curMinutes = jstDate.getUTCHours() * 60 + jstDate.getUTCMinutes();
+
+  let activePeriodNum: number | null = null;
+  for (let i = 0; i < windows.length; i++) {
+    const startMin = parseHmMinutes(windows[i][0]);
+    const endMin = parseHmMinutes(windows[i][1]);
+    if (startMin >= 0 && endMin >= startMin && curMinutes >= startMin && curMinutes <= endMin) {
+      activePeriodNum = i + 1;
+      break;
+    }
+  }
+  if (activePeriodNum === null) return null;
+
+  const hasClassNow = params.courses.some((course) => {
+    if (course.day !== dayIndex) return false;
+    const span = Math.max(1, Math.min(8, Math.floor(course.spanPeriods ?? 1)));
+    return activePeriodNum >= course.period && activePeriodNum < course.period + span;
+  });
+  if (hasClassNow) return null;
+
+  return {
+    dayIndex,
+    periodNum: activePeriodNum,
+    label: `${activePeriodNum}限空き`,
+  };
+}
+
+export function extractFeedFreePeriodFromTags(rawTags?: ReadonlyArray<string> | null): {
+  tags: string[];
+  freePeriodLabel?: string;
+} {
+  const cleanTags: string[] = [];
+  let freePeriodLabel: string | undefined;
+  for (const tag of rawTags ?? []) {
+    if (typeof tag !== 'string') continue;
+    const trimmed = tag.trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith(FREE_PERIOD_TAG_PREFIX)) {
+      const candidate = trimmed.slice(FREE_PERIOD_TAG_PREFIX.length).trim();
+      const matched = candidate.match(FREE_PERIOD_LABEL_RE);
+      if (matched && !freePeriodLabel) {
+        freePeriodLabel = matched[1];
+      }
+      continue;
+    }
+    cleanTags.push(trimmed);
+  }
+  return freePeriodLabel ? { tags: cleanTags, freePeriodLabel } : { tags: cleanTags };
+}
+
+export function encodeFeedFreePeriodTags(tags: ReadonlyArray<string>, freePeriodLabel?: string | null): string[] {
+  const { tags: cleanTags } = extractFeedFreePeriodFromTags(tags);
+  const label = freePeriodLabel?.trim().match(FREE_PERIOD_LABEL_RE)?.[1];
+  return label ? [`${FREE_PERIOD_TAG_PREFIX}${label}`, ...cleanTags] : cleanTags;
+}
