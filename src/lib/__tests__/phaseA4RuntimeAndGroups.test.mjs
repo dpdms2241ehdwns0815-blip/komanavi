@@ -263,4 +263,11 @@ test('Persistent clubs do not auto-expire and mergeClubExtras applies schedules,
       richChatSrc.includes('{canManagePinnedAnnouncement && ('),
     'Group DM thread long-press announcement pin/unpin must also be restricted to room managers'
   );
+
+  assert.ok(
+    openChatSrc.includes('const readRemoteUserId = supabase ? userId : null;') &&
+      openChatSrc.includes('fetchCampusGroups(uni, readRemoteUserId') &&
+      !openChatSrc.includes('if (practice) return buildDefaultCampusGroups(uni);'),
+    'KomaTomo tutorial practice mode must fetch real groups via readRemoteUserId and never seed dummy groups'
+  );
 });

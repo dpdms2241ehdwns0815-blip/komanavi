@@ -1,6 +1,8 @@
 -- Restore the KomaTomo discovery endpoint for environments where the legacy
 -- base schema was not applied. Keep the view private and expose only the
 -- authenticated, caller-scoped RPC.
+DROP FUNCTION IF EXISTS public.get_komatomo_discovery_profiles();
+DROP VIEW IF EXISTS public.v_komatomo_discovery CASCADE;
 CREATE OR REPLACE VIEW public.v_komatomo_discovery
 WITH (security_invoker = true)
 AS

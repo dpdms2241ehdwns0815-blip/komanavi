@@ -62,7 +62,7 @@ import {
 import { AppIcon } from '@/components/AppIcon';
 import {
   BoardDetailImageGallery,
-  BoardExternalEmbedCard,
+  BoardExternalEmbedList,
   BoardFeedMediaStrip,
   BoardImageLightboxModal,
 } from '@/components/BoardMediaComponents';
@@ -83,9 +83,11 @@ import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { useDelayedLoading } from '@/hooks/useDelayedLoading';
 import { UserAvatar } from '@/components/UserAvatar';
 import {
+  BOARD_MAX_EMBED_LINKS,
   BOARD_MAX_IMAGES,
+  extractExternalMediaUrls,
   extractFirstExternalMediaUrl,
-  parseExternalMediaEmbed,
+  resolveBoardPostEmbedUrls,
   sanitizeExternalMediaUrl,
   validateBoardImageFiles,
 } from '@/lib/boardMedia';
@@ -333,7 +335,86 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const [composeBody, setComposeBody] = useDraftText(draftKey + '.body');
   const [composeHdMode, setComposeHdMode] = useState(false);
   const [composeEmbedUrl, setComposeEmbedUrl] = useDraftText(draftKey + '.link');
+  const [composeBodyIncludeTrailing, setComposeBodyIncludeTrailing] = useState(false);
+  const [committedDedicatedUrl, setCommittedDedicatedUrl] = useState('');
+  const bodyPastePendingRef = useRef(false);
+  const dedicatedPastePendingRef = useRef(false);
+  const autoSyncedBodyUrlRef = useRef<string | null>(null);
+  const suppressedBodyUrlRef = useRef<string | null>(null);
   const [composeMediaNotice, setComposeMediaNotice] = useState<string | null>(null);
+
+  const detectedBodyUrls = useMemo(
+    () =>
+      extractExternalMediaUrls(composeBody, {
+        onlyCompleted: !composeBodyIncludeTrailing,
+        maxCount: BOARD_MAX_EMBED_LINKS,
+      }),
+    [composeBody, composeBodyIncludeTrailing]
+  );
+  const primaryBodyUrl = detectedBodyUrls[0] ?? null;
+
+  useEffect(() => {
+    if (!showCompose) return;
+    setCommittedDedicatedUrl(sanitizeExternalMediaUrl(composeEmbedUrl) ?? '');
+    if (composeBody.trim()) {
+      setComposeBodyIncludeTrailing(true);
+    }
+    // Sync initial draft state once when composer opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showCompose]);
+
+  useEffect(() => {
+    if (primaryBodyUrl && suppressedBodyUrlRef.current && suppressedBodyUrlRef.current !== primaryBodyUrl) {
+      suppressedBodyUrlRef.current = null;
+    }
+    if (!primaryBodyUrl) {
+      suppressedBodyUrlRef.current = null;
+    }
+    const currentEmbed = composeEmbedUrl.trim();
+    const wasAutoSynced =
+      Boolean(autoSyncedBodyUrlRef.current) && currentEmbed === autoSyncedBodyUrlRef.current;
+
+    if (!currentEmbed || wasAutoSynced) {
+      if (primaryBodyUrl && primaryBodyUrl !== suppressedBodyUrlRef.current) {
+        if (currentEmbed !== primaryBodyUrl) {
+          setComposeEmbedUrl(primaryBodyUrl);
+          setCommittedDedicatedUrl(primaryBodyUrl);
+        }
+        autoSyncedBodyUrlRef.current = primaryBodyUrl;
+      } else if (wasAutoSynced) {
+        setComposeEmbedUrl('');
+        setCommittedDedicatedUrl('');
+        autoSyncedBodyUrlRef.current = null;
+      }
+    }
+  }, [primaryBodyUrl, composeEmbedUrl, setComposeEmbedUrl]);
+
+  useEffect(() => {
+    const trimmed = composeEmbedUrl.trim();
+    if (!trimmed) {
+      setCommittedDedicatedUrl('');
+      return;
+    }
+    const sanitized = sanitizeExternalMediaUrl(trimmed);
+    if (!sanitized) {
+      setCommittedDedicatedUrl('');
+      return;
+    }
+    if (sanitized === committedDedicatedUrl) return;
+    const timer = window.setTimeout(() => {
+      setCommittedDedicatedUrl(sanitized);
+    }, 380);
+    return () => window.clearTimeout(timer);
+  }, [composeEmbedUrl, committedDedicatedUrl]);
+
+  const composePreviewUrls = useMemo(() => {
+    const bodyList = detectedBodyUrls.filter((u) => u !== suppressedBodyUrlRef.current);
+    return resolveBoardPostEmbedUrls(
+      committedDedicatedUrl || null,
+      bodyList.join(' '),
+      BOARD_MAX_EMBED_LINKS
+    );
+  }, [committedDedicatedUrl, detectedBodyUrls]);
   const [composeSubmitting, setComposeSubmitting] = useState(false);
   const [composeImages, setComposeImages] = useState<
     Array<{
@@ -519,7 +600,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       }
       finalEmbedUrl = sanitized;
     } else {
-      finalEmbedUrl = extractFirstExternalMediaUrl(composeBody);
+      const bodyCandidate = extractFirstExternalMediaUrl(composeBody);
+      finalEmbedUrl =
+        bodyCandidate && bodyCandidate !== suppressedBodyUrlRef.current ? bodyCandidate : null;
     }
 
     const readyImages = composeImages
@@ -561,6 +644,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       }
       setComposeImages([]);
       setComposeEmbedUrl('');
+      setCommittedDedicatedUrl('');
+      setComposeBodyIncludeTrailing(false);
+      autoSyncedBodyUrlRef.current = null;
+      suppressedBodyUrlRef.current = null;
       setComposeMediaNotice(null);
       setComposeHdMode(false);
       setComposeTitle('');
@@ -1466,12 +1553,12 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               <span>写真あり（タップして詳細を表示）</span>
             </div>
           ) : null}
-          {(p.embedUrl || extractFirstExternalMediaUrl(p.body)) && (
-            <BoardExternalEmbedCard
-              url={p.embedUrl || extractFirstExternalMediaUrl(p.body)}
-              compact
-            />
-          )}
+          <BoardExternalEmbedList
+            embedUrl={p.embedUrl}
+            body={p.body}
+            compact
+            maxCount={1}
+          />
           <div className="mt-3 pt-2.5 border-t border-[var(--kn-border-subtle)] flex items-center justify-between gap-2">
             <div className="flex items-center gap-4">
               <button
@@ -2828,7 +2915,18 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       rows={composeSheet.isFullscreen ? 10 : 4}
                       aria-label="本文"
                       value={composeBody}
-                      onChange={(e) => setComposeBody(e.target.value)}
+                      onPaste={() => {
+                        bodyPastePendingRef.current = true;
+                      }}
+                      onChange={(e) => {
+                        const fromPaste = bodyPastePendingRef.current;
+                        bodyPastePendingRef.current = false;
+                        setComposeBodyIncludeTrailing(fromPaste);
+                        setComposeBody(e.target.value);
+                      }}
+                      onBlur={() => {
+                        setComposeBodyIncludeTrailing(true);
+                      }}
                       placeholder="本文を入力"
                       className={`w-full bg-transparent text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] leading-[1.68] focus:outline-none resize-none ${
                         composeSheet.isFullscreen ? 'flex-1 min-h-[180px] px-4 py-4 text-[14px]' : 'px-4 py-3 text-[14px]'
@@ -2940,17 +3038,33 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     )}
 
                     {/* External Media Link Input ($0 Server Cost Embed) */}
-                    <div className="pt-1 border-t border-[var(--kn-border-subtle)] space-y-1.5">
-                      <div className="flex items-center gap-2 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] focus-within:border-[var(--kn-border-focus)] px-3 py-2 transition">
+                    <div className="pt-1 border-t border-[var(--kn-border-subtle)] space-y-1.5 w-full min-w-0">
+                      <div className="flex items-center gap-2 w-full min-w-0 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] focus-within:border-[var(--kn-border-focus)] px-3 py-2 transition">
                         <AppIcon name="link" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] shrink-0" />
                         <input
                           type="url"
                           inputMode="url"
+                          aria-label="外部メディアリンク"
                           maxLength={2048}
                           value={composeEmbedUrl}
+                          onPaste={() => {
+                            dedicatedPastePendingRef.current = true;
+                          }}
                           onChange={(e) => {
-                            setComposeEmbedUrl(e.target.value);
+                            const nextVal = e.target.value;
+                            const fromPaste = dedicatedPastePendingRef.current;
+                            dedicatedPastePendingRef.current = false;
+                            autoSyncedBodyUrlRef.current = null;
+                            setComposeEmbedUrl(nextVal);
                             setComposeMediaNotice(null);
+                            if (!nextVal.trim()) {
+                              setCommittedDedicatedUrl('');
+                            } else if (fromPaste || /\s$/.test(nextVal)) {
+                              setCommittedDedicatedUrl(sanitizeExternalMediaUrl(nextVal) ?? '');
+                            }
+                          }}
+                          onBlur={() => {
+                            setCommittedDedicatedUrl(sanitizeExternalMediaUrl(composeEmbedUrl) ?? '');
                           }}
                           placeholder="外部リンク（YouTube / X / Instagram の https:// URL）"
                           className="flex-1 min-w-0 bg-transparent text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
@@ -2959,15 +3073,27 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                           <button
                             type="button"
                             aria-label="リンクをクリア"
-                            onClick={() => setComposeEmbedUrl('')}
-                            className="w-5 h-5 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0"
+                            onClick={() => {
+                              if (primaryBodyUrl) {
+                                suppressedBodyUrlRef.current = primaryBodyUrl;
+                              }
+                              autoSyncedBodyUrlRef.current = null;
+                              setComposeEmbedUrl('');
+                              setCommittedDedicatedUrl('');
+                              setComposeMediaNotice(null);
+                            }}
+                            className="w-6 h-6 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
                           >
                             <AppIcon name="close" className="w-3 h-3" />
                           </button>
                         )}
                       </div>
-                      {parseExternalMediaEmbed(composeEmbedUrl) && (
-                        <BoardExternalEmbedCard url={composeEmbedUrl} compact />
+                      {composePreviewUrls.length > 0 && (
+                        <BoardExternalEmbedList
+                          urls={composePreviewUrls}
+                          compact
+                          maxCount={BOARD_MAX_EMBED_LINKS}
+                        />
                       )}
                     </div>
 
@@ -3097,11 +3223,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       }
                     />
                   )}
-                  {(activePost.embedUrl || extractFirstExternalMediaUrl(activePost.body)) && (
-                    <BoardExternalEmbedCard
-                      url={activePost.embedUrl || extractFirstExternalMediaUrl(activePost.body)}
-                    />
-                  )}
+                  <BoardExternalEmbedList
+                    embedUrl={activePost.embedUrl}
+                    body={activePost.body}
+                    maxCount={BOARD_MAX_EMBED_LINKS}
+                  />
                   <div className="mt-4 pt-3 border-t border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-4">
                       <button

@@ -170,6 +170,7 @@ interface KomaTomoChapterProps {
   myKonomiCards: string[];
   mySpecs: KomaSpecs;
   myPhotos: KomaPhotoItem[];
+  myQaAnswers?: Array<{ q: string; a: string }>;
   doodleIdx?: number;
   customPhotoUrl?: string | null;
   externalOpenGroupId?: string | null;
@@ -212,6 +213,7 @@ interface KomaTomoChapterProps {
     showGender: boolean;
     showFaculty: boolean;
     showGrade: boolean;
+    qa?: Array<{ q: string; a: string }>;
   }) => void;
   onToast?: (msg: string) => void;
   onRefresh?: () => Promise<void>;
@@ -527,6 +529,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const qaStorageKey = getScopedKomaQaStorageKey(props.userId);
   const [draftQa, setDraftQa] = useState<{ q: string; a: string }[]>(() => {
     const defaults = KOMA_QA_PROMPTS.map((q) => ({ q, a: '' }));
+    const remoteQa = props.myQaAnswers;
+    if (Array.isArray(remoteQa) && remoteQa.some((item) => item.a?.trim())) {
+      return KOMA_QA_PROMPTS.map((q, idx) => ({ q, a: remoteQa[idx]?.a ?? '' }));
+    }
     const parsed =
       readCachedJson<{ q: string; a: string }[] | null>(qaStorageKey, null) ??
       readCachedJson<{ q: string; a: string }[] | null>(KOMA_QA_LEGACY_KEY, null);
@@ -542,6 +548,37 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const [komaTourCloseModalsSeq, setKomaTourCloseModalsSeq] = useState(0);
   const [komaTourPending, setKomaTourPending] = useState(false);
   const komaTourStartedRef = React.useRef(false);
+  useEffect(() => {
+    if (myEditOpen || komaTourActive) return;
+    if (props.myPhotos.length >= 1) {
+      setGatePhotos(props.myPhotos.filter((p) => Boolean(p.customUrl)));
+      setDraftPhotos(props.myPhotos);
+      setDraftSpecs({
+        ...props.mySpecs,
+        age: props.mySpecs.age || '20歳',
+        birthplace: props.mySpecs.birthplace || '',
+      });
+      setDraftKonomi(props.myKonomiCards.filter((c) => OFFICIAL_CARD_SET.has(c)));
+      setDraftGender(props.myGender === '女性' ? '女性' : '男性');
+      setDraftPurpose(props.myPurposeBadge);
+      setDraftShowFaculty(props.myShowFaculty);
+      setDraftShowGrade(props.myShowGrade);
+    }
+    if (Array.isArray(props.myQaAnswers) && props.myQaAnswers.some((item) => item.a?.trim())) {
+      setDraftQa(KOMA_QA_PROMPTS.map((q, idx) => ({ q, a: props.myQaAnswers?.[idx]?.a ?? '' })));
+    }
+  }, [
+    myEditOpen,
+    komaTourActive,
+    props.myPhotos,
+    props.mySpecs,
+    props.myKonomiCards,
+    props.myGender,
+    props.myPurposeBadge,
+    props.myShowFaculty,
+    props.myShowGrade,
+    props.myQaAnswers,
+  ]);
   const [voiceIntro, setVoiceIntro] = useState<{ url: string; duration: number } | null>(null);
   const [voiceCapture, setVoiceCapture] = useState<VoiceIntroState>({ phase: 'idle', elapsedSeconds: 0 });
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -1140,6 +1177,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       showGender: true,
       showFaculty: draftShowFaculty,
       showGrade: draftShowGrade,
+      qa: cleanQa,
     });
     requestFirstKomaTour();
     props.onToast?.('コマ友の初期登録が完了しました！');
@@ -1164,6 +1202,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       showGender: Boolean(draftGender),
       showFaculty: draftShowFaculty,
       showGrade: draftShowGrade,
+      qa: cleanQa,
     });
     closeMyEdit();
   };
@@ -1523,7 +1562,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   if (!hasRequiredKomaPhotos) {
     return (
       <div className="flex flex-col h-full bg-[var(--kn-surface)]">
-        <button type="button" aria-label="コマナビに戻る" className="shrink-0 ml-3 rounded-full bg-white shadow-sm w-[44px] h-[44px] kn-press" onClick={props.onExit}>←</button>
       <KomaOnboardingWizard
         uniName={props.uni}
         myName={props.myName}
@@ -2393,7 +2431,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                             <span className="truncate">マップに表示済</span>
                           </>
                         ) : (
-                          <span className="truncate">接続中の友だちに追加</span>
+                          <span className="truncate">オンラインの友だちに追加</span>
                         )}
                       </button>
                     }

@@ -12,6 +12,7 @@ import type { BoardPostImage } from '@/types/komanavi';
 
 export const BOARD_MAX_IMAGES = 4;
 export const BOARD_MAX_EMBED_URL_LEN = 2048;
+export const BOARD_MAX_EMBED_LINKS = 2;
 
 const VIDEO_EXT_RE = /\.(mp4|mov|m4v|webm|mkv|avi|wmv|flv|3gp|ogv)$/i;
 const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i;
@@ -136,6 +137,20 @@ export function sanitizeExternalMediaUrl(raw: string | null | undefined): string
   if (!host || !host.includes('.') || host === 'localhost' || host.endsWith('.local')) {
     return null;
   }
+  if (
+    host === '0.0.0.0' ||
+    host.startsWith('127.') ||
+    host.startsWith('10.') ||
+    host.startsWith('192.168.') ||
+    host.startsWith('169.254.') ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    host === '[::1]' ||
+    host.startsWith('[fe80:') ||
+    host.startsWith('[fc') ||
+    host.startsWith('[fd')
+  ) {
+    return null;
+  }
 
   return parsed.toString();
 }
@@ -200,7 +215,7 @@ export function parseExternalMediaEmbed(raw: string | null | undefined): Externa
     };
   }
 
-  if (host === 'x.com' || host === 'twitter.com' || host === 'mobile.twitter.com') {
+  if (host === 'x.com' || host === 'twitter.com' || host === 'mobile.twitter.com' || host === 'mobile.x.com') {
     return {
       provider: 'x',
       url: safeUrl,
@@ -210,7 +225,7 @@ export function parseExternalMediaEmbed(raw: string | null | undefined): Externa
     };
   }
 
-  if (host === 'instagram.com' || host.endsWith('.instagram.com')) {
+  if (host === 'instagram.com' || host.endsWith('.instagram.com') || host === 'instagr.am') {
     return {
       provider: 'instagram',
       url: safeUrl,
@@ -229,19 +244,115 @@ export function parseExternalMediaEmbed(raw: string | null | undefined): Externa
   };
 }
 
-/**
- * Extracts the first valid https:// URL from post body text (auto-detect fallback).
- */
-export function extractFirstExternalMediaUrl(text: string | null | undefined): string | null {
-  if (typeof text !== 'string' || !text.includes('https://')) return null;
-  const matches = text.match(/https:\/\/[^\s<>"'「」『』（）()【】、。]+/g);
-  if (!matches) return null;
-  for (const candidate of matches) {
-    const cleaned = candidate.replace(/[.,!?;:]+$/, '');
-    const safe = sanitizeExternalMediaUrl(cleaned);
-    if (safe) return safe;
+export interface ExtractExternalMediaOptions {
+  /** Skip an un-terminated URL sitting at the very end of the string (prevents mid-typing flicker). */
+  onlyCompleted?: boolean;
+  /** Maximum number of deduplicated URLs to return. Defaults to `BOARD_MAX_EMBED_LINKS`. */
+  maxCount?: number;
+  /** Prioritize supported media providers (YouTube / X / Instagram) before generic links. */
+  prioritizeMedia?: boolean;
+}
+
+function getEmbedDedupeKey(embed: ExternalMediaEmbed): string {
+  if (embed.provider === 'youtube' && embed.videoId) {
+    return `yt:${embed.videoId}`;
   }
-  return null;
+  return `url:${embed.url}`;
+}
+
+/**
+ * Extracts valid, sanitized `https://` URLs from post text.
+ * - Supports `onlyCompleted` boundary detection (whitespace / newline / closing delimiter)
+ *   so incomplete URLs do not flicker while typing.
+ * - Deduplicates identical URLs / YouTube video IDs and caps output to `maxCount`.
+ */
+export function extractExternalMediaUrls(
+  text: string | null | undefined,
+  options: ExtractExternalMediaOptions = {}
+): string[] {
+  if (typeof text !== 'string' || !text.includes('https://')) return [];
+  const onlyCompleted = options.onlyCompleted ?? false;
+  const maxCount = Math.max(0, options.maxCount ?? BOARD_MAX_EMBED_LINKS);
+  const prioritizeMedia = options.prioritizeMedia ?? true;
+  if (maxCount === 0) return [];
+
+  const urlRegex = /https:\/\/[^\s<>"'「」『』（）()【】、。]+/g;
+  const mediaMatches: ExternalMediaEmbed[] = [];
+  const linkMatches: ExternalMediaEmbed[] = [];
+  const seen = new Set<string>();
+
+  let match: RegExpExecArray | null;
+  while ((match = urlRegex.exec(text)) !== null) {
+    const rawCandidate = match[0];
+    const matchEnd = match.index + rawCandidate.length;
+    // When onlyCompleted is active, ignore a token still touching the end of the text
+    // (no trailing whitespace, newline, or delimiter yet).
+    if (onlyCompleted && matchEnd >= text.length) {
+      continue;
+    }
+
+    const cleaned = rawCandidate.replace(/[.,!?;:]+$/, '');
+    const parsed = parseExternalMediaEmbed(cleaned);
+    if (!parsed) continue;
+
+    const key = getEmbedDedupeKey(parsed);
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    if (prioritizeMedia && parsed.provider !== 'link') {
+      mediaMatches.push(parsed);
+    } else {
+      linkMatches.push(parsed);
+    }
+  }
+
+  const ordered = prioritizeMedia ? [...mediaMatches, ...linkMatches] : linkMatches;
+  return ordered.slice(0, maxCount).map((item) => item.url);
+}
+
+/**
+ * Extracts the primary valid https:// URL from post body text.
+ */
+export function extractFirstExternalMediaUrl(
+  text: string | null | undefined,
+  options: Omit<ExtractExternalMediaOptions, 'maxCount'> = {}
+): string | null {
+  return extractExternalMediaUrls(text, { ...options, maxCount: 1 })[0] ?? null;
+}
+
+/**
+ * Resolves deduplicated, sanitized embed URLs from an explicit `embedUrl` plus `body` text,
+ * capped to `maxCount` (default `BOARD_MAX_EMBED_LINKS`).
+ */
+export function resolveBoardPostEmbedUrls(
+  embedUrl?: string | null,
+  body?: string | null,
+  maxCount = BOARD_MAX_EMBED_LINKS
+): string[] {
+  if (maxCount <= 0) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+
+  const pushIfUnique = (candidate: string | null | undefined) => {
+    if (out.length >= maxCount) return;
+    const parsed = parseExternalMediaEmbed(candidate);
+    if (!parsed) return;
+    const key = getEmbedDedupeKey(parsed);
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(parsed.url);
+  };
+
+  pushIfUnique(embedUrl);
+  const bodyUrls = extractExternalMediaUrls(body, {
+    onlyCompleted: false,
+    maxCount: maxCount + 2,
+    prioritizeMedia: true,
+  });
+  for (const url of bodyUrls) {
+    pushIfUnique(url);
+  }
+  return out;
 }
 
 function isSafeBoardImageSrc(raw: unknown): raw is string {

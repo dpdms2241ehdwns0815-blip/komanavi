@@ -5,10 +5,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  BOARD_MAX_EMBED_LINKS,
   BOARD_MAX_IMAGES,
+  extractExternalMediaUrls,
   extractFirstExternalMediaUrl,
   normalizeBoardPostImages,
   parseExternalMediaEmbed,
+  resolveBoardPostEmbedUrls,
   sanitizeExternalMediaUrl,
   validateBoardImageFiles,
 } from '../boardMedia.ts';
@@ -71,6 +74,10 @@ test('sanitizeExternalMediaUrl strictly allows public https:// URLs and blocks X
   assert.equal(sanitizeExternalMediaUrl('vbscript:msgbox(1)'), null);
   assert.equal(sanitizeExternalMediaUrl('http://youtube.com/watch?v=dQw4w9WgXcQ'), null);
   assert.equal(sanitizeExternalMediaUrl('https://localhost:3000/test'), null);
+  assert.equal(sanitizeExternalMediaUrl('https://127.0.0.1/test'), null);
+  assert.equal(sanitizeExternalMediaUrl('https://192.168.1.10/admin'), null);
+  assert.equal(sanitizeExternalMediaUrl('https://10.0.0.1/internal'), null);
+  assert.equal(sanitizeExternalMediaUrl('https://[::1]/loopback'), null);
   assert.equal(sanitizeExternalMediaUrl('https://user:pass@example.com/secret'), null);
   assert.equal(sanitizeExternalMediaUrl('not a url'), null);
   assert.equal(
@@ -100,13 +107,69 @@ test('parseExternalMediaEmbed parses YouTube (standard/Shorts/youtu.be), X, Inst
   assert.equal(xLink?.provider, 'x');
   assert.equal(xLink?.host, 'x.com');
 
+  const mobileXLink = parseExternalMediaEmbed('https://mobile.x.com/komanavi_jp/status/123456789');
+  assert.equal(mobileXLink?.provider, 'x');
+
   const igLink = parseExternalMediaEmbed('https://www.instagram.com/p/C123456789/');
   assert.equal(igLink?.provider, 'instagram');
   assert.equal(igLink?.host, 'instagram.com');
 
+  const igShort = parseExternalMediaEmbed('https://instagr.am/p/C123456789/');
+  assert.equal(igShort?.provider, 'instagram');
+
   const generic = parseExternalMediaEmbed('https://ritsumei.ac.jp/campus/news/');
   assert.equal(generic?.provider, 'link');
   assert.equal(generic?.host, 'ritsumei.ac.jp');
+});
+
+test('extractExternalMediaUrls enforces completion boundaries, deduplication, media priority, and cap', () => {
+  // Mid-typing URL at end of string is ignored when onlyCompleted=true
+  assert.deepEqual(
+    extractExternalMediaUrls('おすすめ動画 https://youtu.be/dQw', { onlyCompleted: true }),
+    []
+  );
+  // Once followed by space, newline, or closing punctuation, URL is extracted
+  assert.deepEqual(
+    extractExternalMediaUrls('おすすめ動画 https://youtu.be/dQw4w9WgXcQ ', { onlyCompleted: true }),
+    ['https://youtu.be/dQw4w9WgXcQ']
+  );
+  assert.deepEqual(
+    extractExternalMediaUrls('おすすめ動画 https://youtu.be/dQw4w9WgXcQ\n次の行', { onlyCompleted: true }),
+    ['https://youtu.be/dQw4w9WgXcQ']
+  );
+  assert.deepEqual(
+    extractExternalMediaUrls('（https://youtu.be/dQw4w9WgXcQ）', { onlyCompleted: true }),
+    ['https://youtu.be/dQw4w9WgXcQ']
+  );
+
+  // Paste/blur (onlyCompleted=false) extracts trailing URL without needing space
+  assert.deepEqual(
+    extractExternalMediaUrls('https://youtu.be/dQw4w9WgXcQ', { onlyCompleted: false }),
+    ['https://youtu.be/dQw4w9WgXcQ']
+  );
+
+  // Deduplicates same YouTube videoId across formats, prioritizes supported media over generic link, caps at BOARD_MAX_EMBED_LINKS
+  const multi = extractExternalMediaUrls(
+    '参考 https://example.org/syllabus https://youtu.be/dQw4w9WgXcQ https://www.youtube.com/watch?v=dQw4w9WgXcQ https://x.com/koma/status/1 https://instagram.com/p/abc ',
+    { onlyCompleted: true }
+  );
+  assert.equal(multi.length, BOARD_MAX_EMBED_LINKS);
+  assert.deepEqual(multi, [
+    'https://youtu.be/dQw4w9WgXcQ',
+    'https://x.com/koma/status/1',
+  ]);
+});
+
+test('resolveBoardPostEmbedUrls merges dedicated embedUrl and body URLs without duplicates', () => {
+  const merged = resolveBoardPostEmbedUrls(
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    '動画はこちら https://youtu.be/dQw4w9WgXcQ と https://x.com/koma/status/42',
+    2
+  );
+  assert.deepEqual(merged, [
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://x.com/koma/status/42',
+  ]);
 });
 
 test('extractFirstExternalMediaUrl detects https URL in Japanese post body and ignores punctuation', () => {
@@ -140,9 +203,24 @@ test('Board media lifecycle & feed thumbnail optimization contracts hold', () =>
   assert.ok(pageSrc.includes('markUploadedMediaAssetDeleted'), 'post deletion must mark attached assets deleted');
 
   assert.ok(mediaCompSrc.includes('img.thumbUrl'), 'feed strip must load 320px thumbUrl');
+  const feedStripSection = mediaCompSrc.slice(
+    mediaCompSrc.indexOf('export function BoardFeedMediaStrip'),
+    mediaCompSrc.indexOf('export function BoardDetailImageGallery')
+  );
+  assert.equal(feedStripSection.includes('src={img.url'), false, 'BoardFeedMediaStrip must load thumbUrl first, not full img.url');
+  const detailGallerySection = mediaCompSrc.slice(
+    mediaCompSrc.indexOf('export function BoardDetailImageGallery'),
+    mediaCompSrc.indexOf('export function BoardExternalEmbedCard')
+  );
+  assert.ok(detailGallerySection.includes('src={img.url || img.thumbUrl}'), 'BoardDetailImageGallery must load full img.url');
+  assert.ok(pageSrc.includes('assetIds: orphanAssetIds'), 'offline delete_post must retain assetIds for purge marking');
   assert.ok(mediaCompSrc.includes('loading="lazy"'), 'images must lazy-load');
   assert.ok(mediaCompSrc.includes('decoding="async"'), 'images must decode async');
   assert.ok(mediaCompSrc.includes('youtube-nocookie.com/embed/') === false || mediaCompSrc.includes('iframeActive'), 'YouTube iframe must use click-to-play Facade');
+  assert.ok(mediaCompSrc.includes('setIframeActive(false)'), 'Facade must reset active iframe when URL changes');
+  assert.ok(homeSrc.includes('onlyCompleted:') && homeSrc.includes('onPaste'), 'HomeBoardChapter must extract completed/pasted body URLs without mid-typing flicker');
+  assert.ok(homeSrc.includes('BoardExternalEmbedList'), 'HomeBoardChapter must render capped external embed list');
+  assert.ok(homeSrc.includes('accept="image/*"'), 'Board compose input must restrict direct file upload to images');
 });
 
 test('Batch 3 modified files contain zero invalid Tailwind v3 CSS variable opacity modifiers', () => {

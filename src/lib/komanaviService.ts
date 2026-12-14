@@ -157,6 +157,18 @@ export interface RemoteUserAppPrefs {
   semesterArchives?: SemesterArchiveRecord[];
 }
 
+export interface RemoteMyKomaProfile {
+  photos: KomaPhotoItem[];
+  konomiCards: string[];
+  specs: KomaSpecs;
+  gender: '男性' | '女性' | '非公開';
+  purposeBadge: KomaPurposeBadge;
+  showGender: boolean;
+  showFaculty: boolean;
+  showGrade: boolean;
+  qa: Array<{ q: string; a: string }>;
+}
+
 export interface RemoteWorkspaceSnapshot {
   profile: {
     uni: UniversityName;
@@ -177,6 +189,7 @@ export interface RemoteWorkspaceSnapshot {
     academicNoticePush: boolean;
     appPrefs: RemoteUserAppPrefs | null;
   } | null;
+  myKomaProfile?: RemoteMyKomaProfile | null;
   boardDirectory: BoardDirectoryItem[];
   notices: NoticeItem[];
   posts: PostItem[];
@@ -1046,14 +1059,34 @@ export async function saveRemoteIdentityProfile(params: {
   doodleIdx: number;
 }): Promise<{ ok: boolean; error?: string }> {
   if (!isSupabaseConfigured || !supabase) return { ok: false, error: 'アカウント同期を利用できません。' };
+  const cleanNick = params.nickname.trim() || 'コマナビ生';
+  const cleanPhoto = params.avatarType === 'photo' ? params.customPhotoUrl : null;
+  const cleanDoodle = Math.max(1, Math.min(35, params.doodleIdx + 1));
   const { data, error } = await supabase.rpc('update_my_identity_profile', {
-    p_nickname: params.nickname.trim() || 'コマナビ生',
+    p_nickname: cleanNick,
     p_avatar_type: params.avatarType,
-    p_custom_photo_key: params.avatarType === 'photo' ? params.customPhotoUrl : null,
-    p_doodle_no: Math.max(1, Math.min(35, params.doodleIdx + 1)),
+    p_custom_photo_key: cleanPhoto,
+    p_doodle_no: cleanDoodle,
   });
+  if (!error && data === true) return { ok: true };
+  const { data: userData } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+  const uid = userData?.user?.id;
+  if (uid) {
+    const { data: updatedRow, error: directErr } = await supabase
+      .from('users')
+      .update({
+        nickname: cleanNick.slice(0, 16),
+        avatar_type: params.avatarType,
+        custom_photo_key: cleanPhoto,
+        doodle_no: cleanDoodle,
+      })
+      .eq('id', uid)
+      .select('id')
+      .maybeSingle();
+    if (!directErr && updatedRow?.id) return { ok: true };
+  }
   if (error) return { ok: false, error: formatSupabaseAuthErrorJa(error.message, 'プロフィール同期に失敗しました。') };
-  return data === true ? { ok: true } : { ok: false, error: 'プロフィールが保存されませんでした。再度ログインしてお試しください。' };
+  return { ok: false, error: 'プロフィールが保存されませんでした。再度ログインしてお試しください。' };
 }
 
 export type SameUniversityPublicProfile = {
@@ -1127,6 +1160,97 @@ type RemoteUserRow = {
   app_prefs?: RemoteUserAppPrefs | null;
 };
 
+const VALID_KOMA_PURPOSE_BADGES = new Set<KomaPurposeBadge>([
+  '友だち探し',
+  'ゼミ・研究仲間',
+  'ごはん・カフェ仲間',
+  'テスト勉強仲間',
+  '趣味・サークル仲間',
+  '空きコマ雑談',
+]);
+
+function mapRemoteMyKomaProfileRow(raw: Record<string, unknown> | null | undefined): RemoteMyKomaProfile | null {
+  if (!raw || raw.is_active === false) return null;
+  const rawPhotos = Array.isArray(raw.photos) ? raw.photos : [];
+  const photos: KomaPhotoItem[] = rawPhotos
+    .map((entry): KomaPhotoItem | null => {
+      if (!entry || typeof entry !== 'object') return null;
+      const item = entry as Record<string, unknown>;
+      const rawUrl =
+        typeof item.customUrl === 'string' && item.customUrl.trim()
+          ? item.customUrl.trim()
+          : typeof item.r2_key === 'string' && item.r2_key.trim()
+            ? item.r2_key.trim()
+            : '';
+      const scene = (typeof item.scene === 'string' && item.scene.trim()
+        ? item.scene.trim()
+        : 'campus_coffee') as KomaPhotoItem['scene'];
+      return {
+        scene,
+        caption: typeof item.caption === 'string' ? item.caption : '',
+        ...(rawUrl ? { customUrl: rawUrl } : {}),
+      };
+    })
+    .filter((p): p is KomaPhotoItem => Boolean(p));
+
+  if (photos.length === 0) return null;
+
+  const specsRaw = raw.specs && typeof raw.specs === 'object' ? (raw.specs as Record<string, unknown>) : {};
+  const specStr = (key: keyof KomaSpecs, fallback = ''): string =>
+    typeof specsRaw[key] === 'string' ? String(specsRaw[key]) : fallback;
+
+  const rawGender =
+    typeof raw.gender === 'string'
+      ? raw.gender.trim()
+      : typeof specsRaw.gender === 'string'
+        ? specsRaw.gender.trim()
+        : '';
+  const gender: '男性' | '女性' | '非公開' =
+    rawGender === '男性' || rawGender === '女性' ? rawGender : '非公開';
+
+  const rawPurpose = typeof specsRaw.purposeBadge === 'string' ? specsRaw.purposeBadge.trim() : '';
+  const purposeBadge: KomaPurposeBadge = VALID_KOMA_PURPOSE_BADGES.has(rawPurpose as KomaPurposeBadge)
+    ? (rawPurpose as KomaPurposeBadge)
+    : '友だち探し';
+
+  const konomiPrimary = sanitizeStringArray(raw.konomi_cards);
+  const konomiCards = konomiPrimary.length > 0 ? konomiPrimary : sanitizeStringArray(raw.tags);
+
+  const qa = Array.isArray(raw.qa_answers)
+    ? (raw.qa_answers as Array<Record<string, unknown>>)
+        .map((item) => ({
+          q: typeof item?.q === 'string' ? item.q : '',
+          a: typeof item?.a === 'string' ? item.a : '',
+        }))
+        .filter((item) => item.q || item.a)
+        .slice(0, 5)
+    : [];
+
+  return {
+    photos,
+    konomiCards,
+    specs: {
+      ...(typeof specsRaw.age === 'string' && specsRaw.age ? { age: specsRaw.age } : {}),
+      height: specStr('height', '非公開'),
+      birthplace: specStr('birthplace', ''),
+      bloodType: specStr('bloodType', '非公開'),
+      mbti: specStr('mbti', '未設定'),
+      alcohol: specStr('alcohol', '非公開'),
+      smoking: specStr('smoking', '非公開'),
+      holiday: specStr('holiday', ''),
+      replyPace: specStr('replyPace', 'マイペース'),
+      meetPref: specStr('meetPref', ''),
+      bio: specStr('bio', ''),
+    },
+    gender,
+    purposeBadge,
+    showGender: typeof specsRaw.showGender === 'boolean' ? specsRaw.showGender : gender !== '非公開',
+    showFaculty: typeof specsRaw.showFaculty === 'boolean' ? specsRaw.showFaculty : true,
+    showGrade: typeof specsRaw.showGrade === 'boolean' ? specsRaw.showGrade : true,
+    qa,
+  };
+}
+
 function sanitizeStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return Array.from(new Set(value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean)));
@@ -1158,6 +1282,13 @@ export async function fetchRemoteWorkspace(
   const uniId = userRow?.university_id ?? getUniversityId(fallbackUni);
   const resolvedUni = getUniversityNameById(uniId);
 
+  const pendingInvitations = await listRemoteChatInvitations();
+  if (pendingInvitations.length > 0) {
+    await Promise.all(
+      pendingInvitations.map((inv) => acceptRemoteChatInvitation(inv.room_id))
+    );
+  }
+
   const [
     boardsRes,
     favsRes,
@@ -1170,6 +1301,7 @@ export async function fetchRemoteWorkspace(
     komaRes,
     komaLikesRes,
     pushTokensRes,
+    myKomaRes,
   ] = await Promise.all([
     supabase
       .from('boards')
@@ -1205,7 +1337,27 @@ export async function fetchRemoteWorkspace(
     supabase.rpc('get_komatomo_discovery_profiles'),
     supabase.from('komatomo_likes').select('to_user_id').eq('from_user_id', userId),
     supabase.from('push_tokens').select('favorite_stations, favorite_lines').eq('user_id', userId),
+    supabase
+      .from('komatomo_profiles')
+      .select('user_id, university_id, is_active, photos, qa_answers, tags, konomi_cards, specs, gender')
+      .eq('user_id', userId)
+      .limit(1),
   ]);
+
+  let resolvedMyKomaRow = Array.isArray(myKomaRes?.data)
+    ? (myKomaRes.data[0] as Record<string, unknown> | undefined) ?? null
+    : null;
+  if (myKomaRes?.error && isMissingColumnPostgrestError(myKomaRes.error)) {
+    const fallbackMyKomaRes = await supabase
+      .from('komatomo_profiles')
+      .select('user_id, university_id, is_active, photos, qa_answers, tags, konomi_cards, specs')
+      .eq('user_id', userId)
+      .limit(1);
+    resolvedMyKomaRow = Array.isArray(fallbackMyKomaRes?.data)
+      ? (fallbackMyKomaRes.data[0] as Record<string, unknown> | undefined) ?? null
+      : null;
+  }
+  const myKomaProfile = mapRemoteMyKomaProfileRow(resolvedMyKomaRow);
 
   const favMap = new Map<string, { is_favorite: boolean; last_visited_at: string }>();
   for (const f of favsRes.data ?? []) {
@@ -1608,6 +1760,7 @@ export async function fetchRemoteWorkspace(
     plans,
     dmThreads,
     komaProfiles,
+    myKomaProfile,
   };
 }
 
@@ -2648,6 +2801,12 @@ export function subscribeRemoteUpdates(
         { event: '*', schema: 'public', table: 'chat_members', filter: `user_id=eq.${safeUid}` },
         () => onRefreshNeeded()
       )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'chat_invitations', filter: `user_id=eq.${safeUid}` },
+        () => onRefreshNeeded()
+      )
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => onRefreshNeeded())
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'users', filter: `id=eq.${safeUid}` },

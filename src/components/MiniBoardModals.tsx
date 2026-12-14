@@ -665,8 +665,8 @@ export function MiniBoardManagerModal({
                 ))}
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--kn-border-subtle)]">
-                <span className="font-mono text-[11px] text-[var(--kn-text-secondary)] truncate">{shareUrl}</span>
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--kn-border-subtle)] min-w-0">
+                <span className="font-mono text-[11px] text-[var(--kn-text-secondary)] truncate min-w-0 flex-1">{shareUrl}</span>
                 <button
                   type="button"
                   onClick={handleCopyUrl}

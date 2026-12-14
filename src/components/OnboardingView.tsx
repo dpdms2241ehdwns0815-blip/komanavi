@@ -43,6 +43,9 @@ import { TurnstileWidget, isTurnstileConfigured } from '@/components/TurnstileWi
 import { DOODLE_LIST } from '@/data/constants';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { processImageForUpload } from '@/lib/media/imageProcessor';
+import { blobToDataUrl } from '@/lib/media/mediaUploadClient';
+import { compressImageFileToDataUrl } from '@/lib/timetableParser';
 import type { AccountRoleMode, UniversityName } from '@/types/komanavi';
 
 interface OnboardingViewProps {
@@ -140,7 +143,7 @@ const PERMISSION_ITEMS = [
     key: 'location' as const,
     icon: 'pin' as const,
     title: '位置情報',
-    desc: 'アプリ使用中の接続中の友だち表示',
+    desc: 'オンラインの友だち表示（アプリ使用中）',
   },
   {
     key: 'camera' as const,
@@ -1200,17 +1203,18 @@ export function OnboardingView(props: OnboardingViewProps) {
                         type="file"
                         accept="image/*"
                         className="hidden"
-                        onChange={(e) => {
+                        onChange={async (e) => {
                           const file = e.target.files?.[0];
                           e.target.value = '';
                           if (!file) return;
-                          const reader = new FileReader();
-                          reader.onload = () => {
-                            if (typeof reader.result === 'string') {
-                              props.onUploadPhoto(reader.result);
-                            }
-                          };
-                          reader.readAsDataURL(file);
+                          const avatarDataUrl = await processImageForUpload(file, 'avatar', 'standard')
+                            .then((res) => blobToDataUrl(res.blob))
+                            .catch(() => compressImageFileToDataUrl(file, 800).catch(() => ''));
+                          if (avatarDataUrl) {
+                            props.onUploadPhoto(avatarDataUrl);
+                          } else {
+                            props.onToast?.('画像の読み込みに失敗しました。別の画像をお試しください');
+                          }
                         }}
                       />
                     </label>

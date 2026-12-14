@@ -493,12 +493,12 @@ function MapChapterInner(props: MapChapterProps) {
           aria-busy={props.sharingPending}
           disabled={props.sharingPending}
           aria-checked={props.isGuest ? false : sharingDisplay}
-          aria-label={`接続中の友だち共有 ${props.isGuest ? 'OFF' : sharingDisplay ? 'ON' : 'OFF'}`}
+          aria-label={`オンラインの友だち共有 ${props.isGuest ? 'OFF' : sharingDisplay ? 'ON' : 'OFF'}`}
           onClick={() => {
             if (props.isGuest) {
               props.onRequireAuthGate?.(
-                '接続中の友だち表示とアプリ使用中の位置共有には、在学生認証（.ac.jp）が必要です。',
-                '接続中の友だち表示は在学生限定です'
+                'オンラインの友だち表示とアプリ使用中の位置共有には、在学生認証（.ac.jp）が必要です。',
+                'オンラインの友だち表示は在学生限定です'
               );
               return;
             }
@@ -513,7 +513,7 @@ function MapChapterInner(props: MapChapterProps) {
                 : 'text-[var(--kn-text-secondary)]'
             }`}
           >
-            接続中の友だち {props.sharingPending ? '設定中…' : !props.isGuest && props.locationSharing ? 'ON' : 'OFF'}
+            オンラインの友だち {props.sharingPending ? '設定中…' : !props.isGuest && props.locationSharing ? 'ON' : 'OFF'}
           </span>
           <span
             className={`relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full p-[2px] transition-colors ${
@@ -840,14 +840,14 @@ function MapChapterInner(props: MapChapterProps) {
               type="button"
               onClick={() =>
                 props.onRequireAuthGate?.(
-                  '接続中の友だち表示とアプリ使用中の位置共有には、在学生認証（.ac.jp）が必要です。',
-                  '接続中の友だち表示は在学生限定です'
+                  'オンラインの友だち表示とアプリ使用中の位置共有には、在学生認証（.ac.jp）が必要です。',
+                  'オンラインの友だち表示は在学生限定です'
                 )
               }
               className="pointer-events-auto max-w-full min-w-0 px-4 py-2.5 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] text-center smooth-tap"
             >
               <div className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">
-                接続中の友だち（在学生認証） ›
+                オンラインの友だち（在学生認証） ›
               </div>
             </button>
           </div>
@@ -855,10 +855,10 @@ function MapChapterInner(props: MapChapterProps) {
           <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-[410] flex justify-center">
             <div className="pointer-events-auto px-4 py-3 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] text-center space-y-2 min-w-0 max-w-full">
               <div className="text-[12px] font-bold text-[var(--kn-text-primary)] break-words">
-                接続中の友だち表示はOFFです
+                オンラインの友だち表示はOFFです
               </div>
               <div className="text-[11px] text-[var(--kn-text-secondary)] leading-relaxed break-words">
-                アプリを使用中のみ位置・状態が共有され、接続中の友だちを確認できます
+                アプリを使用中のみ位置・状態が共有され、オンラインの友だちを確認できます
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2 min-w-0">
                 <button
@@ -866,7 +866,7 @@ function MapChapterInner(props: MapChapterProps) {
                   onClick={() => props.onToggleLocation()}
                   className="px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold whitespace-nowrap smooth-tap"
                 >
-                  接続中の友だちをONにする
+                  オンラインの友だちをONにする
                 </button>
                 {cInfo && (
                   <button
@@ -892,7 +892,7 @@ function MapChapterInner(props: MapChapterProps) {
           <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-[410] flex justify-center">
             <div className="pointer-events-auto px-4 py-2.5 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] text-center space-y-1.5 min-w-0 max-w-full">
               <div className="text-[12px] font-bold text-[var(--kn-text-primary)] break-words">
-                現在、{activeKey}（半径{radiusLabel}）に接続中の友だちはいません
+                現在、{activeKey}（半径{radiusLabel}）にオンラインの友だちはいません
               </div>
               <div className="text-[11px] text-[var(--kn-text-secondary)] break-words">
                 アプリを開いている間だけエリアが共有されます
@@ -920,7 +920,7 @@ function MapChapterInner(props: MapChapterProps) {
           <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-[410] flex flex-wrap items-center justify-center gap-2 min-w-0">
             <div className="pointer-events-auto px-3 py-2 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[11.5px] font-bold shadow-[var(--kn-shadow-xs)] inline-flex items-center gap-1.5 max-w-full">
               <span className="w-2 h-2 rounded-full bg-[var(--kn-status-success)] shrink-0" />
-              <span className="truncate">接続中の友だち {visiblePins.length}人</span>
+              <span className="truncate">オンラインの友だち {visiblePins.length}人</span>
             </div>
             <button
               type="button"

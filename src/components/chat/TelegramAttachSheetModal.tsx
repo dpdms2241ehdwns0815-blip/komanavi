@@ -75,6 +75,7 @@ export function TelegramAttachSheetModal({
   const [stagedPhotos, setStagedPhotos] = useState<Array<{ id: string; file: File; previewUrl: string }>>([]);
   const [pendingQualityMode, setPendingQualityMode] = useState<MediaQualityMode>('standard');
   const [caption, setCaption] = useState('');
+  const [stagedUploadError, setStagedUploadError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
   const nativeCamInputRef = useRef<HTMLInputElement | null>(null);
@@ -163,6 +164,7 @@ export function TelegramAttachSheetModal({
     const files = Array.from(e.target.files ?? []).slice(0, 6);
     e.target.value = '';
     if (files.length === 0) return;
+    setStagedUploadError(null);
     const nextPhotos: Array<{ id: string; file: File; previewUrl: string }> = [];
     for (const rawFile of files) {
       if (rawFile.size > 25 * 1024 * 1024) {
@@ -209,6 +211,7 @@ export function TelegramAttachSheetModal({
   const handleSendStagedPhotos = async () => {
     if (stagedPhotos.length === 0 || uploading) return;
     setUploading(true);
+    setStagedUploadError(null);
     const captionTrim = caption.trim();
     try {
       for (let i = 0; i < stagedPhotos.length; i++) {
@@ -222,7 +225,9 @@ export function TelegramAttachSheetModal({
           qualityMode: pendingQualityMode,
         });
         if (!up.ok || !up.path) {
-          onToast?.(up.error ?? 'アップロードに失敗しました');
+          const errMsg = up.error ?? 'アップロードに失敗しました。再試行してください。';
+          setStagedUploadError(errMsg);
+          onToast?.(errMsg);
           return;
         }
         recordRecentChatFile({
@@ -245,9 +250,12 @@ export function TelegramAttachSheetModal({
           setCaption('');
         }
       }
+      setStagedUploadError(null);
       onChangeTab(null);
     } catch {
-      onToast?.('写真を送信できませんでした。残りの写真を再送してください。');
+      const errMsg = '写真を送信できませんでした。残りの写真を再送してください。';
+      setStagedUploadError(errMsg);
+      onToast?.(errMsg);
     } finally {
       setUploading(false);
     }
@@ -518,6 +526,19 @@ export function TelegramAttachSheetModal({
                         ))}
                       </div>
                     </div>
+                    {stagedUploadError && (
+                      <div role="alert" className="px-1 text-[11px] font-semibold text-[#BC1B2A] flex items-center justify-between gap-2">
+                        <span className="truncate">{stagedUploadError}</span>
+                        <button
+                          type="button"
+                          disabled={uploading}
+                          onClick={() => void handleSendStagedPhotos()}
+                          className="shrink-0 px-2.5 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold text-[10.5px]"
+                        >
+                          再試行
+                        </button>
+                      </div>
+                    )}
                     <div className="flex items-center gap-1.5">
                       <input
                         type="text"

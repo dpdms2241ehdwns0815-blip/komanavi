@@ -46,6 +46,7 @@ export function useKomaProfileState() {
   const [myKonomiCards, setMyKonomiCards] = useState<string[]>(IS_DEMO_SEED_ENABLED ? DEFAULT_KONOMI_CARDS : []);
   const [mySpecs, setMySpecs] = useState<KomaSpecs>(DEFAULT_KOMA_SPECS);
   const [myPhotos, setMyPhotos] = useState<KomaPhotoItem[]>([]);
+  const [myQaAnswers, setMyQaAnswers] = useState<Array<{ q: string; a: string }>>([]);
 
   return {
     komaProfiles,
@@ -72,5 +73,7 @@ export function useKomaProfileState() {
     setMySpecs,
     myPhotos,
     setMyPhotos,
+    myQaAnswers,
+    setMyQaAnswers,
   };
 }

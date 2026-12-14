@@ -483,6 +483,7 @@ export function CampusGroupsAndOpenChat({
   resetSignal = 0,
 }: CampusGroupsAndOpenChatProps) {
   const blockedUserSet = React.useMemo(() => new Set(blockedUserIds ?? []), [blockedUserIds]);
+  const readRemoteUserId = supabase ? userId : null;
   const remoteUserId = !practice && supabase ? userId : null;
   const prevCatRef = useRef(catFilter);
   const [groupCatAnimClass, setGroupCatAnimClass] = useState<'koma-subtab-enter-right' | 'koma-subtab-enter-left' | ''>('');
@@ -503,8 +504,12 @@ export function CampusGroupsAndOpenChat({
   const [remoteTypingPeers, setRemoteTypingPeers] = useState<Record<string, string>>({});
   const openChatSendTypingRef = useRef<((senderName: string, isTyping: boolean) => void) | null>(null);
   const [localGroups, setLocalGroups] = useState<CampusGroupRoom[]>(() => {
-    if (practice) return buildDefaultCampusGroups(uni);
-    const stored = loadCampusGroups(uni, canUseLocalDemoGroups);
+    const stored = loadCampusGroups(uni, !practice && canUseLocalDemoGroups);
+    if (practice) {
+      return readRemoteUserId
+        ? []
+        : stored.filter((group) => !isDemoCampusGroupId(group.id) && (group.joined || group.isHost));
+    }
     if (canUseLocalDemoGroups) {
       return mergeQaDemoById(stored, buildDefaultCampusGroups(uni));
     }
@@ -517,7 +522,7 @@ export function CampusGroupsAndOpenChat({
   const [chatError, setChatError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const showGroupsSkeleton = useDelayedLoading(Boolean(remoteUserId && !loaded));
+  const showGroupsSkeleton = useDelayedLoading(Boolean(readRemoteUserId && !loaded));
   const [refreshKey, setRefreshKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -859,7 +864,7 @@ export function CampusGroupsAndOpenChat({
   }, []);
 
   const manualRefreshGroups = async () => {
-    if (!remoteUserId) {
+    if (!readRemoteUserId) {
       if (!practice) {
         const stored = loadCampusGroups(uni, canUseLocalDemoGroups);
         if (canUseLocalDemoGroups) {
@@ -872,7 +877,7 @@ export function CampusGroupsAndOpenChat({
     }
     const controller = new AbortController();
     try {
-      const incoming = await fetchCampusGroups(uni, remoteUserId, controller.signal);
+      const incoming = await fetchCampusGroups(uni, readRemoteUserId, controller.signal);
       setRemoteGroups((previous) => {
         const outsideList = previous.find(
           (room) => room.id === activeRoomId && !incoming.some((item) => item.id === room.id)
@@ -881,7 +886,7 @@ export function CampusGroupsAndOpenChat({
       });
       setGroupError(null);
       if (activeRoomId && incoming.some((r) => r.id === activeRoomId)) {
-        const msgs = await fetchCampusGroupMessages(activeRoomId, remoteUserId, controller.signal);
+        const msgs = await fetchCampusGroupMessages(activeRoomId, readRemoteUserId, controller.signal);
         setRemoteMessages({ groupId: activeRoomId, messages: msgs });
         setChatError(null);
       }
@@ -903,14 +908,14 @@ export function CampusGroupsAndOpenChat({
   }, [onRegisterRefresh]);
 
   useEffect(() => {
-    if (!remoteUserId) return;
+    if (!readRemoteUserId) return;
     let request: AbortController | undefined;
     const refresh = async () => {
       if (document.hidden || request) return;
       const current = new AbortController();
       request = current;
       try {
-        const incoming = await fetchCampusGroups(uni, remoteUserId, current.signal);
+        const incoming = await fetchCampusGroups(uni, readRemoteUserId, current.signal);
         if (current.signal.aborted) return;
         setRemoteGroups((previous) => {
           const outsideList = previous.find((room) => room.id === activeRoomId && !incoming.some((item) => item.id === room.id));
@@ -932,11 +937,11 @@ export function CampusGroupsAndOpenChat({
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [activeRoomId, refreshKey, remoteUserId, uni]);
+  }, [activeRoomId, refreshKey, readRemoteUserId, uni]);
 
   const currentRemoteRoomId = remoteGroups.some((group) => group.id === activeRoomId) ? activeRoomId : null;
   useEffect(() => {
-    if (!remoteUserId || !currentRemoteRoomId) {
+    if (!readRemoteUserId || !currentRemoteRoomId) {
       openChatSendTypingRef.current = null;
       return;
     }
@@ -946,7 +951,7 @@ export function CampusGroupsAndOpenChat({
       if ((document.hidden && !force) || loading) return;
       loading = true;
       try {
-        const messages = await fetchCampusGroupMessages(currentRemoteRoomId, remoteUserId, controller.signal);
+        const messages = await fetchCampusGroupMessages(currentRemoteRoomId, readRemoteUserId, controller.signal);
         if (!controller.signal.aborted) {
           setRemoteMessages({ groupId: currentRemoteRoomId, messages });
           setRemoteOptimisticMsgs((prev) => {
@@ -979,7 +984,7 @@ export function CampusGroupsAndOpenChat({
 
     const rt = subscribeCampusGroupRealtime({
       groupId: currentRemoteRoomId,
-      userId: remoteUserId,
+      userId: readRemoteUserId,
       onMessagesChanged: () => void refresh(true),
       onGroupChanged: () => setRefreshKey((key) => key + 1),
       onTypingChange: (peerName, isTyping) => {
@@ -1008,7 +1013,7 @@ export function CampusGroupsAndOpenChat({
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [currentRemoteRoomId, refreshKey, remoteUserId]);
+  }, [currentRemoteRoomId, refreshKey, readRemoteUserId]);
 
   useEffect(() => {
     if (externalOpenCreateSignal > 0) {
@@ -1020,10 +1025,8 @@ export function CampusGroupsAndOpenChat({
   }, [externalOpenCreateSignal, onConsumedCreate]);
 
   useEffect(() => {
-    if (!practice) {
-      setClubExtrasMap(loadClubExtrasMap(uni));
-    }
-  }, [practice, uni]);
+    setClubExtrasMap(loadClubExtrasMap(uni));
+  }, [uni]);
 
   useEffect(() => {
     try {
@@ -1067,13 +1070,12 @@ export function CampusGroupsAndOpenChat({
     setChatToolModal(null);
   }, [activeRoomId]);
 
-  const groups = useMemo(
-    () =>
-      [...remoteGroups, ...localGroups].map((room) =>
-        mergeClubExtras(room, clubExtrasMap[room.id])
-      ),
-    [remoteGroups, localGroups, clubExtrasMap]
-  );
+  const groups = useMemo(() => {
+    const remoteIds = new Set(remoteGroups.map((r) => r.id));
+    return [...remoteGroups, ...localGroups.filter((g) => !remoteIds.has(g.id))].map((room) =>
+      mergeClubExtras(room, clubExtrasMap[room.id])
+    );
+  }, [remoteGroups, localGroups, clubExtrasMap]);
 
   useEffect(() => {
     if (!externalOpenRoomId) return;
@@ -1092,7 +1094,7 @@ export function CampusGroupsAndOpenChat({
       onClearExternalRoomId?.();
       return;
     }
-    if (!remoteUserId) {
+    if (!readRemoteUserId) {
       const previewHit = IS_DEMO_SEED_ENABLED
         ? buildDefaultCampusGroups(uni).find((g) => g.id === externalOpenRoomId)
         : undefined;
@@ -1113,7 +1115,7 @@ export function CampusGroupsAndOpenChat({
       return;
     }
     const controller = new AbortController();
-    void fetchCampusGroups(uni, remoteUserId, controller.signal, externalOpenRoomId).then(([room]) => {
+    void fetchCampusGroups(uni, readRemoteUserId, controller.signal, externalOpenRoomId).then(([room]) => {
       if (controller.signal.aborted) return;
       if (!room) {
         onToast?.('この募集は見つかりませんでした。');
@@ -1129,7 +1131,7 @@ export function CampusGroupsAndOpenChat({
       }
     });
     return () => controller.abort();
-  }, [canUseLocalDemoGroups, clubExtrasMap, externalOpenRoomId, externalOpenRoomMode, localGroups, onClearExternalRoomId, onToast, remoteGroups, remoteUserId, uni]);
+  }, [canUseLocalDemoGroups, clubExtrasMap, externalOpenRoomId, externalOpenRoomMode, localGroups, onClearExternalRoomId, onToast, readRemoteUserId, remoteGroups, uni]);
 
   useOverlayLock(Boolean(managerRoomId), () => setManagerRoomId(null));
   useOverlayLock(Boolean(activeRoomId), () => setActiveRoomId(null));
@@ -2410,6 +2412,14 @@ export function CampusGroupsAndOpenChat({
           onToast?.(res.error);
         }
       });
+      return;
+    }
+
+    if (remoteGroups.some((rg) => rg.id === room.id)) {
+      setRemoteOptimisticMsgs((prev) => ({
+        ...prev,
+        [room.id]: [...(prev[room.id] ?? []), { ...nextMessage, deliveryStatus: 'sent' as const }],
+      }));
       return;
     }
 

@@ -11,6 +11,8 @@ import {
 } from '@/lib/useSwipeToClose';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
+import { processImageForUpload } from '@/lib/media/imageProcessor';
+import { blobToDataUrl } from '@/lib/media/mediaUploadClient';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { DOODLE_LIST, RANK_POINT_UNIT, UNIS, computeCampusRankProfile, getGradeLabelsForUni } from '@/data/constants';
@@ -372,6 +374,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   const [nickDraft, setNickDraft] = useState(props.nickname);
   const [nicknameSaving, setNicknameSaving] = useState(false);
   const [nicknameSaveResult, setNicknameSaveResult] = useState('');
+  const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
   useEffect(() => setNickDraft(props.nickname), [props.nickname]);
   const [byokDraft, setByokDraft] = useState(props.byokGeminiKey);
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -549,16 +552,15 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const normalized = await compressImageFileToDataUrl(file, 1200).catch(() => '');
-    if (normalized) {
-      props.onUploadPhoto(normalized);
+    setPhotoUploadError(null);
+    const avatarDataUrl = await processImageForUpload(file, 'avatar', 'standard')
+      .then((res) => blobToDataUrl(res.blob))
+      .catch(() => compressImageFileToDataUrl(file, 800).catch(() => ''));
+    if (avatarDataUrl) {
+      props.onUploadPhoto(avatarDataUrl);
       return;
     }
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      if (typeof ev.target?.result === 'string') props.onUploadPhoto(ev.target.result);
-    };
-    reader.readAsDataURL(file);
+    setPhotoUploadError('画像の読み込みに失敗しました。別の画像をお試しください');
   };
 
   return (
@@ -666,6 +668,11 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               </button>
             )}
           </div>
+          {photoUploadError && (
+            <p role="alert" className="mt-1.5 text-[11px] font-semibold text-[var(--kn-status-danger)]">
+              {photoUploadError}
+            </p>
+          )}
 
           <div className="mt-3 pt-3 border-t border-[var(--kn-border-subtle)] space-y-2.5">
             <form onSubmit={async (event) => {
@@ -906,7 +913,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             {FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation && <div className="px-4 py-3.5 flex items-center justify-between gap-3 min-w-0">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--kn-text-primary)] min-w-0">
-                  <span className="truncate">接続中の友だちへの公開</span>
+                  <span className="truncate">オンラインの友だちへの公開</span>
                   {props.permLocation && <span className="w-1.5 h-1.5 rounded-full bg-[#03B26C] shrink-0" />}
                 </div>
                 <div className="text-[11px] text-[var(--kn-text-secondary)] leading-snug break-words">
@@ -915,7 +922,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               </div>
               <SettingsToggleSwitch
                 checked={props.permLocation}
-                label="接続中の友だちへの公開"
+                label="オンラインの友だちへの公開"
                 onToggle={props.onToggleLocation}
               />
             </div>}

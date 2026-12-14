@@ -25,11 +25,18 @@ $$;
 
 -- Remove the known historical policies explicitly as well, so this migration
 -- also handles deployments where a policy expression was already rewritten.
-drop policy if exists "Users read own id verifications" on public.koma_id_verifications;
+do $$
+begin
+  if to_regclass('public.koma_id_verifications') is not null then
+    drop policy if exists "Users read own id verifications" on public.koma_id_verifications;
+  end if;
+end $$;
 drop policy if exists posts_same_uni_read on public.posts;
 drop policy if exists post_comments_same_uni_read on public.post_comments;
 drop policy if exists timetable_ocr_submissions_master_read on public.timetable_ocr_submissions;
 drop policy if exists timetable_ocr_submissions_master_update on public.timetable_ocr_submissions;
+drop policy if exists timetable_ocr_submissions_admin_read on public.timetable_ocr_submissions;
+drop policy if exists timetable_ocr_submissions_admin_update on public.timetable_ocr_submissions;
 drop policy if exists "Admin manage university_cancel_notices" on public.university_cancel_notices;
 drop policy if exists notices_same_uni_read on public.university_notices;
 drop policy if exists notices_admin_manage on public.university_notices;
@@ -74,12 +81,17 @@ create policy post_comments_select_self_or_admin
 
 -- Restore owner access for ID verification status; keep administrative review
 -- behind a server-issued app_metadata claim.
-create policy "Users read own id verifications"
-  on public.koma_id_verifications for select to authenticated
-  using (
-    user_id = (select auth.uid())
-    or ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin'
-  );
+do $$
+begin
+  if to_regclass('public.koma_id_verifications') is not null then
+    create policy "Users read own id verifications"
+      on public.koma_id_verifications for select to authenticated
+      using (
+        user_id = (select auth.uid())
+        or ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin'
+      );
+  end if;
+end $$;
 
 create policy timetable_ocr_submissions_admin_read
   on public.timetable_ocr_submissions for select to authenticated

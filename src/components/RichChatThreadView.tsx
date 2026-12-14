@@ -364,7 +364,7 @@ const RichChatComposer = React.memo(function RichChatComposer({
             </div>
           </div>
         ) : (
-          <div className="flex items-end gap-1.5 px-1.5 py-1 rounded-[24px] bg-[#FFFFFF] shadow-[0_2px_12px_rgba(25,31,40,0.08)]">
+          <div className="flex items-end gap-1.5 px-2 py-1.5 rounded-[28px] bg-[#FFFFFF] shadow-[0_2px_14px_rgba(25,31,40,0.09)]">
             <button
               type="button"
               disabled={uploading}
@@ -373,11 +373,11 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 onOpenAttachTab('gallery');
               }}
               aria-label="写真・カメラ"
-              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+              className={`w-[34px] h-[34px] rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
                 tgAttachTab === 'gallery' ? 'bg-[#191F28] text-[#FFFFFF]' : 'bg-surface-subtle text-ink-primary'
               }`}
             >
-              <svg className="w-[17px] h-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg className="w-[19px] h-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
                 <circle cx="12" cy="13" r="4" />
               </svg>
@@ -390,11 +390,11 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 onOpenAttachTab('file');
               }}
               aria-label="ファイル添付"
-              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+              className={`min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
                 tgAttachTab === 'file' ? 'bg-[#191F28] text-[#FFFFFF]' : 'bg-surface-subtle text-ink-primary'
               }`}
             >
-              <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
               </svg>
             </button>
@@ -407,11 +407,11 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 onOpenAttachTab('location');
               }}
               aria-label="学内待ち合わせスポット"
-              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+              className={`min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
                 tgAttachTab === 'location' || spotDrawerOpen ? 'bg-[#191F28] text-[#FFFFFF]' : 'bg-surface-subtle text-ink-primary'
               }`}
             >
-              <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 21s-6-5.2-6-10.2a6 6 0 1 1 12 0c0 5-6 10.2-6 10.2Z" />
                 <circle cx="12" cy="10.2" r="2.2" />
               </svg>
@@ -560,6 +560,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const [pendingPhoto, setPendingPhoto] = useState<{ file: File; previewUrl: string } | null>(null);
   const [pendingQualityMode, setPendingQualityMode] = useState<MediaQualityMode>('standard');
   const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
+  const [tgStagedUploadError, setTgStagedUploadError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
   // Voice recording
@@ -1094,14 +1095,22 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       replyPreview: replyTarget?.text,
     });
     setPhotoUploadError(null);
+    if (pendingPhoto.previewUrl.startsWith('blob:')) {
+      try {
+        URL.revokeObjectURL(pendingPhoto.previewUrl);
+      } catch {
+        // Ignore revoke failure
+      }
+    }
     setPendingPhoto(null);
     setReplyTarget(null);
   };
 
-  const handlePickTgPhotos = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePickTgPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = '';
     if (files.length === 0) return;
+    setTgStagedUploadError(null);
     const valid: Array<{ id: string; file: File; previewUrl: string }> = [];
     for (const rawFile of files.slice(0, 6)) {
       if (rawFile.size > 25 * 1024 * 1024) {
@@ -1109,32 +1118,30 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         continue;
       }
       if (inferChatMediaTypeFromFile(rawFile) === 'video') {
-        void (async () => {
-          setUploading(true);
-          const up = await uploadChatMediaFile({
-            threadId: props.threadId,
-            userId: props.userId,
-            file: rawFile,
-            fileName: rawFile.name,
-            mimeType: rawFile.type || 'video/mp4',
-          });
-          setUploading(false);
-          if (!up.ok || !up.path) {
-            props.onToast?.(up.error ?? '動画アップロードに失敗しました');
-            return;
-          }
-          props.onSendMessage({
-            from: 'me',
-            text: `[動画] ${rawFile.name}`,
-            mediaType: 'video',
-            mediaUrl: up.path,
-            fileName: rawFile.name,
-            fileSize: up.size,
-            mimeType: rawFile.type || 'video/mp4',
-            viewMode: 'keep',
-            maxViews: null,
-          });
-        })();
+        setUploading(true);
+        const up = await uploadChatMediaFile({
+          threadId: props.threadId,
+          userId: props.userId,
+          file: rawFile,
+          fileName: rawFile.name,
+          mimeType: rawFile.type || 'video/mp4',
+        });
+        setUploading(false);
+        if (!up.ok || !up.path) {
+          props.onToast?.(up.error ?? '動画アップロードに失敗しました');
+          continue;
+        }
+        props.onSendMessage({
+          from: 'me',
+          text: `[動画] ${rawFile.name}`,
+          mediaType: 'video',
+          mediaUrl: up.path,
+          fileName: rawFile.name,
+          fileSize: up.size,
+          mimeType: rawFile.type || 'video/mp4',
+          viewMode: 'keep',
+          maxViews: null,
+        });
         continue;
       }
       void cacheDeviceGalleryFile(rawFile, props.userId || 'local');
@@ -1153,6 +1160,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const handleSendTgPhotos = async () => {
     if (tgStagedPhotos.length === 0 || uploading) return;
     setUploading(true);
+    setTgStagedUploadError(null);
     const captionTrim = tgCaption.trim();
     try {
       for (let i = 0; i < tgStagedPhotos.length; i++) {
@@ -1166,7 +1174,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           qualityMode: pendingQualityMode,
         });
         if (!up.ok || !up.path) {
-          props.onToast?.(up.error ?? 'アップロードに失敗しました。');
+          const errMsg = up.error ?? 'アップロードに失敗しました。通信状況を確認して再試行してください。';
+          setTgStagedUploadError(errMsg);
+          props.onToast?.(errMsg);
           return;
         }
         recordRecentChatFile({
@@ -1197,8 +1207,11 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         }
       }
       setTgAttachTab(null);
+      setTgStagedUploadError(null);
     } catch {
-      props.onToast?.('写真を送信できませんでした。残りの写真を再送してください。');
+      const errMsg = '写真を送信できませんでした。残りの写真を再送してください。';
+      setTgStagedUploadError(errMsg);
+      props.onToast?.(errMsg);
     } finally {
       setUploading(false);
     }
@@ -3096,6 +3109,19 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                             ))}
                           </div>
                         </div>
+                        {tgStagedUploadError && (
+                          <div role="alert" className="px-1 text-[11px] font-semibold text-[#BC1B2A] flex items-center justify-between gap-2">
+                            <span className="truncate">{tgStagedUploadError}</span>
+                            <button
+                              type="button"
+                              disabled={uploading}
+                              onClick={() => void handleSendTgPhotos()}
+                              className="shrink-0 px-2.5 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold text-[10.5px]"
+                            >
+                              再試行
+                            </button>
+                          </div>
+                        )}
                         <div className="flex items-center gap-1.5">
                           <input
                             type="text"

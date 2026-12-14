@@ -1357,12 +1357,14 @@ function MessagesChapterInner(props: MessagesChapterProps) {
           if (selectedCandidates.length === 0) return;
           if (selectedCandidates.length === 1) {
             const target = selectedCandidates[0];
+            const isTargetUuid = /^[0-9a-f-]{36}$/i.test(target.id);
             const existing = props.dmThreads.find(
               (t) =>
                 t.category === '友だち' &&
                 ((t.profileId && t.profileId === target.id) ||
                   t.members?.some((m) => m.id === target.id) ||
-                  t.name === target.name)
+                  (t.name === target.name &&
+                    (!isTargetUuid || /^[0-9a-f-]{36}$/i.test(t.id))))
             );
             resetComposeModal();
             if (existing) {

@@ -45,6 +45,17 @@ export function recordRecentChatFile(entry: Omit<RecentChatFileRecord, 'id' | 'a
   writeCachedJson(RECENT_CHAT_FILES_KEY, next, { debounceMs: 120 });
 }
 
+export function clearRecentChatFiles(): void {
+  writeCachedJson(RECENT_CHAT_FILES_KEY, []);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(RECENT_CHAT_FILES_KEY);
+    } catch {
+      // Ignore storage failures
+    }
+  }
+}
+
 export function getFileExtensionBadge(filename: string): { label: string; bg: string; fg: string } {
   const ext = (filename.split('.').pop() || '').toLowerCase();
   if (ext === 'pdf') return { label: 'PDF', bg: '#FFEEEE', fg: '#BC1B2A' };

@@ -11,6 +11,8 @@ import {
   stripDemoPinsFromCampusData,
 } from '@/data/seed';
 import { getActiveSession, isSessionAdmin, subscribeAuthState, subscribeRemoteUpdates } from '@/lib/komanaviService';
+import { clearPrivateChatMediaUrlCache } from '@/lib/media/mediaUploadClient';
+import { clearRecentChatFiles } from '@/lib/recentChatFiles';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { preserveMandatoryOfficialThread } from '@/lib/universityNoticeService';
 import type {
@@ -75,6 +77,7 @@ export function useSupabaseSessionSync({
   syncFromSupabaseRef.current = syncFromSupabase;
   const setIsAdminUserRef = useRef(setIsAdminUser);
   setIsAdminUserRef.current = setIsAdminUser;
+  const prevAuthUserIdRef = useRef<string | null>(sessionUserId);
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
@@ -83,7 +86,17 @@ export function useSupabaseSessionSync({
     }
     let active = true;
 
+    const clearSessionMediaOnSwitch = (nextUserId: string | null) => {
+      const prevUid = prevAuthUserIdRef.current;
+      if (prevUid && prevUid !== nextUserId) {
+        clearPrivateChatMediaUrlCache();
+        clearRecentChatFiles();
+      }
+      prevAuthUserIdRef.current = nextUserId;
+    };
+
     const applyAuthenticatedSession = (user: { id: string; email?: string | null; app_metadata?: Record<string, unknown> }) => {
+      clearSessionMediaOnSwitch(user.id);
       setSessionUserId(user.id);
       setIsAdminUserRef.current?.(isSessionAdmin(user));
       if (user.email) setEmail(user.email);
@@ -124,6 +137,7 @@ export function useSupabaseSessionSync({
         applyAuthenticatedSession(session.user);
         void syncFromSupabaseRef.current(session.user.id, uniRef.current);
       } else {
+        clearSessionMediaOnSwitch(null);
         setSessionUserId(null);
         setIsAdminUserRef.current?.(false);
         setRemoteSynced(false);

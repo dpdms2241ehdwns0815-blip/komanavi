@@ -59,6 +59,7 @@ export interface UpsertLiveKomaProfileInput {
   specs: KomaSpecs;
   photos: KomaPhotoItem[];
   freeSlots: string[];
+  qa?: Array<{ q: string; a: string }>;
 }
 
 
@@ -364,6 +365,15 @@ export async function syncKomaPhotosToStorage(
   );
 }
 
+const PURPOSE_BADGE_TO_CATEGORY: Record<KomaPurposeBadge, string> = {
+  友だち探し: 'campus_friend',
+  'ゼミ・研究仲間': 'seminar_research',
+  'ごはん・カフェ仲間': 'meal_cafe',
+  テスト勉強仲間: 'study_group',
+  '趣味・サークル仲間': 'circle_hobby',
+  空きコマ雑談: 'free_slot',
+};
+
 export async function upsertLiveKomaProfile(
   profile: UpsertLiveKomaProfileInput
 ): Promise<{ ok: boolean; error?: string }> {
@@ -371,15 +381,24 @@ export async function upsertLiveKomaProfile(
     return { ok: false };
   }
   try {
-    const { error } = await supabase.from('komatomo_profiles').upsert({
+    const cleanPhotos = profile.photos.slice(0, 5).map((photo) => ({
+      scene: photo.scene,
+      caption: (photo.caption ?? '').trim().slice(0, 20),
+      ...(photo.customUrl ? { customUrl: photo.customUrl } : {}),
+    }));
+    const nowIso = new Date().toISOString();
+    const payload = {
       user_id: profile.userId,
       university_id: profile.universityId,
       is_active: true,
+      campus_purpose_category: PURPOSE_BADGE_TO_CATEGORY[profile.purposeBadge] ?? 'campus_friend',
       gender: profile.gender,
-      show_gender: profile.showGender,
-      photos: profile.photos,
+      is_community_guideline_accepted: true,
+      guideline_accepted_at: nowIso,
+      photos: cleanPhotos,
       tags: profile.konomiCards,
       konomi_cards: profile.konomiCards,
+      ...(Array.isArray(profile.qa) ? { qa_answers: profile.qa.slice(0, 5) } : {}),
       specs: {
         ...profile.specs,
         gender: profile.gender,
@@ -390,8 +409,11 @@ export async function upsertLiveKomaProfile(
         freeSlots: profile.freeSlots,
         yearNum: profile.yearNum,
       },
-      updated_at: new Date().toISOString(),
-    });
+      updated_at: nowIso,
+    };
+    const { error } = await supabase
+      .from('komatomo_profiles')
+      .upsert(payload, { onConflict: 'user_id' });
     return error ? { ok: false, error: error.message } : { ok: true };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };

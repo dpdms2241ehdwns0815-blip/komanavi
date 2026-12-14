@@ -86,7 +86,7 @@ import { FIRST_RELEASE_FEATURE_FLAGS, isAdsEnabled, isIapEnabled } from '@/confi
 import { getClassHours } from '@/data/classHours';
 import { clearTimetableWidgetSnapshot, requestRealOsPermission, scheduleFirstPeriodReminder } from '@/lib/native';
 import { cancelAllTaskReminderNotifications } from '@/lib/taskNotifications';
-import { requestAllSignupPermissions } from '@/lib/nativePermissions';
+import { checkRealOsPermissions, openNativeAppSettings, requestAllSignupPermissions } from '@/lib/nativePermissions';
 import {
   consumeIineAtomic,
   fetchReviewRewardStatus,
@@ -111,6 +111,7 @@ import {
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { logSafeError } from '@/lib/safeLogger';
 import { clearPrivateChatMediaUrlCache, markUploadedMediaAssetDeleted } from '@/lib/media/mediaUploadClient';
+import { clearRecentChatFiles } from '@/lib/recentChatFiles';
 import {
   addRemotePostComment,
   addRemoteTimetableCourse,
@@ -144,6 +145,7 @@ import {
   savePersistedState,
   sendRemoteDmMessage,
   subscribeRemoteDmRoomMessages,
+  subscribeRemoteUpdates,
   sendRemoteDmSystemEvent,
   setRemoteBoardFavorite,
   setRemotePostLike,
@@ -473,7 +475,41 @@ function KomaNaviAppPageInner() {
     setMySpecs,
     myPhotos,
     setMyPhotos,
+    myQaAnswers,
+    setMyQaAnswers,
   } = useKomaProfileState();
+  const myLocalKomaRef = useRef({
+    myPhotos,
+    myKonomiCards,
+    mySpecs,
+    komaGenderSelf,
+    komaPurposeBadge,
+    komaShowGender,
+    komaShowFaculty,
+    komaShowGrade,
+    myQaAnswers,
+    plans,
+    activePlan,
+    nickname,
+    faculty,
+    year,
+  });
+  myLocalKomaRef.current = {
+    myPhotos,
+    myKonomiCards,
+    mySpecs,
+    komaGenderSelf,
+    komaPurposeBadge,
+    komaShowGender,
+    komaShowFaculty,
+    komaShowGrade,
+    myQaAnswers,
+    plans,
+    activePlan,
+    nickname,
+    faculty,
+    year,
+  };
 
   const {
     hydrated,
@@ -585,7 +621,7 @@ function KomaNaviAppPageInner() {
   const sharingDisplay = sharingPending ? sharingIntent.enabled : permLocation;
   const changeSharing = async (next: boolean) => {
     const uid = sessionUserId;
-    if (!uid || isGuest) { showToast('接続中の友だち共有にはログインが必要です'); return; }
+    if (!uid || isGuest) { showToast('オンラインの友だち共有にはログインが必要です'); return; }
     if (locationBusy.current || tutorialLiveRef.current || !FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation) return;
     locationBusy.current = true;
     setSharingIntent({ uid, enabled: next });
@@ -1191,6 +1227,47 @@ function KomaNaviAppPageInner() {
       setKomaProfiles(remote.komaProfiles);
     }
 
+    if (remote.myKomaProfile) {
+      const mk = remote.myKomaProfile;
+      setMyPhotos(mk.photos);
+      setMyKonomiCards(mk.konomiCards);
+      setMySpecs(mk.specs);
+      setKomaGenderSelf(mk.gender);
+      setKomaPurposeBadge(mk.purposeBadge);
+      setKomaShowGender(mk.showGender);
+      setKomaShowFaculty(mk.showFaculty);
+      setKomaShowGrade(mk.showGrade);
+      if (mk.qa.length > 0) setMyQaAnswers(mk.qa);
+    } else if (remote.profile && myLocalKomaRef.current.myPhotos.length >= 1) {
+      const snap = myLocalKomaRef.current;
+      const backfillYear = Number(remote.profile.year.match(/^(\d)/)?.[1] ?? snap.year.match(/^(\d)/)?.[1] ?? '2');
+      const busy = new Set((snap.plans[snap.activePlan] ?? []).map((course) => `${course.day}-${course.period}`));
+      const days = ['月曜', '火曜', '水曜', '木曜', '金曜'];
+      const freeSlots: string[] = [];
+      for (let d = 0; d < 5; d += 1) for (let p = 1; p <= 5; p += 1) if (!busy.has(`${d}-${p}`)) freeSlots.push(`${days[d]} ${p}限`);
+      void syncKomaPhotosToStorage(uid, snap.myPhotos).then((uploadedPhotos) => {
+        if (!isCurrentSync()) return;
+        setMyPhotos(uploadedPhotos);
+        void upsertLiveKomaProfile({
+          userId: uid,
+          universityId: getUniversityId(remote.profile?.uni ?? fallbackUni),
+          nickname: remote.profile?.nickname || snap.nickname || '学生',
+          faculty: remote.profile?.faculty || snap.faculty,
+          yearNum: backfillYear,
+          gender: snap.komaGenderSelf,
+          showGender: snap.komaShowGender,
+          showFaculty: snap.komaShowFaculty,
+          showGrade: snap.komaShowGrade,
+          purposeBadge: snap.komaPurposeBadge,
+          konomiCards: snap.myKonomiCards,
+          specs: snap.mySpecs,
+          photos: uploadedPhotos,
+          freeSlots,
+          qa: snap.myQaAnswers,
+        });
+      });
+    }
+
       setRemoteSynced(true);
     } finally {
       setRemoteSyncInFlight(false);
@@ -1216,6 +1293,15 @@ function KomaNaviAppPageInner() {
     setGraduationSettings,
     setKomaProfiles,
     setKomaThreads,
+    setKomaGenderSelf,
+    setKomaPurposeBadge,
+    setKomaShowFaculty,
+    setKomaShowGender,
+    setKomaShowGrade,
+    setMyKonomiCards,
+    setMyPhotos,
+    setMyQaAnswers,
+    setMySpecs,
     setMapRadiusMeters,
     setMyNote,
     setMyNoteExpiresAt,
@@ -1890,7 +1976,15 @@ function KomaNaviAppPageInner() {
     const runFlush = () => {
       void flushOfflineMutations(offlineQueueScope, async (item) => {
         if (item.type === 'delete_post') {
-          return deleteRemotePost(String(item.payload.postId ?? ''), sessionUserId);
+          const ok = await deleteRemotePost(String(item.payload.postId ?? ''), sessionUserId);
+          if (ok && Array.isArray(item.payload.assetIds)) {
+            for (const rawId of item.payload.assetIds) {
+              if (typeof rawId === 'string' && rawId.trim()) {
+                void markUploadedMediaAssetDeleted(rawId);
+              }
+            }
+          }
+          return ok;
         }
         if (item.type === 'delete_comment') {
           return deleteRemotePostComment(String(item.payload.commentId ?? ''), sessionUserId);
@@ -1995,6 +2089,54 @@ function KomaNaviAppPageInner() {
     komaWatermarksRef,
     setKomaThreads,
   ]);
+
+  useEffect(() => {
+    if (
+      isGuest ||
+      !onboarded ||
+      !sessionUserId ||
+      !UUID_RE.test(sessionUserId) ||
+      !isSupabaseConfigured ||
+      tutorialLiveActive
+    ) {
+      return;
+    }
+    let syncTimer: number | null = null;
+    const scheduleSync = () => {
+      if (tutorialLiveRef.current) return;
+      if (syncTimer !== null) window.clearTimeout(syncTimer);
+      syncTimer = window.setTimeout(() => {
+        syncTimer = null;
+        if (!tutorialLiveRef.current) {
+          void syncFromSupabase(sessionUserId, uni);
+        }
+      }, 400);
+    };
+    const unsubscribe = subscribeRemoteUpdates(uni, scheduleSync, sessionUserId);
+    return () => {
+      if (syncTimer !== null) window.clearTimeout(syncTimer);
+      unsubscribe();
+    };
+  }, [isGuest, onboarded, sessionUserId, uni, tutorialLiveActive, syncFromSupabase]);
+
+  const lastMessagesTabSyncRef = useRef(0);
+  useEffect(() => {
+    if (
+      activeChapter !== 2 ||
+      isGuest ||
+      !onboarded ||
+      !sessionUserId ||
+      !UUID_RE.test(sessionUserId) ||
+      !isSupabaseConfigured ||
+      tutorialLiveActive
+    ) {
+      return;
+    }
+    const now = Date.now();
+    if (now - lastMessagesTabSyncRef.current < 3000) return;
+    lastMessagesTabSyncRef.current = now;
+    void syncFromSupabase(sessionUserId, uni);
+  }, [activeChapter, isGuest, onboarded, sessionUserId, uni, tutorialLiveActive, syncFromSupabase]);
 
   // Phase 3: Native iOS ATT Pre-Prompt, Google AdMob Banner, & Native Push Token Registration
   useEffect(() => {
@@ -3124,6 +3266,32 @@ function KomaNaviAppPageInner() {
     setShowAttModal(false);
   });
   useOverlayLock(Boolean(legalCenterState), () => setLegalCenterState(null));
+
+  useEffect(() => {
+    if (!showMyPage) return;
+    let cancelled = false;
+    const syncOsPermissions = () => {
+      void checkRealOsPermissions().then((states) => {
+        if (cancelled) return;
+        if (states.storage !== 'prompt') setPermStorage(states.storage === 'granted');
+        if (states.camera !== 'prompt') setPermCamera(states.camera === 'granted');
+        if (states.microphone !== 'prompt') setPermMicrophone(states.microphone === 'granted');
+        if (states.push !== 'prompt') setPermPush(states.push === 'granted');
+        if (states.location !== 'prompt') setDeviceLocationAllowed(states.location === 'granted');
+      }).catch(() => {});
+    };
+    syncOsPermissions();
+    const onResume = () => {
+      if (!document.hidden) syncOsPermissions();
+    };
+    window.addEventListener('focus', onResume);
+    document.addEventListener('visibilitychange', onResume);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', onResume);
+      document.removeEventListener('visibilitychange', onResume);
+    };
+  }, [showMyPage, setPermStorage, setPermCamera, setPermMicrophone, setPermPush, setDeviceLocationAllowed]);
 
   const previousMainChapter = useRef(0);
   const prevChapterForResetRef = useRef(activeChapter);
@@ -4373,7 +4541,10 @@ function KomaNaviAppPageInner() {
                           return;
                         }
                         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-                          enqueueOfflineMutation(offlineQueueScope, 'delete_post', { postId });
+                          enqueueOfflineMutation(offlineQueueScope, 'delete_post', {
+                            postId,
+                            assetIds: orphanAssetIds,
+                          });
                           showToast('オフラインのため削除を予約しました');
                           return;
                         }
@@ -4742,6 +4913,8 @@ function KomaNaviAppPageInner() {
                         );
                         setActiveDmId((cur) => (cur === tempId ? rid : cur));
                         return rid;
+                      }).finally(() => {
+                        pendingDmCreationRef.current.delete(tempId);
                       });
                       pendingDmCreationRef.current.set(tempId, roomPromise);
                     } else if (
@@ -5087,9 +5260,36 @@ function KomaNaviAppPageInner() {
                       return;
                     }
                     const sentIso = new Date().toISOString();
+                    const needsRemotePromotion = Boolean(
+                      sessionUserId &&
+                        UUID_RE.test(sessionUserId) &&
+                        !UUID_RE.test(resolvedThreadId) &&
+                        !pendingDmCreationRef.current.has(threadId) &&
+                        targetCheck &&
+                        targetCheck.category !== '公式・通知' &&
+                        !targetCheck.id.startsWith('dm_1') &&
+                        !targetCheck.id.startsWith('dm_2') &&
+                        !targetCheck.id.startsWith('dm_3')
+                    );
+                    const promotionPeerIds = needsRemotePromotion && targetCheck
+                      ? Array.from(
+                          new Set(
+                            [
+                              targetCheck.profileId,
+                              ...(targetCheck.members?.map((m) => m.id) ?? []),
+                              komaProfiles.find(
+                                (p) => p.name.trim() === targetCheck.name.trim() && UUID_RE.test(p.id)
+                              )?.id,
+                            ].filter((id): id is string => Boolean(id && UUID_RE.test(id) && id !== sessionUserId))
+                          )
+                        )
+                      : [];
+                    const canPromoteRemote = needsRemotePromotion && promotionPeerIds.length > 0;
                     const isRemoteTarget = Boolean(
                       sessionUserId &&
-                        (UUID_RE.test(resolvedThreadId) || pendingDmCreationRef.current.has(threadId))
+                        (UUID_RE.test(resolvedThreadId) ||
+                          pendingDmCreationRef.current.has(threadId) ||
+                          canPromoteRemote)
                     );
                     const optimisticId = generateClientMessageUuid();
                     markDmThreadRead(threadId);
@@ -5118,7 +5318,56 @@ function KomaNaviAppPageInner() {
                           : t
                       )
                     );
-                    if (isRemoteTarget && sessionUserId) {
+                    if (canPromoteRemote && sessionUserId && targetCheck) {
+                      const promoRoomPromise = createRemoteChatRoom({
+                        universityId: getUniversityId(uni),
+                        creatorId: sessionUserId,
+                        roomType: targetCheck.category === 'サークル' ? 'circle' : 'friend',
+                        title: targetCheck.name,
+                        circleBadge: targetCheck.circleBadge,
+                        memberUserIds: promotionPeerIds,
+                        initialMessage: text,
+                        initialExtra: { ...(extra ?? {}), id: optimisticId },
+                      }).then((res) => {
+                        if (!res.ok || !res.roomId) {
+                          setDmThreads((prev) =>
+                            prev.map((t) =>
+                              t.id === threadId
+                                ? {
+                                    ...t,
+                                    messages: t.messages.map((m) =>
+                                      m.id === optimisticId ? { ...m, deliveryStatus: 'failed' as const } : m
+                                    ),
+                                  }
+                                : t
+                            )
+                          );
+                          if (res.error) showToast(`送信同期に失敗しました: ${res.error}`);
+                          return null;
+                        }
+                        const rid = res.roomId;
+                        dmTempIdMapRef.current.set(threadId, rid);
+                        markDmThreadRead(rid);
+                        setDmThreads((prev) =>
+                          prev.map((t) =>
+                            t.id === threadId
+                              ? {
+                                  ...t,
+                                  id: rid,
+                                  messages: t.messages.map((m) =>
+                                    m.id === optimisticId ? { ...m, deliveryStatus: 'sent' as const } : m
+                                  ),
+                                }
+                              : t
+                          )
+                        );
+                        setActiveDmId((cur) => (cur === threadId ? rid : cur));
+                        return rid;
+                      }).finally(() => {
+                        pendingDmCreationRef.current.delete(threadId);
+                      });
+                      pendingDmCreationRef.current.set(threadId, promoRoomPromise);
+                    } else if (isRemoteTarget && sessionUserId) {
                       const dispatchRemote = async () => {
                         let targetRoomId = dmTempIdMapRef.current.get(threadId) ?? resolvedThreadId;
                         if (!UUID_RE.test(targetRoomId)) {
@@ -5298,24 +5547,43 @@ function KomaNaviAppPageInner() {
                       (t) =>
                         t.id === threadId ||
                         t.id === mappedThreadId ||
+                        (UUID_RE.test(threadId) &&
+                          (t.profileId === threadId || t.members?.some((m) => m.id === threadId))) ||
                         (cleanFriendName.length > 0 && t.name.trim() === cleanFriendName && t.category === '友だち')
                     );
 
                     let resolvedDmId = matchedThread?.id ?? '';
                     if (!resolvedDmId && cleanFriendName) {
                       const friendProfile = komaProfiles.find((p) => p.name.trim() === cleanFriendName);
+                      const isPeerUuid = UUID_RE.test(threadId);
                       const fallbackId =
-                        threadId && threadId.trim().length > 0
+                        !isPeerUuid && threadId && threadId.trim().length > 0
                           ? threadId
                           : `dm_map_${Date.now()}`;
+                      const subLabel = friendProfile?.sub || areaLabel || '友だち';
+                      const safeDoodle = friendProfile?.doodleIdx ?? (cleanFriendName.length * 3) % 35;
                       const newThread = {
                         id: fallbackId,
+                        ...(isPeerUuid ? { profileId: threadId } : {}),
                         category: '友だち' as const,
                         name: cleanFriendName,
-                        sub: friendProfile?.sub || areaLabel || '友だち',
-                        doodleIdx: friendProfile?.doodleIdx ?? (cleanFriendName.length * 3) % 35,
+                        sub: subLabel,
+                        doodleIdx: safeDoodle,
                         unread: false,
                         time: 'たった今',
+                        ...(isPeerUuid
+                          ? {
+                              members: [
+                                {
+                                  id: threadId,
+                                  name: cleanFriendName,
+                                  sub: subLabel,
+                                  doodleIdx: safeDoodle,
+                                  role: 'member' as const,
+                                },
+                              ],
+                            }
+                          : {}),
                         messages: [],
                       };
                       setDmThreads((prev) =>
@@ -5453,6 +5721,7 @@ function KomaNaviAppPageInner() {
                   myKonomiCards={myKonomiCards}
                   mySpecs={mySpecs}
                   myPhotos={myPhotos}
+                  myQaAnswers={myQaAnswers}
                   doodleIdx={doodleIdx}
                   customPhotoUrl={customPhotoUrl}
                   showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 4 && !dismissedTips.includes('komatomo_modal_v1')}
@@ -5538,14 +5807,16 @@ function KomaNaviAppPageInner() {
                     setKomaShowGender(next.showGender);
                     setKomaShowFaculty(next.showFaculty);
                     setKomaShowGrade(next.showGrade);
+                    if (Array.isArray(next.qa)) setMyQaAnswers(next.qa);
                     showToast('マイコマ友プロフィールを保存しました');
 
                     const activeUid = sessionUserId || email || 'local-student';
                     const activeUniId = getUniversityId(uni);
                     const yearNum = Number(year.match(/^(\d)/)?.[1] ?? '2');
-                    void syncKomaPhotosToStorage(activeUid, next.photos).then((uploadedPhotos) => {
+                    void syncKomaPhotosToStorage(activeUid, next.photos).then(async (uploadedPhotos) => {
                       setMyPhotos(uploadedPhotos);
-                      void upsertLiveKomaProfile({
+                      if (!UUID_RE.test(activeUid)) return;
+                      const res = await upsertLiveKomaProfile({
                         userId: activeUid,
                         universityId: activeUniId,
                         nickname: nickname || '学生',
@@ -5566,7 +5837,11 @@ function KomaNaviAppPageInner() {
                           for (let d = 0; d < 5; d += 1) for (let p = 1; p <= 5; p += 1) if (!busy.has(`${d}-${p}`)) slots.push(`${days[d]} ${p}限`);
                           return slots;
                         })(),
+                        qa: next.qa,
                       });
+                      if (!res.ok) {
+                        showToast('コマ友プロフィールのサーバー保存に失敗しました');
+                      }
                     });
                   }}
                   onToast={showToast}
@@ -6381,9 +6656,18 @@ function KomaNaviAppPageInner() {
               setPermStorage(false);
               return;
             }
-            void requestRealOsPermission('storage').then((res) => {
+            void requestRealOsPermission('storage').then(async (res) => {
               setPermStorage(res.granted);
-              if (!res.granted && res.message) showToast(res.message);
+              if (!res.granted) {
+                if (res.state === 'denied') {
+                  const opened = await openNativeAppSettings();
+                  if (opened) {
+                    showToast('端末の設定画面から写真・メディアのアクセスを許可してお戻りください');
+                    return;
+                  }
+                }
+                if (res.message) showToast(res.message);
+              }
             });
           }}
           onToggleClipboard={() => {
@@ -6566,6 +6850,14 @@ function KomaNaviAppPageInner() {
             setPlans({ A: [], B: [], C: [] });
             setKomaProfiles([]);
             setKomaThreads([]);
+            setMyPhotos([]);
+            setMyKonomiCards([]);
+            setMyQaAnswers([]);
+            setKomaGenderSelf('非公開');
+            setKomaPurposeBadge('友だち探し');
+            setKomaShowGender(true);
+            setKomaShowFaculty(true);
+            setKomaShowGrade(true);
             setFriendNotes([]);
             setDmThreads([]);
             setBlockedAuthors([]);
@@ -6587,6 +6879,7 @@ function KomaNaviAppPageInner() {
             clearPersistedState();
             void clearDeviceIndexedDbCaches();
             clearPrivateChatMediaUrlCache();
+            clearRecentChatFiles();
             if (prevUid) {
               setSessionUserId(null);
               void Promise.allSettled([
@@ -6614,6 +6907,7 @@ function KomaNaviAppPageInner() {
               cancelAllTaskReminderNotifications(),
             ]);
             clearPrivateChatMediaUrlCache();
+            clearRecentChatFiles();
             if (prevUid) {
               await deleteRemoteUserAccount(prevUid, email);
               setSessionUserId(null);
@@ -6670,6 +6964,7 @@ function KomaNaviAppPageInner() {
             setKomaShowGrade(true);
             setMyPhotos([]);
             setMyKonomiCards([]);
+            setMyQaAnswers([]);
             setMySpecs({
               height: '165cm',
               birthplace: '',

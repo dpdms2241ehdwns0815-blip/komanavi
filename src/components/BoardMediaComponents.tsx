@@ -3,7 +3,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
-import { parseExternalMediaEmbed } from '@/lib/boardMedia';
+import {
+  BOARD_MAX_EMBED_LINKS,
+  parseExternalMediaEmbed,
+  resolveBoardPostEmbedUrls,
+} from '@/lib/boardMedia';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import type { BoardPostImage } from '@/types/komanavi';
 
@@ -83,7 +87,7 @@ export function BoardFeedMediaStrip({
           className="relative block w-full max-w-full aspect-[16/10] rounded-xl overflow-hidden bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] smooth-tap"
         >
           <ShimmerBoardImg
-            src={img.url || img.thumbUrl}
+            src={img.thumbUrl || img.url}
             alt="添付画像"
             width={img.width || 960}
             height={img.height || 600}
@@ -219,15 +223,19 @@ export function BoardExternalEmbedCard({
 }) {
   const [iframeActive, setIframeActive] = useState(false);
   const parsed = parseExternalMediaEmbed(url);
+  const parsedUrl = parsed?.url ?? '';
+
+  useEffect(() => {
+    setIframeActive(false);
+  }, [parsedUrl]);
+
   if (!parsed) return null;
 
   if (parsed.provider === 'youtube' && parsed.thumbnailUrl && parsed.embedIframeUrl) {
     return (
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`mt-2 rounded-2xl overflow-hidden bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] ${
-          compact ? 'max-w-full' : 'w-full'
-        }`}
+        className="mt-2 w-full min-w-0 max-w-full rounded-2xl overflow-hidden bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)]"
       >
         <div className="relative w-full aspect-video bg-[#191F28]">
           {iframeActive && !compact ? (
@@ -279,9 +287,9 @@ export function BoardExternalEmbedCard({
           target="_blank"
           rel="noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
-          className="px-3 py-2 flex items-center justify-between gap-2 text-[11.5px] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] transition-colors"
+          className="px-3 py-2 flex items-center justify-between gap-2 min-w-0 text-[11.5px] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] transition-colors"
         >
-          <span className="truncate font-medium text-[var(--kn-text-primary)]">
+          <span className="min-w-0 flex-1 truncate font-medium text-[var(--kn-text-primary)]">
             {parsed.host}
             {parsed.displayPath}
           </span>
@@ -304,13 +312,13 @@ export function BoardExternalEmbedCard({
       target="_blank"
       rel="noopener noreferrer"
       onClick={(e) => e.stopPropagation()}
-      className="mt-2 px-3 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] flex items-center justify-between gap-2.5 transition-colors smooth-tap"
+      className="mt-2 w-full min-w-0 max-w-full overflow-hidden px-3 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] flex items-center justify-between gap-2.5 transition-colors smooth-tap"
     >
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-2.5 min-w-0 flex-1">
         <span className="w-8 h-8 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] flex items-center justify-center shrink-0">
           {parsed.provider === 'link' ? <AppIcon name="link" className="w-4 h-4" /> : badgeLabel}
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)] truncate">
             {parsed.label}
           </div>
@@ -322,6 +330,46 @@ export function BoardExternalEmbedCard({
       </div>
       <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
     </a>
+  );
+}
+
+/**
+ * Renders deduplicated external media embed cards capped to `maxCount`
+ * (defaults to `1` in compact feed mode, `BOARD_MAX_EMBED_LINKS` in detail/preview).
+ */
+export function BoardExternalEmbedList({
+  embedUrl,
+  body,
+  urls,
+  compact = false,
+  maxCount,
+}: {
+  embedUrl?: string | null;
+  body?: string | null;
+  urls?: string[];
+  compact?: boolean;
+  maxCount?: number;
+}) {
+  const cap = maxCount ?? (compact ? 1 : BOARD_MAX_EMBED_LINKS);
+  const resolved = urls
+    ? resolveBoardPostEmbedUrls(urls[0], urls.slice(1).join(' '), BOARD_MAX_EMBED_LINKS)
+    : resolveBoardPostEmbedUrls(embedUrl, body, BOARD_MAX_EMBED_LINKS);
+  if (resolved.length === 0) return null;
+
+  const visible = resolved.slice(0, cap);
+  const extraCount = resolved.length - visible.length;
+
+  return (
+    <div className="w-full min-w-0 max-w-full space-y-1.5">
+      {visible.map((itemUrl) => (
+        <BoardExternalEmbedCard key={itemUrl} url={itemUrl} compact={compact} />
+      ))}
+      {compact && extraCount > 0 && (
+        <div className="px-1 text-[11px] font-medium text-[var(--kn-text-muted)]">
+          他 {extraCount} 件の外部リンク（詳細で表示）
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -13,7 +13,7 @@ CREATE POLICY chat_members_read_time ON public.chat_members FOR UPDATE TO authen
 CREATE POLICY chat_members_leave ON public.chat_members FOR DELETE TO authenticated
   USING (user_id = (SELECT auth.uid()));
 
-CREATE TABLE public.chat_invitations (
+CREATE TABLE IF NOT EXISTS public.chat_invitations (
   room_id uuid NOT NULL REFERENCES public.chat_rooms(id) ON DELETE CASCADE,
   user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
   invited_by uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
@@ -21,14 +21,16 @@ CREATE TABLE public.chat_invitations (
   PRIMARY KEY (room_id, user_id)
 );
 ALTER TABLE public.chat_invitations ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS chat_invitations_recipient ON public.chat_invitations;
 CREATE POLICY chat_invitations_recipient ON public.chat_invitations FOR SELECT TO authenticated
   USING (user_id = (SELECT auth.uid()));
 GRANT SELECT ON public.chat_invitations TO authenticated;
+DROP POLICY IF EXISTS chat_invitations_decline ON public.chat_invitations;
 CREATE POLICY chat_invitations_decline ON public.chat_invitations FOR DELETE TO authenticated
   USING (user_id = (SELECT auth.uid()));
 GRANT DELETE ON public.chat_invitations TO authenticated;
 
-CREATE FUNCTION public.list_my_chat_invitations()
+CREATE OR REPLACE FUNCTION public.list_my_chat_invitations()
 RETURNS TABLE(room_id uuid, title text, created_at timestamptz)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT i.room_id, r.title, i.created_at FROM public.chat_invitations i
@@ -39,7 +41,7 @@ $$;
 REVOKE ALL ON FUNCTION public.list_my_chat_invitations() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.list_my_chat_invitations() TO authenticated;
 
-CREATE FUNCTION public.create_chat_room_secure(p_room_id uuid, p_university_id text, p_room_type text, p_title text, p_circle_badge text DEFAULT 'none')
+CREATE OR REPLACE FUNCTION public.create_chat_room_secure(p_room_id uuid, p_university_id text, p_room_type text, p_title text, p_circle_badge text DEFAULT 'none')
 RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE v_uid uuid := auth.uid();
 BEGIN
@@ -51,7 +53,7 @@ BEGIN
   RETURN p_room_id;
 END $$;
 
-CREATE FUNCTION public.invite_chat_members_secure(p_room_id uuid, p_user_ids uuid[])
+CREATE OR REPLACE FUNCTION public.invite_chat_members_secure(p_room_id uuid, p_user_ids uuid[])
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE v_uni text;
 BEGIN
@@ -69,7 +71,7 @@ BEGIN
     ON CONFLICT DO NOTHING;
 END $$;
 
-CREATE FUNCTION public.accept_chat_invitation(p_room_id uuid)
+CREATE OR REPLACE FUNCTION public.accept_chat_invitation(p_room_id uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE v_uid uuid := auth.uid();
 BEGIN
@@ -91,9 +93,11 @@ DO $$ DECLARE p record; BEGIN
     WHERE schemaname = 'public' AND tablename = 'course_reviews' AND cmd IN ('ALL', 'SELECT')
   LOOP EXECUTE format('DROP POLICY IF EXISTS %I ON public.course_reviews', p.policyname); END LOOP;
 END $$;
+DROP POLICY IF EXISTS course_reviews_own_read ON public.course_reviews;
 CREATE POLICY course_reviews_own_read ON public.course_reviews FOR SELECT TO authenticated USING (author_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS course_reviews_own_delete ON public.course_reviews;
 CREATE POLICY course_reviews_own_delete ON public.course_reviews FOR DELETE TO authenticated USING (author_id = (SELECT auth.uid()));
-CREATE FUNCTION public.list_public_course_reviews(p_course_ids uuid[])
+CREATE OR REPLACE FUNCTION public.list_public_course_reviews(p_course_ids uuid[])
 RETURNS TABLE(id uuid, course_id uuid, overall_rating smallint, easiness_rating smallint,
   fulfillment_rating smallint, workload_rating smallint, attendance_policy text,
   exam_format text, key_topics text, comment text, created_at timestamptz, is_mine boolean)

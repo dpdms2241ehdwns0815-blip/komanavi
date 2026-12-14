@@ -1612,13 +1612,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
               <span>{liveTimetableStatus.badgeText}</span>
             </span>
             {liveTimetableStatus.countdownText && (
-              <span
-                className={`font-num px-1.5 py-0.5 kn-tag shrink-0 whitespace-nowrap ${
-                  liveTimetableStatus.mode === 'in_progress'
-                    ? 'bg-[#F0FAF6] text-[#029359]'
-                    : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
-                }`}
-              >
+              <span className="font-num text-[11px] font-bold text-[var(--kn-brand)] shrink-0 whitespace-nowrap">
                 {liveTimetableStatus.countdownText}
               </span>
             )}

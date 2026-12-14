@@ -160,10 +160,13 @@ test('DM, KomaTomo, Open Chat, and Supabase SQL wire realtime, remote system eve
   assert.ok(komanaviSvcSrc.includes("params.roomType === 'friend' ? 'dm' : 'circle'"));
   assert.ok(komanaviSvcSrc.includes('sendRemoteDmSystemEvent'));
   assert.ok(komanaviSvcSrc.includes('fetchRemoteDmRoomMessages'));
+  assert.ok(komanaviSvcSrc.includes('acceptRemoteChatInvitation(inv.room_id)'));
+  assert.ok(komanaviSvcSrc.includes("table: 'chat_invitations'"));
   assert.match(komanaviSvcSrc, /table: 'messages', filter: `room_id=eq\.\$\{roomId\}`/);
 
   const appSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   assert.ok(appSrc.includes('subscribeRemoteDmRoomMessages(activeDmId'));
+  assert.ok(appSrc.includes('subscribeRemoteUpdates(uni, scheduleSync, sessionUserId'));
   assert.ok(appSrc.includes("document.visibilityState === 'visible'"));
 
   const sqlSrc = fs.readFileSync(

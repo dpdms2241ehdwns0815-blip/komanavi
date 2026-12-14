@@ -170,4 +170,13 @@ test('Chat components store up.path (not up.previewUrl), HomeBoardChapter confir
   assert.ok(sql.includes('drop function if exists public.get_masked_board_posts(text, uuid, timestamptz, integer);'));
   assert.match(sql, /create trigger trg_guard_posts_author_update/i);
   assert.match(sql, /function public\.clear_my_user_blocks[\s\S]*?AUTH_REQUIRED/i);
+
+  // Avatar compression enforces 800px / 120KB spec at capture time, account switch clears chat media caches, and staged retry UI exists
+  const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
+  const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
+  const syncSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useSupabaseSessionSync.ts'), 'utf8');
+  assert.match(myPageSrc, /processImageForUpload\(file,\s*'avatar',\s*'standard'\)/);
+  assert.match(onboardingSrc, /processImageForUpload\(file,\s*'avatar',\s*'standard'\)/);
+  assert.ok(syncSrc.includes('clearPrivateChatMediaUrlCache()') && syncSrc.includes('clearRecentChatFiles()'));
+  assert.ok(richChatSrc.includes('tgStagedUploadError') && attachSheetSrc.includes('stagedUploadError'));
 });

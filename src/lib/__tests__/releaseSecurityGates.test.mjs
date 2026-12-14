@@ -161,6 +161,7 @@ test('Android declared permissions are backed by app features or platform requir
     ['android.permission.READ_CALENDAR', /CalendarSync/],
     ['android.permission.WRITE_CALENDAR', /CalendarSync/],
     ['android.permission.READ_MEDIA_IMAGES', /Camera\.requestPermissions|Camera\.pickImages/],
+    ['android.permission.READ_MEDIA_VIDEO', /Camera\.requestPermissions|Camera\.pickImages/],
     ['android.permission.READ_MEDIA_VISUAL_USER_SELECTED', /Camera\.requestPermissions|Camera\.pickImages/],
     ['android.permission.READ_EXTERNAL_STORAGE', /Camera\.requestPermissions|Camera\.pickImages/],
   ]);

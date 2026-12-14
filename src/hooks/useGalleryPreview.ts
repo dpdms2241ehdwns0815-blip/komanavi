@@ -26,6 +26,7 @@ export function useGalleryPreview(open: boolean, userId?: string | null) {
   const [reloadNonce, setReloadNonce] = useState(0);
   const autoPromptedRef = useRef(false);
   const [visible, setVisible] = useState(true);
+
   useEffect(() => {
     if (!open) return;
     const update = () => setVisible(!document.hidden);
@@ -76,6 +77,19 @@ export function useGalleryPreview(open: boolean, userId?: string | null) {
     }
     return false;
   }, []);
+
+  useEffect(() => {
+    if (!open || !permissionRequired) return;
+    const retryOnReturn = () => {
+      if (!document.hidden) setReloadNonce((v) => v + 1);
+    };
+    window.addEventListener('focus', retryOnReturn);
+    document.addEventListener('visibilitychange', retryOnReturn);
+    return () => {
+      window.removeEventListener('focus', retryOnReturn);
+      document.removeEventListener('visibilitychange', retryOnReturn);
+    };
+  }, [open, permissionRequired]);
 
   useEffect(() => {
     if (!open) return;
