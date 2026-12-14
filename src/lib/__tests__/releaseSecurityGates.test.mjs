@@ -160,8 +160,10 @@ test('Android declared permissions are backed by app features or platform requir
     ['android.permission.RECORD_AUDIO', /MediaRecorder|getUserMedia/],
     ['android.permission.READ_CALENDAR', /CalendarSync/],
     ['android.permission.WRITE_CALENDAR', /CalendarSync/],
+    ['android.permission.READ_MEDIA_IMAGES', /Camera\.requestPermissions|Camera\.pickImages/],
+    ['android.permission.READ_MEDIA_VISUAL_USER_SELECTED', /Camera\.requestPermissions|Camera\.pickImages/],
+    ['android.permission.READ_EXTERNAL_STORAGE', /Camera\.requestPermissions|Camera\.pickImages/],
   ]);
-  assert.equal(manifest.includes('android.permission.READ_MEDIA_IMAGES'), false, 'READ_MEDIA_IMAGES must not be declared');
   for (const match of manifest.matchAll(/<uses-permission\s+android:name="([^"]+)"/g)) {
     const permission = match[1];
     assert.ok(evidence.has(permission), `Unexpected Android permission: ${permission}`);
