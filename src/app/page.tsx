@@ -4148,10 +4148,6 @@ function KomaNaviAppPageInner() {
                     }
                   }}
                   onCreatePost={async (board, anon, title, body, fleaSpot, media, fleaSpotCoords) => {
-                    if (!FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket && board === 'フリマ・譲ります') {
-                      showToast('フリマ機能は初回リリースでは利用できません');
-                      return false;
-                    }
                     if (userStrikes >= 3) {
                       showToast('警告ストライク累積（3回）のため一時的に投稿が制限されています');
                       return false;

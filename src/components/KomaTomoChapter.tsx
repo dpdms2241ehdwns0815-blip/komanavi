@@ -1102,10 +1102,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   };
 
   const attemptLike = (prof: KomaProfile, likeMsg?: string, isFreePick = false) => {
-    if (!FIRST_RELEASE_FEATURE_FLAGS.enableKomaPersonalRequests) {
-      props.onToast?.('個人申請機能は初回リリースでは利用できません');
-      return false;
-    }
     const cleanMsg = likeMsg?.trim();
     if (prof.liked && !cleanMsg) {
       props.onToast?.('送信済みのつながりリクエストは取り消せません');
@@ -1143,10 +1139,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     isFreePick = false,
     onSent?: () => void
   ) => {
-    if (!FIRST_RELEASE_FEATURE_FLAGS.enableKomaPersonalRequests) {
-      props.onToast?.('個人申請機能は初回リリースでは利用できません');
-      return;
-    }
     const cleanMsg = likeMsg?.trim();
     if (prof.liked && !cleanMsg) {
       props.onToast?.('送信済みのつながりリクエストは取り消せません');

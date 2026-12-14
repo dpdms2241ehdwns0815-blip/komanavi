@@ -1,7 +1,6 @@
 
 
 import { App } from '@capacitor/app';
-import type { BackgroundGeolocationPlugin } from '@capacitor-community/background-geolocation';
 import { Clipboard } from '@capacitor/clipboard';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { logSafeError } from '@/lib/safeLogger';
@@ -18,7 +17,6 @@ interface TimetableWidgetPlugin {
 }
 
 const TimetableWidget = registerPlugin<TimetableWidgetPlugin>('TimetableWidget');
-const BackgroundGeolocation = registerPlugin<BackgroundGeolocationPlugin>('BackgroundGeolocation');
 
 export async function clearTimetableWidgetSnapshot(): Promise<void> {
   if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable('TimetableWidget')) return;
@@ -290,11 +288,9 @@ export function haversineDistanceMeters(lat1: number, lng1: number, lat2: number
 /**
  * Watches device GPS & geofence perimeter transitions so location automatically reveals upon
  * entering the selected campus space (campus edge + <=1km) and hides automatically upon exit.
- * On Android/iOS native builds with ACCESS_BACKGROUND_LOCATION / ForegroundService, background geofences
- * trigger even while the app UI is closed or suspended.
+ * Foreground-only: location is collected solely while the app is in use; no background tracking.
  */
 export function startCampusGeofenceWatch(params: {
-  background?: boolean;
   enabled: boolean;
   centerLat: number;
   centerLng: number;
@@ -308,83 +304,6 @@ export function startCampusGeofenceWatch(params: {
     !('geolocation' in navigator)
   ) {
     return () => {};
-  }
-
-  if (params.background && Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('BackgroundGeolocation')) {
-    let stopped = false;
-    let watcherId: string | null = null;
-    void (async () => {
-      if (Capacitor.getPlatform() === 'android') {
-        const notificationPermission = await LocalNotifications.requestPermissions();
-        if (notificationPermission.display !== 'granted') {
-          throw new Error('Background location requires notification permission on Android');
-        }
-      }
-      return BackgroundGeolocation.addWatcher(
-        {
-          backgroundTitle: 'コマナビ 位置共有中',
-          backgroundMessage: '位置共有を停止するにはアプリで共有をOFFにしてください。',
-          requestPermissions: true,
-          stale: false,
-          distanceFilter: 0,
-        },
-        (position, error) => {
-          if (stopped) return;
-          if (error || !position) {
-            params.onUpdate({
-              insideSpace: true,
-              distanceMeters: null,
-              nativeBackgroundCapable: true,
-              statusText: 'バックグラウンド位置情報を取得できません。位置情報の常時許可を確認してください。',
-            });
-            return;
-          }
-          const dist = Math.round(
-            haversineDistanceMeters(position.latitude, position.longitude, params.centerLat, params.centerLng)
-          );
-          const inside = dist <= params.totalRadiusMeters;
-          params.onUpdate({
-            insideSpace: inside,
-            distanceMeters: dist,
-            lat: position.latitude,
-            lng: position.longitude,
-            nativeBackgroundCapable: true,
-            statusText: inside
-              ? `公開スペース入域検知 ${dist}m圏内 · 在圏中のみ自動公開中`
-              : `公開スペース外 ${dist}m · 範囲外のため位置表示を自動OFF中`,
-          });
-        }
-      );
-    })()
-      .then((id) => {
-        if (stopped) {
-          void BackgroundGeolocation.removeWatcher({ id }).catch((error) =>
-            logSafeError('background_location_watcher_stop_failed', error)
-          );
-        } else {
-          watcherId = id;
-        }
-      })
-      .catch((error: unknown) => {
-        if (!stopped) {
-          logSafeError('background_location_watcher_start_failed', error);
-          params.onUpdate({
-            insideSpace: true,
-            distanceMeters: null,
-            nativeBackgroundCapable: true,
-            statusText: 'バックグラウンド位置共有を開始できません。位置情報と通知の権限を確認してください。',
-          });
-        }
-      });
-
-    return () => {
-      stopped = true;
-      if (watcherId) {
-        void BackgroundGeolocation.removeWatcher({ id: watcherId }).catch((error) =>
-          logSafeError('background_location_watcher_stop_failed', error)
-        );
-      }
-    };
   }
 
   let watchId: number | null = null;

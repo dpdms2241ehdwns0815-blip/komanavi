@@ -60,6 +60,9 @@ ios/App/*
 !ios/App/App/
 ios/App/App/*
 !ios/App/App/PrivacyInfo.xcprivacy
+!ios/App/App/Info.plist
+!ios/App/App/AppDelegate.swift
+!ios/App/App/CalendarSyncPlugin.swift
 !ios/App/App/Assets.xcassets/
 ios/App/App/Assets.xcassets/*
 !ios/App/App/Assets.xcassets/AppIcon.appiconset/
