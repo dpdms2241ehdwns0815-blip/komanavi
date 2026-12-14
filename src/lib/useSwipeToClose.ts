@@ -80,6 +80,8 @@ export function useSwipeToClose({
   useEffect(() => () => {
     cancelPendingSwipeRaf();
     if (settleTimerRef.current !== null) clearTimeout(settleTimerRef.current);
+    isClosingRef.current = false;
+    dragRef.current.active = false;
   }, [cancelPendingSwipeRaf]);
 
   const scheduleSheetDragTranslate = (x: number, y: number) => {
@@ -446,6 +448,7 @@ export function useExpandableSheet({
     isClosingRef.current = true;
     const el = sheetRef.current;
     if (!el) {
+      isClosingRef.current = false;
       onClose();
       return;
     }
@@ -880,6 +883,7 @@ export function useExpandableSheet({
       onPointerMove: handleHeaderPointerMove,
       onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => finishHeaderDrag(e, false),
       onPointerCancel: (e: React.PointerEvent<HTMLDivElement>) => finishHeaderDrag(e, true),
+      onLostPointerCapture: (e: React.PointerEvent<HTMLDivElement>) => finishHeaderDrag(e, true),
       onTouchStart: (e: React.TouchEvent<HTMLDivElement>) => { if (!(e.target as Element).closest('[data-map-provider]')) e.stopPropagation(); },
       onTouchMove: (e: React.TouchEvent<HTMLDivElement>) => { if (!(e.target as Element).closest('[data-map-provider]')) e.stopPropagation(); },
       onTouchEnd: (e: React.TouchEvent<HTMLDivElement>) => { if (!(e.target as Element).closest('[data-map-provider]')) e.stopPropagation(); },

@@ -127,6 +127,7 @@ export function ClubDetailView({
           pullPx={detailPull.pullPx}
           refreshing={detailPull.refreshing}
           armed={detailPull.armed}
+          safeTop
         />
         <div
           ref={detailPull.contentRef}
@@ -134,7 +135,7 @@ export function ClubDetailView({
           className={`relative z-10 flex-1 min-h-0 flex flex-col ${detailPull.contentClassName}`}
         >
       {/* Top Sticky Navigation Bar */}
-      <header className="px-3.5 sm:px-4 py-3 border-b border-[#F2F4F6] bg-[#FFFFFF] flex items-center justify-between gap-2 shrink-0">
+      <header className="px-3.5 sm:px-4 pt-[max(0.75rem,var(--sat))] pb-3 border-b border-[#F2F4F6] bg-[#FFFFFF] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <button
             type="button"

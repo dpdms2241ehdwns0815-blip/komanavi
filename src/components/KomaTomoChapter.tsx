@@ -1280,12 +1280,15 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         setInboxTab(talkTab);
         setInboxOpen(true);
       } else {
+        setInboxOpen(false);
         setActiveKthId(null);
         setSheetProfileId(null);
         if (FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed) setOpenMyIgProfileSeq((s) => s + 1);
         else openProfileSettings();
       }
     } else {
+      setInboxOpen(false);
+      setActiveKthId(null);
       switchKomaMainView(tab);
     }
   };
@@ -1449,9 +1452,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           )}
         </button>
       )}
-      <nav aria-label="コマ友" data-community-control data-no-chapter-swipe="strict"
+      <nav aria-label="コマ友" data-community-control data-no-chapter-swipe="strict" data-no-pull-refresh="true"
          className="absolute inset-x-3 bottom-[calc(var(--sab)+10px)] z-40 mx-auto max-w-lg flex flex-nowrap items-center rounded-full bg-[var(--kn-surface)] shadow-[0_4px_20px_rgba(25,31,40,0.12)] px-2 py-1.5">
-        <button type="button" aria-label="コマナビに戻る" onClick={() => { close?.(); setSearchTab(null); props.onExit(); }}
+        <button type="button" aria-label="コマナビに戻る" onClick={() => { close?.(); setInboxOpen(false); setActiveKthId(null); setQuickActionOpen(false); setSearchTab(null); props.onExit(); }}
           className="grid w-12 shrink-0 place-items-center min-h-[48px] kn-press">
           <span className="grid place-items-center w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">
             <CampusIcon name="back" className="w-[24px] h-[24px]" />
@@ -1704,7 +1707,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             profileSearchOpen={searchTab === 'my'}
             savedSignal={savedSignal}
             onSwipeToTalk={() => selectCommunityTab('talk', 'requests')}
-            renderMyChrome={(close) => renderCommunityChrome('my', close)}
+            renderMyChrome={(close, part) => renderCommunityChrome('my', close, part)}
             isActive={komaMainView === 'feed'}
             uni={props.uni}
             userId={props.userId || 'local-student'}
@@ -2300,7 +2303,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           searchOpen={searchTab === 'talk'}
           onCloseSearch={() => setSearchTab(null)}
           onSwipeTab={selectCommunityTab}
-          renderChrome={(close) => renderCommunityChrome('talk', close)}
+          renderChrome={(close, part) => renderCommunityChrome('talk', close, part)}
           threads={props.threads.filter((t) => !deletedKthIds.includes(t.id))}
           groupRooms={joinedGroupRooms}
           myName={props.myName || 'キャンパスメンバー'}

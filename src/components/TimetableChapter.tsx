@@ -600,15 +600,31 @@ function TimetableChapterInner(props: TimetableChapterProps) {
       ttCellRectsRef.current = [];
     };
 
+    const cancelActiveDrag = () => {
+      cancelPending();
+      if (!ttDragRef.current) return;
+      ttDragRef.current = null;
+      ttCellRectsRef.current = [];
+      setTtDragState(null);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) cancelActiveDrag();
+    };
+
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerup', finishDrag);
     window.addEventListener('pointercancel', finishDrag);
+    window.addEventListener('blur', cancelActiveDrag);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
-      cancelPending();
+      cancelActiveDrag();
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', finishDrag);
       window.removeEventListener('pointercancel', finishDrag);
+      window.removeEventListener('blur', cancelActiveDrag);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, []);
 

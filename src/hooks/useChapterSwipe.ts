@@ -251,11 +251,15 @@ export function useChapterSwipe({
       },
       onTouchEnd: () => {
         const st = swipeState.current;
-        if (st.source !== 'touch') return;
+        if (st.source !== 'touch') {
+          didSwipeDragRef.current = false;
+          return;
+        }
         st.hScrollEl = null;
         if (st.mode !== 'horizontal') {
           st.mode = 'idle';
           st.source = null;
+          didSwipeDragRef.current = false;
           return;
         }
         st.mode = 'idle';
@@ -274,9 +278,13 @@ export function useChapterSwipe({
           switchChapter(activeChapter, snapMs);
         }
         st.mapEdge = false;
+        window.setTimeout(() => {
+          didSwipeDragRef.current = false;
+        }, 80);
       },
       onTouchCancel: () => {
         const st = swipeState.current;
+        didSwipeDragRef.current = false;
         if (st.source !== 'touch') return;
         st.mode = 'idle';
         st.source = null;

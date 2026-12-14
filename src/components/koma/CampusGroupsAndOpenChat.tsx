@@ -3302,7 +3302,10 @@ export function CampusGroupsAndOpenChat({
                           </span>
                         )}
                         <span className="font-num text-[11px] font-medium text-[var(--kn-text-secondary)] [overflow-wrap:anywhere] min-w-0">
-                          {room.campusSpot} · <span className="whitespace-nowrap">{unlimited ? `${room.memberNames.length}名` : `${room.memberNames.length}/${room.maxMembers}名`}</span>
+                          {room.campusSpot} · <span className="whitespace-nowrap">{(() => {
+                            const count = Math.max(room.memberNames.length, room.members?.length ?? 0, room.joined ? 1 : 0);
+                            return unlimited ? `${count}名` : `${count}/${room.maxMembers}名`;
+                          })()}</span>
                           {openScheduleCount > 0 ? ` · 予定${openScheduleCount}` : ''}
                         </span>
                         {matchedTags.length > 0 && (
@@ -3731,9 +3734,12 @@ export function CampusGroupsAndOpenChat({
                         {activeRoom.title}
                       </span>
                       <span className="font-num text-[11px] sm:text-[11.5px] font-semibold text-brand shrink-0 pt-0.5">
-                        {activeRoom.isUnlimited || activeRoom.maxMembers === 0
-                          ? `${activeRoom.memberNames.length}`
-                          : `${activeRoom.memberNames.length}/${activeRoom.maxMembers}`}
+                        {(() => {
+                          const count = Math.max(activeRoom.memberNames.length, activeRoom.members?.length ?? 0, activeRoom.joined ? 1 : 0);
+                          return activeRoom.isUnlimited || activeRoom.maxMembers === 0
+                            ? `${count}`
+                            : `${count}/${activeRoom.maxMembers}`;
+                        })()}
                       </span>
                     </div>
                     <div className="text-[11px] text-[var(--kn-text-muted)] leading-[1.35] line-clamp-1 break-words [overflow-wrap:anywhere] [word-break:normal] mt-0.5">

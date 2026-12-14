@@ -520,7 +520,7 @@ export function KomaInboxModal({
                               {room.title}
                             </span>
                             <span className="font-num text-[12px] font-semibold text-[var(--kn-text-muted)] shrink-0">
-                              {room.memberNames.length}
+                              {Math.max(room.memberNames.length, room.members?.length ?? 0, room.joined ? 1 : 0)}
                             </span>
                             <span className="px-2 py-0.5 kn-tag crayon-green-badge shrink-0">
                               グループ
@@ -693,7 +693,10 @@ export function KomaInboxModal({
                     : []),
                 ]}
                 cancelLabel="キャンセル"
-                onClose={() => setActionSheetThread(null)}
+                onClose={() => {
+                  longPressFiredRef.current = false;
+                  setActionSheetThread(null);
+                }}
               />
             );
           })()}

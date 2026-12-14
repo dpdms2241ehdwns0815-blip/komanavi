@@ -48,6 +48,7 @@ export function usePullToRefresh({
   const contentRef = useRef<HTMLDivElement | null>(null);
   const indicatorRef = useRef<HTMLDivElement | null>(null);
   const nativeTouchCleanupRef = useRef<(() => void) | null>(null);
+  const detachNativeTouchMoveRef = useRef<(() => void) | null>(null);
   const rafRef = useRef<number | null>(null);
   const settleTimerRef = useRef<number | null>(null);
 
@@ -198,6 +199,7 @@ export function usePullToRefresh({
   const containerRef = useCallback((node: HTMLElement | null) => {
     nativeTouchCleanupRef.current?.();
     nativeTouchCleanupRef.current = null;
+    detachNativeTouchMoveRef.current = null;
     containerElRef.current = node;
     if (!node) return;
     const onNativeTouchStart = (e: TouchEvent) => {
@@ -239,6 +241,9 @@ export function usePullToRefresh({
       node.removeEventListener('touchmove', onNativeTouchMove);
       void finishPullRef.current(false);
     };
+    detachNativeTouchMoveRef.current = () => {
+      node.removeEventListener('touchmove', onNativeTouchMove);
+    };
     node.addEventListener('touchstart', onNativeTouchStart, { passive: true });
     node.addEventListener('touchend', onNativeTouchEnd, { passive: true });
     node.addEventListener('touchcancel', onNativeTouchCancel, { passive: true });
@@ -249,10 +254,12 @@ export function usePullToRefresh({
       node.removeEventListener('touchmove', onNativeTouchMove);
       node.removeEventListener('touchend', onNativeTouchEnd);
       node.removeEventListener('touchcancel', onNativeTouchCancel);
+      detachNativeTouchMoveRef.current = null;
     };
   }, []);
 
   const cancelPull = useCallback(() => {
+    detachNativeTouchMoveRef.current?.();
     const st = dragRef.current;
     if (!st.active && pullPxRef.current === 0) return;
     st.active = false;
@@ -268,6 +275,7 @@ export function usePullToRefresh({
 
   const finishPull = useCallback(
     async (allowRefresh = true) => {
+      detachNativeTouchMoveRef.current?.();
       const st = dragRef.current;
       if (!st.active) return;
       const shouldRefresh =
@@ -284,9 +292,16 @@ export function usePullToRefresh({
         setDiscretePhase('refreshing');
         scheduleVisualPull(PULL_HOLD_PX, true);
         const started = Date.now();
+        let timeoutId: number | null = null;
         try {
-          await onRefreshRef.current();
+          await Promise.race([
+            Promise.resolve(onRefreshRef.current()),
+            new Promise<void>((resolve) => {
+              timeoutId = window.setTimeout(resolve, 12000);
+            }),
+          ]);
         } finally {
+          if (timeoutId !== null) window.clearTimeout(timeoutId);
           const remain = MIN_REFRESH_VISUAL_MS - (Date.now() - started);
           if (remain > 0) {
             await new Promise((resolve) => window.setTimeout(resolve, remain));
@@ -310,7 +325,7 @@ export function usePullToRefresh({
       dragRef.current.active = false;
       if (disabledRef.current || refreshingRef.current) return;
       const el = target as HTMLElement | null;
-      if (el?.closest('input, textarea, select, .leaflet-container, .gm-style, [data-no-pull-refresh="true"]')) {
+      if (el?.closest('input, textarea, select, nav, .leaflet-container, .gm-style, [data-no-pull-refresh="true"], [data-community-control]')) {
         return;
       }
       if (settleTimerRef.current !== null) {

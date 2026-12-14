@@ -30,12 +30,36 @@ export function ZoomablePhotoStage({
   onVerticalDismissEnd,
   children,
 }: ZoomablePhotoStageProps) {
+  const [localDismissY, setLocalDismissY] = React.useState(0);
+  const handleVerticalDismissMove = React.useCallback(
+    (offsetY: number) => {
+      if (onVerticalDismissMove) {
+        onVerticalDismissMove(offsetY);
+      } else if (onVerticalDismissEnd) {
+        setLocalDismissY(offsetY);
+      }
+    },
+    [onVerticalDismissMove, onVerticalDismissEnd]
+  );
+  const handleVerticalDismissEnd = React.useCallback(
+    (offsetY: number) => {
+      setLocalDismissY(0);
+      onVerticalDismissEnd?.(offsetY);
+    },
+    [onVerticalDismissEnd]
+  );
+  React.useEffect(() => {
+    setLocalDismissY(0);
+  }, [resetKey]);
+
   const zoom = usePhotoZoom({
     resetKey,
     onHorizontalSwipe,
-    onVerticalDismissMove,
-    onVerticalDismissEnd,
+    onVerticalDismissMove: onVerticalDismissMove || onVerticalDismissEnd ? handleVerticalDismissMove : undefined,
+    onVerticalDismissEnd: onVerticalDismissEnd ? handleVerticalDismissEnd : undefined,
   });
+
+  const combinedTranslateY = extraTranslateY + (onVerticalDismissMove ? 0 : localDismissY);
 
   return (
     <div
@@ -52,7 +76,7 @@ export function ZoomablePhotoStage({
     >
       <div
         style={{
-          transform: `translate3d(${zoom.offset.x}px, ${zoom.offset.y + extraTranslateY}px, 0) scale(${zoom.scale})`,
+          transform: `translate3d(${zoom.offset.x}px, ${zoom.offset.y + combinedTranslateY}px, 0) scale(${zoom.scale})`,
           transition: zoom.isAnimating
             ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)'
             : 'none',

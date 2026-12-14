@@ -425,7 +425,7 @@ export function subscribeUniversityRealtime(params: UniversityRealtimeParams): (
 
   return sharedRealtimeManager.subscribe(channelKey, () => {
     let channel = client
-      .channel(channelKey)
+      .channel(`${channelKey}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'posts', filter: `university_id=eq.${params.universityId}` },

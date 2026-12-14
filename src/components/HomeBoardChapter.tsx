@@ -2232,6 +2232,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               pullPx={roomPull.pullPx}
               refreshing={roomPull.refreshing}
               armed={roomPull.armed}
+              safeTop
             />
             <div
               ref={roomPull.contentRef}

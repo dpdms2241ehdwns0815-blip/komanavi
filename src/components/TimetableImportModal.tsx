@@ -262,6 +262,7 @@ export function TimetableImportModal({
     isClosingRef.current = true;
     const el = sheetRef.current;
     if (!el) {
+      isClosingRef.current = false;
       onClose();
       return;
     }
@@ -281,6 +282,7 @@ export function TimetableImportModal({
     snapTimerRef.current = window.setTimeout(() => {
       el.style.willChange = '';
       snapTimerRef.current = null;
+      isClosingRef.current = false;
       onClose();
     }, reduced ? 0 : MOTION_DURATIONS_MS.exit);
   }, [clearPendingAnimations, onClose]);
@@ -1124,6 +1126,7 @@ export function TimetableImportModal({
               onPointerMove={handleHeaderPointerMove}
               onPointerUp={(e) => finishHeaderDrag(e, false)}
               onPointerCancel={(e) => finishHeaderDrag(e, true)}
+              onLostPointerCapture={(e) => finishHeaderDrag(e, true)}
               onTouchStart={(e) => e.stopPropagation()}
               style={{ touchAction: 'none' }}
               className="px-5 touch-none select-none cursor-grab active:cursor-grabbing shrink-0"

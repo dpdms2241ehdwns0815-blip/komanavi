@@ -475,6 +475,7 @@ export function BoardImageLightboxModal({
               if (dir === 'next' && safeIdx < images.length - 1) onChangeIndex(safeIdx + 1);
               else if (dir === 'prev' && safeIdx > 0) onChangeIndex(safeIdx - 1);
             }}
+            onVerticalDismissEnd={() => onClose()}
           >
             <CachedNativeImg
               src={current.url}

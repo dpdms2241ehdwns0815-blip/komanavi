@@ -658,7 +658,7 @@ export function subscribeCampusLocationPings(
   if (!isSupabaseConfigured || !supabase || !universityId) return () => {};
   const client = supabase;
   const channel = client
-    .channel(`komanavi-loc-${universityId}-${campusName}`)
+    .channel(`komanavi-loc-${universityId}-${campusName}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`)
     .on(
       'postgres_changes',
       {

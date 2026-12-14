@@ -610,3 +610,34 @@ test('Middle categories never switch chapters, including a flick with no move fr
   }
   assert.deepEqual(calls, ['photos', 'all', 'all']);
 });
+
+test('Canceled or lost-capture community swipes clear click suppression immediately', () => {
+  const { api, event } = mountCommunitySwipe();
+  api.onTouchStartCapture(event(180));
+  api.onTouchMoveCapture(event(110));
+  api.onTouchCancel();
+  let prevented = 0;
+  api.onClickCapture({ ...event(110), detail: 1, preventDefault: () => prevented++ });
+  assert.equal(prevented, 0);
+
+  api.onPointerDown(event(60));
+  api.onPointerMove(event(140));
+  api.onLostPointerCapture(event(140));
+  api.onClickCapture({ ...event(140), detail: 1, preventDefault: () => prevented++ });
+  assert.equal(prevented, 0);
+});
+
+test('KomaTomo chrome forwarding and touch lockup guards stay intact', () => {
+  const komaTomo = fs.readFileSync(new URL('../../components/KomaTomoChapter.tsx', import.meta.url), 'utf8');
+  assert.match(komaTomo, /renderChrome=\{\(close, part\) => renderCommunityChrome\('talk', close, part\)\}/);
+  assert.match(komaTomo, /renderMyChrome=\{\(close, part\) => renderCommunityChrome\('my', close, part\)\}/);
+
+  const chapterSwipe = fs.readFileSync(new URL('../../hooks/useChapterSwipe.ts', import.meta.url), 'utf8');
+  assert.match(chapterSwipe, /onTouchCancel:\s*\(\)\s*=>\s*\{[\s\S]{0,160}didSwipeDragRef\.current = false;/);
+
+  const swipeClose = fs.readFileSync(new URL('../useSwipeToClose.ts', import.meta.url), 'utf8');
+  assert.match(swipeClose, /onLostPointerCapture:\s*\(e: React\.PointerEvent<HTMLDivElement>\)\s*=>\s*finishHeaderDrag\(e, true\)/);
+
+  const ttImport = fs.readFileSync(new URL('../../components/TimetableImportModal.tsx', import.meta.url), 'utf8');
+  assert.match(ttImport, /onLostPointerCapture=\{\(e\) => finishHeaderDrag\(e, true\)\}/);
+});

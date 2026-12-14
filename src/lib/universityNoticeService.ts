@@ -537,7 +537,7 @@ export function subscribeUniversityAcademicNotices(params: {
 
   // 3. Realtime fan-out: any newly inserted notice for this university arrives immediately
   const channel = client
-    .channel(`komanavi-uni-notices-${uniId}`)
+    .channel(`komanavi-uni-notices-${uniId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`)
     .on(
       'postgres_changes',
       {

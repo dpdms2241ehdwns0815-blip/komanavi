@@ -24,6 +24,24 @@ interface Drag {
 export function useCommunitySwipe({ left, right, onLock, disabled }: SwipeOptions): HTMLAttributes<HTMLDivElement> {
   const drag = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
+  const suppressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function clearSuppressTimer() {
+    if (suppressTimer.current !== null && typeof clearTimeout === 'function') {
+      clearTimeout(suppressTimer.current);
+      suppressTimer.current = null;
+    }
+  }
+
+  function scheduleSuppressReset() {
+    clearSuppressTimer();
+    if (suppressClick.current && typeof setTimeout === 'function') {
+      suppressTimer.current = setTimeout(() => {
+        suppressClick.current = false;
+        suppressTimer.current = null;
+      }, 120);
+    }
+  }
 
   function reset(committed = false) {
     const panel = drag.current?.panel;
@@ -36,6 +54,7 @@ export function useCommunitySwipe({ left, right, onLock, disabled }: SwipeOption
 
   function start(e: SyntheticEvent<HTMLDivElement>, x: number, y: number, id: number | null) {
     reset();
+    clearSuppressTimer();
     suppressClick.current = false;
     if (disabled || !(e.target instanceof Element) || !e.currentTarget.contains(e.target)) return;
     const nested = e.target.closest('input, textarea, select, video, [contenteditable="true"], .touch-manipulation, .overflow-x-auto, [data-no-chapter-swipe]:not([data-community-control])');
@@ -86,11 +105,20 @@ export function useCommunitySwipe({ left, right, onLock, disabled }: SwipeOption
     }
     e.stopPropagation();
     const distance = Math.abs(x - st.x);
-    if (distance <= Math.abs(y - st.y) * 1.2) return reset();
+    if (distance <= Math.abs(y - st.y) * 1.2) {
+      reset();
+      scheduleSuppressReset();
+      return;
+    }
     const speed = distance / Math.max(1, Date.now() - st.start);
     const next = x < st.x ? st.canLeft && left : st.canRight && right;
-    if (!next || (distance < 42 && (distance < 24 || speed < 0.28))) return reset();
+    if (!next || (distance < 42 && (distance < 24 || speed < 0.28))) {
+      reset();
+      scheduleSuppressReset();
+      return;
+    }
     reset(true);
+    scheduleSuppressReset();
     next();
   }
 
@@ -104,10 +132,18 @@ export function useCommunitySwipe({ left, right, onLock, disabled }: SwipeOption
       move(e, e.touches[0].clientX, e.touches[0].clientY, null);
     },
     onTouchEnd(e) {
-      if (e.touches.length || !e.changedTouches.length) return reset();
+      if (e.touches.length || !e.changedTouches.length) {
+        reset();
+        scheduleSuppressReset();
+        return;
+      }
       end(e, e.changedTouches[0].clientX, e.changedTouches[0].clientY, null);
     },
-    onTouchCancel: () => reset(),
+    onTouchCancel: () => {
+      clearSuppressTimer();
+      suppressClick.current = false;
+      reset();
+    },
     onPointerDown(e) {
       if (e.pointerType !== 'touch' && e.button === 0) start(e, e.clientX, e.clientY, e.pointerId);
     },
@@ -118,7 +154,18 @@ export function useCommunitySwipe({ left, right, onLock, disabled }: SwipeOption
       if (e.pointerType !== 'touch') end(e, e.clientX, e.clientY, e.pointerId);
     },
     onPointerCancel(e) {
-      if (drag.current?.id === e.pointerId) reset();
+      if (drag.current?.id === e.pointerId) {
+        clearSuppressTimer();
+        suppressClick.current = false;
+        reset();
+      }
+    },
+    onLostPointerCapture(e) {
+      if (drag.current?.id === e.pointerId) {
+        clearSuppressTimer();
+        suppressClick.current = false;
+        reset();
+      }
     },
     onPointerLeave(e) {
       if (drag.current?.id === e.pointerId && !drag.current.locked) reset();
@@ -130,6 +177,7 @@ export function useCommunitySwipe({ left, right, onLock, disabled }: SwipeOption
       if (suppressClick.current && e.detail > 0 && e.target instanceof Element && e.currentTarget.contains(e.target)) {
         e.preventDefault();
         e.stopPropagation();
+        clearSuppressTimer();
         suppressClick.current = false;
       }
     },

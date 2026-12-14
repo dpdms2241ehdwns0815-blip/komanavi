@@ -108,7 +108,7 @@ interface CampusInstagramFeedProps {
   onSwipeToTalk: () => void;
   catFilter: FeedFilter;
   setCatFilter: (filter: FeedFilter) => void;
-  renderMyChrome: (close: () => void) => React.ReactNode;
+  renderMyChrome: (close: () => void, part?: 'all' | 'header' | 'nav') => React.ReactNode;
   searchOpen: boolean;
   profileSearchOpen: boolean;
   savedSignal: number;
@@ -993,7 +993,7 @@ export function CampusInstagramFeed({
     }
     const client = supabase;
     const channel = client
-      .channel(`komanavi-campus-feed-${uni}-${userId}`)
+      .channel(`komanavi-campus-feed-${uni}-${userId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'campus_feed_posts' }, () => {
         if (!controller.signal.aborted) {
           void loadFeedPosts(controller.signal);
@@ -3270,6 +3270,7 @@ export function CampusInstagramFeed({
                       setFullscreenMedia({ ...fullscreenMedia, index: safeIdx - 1 });
                     }
                   }}
+                  onVerticalDismissEnd={() => setFullscreenMedia(null)}
                 >
                   <CachedNextImage
                     src={fsPhotos[safeIdx]}
