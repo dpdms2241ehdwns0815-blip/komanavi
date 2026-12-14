@@ -50,8 +50,8 @@ export interface UpsertLiveKomaProfileInput {
   nickname: string;
   faculty: string;
   yearNum: number;
-  gender: '男性' | '女性' | '非公開';
-  showGender: boolean;
+  gender?: '男性' | '女性' | '非公開';
+  showGender?: boolean;
   showFaculty: boolean;
   showGrade: boolean;
   purposeBadge: KomaPurposeBadge;
@@ -366,7 +366,7 @@ export async function syncKomaPhotosToStorage(
 }
 
 const PURPOSE_BADGE_TO_CATEGORY: Record<KomaPurposeBadge, string> = {
-  友だち探し: 'campus_friend',
+  学内交流: 'campus_friend',
   'ゼミ・研究仲間': 'seminar_research',
   'ごはん・カフェ仲間': 'meal_cafe',
   テスト勉強仲間: 'study_group',
@@ -392,7 +392,6 @@ export async function upsertLiveKomaProfile(
       university_id: profile.universityId,
       is_active: true,
       campus_purpose_category: PURPOSE_BADGE_TO_CATEGORY[profile.purposeBadge] ?? 'campus_friend',
-      gender: profile.gender,
       is_community_guideline_accepted: true,
       guideline_accepted_at: nowIso,
       photos: cleanPhotos,
@@ -401,8 +400,6 @@ export async function upsertLiveKomaProfile(
       ...(Array.isArray(profile.qa) ? { qa_answers: profile.qa.slice(0, 5) } : {}),
       specs: {
         ...profile.specs,
-        gender: profile.gender,
-        showGender: profile.showGender,
         showFaculty: profile.showFaculty,
         showGrade: profile.showGrade,
         purposeBadge: profile.purposeBadge,

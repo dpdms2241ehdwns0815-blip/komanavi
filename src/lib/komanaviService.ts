@@ -166,9 +166,9 @@ export interface RemoteMyKomaProfile {
   photos: KomaPhotoItem[];
   konomiCards: string[];
   specs: KomaSpecs;
-  gender: '男性' | '女性' | '非公開';
+  gender?: '男性' | '女性' | '非公開';
   purposeBadge: KomaPurposeBadge;
-  showGender: boolean;
+  showGender?: boolean;
   showFaculty: boolean;
   showGrade: boolean;
   qa: Array<{ q: string; a: string }>;
@@ -332,6 +332,8 @@ export function clearPersistedState(): void {
       'komanavi_my_koma_qa_v1',
       'komanavi_iine_balance_v2',
       'komanavi_review_iine_reward_v2',
+      'komanavi_request_balance_v2',
+      'komanavi_review_request_reward_v2',
       'komanavi_att_prompted_v1',
       'komanavi_koma_overlay_style_v1',
       'komanavi_koma_now_status_v1',
@@ -1166,7 +1168,7 @@ type RemoteUserRow = {
 };
 
 const VALID_KOMA_PURPOSE_BADGES = new Set<KomaPurposeBadge>([
-  '友だち探し',
+  '学内交流',
   'ゼミ・研究仲間',
   'ごはん・カフェ仲間',
   'テスト勉強仲間',
@@ -1204,19 +1206,10 @@ function mapRemoteMyKomaProfileRow(raw: Record<string, unknown> | null | undefin
   const specStr = (key: keyof KomaSpecs, fallback = ''): string =>
     typeof specsRaw[key] === 'string' ? String(specsRaw[key]) : fallback;
 
-  const rawGender =
-    typeof raw.gender === 'string'
-      ? raw.gender.trim()
-      : typeof specsRaw.gender === 'string'
-        ? specsRaw.gender.trim()
-        : '';
-  const gender: '男性' | '女性' | '非公開' =
-    rawGender === '男性' || rawGender === '女性' ? rawGender : '非公開';
-
   const rawPurpose = typeof specsRaw.purposeBadge === 'string' ? specsRaw.purposeBadge.trim() : '';
   const purposeBadge: KomaPurposeBadge = VALID_KOMA_PURPOSE_BADGES.has(rawPurpose as KomaPurposeBadge)
     ? (rawPurpose as KomaPurposeBadge)
-    : '友だち探し';
+    : '学内交流';
 
   const konomiPrimary = sanitizeStringArray(raw.konomi_cards);
   const konomiCards = konomiPrimary.length > 0 ? konomiPrimary : sanitizeStringArray(raw.tags);
@@ -1236,20 +1229,13 @@ function mapRemoteMyKomaProfileRow(raw: Record<string, unknown> | null | undefin
     konomiCards,
     specs: {
       ...(typeof specsRaw.age === 'string' && specsRaw.age ? { age: specsRaw.age } : {}),
-      height: specStr('height', '非公開'),
       birthplace: specStr('birthplace', ''),
-      bloodType: specStr('bloodType', '非公開'),
       mbti: specStr('mbti', '未設定'),
-      alcohol: specStr('alcohol', '非公開'),
-      smoking: specStr('smoking', '非公開'),
       holiday: specStr('holiday', ''),
-      replyPace: specStr('replyPace', 'マイペース'),
       meetPref: specStr('meetPref', ''),
       bio: specStr('bio', ''),
     },
-    gender,
     purposeBadge,
-    showGender: typeof specsRaw.showGender === 'boolean' ? specsRaw.showGender : gender !== '非公開',
     showFaculty: typeof specsRaw.showFaculty === 'boolean' ? specsRaw.showFaculty : true,
     showGrade: typeof specsRaw.showGrade === 'boolean' ? specsRaw.showGrade : true,
     qa,

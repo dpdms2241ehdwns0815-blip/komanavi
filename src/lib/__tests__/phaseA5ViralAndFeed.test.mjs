@@ -266,7 +266,7 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.equal(wizard.includes('ageScrollRef'), false, 'Age selector must be static grid with zero horizontal swipe');
   assert.equal(wizard.includes('overflow-y-auto') && wizard.includes('max-h-[86px]'), false, 'Hometown must not use nested inner scrollbox');
   assert.ok(wizard.includes('DOODLE_LIST'), 'Onboarding must support all 35 campus character avatars');
-  assert.ok(wizard.includes('2枚以上必須'), 'Photo mode must require 2+ photos');
+  assert.ok(wizard.includes('1枚以上必須'), 'Photo mode must require 1+ photos');
   assert.ok(wizard.includes("FOCUS_AREA_DELIMITER = ' || '"), 'Focus areas must not split on ・');
   assert.ok(wizard.includes('UNIVERSITY_LIFE_STYLES'), 'Onboarding must export 12 non-overlapping university life styles');
   assert.equal(wizard.includes('空きコマ時間帯・活動スタイル'), false, 'Old activity style label must be replaced by 大学生活スタイル');
@@ -347,7 +347,7 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
 
   const campusGroupsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
   assert.equal(campusGroupsSrc.includes('男女混合 · 3名以上'), false, 'Main group cards must omit 男女混合 · 3名以上 label');
-  assert.ok(tutorialOverlay.includes('男女混合3名以上・安全ルール'), 'Mixed 3+ safety rule must be placed inside KomaTomo tutorial');
+  assert.ok(tutorialOverlay.includes('3名以上・安心ルール'), 'Mixed 3+ safety rule must be placed inside KomaTomo tutorial');
 
   const notifModalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/NotificationInboxModal.tsx'), 'utf8');
   assert.equal(notifModalSrc.includes('bg-[#ECFDF5]'), false, 'Notification inbox badges must be monochrome');

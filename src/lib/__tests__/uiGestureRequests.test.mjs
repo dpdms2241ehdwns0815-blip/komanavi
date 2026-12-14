@@ -39,21 +39,13 @@ test('Nickname form trims and saves on submit, reports failures and releases its
   }
 });
 
-test('Koma mates include all genders with overlapping free periods', () => {
-  const tree = ast('../../components/KomaTomoChapter.tsx');
-  const people = findNode(tree, (node) => ts.isVariableDeclaration(node) && node.name.getText(tree) === 'people'
-    && node.initializer?.getText(tree).startsWith('visibleProfiles.filter'));
-  assert.ok(people);
-  const result = evaluate(people.initializer.getText(tree), {
-    visibleProfiles: [
-      { id: 'a', gender: '男性', freeMatch: ['月3'] },
-      { id: 'b', gender: '女性', freeMatch: ['月3'] },
-      { id: 'c', gender: '非公開', freeMatch: ['月3'] },
-      { id: 'd', gender: '女性', freeMatch: ['火4'] },
-    ],
-    props: { myFreeSlotLabels: ['月3'] },
-  });
-  assert.deepEqual(Array.from(result, (person) => person.id), ['a', 'b', 'c']);
+test('Koma discovery filters expose same course, same faculty, and same free slot without gender filtering', () => {
+  const src = fs.readFileSync(new URL('../../components/KomaTomoChapter.tsx', import.meta.url), 'utf8');
+  assert.match(src, /id: 'all', label: 'すべて'/);
+  assert.match(src, /id: 'same_course', label: '同じ授業'/);
+  assert.match(src, /id: 'same_faculty', label: '同じ学部'/);
+  assert.match(src, /id: 'same_free', label: '同じ空きコマ'/);
+  assert.doesNotMatch(src, /p\.gender\s*!==|!p\.showGender|draftGender/);
 });
 
 test('Repeated community bottom-tab taps never open the menu; changing tabs still navigates', () => {

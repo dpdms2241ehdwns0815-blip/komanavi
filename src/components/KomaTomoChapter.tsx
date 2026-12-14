@@ -93,7 +93,7 @@ const RichChatThreadView = dynamic(
   () => import('@/components/RichChatThreadView').then((m) => m.RichChatThreadView),
   { ssr: false }
 );
-import { SUPER_IINE_COST, getActiveDailyFreeLikeLimit, getJstResetCountdownLabel } from '@/lib/iapService';
+import { TALK_REQUEST_COST, getActiveDailyFreeRequestLimit, getJstResetCountdownLabel } from '@/lib/iapService';
 import { FIRST_RELEASE_FEATURE_FLAGS, isIapEnabled } from '@/config/appMode';
 import {
   getExpandableSheetFrameClass,
@@ -147,8 +147,8 @@ interface KomaTomoChapterProps {
   byokAiProvider?: ByokAiProvider;
   byokApiKey?: string;
   myYear: string;
-  myGender: '男性' | '女性' | '非公開';
-  myShowGender: boolean;
+  myGender?: '男性' | '女性' | '非公開';
+  myShowGender?: boolean;
   myShowFaculty: boolean;
   myShowGrade: boolean;
   myPurposeBadge: KomaPurposeBadge;
@@ -164,7 +164,6 @@ interface KomaTomoChapterProps {
   dailyLikeLimit?: number;
   purchasedLikes?: number;
   welcomePackPurchased?: boolean;
-  onPurchaseLikePack?: (count: number, priceLabel: string, productId?: string) => void;
   onOpenLegalCenter?: (tab?: 'terms' | 'privacy' | 'copyright') => void;
   profiles: KomaProfile[];
   threads: KomaThread[];
@@ -211,9 +210,9 @@ interface KomaTomoChapterProps {
     konomiCards: string[];
     specs: KomaSpecs;
     photos: KomaPhotoItem[];
-    gender: '男性' | '女性' | '非公開';
+    gender?: '男性' | '女性' | '非公開';
     purposeBadge: KomaPurposeBadge;
-    showGender: boolean;
+    showGender?: boolean;
     showFaculty: boolean;
     showGrade: boolean;
     qa?: Array<{ q: string; a: string }>;
@@ -227,13 +226,20 @@ interface KomaTomoChapterProps {
   resetSignal?: number;
 }
 
-type KomaTabMode = 'all' | 'konomi' | 'free';
+type KomaTabMode = 'all' | 'same_course' | 'same_faculty' | 'same_free';
+
+const KOMA_DISCOVERY_FILTERS: ReadonlyArray<{ id: KomaTabMode; label: string }> = [
+  { id: 'all', label: 'すべて' },
+  { id: 'same_course', label: '同じ授業' },
+  { id: 'same_faculty', label: '同じ学部' },
+  { id: 'same_free', label: '同じ空きコマ' },
+];
 
 const OFFICIAL_CARD_SET = new Set<string>(KONOMI_CARD_CATALOG);
 
 function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const iapEnabled = isIapEnabled();
-  const dailyLimit = props.dailyLikeLimit ?? getActiveDailyFreeLikeLimit();
+  const dailyLimit = props.dailyLikeLimit ?? getActiveDailyFreeRequestLimit();
   const freeLeft = Math.max(0, dailyLimit - props.dailyLikesUsed);
   const bonusLikes = iapEnabled ? Math.max(0, props.purchasedLikes ?? 0) : 0;
   const likesLeft = freeLeft + bonusLikes;
@@ -252,7 +258,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     };
   }, []);
 
-  const [tabMode] = useState<KomaTabMode>('all');
+  const [tabMode, setTabMode] = useState<KomaTabMode>('all');
   const [pinnedKthIds, setPinnedKthIds] = useState<string[]>([]);
   const [mutedKthIds, setMutedKthIds] = useState<string[]>([]);
   const [deletedKthIds, setDeletedKthIds] = useState<string[]>([]);
@@ -296,7 +302,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     persistKomaThreadPrefs({ muted: nextMuted });
     if (nextMuted.includes(kthId)) props.onMarkThreadRead(kthId);
   };
-  const [matchCelebrateProf, setMatchCelebrateProf] = useState<KomaProfile | null>(null);
   const [followingIds, setFollowingIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -476,7 +481,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   useEffect(() => {
     if (!quickActionOpen) { setMenuPage(null); }
   }, [quickActionOpen]);
-  const [excludeSameDeptAndYear, setExcludeSameDeptAndYear] = useState(false);
 
   const [photoIndices, setPhotoIndices] = useState<Record<string, number>>({});
   const [sheetProfileId, setSheetProfileId] = useState<string | null>(null);
@@ -496,14 +500,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         }
       : {
           age: '',
-          height: '',
           birthplace: '',
-          bloodType: '',
           mbti: '',
-          alcohol: '',
-          smoking: '',
           holiday: '',
-          replyPace: '',
           meetPref: '',
           bio: '',
         }
@@ -512,9 +511,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     hasInitialGatePhotos ? props.myKonomiCards.filter((c) => OFFICIAL_CARD_SET.has(c)) : []
   );
   const [draftPhotos, setDraftPhotos] = useState<KomaPhotoItem[]>(props.myPhotos);
-  const [draftGender, setDraftGender] = useState<'男性' | '女性' | ''>(() =>
-    hasInitialGatePhotos ? (props.myGender === '女性' ? '女性' : '男性') : ''
-  );
   const [draftPurpose, setDraftPurpose] = useState<KomaPurposeBadge | ''>(() =>
     hasInitialGatePhotos ? props.myPurposeBadge : ''
   );
@@ -554,7 +550,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         birthplace: props.mySpecs.birthplace || '',
       });
       setDraftKonomi(props.myKonomiCards.filter((c) => OFFICIAL_CARD_SET.has(c)));
-      setDraftGender(props.myGender === '女性' ? '女性' : '男性');
       setDraftPurpose(props.myPurposeBadge);
       setDraftShowFaculty(props.myShowFaculty);
       setDraftShowGrade(props.myShowGrade);
@@ -568,7 +563,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     props.myPhotos,
     props.mySpecs,
     props.myKonomiCards,
-    props.myGender,
     props.myPurposeBadge,
     props.myShowFaculty,
     props.myShowGrade,
@@ -682,7 +676,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   useOverlayLock(Boolean(sheetProfileId), () => setSheetProfileId(null));
   useOverlayLock(myEditOpen, closeMyEdit);
   useOverlayLock(Boolean(msgLikeTarget), () => setMsgLikeTarget(null));
-  useOverlayLock(Boolean(matchCelebrateProf), () => setMatchCelebrateProf(null));
   useOverlayLock(Boolean(viewer), () => setViewer(null));
   useSystemBarOverride(
     Boolean(viewer),
@@ -940,16 +933,15 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       } else {
         if (p.isObOg) return false;
       }
-      if (tabMode === 'free') {
-        if (p.freeMatch.length === 0) return false;
-        if ((props.myGender === '男性' || props.myGender === '女性') && (!p.showGender || p.gender !== props.myGender)) {
+      if (tabMode === 'same_course' && getCommonCourseMatches(p).length === 0) return false;
+      if (tabMode === 'same_faculty') {
+        const myFac = (props.myFaculty ?? '').trim();
+        if (!myFac || (p.faculty ?? '').trim() !== myFac) return false;
+      }
+      if (tabMode === 'same_free') {
+        if (!p.freeMatch.some((slot) => !props.myFreeSlotLabels || props.myFreeSlotLabels.includes(slot))) {
           return false;
         }
-      }
-      if (tabMode === 'konomi' && getSharedOfficialCards(p).length === 0) return false;
-
-      if (excludeSameDeptAndYear && p.faculty === props.myFaculty && p.yearNum === myYearNum) {
-        return false;
       }
       return true;
     });
@@ -965,13 +957,11 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     props.profiles,
     getSharedOfficialCards,
     props.myFaculty,
-    props.myGender,
+    props.myFreeSlotLabels,
     getCommonCourseMatches,
     blockedSet,
     props.accountRoleMode,
-    myYearNum,
     tabMode,
-    excludeSameDeptAndYear,
   ]);
 
   const sheetProfile = sheetProfileId ? props.profiles.find((p) => p.id === sheetProfileId) ?? null : null;
@@ -1123,15 +1113,15 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     const isAvatarMode =
       uploaded.length === 1 && Boolean(uploaded[0]?.customUrl?.startsWith('/assets/doodles/doodle_'));
 
-    if (!isAvatarMode && uploaded.length < 2) {
+    if (!isAvatarMode && uploaded.length < 1) {
       setWizardStep(1);
-      setWizardError('写真を2枚以上登録するか、アバターから1つ選択してください');
+      setWizardError('写真を1枚以上登録するか、アバターから1つ選択してください');
       return;
     }
 
-    if (!draftPurpose || !draftGender || !draftSpecs.age) {
+    if (!draftPurpose || !draftSpecs.age) {
       setWizardStep(2);
-      setWizardError('主な利用目的・性別・年齢（18〜29歳）を選択してください');
+      setWizardError('主な利用目的・年齢（18〜29歳）を選択してください');
       return;
     }
     if (draftSpecs.meetPref.trim().length < 2) {
@@ -1162,17 +1152,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       specs: {
         ...draftSpecs,
         bio: resolvedBio,
-        height: draftSpecs.height || '非公開',
-        bloodType: draftSpecs.bloodType || '非公開',
         mbti: draftSpecs.mbti || '未設定',
-        alcohol: draftSpecs.alcohol || '非公開',
-        smoking: draftSpecs.smoking || '非公開',
-        replyPace: draftSpecs.replyPace || 'マイペース',
       },
       photos: uploaded,
-      gender: draftGender,
       purposeBadge: draftPurpose,
-      showGender: true,
       showFaculty: draftShowFaculty,
       showGrade: draftShowGrade,
       qa: cleanQa,
@@ -1194,9 +1177,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       konomiCards: draftKonomi.filter((c) => OFFICIAL_CARD_SET.has(c)),
       specs: draftSpecs,
       photos: finalPhotos,
-      gender: draftGender === '女性' ? '女性' : draftGender === '男性' ? '男性' : '非公開',
       purposeBadge: (draftPurpose || props.myPurposeBadge) as KomaPurposeBadge,
-      showGender: Boolean(draftGender),
       showFaculty: draftShowFaculty,
       showGrade: draftShowGrade,
       qa: cleanQa,
@@ -1207,7 +1188,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const attemptLike = (prof: KomaProfile, likeMsg?: string, isFreePick = false) => {
     const cleanMsg = likeMsg?.trim();
     if (prof.liked && !cleanMsg) {
-      props.onToast?.('送信済みのつながりリクエストは取り消せません');
+      props.onToast?.('送信済みのトークリクエストは取り消せません');
       return false;
     }
     const cooldownStatus = getKomaRequestBlockStatus(komaCooldowns, prof.id);
@@ -1215,13 +1196,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       props.onToast?.(cooldownStatus.message ?? '現在この相手へは再申請できません');
       return false;
     }
-    const cost = isFreePick && !cleanMsg ? 0 : cleanMsg ? SUPER_IINE_COST : 1;
+    const cost = isFreePick && !cleanMsg ? 0 : TALK_REQUEST_COST;
     if (!isMasterUser && !prof.liked && likesLeft < cost) {
-      if (iapEnabled) {
-        if (cost > 1) {
-          props.onToast?.(`メッセージ付きリクエストには${cost}回分が必要です`);
-        }
-      } else {
+      if (!iapEnabled) {
         props.onToast?.(`本日のリクエスト上限（${dailyLimit}回）に達しました · ${resetCountdown}`);
       }
       return false;
@@ -1231,7 +1208,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     props.onToggleLike(prof.id, cleanMsg, isFreePick && !cleanMsg);
     if (prof.receivedLike) {
       setSheetProfileId(null);
-      setMatchCelebrateProf(prof);
     }
     return true;
   };
@@ -1244,7 +1220,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   ) => {
     const cleanMsg = likeMsg?.trim();
     if (prof.liked && !cleanMsg) {
-      props.onToast?.('送信済みのつながりリクエストは取り消せません');
+      props.onToast?.('送信済みのトークリクエストは取り消せません');
       return;
     }
     const cooldownStatus = getKomaRequestBlockStatus(komaCooldowns, prof.id);
@@ -1252,25 +1228,19 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       props.onToast?.(cooldownStatus.message ?? '現在この相手へは再申請できません');
       return;
     }
-    const cost = isFreePick && !cleanMsg ? 0 : cleanMsg ? SUPER_IINE_COST : 1;
+    const cost = isFreePick && !cleanMsg ? 0 : TALK_REQUEST_COST;
     if (!isMasterUser && !prof.liked && likesLeft < cost) {
-      if (iapEnabled) {
-        if (cost > 1) {
-          props.onToast?.(`メッセージ付きリクエストには${cost}回分が必要です`);
-        }
-      } else {
+      if (!iapEnabled) {
         props.onToast?.(`本日のリクエスト上限（${dailyLimit}回）に達しました · ${resetCountdown}`);
       }
       return;
     }
     setPendingConfirm({
-      title: cleanMsg
-        ? `${prof.name}さんにメッセージ付きリクエストを送りますか？`
-        : `${prof.name}さんにつながりリクエストを送りますか？`,
+      title: `${prof.name}さんにトークリクエストを送りますか？`,
       message: cleanMsg
-        ? `本日の残りリクエストを${SUPER_IINE_COST}回分消費してメッセージ付きリクエストを送信します（有効期限3日間・辞退時1ヶ月再申請不可）。`
-        : '本日の残りリクエストを1回分消費して送信します（有効期限3日間・送信後は3日間再申請不可）。',
-      confirmLabel: cleanMsg ? 'メッセージ付き申請を送る' : 'つながり申請を送る',
+        ? 'ひとことメッセージを添えてトークリクエストを送信します（有効期限3日間・辞退時1ヶ月再申請不可）。'
+        : '本日の残りリクエストから1件として送信します（有効期限3日間・送信後は3日間再申請不可）。',
+      confirmLabel: 'トークリクエストを送る',
       onConfirm: () => {
         setPendingConfirm(null);
         if (attemptLike(prof, likeMsg, isFreePick)) {
@@ -1364,7 +1334,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     setDraftSpecs(props.mySpecs);
     setDraftKonomi(props.myKonomiCards.filter((c) => OFFICIAL_CARD_SET.has(c)));
     setDraftPhotos(props.myPhotos);
-    setDraftGender(props.myGender === '女性' ? '女性' : '男性');
     setDraftPurpose(props.myPurposeBadge);
     setDraftShowFaculty(props.myShowFaculty);
     setDraftShowGrade(props.myShowGrade);
@@ -1576,14 +1545,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         setGatePhotos={setGatePhotos}
         draftPurpose={draftPurpose}
         setDraftPurpose={setDraftPurpose}
-        draftGender={draftGender}
-        setDraftGender={setDraftGender}
         draftShowFaculty={draftShowFaculty}
         setDraftShowFaculty={setDraftShowFaculty}
         draftShowGrade={draftShowGrade}
         setDraftShowGrade={setDraftShowGrade}
-        excludeSameDeptAndYear={excludeSameDeptAndYear}
-        setExcludeSameDeptAndYear={setExcludeSameDeptAndYear}
         draftSpecs={draftSpecs}
         setDraftSpecs={setDraftSpecs}
         prefRegion={prefRegion}
@@ -1705,7 +1670,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             myDoodleIdx={props.doodleIdx ?? 0}
             myAvatarUrl={props.myPhotos[0]?.customUrl ?? props.customPhotoUrl ?? null}
             myPhotos={props.myPhotos}
-            myGender={props.myGender}
             myShowFaculty={props.myShowFaculty}
             myShowGrade={props.myShowGrade}
             myAge={props.mySpecs.age}
@@ -1777,12 +1741,12 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     />
                     <div className="min-w-0">
                       <h3 className="text-[14.5px] font-bold text-[var(--kn-text-primary)] truncate">
-                        {msgLikeTarget.name}さんにメッセージ付き申請
+                        {msgLikeTarget.name}さんにトークリクエスト
                       </h3>
                       <p className="text-[11px] text-[var(--kn-text-secondary)] font-num truncate">
                         {isMasterUser
                           ? 'マスター権限 · リクエスト上限なし'
-                          : `${SUPER_IINE_COST}回分消費 · 本日残り ${freeLeft}/${dailyLimit}回`}
+                          : `本日残り ${freeLeft}/${dailyLimit}回`}
                       </p>
                     </div>
                   </div>
@@ -1829,7 +1793,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   }}
                   className="mt-3 w-full py-3 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
                 >
-                  メッセージ付きリクエストを送る
+                  トークリクエストを送る
                 </button>
               </div>
             </div>
@@ -1922,7 +1886,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                               代表に
                             </button>
                           )}
-                          {draftPhotos.length > 2 && (
+                          {draftPhotos.length > 1 && (
                             <button
                               type="button"
                               aria-label="写真を削除"
@@ -1986,17 +1950,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   </div>
 
                   <div className="p-4 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">性別</span>
-                      <select
-                        value={draftGender}
-                        onChange={(e) => setDraftGender(e.target.value as '男性' | '女性')}
-                        className="bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-3 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
-                      >
-                        <option value="男性">男性</option>
-                        <option value="女性">女性</option>
-                      </select>
-                    </div>
                     <div className="flex items-center justify-between gap-3 pt-1">
                       <span className="text-[13px] font-medium text-[var(--kn-text-primary)]">学部を表示</span>
                       <button
@@ -2150,7 +2103,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 {FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures && <section className="kn-section-card p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">ボイス自己紹介（最大{VOICE_INTRO_LIMIT_SECONDS}秒）</div>
+                      <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">音声プロフィール（最大{VOICE_INTRO_LIMIT_SECONDS}秒）</div>
                       <div className="text-[11px] text-[var(--kn-text-secondary)]">音声を録音してプロフィールに添付</div>
                     </div>
                     <button
@@ -2184,8 +2137,8 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                         type="button"
                         onClick={() =>
                           setPendingConfirm({
-                            title: 'ボイス自己紹介を削除しますか？',
-                            message: '録音したボイス自己紹介を削除します。',
+                            title: '音声プロフィールを削除しますか？',
+                            message: '録音した音声プロフィールを削除します。',
                             confirmLabel: '削除する',
                             danger: true,
                             onConfirm: () => {
@@ -2567,16 +2520,41 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     blockedSet.size ? Array.from(blockedSet).map((id) => (
                       <p className="kn-card-subtle p-3 break-all" key={id}>{props.profiles.find((p) => p.id === id)?.name ?? 'ブロック中のユーザー'}</p>
                     )) : <p>ブロック中のユーザーはいません</p>
-                  ) : (() => {
-                    const people = visibleProfiles.filter((p) => p.freeMatch.some((slot) => !props.myFreeSlotLabels || props.myFreeSlotLabels.includes(slot)));
-                    return people.length ? people.map((p) => (
-                      <button type="button" key={p.id} className="w-full text-left kn-card-subtle p-3 kn-press [overflow-wrap:anywhere]"
-                        onClick={() => { leaveMenu(); openProfileSheet(p); }}>
-                        <strong>{p.name}</strong>
-                        <span className="ml-2 text-xs">{getMatchedFreeSlots(p).join(' · ')}</span>
-                      </button>
-                    )) : <p className="text-sm">同じ空きコマのメイトはまだいません</p>;
-                  })()}
+                  ) : (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                        {KOMA_DISCOVERY_FILTERS.map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setTabMode(f.id)}
+                            className={`px-3 py-1.5 kn-control text-[11.5px] font-bold shrink-0 whitespace-nowrap smooth-tap ${
+                              tabMode === f.id
+                                ? 'bg-[#191F28] text-[#FFFFFF]'
+                                : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+                      {(() => {
+                        const people = tabMode === 'all'
+                          ? visibleProfiles.filter((p) => p.freeMatch.some((slot) => !props.myFreeSlotLabels || props.myFreeSlotLabels.includes(slot)) || getCommonCourseMatches(p).length > 0 || Boolean(props.myFaculty && p.faculty === props.myFaculty) || true)
+                          : visibleProfiles;
+                        return people.length ? people.map((p) => (
+                          <button type="button" key={p.id} className="w-full text-left kn-card-subtle p-3 kn-press [overflow-wrap:anywhere]"
+                            onClick={() => { leaveMenu(); openProfileSheet(p); }}>
+                            <strong>{p.name}</strong>
+                            <span className="ml-2 text-xs text-[var(--kn-text-secondary)]">{formatProfileMetaLine(p)}</span>
+                            {getMatchedFreeSlots(p).length > 0 && (
+                              <span className="ml-2 text-xs">{getMatchedFreeSlots(p).join(' · ')}</span>
+                            )}
+                          </button>
+                        )) : <p className="text-sm text-[var(--kn-text-secondary)]">条件に合うメイトはまだいません</p>;
+                      })()}
+                    </div>
+                  )}
                 </div>
               ) : (
               <div className="space-y-4 pb-4">

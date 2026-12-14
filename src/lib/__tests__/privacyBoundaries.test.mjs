@@ -71,7 +71,7 @@ test('privacy copy covers minimized logs, auth email processing, account enumera
   assert.match(legalDocs, /画面遷移・クリック履歴や行動プロファイルを目的として記録しません/);
   assert.match(legalDocs, /HMAC識別子/);
   assert.match(legalDocs, /SHA-256ハッシュ/);
-  assert.match(legalDocs, /登録状況が分かる応答/);
+  assert.match(legalDocs, /登録有無にかかわらず同一の受付応答/);
   assert.match(legalDocs, /media_purge_queue/);
   assert.match(legalDocs, /Resend/);
 });

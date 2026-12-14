@@ -29,7 +29,7 @@ export const KOMA_AGE_OPTIONS = [
 ] as const;
 
 export const KOMA_PURPOSE_DESCRIPTIONS: Record<KomaPurposeBadge, string> = {
-  '友だち探し': '同じ大学で気軽に話せる同級生・先輩後輩とつながる',
+  '学内交流': '同じ大学で気軽に話せる同級生・先輩後輩とつながる',
   'ゼミ・研究仲間': '専攻・ゼミ・卒論・資格勉強について情報交換できる仲間を探す',
   'ごはん・カフェ仲間': '昼休みや空きコマに一緒に学食・カフェに行ける仲間探し',
   'テスト勉強仲間': '図書館や講義前後でノート共有・勉強会ができる仲間',
@@ -47,18 +47,12 @@ export const PREFECTURE_REGION_GROUPS = [
   { label: '海外', prefs: ['中国', '韓国', 'アメリカ', 'ベトナム', '台湾', 'タイ', 'インドネシア', 'マレーシア', 'イギリス', 'オーストラリア'] },
 ] as const;
 
-export function parseHeightCm(h: string): number | null {
-  const m = h.match(/(\d{3})/);
-  return m ? Number(m[1]) : null;
-}
-
 export function formatKomaProfileMetaLine(prof: KomaProfile, uni: UniversityName): string {
   const parts: string[] = [];
   if (prof.showFaculty !== false && prof.faculty) parts.push(prof.faculty);
   if (prof.showGrade !== false && prof.yearNum) {
     parts.push(normalizeGradeForUni(`${prof.yearNum}年`, uni));
   }
-  if (prof.gender && prof.gender !== '非公開') parts.push(prof.gender);
   return parts.length > 0 ? parts.join(' · ') : 'キャンパスメンバー';
 }
 

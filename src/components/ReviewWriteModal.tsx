@@ -6,8 +6,8 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { StarRatingPickerModal } from '@/components/CourseReviewsSheet';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import {
-  loadLocalIineBalance,
-  saveLocalIineBalance,
+  loadLocalTalkRequestBalance,
+  saveLocalTalkRequestBalance,
   saveLocalReviewRewardStatus,
   type ReviewRewardStatus,
 } from '@/lib/iapService';
@@ -107,7 +107,7 @@ export function ReviewWriteModal({
 
     let nextCount = currentStatus.reviewCount + 1;
     let rewardUnlocked = isReviewBoostEnabled() && !currentStatus.rewardClaimed && nextCount >= 3;
-    let paidIineStock = currentStatus.paidIineStock + (rewardUnlocked ? 10 : 0);
+    let bonusRequestStock = currentStatus.bonusRequestStock + (rewardUnlocked ? 10 : 0);
     let persistedRemotely = false;
 
     if (
@@ -144,7 +144,7 @@ export function ReviewWriteModal({
           nextCount = Number(row.review_count ?? nextCount);
           rewardUnlocked = Boolean(row.reward_unlocked);
           if (typeof row.paid_iine_stock === 'number') {
-            paidIineStock = row.paid_iine_stock;
+            bonusRequestStock = row.paid_iine_stock;
           }
         }
       } catch (err) {
@@ -158,25 +158,25 @@ export function ReviewWriteModal({
       }
     }
 
-    const curBal = loadLocalIineBalance(userId);
-    const targetPaidStock = rewardUnlocked
-      ? Math.max(paidIineStock, curBal.paidIineStock + 10)
-      : Math.max(paidIineStock, curBal.paidIineStock);
+    const curBal = loadLocalTalkRequestBalance(userId);
+    const targetBonusStock = rewardUnlocked
+      ? Math.max(bonusRequestStock, curBal.bonusRequestStock + 10)
+      : Math.max(bonusRequestStock, curBal.bonusRequestStock);
 
     const nextStatus = saveLocalReviewRewardStatus(
       {
         reviewCount: nextCount,
         rewardClaimed: currentStatus.rewardClaimed || rewardUnlocked || nextCount >= 3,
-        paidIineStock: targetPaidStock,
+        bonusRequestStock: targetBonusStock,
       },
       userId
     );
     if (rewardUnlocked) {
-      saveLocalIineBalance({ paidIineStock: targetPaidStock }, userId);
+      saveLocalTalkRequestBalance({ bonusRequestStock: targetBonusStock }, userId);
       if (typeof window !== 'undefined') {
         window.dispatchEvent(
-          new CustomEvent('komanavi-iine-balance-changed', {
-            detail: { paidIineStock: targetPaidStock },
+          new CustomEvent('komanavi-request-balance-changed', {
+            detail: { bonusRequestStock: targetBonusStock },
           })
         );
       }
@@ -191,7 +191,7 @@ export function ReviewWriteModal({
     });
 
     if (rewardUnlocked) {
-      setCelebrationStock(paidIineStock);
+      setCelebrationStock(bonusRequestStock);
     } else {
       onClose();
     }

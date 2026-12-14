@@ -11,7 +11,7 @@ export type AccountRoleMode = 'student' | 'obog';
 export type ByokAiProvider = 'gemini' | 'openai';
 export type MapRadiusMeters = 500 | 1000 | 1500;
 export type KomaPurposeBadge =
-  | '友だち探し'
+  | '学内交流'
   | 'ゼミ・研究仲間'
   | 'ごはん・カフェ仲間'
   | 'テスト勉強仲間'
@@ -381,14 +381,14 @@ export interface KomaQaItem {
 
 export interface KomaSpecs {
   age?: string;
-  height: string;
+  height?: string;
   birthplace: string;
-  bloodType: string;
+  bloodType?: string;
   mbti: string;
-  alcohol: string;
-  smoking: string;
+  alcohol?: string;
+  smoking?: string;
   holiday: string;
-  replyPace: string;
+  replyPace?: string;
   meetPref: string;
   bio: string;
 }

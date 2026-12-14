@@ -243,8 +243,7 @@ export function ClubDetailView({
               <div className="flex items-start gap-2 min-w-0">
                 <AppIcon name="shield" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0 mt-0.5" />
                 <span className="break-words [overflow-wrap:anywhere] [word-break:normal] leading-snug min-w-0">
-                  在学メール認証必須 · {room.genderPolicy === 'mixed_3plus' ? '男女混合(3名以上)' : '同性限定'}
-
+                  在学メール認証必須 · 3名以上のグループ
                 </span>
               </div>
             </div>

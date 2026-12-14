@@ -89,11 +89,11 @@ import { clearTimetableWidgetSnapshot, requestRealOsPermission, scheduleFirstPer
 import { cancelAllTaskReminderNotifications } from '@/lib/taskNotifications';
 import { checkRealOsPermissions, openNativeAppSettings, requestAllSignupPermissions } from '@/lib/nativePermissions';
 import {
-  consumeIineAtomic,
+  consumeTalkRequestAtomic,
   fetchReviewRewardStatus,
-  getActiveDailyFreeLikeLimit,
-  loadLocalIineBalance,
-  saveLocalIineBalance,
+  getActiveDailyFreeRequestLimit,
+  loadLocalTalkRequestBalance,
+  saveLocalTalkRequestBalance,
 } from '@/lib/iapService';
 import { getSupportedUniversity, getUniversityMeta } from '@/data/universities';
 import { normalizeFacultyForUniversity, resolveCampusForFaculty } from '@/data/universityFaculties';
@@ -243,7 +243,7 @@ import {
   type PushNavigatePayload,
 } from '@/lib/pushNavigation';
 import { ForegroundPushBanner } from '@/components/ForegroundPushBanner';
-import { initRevenueCat, purchaseLikePackNative } from '@/lib/iapService';
+import { initRevenueCat } from '@/lib/iapService';
 import { GUEST_TUTORIAL_STEP_META, INTERACTIVE_TUTORIAL_STEP_META } from '@/data/tutorialStepMeta';
 
 const TutorialOverlay = dynamic(
@@ -1232,9 +1232,9 @@ function KomaNaviAppPageInner() {
       setMyPhotos(mk.photos);
       setMyKonomiCards(mk.konomiCards);
       setMySpecs(mk.specs);
-      setKomaGenderSelf(mk.gender);
+      setKomaGenderSelf('非公開');
       setKomaPurposeBadge(mk.purposeBadge);
-      setKomaShowGender(mk.showGender);
+      setKomaShowGender(false);
       setKomaShowFaculty(mk.showFaculty);
       setKomaShowGrade(mk.showGrade);
       if (mk.qa.length > 0) setMyQaAnswers(mk.qa);
@@ -1417,10 +1417,9 @@ function KomaNaviAppPageInner() {
         const isLegacyDefaultExp = !allowLocalDemo && saved.exp === 650 && !saved.onboarded;
         setExp(isLegacyDefaultExp ? 0 : saved.exp);
       }
-      const localBal = loadLocalIineBalance();
-      if (localBal.welcomePackPurchased) setWelcomePackPurchased(true);
-      if (localBal.paidIineStock > (saved.purchasedLikes ?? 0)) {
-        setPurchasedLikes(localBal.paidIineStock);
+      const localBal = loadLocalTalkRequestBalance();
+      if (localBal.bonusRequestStock > (saved.purchasedLikes ?? 0)) {
+        setPurchasedLikes(localBal.bonusRequestStock);
       }
       if (Array.isArray(saved.boardDirectory)) {
         if (allowLocalDemo) {
@@ -2127,16 +2126,16 @@ function KomaNaviAppPageInner() {
     if (isIapEnabled()) {
       void initRevenueCat(activeUid);
       void fetchReviewRewardStatus(sessionUserId).then((st) => {
-        if (st.paidIineStock > 0) setPurchasedLikes((prev) => Math.max(prev, st.paidIineStock));
+        if (st.bonusRequestStock > 0) setPurchasedLikes((prev) => Math.max(prev, st.bonusRequestStock));
       });
     }
     const onBalChange = (ev: Event) => {
-      const nextStock = Number((ev as CustomEvent<{ paidIineStock?: number }>).detail?.paidIineStock ?? 0);
+      const nextStock = Number((ev as CustomEvent<{ bonusRequestStock?: number }>).detail?.bonusRequestStock ?? 0);
       if (nextStock > 0) {
         setPurchasedLikes((prev) => Math.max(prev, nextStock));
       }
     };
-    window.addEventListener('komanavi-iine-balance-changed', onBalChange);
+    window.addEventListener('komanavi-request-balance-changed', onBalChange);
     if (permPush) {
       void registerNativePushToken({
         userId: activeUid,
@@ -2167,7 +2166,7 @@ function KomaNaviAppPageInner() {
       });
     }
     return () => {
-      window.removeEventListener('komanavi-iine-balance-changed', onBalChange);
+      window.removeEventListener('komanavi-request-balance-changed', onBalChange);
     };
   }, [onboarded, isGuest, sessionUserId, email, uni, permPush, setPermPush, setPurchasedLikes, tutorialIntroPending, showTutorial, tutorialLiveActive, firstPeriodReminder, academicNoticePush]);
 
@@ -5655,34 +5654,10 @@ function KomaNaviAppPageInner() {
                     return free;
                   })()}
                   dailyLikesUsed={dailyLikesUsed}
-                  dailyLikeLimit={getActiveDailyFreeLikeLimit()}
+                  dailyLikeLimit={getActiveDailyFreeRequestLimit()}
                   purchasedLikes={purchasedLikes}
                   welcomePackPurchased={welcomePackPurchased}
                   onOpenLegalCenter={(tab) => setLegalCenterState({ tab: tab ?? 'terms' })}
-                  onPurchaseLikePack={(cnt, _priceLabel, productId) => {
-                    const activeUid = sessionUserId || email || 'local-student';
-                    const pid = productId || `komanavi_iine_${cnt}`;
-                    void purchaseLikePackNative({
-                      userId: activeUid,
-                      productId: pid,
-                      likesGranted: cnt,
-                    }).then((res) => {
-                      if (res.ok) {
-                        const nextStock = typeof res.paidIineStock === 'number' ? res.paidIineStock : purchasedLikes + cnt;
-                        setPurchasedLikes(nextStock);
-                        if (pid === 'komanavi_iine_welcome_15') setWelcomePackPurchased(true);
-                        saveLocalIineBalance(
-                          {
-                            paidIineStock: nextStock,
-                            welcomePackPurchased: welcomePackPurchased || pid === 'komanavi_iine_welcome_15',
-                          },
-                          activeUid
-                        );
-                      } else if (res.error) {
-                        showToast(res.error);
-                      }
-                    });
-                  }}
                   profiles={komaProfiles}
                   threads={unreadSummary.reconciledKomaThreads}
                   incomingIcebreakerRequests={incomingIcebreakerRequests}
@@ -5712,15 +5687,15 @@ function KomaNaviAppPageInner() {
                     const consumesQuota = Boolean(target && !target.liked && (!isFreePick || likeMessage));
                     const isMutualMatch = Boolean(target?.receivedLike);
                     if (consumesQuota) {
-                      void consumeIineAtomic({
+                      void consumeTalkRequestAtomic({
                         targetUserId: profileId,
                         message: likeMessage,
                         currentFreeUsed: dailyLikesUsed,
-                        currentPaidStock: purchasedLikes,
+                        currentBonusStock: purchasedLikes,
                       }).then((res) => {
                         if (res.ok) {
                           setDailyLikesUsed(res.dailyFreeUsed);
-                          setPurchasedLikes(res.paidIineStock);
+                          setPurchasedLikes(res.bonusRequestStock);
                         }
                       });
                     }
@@ -5771,9 +5746,9 @@ function KomaNaviAppPageInner() {
                     setMyKonomiCards(next.konomiCards);
                     setMySpecs(next.specs);
                     setMyPhotos(next.photos);
-                    setKomaGenderSelf(next.gender);
+                    setKomaGenderSelf('非公開');
                     setKomaPurposeBadge(next.purposeBadge);
-                    setKomaShowGender(next.showGender);
+                    setKomaShowGender(false);
                     setKomaShowFaculty(next.showFaculty);
                     setKomaShowGrade(next.showGrade);
                     if (Array.isArray(next.qa)) setMyQaAnswers(next.qa);
@@ -5790,8 +5765,6 @@ function KomaNaviAppPageInner() {
                         nickname: nickname || '学生',
                         faculty,
                         yearNum,
-                        gender: next.gender,
-                        showGender: next.showGender,
                         showFaculty: next.showFaculty,
                         showGrade: next.showGrade,
                         purposeBadge: next.purposeBadge,
@@ -6808,7 +6781,7 @@ function KomaNaviAppPageInner() {
             setMyKonomiCards([]);
             setMyQaAnswers([]);
             setKomaGenderSelf('非公開');
-            setKomaPurposeBadge('友だち探し');
+            setKomaPurposeBadge('学内交流');
             setKomaShowGender(true);
             setKomaShowFaculty(true);
             setKomaShowGrade(true);
@@ -6909,8 +6882,8 @@ function KomaNaviAppPageInner() {
             setFirstPeriodReminder(true);
             setAcademicNoticePush(true);
             setAcademicNoticePushPreference(true);
-            setKomaGenderSelf('男性');
-            setKomaPurposeBadge('友だち探し');
+            setKomaGenderSelf('非公開');
+            setKomaPurposeBadge('学内交流');
             setMyPrivateCustomCards([]);
             setDailyLikesUsed(0);
             setKomaShowGender(true);
@@ -6920,14 +6893,9 @@ function KomaNaviAppPageInner() {
             setMyKonomiCards([]);
             setMyQaAnswers([]);
             setMySpecs({
-              height: '165cm',
               birthplace: '',
-              bloodType: 'A型',
-              mbti: 'ENFJ',
-              alcohol: '飲まない',
-              smoking: '吸わない',
+              mbti: '未設定',
               holiday: '',
-              replyPace: '1日に数回',
               meetPref: '',
               bio: '',
             });

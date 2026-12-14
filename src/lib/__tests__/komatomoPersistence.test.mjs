@@ -101,12 +101,13 @@ test('upsertLiveKomaProfile omits nonexistent show_gender column and upserts val
   assert.equal(upsertCalls.length, 1);
   const { payload, options } = upsertCalls[0];
   assert.equal('show_gender' in payload, false);
+  assert.equal('gender' in payload, false);
   assert.equal(payload.user_id, uid);
   assert.equal(payload.university_id, 'ritsumeikan');
   assert.equal(payload.is_active, true);
-  assert.equal(payload.gender, '男性');
   assert.equal(payload.campus_purpose_category, 'study_group');
-  assert.equal(payload.specs.showGender, true);
+  assert.equal('showGender' in payload.specs, false);
+  assert.equal('gender' in payload.specs, false);
   assert.equal(payload.specs.purposeBadge, 'テスト勉強仲間');
   assert.equal(payload.qa_answers.length, 1);
   assert.equal(options?.onConflict, 'user_id');
@@ -226,9 +227,9 @@ test('fetchRemoteWorkspace restores myKomaProfile from komatomo_profiles when lo
   assert.equal(snap.myKomaProfile.photos.length, 1);
   assert.equal(snap.myKomaProfile.photos[0].customUrl, 'https://cdn.example.com/koma_1.webp');
   assert.deepEqual([...snap.myKomaProfile.konomiCards], ['映画・ドラマ', 'カフェ巡り・珈琲']);
-  assert.equal(snap.myKomaProfile.gender, '女性');
+  assert.equal(snap.myKomaProfile.gender, undefined);
   assert.equal(snap.myKomaProfile.purposeBadge, 'ごはん・カフェ仲間');
-  assert.equal(snap.myKomaProfile.showGender, true);
+  assert.equal(snap.myKomaProfile.showGender, undefined);
   assert.equal(snap.myKomaProfile.showFaculty, false);
   assert.equal(snap.myKomaProfile.showGrade, true);
   assert.equal(snap.myKomaProfile.specs.birthplace, '大阪府');

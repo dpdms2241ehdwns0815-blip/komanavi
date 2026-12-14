@@ -17,14 +17,9 @@ const DEFAULT_KONOMI_CARDS = [
 ];
 
 const DEFAULT_KOMA_SPECS: KomaSpecs = {
-  height: '非公開',
   birthplace: '',
-  bloodType: '非公開',
   mbti: '未設定',
-  alcohol: '非公開',
-  smoking: '非公開',
   holiday: '',
-  replyPace: 'マイペース',
   meetPref: '',
   bio: '',
 };
@@ -36,7 +31,7 @@ const DEFAULT_KOMA_SPECS: KomaSpecs = {
 export function useKomaProfileState() {
   const [komaProfiles, setKomaProfiles] = useState<KomaProfile[]>([]);
   const [komaThreads, setKomaThreads] = useState<KomaThread[]>([]);
-  const [komaPurposeBadge, setKomaPurposeBadge] = useState<KomaPurposeBadge>('友だち探し');
+  const [komaPurposeBadge, setKomaPurposeBadge] = useState<KomaPurposeBadge>('学内交流');
   const [myPrivateCustomCards, setMyPrivateCustomCards] = useState<string[]>([]);
   const [dailyLikesUsed, setDailyLikesUsed] = useState(0);
   const [komaGenderSelf, setKomaGenderSelf] = useState<'男性' | '女性' | '非公開'>('非公開');

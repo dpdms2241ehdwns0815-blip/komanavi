@@ -151,7 +151,8 @@ function getJstClockLabel(): string {
 function isCommuteWindowJst(nowMs: number = Date.now()): boolean {
   const jst = new Date(nowMs + 9 * 3600_000);
   const mins = jst.getUTCHours() * 60 + jst.getUTCMinutes();
-  return (mins >= 6 * 60 && mins <= 10 * 60 + 30) || (mins >= 15 * 60 && mins <= 22 * 60);
+  // Covers the full weekday 07:00~21:30 JST peak schedule (morning, lunch, evening)
+  return mins >= 7 * 60 && mins <= 21 * 60 + 30;
 }
 
 function normalizeTransitMatchText(input: string): string {

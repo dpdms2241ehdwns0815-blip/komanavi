@@ -28,6 +28,7 @@ const {
   buildUniversityFallbackNotices,
   composeEffectiveNotices,
   findMatchingEnrolledCourse,
+  formatHomeNoticeSummaryCard,
 } = await import('../noticeEngine.ts');
 const {
   preserveMandatoryOfficialThread,
@@ -957,4 +958,46 @@ test('13. Schedule notice reflection excludes 【自動購読】 banners, parses
   assert.ok(pageSrc.includes('addRemoteTimetableCourse(remotePlanId, updatedCourse)'));
   const ttSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
   assert.ok(ttSrc.includes("c.status === 'makeup'") && ttSrc.includes('補講'));
+});
+
+test('14. Home horizontal summary cards format 交通フォロー & 履修中 without awkward wraps or ellipses on 360px', () => {
+  const transitWithFav = buildUniversityFallbackNotices('立命館大学', [], {
+    faculty: '法学部',
+    favoriteStations: ['西院駅'],
+  }).find((n) => n.category === 'transit');
+  assert.ok(transitWithFav);
+  const transitCard = formatHomeNoticeSummaryCard(transitWithFav, transitWithFav.time);
+  assert.equal(transitCard.tag, '★ 交通フォロー');
+  assert.equal(transitCard.headerRight, '西院駅');
+  assert.deepEqual(transitCard.titleLines, ['主要駅・路線の運行情報', 'リアルタイムでお知らせ']);
+  assert.deepEqual(transitCard.subtitleLines, ['衣笠キャンパス最寄り駅 (西院駅)']);
+
+  const enrolledCourseNotices = buildUniversityFallbackNotices(
+    '立命館大学',
+    Array.from({ length: 10 }, (_, idx) => ({
+      id: `c_${idx}`,
+      day: idx % 5,
+      period: 1,
+      name: `科目${idx + 1}`,
+      room: '101',
+      prof: '担当',
+      credits: 2,
+      colorIdx: 0,
+      grade: 'A',
+      absences: 0,
+      examInfo: '',
+      reviews: [],
+    }))
+  );
+  const courseSummaryNotice = enrolledCourseNotices.find((n) => n.id.startsWith('fallback_course_summary_'));
+  assert.ok(courseSummaryNotice);
+  const courseCard = formatHomeNoticeSummaryCard(courseSummaryNotice, courseSummaryNotice.time);
+  assert.equal(courseCard.tag, '履修中');
+  assert.equal(courseCard.headerRight, '10科目');
+  assert.deepEqual(courseCard.titleLines, ['登録中の時間割']);
+  assert.deepEqual(courseCard.subtitleLines, ['履修科目の講義・教室情報', '時間割を確認する']);
+
+  const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.ok(homeSrc.includes('w-[276px] sm:w-[308px]'));
+  assert.ok(homeSrc.includes('formatHomeNoticeSummaryCard'));
 });

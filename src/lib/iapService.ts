@@ -2,19 +2,19 @@
 
 import { Capacitor } from '@capacitor/core';
 import { isIapEnabled } from '@/config/appMode';
-import { recordLikePackPurchase } from '@/lib/liveLocationAndPush';
 import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 
 const RC_IOS_KEY = process.env.NEXT_PUBLIC_REVENUECAT_IOS_KEY ?? '';
 const RC_ANDROID_KEY = process.env.NEXT_PUBLIC_REVENUECAT_ANDROID_KEY ?? '';
-const LOCAL_REVIEW_STATUS_KEY = 'komanavi_review_iine_reward_v2';
-const LOCAL_IINE_LEDGER_KEY = 'komanavi_iine_balance_v2';
+const LOCAL_REVIEW_STATUS_KEY = 'komanavi_review_request_reward_v2';
+const LEGACY_LOCAL_REVIEW_STATUS_KEY = 'komanavi_review_iine_reward_v2';
+const LOCAL_REQUEST_LEDGER_KEY = 'komanavi_request_balance_v2';
+const LEGACY_LOCAL_REQUEST_LEDGER_KEY = 'komanavi_iine_balance_v2';
 
-export const DAILY_FREE_IINE_LIMIT = 10;
-export const MVP_DAILY_FREE_IINE_LIMIT = 10;
-export const SUPER_IINE_COST = 3;
-export const NORMAL_IINE_COST = 1;
+export const DAILY_FREE_TALK_REQUEST_LIMIT = 10;
+export const MVP_DAILY_FREE_TALK_REQUEST_LIMIT = 10;
+export const TALK_REQUEST_COST = 1;
 
 const TOKYO_CLOCK_FORMATTER = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Tokyo',
@@ -31,8 +31,8 @@ const TOKYO_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 });
 
-export function getActiveDailyFreeLikeLimit(): number {
-  return isIapEnabled() ? DAILY_FREE_IINE_LIMIT : MVP_DAILY_FREE_IINE_LIMIT;
+export function getActiveDailyFreeRequestLimit(): number {
+  return isIapEnabled() ? DAILY_FREE_TALK_REQUEST_LIMIT : MVP_DAILY_FREE_TALK_REQUEST_LIMIT;
 }
 
 export function getJstResetCountdownLabel(now = new Date()): string {
@@ -45,46 +45,10 @@ export function getJstResetCountdownLabel(now = new Date()): string {
   return `毎日0:00リセット · あと${hLeft}時間${String(mLeft).padStart(2, '0')}分`;
 }
 
-export interface LikePackItem {
-  productId: string;
-  count: number;
-  priceLabel: string;
-  tag: string;
-  welcomeOnly?: boolean;
-}
-
-export const LIKE_PACK_CATALOG: LikePackItem[] = [
-  {
-    productId: 'komanavi_iine_welcome_15',
-    count: 15,
-    priceLabel: '¥160',
-    tag: '初回限定・1.5倍',
-    welcomeOnly: true,
-  },
-  {
-    productId: 'komanavi_iine_10',
-    count: 10,
-    priceLabel: '¥160',
-    tag: 'ライト',
-  },
-  {
-    productId: 'komanavi_iine_30',
-    count: 30,
-    priceLabel: '¥380',
-    tag: '人気・20%お得',
-  },
-  {
-    productId: 'komanavi_iine_100',
-    count: 100,
-    priceLabel: '¥980',
-    tag: 'まとめ買い・39%お得',
-  },
-];
-
 export interface ReviewRewardStatus {
   reviewCount: number;
   rewardClaimed: boolean;
-  paidIineStock: number;
+  bonusRequestStock: number;
 }
 
 export function getTokyoDateStr(now = new Date()): string {
@@ -98,17 +62,23 @@ function scopedStorageKey(baseKey: string, userId?: string | null): string {
 
 export function loadLocalReviewRewardStatus(userId?: string | null): ReviewRewardStatus {
   if (typeof window === 'undefined') {
-    return { reviewCount: 0, rewardClaimed: false, paidIineStock: 0 };
+    return { reviewCount: 0, rewardClaimed: false, bonusRequestStock: 0 };
   }
   const key = scopedStorageKey(LOCAL_REVIEW_STATUS_KEY, userId);
+  const legacyKey = scopedStorageKey(LEGACY_LOCAL_REVIEW_STATUS_KEY, userId);
+  type LegacyRewardShape = Partial<ReviewRewardStatus> & { paidIineStock?: number };
   const parsed =
-    readCachedJson<Partial<ReviewRewardStatus> | null>(key, null) ??
-    (userId ? readCachedJson<Partial<ReviewRewardStatus> | null>(LOCAL_REVIEW_STATUS_KEY, null) : null);
-  if (!parsed) return { reviewCount: 0, rewardClaimed: false, paidIineStock: 0 };
+    readCachedJson<LegacyRewardShape | null>(key, null) ??
+    readCachedJson<LegacyRewardShape | null>(legacyKey, null) ??
+    (userId
+      ? readCachedJson<LegacyRewardShape | null>(LOCAL_REVIEW_STATUS_KEY, null) ??
+        readCachedJson<LegacyRewardShape | null>(LEGACY_LOCAL_REVIEW_STATUS_KEY, null)
+      : null);
+  if (!parsed) return { reviewCount: 0, rewardClaimed: false, bonusRequestStock: 0 };
   return {
     reviewCount: Number(parsed.reviewCount ?? 0),
     rewardClaimed: Boolean(parsed.rewardClaimed),
-    paidIineStock: Number(parsed.paidIineStock ?? 0),
+    bonusRequestStock: Number(parsed.bonusRequestStock ?? parsed.paidIineStock ?? 0),
   };
 }
 
@@ -120,7 +90,7 @@ export function saveLocalReviewRewardStatus(
   const next: ReviewRewardStatus = {
     reviewCount: status.reviewCount ?? prev.reviewCount,
     rewardClaimed: status.rewardClaimed ?? prev.rewardClaimed,
-    paidIineStock: status.paidIineStock ?? prev.paidIineStock,
+    bonusRequestStock: status.bonusRequestStock ?? prev.bonusRequestStock,
   };
   writeCachedJson(scopedStorageKey(LOCAL_REVIEW_STATUS_KEY, userId), next);
   return next;
@@ -143,7 +113,7 @@ export async function fetchReviewRewardStatus(userId?: string | null): Promise<R
         {
           reviewCount: Math.max(local.reviewCount, Number(row.review_count ?? 0)),
           rewardClaimed: Boolean(row.review_reward_claimed) || local.rewardClaimed,
-          paidIineStock: Number(row.paid_iine_stock ?? local.paidIineStock),
+          bonusRequestStock: Number(row.paid_iine_stock ?? local.bonusRequestStock),
         },
         userId
       );
@@ -154,67 +124,70 @@ export async function fetchReviewRewardStatus(userId?: string | null): Promise<R
   return local;
 }
 
-export interface IineBalanceSnapshot {
+export interface TalkRequestBalanceSnapshot {
   dailyFreeUsed: number;
   dailyFreeDate: string;
-  paidIineStock: number;
-  welcomePackPurchased: boolean;
+  bonusRequestStock: number;
 }
 
-export function loadLocalIineBalance(userId?: string | null): IineBalanceSnapshot {
+export function loadLocalTalkRequestBalance(userId?: string | null): TalkRequestBalanceSnapshot {
   const today = getTokyoDateStr();
   if (typeof window === 'undefined') {
-    return { dailyFreeUsed: 0, dailyFreeDate: today, paidIineStock: 0, welcomePackPurchased: false };
+    return { dailyFreeUsed: 0, dailyFreeDate: today, bonusRequestStock: 0 };
   }
-  const key = scopedStorageKey(LOCAL_IINE_LEDGER_KEY, userId);
+  const key = scopedStorageKey(LOCAL_REQUEST_LEDGER_KEY, userId);
+  const legacyKey = scopedStorageKey(LEGACY_LOCAL_REQUEST_LEDGER_KEY, userId);
+  type LegacyBalanceShape = Partial<TalkRequestBalanceSnapshot> & { paidIineStock?: number };
   const parsed =
-    readCachedJson<Partial<IineBalanceSnapshot> | null>(key, null) ??
-    (userId ? readCachedJson<Partial<IineBalanceSnapshot> | null>(LOCAL_IINE_LEDGER_KEY, null) : null);
-  if (!parsed) return { dailyFreeUsed: 0, dailyFreeDate: today, paidIineStock: 0, welcomePackPurchased: false };
+    readCachedJson<LegacyBalanceShape | null>(key, null) ??
+    readCachedJson<LegacyBalanceShape | null>(legacyKey, null) ??
+    (userId
+      ? readCachedJson<LegacyBalanceShape | null>(LOCAL_REQUEST_LEDGER_KEY, null) ??
+        readCachedJson<LegacyBalanceShape | null>(LEGACY_LOCAL_REQUEST_LEDGER_KEY, null)
+      : null);
+  if (!parsed) return { dailyFreeUsed: 0, dailyFreeDate: today, bonusRequestStock: 0 };
   const isSameDay = parsed.dailyFreeDate === today;
   return {
     dailyFreeUsed: isSameDay ? Number(parsed.dailyFreeUsed ?? 0) : 0,
     dailyFreeDate: today,
-    paidIineStock: Math.max(0, Number(parsed.paidIineStock ?? 0)),
-    welcomePackPurchased: Boolean(parsed.welcomePackPurchased),
+    bonusRequestStock: Math.max(0, Number(parsed.bonusRequestStock ?? parsed.paidIineStock ?? 0)),
   };
 }
 
-export function saveLocalIineBalance(
-  snap: Partial<IineBalanceSnapshot>,
+export function saveLocalTalkRequestBalance(
+  snap: Partial<TalkRequestBalanceSnapshot>,
   userId?: string | null
-): IineBalanceSnapshot {
-  const prev = loadLocalIineBalance(userId);
-  const next: IineBalanceSnapshot = {
+): TalkRequestBalanceSnapshot {
+  const prev = loadLocalTalkRequestBalance(userId);
+  const next: TalkRequestBalanceSnapshot = {
     dailyFreeUsed: Math.max(0, snap.dailyFreeUsed ?? prev.dailyFreeUsed),
     dailyFreeDate: getTokyoDateStr(),
-    paidIineStock: Math.max(0, snap.paidIineStock ?? prev.paidIineStock),
-    welcomePackPurchased: snap.welcomePackPurchased ?? prev.welcomePackPurchased,
+    bonusRequestStock: Math.max(0, snap.bonusRequestStock ?? prev.bonusRequestStock),
   };
-  writeCachedJson(scopedStorageKey(LOCAL_IINE_LEDGER_KEY, userId), next);
+  writeCachedJson(scopedStorageKey(LOCAL_REQUEST_LEDGER_KEY, userId), next);
   return next;
 }
 
-export async function consumeIineAtomic(params: {
+export async function consumeTalkRequestAtomic(params: {
   targetUserId: string;
   message?: string;
   currentFreeUsed: number;
-  currentPaidStock: number;
+  currentBonusStock: number;
 }): Promise<{
   ok: boolean;
   needPack?: boolean;
   dailyFreeUsed: number;
-  paidIineStock: number;
+  bonusRequestStock: number;
   cost: number;
 }> {
-  const cleanMsg = (params.message ?? '').trim();
-  const cost = cleanMsg.length > 0 ? SUPER_IINE_COST : NORMAL_IINE_COST;
+  const cost = TALK_REQUEST_COST;
 
   if (isSupabaseConfigured && supabase) {
     try {
+      // Always pass p_message: null so DB quota deducts uniform 1 unit per talk request
       const { data, error } = await supabase.rpc('consume_iine_v10', {
         p_target_user_id: params.targetUserId,
-        p_message: cleanMsg || null,
+        p_message: null,
       });
       if (!error && data && typeof data === 'object') {
         const res = data as {
@@ -228,18 +201,18 @@ export async function consumeIineAtomic(params: {
             ok: false,
             needPack: true,
             dailyFreeUsed: Number(res.daily_free_iine_used ?? params.currentFreeUsed),
-            paidIineStock: Number(res.paid_iine_stock ?? params.currentPaidStock),
+            bonusRequestStock: Number(res.paid_iine_stock ?? params.currentBonusStock),
             cost,
           };
         }
-        const nextSnap = saveLocalIineBalance({
+        const nextSnap = saveLocalTalkRequestBalance({
           dailyFreeUsed: Number(res.daily_free_iine_used ?? params.currentFreeUsed),
-          paidIineStock: Number(res.paid_iine_stock ?? params.currentPaidStock),
+          bonusRequestStock: Number(res.paid_iine_stock ?? params.currentBonusStock),
         });
         return {
           ok: true,
           dailyFreeUsed: nextSnap.dailyFreeUsed,
-          paidIineStock: nextSnap.paidIineStock,
+          bonusRequestStock: nextSnap.bonusRequestStock,
           cost,
         };
       }
@@ -248,25 +221,25 @@ export async function consumeIineAtomic(params: {
     }
   }
 
-  const freeLeft = Math.max(0, getActiveDailyFreeLikeLimit() - params.currentFreeUsed);
-  if (freeLeft + params.currentPaidStock < cost) {
+  const freeLeft = Math.max(0, getActiveDailyFreeRequestLimit() - params.currentFreeUsed);
+  if (freeLeft + params.currentBonusStock < cost) {
     return {
       ok: false,
       needPack: isIapEnabled(),
       dailyFreeUsed: params.currentFreeUsed,
-      paidIineStock: params.currentPaidStock,
+      bonusRequestStock: params.currentBonusStock,
       cost,
     };
   }
   const freeConsumed = Math.min(freeLeft, cost);
   const stockConsumed = cost - freeConsumed;
   const nextFreeUsed = params.currentFreeUsed + freeConsumed;
-  const nextPaidStock = params.currentPaidStock - stockConsumed;
-  saveLocalIineBalance({ dailyFreeUsed: nextFreeUsed, paidIineStock: nextPaidStock });
+  const nextBonusStock = params.currentBonusStock - stockConsumed;
+  saveLocalTalkRequestBalance({ dailyFreeUsed: nextFreeUsed, bonusRequestStock: nextBonusStock });
   return {
     ok: true,
     dailyFreeUsed: nextFreeUsed,
-    paidIineStock: nextPaidStock,
+    bonusRequestStock: nextBonusStock,
     cost,
   };
 }
@@ -298,54 +271,6 @@ export async function initRevenueCat(appUserID?: string): Promise<void> {
   } catch {
     // Safe fallback when StoreKit/Billing is not configured
   }
-}
-
-export async function purchaseLikePackNative(params: {
-  userId: string;
-  productId: string;
-  likesGranted: number;
-}): Promise<{ ok: boolean; transactionId?: string; paidIineStock?: number; error?: string }> {
-  if (!isIapEnabled()) {
-    return { ok: false, error: '現在この機能は提供されていません' };
-  }
-  const Purchases = await getPurchasesModule();
-
-  if (Purchases && rcConfigured) {
-    try {
-      const offerings = await Purchases.getOfferings();
-      const pkg = offerings.current?.availablePackages.find(
-        (p) => p.product.identifier === params.productId || p.identifier === params.productId
-      );
-      if (pkg) {
-        const res = await Purchases.purchasePackage({ aPackage: pkg });
-        const txId = res.transaction?.transactionIdentifier || `rc_${Date.now()}`;
-        await recordLikePackPurchase({
-          userId: params.userId,
-          productId: params.productId,
-          likesGranted: params.likesGranted,
-          transactionId: txId,
-        });
-        return { ok: true, transactionId: txId };
-      }
-      return { ok: false, error: '対象の商品が見つかりませんでした。' };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.toLowerCase().includes('cancel')) {
-        return { ok: false, error: 'キャンセルされました' };
-      }
-      return { ok: false, error: msg };
-    }
-  }
-
-  // Safe fallback for non-native / unconfigured dev preview (granting happens via server webhook only)
-  const txId = `dev_${params.productId}_${Date.now()}`;
-  const res = await recordLikePackPurchase({
-    userId: params.userId,
-    productId: params.productId,
-    likesGranted: params.likesGranted,
-    transactionId: txId,
-  });
-  return { ok: res.ok, transactionId: txId };
 }
 
 export async function restorePurchasesNative(): Promise<{ ok: boolean }> {

@@ -2501,12 +2501,6 @@ export function CampusInstagramFeed({
                       ? `${resolvedProfileTarget.year}（非公開）`
                       : null
                     : resolvedProfileTarget.year;
-                const cleanGender =
-                  resolvedProfileTarget.gender &&
-                  resolvedProfileTarget.gender !== '非公開' &&
-                  resolvedProfileTarget.gender !== '未設定'
-                    ? resolvedProfileTarget.gender
-                    : null;
                 const cleanAge =
                   resolvedProfileTarget.age &&
                   resolvedProfileTarget.age !== '非公開' &&
@@ -2682,11 +2676,6 @@ export function CampusInstagramFeed({
                           <span className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] truncate">
                             {resolvedProfileTarget.purposeBadge || '学内交流'}
                           </span>
-                          {cleanGender && (
-                            <span className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] shrink-0">
-                              {cleanGender}
-                            </span>
-                          )}
                           {cleanBirthplace && (
                             <span className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] truncate">
                               {cleanBirthplace}出身
@@ -2751,7 +2740,7 @@ export function CampusInstagramFeed({
                                 )}
                               </span>
                               <span className="text-[12.5px] font-semibold text-[var(--kn-text-primary)] truncate">
-                                ボイス自己紹介を聴く
+                                音声プロフィールを聴く
                               </span>
                             </span>
                             <span className="font-num text-[11.5px] font-semibold text-[var(--kn-text-secondary)] shrink-0">

@@ -23,6 +23,7 @@ import { fetchGuestPostDetail } from '@/lib/guestBoardService';
 import { checkGuestPostReadQuota, loadGuestSessionState } from '@/lib/guestSession';
 import { hapticLight } from '@/lib/haptics';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
+import { formatHomeNoticeSummaryCard } from '@/lib/noticeEngine';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { useProgressiveList, useVirtualListWindow } from '@/hooks/useProgressiveList';
@@ -1777,8 +1778,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 )}
               </button>
             )}
-            <button onClick={props.onOpenMyPage} aria-label="マイページ" className="kn-home-disc w-10 h-10 rounded-full smooth-tap flex items-center justify-center">
-              <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-9 h-9" framed />
+            <button onClick={props.onOpenMyPage} aria-label="マイページ" className="w-[38px] h-[38px] rounded-full overflow-hidden smooth-tap flex items-center justify-center shrink-0">
+              <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-full h-full" />
             </button>
           </>
         }
@@ -2043,37 +2044,53 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         className="px-3.5 pb-3.5 flex items-stretch gap-2.5 overflow-x-auto no-scrollbar touch-manipulation cursor-grab active:cursor-grabbing"
       >
         {props.notices.map((n) => {
-          const rawBody = (n.detail ?? '').replace(/\s+/g, ' ').trim();
-          const hasDistinctIntro = rawBody.length > 0 && rawBody !== n.title.trim();
-          const introSnippet = hasDistinctIntro
-            ? rawBody.length > 46
-              ? `${rawBody.slice(0, 46)}…`
-              : rawBody
-            : '';
+          const fallbackRight = formatNoticeRelativeDate(n.publishedAtIso || n.time, { now: liveNowMs });
+          const card = formatHomeNoticeSummaryCard(n, fallbackRight);
           return (
             <div
               key={n.id}
               onClick={() => setActiveNotice(n)}
-              className="kn-section-card w-[clamp(248px,74vw,340px)] shrink-0 p-3.5 cursor-pointer hover:bg-[var(--kn-surface-hover)] transition-colors kn-press flex flex-col justify-between"
+              className="kn-section-card w-[276px] sm:w-[308px] shrink-0 p-3.5 cursor-pointer hover:bg-[var(--kn-surface-hover)] transition-colors kn-press flex flex-col justify-between"
             >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold truncate text-[var(--kn-text-primary)]">
+              <div className="min-w-0">
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold shrink-0 whitespace-nowrap text-[var(--kn-text-primary)]">
                     <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-[var(--kn-status-danger)]" />
-                    {n.tag}
+                    {card.tag}
                   </span>
-                  <span className="font-num text-[11px] text-[var(--kn-text-muted)] shrink-0">
-                    {formatNoticeRelativeDate(n.publishedAtIso || n.time, { now: liveNowMs })}
+                  <span className="font-num text-[11px] text-[var(--kn-text-muted)] min-w-0 truncate text-right">
+                    {card.headerRight}
                   </span>
                 </div>
-                <div className="text-[13px] font-bold text-[var(--kn-text-primary)] mt-1.5 line-clamp-2 leading-snug">{n.title}</div>
-                {introSnippet && (
-                  <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1 line-clamp-1 leading-snug">
-                    {introSnippet}
+                <div
+                  className={`mt-1.5 text-[14px] font-bold text-[var(--kn-text-primary)] leading-[1.35] [word-break:normal] [overflow-wrap:break-word] ${
+                    card.isSummaryLayout ? '' : 'line-clamp-2'
+                  }`}
+                >
+                  {card.titleLines.map((line, i) => (
+                    <span key={i} className="block">
+                      {line}
+                    </span>
+                  ))}
+                </div>
+                {card.subtitleLines.length > 0 && (
+                  <p
+                    className={`mt-1.5 text-[12px] text-[var(--kn-text-secondary)] leading-[1.4] [word-break:normal] [overflow-wrap:break-word] ${
+                      card.isSummaryLayout ? '' : 'line-clamp-2'
+                    }`}
+                  >
+                    {card.subtitleLines.map((line, i) => (
+                      <span
+                        key={i}
+                        className={card.subtitleLines.length === 1 && card.isSummaryLayout ? 'block truncate' : 'block'}
+                      >
+                        {line}
+                      </span>
+                    ))}
                   </p>
                 )}
               </div>
-              <div className="mt-2 text-[11px] font-semibold text-[var(--kn-text-secondary)] flex items-center justify-end">
+              <div className="mt-2.5 text-[11px] font-semibold text-[var(--kn-text-secondary)] flex items-center justify-end shrink-0">
                 <span>もっと見る ›</span>
               </div>
             </div>

@@ -171,14 +171,10 @@ export interface KomaOnboardingWizardProps {
   setGatePhotos: React.Dispatch<React.SetStateAction<KomaPhotoItem[]>>;
   draftPurpose: KomaPurposeBadge | '';
   setDraftPurpose: React.Dispatch<React.SetStateAction<KomaPurposeBadge | ''>>;
-  draftGender: '男性' | '女性' | '';
-  setDraftGender: React.Dispatch<React.SetStateAction<'男性' | '女性' | ''>>;
   draftShowFaculty: boolean;
   setDraftShowFaculty: React.Dispatch<React.SetStateAction<boolean>>;
   draftShowGrade: boolean;
   setDraftShowGrade: React.Dispatch<React.SetStateAction<boolean>>;
-  excludeSameDeptAndYear: boolean;
-  setExcludeSameDeptAndYear: React.Dispatch<React.SetStateAction<boolean>>;
   draftSpecs: KomaSpecs;
   setDraftSpecs: React.Dispatch<React.SetStateAction<KomaSpecs>>;
   prefRegion: string;
@@ -208,14 +204,10 @@ export function KomaOnboardingWizard({
   setGatePhotos,
   draftPurpose,
   setDraftPurpose,
-  draftGender,
-  setDraftGender,
   draftShowFaculty,
   setDraftShowFaculty,
   draftShowGrade,
   setDraftShowGrade,
-  excludeSameDeptAndYear,
-  setExcludeSameDeptAndYear,
   draftSpecs,
   setDraftSpecs,
   prefRegion,
@@ -336,7 +328,7 @@ export function KomaOnboardingWizard({
           }
         }
       } else {
-        if (realPhotos.length < 2) return `異なる写真を2枚以上登録してください（現在 ${realPhotos.length}枚）`;
+        if (realPhotos.length < 1) return `写真を1枚以上登録してください（現在 ${realPhotos.length}枚）`;
         for (let i = 0; i < realPhotos.length; i++) {
           if (!realPhotos[i].caption.trim()) continue;
           const capCheck = detectCommunitySafetyViolation(realPhotos[i].caption);
@@ -347,7 +339,6 @@ export function KomaOnboardingWizard({
       }
     } else if (step === 2) {
       if (!draftPurpose) return '主な利用目的を1つ選択してください';
-      if (!draftGender) return '性別（男性・女性）を選択してください';
       if (!draftSpecs.age) return '年齢（18〜29歳）を選択してください';
     } else if (step === 3) {
       if (draftSpecs.meetPref.trim().length < 2) {
@@ -469,7 +460,7 @@ export function KomaOnboardingWizard({
                   }`}
                 >
                   <AppIcon name="camera" className="w-3.5 h-3.5" />
-                  <span>写真（2枚以上）</span>
+                  <span>写真（1枚以上）</span>
                 </button>
                 <button
                   type="button"
@@ -540,7 +531,7 @@ export function KomaOnboardingWizard({
                         <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
                           {realPhotos.length + 1}枚目を追加
                         </div>
-                        <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">2枚以上必須</div>
+                        <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">1枚以上必須</div>
                       </div>
                       <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => void onGatePhotoUpload(e)} />
                     </label>
@@ -680,29 +671,10 @@ export function KomaOnboardingWizard({
 
               <section className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">性別 · 年齢</span>
+                  <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">年齢</span>
                   <span className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)]">
-                    {draftGender && draftSpecs.age ? `${draftGender} · ${draftSpecs.age}` : '未選択'}
+                    {draftSpecs.age || '未選択'}
                   </span>
-                </div>
-                <div className="grid grid-cols-2 gap-1 p-1 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)]">
-                  {(['男性', '女性'] as const).map((g) => (
-                    <button
-                      key={g}
-                      type="button"
-                      onClick={() => {
-                        setWizardError(null);
-                        setDraftGender(g);
-                      }}
-                      className={`py-1.5 rounded-[var(--kn-radius-sm)] text-[12.5px] font-bold transition-colors smooth-tap ${
-                        draftGender === g
-                          ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
-                          : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                      }`}
-                    >
-                      {g}
-                    </button>
-                  ))}
                 </div>
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--kn-text-secondary)]">
@@ -726,7 +698,6 @@ export function KomaOnboardingWizard({
                   {[
                     { label: '学部を表示', checked: draftShowFaculty, toggle: () => setDraftShowFaculty(!draftShowFaculty) },
                     { label: '学年を表示', checked: draftShowGrade, toggle: () => setDraftShowGrade(!draftShowGrade) },
-                    { label: '同じ専攻・学年を除外', checked: excludeSameDeptAndYear, toggle: () => setExcludeSameDeptAndYear(!excludeSameDeptAndYear) },
                   ].map((row) => (
                     <button
                       key={row.label}

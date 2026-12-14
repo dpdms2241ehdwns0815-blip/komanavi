@@ -453,3 +453,93 @@ export function composeEffectiveNotices(params: {
   // Sort important alerts (e.g., rail disruptions, cancelled enrolled courses) first while preserving order
   return deduped.sort((a, b) => Number(b.important) - Number(a.important)).slice(0, 18);
 }
+
+export interface HomeNoticeCardDisplay {
+  tag: string;
+  headerRight: string;
+  isSummaryLayout: boolean;
+  titleLines: string[];
+  subtitleLines: string[];
+}
+
+/**
+ * Formats Home horizontal summary cards for 360px viewports without mid-phrase
+ * line breaks, split parentheses, or premature ellipsis clipping.
+ */
+export function formatHomeNoticeSummaryCard(
+  notice: NoticeItem,
+  fallbackHeaderRight: string
+): HomeNoticeCardDisplay {
+  if (
+    notice.id.startsWith('fallback_transit_') ||
+    (notice.category === 'transit' && notice.title === '主要駅・路線の運行情報をリアルタイムでお知らせします')
+  ) {
+    const timeParts = (notice.time ?? '').split(' · ').map((s) => s.trim()).filter(Boolean);
+    const campusFromTime = timeParts.length >= 2 ? timeParts[0] : '';
+    const stationRawFromTime = timeParts.length >= 2 ? timeParts.slice(1).join(' · ') : '';
+    const unwrappedTimeStation = stationRawFromTime
+      .replace(/^[^（]+（([^）]+)）$/, '$1')
+      .replace(/\s+他\d+駅$/, '')
+      .trim();
+
+    const campusDetailMatch = (notice.detail ?? '').match(/^(.+?)キャンパスの最寄り/);
+    const rawCampus = campusDetailMatch?.[1]?.trim() || campusFromTime;
+    const campusLabel = rawCampus
+      ? `${rawCampus.replace(/キャンパス$/, '')}キャンパス`
+      : '';
+
+    const detailStationMatch = (notice.detail ?? '').match(/利用駅:\s*([^\n]+)/);
+    const firstDetailStation = (detailStationMatch?.[1] ?? '')
+      .split(/\s+他\d+駅|[・/]/)
+      .map((s) => s.trim())
+      .filter(Boolean)[0] ?? '';
+
+    const timeStationTokens = unwrappedTimeStation
+      .split('・')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const preferredTimeStation =
+      timeStationTokens.find((s) => s.endsWith('駅')) ?? timeStationTokens[0] ?? '';
+
+    const headerRight = unwrappedTimeStation || firstDetailStation || fallbackHeaderRight;
+    const nearestStation = preferredTimeStation || firstDetailStation;
+    const subtitleLine =
+      campusLabel && nearestStation
+        ? `${campusLabel}最寄り駅 (${nearestStation})`
+        : nearestStation
+          ? `最寄り駅 (${nearestStation})`
+          : campusLabel
+            ? `${campusLabel}対象路線を同期中`
+            : '主要駅・対象路線を同期中';
+
+    return {
+      tag: notice.tag,
+      headerRight,
+      isSummaryLayout: true,
+      titleLines: ['主要駅・路線の運行情報', 'リアルタイムでお知らせ'],
+      subtitleLines: [subtitleLine],
+    };
+  }
+
+  if (notice.id.startsWith('fallback_course_summary_')) {
+    const countMatch =
+      notice.title.match(/(\d+\s*科目)/) ?? (notice.detail ?? '').match(/(\d+\s*科目)/);
+    return {
+      tag: notice.tag,
+      headerRight: countMatch?.[1] ?? fallbackHeaderRight,
+      isSummaryLayout: true,
+      titleLines: ['登録中の時間割'],
+      subtitleLines: ['履修科目の講義・教室情報', '時間割を確認する'],
+    };
+  }
+
+  const rawBody = (notice.detail ?? '').replace(/\s+/g, ' ').trim();
+  const hasDistinctIntro = rawBody.length > 0 && rawBody !== notice.title.trim();
+  return {
+    tag: notice.tag,
+    headerRight: fallbackHeaderRight,
+    isSummaryLayout: false,
+    titleLines: [notice.title],
+    subtitleLines: hasDistinctIntro ? [rawBody] : [],
+  };
+}

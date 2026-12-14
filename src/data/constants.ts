@@ -169,7 +169,7 @@ export const KONOMI_CARD_CATALOG = [
 ] as const;
 
 export const KOMA_PURPOSE_BADGES = [
-  '友だち探し',
+  '学内交流',
   'ゼミ・研究仲間',
   'ごはん・カフェ仲間',
   'テスト勉強仲間',
@@ -182,10 +182,7 @@ export const KOMA_QA_PROMPTS = [
   '最近ハマっていること',
   '一緒にやってみたいこと',
   'キャンパスでよくいる場所',
-  '休日の理想の過ごし方',
 ] as const;
-
-export const BLOOD_TYPE_OPTIONS = ['A型', 'B型', 'O型', 'AB型', '不明'] as const;
 
 export const FLEA_MEETUP_SPOTS = ['正門前', '図書館エントランス', '生協・購買前', '中央ラウンジ'] as const;
 
@@ -196,11 +193,6 @@ export const UNIVERSAL_STATUS_NOTE_PRESETS = [
   'ごはん・カフェ行きたい',
   '眠い…ちょっと休憩中',
   '移動中・お散歩なう',
-] as const;
-
-export const HEIGHT_OPTIONS = [
-  '145cm', '150cm', '153cm', '155cm', '158cm', '160cm', '162cm', '165cm',
-  '168cm', '170cm', '173cm', '175cm', '178cm', '180cm', '183cm', '185cm', '190cm以上', '非公開',
 ] as const;
 
 export const PREFECTURES_47 = [
@@ -219,11 +211,6 @@ export const MBTI_OPTIONS = [
   'ISTJ', 'ISFJ', 'ESTJ', 'ESFJ',
   'ISTP', 'ISFP', 'ESTP', 'ESFP', '未設定',
 ] as const;
-
-export const ALCOHOL_OPTIONS = ['飲まない', 'ほとんど飲まない', 'ときどき飲む', '飲む'] as const;
-export const SMOKING_OPTIONS = ['吸わない', '電子タバコ中心', 'ときどき吸う', '吸う'] as const;
-export const HOLIDAY_OPTIONS = ['土日休み', 'シフト制', '授業・ゼミ次第', '不定期'] as const;
-export const REPLY_PACE_OPTIONS = ['即レス派', '早めに返信する派', '1日に数回しっかり', 'マイペースにやりとり'] as const;
 
 /**
  * Returns region-appropriate academic year labels: Kansai uses 「回生」, other JP regions use 「年生」.

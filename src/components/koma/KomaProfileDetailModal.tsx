@@ -115,7 +115,6 @@ export function KomaProfileDetailModal({
     ['目的', profile.purposeBadge ?? '学内交流'],
     ...(isMeaningfulSpec(profile.specs.birthplace) ? [['出身地', profile.specs.birthplace] as [string, string]] : []),
     ...(formattedFocusAreas ? [['関心領域', formattedFocusAreas] as [string, string]] : []),
-    ...(isMeaningfulSpec(profile.specs.replyPace) ? [['スタイル', profile.specs.replyPace] as [string, string]] : []),
     ...(isMeaningfulSpec(profile.specs.meetPref) ? [['交流スタンス', profile.specs.meetPref] as [string, string]] : []),
   ];
 
@@ -534,7 +533,7 @@ export function KomaProfileDetailModal({
                     <AppIcon name="mic" className="w-4 h-4" />
                   </span>
                   <div className="min-w-0">
-                    <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">ボイス自己紹介</div>
+                    <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">音声プロフィール</div>
                     {profile.voiceIntroDurationSec && (
                       <div className="font-num text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
                         {profile.voiceIntroDurationSec}秒クリップ
@@ -568,7 +567,7 @@ export function KomaProfileDetailModal({
                 }`}
               >
                 <StarConnectSvg filled={profile.liked} className={`w-3.5 h-3.5 shrink-0 ${profile.liked ? 'text-[var(--kn-text-primary)]' : ''}`} />
-                <span className="truncate">{requestCooldownMessage ? '申請制限中' : profile.liked ? 'リクエスト済' : 'つながり申請'}</span>
+                <span className="truncate">{requestCooldownMessage ? '申請制限中' : profile.liked ? 'リクエスト済' : 'トーク申請'}</span>
               </button>
               {profile.matched ? (
                 <button
@@ -594,7 +593,7 @@ export function KomaProfileDetailModal({
                   type="button"
                   onClick={() => {
                     if (!isMessagingApproved) {
-                      onRequireVerifyToast('事務局による本人確認の承認完了後にメッセージ付きリクエストを送信できます');
+                      onRequireVerifyToast('事務局による本人確認の承認完了後にトークリクエストを送信できます');
                       return;
                     }
                     onOpenMsgLike(profile);
@@ -606,7 +605,7 @@ export function KomaProfileDetailModal({
                   }`}
                 >
                   {!isMessagingApproved && <AppIcon name="lock" className="w-3.5 h-3.5 shrink-0" />}
-                  <span className="truncate">{isMessagingApproved ? 'メッセージ付き申請' : '事務局承認待ち'}</span>
+                  <span className="truncate">{isMessagingApproved ? 'ひとこと添えて申請' : '事務局承認待ち'}</span>
                 </button>
               )}
             </div>

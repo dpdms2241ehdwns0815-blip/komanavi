@@ -321,7 +321,8 @@ export const CAMPUS_GROUP_CATEGORIES: CampusGroupCategory[] = [
   '空きコマ',
 ];
 
-export const MIN_MIXED_GENDER_GROUP_MEMBERS = 3;
+export const MIN_CAMPUS_GROUP_MEMBERS = 3;
+export const MIN_MIXED_GENDER_GROUP_MEMBERS = MIN_CAMPUS_GROUP_MEMBERS;
 
 export function validateCampusGroupDraft(
   draft: CreateCampusGroupInput
@@ -357,20 +358,20 @@ export function validateCampusGroupDraft(
 
   const unlimited = Boolean(draft.isUnlimited || draft.maxMembers === 0);
 
-  // Strict non-dating invariant: mixed-gender groups require at least 3 members (never 2-person matching)
-  if (!unlimited && draft.genderPolicy === 'mixed_3plus' && draft.maxMembers < MIN_MIXED_GENDER_GROUP_MEMBERS) {
+  // Strict non-dating invariant: all open campus groups require at least 3 members (never 2-person matching)
+  if (!unlimited && (!Number.isInteger(draft.maxMembers) || draft.maxMembers < MIN_CAMPUS_GROUP_MEMBERS)) {
     return {
       ok: false,
       code: 'MIN_3_REQUIRED_FOR_MIXED',
-      error: '男女混合の募集・グループチャットは3名以上（または無制限）でのみ作成できます。2名限定募集は不可です。',
+      error: 'グループチャットは3名以上（または無制限）でのみ作成できます。2名募集は不可です。',
     };
   }
 
-  if (!unlimited && (!Number.isInteger(draft.maxMembers) || draft.maxMembers < 2 || draft.maxMembers > 2_147_483_647)) {
+  if (!unlimited && draft.maxMembers > 2_147_483_647) {
     return {
       ok: false,
       code: 'INVALID_CAPACITY',
-      error: '募集人数は2名以上（男女混合は3名以上）の整数、または無制限に設定してください。',
+      error: '募集人数は3名以上の整数、または無制限に設定してください。',
     };
   }
 
@@ -1167,7 +1168,7 @@ export function mergeClubExtras(room: CampusGroupRoom, extras?: ClubExtrasData |
     targetConditionLabel:
       extras?.targetConditionLabel ??
       room.targetConditionLabel ??
-      (room.genderPolicy === 'mixed_3plus' ? '全学部 · 3名以上交流歓迎' : '同性限定 · 全学部歓迎'),
+      '全学部 · 3名以上交流歓迎',
     joinApprovalRequired: extras?.joinApprovalRequired ?? room.joinApprovalRequired ?? false,
     recruitmentClosed: extras?.recruitmentClosed ?? room.recruitmentClosed ?? false,
     circleBadge: extras?.circleBadge !== undefined ? extras.circleBadge : (room.circleBadge ?? null),
