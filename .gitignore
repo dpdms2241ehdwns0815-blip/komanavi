@@ -37,7 +37,13 @@ android/app/src/main/java/jp/*
 android/app/src/main/java/jp/komanavi/*
 !android/app/src/main/java/jp/komanavi/app/
 android/app/src/main/java/jp/komanavi/app/*
+!android/app/src/main/java/jp/komanavi/app/AppPermissionsPlugin.java
+!android/app/src/main/java/jp/komanavi/app/CalendarSyncPlugin.java
 !android/app/src/main/java/jp/komanavi/app/DeviceFontPlugin.java
+!android/app/src/main/java/jp/komanavi/app/DeviceGalleryPlugin.java
+!android/app/src/main/java/jp/komanavi/app/FileSaverPlugin.java
+!android/app/src/main/java/jp/komanavi/app/FirebaseRuntimePlugin.java
+!android/app/src/main/java/jp/komanavi/app/MainActivity.java
 !android/app/src/main/java/jp/komanavi/app/TimetableWidgetPlugin.java
 !android/app/src/main/java/jp/komanavi/app/TimetableWidgetProvider.java
 !android/app/src/main/res/

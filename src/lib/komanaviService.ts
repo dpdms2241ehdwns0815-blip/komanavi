@@ -2743,6 +2743,8 @@ export async function updateSupportTicketStatus(params: {
   }
 }
 
+let realtimeChannelSeq = 0;
+
 export function subscribeRemoteUpdates(
   uni: UniversityName,
   onRefreshNeeded: () => void,
@@ -2757,8 +2759,9 @@ export function subscribeRemoteUpdates(
       ? userId
       : null;
 
+  realtimeChannelSeq += 1;
   let channel = client
-    .channel(`komanavi-live-${uniId}-${safeUid ?? 'anon'}`)
+    .channel(`komanavi-live-${uniId}-${safeUid ?? 'anon'}-${realtimeChannelSeq}`)
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'posts', filter: `university_id=eq.${uniId}` },
@@ -2890,8 +2893,9 @@ export function subscribeRemoteDmRoomMessages(
 ): () => void {
   if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId)) return () => {};
   const client = supabase;
+  realtimeChannelSeq += 1;
   const channel = client
-    .channel(`komanavi-dm-room-${roomId}`)
+    .channel(`komanavi-dm-room-${roomId}-${realtimeChannelSeq}`)
     .on('postgres_changes', {
       event: 'INSERT', schema: 'public', table: 'messages', filter: `room_id=eq.${roomId}`,
     }, onMessage);
@@ -3060,8 +3064,9 @@ export function subscribeInAppNotifications(
 ): () => void {
   if (!isSupabaseConfigured || !supabase || !/^[0-9a-f-]{36}$/i.test(userId)) return () => {};
   const client = supabase;
+  realtimeChannelSeq += 1;
   const ch = client
-    .channel(`komanavi-inapp-notif-${userId}`)
+    .channel(`komanavi-inapp-notif-${userId}-${realtimeChannelSeq}`)
     .on(
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'in_app_notifications', filter: `user_id=eq.${userId}` },

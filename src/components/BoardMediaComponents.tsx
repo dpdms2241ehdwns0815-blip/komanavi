@@ -9,6 +9,7 @@ import {
   resolveBoardPostEmbedUrls,
 } from '@/lib/boardMedia';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import type { BoardPostImage } from '@/types/komanavi';
 
 function ShimmerBoardImg({
@@ -389,6 +390,11 @@ export function BoardImageLightboxModal({
   onClose: () => void;
 }) {
   useOverlayLock(images.length > 0, onClose);
+  useSystemBarOverride(
+    images.length > 0,
+    { topColor: '#000000', bottomColor: '#000000', dark: true },
+    { topColor: '#000000', bottomColor: '#000000', dark: true }
+  );
   const swipeRef = useRef<{ x: number; y: number; axis: 'pending' | 'horizontal' | 'vertical' } | null>(null);
 
   if (images.length === 0) return null;

@@ -64,6 +64,7 @@ function mount(initialQuery = '映画') {
     '@/lib/homeBoardSearch': search,
     '@/lib/searchInput': load('../searchInput.ts'),
     '@/lib/overlayNavigation': { useOverlayLock: () => {} },
+    '@/lib/systemBarTheme': { useSystemBarOverride: () => {} },
   });
   const props = {
     query: initialQuery, boards, posts, now: Date.now(),

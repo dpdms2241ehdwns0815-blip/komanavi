@@ -43,6 +43,7 @@ import { TurnstileWidget, isTurnstileConfigured } from '@/components/TurnstileWi
 import { DOODLE_LIST } from '@/data/constants';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { processImageForUpload } from '@/lib/media/imageProcessor';
 import { blobToDataUrl } from '@/lib/media/mediaUploadClient';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
@@ -169,6 +170,11 @@ export function OnboardingView(props: OnboardingViewProps) {
     onChangeNickname,
   } = props;
   const [authMode, setAuthMode] = useState<'login' | 'signup'>(initialAuthMode ?? 'login');
+  useSystemBarOverride(
+    authMode === 'login',
+    { topColor: '#FFFFFF', bottomColor: '#FFFFFF' },
+    { topColor: '#141720', bottomColor: '#141720' }
+  );
   const [signupStep, setSignupStep] = useState<1 | 2 | 3>(initialSignupStep ?? 1);
   const [profileStepError, setProfileStepError] = useState<string | null>(null);
   const [profileImageMode, setProfileImageMode] = useState<'photo' | 'doodle'>('photo');

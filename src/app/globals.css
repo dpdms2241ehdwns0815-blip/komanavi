@@ -234,6 +234,13 @@ body {
 body {
   font-family: var(--font-sans);
   background-color: var(--kn-system-top-bg, var(--surface-canvas));
+  background-image: linear-gradient(
+    180deg,
+    var(--kn-system-top-bg, var(--surface-canvas)) 0%,
+    var(--kn-system-top-bg, var(--surface-canvas)) 50%,
+    var(--kn-system-bottom-bg, var(--kn-surface, #FFFFFF)) 50%,
+    var(--kn-system-bottom-bg, var(--kn-surface, #FFFFFF)) 100%
+  );
   color: var(--ink-primary);
   margin: 0;
   letter-spacing: 0.005em;

@@ -104,6 +104,7 @@ import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh
 import { KOMA_POST_ONBOARDING_STEPS, TutorialLiveCoachHud } from '@/components/TutorialOverlay';
 import { hapticLight, hapticSuccess } from '@/lib/haptics';
 import { closeAllOverlays, useOverlayLock } from '@/lib/overlayNavigation';
+import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { derivePendingKomaRequests, type IncomingIcebreakerLike } from '@/lib/unreadState';
 import { updateIcebreakerRequestStatus } from '@/lib/campusFeedService';
 import { createVoiceIntroRecorder, VOICE_INTRO_LIMIT_SECONDS, type VoiceIntroError, type VoiceIntroState } from '@/lib/media/voiceIntroRecorder';
@@ -689,6 +690,11 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   useOverlayLock(Boolean(msgLikeTarget), () => setMsgLikeTarget(null));
   useOverlayLock(Boolean(matchCelebrateProf), () => setMatchCelebrateProf(null));
   useOverlayLock(Boolean(viewer), () => setViewer(null));
+  useSystemBarOverride(
+    Boolean(viewer),
+    { topColor: '#191F28', bottomColor: '#191F28', dark: true },
+    { topColor: '#191F28', bottomColor: '#191F28', dark: true }
+  );
   const myYearNum = Number(props.myYear.match(/^(\d)/)?.[1] ?? '3');
   const blockedSet = useMemo(() => new Set(props.blockedUserIds ?? []), [props.blockedUserIds]);
   const unreadCount = props.threads.filter(

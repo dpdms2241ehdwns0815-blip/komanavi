@@ -7,6 +7,7 @@ import { EditorialPhoto } from '@/components/EditorialPhoto';
 import { ModalPortal } from '@/components/ModalPortal';
 import { DOODLE_LIST } from '@/data/constants';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import type { KomaPhotoItem } from '@/types/komanavi';
 
 export interface KomaAvatarLightboxProps {
@@ -46,6 +47,11 @@ export function KomaAvatarLightbox({
   onClose,
 }: KomaAvatarLightboxProps) {
   useOverlayLock(open, onClose);
+  useSystemBarOverride(
+    open,
+    { topColor: '#000000', bottomColor: '#000000', dark: true },
+    { topColor: '#000000', bottomColor: '#000000', dark: true }
+  );
 
   const swipeTrackRef = React.useRef<HTMLDivElement | null>(null);
   const lightboxWrapRef = React.useRef<HTMLDivElement | null>(null);

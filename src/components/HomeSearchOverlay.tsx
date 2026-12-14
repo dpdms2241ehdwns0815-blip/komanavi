@@ -8,6 +8,7 @@ import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { searchBodyPreview, searchHomeContent, splitSearchHighlight } from '@/lib/homeBoardSearch';
 import { cleanSearchInput } from '@/lib/searchInput';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import type { BoardDirectoryItem, PostItem, UniversityName } from '@/types/komanavi';
 
@@ -52,6 +53,11 @@ export function HomeSearchOverlay(props: HomeSearchOverlayProps) {
     return counts;
   }, [props.posts]);
   useOverlayLock(true, props.onClose);
+  useSystemBarOverride(
+    true,
+    { topColor: '#F2F4F6', bottomColor: '#F2F4F6' },
+    { topColor: '#141720', bottomColor: '#141720' }
+  );
   useEffect(() => { inputRef.current?.focus(); }, []);
 
   const changeQuery = (value: string) => {

@@ -165,8 +165,12 @@ test('DM, KomaTomo, Open Chat, and Supabase SQL wire realtime, remote system eve
   assert.match(komanaviSvcSrc, /table: 'messages', filter: `room_id=eq\.\$\{roomId\}`/);
 
   const appSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const sessionSyncSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/hooks/useSupabaseSessionSync.ts'),
+    'utf8'
+  );
   assert.ok(appSrc.includes('subscribeRemoteDmRoomMessages(activeDmId'));
-  assert.ok(appSrc.includes('subscribeRemoteUpdates(uni, scheduleSync, sessionUserId'));
+  assert.ok(sessionSyncSrc.includes('subscribeRemoteUpdates(uni, triggerDebouncedSync, sessionUserId'));
   assert.ok(appSrc.includes("document.visibilityState === 'visible'"));
 
   const sqlSrc = fs.readFileSync(

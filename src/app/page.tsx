@@ -145,7 +145,6 @@ import {
   savePersistedState,
   sendRemoteDmMessage,
   subscribeRemoteDmRoomMessages,
-  subscribeRemoteUpdates,
   sendRemoteDmSystemEvent,
   setRemoteBoardFavorite,
   setRemotePostLike,
@@ -2090,35 +2089,6 @@ function KomaNaviAppPageInner() {
     setKomaThreads,
   ]);
 
-  useEffect(() => {
-    if (
-      isGuest ||
-      !onboarded ||
-      !sessionUserId ||
-      !UUID_RE.test(sessionUserId) ||
-      !isSupabaseConfigured ||
-      tutorialLiveActive
-    ) {
-      return;
-    }
-    let syncTimer: number | null = null;
-    const scheduleSync = () => {
-      if (tutorialLiveRef.current) return;
-      if (syncTimer !== null) window.clearTimeout(syncTimer);
-      syncTimer = window.setTimeout(() => {
-        syncTimer = null;
-        if (!tutorialLiveRef.current) {
-          void syncFromSupabase(sessionUserId, uni);
-        }
-      }, 400);
-    };
-    const unsubscribe = subscribeRemoteUpdates(uni, scheduleSync, sessionUserId);
-    return () => {
-      if (syncTimer !== null) window.clearTimeout(syncTimer);
-      unsubscribe();
-    };
-  }, [isGuest, onboarded, sessionUserId, uni, tutorialLiveActive, syncFromSupabase]);
-
   const lastMessagesTabSyncRef = useRef(0);
   useEffect(() => {
     if (
@@ -2989,7 +2959,7 @@ function KomaNaviAppPageInner() {
     };
     refreshIncoming();
     const channel = client
-      .channel(`komanavi-icebreakers-${sessionUserId}`)
+      .channel(`komanavi-icebreakers-${sessionUserId}-${Date.now()}`)
       .on(
         'postgres_changes',
         {

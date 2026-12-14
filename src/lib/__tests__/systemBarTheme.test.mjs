@@ -40,7 +40,7 @@ test('resolveChapterSystemBarTheme matches each chapter edge color in Light and 
   );
   assert.deepEqual(
     resolveChapterSystemBarTheme({ dark: false, onboarded: true, splashActive: false, activeChapter: 4 }),
-    { dark: false, topColor: '#F2F4F6', bottomColor: '#FFFFFF' }
+    { dark: false, topColor: '#FFFFFF', bottomColor: '#FFFFFF' }
   );
 
   // Dark mode chapters
@@ -89,4 +89,24 @@ test('Android, iOS, and Next shell bridges wire per-chapter top/bottom system ba
 
   const cssSrc = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
   assert.ok(cssSrc.includes('var(--kn-system-top-bg'));
+  assert.ok(cssSrc.includes('var(--kn-system-bottom-bg'));
+});
+
+test('Screens and full-screen overlays declare matching system bar colors', () => {
+  const onboardingSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/OnboardingView.tsx'),
+    'utf8'
+  );
+  const searchSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/HomeSearchOverlay.tsx'),
+    'utf8'
+  );
+  const openChatSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/koma/CampusGroupsAndOpenChat.tsx'),
+    'utf8'
+  );
+  assert.ok(onboardingSrc.includes("authMode === 'login'"));
+  assert.ok(onboardingSrc.includes('useSystemBarOverride'));
+  assert.ok(searchSrc.includes('useSystemBarOverride'));
+  assert.ok(!openChatSrc.includes("bottomColor: activeRoomWallpaper ? '#FFFFFF' : '#E8F3FF'"));
 });

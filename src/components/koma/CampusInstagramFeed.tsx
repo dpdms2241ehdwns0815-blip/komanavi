@@ -69,6 +69,7 @@ import { KomaAvatarLightbox } from '@/components/koma/KomaAvatarLightbox';
 import { resolveKomaMemberAvatar as resolveFeedAvatar } from '@/components/koma/komaShared';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
@@ -1133,6 +1134,11 @@ export function CampusInstagramFeed({
   useOverlayLock(composerOpen, () => setComposerOpen(false));
   useOverlayLock(Boolean(detailPostId), () => setDetailPostId(null));
   useOverlayLock(Boolean(fullscreenMedia), () => setFullscreenMedia(null));
+  useSystemBarOverride(
+    Boolean(fullscreenMedia),
+    { topColor: '#000000', bottomColor: '#000000', dark: true },
+    { topColor: '#000000', bottomColor: '#000000', dark: true }
+  );
   useOverlayLock(Boolean(commentSheetPostId), () => setCommentSheetPostId(null));
   useOverlayLock(Boolean(profileTarget), () => setProfileTarget(null));
   useOverlayLock(Boolean(icebreakerTarget), () => setIcebreakerTarget(null));

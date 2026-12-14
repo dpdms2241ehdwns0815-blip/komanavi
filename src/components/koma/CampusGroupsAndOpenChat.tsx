@@ -1278,12 +1278,12 @@ export function CampusGroupsAndOpenChat({
   useSystemBarOverride(
     Boolean(activeRoomKey),
     {
-      topColor: activeRoomWallpaper ? '#FFFFFF' : '#E8F3FF',
-      bottomColor: activeRoomWallpaper ? '#FFFFFF' : '#E8F3FF',
+      topColor: '#FFFFFF',
+      bottomColor: '#FFFFFF',
     },
     {
-      topColor: activeRoomWallpaper ? '#1C202B' : '#191F28',
-      bottomColor: activeRoomWallpaper ? '#1C202B' : '#191F28',
+      topColor: activeRoomWallpaper ? '#1C202B' : '#181C26',
+      bottomColor: activeRoomWallpaper ? '#1C202B' : '#181C26',
     }
   );
   useSystemBarOverride(
