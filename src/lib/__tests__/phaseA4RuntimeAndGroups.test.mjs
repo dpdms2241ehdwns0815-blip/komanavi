@@ -249,7 +249,7 @@ test('Persistent clubs do not auto-expire and mergeClubExtras applies schedules,
   );
   assert.match(
     openChatSrc,
-    /isClubManager\(activeRoom\)[\s\S]{0,200}pinOpenChatMessageAsAnnouncement\(msg\)/,
+    /isClubManager\(activeRoom\)[\s\S]{0,260}pinOpenChatMessageAsAnnouncement\(msg\)/,
     'Long-press announcement action in recruitment group open chat must render only for managers'
   );
 

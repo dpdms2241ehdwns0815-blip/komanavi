@@ -17,11 +17,14 @@ import {
 import {
   CHAT_ATTACHMENT_ACCEPT,
   CHAT_VISUAL_MEDIA_ACCEPT,
+  finalizeChatPhotoUploadProgress,
   formatFileSizeLabel,
   inferChatMediaTypeFromFile,
   readLocalImageDimensions,
+  scaleChatUploadProgress,
   uploadChatMediaFile,
 } from '@/lib/chatMediaService';
+import { generateClientMessageUuid } from '@/lib/chatEngine';
 import { ChatLocationPicker } from '@/components/chat/ChatLocationPicker';
 import { buildMeetupText } from '@/lib/meetupMessage';
 import type { MediaQualityMode } from '@/lib/media/imageProcessor';
@@ -43,6 +46,7 @@ import {
 import type { ChatMediaType } from '@/types/komanavi';
 
 export interface TelegramChatAttachmentPayload {
+  clientMessageId?: string;
   text: string;
   mediaType: ChatMediaType;
   mediaUrl?: string;
@@ -63,9 +67,10 @@ interface TelegramAttachSheetModalProps {
   recentImages?: Array<{ id: string; url: string; fileName?: string }>;
   recentFiles?: Array<{ id: string; name: string; size: number; mimeType: string; mediaType: ChatMediaType; mediaUrl?: string }>;
   onChangeTab: (tab: 'gallery' | 'file' | 'location' | null) => void;
-  onSendAttachment: (payload: TelegramChatAttachmentPayload) => void;
+  onSendAttachment: (payload: TelegramChatAttachmentPayload) => void | Promise<boolean>;
   onBeginPhotoUploads?: (items: Array<{ id: string; previewUrl: string; width?: number; height?: number; caption?: string }>) => void;
   onPhotoUploadProgress?: (id: string, progress: number) => void;
+  onPhotoSending?: (ids: string[], clientMessageId: string) => void;
   onEndPhotoUpload?: (id: string) => void;
   onStartVoiceRecording: () => void;
   onToast?: (msg: string) => void;
@@ -82,6 +87,7 @@ export function TelegramAttachSheetModal({
   onSendAttachment,
   onBeginPhotoUploads,
   onPhotoUploadProgress,
+  onPhotoSending,
   onEndPhotoUpload,
   onStartVoiceRecording,
   onToast,
@@ -273,6 +279,7 @@ export function TelegramAttachSheetModal({
       onChangeTab(null);
       try {
         const uploadedSlots: Array<{
+          uploadId: string;
           path: string;
           fileName: string;
           size: number;
@@ -283,6 +290,7 @@ export function TelegramAttachSheetModal({
 
         await Promise.all(
           batch.map(async (item, i) => {
+            let succeeded = false;
             try {
               const up = await uploadChatMediaFile({
                 threadId,
@@ -291,7 +299,7 @@ export function TelegramAttachSheetModal({
                 fileName: item.file.name,
                 mimeType: item.file.type || 'image/jpeg',
                 qualityMode: qMode,
-                onProgress: (pct) => onPhotoUploadProgress?.(item.id, pct),
+                onProgress: (pct) => onPhotoUploadProgress?.(item.id, scaleChatUploadProgress(pct)),
               });
               if (!up.ok || !up.path) {
                 const errMsg = up.error ?? '送信できませんでした。もう一度試してください';
@@ -307,6 +315,7 @@ export function TelegramAttachSheetModal({
                 mediaUrl: up.path,
               });
               const slot = {
+                uploadId: item.id,
                 path: up.path,
                 fileName: item.file.name || '写真',
                 size: up.size ?? item.file.size,
@@ -315,20 +324,28 @@ export function TelegramAttachSheetModal({
                 mimeType: up.mimeType || item.file.type || 'image/webp',
               };
               uploadedSlots[i] = slot;
+              succeeded = true;
               if (!bundlePhotos) {
-                onSendAttachment({
-                  text: i === 0 && captionTrim ? captionTrim : `[写真] ${slot.fileName}`,
-                  mediaType: 'image',
-                  mediaUrl: slot.path,
-                  mediaWidth: slot.width,
-                  mediaHeight: slot.height,
-                  fileName: slot.fileName,
-                  fileSize: slot.size,
-                  mimeType: slot.mimeType,
+                const clientMessageId = generateClientMessageUuid();
+                await finalizeChatPhotoUploadProgress({
+                  sendPromise: onSendAttachment({
+                    clientMessageId,
+                    text: i === 0 && captionTrim ? captionTrim : `[写真] ${slot.fileName}`,
+                    mediaType: 'image',
+                    mediaUrl: slot.path,
+                    mediaWidth: slot.width,
+                    mediaHeight: slot.height,
+                    fileName: slot.fileName,
+                    fileSize: slot.size,
+                    mimeType: slot.mimeType,
+                  }),
+                  onDispatching: () => onPhotoSending?.([item.id], clientMessageId),
+                  onCompleted: () => onPhotoUploadProgress?.(item.id, 100),
+                  onCleanup: () => onEndPhotoUpload?.(item.id),
                 });
               }
             } finally {
-              if (!bundlePhotos) {
+              if (!succeeded) {
                 onEndPhotoUpload?.(item.id);
               }
             }
@@ -338,30 +355,50 @@ export function TelegramAttachSheetModal({
         if (bundlePhotos) {
           const uploaded = uploadedSlots.filter((u): u is NonNullable<typeof u> => Boolean(u));
           if (uploaded.length >= 2) {
-            onSendAttachment({
-              text: captionTrim || `[写真 ${uploaded.length}枚]`,
-              mediaType: 'image',
-              mediaUrl: uploaded[0].path,
-              mediaUrls: uploaded.map((u) => u.path),
-              mediaWidth: uploaded[0].width,
-              mediaHeight: uploaded[0].height,
-              fileName: uploaded[0].fileName,
-              fileSize: uploaded.reduce((sum, u) => sum + u.size, 0),
-              mimeType: uploaded[0].mimeType,
+            const clientMessageId = generateClientMessageUuid();
+            const uploadedIds = uploaded.map((u) => u.uploadId);
+            await finalizeChatPhotoUploadProgress({
+              sendPromise: onSendAttachment({
+                clientMessageId,
+                text: captionTrim || `[写真 ${uploaded.length}枚]`,
+                mediaType: 'image',
+                mediaUrl: uploaded[0].path,
+                mediaUrls: uploaded.map((u) => u.path),
+                mediaWidth: uploaded[0].width,
+                mediaHeight: uploaded[0].height,
+                fileName: uploaded[0].fileName,
+                fileSize: uploaded.reduce((sum, u) => sum + u.size, 0),
+                mimeType: uploaded[0].mimeType,
+              }),
+              onDispatching: () => onPhotoSending?.(uploadedIds, clientMessageId),
+              onCompleted: () => uploadedIds.forEach((id) => onPhotoUploadProgress?.(id, 100)),
+              onCleanup: () => uploadedIds.forEach((id) => onEndPhotoUpload?.(id)),
             });
           } else if (uploaded.length === 1) {
-            onSendAttachment({
-              text: captionTrim || `[写真] ${uploaded[0].fileName}`,
-              mediaType: 'image',
-              mediaUrl: uploaded[0].path,
-              mediaWidth: uploaded[0].width,
-              mediaHeight: uploaded[0].height,
-              fileName: uploaded[0].fileName,
-              fileSize: uploaded[0].size,
-              mimeType: uploaded[0].mimeType,
+            const single = uploaded[0];
+            const clientMessageId = generateClientMessageUuid();
+            await finalizeChatPhotoUploadProgress({
+              sendPromise: onSendAttachment({
+                clientMessageId,
+                text: captionTrim || `[写真] ${single.fileName}`,
+                mediaType: 'image',
+                mediaUrl: single.path,
+                mediaWidth: single.width,
+                mediaHeight: single.height,
+                fileName: single.fileName,
+                fileSize: single.size,
+                mimeType: single.mimeType,
+              }),
+              onDispatching: () => onPhotoSending?.([single.uploadId], clientMessageId),
+              onCompleted: () => onPhotoUploadProgress?.(single.uploadId, 100),
+              onCleanup: () => onEndPhotoUpload?.(single.uploadId),
             });
           }
-          batch.forEach((item) => onEndPhotoUpload?.(item.id));
+          batch.forEach((item) => {
+            if (!uploaded.some((u) => u.uploadId === item.id)) {
+              onEndPhotoUpload?.(item.id);
+            }
+          });
         }
       } catch {
         batch.forEach((item) => onEndPhotoUpload?.(item.id));

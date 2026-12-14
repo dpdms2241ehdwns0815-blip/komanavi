@@ -340,6 +340,13 @@ export function useProgressiveList<T>(
     setVisibleCount((prev) => Math.min(items.length, prev + step));
   }, [items.length, step]);
 
+  const ensureVisibleCount = useCallback(
+    (minCount: number) => {
+      setVisibleCount((prev) => Math.min(items.length, Math.max(prev, minCount)));
+    },
+    [items.length]
+  );
+
   const windowSlice = useMemo(
     () => sliceProgressiveWindow(items, visibleCount, direction),
     [items, visibleCount, direction]
@@ -368,6 +375,7 @@ export function useProgressiveList<T>(
     hiddenCount: windowSlice.hiddenCount,
     hasMore: windowSlice.hasMore,
     loadMore,
+    ensureVisibleCount,
     sentinelRef,
   };
 }

@@ -132,6 +132,8 @@ test('publicImageCache enforces LRU eviction, URL filtering, UI wiring, and logo
   assert.deepEqual(evicted, ['https://cdn.example.com/1.webp']);
 
   assert.match(diskCacheSrc, /export async function getRecentCachedChatThumbs/);
+  assert.match(diskCacheSrc, /objectKey\.includes\('_thumb\.'\)/);
+  assert.match(uploadClientSrc, /\_thumb\$\{objectKey\.slice\(dot\)\}/);
   assert.match(serviceSrc, /komanavi_public_image_cache_v1/);
   assert.match(serviceSrc, /clearPublicImageCache\(\)/);
   assert.match(pageSrc, /prewarmPublicImagesFromDisk\(/);

@@ -1,16 +1,19 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppIcon } from '@/components/AppIcon';
 import { EditorialPhoto } from '@/components/EditorialPhoto';
-import { clampZoomValue, PHOTO_ZOOM_MAX_SCALE, PHOTO_ZOOM_MIN_SCALE, usePhotoZoom } from '@/hooks/usePhotoZoom';
+import { clampZoomValue, usePhotoZoom } from '@/hooks/usePhotoZoom';
 import { saveMediaUrlFile } from '@/lib/nativeFileSaver';
+import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import type { KomaPhotoItem } from '@/types/komanavi';
 
 export interface ChatLightboxItem {
   url?: string;
   scene?: KomaPhotoItem['scene'];
   fileName?: string;
+  senderName?: string;
+  timestampLabel?: string;
 }
 
 interface ChatPhotoLightboxProps {
@@ -19,23 +22,55 @@ interface ChatPhotoLightboxProps {
   onClose: () => void;
 }
 
-const MIN_SCALE = PHOTO_ZOOM_MIN_SCALE;
-const MAX_SCALE = PHOTO_ZOOM_MAX_SCALE;
+function formatLightboxTimestamp(raw?: string): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return '';
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime()) || !/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    return trimmed;
+  }
+  const yyyy = parsed.getFullYear();
+  const m = parsed.getMonth() + 1;
+  const d = parsed.getDate();
+  const hh = String(parsed.getHours()).padStart(2, '0');
+  const mm = String(parsed.getMinutes()).padStart(2, '0');
+  return `${yyyy}. ${m}. ${d}. ${hh}:${mm}`;
+}
 
 /**
- * Fullscreen photo & album lightbox with isolated pinch/wheel/double-tap/double-click zoom.
- * Uses `touch-action: none` on the stage so mobile browsers never zoom the
- * underlying app viewport (preventing the whole app staying zoomed after Back).
+ * Full-bleed edge-to-edge photo lightbox preserving original aspect ratio.
+ * Single tap toggles floating top/bottom chrome; double-tap or pinch zooms seamlessly.
  */
 export function ChatPhotoLightbox({
   items,
   initialIndex = 0,
   onClose,
 }: ChatPhotoLightboxProps) {
+  useSystemBarOverride(
+    true,
+    { topColor: '#000000', bottomColor: '#000000' },
+    { topColor: '#000000', bottomColor: '#000000' }
+  );
+
   const safeInitial = clampZoomValue(initialIndex, 0, Math.max(0, items.length - 1));
   const [index, setIndex] = useState(safeInitial);
   const [dismissOffsetY, setDismissOffsetY] = useState(0);
+  const [chromeVisible, setChromeVisible] = useState(true);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [shareDone, setShareDone] = useState(false);
+
+  const singleTapTimerRef = useRef<number | null>(null);
+  const lastStageTouchEndAtRef = useRef(0);
+  const prevScaleRef = useRef(1);
+
+  const clearSingleTapTimer = useCallback(() => {
+    if (singleTapTimerRef.current !== null) {
+      window.clearTimeout(singleTapTimerRef.current);
+      singleTapTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => clearSingleTapTimer(), [clearSingleTapTimer]);
 
   const handleSaveCurrent = useCallback(async () => {
     const target = items[index] ?? items[0];
@@ -50,6 +85,27 @@ export function ChatPhotoLightbox({
     setSaveState(ok ? 'saved' : 'error');
     window.setTimeout(() => setSaveState('idle'), 2000);
   }, [index, items, saveState]);
+
+  const handleShareCurrent = useCallback(async () => {
+    const target = items[index] ?? items[0];
+    if (!target?.url) return;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({
+          title: target.fileName || '写真',
+          url: target.url,
+        });
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(target.url);
+        setShareDone(true);
+        window.setTimeout(() => setShareDone(false), 1800);
+      }
+    } catch {
+      // User canceled share sheet
+    }
+  }, [index, items]);
 
   const current = items[index] ?? items[0];
 
@@ -81,6 +137,14 @@ export function ChatPhotoLightbox({
 
   const { scale, offset, isAnimating, resetZoom, applyZoomStep, toggleZoomAtPoint, stageRef, handlers } = zoom;
 
+  // Cancel any pending single-tap chrome toggle if scale just changed (e.g. double-tap zoom)
+  useEffect(() => {
+    if (Math.abs(scale - prevScaleRef.current) > 0.01) {
+      clearSingleTapTimer();
+      prevScaleRef.current = scale;
+    }
+  }, [clearSingleTapTimer, scale]);
+
   // Keyboard navigation (Esc, Left/Right, +/-)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -103,86 +167,67 @@ export function ChatPhotoLightbox({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [applyZoomStep, goToIndex, index, onClose, resetZoom, scale]);
 
+  const handleStageClick = useCallback(() => {
+    if (zoom.consumeSuppressedClick()) return;
+    if (singleTapTimerRef.current !== null) {
+      clearSingleTapTimer();
+      return;
+    }
+    const scaleAtTap = scale;
+    singleTapTimerRef.current = window.setTimeout(() => {
+      singleTapTimerRef.current = null;
+      if (Math.abs(prevScaleRef.current - scaleAtTap) > 0.01) return;
+      setChromeVisible((v) => !v);
+    }, 230);
+  }, [clearSingleTapTimer, scale, zoom]);
+
+  const handleStageDoubleClick = useCallback(
+    (e: React.MouseEvent<HTMLElement>) => {
+      clearSingleTapTimer();
+      handlers.onDoubleClick(e);
+    },
+    [clearSingleTapTimer, handlers]
+  );
+
+  const handleStageTouchEnd = useCallback(
+    (e: React.TouchEvent<HTMLElement>) => {
+      const now = Date.now();
+      if (now - lastStageTouchEndAtRef.current < 320) {
+        clearSingleTapTimer();
+      }
+      lastStageTouchEndAtRef.current = now;
+      handlers.onTouchEnd(e);
+    },
+    [clearSingleTapTimer, handlers]
+  );
+
   const bgOpacity = clampZoomValue(1 - dismissOffsetY / 280, 0.45, 1);
+  const formattedTime = formatLightboxTimestamp(current?.timestampLabel);
+  const headerTitle = current?.senderName || (items.length > 1 ? `写真 ${index + 1} / ${items.length}` : '写真');
+  const headerSubtitle = [
+    formattedTime,
+    items.length > 1 && current?.senderName ? `${index + 1} / ${items.length}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col text-white select-none kn-lightbox-enter"
-      style={{ backgroundColor: `rgba(17, 20, 26, ${bgOpacity})` }}
+      className="fixed inset-0 z-50 text-white select-none overflow-hidden kn-lightbox-enter"
+      style={{ backgroundColor: `rgba(0, 0, 0, ${bgOpacity})` }}
     >
-      {/* Top Bar */}
-      <div className="flex items-center justify-between px-4 pt-[max(14px,env(safe-area-inset-top,14px))] pb-2.5 shrink-0 z-10">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-[13px] font-bold text-white/90 truncate">
-            {items.length > 1 ? `写真 ${index + 1} / ${items.length}` : '写真'}
-          </span>
-          {scale > 1.02 && (
-            <span className="px-2 py-0.5 rounded-full bg-white/15 text-[11px] font-num font-bold text-white/90">
-              {Math.round(scale * 100)}%
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {current?.url && (
-            <button
-              type="button"
-              onClick={() => void handleSaveCurrent()}
-              disabled={saveState === 'saving'}
-              aria-label="画像を保存"
-              className="h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 text-white text-[12px] font-bold inline-flex items-center gap-1.5 disabled:opacity-50 smooth-tap"
-            >
-              {saveState === 'saved' ? (
-                <AppIcon name="check" className="w-3.5 h-3.5" />
-              ) : (
-                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
-                </svg>
-              )}
-              <span>
-                {saveState === 'saving'
-                  ? '保存中'
-                  : saveState === 'saved'
-                    ? '保存済'
-                    : saveState === 'error'
-                      ? '失敗'
-                      : '保存'}
-              </span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="閉じる"
-            className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center smooth-tap"
-          >
-            <AppIcon name="close" className="w-4.5 h-4.5" />
-          </button>
-        </div>
-      </div>
-
-      {/* Interactive Zoom Stage (`touch-action: none` isolates gestures from browser page zoom) */}
+      {/* Full-Bleed Edge-to-Edge Zoom Stage (`100vw × 100dvh`, exact aspect ratio, zero padding) */}
       <div
         ref={stageRef}
         {...handlers}
+        onTouchEnd={handleStageTouchEnd}
+        onDoubleClick={handleStageDoubleClick}
+        onClick={handleStageClick}
         style={{ touchAction: 'none' }}
-        className={`relative flex-1 min-h-0 flex items-center justify-center overflow-hidden px-2 ${
-          zoom.isZoomed ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'
+        className={`absolute inset-0 flex items-center justify-center overflow-hidden ${
+          zoom.isZoomed ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
         }`}
       >
-        {items.length > 1 && index > 0 && scale <= 1.02 && (
-          <button
-            type="button"
-            aria-label="前の写真"
-            onClick={(e) => {
-              e.stopPropagation();
-              goToIndex(index - 1);
-            }}
-            className="absolute left-3 z-10 w-10 h-10 rounded-full bg-black/50 hover:bg-black/70 text-white flex items-center justify-center smooth-tap"
-          >
-            <AppIcon name="chevronLeft" className="w-5 h-5" />
-          </button>
-        )}
-
         <div
           style={{
             transform: `translate3d(${offset.x}px, ${offset.y + dismissOffsetY}px, 0) scale(${scale})`,
@@ -199,30 +244,94 @@ export function ChatPhotoLightbox({
               src={current.url}
               alt={current.fileName || '表示画像'}
               draggable={false}
-              className="max-w-full max-h-full w-auto h-auto object-contain rounded-xl pointer-events-none"
+              className="w-full h-full object-contain pointer-events-none"
             />
           ) : (
             <EditorialPhoto scene={current?.scene ?? 'vinyl_corner'} caption="" />
           )}
         </div>
-
-        {items.length > 1 && index < items.length - 1 && scale <= 1.02 && (
-          <button
-            type="button"
-            aria-label="次の写真"
-            onClick={(e) => {
-              e.stopPropagation();
-              goToIndex(index + 1);
-            }}
-            className="absolute right-3 z-10 w-10 h-10 rounded-full bg-black/50 hover:bg-black/70 text-white flex items-center justify-center smooth-tap"
-          >
-            <AppIcon name="chevronRight" className="w-5 h-5" />
-          </button>
-        )}
       </div>
 
-      {/* Bottom Controls: Zoom Pill + Album Thumbnail Strip */}
-      <div className="shrink-0 px-4 pt-2 pb-[max(14px,env(safe-area-inset-bottom,14px))] flex flex-col items-center gap-2.5 z-10">
+      {/* Prev / Next Navigation Arrows (only when multiple photos & unzoomed & chrome visible) */}
+      {chromeVisible && items.length > 1 && index > 0 && scale <= 1.02 && (
+        <button
+          type="button"
+          aria-label="前の写真"
+          onClick={(e) => {
+            e.stopPropagation();
+            goToIndex(index - 1);
+          }}
+          className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/50 hover:bg-black/70 text-white flex items-center justify-center smooth-tap"
+        >
+          <AppIcon name="chevronLeft" className="w-5 h-5" />
+        </button>
+      )}
+      {chromeVisible && items.length > 1 && index < items.length - 1 && scale <= 1.02 && (
+        <button
+          type="button"
+          aria-label="次の写真"
+          onClick={(e) => {
+            e.stopPropagation();
+            goToIndex(index + 1);
+          }}
+          className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/50 hover:bg-black/70 text-white flex items-center justify-center smooth-tap"
+        >
+          <AppIcon name="chevronRight" className="w-5 h-5" />
+        </button>
+      )}
+
+      {/* Floating Top Bar (overlaying image with subtle gradient; toggled by single tap) */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/75 via-black/35 to-transparent pt-[max(12px,env(safe-area-inset-top,12px))] pb-6 px-3 flex items-center justify-between gap-2 transition-opacity duration-200 ${
+          chromeVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="閉じる"
+            className="w-10 h-10 -ml-1 rounded-full hover:bg-white/15 text-white flex items-center justify-center shrink-0 smooth-tap"
+          >
+            <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M19 12H5" />
+              <path d="M12 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <div className="min-w-0 flex-1">
+            <div className="text-[15px] font-bold text-white leading-tight truncate">
+              {headerTitle}
+            </div>
+            {headerSubtitle && (
+              <div className="text-[12px] text-white/75 leading-tight mt-0.5 truncate font-num">
+                {headerSubtitle}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {scale > 1.02 && (
+            <button
+              type="button"
+              onClick={() => resetZoom(true)}
+              aria-label="拡大率をリセット"
+              className="px-2.5 h-8 rounded-full bg-white/15 hover:bg-white/25 text-[11.5px] font-num font-bold text-white smooth-tap"
+            >
+              {Math.round(scale * 100)}%
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Floating Bottom Bar (overlaying image with subtle gradient; toggled by single tap) */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/80 via-black/40 to-transparent pt-8 pb-[max(14px,env(safe-area-inset-bottom,14px))] px-4 flex flex-col items-center gap-3 transition-opacity duration-200 ${
+          chromeVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        }`}
+      >
         {items.length > 1 && (
           <div className="flex items-center gap-1.5 overflow-x-auto max-w-full py-0.5 no-scrollbar">
             {items.map((item, i) => (
@@ -246,31 +355,68 @@ export function ChatPhotoLightbox({
           </div>
         )}
 
-        <div style={{ backgroundColor: 'rgba(255, 255, 255, 0.16)' }} className="inline-flex items-center gap-1 rounded-full px-2 py-1">
-          <button
-            type="button"
-            aria-label="縮小"
-            disabled={scale <= MIN_SCALE}
-            onClick={() => applyZoomStep(scale - 0.5)}
-            className="w-8 h-8 rounded-full hover:bg-white/15 disabled:opacity-35 flex items-center justify-center text-[16px] font-bold smooth-tap"
-          >
-            −
-          </button>
+        <div className="w-full max-w-[360px] flex items-center justify-around">
+          {current?.url && (
+            <button
+              type="button"
+              onClick={() => void handleSaveCurrent()}
+              disabled={saveState === 'saving'}
+              aria-label="画像を保存"
+              className="w-12 h-11 rounded-full hover:bg-white/15 text-white flex flex-col items-center justify-center gap-0.5 disabled:opacity-50 smooth-tap"
+            >
+              {saveState === 'saved' ? (
+                <AppIcon name="check" className="w-5 h-5 text-[#4ADE80]" />
+              ) : (
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 3v12m0 0l-4-4m4 4l4-4" />
+                  <path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+                </svg>
+              )}
+              {saveState !== 'idle' && (
+                <span className="text-[10px] font-semibold leading-none text-white/85">
+                  {saveState === 'saving' ? '保存中' : saveState === 'saved' ? '保存済' : '失敗'}
+                </span>
+              )}
+            </button>
+          )}
+
+          {current?.url && (
+            <button
+              type="button"
+              onClick={() => void handleShareCurrent()}
+              aria-label="画像を共有"
+              className="w-12 h-11 rounded-full hover:bg-white/15 text-white flex flex-col items-center justify-center gap-0.5 smooth-tap"
+            >
+              {shareDone ? (
+                <AppIcon name="check" className="w-5 h-5 text-[#4ADE80]" />
+              ) : (
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7" />
+                  <polyline points="16 6 12 2 8 6" />
+                  <line x1="12" y1="2" x2="12" y2="15" />
+                </svg>
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => toggleZoomAtPoint()}
-            className="px-2.5 h-8 rounded-full hover:bg-white/15 text-[12px] font-num font-bold tabular-nums smooth-tap"
+            aria-label={scale > 1.1 ? '等倍に戻す' : '拡大表示'}
+            className="w-12 h-11 rounded-full hover:bg-white/15 text-white flex items-center justify-center smooth-tap"
           >
-            {Math.round(scale * 100)}%
-          </button>
-          <button
-            type="button"
-            aria-label="拡大"
-            disabled={scale >= MAX_SCALE}
-            onClick={() => applyZoomStep(scale + 0.5)}
-            className="w-8 h-8 rounded-full hover:bg-white/15 disabled:opacity-35 flex items-center justify-center text-[16px] font-bold smooth-tap"
-          >
-            ＋
+            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              {scale > 1.1 ? (
+                <line x1="8" y1="11" x2="14" y2="11" />
+              ) : (
+                <>
+                  <line x1="11" y1="8" x2="11" y2="14" />
+                  <line x1="8" y1="11" x2="14" y2="11" />
+                </>
+              )}
+            </svg>
           </button>
         </div>
       </div>

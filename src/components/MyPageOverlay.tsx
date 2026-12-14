@@ -1294,7 +1294,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               </div>
 
               <div className="relative z-10 px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] flex items-center justify-center gap-3">
-                <label className="px-4 py-2.5 kn-control bg-[#FFFFFF]/92 text-ink-primary text-[12px] font-bold shadow-lg cursor-pointer inline-flex items-center gap-1.5 smooth-tap">
+                <label className="px-4 py-2.5 kn-control bg-[#FFFFFF]/95 text-ink-primary text-[12px] font-bold shadow-lg cursor-pointer inline-flex items-center gap-1.5 smooth-tap">
                   <AppIcon name="image" className="w-4 h-4" />
                   <span>画像から読み取る</span>
                   <input
@@ -1369,7 +1369,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   }}
                   className={`w-11 h-11 rounded-full flex items-center justify-center smooth-tap ${
                     qrTheme.id === 'obsidian'
-                      ? 'bg-[#FFFFFF]/12 text-[#FFFFFF]'
+                      ? 'bg-[#FFFFFF]/15 text-[#FFFFFF]'
                       : 'bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-ink-primary'
                   }`}
                 >
@@ -1381,7 +1381,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   onClick={() => setQrThemeIdx((i) => (i + 1) % QR_CARD_THEMES.length)}
                   className={`px-3.5 py-1.5 kn-control text-[12px] font-bold transition smooth-tap ${
                     qrTheme.id === 'obsidian'
-                      ? 'bg-[#FFFFFF]/12 text-[#FFFFFF] border border-[#FFFFFF]/25'
+                      ? 'bg-[#FFFFFF]/15 text-[#FFFFFF] border border-[#FFFFFF]/25'
                       : 'bg-[#FFFFFF] text-ink-primary border border-[var(--kn-border-subtle)] shadow-2xs'
                   }`}
                 >
@@ -1397,7 +1397,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   }}
                   className={`w-9 h-9 rounded-full flex items-center justify-center smooth-tap ${
                     qrTheme.id === 'obsidian'
-                      ? 'bg-[#FFFFFF]/12 text-[#FFFFFF]'
+                      ? 'bg-[#FFFFFF]/15 text-[#FFFFFF]'
                       : 'bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-ink-primary'
                   }`}
                 >
@@ -1780,7 +1780,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             aria-modal="true"
             aria-label="プロフィール写真の拡大表示"
             onClick={() => setAvatarLightboxOpen(false)}
-            className="absolute inset-0 z-[80] bg-black/92 text-white flex flex-col justify-between anim-fade"
+            className="absolute inset-0 z-[80] bg-black/95 text-white flex flex-col justify-between anim-fade"
           >
             <div
               onClick={(e) => e.stopPropagation()}

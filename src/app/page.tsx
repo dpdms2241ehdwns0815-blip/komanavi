@@ -134,6 +134,8 @@ import {
   createRemoteChatRoom,
   createRemoteMinorBoard,
   createRemotePost,
+  deleteAllInAppNotificationsRemote,
+  deleteInAppNotificationRemote,
   deleteRemoteCourseReview,
   deleteRemotePost,
   deleteRemotePostComment,
@@ -860,6 +862,8 @@ function KomaNaviAppPageInner() {
     reloadLocalReadPreferences,
     markDmThreadRead,
     markKomaThreadRead,
+    visibleNotifications,
+    dismissNotifications,
     unreadSummary,
   } = useUnreadPreferencesState({
     hydrated,
@@ -4097,7 +4101,7 @@ function KomaNaviAppPageInner() {
                 transform: `translate3d(${-activeChapter * 20}%, 0, 0)`,
               }}
             >
-              <section className="komanavi-chapter-slide w-[20%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar bg-[var(--kn-bg)]">
+              <section className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar flex flex-col bg-[var(--kn-bg)]">
                 <HomeBoardChapter
                   uni={uni}
                   resetSignal={homeRefreshSignal}
@@ -4918,7 +4922,7 @@ function KomaNaviAppPageInner() {
                 />
               </section>
 
-              <section className="komanavi-chapter-slide w-[20%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar bg-[var(--kn-bg)]">
+              <section className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar flex flex-col bg-[var(--kn-surface)]">
                 <MessagesChapter
                       swipeEdges={{ right: () => switchChapter(1), left: () => switchChapter(3) }}
                   toggleFilterSignal={msgToggleFilterSignal}
@@ -5438,7 +5442,7 @@ function KomaNaviAppPageInner() {
                       (t) => t.id === threadId || t.id === resolvedThreadId
                     );
                     if (targetCheck && isMandatoryUniversityNoticeThread(targetCheck)) {
-                      return;
+                      return Promise.resolve(false);
                     }
                     const sentIso = new Date().toISOString();
                     const needsRemotePromotion = Boolean(
@@ -5472,7 +5476,8 @@ function KomaNaviAppPageInner() {
                           pendingDmCreationRef.current.has(threadId) ||
                           canPromoteRemote)
                     );
-                    const optimisticId = generateClientMessageUuid();
+                    const optimisticId =
+                      extra?.id && UUID_RE.test(extra.id) ? extra.id : generateClientMessageUuid();
                     markDmThreadRead(threadId);
                     if (resolvedThreadId !== threadId) markDmThreadRead(resolvedThreadId);
                     setDmThreads((prev) =>
@@ -5548,8 +5553,9 @@ function KomaNaviAppPageInner() {
                         pendingDmCreationRef.current.delete(threadId);
                       });
                       pendingDmCreationRef.current.set(threadId, promoRoomPromise);
+                      return promoRoomPromise.then(Boolean);
                     } else if (isRemoteTarget && sessionUserId) {
-                      const dispatchRemote = async () => {
+                      const dispatchRemote = async (): Promise<boolean> => {
                         let targetRoomId = dmTempIdMapRef.current.get(threadId) ?? resolvedThreadId;
                         if (!UUID_RE.test(targetRoomId)) {
                           const pending = pendingDmCreationRef.current.get(threadId);
@@ -5571,7 +5577,7 @@ function KomaNaviAppPageInner() {
                                 : t
                             )
                           );
-                          return;
+                          return false;
                         }
                         const res = await sendRemoteDmMessage(targetRoomId, sessionUserId, text, {
                           ...(extra ?? {}),
@@ -5594,8 +5600,9 @@ function KomaNaviAppPageInner() {
                         if (!res.ok && res.error) {
                           showToast(`送信同期に失敗しました: ${res.error}`);
                         }
+                        return res.ok;
                       };
-                      void dispatchRemote();
+                      return dispatchRemote();
                     } else if (
                       shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
                       !UUID_RE.test(resolvedThreadId) &&
@@ -5639,25 +5646,10 @@ function KomaNaviAppPageInner() {
                                 : t
                             )
                           );
-                          if (!isViewing) {
-                            setNotifications((prev) => [
-                              {
-                                id: `notif_qa_dm_${Date.now()}`,
-                                kind: 'koma_msg',
-                                title: `${targetThread.name}からメッセージ`,
-                                body: replyText.slice(0, 60),
-                                time: 'たった今',
-                                createdAtIso: replyIso,
-                                read: false,
-                                targetTab: 2,
-                                targetThreadId: targetThread.id,
-                              },
-                              ...prev.slice(0, 29),
-                            ]);
-                          }
                         });
                       }
                     }
+                    return Promise.resolve(true);
                   }}
                   onApplyCancelNoticeToTimetable={(noticeText) => {
                     setScheduleNoticeDraft({
@@ -6152,7 +6144,8 @@ function KomaNaviAppPageInner() {
                       sessionUserId &&
                         (UUID_RE.test(resolvedKthId) || pendingKomaCreationRef.current.has(kthId))
                     );
-                    const tempMsgId = generateClientMessageUuid();
+                    const tempMsgId =
+                      extra?.id && UUID_RE.test(extra.id) ? extra.id : generateClientMessageUuid();
                     const sentIso = new Date().toISOString();
                     markKomaThreadRead(kthId);
                     if (resolvedKthId !== kthId) markKomaThreadRead(resolvedKthId);
@@ -6182,7 +6175,7 @@ function KomaNaviAppPageInner() {
                       )
                     );
                     if (isRemoteKoma && sessionUserId) {
-                      const dispatchKomaMsg = async () => {
+                      const dispatchKomaMsg = async (): Promise<boolean> => {
                         let targetThreadId = komaTempIdMapRef.current.get(kthId) ?? resolvedKthId;
                         if (!UUID_RE.test(targetThreadId)) {
                           const pending = pendingKomaCreationRef.current.get(kthId);
@@ -6204,7 +6197,7 @@ function KomaNaviAppPageInner() {
                                 : t
                             )
                           );
-                          return;
+                          return false;
                         }
                         const createdId = await sendLiveKomaMessageRemote({
                           threadId: targetThreadId,
@@ -6234,8 +6227,9 @@ function KomaNaviAppPageInner() {
                               : t
                           )
                         );
+                        return Boolean(createdId);
                       };
-                      void dispatchKomaMsg();
+                      return dispatchKomaMsg();
                     } else if (
                       shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
                       !UUID_RE.test(resolvedKthId) &&
@@ -6282,6 +6276,7 @@ function KomaNaviAppPageInner() {
                         });
                       }
                     }
+                    return Promise.resolve(true);
                   }}
                   onSendOneTimePhoto={(kthId, mediaUrl) => {
                     const resolvedKthId = komaTempIdMapRef.current.get(kthId) ?? kthId;
@@ -7396,7 +7391,7 @@ function KomaNaviAppPageInner() {
       )}
       {showNotificationInbox && (
         <NotificationInboxModal
-          items={notifications}
+          items={visibleNotifications}
           onGroupInviteAccepted={() => {
             if (sessionUserId) void syncFromSupabase(sessionUserId, uni);
           }}
@@ -7406,6 +7401,18 @@ function KomaNaviAppPageInner() {
             setFriendNotes((prev) => prev.map((n) => (n.unread ? { ...n, unread: false } : n)));
             if (sessionUserId) {
               void markAllInAppNotificationsReadRemote(sessionUserId);
+            }
+          }}
+          onDeleteItem={(item) => {
+            dismissNotifications([item]);
+            if (sessionUserId) {
+              void deleteInAppNotificationRemote(item.id, sessionUserId);
+            }
+          }}
+          onClearAll={() => {
+            dismissNotifications(visibleNotifications);
+            if (sessionUserId) {
+              void deleteAllInAppNotificationsRemote(sessionUserId);
             }
           }}
           onSelectItem={(item) => {

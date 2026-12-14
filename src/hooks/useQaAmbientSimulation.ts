@@ -274,17 +274,6 @@ export function useQaAmbientSimulation({
           );
         });
         if (sentBody) {
-          pushNotifItem({
-            id: `mock_ai_dm_${stamp}`,
-            kind: 'koma_msg',
-            title: targetPeerName,
-            body: sentBody,
-            time: 'たった今',
-            createdAtIso: nowIso,
-            read: false,
-            targetTab: 2,
-            targetThreadId,
-          });
           fireMockLivePushBanner({
             title: targetPeerName,
             body: sentBody,

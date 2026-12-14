@@ -238,7 +238,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     setHotCategory('話題');
     setHotPage(1);
     setActiveCourseTagFilter(null);
-    homeRootRef.current?.parentElement?.scrollTo({ top: 0 });
+    homeScrollRef.current?.scrollTo({ top: 0 });
     void onHomeRefreshRef.current?.();
   }, [props.resetSignal]);
 
@@ -837,6 +837,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   }, []);
 
   const homeRootRef = useRef<HTMLDivElement | null>(null);
+  const homeScrollRef = useRef<HTMLDivElement | null>(null);
   const boardRoomScrollRef = useRef<HTMLDivElement | null>(null);
 
   const runBoardRefresh = async () => {
@@ -852,7 +853,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   };
 
   const homePull = usePullToRefresh({
-    getScrollTop: () => homeRootRef.current?.parentElement?.scrollTop ?? 0,
+    getScrollTop: () => homeScrollRef.current?.scrollTop ?? 0,
     disabled: Boolean(activeBoardRoom || activeNotice || showCompose || detailPostId || searchOpen),
     onRefresh: async () => {
       noticeScrollRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
@@ -1703,7 +1704,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     <div
       ref={setHomeRootRef}
       {...homePull.handlers}
-      className="pb-4 relative min-h-full bg-[var(--kn-bg)]"
+      className="relative h-full min-h-0 flex flex-col overflow-hidden bg-[var(--kn-bg)]"
     >
       <PullToRefreshIndicator
         indicatorRef={homePull.indicatorRef}
@@ -1714,10 +1715,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       <div
         ref={homePull.contentRef}
         style={homePull.contentStyle}
-        className={`relative z-10 ${homePull.contentClassName}`}
+        className={`relative z-10 flex-1 min-h-0 flex flex-col overflow-hidden ${homePull.contentClassName}`}
       >
       <AppHeader
         variant="canvas"
+        className="!static shrink-0"
         left={<span className="kn-chapter-title min-w-0 truncate">{props.uni}</span>}
         right={
           <>
@@ -1777,6 +1779,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         }}
       />}
 
+      <div
+        ref={homeScrollRef}
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar pb-4"
+      >
       {props.accountRoleMode === 'obog' && (
         <div className="mx-3.5 mt-2 px-4 py-2.5 kn-section-card flex items-center justify-between gap-2 text-[12px]">
           <span className="font-bold text-[var(--kn-text-primary)] inline-flex items-center gap-1.5">
@@ -2113,7 +2119,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       </div>
 
       {/* FMKorea Poten-Style HOT Board Header: Categories ('話題' / '最新') + Auto Scroll Anchor */}
-      <div ref={hotSectionTopRef} className="scroll-mt-14 px-4 pb-2.5 flex items-center justify-between gap-2">
+      <div ref={hotSectionTopRef} className="scroll-mt-2 px-4 pb-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className="kn-h2 truncate">HOT 掲示板</span>
         </div>
@@ -2231,6 +2237,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             非表示にした投稿 {hiddenCount}件を戻す
           </button>
         )}
+      </div>
       </div>
     </div>
 

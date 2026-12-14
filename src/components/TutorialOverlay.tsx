@@ -1552,7 +1552,7 @@ export function TutorialLiveCoachHud({
                 </button>
               </div>
 
-              <div className="min-h-[44px] rounded-2xl bg-[#F4F8FF] border border-[#DCE8FF] px-3 py-2.5 flex items-center justify-between gap-2.5">
+              <div className="min-h-[38px] py-0.5 flex items-center justify-between gap-2.5">
                 <div className="flex-1 min-w-0 overflow-hidden">
                   <p
                     key={`beat:${step.id}:${displayedSubIdx}:${dialogueBeatIdx}`}
@@ -1701,7 +1701,7 @@ export function TutorialLiveCoachHud({
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-2xl bg-[#F4F8FF] border border-[#DCE8FF] min-h-[64px] flex flex-col justify-center">
+                <div className="py-1 min-h-[52px] flex flex-col justify-center">
                   {activeSubPopup ? (
                     <SequentialLineReveal
                       revealKey={`subpop:${step.id}:${popupSubIdx}`}

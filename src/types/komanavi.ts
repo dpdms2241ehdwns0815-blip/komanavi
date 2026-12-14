@@ -448,6 +448,9 @@ export interface KomaMessage {
   opened?: boolean;
   mediaType?: ChatMediaType;
   mediaUrl?: string;
+  mediaUrls?: string[];
+  mediaWidth?: number;
+  mediaHeight?: number;
   fileName?: string;
   fileSize?: number;
   mimeType?: string;

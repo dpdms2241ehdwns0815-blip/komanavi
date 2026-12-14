@@ -96,7 +96,7 @@ interface MessagesChapterProps {
     initialMessage?: string;
     initialExtra?: Partial<ChatMessage>;
   }) => void;
-  onSendDm: (threadId: string, text: string, extra?: Partial<ChatMessage>) => void;
+  onSendDm: (threadId: string, text: string, extra?: Partial<ChatMessage>) => void | Promise<boolean>;
   blockedAuthors?: string[];
   universityId?: string;
   onBlockUser?: (userId: string, name: string) => Promise<void> | void;
@@ -171,7 +171,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
     if (next === threadFilter) return;
     setFilterAnimClass(next === 'unread' ? 'koma-subtab-enter-right' : 'koma-subtab-enter-left');
     setThreadFilter(next);
-    msgRootRef.current?.parentElement?.scrollTo({ top: 0 });
+    msgScrollRef.current?.scrollTo({ top: 0 });
   };
   const filterSwipe = useCategorySwipe(
     ['all', 'unread'] as const,
@@ -199,7 +199,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
       setFilterAnimClass(next === 'unread' ? 'koma-subtab-enter-right' : 'koma-subtab-enter-left');
       return next;
     });
-    msgRootRef.current?.parentElement?.scrollTo({ top: 0 });
+    msgScrollRef.current?.scrollTo({ top: 0 });
   }, [props.toggleFilterSignal]);
 
   useEffect(() => {
@@ -209,7 +209,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
       setFilterAnimClass('koma-subtab-enter-left');
       return 'all';
     });
-    msgRootRef.current?.parentElement?.scrollTo({ top: 0 });
+    msgScrollRef.current?.scrollTo({ top: 0 });
   }, [props.resetToAllSignal]);
 
   // Official university portal onboarding modal
@@ -423,8 +423,9 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   );
 
   const msgRootRef = useRef<HTMLDivElement | null>(null);
+  const msgScrollRef = useRef<HTMLDivElement | null>(null);
   const msgPull = usePullToRefresh({
-    getScrollTop: () => msgRootRef.current?.parentElement?.scrollTop ?? 0,
+    getScrollTop: () => msgScrollRef.current?.scrollTop ?? 0,
     disabled: Boolean(props.activeThreadId || draftThread || officialPortalOpen || partnerProfileOpen || composeOpen),
     onRefresh: async () => {
       const started = Date.now();
@@ -448,7 +449,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
 
   if (props.isGuest) {
     return (
-      <div className="relative w-full max-w-full min-h-full bg-[var(--kn-bg)] flex flex-col pb-16">
+      <div className="relative w-full max-w-full h-full overflow-y-auto bg-[var(--kn-bg)] flex flex-col pb-16">
         <AppHeader title="メッセージ" className="!bg-[#FFFFFF]" />
         <div className="flex-1 flex items-center justify-center px-4 py-10">
           <div className="w-full max-w-[340px] kn-section-card p-6 text-center space-y-4">
@@ -486,7 +487,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
     <div
       ref={setMsgRootRef}
       {...msgPull.handlers}
-      className="relative w-full max-w-full overflow-x-clip min-h-full flex flex-col bg-[var(--kn-surface)]"
+      className="relative w-full max-w-full h-full min-h-0 overflow-hidden flex flex-col bg-[var(--kn-surface)]"
     >
       <PullToRefreshIndicator
         indicatorRef={msgPull.indicatorRef}
@@ -500,12 +501,11 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         data-no-chapter-swipe="strict"
         onClick={handleSurfaceTapToToggle}
         style={msgPull.contentStyle}
-        className={`${msgPull.contentClassName} flex-1 touch-pan-y pb-16 min-h-[calc(100dvh-140px)]`}
+        className={`${msgPull.contentClassName} relative z-10 flex-1 min-h-0 flex flex-col overflow-hidden touch-pan-y bg-[var(--kn-surface)]`}
       >
-      <div>
         <AppHeader
           title="メッセージ"
-          className="!bg-[#FFFFFF] !border-b-0"
+          className="!static !bg-[#FFFFFF] !border-b-0 shrink-0"
           right={
             <HeaderPill
               type="button"
@@ -518,8 +518,11 @@ function MessagesChapterInner(props: MessagesChapterProps) {
             </HeaderPill>
           }
         />
-      </div>
 
+      <div
+        ref={msgScrollRef}
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar pb-16"
+      >
         <div
           className="flex items-center gap-2 px-4 pt-2.5 pb-2"
           role="group"
@@ -742,6 +745,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         {hasMoreThreads && <div ref={threadsSentinelRef} className="h-6" aria-hidden="true" />}
         </div>
         )}
+      </div>
       </div>
       </div>
 
@@ -1037,6 +1041,9 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     actorName: m.actorName,
                     mediaType: m.mediaType,
                     mediaUrl: m.mediaUrl,
+                    mediaUrls: m.mediaUrls,
+                    mediaWidth: m.mediaWidth,
+                    mediaHeight: m.mediaHeight,
                     scene: m.scene,
                     fileName: m.fileName,
                     fileSize: m.fileSize,
@@ -1062,6 +1069,9 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                             deliveryStatus: msg.deliveryStatus,
                             mediaType: msg.mediaType,
                             mediaUrl: msg.mediaUrl,
+                            mediaUrls: msg.mediaUrls,
+                            mediaWidth: msg.mediaWidth,
+                            mediaHeight: msg.mediaHeight,
                             scene: msg.scene,
                             fileName: msg.fileName,
                             fileSize: msg.fileSize,
@@ -1076,14 +1086,18 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                       : undefined
                   }
                   onSendMessage={(msg) => {
-                    if (currentView.category === '公式・通知') return;
+                    if (currentView.category === '公式・通知') return Promise.resolve(false);
                     const cleanText = (msg.text || '').trim();
                     const hasAttachment = Boolean(msg.mediaUrl || msg.fileName);
                     const sendText = cleanText || (hasAttachment ? 'メディアを送信しました' : '');
-                    if (!sendText) return;
+                    if (!sendText) return Promise.resolve(false);
                     const extraPayload: Partial<ChatMessage> = {
+                      ...(msg.id ? { id: msg.id } : {}),
                       mediaType: msg.mediaType,
                       mediaUrl: msg.mediaUrl,
+                      ...(msg.mediaUrls ? { mediaUrls: msg.mediaUrls } : {}),
+                      ...(msg.mediaWidth ? { mediaWidth: msg.mediaWidth } : {}),
+                      ...(msg.mediaHeight ? { mediaHeight: msg.mediaHeight } : {}),
                       scene: msg.scene,
                       fileName: msg.fileName,
                       fileSize: msg.fileSize,
@@ -1107,11 +1121,12 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                         initialExtra: extraPayload,
                       });
                       setDraftThread(null);
-                      return;
+                      return Promise.resolve(true);
                     }
                     if (activeThread) {
-                      props.onSendDm(activeThread.id, sendText, extraPayload);
+                      return props.onSendDm(activeThread.id, sendText, extraPayload);
                     }
+                    return Promise.resolve(false);
                   }}
                   blockedUserIds={props.blockedAuthors}
                   universityId={props.universityId}

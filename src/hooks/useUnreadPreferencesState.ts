@@ -9,6 +9,7 @@ import {
   aggregateUnreadState,
   createReadWatermark,
   derivePendingKomaRequests,
+  filterInboxNotifications,
   loadDmThreadPrefs,
   loadRoomReadWatermarks,
   saveRoomReadWatermarks,
@@ -70,6 +71,7 @@ export function useUnreadPreferencesState({
   const unreadUserScope = (sessionUserId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_');
   const dmWmStorageKey = `komanavi_dm_watermarks_v1_${unreadUserScope}`;
   const komaWmStorageKey = `komanavi_koma_watermarks_v1_${unreadUserScope}`;
+  const deletedNotifStorageKey = `komanavi_deleted_notif_ids_v1_${unreadUserScope}`;
 
   const [dmWatermarks, setDmWatermarks] = useState<Record<string, RoomReadWatermark>>({});
   const [komaWatermarks, setKomaWatermarks] = useState<Record<string, RoomReadWatermark>>({});
@@ -77,6 +79,11 @@ export function useUnreadPreferencesState({
   const [komaPrefs, setKomaPrefs] = useState<DmThreadPrefs>({ pinned: [], muted: [], deleted: [] });
   const [seenKomaRequests, setSeenKomaRequests] = useState<string[]>([]);
   const [komaRespondedRequests, setKomaRespondedRequests] = useState<Record<string, 'accepted' | 'declined'>>({});
+  const [deletedNotificationIds, setDeletedNotificationIds] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    const parsed = readCachedJson<unknown[]>(`komanavi_deleted_notif_ids_v1_${unreadUserScope}`, []);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  });
 
   const dmReadGuardRef = useRef(new MonotonicRoomReadGuard());
   const komaReadGuardRef = useRef(new MonotonicRoomReadGuard());
@@ -121,8 +128,12 @@ export function useUnreadPreferencesState({
         {}
       );
       setKomaRespondedRequests(reqStatus && typeof reqStatus === 'object' ? reqStatus : {});
+      const deletedNotifs = readCachedJson<unknown[]>(deletedNotifStorageKey, []);
+      setDeletedNotificationIds(
+        Array.isArray(deletedNotifs) ? deletedNotifs.filter((x): x is string => typeof x === 'string') : []
+      );
     }
-  }, [sessionUserId, dmWmStorageKey, komaWmStorageKey]);
+  }, [sessionUserId, dmWmStorageKey, komaWmStorageKey, deletedNotifStorageKey]);
 
   useEffect(() => {
     reloadLocalReadPreferences();
@@ -230,6 +241,34 @@ export function useUnreadPreferencesState({
     [komaProfiles, komaThreads, incomingIcebreakerRequests, komaPrefs.deleted, blockedAuthors, komaRespondedRequests, seenKomaRequests]
   );
 
+  const visibleNotifications = useMemo(
+    () => filterInboxNotifications(notifications, deletedNotificationIds),
+    [notifications, deletedNotificationIds]
+  );
+
+  const dismissNotifications = useCallback(
+    (itemsToDelete: AppNotificationItem[]) => {
+      if (itemsToDelete.length === 0) return;
+      const keysToAdd: string[] = [];
+      itemsToDelete.forEach((item) => {
+        if (item.id) keysToAdd.push(item.id);
+        if (item.sourceRef) keysToAdd.push(item.sourceRef);
+      });
+      const removeSet = new Set(keysToAdd);
+      setDeletedNotificationIds((prev) => {
+        const next = Array.from(new Set([...prev, ...keysToAdd])).slice(-300);
+        if (typeof window !== 'undefined') {
+          writeCachedJson(deletedNotifStorageKey, next, { debounceMs: 120 });
+        }
+        return next;
+      });
+      setNotifications((prev) =>
+        prev.filter((n) => !removeSet.has(n.id) && !(n.sourceRef && removeSet.has(n.sourceRef)))
+      );
+    },
+    [deletedNotifStorageKey, setNotifications]
+  );
+
   const unreadSummary = useMemo(
     () =>
       aggregateUnreadState({
@@ -244,7 +283,8 @@ export function useUnreadPreferencesState({
         komaWatermarks,
         komaPrefs,
         unseenKomaRequestIds: pendingKomaRequestIds,
-        notifications,
+        notifications: visibleNotifications,
+        deletedNotificationIds,
         currentUserId: sessionUserId,
       }),
     [
@@ -259,7 +299,8 @@ export function useUnreadPreferencesState({
       komaWatermarks,
       komaPrefs,
       pendingKomaRequestIds,
-      notifications,
+      visibleNotifications,
+      deletedNotificationIds,
       sessionUserId,
     ]
   );
@@ -284,6 +325,8 @@ export function useUnreadPreferencesState({
     markDmThreadRead,
     markKomaThreadRead,
     pendingKomaRequestIds,
+    visibleNotifications,
+    dismissNotifications,
     unreadSummary,
   };
 }

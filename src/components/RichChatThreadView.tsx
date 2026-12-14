@@ -2,7 +2,7 @@
 
 import { WallpaperChoices } from '@/components/chat/WallpaperChoices';
 import { backgroundName, getChatWallpaperSystemColors } from '@/lib/chatWallpaper';
-import { useReplySwipe, MessageCopy } from '@/components/chat/MessageActions';
+import { useReplySwipe } from '@/components/chat/MessageActions';
 import { useGalleryPreview } from '@/hooks/useGalleryPreview';
 import {
   isDirectPlayableMediaUrl,
@@ -21,20 +21,25 @@ import {
 import { ChatSentPhotoThumb, ChatUploadingPhotoBubble } from '@/components/chat/ChatUploadingPhotoBubble';
 import { ChatPhotoLightbox, type ChatLightboxItem } from '@/components/chat/ChatPhotoLightbox';
 import { EditorialPhoto } from '@/components/EditorialPhoto';
+import { CachedNativeImg } from '@/components/CachedImage';
 import { UserAvatar } from '@/components/UserAvatar';
 import { AppIcon } from '@/components/AppIcon';
 import { CampusMapAdapter, type CampusMapAdapterHandle } from '@/components/map/CampusMapAdapter';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
-import { TossActionPopup } from '@/components/TossActionPopup';
+import { ChatMessageContextMenu, type ChatContextMenuAction } from '@/components/chat/ChatMessageContextMenu';
 import {
   CHAT_ATTACHMENT_ACCEPT,
+  CHAT_DISPATCH_PHASE_PCT,
   CHAT_VISUAL_MEDIA_ACCEPT,
+  finalizeChatPhotoUploadProgress,
   formatFileSizeLabel,
   getChatMediaSignedUrl,
   inferChatMediaTypeFromFile,
   readLocalImageDimensions,
+  scaleChatUploadProgress,
   uploadChatMediaFile,
 } from '@/lib/chatMediaService';
+import { generateClientMessageUuid } from '@/lib/chatEngine';
 import {
   loadChatWallpaper,
   processChatWallpaperFile,
@@ -180,7 +185,7 @@ interface RichChatThreadViewProps {
   myAvatarUrl?: string | null;
   members?: Array<{ id: string; name: string; sub: string; doodleIdx: number; avatarUrl?: string | null; role: 'manager' | 'member' }>;
   onKickMember?: (memberId: string) => void;
-  onSendMessage: (msg: Omit<UnifiedChatMessage, 'id' | 'time'>) => void;
+  onSendMessage: (msg: Omit<UnifiedChatMessage, 'id' | 'time'> & { id?: string }) => void | Promise<boolean>;
   onUpdateMessage?: (msgId: string, patch: Partial<UnifiedChatMessage>) => void;
   onApplyNoticeToTimetable?: (noticeText: string) => void;
   externalPartnerTyping?: boolean;
@@ -370,9 +375,13 @@ const RichChatComposer = React.memo(function RichChatComposer({
               <button
                 type="button"
                 onClick={() => onStopVoiceRecording(true)}
-                className="min-w-[36px] min-h-[36px] rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold flex items-center justify-center"
+                aria-label="送信"
+                className="w-9 h-9 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] flex items-center justify-center shrink-0 smooth-tap"
               >
-                ↑
+                <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="12" y1="19" x2="12" y2="5" />
+                  <polyline points="5 12 12 5 19 12" />
+                </svg>
               </button>
             </div>
           </div>
@@ -386,7 +395,7 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 onOpenAttachTab('gallery');
               }}
               aria-label="写真・カメラ"
-              className={`w-[34px] h-[34px] rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
                 tgAttachTab === 'gallery' ? 'bg-[#191F28] text-[#FFFFFF]' : 'bg-surface-subtle text-ink-primary'
               }`}
             >
@@ -403,7 +412,7 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 onOpenAttachTab('file');
               }}
               aria-label="ファイル添付"
-              className={`min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
                 tgAttachTab === 'file' ? 'bg-[#191F28] text-[#FFFFFF]' : 'bg-surface-subtle text-ink-primary'
               }`}
             >
@@ -420,7 +429,7 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 onOpenAttachTab('location');
               }}
               aria-label="学内待ち合わせスポット"
-              className={`min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
                 tgAttachTab === 'location' || spotDrawerOpen ? 'bg-[#191F28] text-[#FFFFFF]' : 'bg-surface-subtle text-ink-primary'
               }`}
             >
@@ -430,7 +439,7 @@ const RichChatComposer = React.memo(function RichChatComposer({
               </svg>
             </button>
 
-            <div className="flex-1 flex items-end min-w-0">
+            <div className="flex-1 flex items-center min-w-0 min-h-[36px]">
               <textarea
                 ref={textareaRef}
                 rows={1}
@@ -449,14 +458,14 @@ const RichChatComposer = React.memo(function RichChatComposer({
                   }
                 }}
                 placeholder="メッセージ..."
-                className="w-full bg-transparent px-2 py-1.5 text-[13px] text-ink-primary placeholder:text-[#8B95A1] focus:outline-none resize-none max-h-[110px]"
+                className="w-full bg-transparent px-2 py-[8px] text-[13px] leading-[20px] text-ink-primary placeholder:text-[#8B95A1] focus:outline-none resize-none max-h-[110px]"
               />
               <button
                 ref={emojiTriggerRef}
                 type="button"
                 onClick={() => setEmojiOpen((v) => !v)}
                 aria-label="絵文字"
-                className={`min-w-[36px] min-h-[36px] flex items-center justify-center shrink-0 rounded-full transition smooth-tap ${
+                className={`w-9 h-9 flex items-center justify-center shrink-0 rounded-full transition smooth-tap ${
                   emojiOpen ? 'bg-surface-subtle scale-110' : 'hover:bg-[#F2F4F6]/70 opacity-85 hover:opacity-100'
                 }`}
               >
@@ -469,7 +478,7 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 type="button"
                 onClick={() => handleSendText()}
                 aria-label="送信"
-                className="w-8 h-8 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] flex items-center justify-center shrink-0 transition-[transform,opacity] smooth-tap"
+                className="w-9 h-9 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] flex items-center justify-center shrink-0 transition-[transform,opacity] smooth-tap"
               >
                 <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <line x1="12" y1="19" x2="12" y2="5" />
@@ -481,7 +490,7 @@ const RichChatComposer = React.memo(function RichChatComposer({
                 type="button"
                 onClick={onStartVoiceRecording}
                 aria-label="ボイスメッセージ"
-                className={`min-w-[36px] min-h-[36px] rounded-full bg-surface-subtle text-ink-primary flex items-center justify-center shrink-0 transition-[transform,opacity] smooth-tap ${FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures ? '' : 'hidden'}`}
+                className={`w-9 h-9 rounded-full bg-surface-subtle text-ink-primary flex items-center justify-center shrink-0 transition-[transform,opacity] smooth-tap ${FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures ? '' : 'hidden'}`}
               >
                 <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
@@ -573,7 +582,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     }
     return refs;
   }, [localMessages]);
-  const { resolvedMap: resolvedMediaMap, progressMap: mediaProgressMap } = useResolvedChatMediaState(inlineMediaRefs);
+  const {
+    resolvedMap: resolvedMediaMap,
+    progressMap: mediaProgressMap,
+    failedMap: mediaFailedMap,
+    retryRef: retryMediaRef,
+  } = useResolvedChatMediaState(inlineMediaRefs);
   useEffect(() => {
     if (!props.userId || inlineMediaRefs.length === 0) return;
     void prewarmPrivateChatThumbsFromDisk(inlineMediaRefs, props.userId);
@@ -661,7 +675,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [tgAttachTab, setTgAttachTab] = useState<'gallery' | 'file' | 'location' | null>(null);
   const [tgStagedPhotos, setTgStagedPhotos] = useState<Array<{ id: string; file: File; previewUrl: string; width?: number; height?: number }>>([]);
-  const [localUploadingPhotos, setLocalUploadingPhotos] = useState<Array<{ id: string; previewUrl: string; progress: number; width?: number; height?: number; caption?: string }>>([]);
+  const [localUploadingPhotos, setLocalUploadingPhotos] = useState<Array<{ id: string; previewUrl: string; progress: number; width?: number; height?: number; caption?: string; pendingMessageId?: string }>>([]);
+  const mountedRef = useRef(true);
   const activeTgBlobUrlsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -683,7 +698,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   }, [pendingPhoto?.previewUrl, tgStagedPhotos, localUploadingPhotos]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       activeTgBlobUrlsRef.current.forEach((url) => {
         if (url.startsWith('blob:')) {
           try {
@@ -702,15 +719,21 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     const saved = readCachedString(`komanavi_thread_pin_notice_${props.threadId}`, '');
     return saved.trim() ? saved.trim() : null;
   });
+  const [pinnedNoticeMsgId, setPinnedNoticeMsgId] = useState<string | null>(() => {
+    const saved = readCachedString(`komanavi_thread_pin_notice_msg_${props.threadId}`, '');
+    return saved.trim() ? saved.trim() : null;
+  });
 
   useEffect(() => {
     const saved = readCachedString(`komanavi_thread_pin_notice_${props.threadId}`, '');
     setPinnedNoticeText(saved.trim() ? saved.trim() : null);
+    const savedId = readCachedString(`komanavi_thread_pin_notice_msg_${props.threadId}`, '');
+    setPinnedNoticeMsgId(savedId.trim() ? savedId.trim() : null);
   }, [props.threadId]);
 
   const canManagePinnedAnnouncement = !props.isGroupRoom || Boolean(props.isRoomManager);
 
-  const setPinnedAnnouncementMessage = (rawText: string | null) => {
+  const setPinnedAnnouncementMessage = (rawText: string | null, msgId?: string | null) => {
     if (!canManagePinnedAnnouncement) {
       setContextMenuMsgId(null);
       props.onToast?.('グループのお知らせ固定はマネージャーのみ行えます');
@@ -718,10 +741,17 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     }
     const clean = (rawText ?? '').replace(/\s+/g, ' ').trim().slice(0, 180);
     setPinnedNoticeText(clean || null);
+    setPinnedNoticeMsgId(clean && msgId ? msgId : null);
     if (clean) {
       writeCachedString(`komanavi_thread_pin_notice_${props.threadId}`, clean);
+      if (msgId) {
+        writeCachedString(`komanavi_thread_pin_notice_msg_${props.threadId}`, msgId);
+      } else {
+        removeCachedStorageKey(`komanavi_thread_pin_notice_msg_${props.threadId}`);
+      }
     } else {
       removeCachedStorageKey(`komanavi_thread_pin_notice_${props.threadId}`);
+      removeCachedStorageKey(`komanavi_thread_pin_notice_msg_${props.threadId}`);
     }
     setContextMenuMsgId(null);
   };
@@ -921,12 +951,66 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     };
   }, []);
 
-  const scrollToMessage = (id: string) => {
-    const el = msgRefs.current[id];
-    if (!el) return;
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const pendingScrollMsgRef = useRef<{ id: string; highlight: boolean } | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+
+  const triggerMessageHighlight = useCallback((id: string) => {
     setHighlightedMsgId(id);
-    setTimeout(() => setHighlightedMsgId(null), 1300);
+    if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedMsgId((cur) => (cur === id ? null : cur));
+      highlightTimerRef.current = null;
+    }, 1500);
+  }, []);
+
+  useEffect(() => () => {
+    if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
+  }, []);
+
+  const scrollToMessage = (id: string, highlight = true) => {
+    const el = msgRefs.current[id];
+    if (el) {
+      pendingScrollMsgRef.current = null;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (highlight) triggerMessageHighlight(id);
+      return true;
+    }
+    const targetIdx = visibleMessages.findIndex((msg) => msg.id === id);
+    if (targetIdx < 0) return false;
+    pendingScrollMsgRef.current = { id, highlight };
+    const neededCount = visibleMessages.length - targetIdx + 10;
+    ensureVisibleMessageCount(neededCount);
+    const scroller = scrollContainerRef.current;
+    if (scroller && visibleMessages.length > 0) {
+      const ratio = targetIdx / Math.max(1, visibleMessages.length - 1);
+      scroller.scrollTop = Math.max(0, Math.round(ratio * Math.max(0, scroller.scrollHeight - scroller.clientHeight)));
+    }
+    return true;
+  };
+
+  const handleJumpToPinnedNotice = () => {
+    if (!pinnedNoticeText) return;
+    let targetId: string | null =
+      pinnedNoticeMsgId && visibleMessages.some((msg) => msg.id === pinnedNoticeMsgId)
+        ? pinnedNoticeMsgId
+        : null;
+    if (!targetId) {
+      const normalizedPin = pinnedNoticeText.replace(/\s+/g, ' ').trim();
+      for (let i = visibleMessages.length - 1; i >= 0; i -= 1) {
+        const candidate = visibleMessages[i];
+        const candidateText = (candidate.text || getReplyPreviewText(candidate) || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 180);
+        if (candidateText && (candidateText === normalizedPin || candidateText.startsWith(normalizedPin))) {
+          targetId = candidate.id;
+          break;
+        }
+      }
+    }
+    if (targetId) {
+      scrollToMessage(targetId, false);
+    }
   };
 
   useEffect(() => {
@@ -1106,6 +1190,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       { id: uploadId, previewUrl: item.previewUrl, progress: 0, width: item.width, height: item.height },
     ]);
     requestAnimationFrame(() => scrollThreadToBottom('smooth'));
+    let handedOff = false;
     try {
       const up = await uploadChatMediaFile({
         threadId: props.threadId,
@@ -1115,8 +1200,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         mimeType: item.file.type || 'image/jpeg',
         qualityMode: qMode,
         onProgress: (pct) => {
+          if (!mountedRef.current) return;
+          const scaled = scaleChatUploadProgress(pct);
           setLocalUploadingPhotos((prev) =>
-            prev.map((p) => (p.id === uploadId ? { ...p, progress: Math.max(p.progress, pct) } : p))
+            prev.map((p) => (p.id === uploadId ? { ...p, progress: Math.max(p.progress, scaled) } : p))
           );
         },
       });
@@ -1126,24 +1213,51 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         props.onToast?.(msg);
         return;
       }
-      props.onSendMessage({
-        from: 'me',
-        text: `[写真] ${item.file.name || '写真'}`,
-        mediaType: 'image',
-        mediaUrl: up.path,
-        mediaWidth: up.width ?? item.width,
-        mediaHeight: up.height ?? item.height,
-        fileName: item.file.name,
-        fileSize: up.size,
-        mimeType: up.mimeType || item.file.type || 'image/webp',
-        viewMode: 'keep',
-        maxViews: null,
-        viewCount: 0,
-        replyToId: replySnapshot?.id,
-        replyPreview: replySnapshot?.text,
+      const clientMsgId = generateClientMessageUuid();
+      handedOff = true;
+      await finalizeChatPhotoUploadProgress({
+        sendPromise: props.onSendMessage({
+          id: clientMsgId,
+          from: 'me',
+          text: `[写真] ${item.file.name || '写真'}`,
+          mediaType: 'image',
+          mediaUrl: up.path,
+          mediaWidth: up.width ?? item.width,
+          mediaHeight: up.height ?? item.height,
+          fileName: item.file.name,
+          fileSize: up.size,
+          mimeType: up.mimeType || item.file.type || 'image/webp',
+          viewMode: 'keep',
+          maxViews: null,
+          viewCount: 0,
+          replyToId: replySnapshot?.id,
+          replyPreview: replySnapshot?.text,
+        }),
+        onDispatching: () => {
+          if (!mountedRef.current) return;
+          setLocalUploadingPhotos((prev) =>
+            prev.map((p) =>
+              p.id === uploadId
+                ? { ...p, pendingMessageId: clientMsgId, progress: Math.max(p.progress, CHAT_DISPATCH_PHASE_PCT) }
+                : p
+            )
+          );
+        },
+        onCompleted: () => {
+          if (!mountedRef.current) return;
+          setLocalUploadingPhotos((prev) =>
+            prev.map((p) => (p.id === uploadId ? { ...p, progress: 100 } : p))
+          );
+        },
+        onCleanup: () => {
+          if (!mountedRef.current) return;
+          setLocalUploadingPhotos((prev) => prev.filter((p) => p.id !== uploadId));
+        },
       });
     } finally {
-      setLocalUploadingPhotos((prev) => prev.filter((p) => p.id !== uploadId));
+      if (!handedOff && mountedRef.current) {
+        setLocalUploadingPhotos((prev) => prev.filter((p) => p.id !== uploadId));
+      }
     }
   };
 
@@ -1225,8 +1339,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     ]);
     requestAnimationFrame(() => scrollThreadToBottom('smooth'));
 
+    const batchIds = new Set(batch.map((item) => item.id));
     try {
       const uploadedSlots: Array<{
+        uploadId: string;
         path: string;
         fileName: string;
         size: number;
@@ -1237,6 +1353,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
       await Promise.all(
         batch.map(async (item, i) => {
+          let succeeded = false;
           try {
             const up = await uploadChatMediaFile({
               threadId: props.threadId,
@@ -1246,8 +1363,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               mimeType: item.file.type || 'image/jpeg',
               qualityMode: qMode,
               onProgress: (pct) => {
+                if (!mountedRef.current) return;
+                const scaled = scaleChatUploadProgress(pct);
                 setLocalUploadingPhotos((prev) =>
-                  prev.map((p) => (p.id === item.id ? { ...p, progress: Math.max(p.progress, pct) } : p))
+                  prev.map((p) => (p.id === item.id ? { ...p, progress: Math.max(p.progress, scaled) } : p))
                 );
               },
             });
@@ -1265,6 +1384,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               mediaUrl: up.path,
             });
             uploadedSlots[i] = {
+              uploadId: item.id,
               path: up.path,
               fileName: item.file.name || '写真',
               size: up.size ?? item.file.size,
@@ -1272,52 +1392,109 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               height: up.height ?? item.height,
               mimeType: up.mimeType || item.file.type || 'image/webp',
             };
+            succeeded = true;
           } finally {
-            setLocalUploadingPhotos((prev) => prev.filter((p) => p.id !== item.id));
+            if (!succeeded && mountedRef.current) {
+              setLocalUploadingPhotos((prev) => prev.filter((p) => p.id !== item.id));
+            }
           }
         })
       );
 
       const uploaded = uploadedSlots.filter((u): u is NonNullable<typeof u> => Boolean(u));
       if (groupStagedPhotos && uploaded.length >= 2) {
-        props.onSendMessage({
-          from: 'me',
-          text: captionTrim || `[写真 ${uploaded.length}枚]`,
-          mediaType: 'image',
-          mediaUrl: uploaded[0].path,
-          mediaUrls: uploaded.map((u) => u.path),
-          mediaWidth: uploaded[0].width,
-          mediaHeight: uploaded[0].height,
-          fileName: uploaded[0].fileName,
-          fileSize: uploaded.reduce((sum, u) => sum + u.size, 0),
-          mimeType: uploaded[0].mimeType,
-          viewMode: 'keep',
-          maxViews: null,
-          viewCount: 0,
-          replyToId: replySnapshot?.id,
-          replyPreview: replySnapshot?.text,
-        });
-      } else {
-        uploaded.forEach((u, idx) => {
-          props.onSendMessage({
+        const clientMsgId = generateClientMessageUuid();
+        const uploadedIds = new Set(uploaded.map((u) => u.uploadId));
+        await finalizeChatPhotoUploadProgress({
+          sendPromise: props.onSendMessage({
+            id: clientMsgId,
             from: 'me',
-            text: idx === 0 && captionTrim ? captionTrim : `[写真] ${u.fileName}`,
+            text: captionTrim || `[写真 ${uploaded.length}枚]`,
             mediaType: 'image',
-            mediaUrl: u.path,
-            mediaWidth: u.width,
-            mediaHeight: u.height,
-            fileName: u.fileName,
-            fileSize: u.size,
-            mimeType: u.mimeType,
+            mediaUrl: uploaded[0].path,
+            mediaUrls: uploaded.map((u) => u.path),
+            mediaWidth: uploaded[0].width,
+            mediaHeight: uploaded[0].height,
+            fileName: uploaded[0].fileName,
+            fileSize: uploaded.reduce((sum, u) => sum + u.size, 0),
+            mimeType: uploaded[0].mimeType,
             viewMode: 'keep',
             maxViews: null,
             viewCount: 0,
-            replyToId: idx === 0 ? replySnapshot?.id : undefined,
-            replyPreview: idx === 0 ? replySnapshot?.text : undefined,
-          });
+            replyToId: replySnapshot?.id,
+            replyPreview: replySnapshot?.text,
+          }),
+          onDispatching: () => {
+            if (!mountedRef.current) return;
+            setLocalUploadingPhotos((prev) =>
+              prev.map((p) =>
+                uploadedIds.has(p.id)
+                  ? { ...p, pendingMessageId: clientMsgId, progress: Math.max(p.progress, CHAT_DISPATCH_PHASE_PCT) }
+                  : p
+              )
+            );
+          },
+          onCompleted: () => {
+            if (!mountedRef.current) return;
+            setLocalUploadingPhotos((prev) =>
+              prev.map((p) => (uploadedIds.has(p.id) ? { ...p, progress: 100 } : p))
+            );
+          },
+          onCleanup: () => {
+            if (!mountedRef.current) return;
+            setLocalUploadingPhotos((prev) => prev.filter((p) => !uploadedIds.has(p.id)));
+          },
         });
+      } else {
+        await Promise.all(
+          uploaded.map((u, idx) => {
+            const clientMsgId = generateClientMessageUuid();
+            return finalizeChatPhotoUploadProgress({
+              sendPromise: props.onSendMessage({
+                id: clientMsgId,
+                from: 'me',
+                text: idx === 0 && captionTrim ? captionTrim : `[写真] ${u.fileName}`,
+                mediaType: 'image',
+                mediaUrl: u.path,
+                mediaWidth: u.width,
+                mediaHeight: u.height,
+                fileName: u.fileName,
+                fileSize: u.size,
+                mimeType: u.mimeType,
+                viewMode: 'keep',
+                maxViews: null,
+                viewCount: 0,
+                replyToId: idx === 0 ? replySnapshot?.id : undefined,
+                replyPreview: idx === 0 ? replySnapshot?.text : undefined,
+              }),
+              onDispatching: () => {
+                if (!mountedRef.current) return;
+                setLocalUploadingPhotos((prev) =>
+                  prev.map((p) =>
+                    p.id === u.uploadId
+                      ? { ...p, pendingMessageId: clientMsgId, progress: Math.max(p.progress, CHAT_DISPATCH_PHASE_PCT) }
+                      : p
+                  )
+                );
+              },
+              onCompleted: () => {
+                if (!mountedRef.current) return;
+                setLocalUploadingPhotos((prev) =>
+                  prev.map((p) => (p.id === u.uploadId ? { ...p, progress: 100 } : p))
+                );
+              },
+              onCleanup: () => {
+                if (!mountedRef.current) return;
+                setLocalUploadingPhotos((prev) => prev.filter((p) => p.id !== u.uploadId));
+              },
+            });
+          })
+        );
       }
     } catch {
+      if (mountedRef.current) {
+        setLocalUploadingPhotos((prev) => prev.filter((p) => !batchIds.has(p.id)));
+      }
       const errMsg = '写真を送れませんでした。もう一度試してください';
       setTgStagedUploadError(errMsg);
       props.onToast?.(errMsg);
@@ -1451,10 +1628,13 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         : m.mediaUrl
           ? [m.mediaUrl]
           : [];
+    const resolvedSenderName =
+      m.senderName || (m.from === 'me' ? props.myMemberName || '自分' : props.partnerName);
+    const resolvedTimestamp = m.createdAtIso || m.time;
     if (rawList.length === 0) {
       setViewer({
         msgId: m.id,
-        items: [{ scene: m.scene ?? 'vinyl_corner', fileName: m.fileName }],
+        items: [{ scene: m.scene ?? 'vinyl_corner', fileName: m.fileName, senderName: resolvedSenderName, timestampLabel: resolvedTimestamp }],
         initialIndex: 0,
       });
       return;
@@ -1464,6 +1644,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       url: resolveChatMediaDisplayUrl(ref, resolvedMediaMap),
       scene: m.scene ?? 'vinyl_corner',
       fileName: m.fileName,
+      senderName: resolvedSenderName,
+      timestampLabel: resolvedTimestamp,
     }));
     setViewer({
       msgId: m.id,
@@ -1518,7 +1700,18 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     () => new Set([...(props.blockedUserIds ?? []), ...locallyBlockedIds]),
     [props.blockedUserIds, locallyBlockedIds]
   );
-  const visibleMessages = localMessages.filter((message) => !message.senderId || !blockedUserSet.has(message.senderId));
+  const pendingUploadingMsgIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of localUploadingPhotos) {
+      if (item.pendingMessageId) ids.add(item.pendingMessageId);
+    }
+    return ids;
+  }, [localUploadingPhotos]);
+  const visibleMessages = localMessages.filter(
+    (message) =>
+      (!message.senderId || !blockedUserSet.has(message.senderId)) &&
+      !pendingUploadingMsgIds.has(message.id)
+  );
   const progressiveInitialCount = chatSearchQuery.trim() && searchMatchIds.length > 0 ? Math.max(80, localMessages.length) : 50;
 
   const {
@@ -1526,6 +1719,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     hiddenCount: hiddenMessageCount,
     hasMore: hasMoreOlderMessages,
     loadMore: loadMoreOlderMessages,
+    ensureVisibleCount: ensureVisibleMessageCount,
   } = useProgressiveList(visibleMessages, {
     initialCount: progressiveInitialCount,
     step: 40,
@@ -1579,6 +1773,25 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     minItemsToVirtualize: 60,
     resetKey: `${props.threadId}::${chatSearchQuery}`,
   });
+
+  useEffect(() => {
+    const pending = pendingScrollMsgRef.current;
+    if (!pending) return;
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        const el = msgRefs.current[pending.id];
+        if (!el) return;
+        pendingScrollMsgRef.current = null;
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (pending.highlight) triggerMessageHighlight(pending.id);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, [progressiveMessages.length, renderedMessages, triggerMessageHighlight]);
 
   const tailMessage = progressiveMessages[progressiveMessages.length - 1];
   const tailMessageId = tailMessage?.id ?? null;
@@ -1972,13 +2185,23 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
       {pinnedNoticeText && (
         <div className="mx-3 mt-1.5 px-3.5 py-2 rounded-[14px] bg-[#FFFFFF] border border-line-subtle shadow-[0_2px_8px_rgba(25,31,40,0.06)] flex items-start gap-2 shrink-0">
-          <AppIcon name="bell" className="w-3.5 h-3.5 text-ink-primary shrink-0 mt-0.5" />
-          <span className="text-[11.5px] font-semibold text-ink-primary leading-[1.35] break-words [overflow-wrap:anywhere] [word-break:normal] flex-1 min-w-0">{pinnedNoticeText}</span>
+          <button
+            type="button"
+            onClick={handleJumpToPinnedNotice}
+            aria-label="お知らせのメッセージへ移動"
+            className="flex items-start gap-2 flex-1 min-w-0 text-left smooth-tap"
+          >
+            <AppIcon name="bell" className="w-3.5 h-3.5 text-ink-primary shrink-0 mt-0.5" />
+            <span className="text-[11.5px] font-semibold text-ink-primary leading-[1.35] break-words [overflow-wrap:anywhere] [word-break:normal] flex-1 min-w-0">{pinnedNoticeText}</span>
+          </button>
           {canManagePinnedAnnouncement && (
             <button
               type="button"
               aria-label="お知らせ固定を解除"
-              onClick={() => setPinnedAnnouncementMessage(null)}
+              onClick={(e) => {
+                e.stopPropagation();
+                setPinnedAnnouncementMessage(null);
+              }}
               className="text-[11px] font-bold text-[var(--kn-text-muted)] px-1 shrink-0"
             >
               ✕
@@ -2146,7 +2369,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   m.mediaUrls && m.mediaUrls.length >= 2 ? (
                     <div className="space-y-1">
                       <div
-                        className={`rounded-2xl overflow-hidden w-[min(68vw,272px)] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)] ${isMe ? 'ring-2 ring-[var(--kn-brand)]' : ''}`}
+                        className="rounded-2xl overflow-hidden w-[min(68vw,272px)] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)]"
                       >
                         <div
                           className={`grid gap-[2px] bg-[#E5E8EB] ${
@@ -2170,8 +2393,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                                 }`}
                               >
                                 {tileSrc ? (
-                                  /* eslint-disable-next-line @next/next/no-img-element */
-                                  <img
+                                  <CachedNativeImg
                                     src={tileSrc}
                                     alt={`${m.fileName || '写真'} (${idx + 1})`}
                                     loading="eager"
@@ -2196,59 +2418,29 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     (() => {
                       const resolvedMediaUrl = resolveChatMediaDisplayUrl(m.mediaUrl, resolvedMediaMap);
                       return (
-                        <div className="space-y-1">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void openMediaBubble(m);
-                            }}
-                            className={`rounded-2xl overflow-hidden block w-fit max-w-[min(66vw,280px)] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)] ${isMe ? 'ring-2 ring-[var(--kn-brand)]' : ''}`}
-                          >
-                            <ChatSentPhotoThumb
-                              src={resolvedMediaUrl}
-                              alt={m.fileName || '送信画像'}
-                              mediaWidth={m.mediaWidth}
-                              mediaHeight={m.mediaHeight}
-                              downloadProgress={mediaProgressMap[m.mediaUrl] ?? 0}
-                              maxW={280}
-                              maxH={320}
-                            />
-                          </button>
-                          <a
-                            href={resolvedMediaUrl || '#'}
-                            download={m.fileName || 'image.jpg'}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={async (e) => {
-                              e.stopPropagation();
-                              if (!m.mediaUrl) {
-                                e.preventDefault();
-                                return;
-                              }
-                              const downloadUrl = isDirectPlayableMediaUrl(m.mediaUrl)
-                                ? m.mediaUrl
-                                : resolvedMediaUrl || (await getChatMediaSignedUrl(m.mediaUrl));
-                              if (isAndroidNativeApp()) {
-                                e.preventDefault();
-                                await saveMediaUrlFile({
-                                  url: downloadUrl,
-                                  filename: m.fileName || 'image.png',
-                                  mimeType: m.mimeType || 'image/png',
-                                  showNativeToast: false,
-                                });
-                                return;
-                              }
-                              if (!isDirectPlayableMediaUrl(m.mediaUrl)) {
-                                e.preventDefault();
-                                if (downloadUrl) window.open(downloadUrl, '_blank', 'noopener,noreferrer');
-                              }
-                            }}
-                            className="inline-block text-[10.5px] font-medium text-[var(--kn-text-muted)] hover:text-ink-primary px-1"
-                          >
-                            画像を保存 ({formatFileSizeLabel(m.fileSize)})
-                          </a>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (m.mediaUrl && mediaFailedMap[m.mediaUrl]) {
+                              retryMediaRef(m.mediaUrl);
+                              return;
+                            }
+                            void openMediaBubble(m);
+                          }}
+                          className="rounded-2xl overflow-hidden block w-fit max-w-[min(66vw,280px)] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)]"
+                        >
+                          <ChatSentPhotoThumb
+                            src={resolvedMediaUrl}
+                            alt={m.fileName || '送信画像'}
+                            mediaWidth={m.mediaWidth}
+                            mediaHeight={m.mediaHeight}
+                            downloadProgress={mediaProgressMap[m.mediaUrl] ?? 0}
+                            failed={Boolean(mediaFailedMap[m.mediaUrl])}
+                            maxW={280}
+                            maxH={320}
+                          />
+                        </button>
                       );
                     })()
                   ) : (
@@ -2258,7 +2450,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         e.stopPropagation();
                         void openMediaBubble(m);
                       }}
-                    className={`w-[180px] h-[220px] rounded-[20px] overflow-hidden relative shadow-[0_4px_14px_rgba(25,31,40,0.08)] smooth-tap block ${isMe ? 'ring-2 ring-[var(--kn-brand)]' : ''}`}
+                      className="w-[180px] h-[220px] rounded-[20px] overflow-hidden relative shadow-[0_4px_14px_rgba(25,31,40,0.08)] smooth-tap block"
                     >
                       <EditorialPhoto scene={m.scene ?? 'vinyl_corner'} caption="" />
                     </button>
@@ -2269,7 +2461,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     return (
                       <div
                         onClick={(e) => e.stopPropagation()}
-                        className={`rounded-2xl overflow-hidden border ${isMe ? 'border-[var(--kn-brand)]' : 'border-line-subtle'} bg-[#191F28] w-[min(68vw,320px)] max-w-full`}
+                        className="rounded-2xl overflow-hidden border border-line-subtle bg-[#191F28] w-[min(68vw,320px)] max-w-full"
                       >
                         {resolvedVideoUrl ? (
                           <video
@@ -2675,7 +2867,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
       {/* Reply Quote Bar */}
       {replyTarget && (
-        <div className="mx-3 mb-1.5 px-3.5 py-2 rounded-[18px] bg-[#FFFFFF]/92 shadow-[0_2px_10px_rgba(25,31,40,0.06)] flex items-center justify-between gap-2 shrink-0">
+        <div className="mx-3 mb-1.5 px-3.5 py-2 rounded-[18px] bg-[#FFFFFF] border border-line-subtle shadow-[0_2px_10px_rgba(25,31,40,0.06)] flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0 border-l-2 border-[#191F28] pl-2">
             <div className="text-[10px] font-bold text-ink-primary">返信先</div>
             <div className="text-[11px] text-[var(--kn-text-muted)] truncate">
@@ -4021,12 +4213,13 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         const m = localMessages.find((item) => item.id === contextMenuMsgId);
         if (!m) return null;
         const isMeMsg = m.from === 'me';
-        const actions = [
+        const actions: ChatContextMenuAction[] = [
           ...(!props.isReadOnlyChannel
             ? [
                 {
                   key: 'reply',
                   label: '返信',
+                  icon: 'reply' as const,
                   onClick: () => {
                     setReplyTarget(m);
                     setContextMenuMsgId(null);
@@ -4040,7 +4233,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 {
                   key: 'announce',
                   label: 'お知らせに固定',
-                  onClick: () => setPinnedAnnouncementMessage(m.text || getReplyPreviewText(m) || 'お知らせ'),
+                  icon: 'pin' as const,
+                  onClick: () => setPinnedAnnouncementMessage(m.text || getReplyPreviewText(m) || 'お知らせ', m.id),
                 },
               ]
             : []),
@@ -4049,6 +4243,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 {
                   key: 'report',
                   label: '通報する',
+                  icon: 'report' as const,
                   tone: 'danger' as const,
                   onClick: async () => {
                     try {
@@ -4068,6 +4263,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 {
                   key: 'block',
                   label: 'ブロックする',
+                  icon: 'block' as const,
                   tone: 'danger' as const,
                   onClick: async () => {
                     try {
@@ -4084,34 +4280,26 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               ]
             : []),
         ];
+        const copyableText =
+          m.text && !m.text.startsWith('[写真') && m.text !== 'メディアを送信しました'
+            ? m.text
+            : '';
+        const normalizedMine = myReactions[m.id] ? normalizeReactionEmoji(myReactions[m.id]) : '';
         return (
-          <TossActionPopup
+          <ChatMessageContextMenu
             open
-            subtitle={m.text || getReplyPreviewText(m) || undefined}
-            dataAttr={{ 'data-rich-context-menu': 'true' }}
-            topSlot={
-              <div className="flex items-center justify-between gap-1">
-                {QUICK_REACTIONS.map((em) => {
-                  const normalizedMine = myReactions[m.id] ? normalizeReactionEmoji(myReactions[m.id]) : '';
-                  const active = normalizedMine === em;
-                  return (
-                    <button
-                      key={em}
-                      type="button"
-                      aria-label={`リアクション ${em}`}
-                      onClick={() => toggleReaction(m.id, em)}
-                      className={`native-emoji w-9 h-9 flex items-center justify-center hover:scale-110 transition-transform rounded-full text-[20px] leading-none ${
-                        active ? 'bg-[#191F28]/10 ring-1 ring-[#191F28]' : ''
-                      }`}
-                    >
-                      {em}
-                    </button>
-                  );
-                })}
-              </div>
-            }
+            isMe={isMeMsg}
+            timestamp={m.time || undefined}
+            reactions={QUICK_REACTIONS}
+            activeReaction={normalizedMine}
+            onSelectReaction={(em) => {
+              toggleReaction(m.id, em);
+              setContextMenuMsgId(null);
+            }}
+            copyText={copyableText}
             actions={actions}
-            extraRowsSlot={<MessageCopy rowMode text={m.text || ''} close={() => setContextMenuMsgId(null)} toast={props.onToast} />}
+            dataAttr={{ 'data-rich-context-menu': 'true' }}
+            onToast={props.onToast}
             onClose={() => setContextMenuMsgId(null)}
           />
         );

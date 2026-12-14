@@ -476,10 +476,12 @@ export async function uploadImageHybrid(params: {
 }
 
 // Bounded LRU Blob URL cache + in-flight request deduplication for private chat media proxy fetches
-const MAX_PRIVATE_CHAT_BLOB_CACHE = 160;
+const MAX_PRIVATE_CHAT_BLOB_CACHE = 250;
 const privateChatBlobCache = new Map<string, string>();
 const privateChatInFlight = new Map<string, Promise<string | null>>();
 const privateChatProgressListeners = new Map<string, Set<(pct: number) => void>>();
+const missingPrivateThumbKeys = new Set<string>();
+let lastKnownChatUserId: string | null = null;
 let privateChatCacheEpoch = 0;
 
 function notifyPrivateChatProgress(objectKey: string, pct: number): void {
@@ -514,6 +516,8 @@ function storeInPrivateChatMemoryCache(objectKey: string, objUrl: string): void 
 
 export function clearPrivateChatMediaUrlCache(): void {
   privateChatCacheEpoch += 1;
+  lastKnownChatUserId = null;
+  missingPrivateThumbKeys.clear();
   for (const url of privateChatBlobCache.values()) {
     if (url.startsWith('blob:')) URL.revokeObjectURL(url);
   }
@@ -530,10 +534,10 @@ export function clearPrivateChatMediaUrlCache(): void {
 }
 
 export function deriveChatThumbObjectKey(objectKey: string): string | null {
-  if (!objectKey || objectKey.includes('-thumb.')) return null;
+  if (!objectKey || objectKey.includes('_thumb.') || objectKey.includes('-thumb.')) return null;
   const dot = objectKey.lastIndexOf('.');
   if (dot <= 0) return null;
-  return `${objectKey.slice(0, dot)}-thumb${objectKey.slice(dot)}`;
+  return `${objectKey.slice(0, dot)}_thumb${objectKey.slice(dot)}`;
 }
 
 function normalizePrivateChatObjectKey(keyOrRef: string): string | null {
@@ -578,9 +582,11 @@ export function seedPrivateChatMediaCache(params: {
 }): void {
   const cleanKey = normalizePrivateChatObjectKey(params.objectKey) ?? params.objectKey;
   if (!cleanKey || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
+  if (params.userId) lastKnownChatUserId = params.userId;
 
   const resolvedThumbKey = params.thumbKey || deriveChatThumbObjectKey(cleanKey);
   if (params.thumbBlob instanceof Blob && resolvedThumbKey && isThumbObjectKey(resolvedThumbKey)) {
+    missingPrivateThumbKeys.delete(resolvedThumbKey);
     if (!privateChatBlobCache.has(resolvedThumbKey)) {
       storeInPrivateChatMemoryCache(resolvedThumbKey, URL.createObjectURL(params.thumbBlob));
     }
@@ -593,8 +599,14 @@ export function seedPrivateChatMediaCache(params: {
     if (!privateChatBlobCache.has(cleanKey)) {
       storeInPrivateChatMemoryCache(cleanKey, URL.createObjectURL(params.blob));
     }
-    if (params.userId && !(params.thumbBlob instanceof Blob) && params.blob.size <= 1_500_000) {
-      void putCachedChatThumbBlob(params.userId, cleanKey, params.blob);
+    if (
+      params.userId &&
+      !(params.thumbBlob instanceof Blob) &&
+      resolvedThumbKey &&
+      isThumbObjectKey(resolvedThumbKey) &&
+      params.blob.size <= 160 * 1024
+    ) {
+      void putCachedChatThumbBlob(params.userId, resolvedThumbKey, params.blob);
     }
   }
 }
@@ -609,8 +621,9 @@ export async function prewarmPrivateChatThumbsFromDisk(
 ): Promise<void> {
   if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
   const epoch = privateChatCacheEpoch;
-  const userId = explicitUserId || (await getSupabaseSessionInfo())?.userId || null;
+  const userId = explicitUserId || lastKnownChatUserId || (await getSupabaseSessionInfo())?.userId || null;
   if (!userId || epoch !== privateChatCacheEpoch) return;
+  lastKnownChatUserId = userId;
 
   const uniqueKeys: string[] = [];
   const seen = new Set<string>();
@@ -649,8 +662,9 @@ export async function prewarmRecentPrivateChatThumbsFromDisk(
 ): Promise<void> {
   if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
   const epoch = privateChatCacheEpoch;
-  const userId = explicitUserId || (await getSupabaseSessionInfo())?.userId || null;
+  const userId = explicitUserId || lastKnownChatUserId || (await getSupabaseSessionInfo())?.userId || null;
   if (!userId || epoch !== privateChatCacheEpoch) return;
+  lastKnownChatUserId = userId;
 
   const entries = await getRecentCachedChatThumbs(userId, limit);
   if (epoch !== privateChatCacheEpoch || entries.length === 0) return;
@@ -705,10 +719,22 @@ async function fetchPrivateChatObjectKey(
 
   const task = (async (): Promise<string | null> => {
     notifyPrivateChatProgress(objectKey, 8);
+    if (allowDiskCache && lastKnownChatUserId && isThumbObjectKey(objectKey)) {
+      const fastDiskBlob = await getCachedChatThumbBlob(lastKnownChatUserId, objectKey);
+      if (epoch !== privateChatCacheEpoch) return null;
+      if (fastDiskBlob) {
+        notifyPrivateChatProgress(objectKey, 100);
+        const diskUrl = URL.createObjectURL(fastDiskBlob);
+        storeInPrivateChatMemoryCache(objectKey, diskUrl);
+        return diskUrl;
+      }
+    }
+
     const session = await getSupabaseSessionInfo();
     if (!session || epoch !== privateChatCacheEpoch) return null;
+    if (session.userId) lastKnownChatUserId = session.userId;
 
-    if (allowDiskCache && session.userId) {
+    if (allowDiskCache && session.userId && isThumbObjectKey(objectKey)) {
       const diskBlob = await getCachedChatThumbBlob(session.userId, objectKey);
       if (epoch !== privateChatCacheEpoch) return null;
       if (diskBlob) {
@@ -726,7 +752,12 @@ async function fetchPrivateChatObjectKey(
         headers: { Authorization: `Bearer ${session.token}` },
         cache: 'no-store',
       });
-      if (!resp.ok || epoch !== privateChatCacheEpoch) return null;
+      if (!resp.ok || epoch !== privateChatCacheEpoch) {
+        if (resp.status === 404 && isThumbObjectKey(objectKey)) {
+          missingPrivateThumbKeys.add(objectKey);
+        }
+        return null;
+      }
 
       let blob: Blob;
       const contentLen = Number(resp.headers?.get?.('content-length') ?? 0);
@@ -808,13 +839,38 @@ export async function resolvePrivateChatMediaUrl(
 
   if (options?.preferThumb) {
     const thumbKey = deriveChatThumbObjectKey(objectKey);
-    if (thumbKey) {
+    if (thumbKey && !missingPrivateThumbKeys.has(thumbKey)) {
       const thumbUrl = await fetchPrivateChatObjectKey(thumbKey, {
         persistThumb: true,
         onProgress: options.onProgress,
       });
       if (thumbUrl) return thumbUrl;
     }
+    const fallbackUrl = await fetchPrivateChatObjectKey(objectKey, {
+      persistThumb: false,
+      onProgress: options.onProgress,
+    });
+    // Backfill thumb disk cache when legacy photo lacks `_thumb` on R2
+    if (fallbackUrl && thumbKey && lastKnownChatUserId && typeof fetch === 'function') {
+      const targetUserId = lastKnownChatUserId;
+      void fetch(fallbackUrl)
+        .then((r) => r.blob())
+        .then(async (blob) => {
+          if (blob.size > 0 && blob.size <= 160 * 1024) {
+            await putCachedChatThumbBlob(targetUserId, thumbKey, blob);
+            return;
+          }
+          if (blob.type.startsWith('image/')) {
+            const processed = await processImageForUpload(blob, 'chat', 'standard').catch(() => null);
+            const thumbBlob = processed?.thumbBlob;
+            if (thumbBlob && thumbBlob.size > 0) {
+              await putCachedChatThumbBlob(targetUserId, thumbKey, thumbBlob);
+            }
+          }
+        })
+        .catch(() => {});
+    }
+    return fallbackUrl;
   }
 
   return fetchPrivateChatObjectKey(objectKey, {

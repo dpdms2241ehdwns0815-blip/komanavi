@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
+import { useCachedImageSrc } from '@/hooks/useCachedImageSrc';
 
 const RING_RADIUS = 16;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
@@ -133,6 +134,7 @@ interface ChatSentPhotoThumbProps {
   mediaWidth?: number;
   mediaHeight?: number;
   downloadProgress?: number;
+  failed?: boolean;
   maxW?: number;
   maxH?: number;
 }
@@ -147,25 +149,28 @@ export function ChatSentPhotoThumb({
   mediaWidth,
   mediaHeight,
   downloadProgress = 0,
+  failed = false,
   maxW = 280,
   maxH = 320,
 }: ChatSentPhotoThumbProps) {
+  const cachedHttp = useCachedImageSrc(src && /^https?:\/\//i.test(src) ? src : null);
+  const displaySrc = src && /^https?:\/\//i.test(src) ? (cachedHttp.src || src) : src;
   const [decodedSrc, setDecodedSrc] = useState<string | null>(null);
   const imgElRef = React.useRef<HTMLImageElement | null>(null);
   const box = getChatPhotoAspectSize(mediaWidth, mediaHeight, maxW, maxH);
   const hasKnownDims = Boolean(mediaWidth && mediaHeight && mediaWidth > 0 && mediaHeight > 0);
-  const isInstantLocal = Boolean(src && (src.startsWith('blob:') || src.startsWith('data:')));
-  const isImageReady = Boolean(src && (isInstantLocal || decodedSrc === src));
-  const overlayProgress = src ? Math.max(downloadProgress, 92) : downloadProgress;
+  const isInstantLocal = Boolean(displaySrc && (displaySrc.startsWith('blob:') || displaySrc.startsWith('data:')));
+  const isImageReady = Boolean(displaySrc && (isInstantLocal || decodedSrc === displaySrc));
+  const overlayProgress = displaySrc ? Math.max(downloadProgress, 92) : downloadProgress;
 
   React.useLayoutEffect(() => {
     const el = imgElRef.current;
-    if (src && el && el.complete && el.naturalWidth > 0) {
-      setDecodedSrc(src);
+    if (displaySrc && el && el.complete && el.naturalWidth > 0) {
+      setDecodedSrc(displaySrc);
     }
-  }, [src]);
+  }, [displaySrc]);
 
-  if (!src) {
+  if (!displaySrc) {
     return (
       <div
         style={{
@@ -174,7 +179,14 @@ export function ChatSentPhotoThumb({
         }}
         className="relative flex items-center justify-center bg-[#F2F4F6]"
       >
-        <ChatPhotoProgressBadge progress={downloadProgress} />
+        {failed ? (
+          <div className="px-3 py-2 text-center space-y-1">
+            <div className="text-[11.5px] font-semibold text-[#4E5968]">画像を読み込めません</div>
+            <div className="text-[11px] font-bold text-[#2563EB]">タップで再試行</div>
+          </div>
+        ) : (
+          <ChatPhotoProgressBadge progress={downloadProgress} />
+        )}
       </div>
     );
   }
@@ -190,14 +202,15 @@ export function ChatSentPhotoThumb({
     >
       <Image
         ref={imgElRef}
-        src={src}
+        src={displaySrc}
         alt={alt}
         width={box.width}
         height={box.height}
         unoptimized
         loading="eager"
         decoding="async"
-        onLoad={() => setDecodedSrc(src)}
+        onLoad={() => setDecodedSrc(displaySrc)}
+        onError={() => cachedHttp.onImageError()}
         className={`block w-auto max-w-full max-h-[320px] h-auto object-contain transition-opacity duration-100 ${
           isImageReady ? 'opacity-100' : 'opacity-0'
         } ${hasKnownDims ? 'w-full h-full' : ''}`}

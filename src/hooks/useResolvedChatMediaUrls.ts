@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getChatMediaCachedUrlSync, getChatMediaSignedUrl } from '@/lib/chatMediaService';
 
 export function isDirectPlayableMediaUrl(url?: string | null): boolean {
@@ -23,12 +23,30 @@ export function useResolvedChatMediaState(
 ): {
   resolvedMap: Record<string, string>;
   progressMap: Record<string, number>;
+  failedMap: Record<string, boolean>;
+  retryRef: (ref: string) => void;
 } {
   const preferThumb = options?.preferThumb ?? true;
   const [resolvedMap, setResolvedMap] = useState<Record<string, string>>({});
   const [progressMap, setProgressMap] = useState<Record<string, number>>({});
+  const [failedMap, setFailedMap] = useState<Record<string, boolean>>({});
+  const [retryTick, setRetryTick] = useState(0);
   const inFlightRef = useRef<Set<string>>(new Set());
+  const failedAtRef = useRef<Map<string, number>>(new Map());
   const mountedRef = useRef(true);
+
+  const retryRef = useCallback((ref: string) => {
+    if (!ref) return;
+    failedAtRef.current.delete(ref);
+    setFailedMap((prev) => {
+      if (!prev[ref]) return prev;
+      const next = { ...prev };
+      delete next[ref];
+      return next;
+    });
+    setProgressMap((prev) => ({ ...prev, [ref]: 5 }));
+    setRetryTick((t) => t + 1);
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -65,7 +83,12 @@ export function useResolvedChatMediaState(
   }, [rawRefs, mergedMap]);
 
   useEffect(() => {
-    const toFetch = pendingRefs.filter((ref) => !inFlightRef.current.has(ref));
+    const now = Date.now();
+    const toFetch = pendingRefs.filter((ref) => {
+      if (inFlightRef.current.has(ref)) return false;
+      const failedAt = failedAtRef.current.get(ref);
+      return !(failedAt && now - failedAt < 15_000);
+    });
     if (toFetch.length === 0) return;
 
     toFetch.forEach((ref) => {
@@ -80,20 +103,35 @@ export function useResolvedChatMediaState(
         },
       })
         .then((url) => {
-          if (!mountedRef.current || !isDirectPlayableMediaUrl(url)) return;
+          if (!mountedRef.current) return;
+          if (!isDirectPlayableMediaUrl(url)) {
+            failedAtRef.current.set(ref, Date.now());
+            setFailedMap((prev) => (prev[ref] ? prev : { ...prev, [ref]: true }));
+            return;
+          }
+          failedAtRef.current.delete(ref);
+          setFailedMap((prev) => {
+            if (!prev[ref]) return prev;
+            const next = { ...prev };
+            delete next[ref];
+            return next;
+          });
           setProgressMap((prev) => (prev[ref] === 100 ? prev : { ...prev, [ref]: 100 }));
           setResolvedMap((prev) => (prev[ref] === url ? prev : { ...prev, [ref]: url }));
         })
         .catch(() => {
-          // Non-fatal: keep placeholder until next retry
+          failedAtRef.current.set(ref, Date.now());
+          if (mountedRef.current) {
+            setFailedMap((prev) => (prev[ref] ? prev : { ...prev, [ref]: true }));
+          }
         })
         .finally(() => {
           inFlightRef.current.delete(ref);
         });
     });
-  }, [pendingRefs, preferThumb]);
+  }, [pendingRefs, preferThumb, retryTick]);
 
-  return { resolvedMap: mergedMap, progressMap };
+  return { resolvedMap: mergedMap, progressMap, failedMap, retryRef };
 }
 
 export function useResolvedChatMediaUrls(

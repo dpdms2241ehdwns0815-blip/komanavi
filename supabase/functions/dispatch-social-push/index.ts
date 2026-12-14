@@ -127,11 +127,6 @@ async function resolveVerifiedRecipients(params: {
       title: senderName,
       body: preview || 'メッセージを送信しました',
       data: { type: 'dm', targetTab: '2', roomId },
-      inAppDraft: {
-        kind: 'dm',
-        targetTab: 2,
-        sourceRefPrefix: `dm:${roomId}:${Date.now()}`,
-      },
     };
   }
 
@@ -154,11 +149,6 @@ async function resolveVerifiedRecipients(params: {
       title: senderName,
       body: preview || 'メッセージを送信しました',
       data: { type: 'koma_dm', targetTab: '4', threadId, profileId: senderId },
-      inAppDraft: {
-        kind: 'dm',
-        targetTab: 4,
-        sourceRefPrefix: `koma_dm:${threadId}:${Date.now()}`,
-      },
     };
   }
 

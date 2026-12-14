@@ -2996,6 +2996,17 @@ export function subscribeRemoteDmRoomMessages(
   return () => { void client.removeChannel(channel); };
 }
 
+function isMessageInAppNotificationRow(row: Record<string, unknown>): boolean {
+  const rawKind = String(row.kind ?? '').trim();
+  const sourceRef = typeof row.source_ref === 'string' ? row.source_ref.trim() : '';
+  return (
+    rawKind === 'dm' ||
+    rawKind === 'koma_msg' ||
+    sourceRef.startsWith('dm:') ||
+    sourceRef.startsWith('koma_dm:')
+  );
+}
+
 function mapInAppNotificationRow(row: Record<string, unknown>): AppNotificationItem {
   const rawKind = String(row.kind ?? 'system');
   const allowedKinds: AppNotificationItem['kind'][] = [
@@ -3053,7 +3064,9 @@ export async function fetchInAppNotifications(userId: string): Promise<AppNotifi
       .order('created_at', { ascending: false })
       .limit(30);
     if (error || !Array.isArray(data)) return [];
-    return data.map((r) => mapInAppNotificationRow(r as Record<string, unknown>));
+    return data
+      .filter((r) => !isMessageInAppNotificationRow(r as Record<string, unknown>))
+      .map((r) => mapInAppNotificationRow(r as Record<string, unknown>));
   } catch {
     return [];
   }
@@ -3132,6 +3145,38 @@ export async function markAllInAppNotificationsReadRemote(userId: string): Promi
   }
 }
 
+export async function deleteInAppNotificationRemote(notificationId: string, userId: string): Promise<void> {
+  if (
+    !isSupabaseConfigured ||
+    !supabase ||
+    !/^[0-9a-f-]{36}$/i.test(userId) ||
+    !/^[0-9a-f-]{36}$/i.test(notificationId)
+  ) {
+    return;
+  }
+  try {
+    await supabase
+      .from('in_app_notifications')
+      .delete()
+      .eq('id', notificationId)
+      .eq('user_id', userId);
+  } catch {
+    // ignore
+  }
+}
+
+export async function deleteAllInAppNotificationsRemote(userId: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase || !/^[0-9a-f-]{36}$/i.test(userId)) return;
+  try {
+    await supabase
+      .from('in_app_notifications')
+      .delete()
+      .eq('user_id', userId);
+  } catch {
+    // ignore
+  }
+}
+
 export function subscribeInAppNotifications(
   userId: string,
   onNewNotification: (item: AppNotificationItem) => void
@@ -3146,7 +3191,9 @@ export function subscribeInAppNotifications(
       { event: 'INSERT', schema: 'public', table: 'in_app_notifications', filter: `user_id=eq.${userId}` },
       (payload) => {
         if (payload.new && typeof payload.new === 'object') {
-          onNewNotification(mapInAppNotificationRow(payload.new as Record<string, unknown>));
+          const row = payload.new as Record<string, unknown>;
+          if (isMessageInAppNotificationRow(row)) return;
+          onNewNotification(mapInAppNotificationRow(row));
         }
       }
     )

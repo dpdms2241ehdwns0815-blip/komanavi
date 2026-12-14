@@ -13,6 +13,55 @@ import type { ChatMediaType } from '@/types/komanavi';
 
 export const MAX_CHAT_FILE_BYTES = 25 * 1024 * 1024; // 25MB
 
+export const CHAT_UPLOAD_PHASE_MAX_PCT = 88;
+export const CHAT_DISPATCH_PHASE_PCT = 94;
+export const CHAT_COMPLETE_LINGER_MS = 220;
+
+/**
+ * Maps storage/R2 upload progress (0..100) into the pre-dispatch range (0..88)
+ * so the bubble never shows 100% until chat message delivery actually completes.
+ */
+export function scaleChatUploadProgress(uploadPct: number): number {
+  const clamped = Math.max(0, Math.min(100, Math.round(uploadPct)));
+  return Math.min(
+    CHAT_UPLOAD_PHASE_MAX_PCT,
+    Math.round((clamped * CHAT_UPLOAD_PHASE_MAX_PCT) / 100)
+  );
+}
+
+/**
+ * Coordinates the final sending leg after storage upload: advances progress to
+ * dispatching (~94%), awaits message delivery, reveals 100% only upon completion,
+ * lingers briefly so the ring transition finishes, then removes the uploading overlay.
+ */
+export async function finalizeChatPhotoUploadProgress(params: {
+  sendPromise: Promise<boolean> | boolean | void;
+  onDispatching: () => void;
+  onCompleted: () => void;
+  onCleanup: () => void;
+  lingerMs?: number;
+}): Promise<boolean> {
+  params.onDispatching();
+  let ok = true;
+  try {
+    const res = await params.sendPromise;
+    ok = res !== false;
+  } catch {
+    ok = false;
+  }
+  if (!ok) {
+    params.onCleanup();
+    return false;
+  }
+  params.onCompleted();
+  const waitMs = params.lingerMs ?? CHAT_COMPLETE_LINGER_MS;
+  if (waitMs > 0) {
+    await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+  }
+  params.onCleanup();
+  return true;
+}
+
 export const CHAT_VISUAL_MEDIA_ACCEPT =
   'image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,video/mp4,video/webm,video/quicktime';
 
@@ -214,6 +263,9 @@ export async function uploadChatMediaFile(params: {
       };
     }
 
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      rememberSupabaseLocalBlobUrl(storagePath, URL.createObjectURL(payloadBlob));
+    }
     const { data: signed } = await supabase.storage
       .from('chat-media')
       .createSignedUrl(storagePath, 3600);
@@ -257,8 +309,36 @@ const MAX_SUPABASE_SIGNED_CACHE = 120;
 const SUPABASE_SIGNED_TTL_MS = 45 * 60 * 1000;
 const SUPABASE_SIGNED_SESSION_KEY = 'komanavi_sb_signed_v1';
 const supabaseSignedUrlCache = new Map<string, { url: string; expiresAt: number }>();
+const supabaseLocalBlobCache = new Map<string, string>();
 const supabaseSignedInFlight = new Map<string, Promise<string>>();
 let signedCacheHydrated = false;
+
+function rememberSupabaseLocalBlobUrl(pathKey: string, blobUrl: string): void {
+  if (!pathKey || !blobUrl) return;
+  const prev = supabaseLocalBlobCache.get(pathKey);
+  if (prev && prev !== blobUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    try {
+      URL.revokeObjectURL(prev);
+    } catch {
+      // ignore
+    }
+  }
+  if (supabaseLocalBlobCache.size >= MAX_SUPABASE_SIGNED_CACHE) {
+    const oldestKey = supabaseLocalBlobCache.keys().next().value;
+    if (oldestKey) {
+      const oldestUrl = supabaseLocalBlobCache.get(oldestKey);
+      supabaseLocalBlobCache.delete(oldestKey);
+      if (oldestUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        try {
+          URL.revokeObjectURL(oldestUrl);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+  supabaseLocalBlobCache.set(pathKey, blobUrl);
+}
 
 function hydrateSupabaseSignedCacheOnce(): void {
   if (signedCacheHydrated || typeof window === 'undefined') return;
@@ -311,6 +391,16 @@ function getCachedSupabaseSignedUrlSync(pathKey: string): string | null {
 export function clearChatMediaSignedUrlCache(): void {
   supabaseSignedUrlCache.clear();
   supabaseSignedInFlight.clear();
+  supabaseLocalBlobCache.forEach((url) => {
+    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // ignore
+      }
+    }
+  });
+  supabaseLocalBlobCache.clear();
 }
 
 export function getChatMediaCachedUrlSync(
@@ -327,7 +417,7 @@ export function getChatMediaCachedUrlSync(
   ) {
     return getCachedPrivateChatMediaUrlSync(pathOrUrl, options);
   }
-  return getCachedSupabaseSignedUrlSync(pathOrUrl);
+  return supabaseLocalBlobCache.get(pathOrUrl) ?? getCachedSupabaseSignedUrlSync(pathOrUrl);
 }
 
 export async function getChatMediaSignedUrl(
@@ -342,6 +432,11 @@ export async function getChatMediaSignedUrl(
   if (pathOrUrl.startsWith(R2_CHAT_KEY_PREFIX) || pathOrUrl.startsWith('chat/')) {
     const proxied = await resolvePrivateChatMediaUrl(pathOrUrl, options);
     if (proxied) return proxied;
+  }
+  const localBlob = supabaseLocalBlobCache.get(pathOrUrl);
+  if (localBlob) {
+    options?.onProgress?.(100);
+    return localBlob;
   }
   const cachedSigned = getCachedSupabaseSignedUrlSync(pathOrUrl);
   if (cachedSigned) {

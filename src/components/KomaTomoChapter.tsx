@@ -201,7 +201,7 @@ interface KomaTomoChapterProps {
       onRemoteThreadReady?: (remoteThreadId: string) => void;
     }
   ) => string;
-  onSendText: (kthId: string, text: string, extra?: Partial<KomaMessage>) => void;
+  onSendText: (kthId: string, text: string, extra?: Partial<KomaMessage>) => void | Promise<boolean>;
   onSendOneTimePhoto?: (kthId: string, mediaUrl?: string) => void;
   onMarkOneTimeOpened?: (kthId: string, msgId: string) => void;
   onMarkThreadRead: (kthId: string) => void;
@@ -632,12 +632,14 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     readCachedJson<Record<string, 'accepted' | 'declined'>>(`komanavi_koma_req_status_${props.userId ?? 'anon'}`, {})
   );
   const readNotifStorageKey = `komanavi_koma_notif_read_v1_${props.userId ?? 'anon'}`;
+  const deletedNotifStorageKey = `komanavi_koma_notif_deleted_v1_${props.userId ?? 'anon'}`;
   const seenRequestStorageKey = `komanavi_koma_req_seen_v1_${props.userId ?? 'anon'}`;
   const loadStoredIds = (key: string): string[] => {
     const parsed = readCachedJson<unknown[]>(key, []);
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
   };
   const [readKomaNotifIds, setReadKomaNotifIdsRaw] = useState<string[]>(() => loadStoredIds(readNotifStorageKey));
+  const [deletedKomaNotifIds, setDeletedKomaNotifIdsRaw] = useState<string[]>(() => loadStoredIds(deletedNotifStorageKey));
   const [seenRequestIds, setSeenRequestIdsRaw] = useState<string[]>(() => loadStoredIds(seenRequestStorageKey));
   const persistIds = (key: string, ids: string[]) => {
     writeCachedJson(key, ids.slice(-200));
@@ -646,6 +648,13 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     setReadKomaNotifIdsRaw((prev) => {
       const next = typeof updater === 'function' ? updater(prev) : updater;
       persistIds(readNotifStorageKey, next);
+      return next;
+    });
+  };
+  const setDeletedKomaNotifIds = (updater: string[] | ((prev: string[]) => string[])) => {
+    setDeletedKomaNotifIdsRaw((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      persistIds(deletedNotifStorageKey, next);
       return next;
     });
   };
@@ -1000,8 +1009,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
   const komaNotifItems = useMemo<AppNotificationItem[]>(() => {
     const items: AppNotificationItem[] = [];
+    const deletedSet = new Set(deletedKomaNotifIds);
     incomingRequests.forEach((req) => {
       const nid = `knotif_req_${req.id}`;
+      if (deletedSet.has(nid)) return;
       items.push({
         id: nid,
         kind: 'like',
@@ -1013,23 +1024,8 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         komaProfileId: req.profile.id,
       });
     });
-    props.threads.forEach((t) => {
-      if (!t.unread || blockedSet.has(t.profileId) || deletedKthIds.includes(t.id) || mutedKthIds.includes(t.id)) return;
-      const last = t.messages[t.messages.length - 1];
-      const nid = `knotif_msg_${t.id}`;
-      items.push({
-        id: nid,
-        kind: 'koma_msg',
-        title: `${t.name}さんから新しいメッセージ`,
-        body: last?.text || '新しいトークが届いています。',
-        time: t.time,
-        read: readKomaNotifIds.includes(nid),
-        komaAction: 'messages',
-        komaProfileId: t.profileId,
-      });
-    });
     return items;
-  }, [incomingRequests, props.threads, readKomaNotifIds, seenRequestIds, blockedSet, deletedKthIds, mutedKthIds]);
+  }, [incomingRequests, readKomaNotifIds, deletedKomaNotifIds, seenRequestIds]);
 
   const komaUnreadNotifCount = komaNotifItems.filter((n) => !n.read).length;
 
@@ -2381,6 +2377,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   deliveryStatus: m.deliveryStatus,
                   mediaType: m.mediaType ?? (m.type === 'onetime' ? 'image' : 'text'),
                   mediaUrl: m.mediaUrl,
+                  mediaUrls: m.mediaUrls,
+                  mediaWidth: m.mediaWidth,
+                  mediaHeight: m.mediaHeight,
                   fileName: m.fileName,
                   fileSize: m.fileSize,
                   mimeType: m.mimeType,
@@ -2452,10 +2451,14 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                       </button>
                     }
                     messages={unifiedMsgs}
-                    onSendMessage={(msg) => {
+                    onSendMessage={(msg) =>
                       props.onSendText(activeThread.id, msg.text || 'メディアを送信しました', {
+                        ...(msg.id ? { id: msg.id } : {}),
                         mediaType: msg.mediaType,
                         mediaUrl: msg.mediaUrl,
+                        ...(msg.mediaUrls ? { mediaUrls: msg.mediaUrls } : {}),
+                        ...(msg.mediaWidth ? { mediaWidth: msg.mediaWidth } : {}),
+                        ...(msg.mediaHeight ? { mediaHeight: msg.mediaHeight } : {}),
                         fileName: msg.fileName,
                         fileSize: msg.fileSize,
                         mimeType: msg.mimeType,
@@ -2465,8 +2468,8 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                         viewCount: 0,
                         replyToId: msg.replyToId,
                         replyPreview: msg.replyPreview,
-                      });
-                    }}
+                      })
+                    }
                     externalPartnerTyping={Boolean(
                       props.typingThreadIds?.[activeThread.id] ||
                         (activeThread.clientTempId && props.typingThreadIds?.[activeThread.clientTempId])
@@ -2518,7 +2521,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         <NotificationInboxModal
           items={komaNotifItems}
           title="コマ友 通知ボックス"
-          subtitle="グループチャット・フィード・メッセージ"
+          subtitle="リクエスト・グループ・フィード"
           onGroupInviteAccepted={() => {
             void props.onRefresh?.();
             void groupsRefreshRef.current?.();
@@ -2526,9 +2529,15 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           onMarkAllRead={() => {
             setReadKomaNotifIds((prev) => Array.from(new Set([...prev, ...komaNotifItems.map((i) => i.id)])));
             markRequestsSeen(incomingRequests.map((r) => r.id));
-            props.threads
-              .filter((t) => t.unread && !blockedSet.has(t.profileId) && !deletedKthIds.includes(t.id) && !mutedKthIds.includes(t.id))
-              .forEach((t) => props.onMarkThreadRead(t.id));
+          }}
+          onDeleteItem={(item) => {
+            setDeletedKomaNotifIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
+          }}
+          onClearAll={() => {
+            const ids = komaNotifItems.map((i) => i.id);
+            if (ids.length > 0) {
+              setDeletedKomaNotifIds((prev) => Array.from(new Set([...prev, ...ids])));
+            }
           }}
           onSelectItem={(item) => {
             setReadKomaNotifIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));

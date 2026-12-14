@@ -195,6 +195,7 @@ export interface UnreadAggregationInput {
   unseenKomaRequestIds?: string[];
   notifications?: AppNotificationItem[];
   readNotificationIds?: string[];
+  deletedNotificationIds?: Iterable<string>;
   currentUserId?: string | null;
 }
 
@@ -435,6 +436,42 @@ export function saveRoomReadWatermarks(storageKey: string, map: Record<string, R
 }
 
 /**
+ * Returns true when an app notification represents a direct/open-chat message rather than
+ * an activity/system alert for the notification box.
+ */
+export function isMessageNotificationItem(
+  item: Pick<AppNotificationItem, 'kind' | 'sourceRef' | 'targetThreadId'>
+): boolean {
+  const kind = String(item.kind ?? '').trim();
+  const sourceRef = String(item.sourceRef ?? '').trim();
+  return (
+    kind === 'koma_msg' ||
+    kind === 'dm' ||
+    sourceRef.startsWith('dm:') ||
+    sourceRef.startsWith('koma_dm:') ||
+    Boolean(item.targetThreadId)
+  );
+}
+
+/**
+ * Excludes direct/talk message notifications and locally deleted notification IDs/refs
+ * from the notification inbox list and unread badge counts.
+ */
+export function filterInboxNotifications(
+  items: AppNotificationItem[],
+  deletedKeys?: Iterable<string>
+): AppNotificationItem[] {
+  const deletedSet = deletedKeys ? new Set(deletedKeys) : null;
+  return items.filter((n) => {
+    if (isMessageNotificationItem(n)) return false;
+    if (deletedSet && (deletedSet.has(n.id) || (n.sourceRef && deletedSet.has(n.sourceRef)))) {
+      return false;
+    }
+    return true;
+  });
+}
+
+/**
  * Single Source of Truth aggregator across DM threads, 60m status notes, KomaTomo threads,
  * incoming KomaTomo talk requests, and system/app notifications.
  */
@@ -486,7 +523,8 @@ export function aggregateUnreadState(input: UnreadAggregationInput): UnreadAggre
   ).length;
 
   const readNotifSet = new Set(input.readNotificationIds ?? []);
-  const unreadAppNotificationCount = (input.notifications ?? []).filter(
+  const visibleNotifs = filterInboxNotifications(input.notifications ?? [], input.deletedNotificationIds);
+  const unreadAppNotificationCount = visibleNotifs.filter(
     (n) => !n.read && !readNotifSet.has(n.id)
   ).length;
 

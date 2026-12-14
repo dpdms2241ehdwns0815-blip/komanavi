@@ -243,3 +243,61 @@ test('Board bottom composer toolbar and Telegram 3-column chat gallery sheet UI 
     assert.equal(src.includes('任意'), false, `${label} must not contain 任意 optional label`);
   }
 });
+
+test('Chat photo upload progress reaches 100% strictly after message delivery completes and swaps without disappearing', async () => {
+  const mediaSvc = loadTsModule('src/lib/chatMediaService.ts', {
+    '@/lib/supabase': { isSupabaseConfigured: false, supabase: null },
+    '@/lib/media/mediaUploadClient': {
+      R2_CHAT_KEY_PREFIX: 'r2chat:',
+      resolvePrivateChatMediaUrl: async () => null,
+      uploadImageHybrid: async () => ({ ok: false, via: 'fallback-needed' }),
+    },
+  }, { setTimeout });
+
+  // Upload phase never hits 100% prematurely
+  assert.equal(mediaSvc.scaleChatUploadProgress(0), 0);
+  assert.equal(mediaSvc.scaleChatUploadProgress(50), 44);
+  assert.equal(mediaSvc.scaleChatUploadProgress(100), mediaSvc.CHAT_UPLOAD_PHASE_MAX_PCT);
+  assert.ok(mediaSvc.scaleChatUploadProgress(100) < 100);
+
+  // Success path: dispatching -> resolves true -> completed (100%) -> cleanup
+  const events = [];
+  let resolveSend;
+  const pendingSend = new Promise((r) => {
+    resolveSend = r;
+  });
+  const donePromise = mediaSvc.finalizeChatPhotoUploadProgress({
+    sendPromise: pendingSend,
+    onDispatching: () => events.push('dispatching'),
+    onCompleted: () => events.push('completed_100'),
+    onCleanup: () => events.push('cleanup'),
+    lingerMs: 10,
+  });
+  assert.deepEqual(events, ['dispatching']);
+  resolveSend(true);
+  const okRes = await donePromise;
+  assert.equal(okRes, true);
+  assert.deepEqual(events, ['dispatching', 'completed_100', 'cleanup']);
+
+  // Failure path: resolves false -> cleanup immediately without ever hitting 100%
+  const failEvents = [];
+  const failRes = await mediaSvc.finalizeChatPhotoUploadProgress({
+    sendPromise: Promise.resolve(false),
+    onDispatching: () => failEvents.push('dispatching'),
+    onCompleted: () => failEvents.push('completed_100'),
+    onCleanup: () => failEvents.push('cleanup'),
+    lingerMs: 10,
+  });
+  assert.equal(failRes, false);
+  assert.deepEqual(failEvents, ['dispatching', 'cleanup']);
+
+  // UI wiring verification across DM / KomaTomo / OpenChat
+  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
+  const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
+
+  assert.ok(richChatSrc.includes('scaleChatUploadProgress') && richChatSrc.includes('finalizeChatPhotoUploadProgress'));
+  assert.ok(richChatSrc.includes('pendingUploadingMsgIds') && richChatSrc.includes('!pendingUploadingMsgIds.has(message.id)'));
+  assert.ok(attachSheetSrc.includes('scaleChatUploadProgress') && attachSheetSrc.includes('finalizeChatPhotoUploadProgress'));
+  assert.ok(openChatSrc.includes('pendingUploadMsgIds') && openChatSrc.includes('!pendingUploadMsgIds.has(msg.id)'));
+});

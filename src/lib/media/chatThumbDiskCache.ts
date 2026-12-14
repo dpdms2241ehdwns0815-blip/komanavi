@@ -31,7 +31,7 @@ export interface ChatThumbDiskCacheRecord {
 }
 
 export function isThumbObjectKey(objectKey: string): boolean {
-  return Boolean(objectKey && objectKey.includes('-thumb.'));
+  return Boolean(objectKey && (objectKey.includes('_thumb.') || objectKey.includes('-thumb.')));
 }
 
 export function buildThumbCacheKey(userId: string, objectKey: string): string {

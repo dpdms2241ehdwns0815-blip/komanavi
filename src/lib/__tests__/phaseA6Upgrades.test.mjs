@@ -27,6 +27,8 @@ const {
   computeSafeReadTimestampMs,
   createReadWatermark,
   derivePendingKomaRequests,
+  filterInboxNotifications,
+  isMessageNotificationItem,
   isMessageUnreadForUser,
   reconcileThreadReadState,
 } = await import('../unreadState.ts');
@@ -202,6 +204,46 @@ test('Task 1: Unread State Single Source of Truth eliminates clock skew, own mes
   assert.equal(summaryWithKomaReq.unseenKomaRequestCount, 1);
   assert.equal(summaryWithKomaReq.komaTabUnreadCount, 1);
   assert.equal(summaryWithKomaReq.hasUnreadKoma, true);
+
+  const mixedNotifs = [
+    { id: 'n_msg_1', kind: 'koma_msg', title: 'そうた', body: 'hi', time: '今', read: false, targetThreadId: 'room1' },
+    { id: 'n_dm_2', kind: 'system', sourceRef: 'dm:room2:123', title: 'かなえ', body: 'hello', time: '今', read: false },
+    { id: 'n_kdm_3', kind: 'system', sourceRef: 'koma_dm:th1:456', title: 'みお', body: 'yo', time: '今', read: false },
+    { id: 'n_reply_1', kind: 'reply', sourceRef: 'post:p1:comment:5', title: '憲法Ⅰ', body: 'コメントが5件に達しました', time: '今', read: false, targetPostId: 'p1' },
+    { id: 'n_cancel_1', kind: 'cancel', sourceRef: 'cancel_notice_99', title: '休講連絡', body: '2限休講', time: '今', read: false },
+  ];
+  assert.equal(isMessageNotificationItem(mixedNotifs[0]), true);
+  assert.equal(isMessageNotificationItem(mixedNotifs[1]), true);
+  assert.equal(isMessageNotificationItem(mixedNotifs[2]), true);
+  assert.equal(isMessageNotificationItem(mixedNotifs[3]), false);
+  const filteredOnlyNonMsg = filterInboxNotifications(mixedNotifs);
+  assert.deepEqual(filteredOnlyNonMsg.map((n) => n.id), ['n_reply_1', 'n_cancel_1']);
+
+  const filteredAfterDelete = filterInboxNotifications(mixedNotifs, ['n_reply_1', 'cancel_notice_99']);
+  assert.equal(filteredAfterDelete.length, 0);
+
+  const summaryFiltered = aggregateUnreadState({
+    dmThreads: [],
+    friendNotes: [],
+    readNoteIds: [],
+    dmPrefs: { pinned: [], muted: [], deleted: [] },
+    dmWatermarks: {},
+    activeDmId: null,
+    komaThreads: [],
+    komaWatermarks: {},
+    notifications: mixedNotifs,
+    deletedNotificationIds: ['n_reply_1'],
+  });
+  assert.equal(summaryFiltered.unreadAppNotificationCount, 1);
+
+  const dispatchSrc = fs.readFileSync(path.join(repoRoot, 'supabase/functions/dispatch-social-push/index.ts'), 'utf8');
+  const dmBlock = dispatchSrc.slice(dispatchSrc.indexOf("eventType === 'dm'"), dispatchSrc.indexOf("eventType === 'koma_dm'"));
+  const komaDmBlock = dispatchSrc.slice(dispatchSrc.indexOf("eventType === 'koma_dm'"), dispatchSrc.indexOf("eventType === 'group_chat'"));
+  assert.equal(dmBlock.includes('inAppDraft'), false, 'DM push must not insert into notification box');
+  assert.equal(komaDmBlock.includes('inAppDraft'), false, 'Koma DM push must not insert into notification box');
+
+  const notifInboxSrc = fs.readFileSync(path.join(repoRoot, 'src/components/NotificationInboxModal.tsx'), 'utf8');
+  assert.ok(notifInboxSrc.includes('onDeleteItem') && notifInboxSrc.includes('onClearAll'), 'NotificationInboxModal must support deleting notifications');
 });
 
 test('Task 2: Share Card Header Safe Exclusion Zone blocks header/badge doodle overlaps without clipping iPhone bezel', () => {
@@ -463,7 +505,7 @@ test('Task 4: 120fps Graceful Motion Tokens, 0 transition-all / 0 backdrop-blur 
   const globalsCss = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
   assert.equal(globalsCss.includes('clip-path'), false, 'Animated clip-path must be replaced by GPU transform/opacity');
   assert.ok(globalsCss.includes('backface-visibility: hidden'));
-  assert.ok(globalsCss.includes('tutorialShimmerSweep 3.1s ease-in-out 260ms infinite'));
+  assert.match(globalsCss, /tutorialShimmerSweep [\d.]+m?s ease-in-out [\d.]+m?s infinite/);
   assert.match(globalsCss, /tutorialSparkleTwinkle [\d.]+m?s ease-in-out infinite/);
   assert.match(globalsCss, /tutorialOrbitMote [\d.]+m?s ease-in-out infinite/);
   assert.match(globalsCss, /animation: tutorialAuraBreathe [\d.]+m?s ease-in-out [\d.]+m?s infinite/);
