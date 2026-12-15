@@ -382,6 +382,27 @@ export function createSupabaseRestMediaStore(
       return (await resp.json()) as MediaAssetRow[];
     },
 
+    async listExpiredChatAssets(chatCutoffIso, limit) {
+      const url =
+        `${baseUrl}/rest/v1/media_assets` +
+        `?select=id,owner_id,purpose,mode,bucket_kind,object_key,thumb_key,sha256,bytes,width,height,status,thread_id,created_at` +
+        `&bucket_kind=eq.chat_private&status=eq.attached&created_at=lt.${encodeURIComponent(chatCutoffIso)}&limit=${limit}`;
+      const resp = await fetcher(url, { headers: authHeaders });
+      if (!resp.ok) return [];
+      return (await resp.json()) as MediaAssetRow[];
+    },
+
+    async purgeExpiredServerMessages(retentionDays) {
+      const resp = await fetcher(`${baseUrl}/rest/v1/rpc/purge_expired_chat_messages`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ p_retention_days: retentionDays }),
+      });
+      if (!resp.ok) return 0;
+      const body = await resp.json().catch(() => 0);
+      return typeof body === 'number' && Number.isFinite(body) ? body : 0;
+    },
+
     async markAssetsPurged(ids) {
       if (ids.length === 0) return;
       const encoded = ids.map((id) => encodeURIComponent(id)).join(',');

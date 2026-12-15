@@ -342,7 +342,7 @@ export function ReviewWriteModal({
                       setComment(e.target.value);
                       if (errorMsg) setErrorMsg(null);
                     }}
-                    placeholder="試験の傾向、出席の厳しさ、課題のボリュームや対策のポイントなどを具体的に記入..."
+                    placeholder="レビューを入力"
                     className={`kn-input w-full p-3 resize-none ${
                       swipe.isFullscreen ? 'flex-1 min-h-[160px] text-[14px] leading-relaxed' : 'text-[12.5px]'
                     }`}

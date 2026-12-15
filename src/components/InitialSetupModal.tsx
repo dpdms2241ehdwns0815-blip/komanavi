@@ -461,7 +461,7 @@ export function InitialSetupModal({
                         if (!clean) return;
                         addTransitFavorite(clean.endsWith('駅') ? 'station' : 'line', clean);
                       }}
-                      placeholder="他の駅・路線を追加（例: 阪急京都線）"
+                      placeholder="他の駅・路線を追加"
                       className="flex-1 min-w-0 bg-[var(--kn-surface)] kn-control px-3 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)]"
                     />
                     <button

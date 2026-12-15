@@ -352,11 +352,8 @@ export function ClubDetailView({
             </div>
 
             {schedules.length === 0 ? (
-              <div className="p-4 rounded-2xl bg-[var(--kn-surface)] border border-line-subtle text-center space-y-1.5">
-                <div className="text-[12px] font-bold text-ink-primary">まだ予定がありません</div>
-                <p className="text-[11px] text-[var(--kn-text-muted)]">
-                  空きコマや放課後に会いたい日時を「＋ 日程を作る」から提案できます。
-                </p>
+              <div className="p-4 rounded-2xl bg-[var(--kn-surface)] border border-line-subtle text-center">
+                <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">まだ予定がありません</div>
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -584,7 +581,7 @@ export function ClubDetailView({
             <ScheduleFormFields
               title={schTitle}
               onChangeTitle={setSchTitle}
-              titlePlaceholder="例: 図書館2F テスト対策会"
+              titlePlaceholder="タイトル"
               dateMonth={schMonth}
               onChangeDateMonth={setSchMonth}
               dateDay={schDay}

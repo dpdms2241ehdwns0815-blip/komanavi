@@ -195,7 +195,7 @@ export function ClubManagerModal({
                     maxLength={200}
                     value={pinnedAnnouncement}
                     onChange={(e) => setPinnedAnnouncement(e.target.value)}
-                    placeholder="メンバー全員に知らせたいルールや集合案内を入力"
+                    placeholder="お知らせを入力"
                     className="kn-input w-full px-3.5 py-2.5 text-[12.5px] resize-none"
                   />
                 </div>
@@ -207,7 +207,7 @@ export function ClubManagerModal({
                       type="text"
                       value={campusSpot}
                       onChange={(e) => setCampusSpot(e.target.value)}
-                      placeholder="場所を入力（例: 中央図書館）"
+                      placeholder="場所を入力"
                       className="kn-input w-full px-3 py-2 text-[12px]"
                     />
                   </div>
@@ -217,7 +217,7 @@ export function ClubManagerModal({
                       type="text"
                       value={targetConditionLabel}
                       onChange={(e) => setTargetConditionLabel(e.target.value)}
-                      placeholder="例: 全学部 · 1〜4回生歓迎"
+                      placeholder="対象・条件"
                       className="kn-input w-full px-3 py-2 text-[12px]"
                     />
                   </div>

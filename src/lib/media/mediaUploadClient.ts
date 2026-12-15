@@ -481,6 +481,7 @@ const privateChatBlobCache = new Map<string, string>();
 const privateChatInFlight = new Map<string, Promise<string | null>>();
 const privateChatProgressListeners = new Map<string, Set<(pct: number) => void>>();
 const missingPrivateThumbKeys = new Set<string>();
+const expiredPrivateChatKeys = new Set<string>();
 let lastKnownChatUserId: string | null = null;
 let privateChatCacheEpoch = 0;
 
@@ -514,10 +515,17 @@ function storeInPrivateChatMemoryCache(objectKey: string, objUrl: string): void 
   privateChatBlobCache.set(objectKey, objUrl);
 }
 
+export function isPrivateChatMediaExpired(rawRef?: string | null): boolean {
+  if (!rawRef) return false;
+  const key = normalizePrivateChatObjectKey(rawRef);
+  return Boolean(key && expiredPrivateChatKeys.has(key));
+}
+
 export function clearPrivateChatMediaUrlCache(): void {
   privateChatCacheEpoch += 1;
   lastKnownChatUserId = null;
   missingPrivateThumbKeys.clear();
+  expiredPrivateChatKeys.clear();
   for (const url of privateChatBlobCache.values()) {
     if (url.startsWith('blob:')) URL.revokeObjectURL(url);
   }
@@ -859,8 +867,12 @@ async function fetchPrivateChatObjectKey(
         cache: 'no-store',
       });
       if (!resp.ok || epoch !== privateChatCacheEpoch) {
-        if (resp.status === 404 && isThumbObjectKey(objectKey)) {
-          missingPrivateThumbKeys.add(objectKey);
+        if (resp.status === 404) {
+          if (isThumbObjectKey(objectKey)) {
+            missingPrivateThumbKeys.add(objectKey);
+          } else {
+            expiredPrivateChatKeys.add(objectKey);
+          }
         }
         return null;
       }

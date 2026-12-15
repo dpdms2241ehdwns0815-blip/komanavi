@@ -1328,7 +1328,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   type="text"
                   value={orgName}
                   onChange={(e) => setOrgName(e.target.value)}
-                  placeholder="組織名 例: 〇〇大学 教務課"
+                  placeholder="組織名"
                   className="kn-input w-full px-3.5 py-2.5 text-[13px] font-medium"
                 />
                 <div className="grid grid-cols-2 gap-2">

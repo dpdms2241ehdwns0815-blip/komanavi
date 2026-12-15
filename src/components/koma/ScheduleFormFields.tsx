@@ -139,7 +139,7 @@ export function ScheduleFormFields({
           maxLength={24}
           value={timeLabel}
           onChange={(e) => onChangeTimeLabel(e.target.value)}
-          placeholder="時間を入力（例: 15:00〜16:30）"
+          placeholder="時間を入力"
           className="w-full rounded-[12px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[13px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
         />
       )}

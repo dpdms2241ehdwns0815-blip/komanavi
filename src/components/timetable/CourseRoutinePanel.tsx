@@ -310,7 +310,7 @@ export function CourseRoutinePanel({
               type="text"
               value={titleDraft}
               onChange={(e) => setTitleDraft(e.target.value)}
-              placeholder="課題名・テスト範囲（例: 第3回レポート）"
+              placeholder="課題名・テスト範囲"
               maxLength={80}
               className="w-full px-2.5 py-1.5 rounded-lg bg-[#F9FAFB] border border-line-subtle text-[12px] text-ink-primary focus:outline-none focus:border-[#191F28]"
             />

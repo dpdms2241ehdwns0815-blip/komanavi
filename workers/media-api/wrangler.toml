@@ -23,4 +23,5 @@ crons = ["0 */6 * * *"]
 [vars]
 R2_BUCKET_MEDIA = "komanavi-media"
 R2_BUCKET_CHAT_PRIVATE = "komanavi-chat-private"
+CHAT_MEDIA_TTL_DAYS = "30"
 ALLOWED_ORIGINS = "https://komanavi.app,https://www.komanavi.app,https://localhost,http://localhost:3000,capacitor://localhost,http://localhost"

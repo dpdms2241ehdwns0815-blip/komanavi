@@ -962,3 +962,71 @@ it('authorizes active campus group / open-chat members (group_ prefix and bare U
   }), env);
   assert.equal(kickedGet.status, 403);
 });
+
+it('purges 30-day expired chat_private assets (KakaoTalk-style TTL) and invokes purgeExpiredServerMessages during cleanup', async () => {
+  const deletedChatKeys = [];
+  const markedPurgedIds = [];
+  let capturedCutoffIso = null;
+  let capturedRetentionDays = null;
+
+  const env = {
+    SUPABASE_URL: 'https://test-proj.supabase.co',
+    SUPABASE_JWKS_URL: JWKS_URL,
+    SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
+    R2_ACCOUNT_ID: 'acc123456',
+    R2_ACCESS_KEY_ID: 'AKIA_TEST_KEY',
+    R2_SECRET_ACCESS_KEY: 'SECRET_TEST_KEY',
+    R2_BUCKET_MEDIA: 'komanavi-media',
+    R2_BUCKET_CHAT_PRIVATE: 'komanavi-chat-private',
+    CHAT_MEDIA_TTL_DAYS: '30',
+    R2_MEDIA: { async get() { return null; }, async delete() {} },
+    R2_CHAT_PRIVATE: {
+      async get() { return null; },
+      async delete(keys) {
+        if (Array.isArray(keys)) deletedChatKeys.push(...keys);
+        else deletedChatKeys.push(keys);
+      },
+    },
+  };
+
+  const store = {
+    async listOrphanAndDeletedAssets() { return []; },
+    async listExpiredChatAssets(cutoffIso) {
+      capturedCutoffIso = cutoffIso;
+      return [{
+        id: 'chat_asset_expired_1',
+        owner_id: 'u1',
+        purpose: 'chat',
+        mode: 'standard',
+        bucket_kind: 'chat_private',
+        object_key: 'chat/room1/u1/old.webp',
+        thumb_key: 'chat/room1/u1/old_thumb.webp',
+        sha256: VALID_SHA256,
+        bytes: 1024,
+        status: 'attached',
+        thread_id: 'room1',
+        created_at: '2026-11-01T00:00:00.000Z',
+      }];
+    },
+    async markAssetsPurged(ids) {
+      markedPurgedIds.push(...ids);
+    },
+    async listQueuedAccountPurges() { return []; },
+    async deleteQueuedAccountPurges() {},
+    async purgeExpiredServerMessages(days) {
+      capturedRetentionDays = days;
+      return 16;
+    },
+  };
+
+  const nowMs = Date.parse('2026-12-31T00:00:00Z');
+  const summary = await runWeeklyMediaCleanup(env, store, { nowMs });
+
+  assert.equal(capturedCutoffIso, '2026-12-01T00:00:00.000Z');
+  assert.equal(capturedRetentionDays, 30);
+  assert.deepEqual(deletedChatKeys.sort(), ['chat/room1/u1/old.webp', 'chat/room1/u1/old_thumb.webp']);
+  assert.deepEqual(markedPurgedIds, ['chat_asset_expired_1']);
+  assert.equal(summary.expiredChatAssetsPurged, 1);
+  assert.equal(summary.expiredMessagesPurged, 16);
+  assert.equal(summary.privateKeysDeleted, 2);
+});

@@ -378,7 +378,7 @@ export function ScheduleNoticeApplyModal({
                         setNewCourseName(e.target.value);
                         setFormError(null);
                       }}
-                      placeholder="例：憲法Ⅰ（補講）"
+                      placeholder="講義名"
                       className="w-full h-10 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] px-3 text-[13px] font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
                     />
                   </div>
@@ -433,7 +433,7 @@ export function ScheduleNoticeApplyModal({
                     setRoomInput(e.target.value);
                     setFormError(null);
                   }}
-                  placeholder="例：以学館1号ホール / 1号館202"
+                  placeholder="教室名"
                   className="w-full h-10 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] px-3 text-[13px] font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
                 />
               </div>

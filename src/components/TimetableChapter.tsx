@@ -2803,7 +2803,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                       type="text"
                       value={revExamFormat}
                       onChange={(e) => setRevExamFormat(e.target.value)}
-                      placeholder="試験形式 例: 持込可・レポート"
+                      placeholder="試験形式"
                       className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
                     />
                   </div>
@@ -2814,7 +2814,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                       setReviewInput(e.target.value);
                       if (inlineModError) setInlineModError(null);
                     }}
-                    placeholder={`出題傾向・教授の採点スタイルなど（${STANDARD_REVIEW_MIN_CHARS}文字以上）...`}
+                    placeholder={`レビューを入力（${STANDARD_REVIEW_MIN_CHARS}文字以上）`}
                     className="w-full bg-[var(--kn-surface)] rounded-[var(--kn-radius-sm)] px-3 py-2 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)] resize-none"
                   />
                   {inlineModError && (
@@ -3182,7 +3182,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   autoFocus
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  placeholder="講義名 例: 商法総則"
+                  placeholder="講義名"
                   className={`kn-input w-full px-3.5 font-bold ${
                     addSlotSheet.isFullscreen ? 'py-3.5 text-[15px]' : 'py-3 text-[14px]'
                   }`}

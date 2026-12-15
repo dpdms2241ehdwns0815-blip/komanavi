@@ -600,7 +600,6 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                             <AppIcon name="folder" className="w-5 h-5" />
                           </div>
                           <div className="text-[12px] font-semibold text-ink-secondary">最近のファイルはありません</div>
-                          <div className="text-[11px] text-[#8B95A1] mt-0.5">選択したファイルがここに表示されます</div>
                         </div>
                       );
                     }
@@ -679,21 +678,21 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                   type="text"
                   value={articleTitle}
                   onChange={(e) => setArticleTitle(e.target.value)}
-                  placeholder="記事・資料タイトル（例: 第6回 講義レジュメ）"
+                  placeholder="タイトル"
                   className="w-full px-3.5 py-2 rounded-xl bg-[#F9FAFB] border border-line-subtle focus:bg-[#FFFFFF] focus:border-[#191F28] text-[12px] text-ink-primary outline-none"
                 />
                 <input
                   type="url"
                   value={articleUrl}
                   onChange={(e) => setArticleUrl(e.target.value)}
-                  placeholder="参考記事 URL"
+                  placeholder="参考URL"
                   className="w-full px-3.5 py-2 rounded-xl bg-[#F9FAFB] border border-line-subtle focus:bg-[#FFFFFF] focus:border-[#191F28] text-[12px] text-ink-primary outline-none"
                 />
                 <textarea
                   rows={5}
                   value={articleBody}
                   onChange={(e) => setArticleBody(e.target.value)}
-                  placeholder="講義ノート・論文抜粋・アーティクル本文を貼り付け..."
+                  placeholder="本文を貼り付け"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9FAFB] border border-line-subtle focus:bg-[#FFFFFF] focus:border-[#191F28] text-[12px] text-ink-primary outline-none resize-none"
                 />
                 <button

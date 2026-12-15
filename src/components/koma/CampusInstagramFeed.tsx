@@ -189,9 +189,8 @@ function FeedCommentsThread({
 }) {
   if (post.comments.length === 0) {
     return (
-      <div className="py-12 text-center space-y-1.5">
-        <div className="text-[13px] font-bold text-ink-primary">まだコメントはありません</div>
-        <p className="text-[12px] text-[var(--kn-text-muted)]">この投稿に最初のコメントを残してみましょう</p>
+      <div className="py-12 text-center">
+        <div className="text-[13px] font-semibold text-[var(--kn-text-secondary)]">まだコメントがありません</div>
       </div>
     );
   }
@@ -3523,7 +3522,7 @@ export function CampusInstagramFeed({
                     setIceError(null);
                     setIceMessage(e.target.value);
                   }}
-                  placeholder="ひとことメッセージ（書かずにそのまま送ることもできます）"
+                  placeholder="ひとことメッセージ（任意）"
                   className={`w-full bg-transparent text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] leading-[1.7] outline-none resize-none ${
                     iceSheet.isFullscreen ? 'flex-1 min-h-[160px] text-[15px]' : 'text-[13px]'
                   }`}
@@ -3662,8 +3661,8 @@ export function CampusInstagramFeed({
                       }}
                       placeholder={
                         replyTargetComment?.postId === commentSheetPost.id
-                          ? `${replyTargetComment.authorName}さんへ返信...`
-                          : `${commentSheetPost.authorName}さんへコメントを追加...`
+                          ? `${replyTargetComment.authorName}さんへ返信`
+                          : 'コメントを入力'
                       }
                       className="flex-1 min-w-0 bg-transparent text-[12px] text-ink-primary placeholder:text-[var(--kn-text-muted)] outline-none"
                     />

@@ -211,7 +211,7 @@ export function ChatInviteModal({
                 className="w-full h-12 rounded-[14px] border border-[#191F28] bg-[var(--kn-surface)] px-3.5 text-[15px] font-medium text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
               />
               <p className="text-[12px] text-[var(--kn-text-muted)] leading-relaxed">
-                トーク開始前に設定したグループ名やバッジは、参加メンバー全員に同じように表示されます。
+                設定したグループ名はメンバー全員に同じように表示されます。
               </p>
             </div>
 

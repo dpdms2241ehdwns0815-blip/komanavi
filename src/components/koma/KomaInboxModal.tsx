@@ -344,7 +344,7 @@ export function KomaInboxModal({
                 <div className="py-14 px-4 text-center kn-section-card" role="status">
                   <AppIcon name={term ? 'search' : 'mail'} className="w-8 h-8 mx-auto mb-4 text-[var(--kn-text-muted)]" />
                   <div className="kn-title">{term ? '該当するリクエストはありません' : '新しいリクエストはありません'}</div>
-                  <p className="kn-sub mt-1.5">{term ? '別の名前やキーワードで検索してください' : '届いたリクエストはここに表示されます'}</p>
+                  {term && <p className="kn-sub mt-1.5">別のキーワードで検索してください</p>}
                 </div>
               ) : (
                 incomingRequests.map((req) => (

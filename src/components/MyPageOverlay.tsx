@@ -1726,14 +1726,14 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               type="text"
               value={supportSubject}
               onChange={(e) => setSupportSubject(e.target.value)}
-              placeholder="件名（例: 時間割の登録画面について）"
+              placeholder="件名"
               className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-xl px-3 py-2 text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
             />
             <textarea
               rows={4}
               value={supportDetail}
               onChange={(e) => setSupportDetail(e.target.value)}
-              placeholder="詳しい状況やご要望をご記入ください..."
+              placeholder="内容を入力"
               className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-xl px-3 py-2 text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] resize-none"
             />
             {supportDone && (

@@ -5908,11 +5908,7 @@ export function CampusGroupsAndOpenChat({
                       <ScheduleFormFields
                         title={toolSchTitle}
                         onChangeTitle={setToolSchTitle}
-                        titlePlaceholder={
-                          chatToolModal === 'lightning'
-                            ? '例: 今からカフェで勉強しませんか？'
-                            : '例: 木曜5限 図書館グループワーク'
-                        }
+                        titlePlaceholder="タイトル"
                         dateMonth={toolSchMonth}
                         onChangeDateMonth={setToolSchMonth}
                         dateDay={toolSchDay}
@@ -5960,7 +5956,7 @@ export function CampusGroupsAndOpenChat({
                         maxLength={60}
                         value={toolPollQ}
                         onChange={(e) => setToolPollQ(e.target.value)}
-                        placeholder="投票の質問（例: 来週の勉強会、何曜がいいですか？）"
+                        placeholder="質問を入力"
                         className={`w-full rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] px-4 font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] transition ${
                           chatToolSheet.isFullscreen ? 'py-3.5 text-[15px]' : 'py-2.5 text-[13px]'
                         }`}
@@ -5976,15 +5972,7 @@ export function CampusGroupsAndOpenChat({
                                 prev.map((v, i) => (i === idx ? e.target.value : v))
                               )
                             }
-                            placeholder={
-                              idx === 0
-                                ? '選択肢 1（例: 中央図書館 2F）'
-                                : idx === 1
-                                  ? '選択肢 2（例: 生協カフェ）'
-                                  : idx === 2
-                                    ? '選択肢 3（例: オンライン）'
-                                    : `選択肢 ${idx + 1}`
-                            }
+                            placeholder={`選択肢 ${idx + 1}`}
                             className={`w-full rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] px-3.5 text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] transition ${
                               chatToolSheet.isFullscreen ? 'py-3 text-[14px]' : 'py-2.5 text-[13px]'
                             }`}
@@ -6022,7 +6010,7 @@ export function CampusGroupsAndOpenChat({
                           maxLength={220}
                           value={toolNoticeDraft}
                           onChange={(e) => setToolNoticeDraft(e.target.value)}
-                          placeholder="トーク上部に固定するマネージャーお知らせを入力..."
+                          placeholder="お知らせを入力"
                           className={`w-full rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] p-4 text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] resize-none transition ${
                             chatToolSheet.isFullscreen ? 'flex-1 min-h-[200px] text-[15px] leading-relaxed' : 'text-[13px]'
                           }`}

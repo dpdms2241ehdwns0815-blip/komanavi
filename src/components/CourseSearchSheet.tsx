@@ -883,7 +883,7 @@ export function CourseSearchSheet({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="講義名・教授名・コード 例: 松田 / 憲法"
+                placeholder="講義名・教授名・コード"
                 className="kn-input w-full h-10 px-3.5 text-[13px]"
               />
               <div {...chipDrag.handlers} className="-mx-4 px-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none">
@@ -1058,7 +1058,7 @@ export function CourseSearchSheet({
                       type="text"
                       value={manualTitle}
                       onChange={(e) => setManualTitle(e.target.value)}
-                      placeholder="授業名 例: マクロ経済学"
+                      placeholder="授業名"
                       className="w-full bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-3 py-2 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)]"
                     />
                     <div className="grid grid-cols-3 gap-1.5">
@@ -1669,7 +1669,7 @@ export function CourseSearchSheet({
                         type="text"
                         value={revExamFormat}
                         onChange={(e) => setRevExamFormat(e.target.value)}
-                        placeholder="試験形式 例: 持込可・レポート"
+                        placeholder="試験形式"
                         className="bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
                       />
                     </div>
@@ -1680,7 +1680,7 @@ export function CourseSearchSheet({
                         setRevComment(e.target.value);
                         if (inlineModError) setInlineModError(null);
                       }}
-                      placeholder={`出題傾向や採点基準などを入力 (${STANDARD_REVIEW_MIN_CHARS}文字以上)`}
+                      placeholder={`レビューを入力 (${STANDARD_REVIEW_MIN_CHARS}文字以上)`}
                       className="w-full bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-3 py-2 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:bg-[var(--kn-surface)] focus:ring-1 focus:ring-[var(--kn-border-focus)] resize-none"
                     />
                     {inlineModError && (

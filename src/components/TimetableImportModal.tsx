@@ -1317,7 +1317,7 @@ export function TimetableImportModal({
                     rows={5}
                     value={rawText}
                     onChange={(e) => setRawText(e.target.value)}
-                    placeholder="例：&#10;月1 基礎マクロ経済学 / 伊藤 健二 / 1号館 101 / 2単位&#10;火2 Academic Writing / M. Smith / 2号館 203"
+                    placeholder="曜日・時限・講義名・教員名・教室を入力"
                     className="w-full rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] p-3 text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
                   />
                   <button
@@ -1390,7 +1390,7 @@ export function TimetableImportModal({
                     type="text"
                     value={quickTitle}
                     onChange={(e) => setQuickTitle(e.target.value)}
-                    placeholder="授業名 例: 基礎物理学実験"
+                    placeholder="授業名"
                     className="w-full px-3 py-2.5 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[13px] font-bold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
                   />
                   <div className="grid grid-cols-3 gap-1.5">

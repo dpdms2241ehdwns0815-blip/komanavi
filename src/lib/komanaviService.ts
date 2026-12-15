@@ -2492,6 +2492,44 @@ export async function createRemoteChatRoom(params: {
   return { ok: true, roomId, messageSent: true, inviteWarning };
 }
 
+export interface FleaDmRoomResult {
+  ok: boolean;
+  roomId?: string;
+  sellerId?: string;
+  sellerName?: string;
+  sellerDoodle?: number;
+  sellerAvatarUrl?: string | null;
+  postTitle?: string;
+  created?: boolean;
+  error?: string;
+}
+
+export async function openOrCreateFleaMarketDmRemote(postId: string): Promise<FleaDmRoomResult> {
+  if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(postId)) {
+    return { ok: false, error: 'INVALID_POST_ID' };
+  }
+  const { data, error } = await supabase.rpc('create_or_get_flea_dm_room', {
+    p_post_id: postId,
+  });
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row || typeof row.room_id !== 'string') {
+    return { ok: false, error: 'FLEA_DM_CREATE_FAILED' };
+  }
+  return {
+    ok: true,
+    roomId: row.room_id,
+    sellerId: typeof row.seller_id === 'string' ? row.seller_id : undefined,
+    sellerName: typeof row.seller_name === 'string' ? row.seller_name : 'フリマ出品者',
+    sellerDoodle: typeof row.seller_doodle === 'number' ? row.seller_doodle : 0,
+    sellerAvatarUrl: typeof row.seller_avatar_url === 'string' ? row.seller_avatar_url : null,
+    postTitle: typeof row.post_title === 'string' ? row.post_title : undefined,
+    created: Boolean(row.created),
+  };
+}
+
 export async function renameRemoteChatRoom(roomId: string, nextTitle: string): Promise<boolean> {
   if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId)) return false;
   const clean = nextTitle.trim().slice(0, 48);

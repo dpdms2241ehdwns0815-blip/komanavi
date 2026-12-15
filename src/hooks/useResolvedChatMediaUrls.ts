@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getChatMediaCachedUrlSync, getChatMediaSignedUrl } from '@/lib/chatMediaService';
+import { isPrivateChatMediaExpired } from '@/lib/media/mediaUploadClient';
 
 export function isDirectPlayableMediaUrl(url?: string | null): boolean {
   if (!url) return false;
@@ -24,6 +25,7 @@ export function useResolvedChatMediaState(
   resolvedMap: Record<string, string>;
   progressMap: Record<string, number>;
   failedMap: Record<string, boolean>;
+  expiredMap: Record<string, boolean>;
   retryRef: (ref: string) => void;
 } {
   const preferThumb = options?.preferThumb ?? true;
@@ -31,6 +33,7 @@ export function useResolvedChatMediaState(
   const [resolvedMap, setResolvedMap] = useState<Record<string, string>>({});
   const [progressMap, setProgressMap] = useState<Record<string, number>>({});
   const [failedMap, setFailedMap] = useState<Record<string, boolean>>({});
+  const [expiredMap, setExpiredMap] = useState<Record<string, boolean>>({});
   const [retryTick, setRetryTick] = useState(0);
   const inFlightRef = useRef<Set<string>>(new Set());
   const failedAtRef = useRef<Map<string, number>>(new Map());
@@ -118,6 +121,11 @@ export function useResolvedChatMediaState(
           if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
           if (!mountedRef.current) return;
           if (!isDirectPlayableMediaUrl(url)) {
+            if (isPrivateChatMediaExpired(ref)) {
+              setExpiredMap((prev) => (prev[ref] ? prev : { ...prev, [ref]: true }));
+              setFailedMap((prev) => (prev[ref] ? prev : { ...prev, [ref]: true }));
+              return;
+            }
             failedAtRef.current.set(ref, Date.now());
             setFailedMap((prev) => (prev[ref] ? prev : { ...prev, [ref]: true }));
             return;
@@ -148,7 +156,7 @@ export function useResolvedChatMediaState(
     });
   }, [pendingRefs, preferThumb, userId, retryTick]);
 
-  return { resolvedMap: mergedMap, progressMap, failedMap, retryRef };
+  return { resolvedMap: mergedMap, progressMap, failedMap, expiredMap, retryRef };
 }
 
 export function useResolvedChatMediaUrls(

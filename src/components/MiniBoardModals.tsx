@@ -142,9 +142,6 @@ export function MiniBoardApplyModal({
                   <AppIcon name="boardM" className="w-4 h-4 text-[#3182F6] shrink-0" />
                   <span className="truncate">ミニ板を開設</span>
                 </h3>
-                <p className="kn-caption mt-0.5 text-[var(--kn-text-secondary)] font-medium">
-                  好きなテーマのミニ板をすぐ開設できます。
-                </p>
               </div>
               <button
                 type="button"
@@ -257,7 +254,7 @@ export function MiniBoardApplyModal({
                     maxLength={MINI_BOARD_NAME_MAX_LEN}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="例: 経営学部2年 / 珈琲好き"
+                    placeholder="ミニ板の名前"
                     className="kn-input w-full px-3.5 py-2.5 font-semibold"
                   />
                 </div>
@@ -379,7 +376,7 @@ export function MiniBoardApplyModal({
                     maxLength={MINI_BOARD_DESC_MAX_LEN}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    placeholder="扱う話題を簡潔に入力"
+                    placeholder="説明を入力"
                     className="kn-input w-full px-3.5 py-2.5 resize-none"
                   />
                 </div>
@@ -399,7 +396,7 @@ export function MiniBoardApplyModal({
                     maxLength={MINI_BOARD_REASON_MAX_LEN}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
-                    placeholder="掲示板の目的や禁止事項などのローカルルールを入力"
+                    placeholder="目的・ルールを入力"
                     className="kn-input w-full px-3.5 py-2.5 resize-none"
                   />
                 </div>

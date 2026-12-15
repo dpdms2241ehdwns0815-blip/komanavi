@@ -3,15 +3,19 @@ import type { BucketKind, MediaApiEnv, MediaAssetRow, MediaPurgeQueueRow } from 
 
 export interface CleanupStoreAdapter {
   listOrphanAndDeletedAssets(cutoffIso: string, limit: number): Promise<MediaAssetRow[]>;
+  listExpiredChatAssets?(chatCutoffIso: string, limit: number): Promise<MediaAssetRow[]>;
   markAssetsPurged(ids: string[]): Promise<void>;
   listQueuedAccountPurges?(limit: number): Promise<MediaPurgeQueueRow[]>;
   deleteQueuedAccountPurges?(ids: string[]): Promise<void>;
+  purgeExpiredServerMessages?(retentionDays: number): Promise<number>;
 }
 
 export interface CleanupSummary {
   scanned: number;
   purgedIds: number;
   queuedPurgedIds: number;
+  expiredChatAssetsPurged?: number;
+  expiredMessagesPurged?: number;
   publicKeysDeleted: number;
   privateKeysDeleted: number;
   batches: number;
@@ -23,13 +27,16 @@ export interface CleanupSummary {
   lastSuccessAt: string;
 }
 
+export const DEFAULT_CHAT_MEDIA_TTL_DAYS = 30;
+
 /**
- * Scheduled cleanup handler:
+ * Scheduled cleanup handler (KakaoTalk-style TTL + orphan/account deletion purge):
  * 1) Finds `media_assets` where `(status = 'pending' AND created_at < now() - 24h) OR status = 'deleted'`
+ *    AND expired `chat_private` assets older than `CHAT_MEDIA_TTL_DAYS` (default 30d)
  *    AND queued entries from `media_purge_queue` (enqueued during user account deletion)
  * 2) Groups object_key + thumb_key by bucket (`public` -> R2_MEDIA, `chat_private` -> R2_CHAT_PRIVATE)
  * 3) Deletes objects in batches up to 1,000 keys (native R2 binding or S3 DeleteObjects API)
- * 4) Marks `media_assets` rows `'purged'` and deletes completed queue rows
+ * 4) Marks `media_assets` rows `'purged'`, deletes completed queue rows, and trims expired server chat messages
  */
 export async function runWeeklyMediaCleanup(
   env: MediaApiEnv,
@@ -38,11 +45,20 @@ export async function runWeeklyMediaCleanup(
 ): Promise<CleanupSummary> {
   const nowMs = options?.nowMs ?? Date.now();
   const batchLimit = options?.batchLimit ?? 1000;
+  const parsedChatTtl = Number(env.CHAT_MEDIA_TTL_DAYS ?? DEFAULT_CHAT_MEDIA_TTL_DAYS);
+  const chatTtlDays = Number.isFinite(parsedChatTtl) ? Math.max(7, Math.floor(parsedChatTtl)) : DEFAULT_CHAT_MEDIA_TTL_DAYS;
   const cutoffIso = new Date(nowMs - 24 * 3_600_000).toISOString();
-  const [rows, queuedRows] = await Promise.all([
+  const chatCutoffIso = new Date(nowMs - chatTtlDays * 24 * 3_600_000).toISOString();
+  const [orphanRows, expiredChatRows, queuedRows] = await Promise.all([
     store.listOrphanAndDeletedAssets(cutoffIso, batchLimit),
+    store.listExpiredChatAssets ? store.listExpiredChatAssets(chatCutoffIso, batchLimit) : Promise.resolve([]),
     store.listQueuedAccountPurges ? store.listQueuedAccountPurges(batchLimit) : Promise.resolve([]),
   ]);
+  const expiredChatIdSet = new Set(expiredChatRows.map((r) => r.id));
+  const rowById = new Map<string, MediaAssetRow>();
+  for (const r of orphanRows) rowById.set(r.id, r);
+  for (const r of expiredChatRows) rowById.set(r.id, r);
+  const rows = Array.from(rowById.values());
   const createdAtValues = [...rows, ...queuedRows]
     .map((row) => Date.parse(row.created_at))
     .filter((value) => Number.isFinite(value));
@@ -51,11 +67,22 @@ export async function runWeeklyMediaCleanup(
     : 0;
   const lastSuccessAt = new Date(nowMs).toISOString();
 
+  let expiredMessagesPurged = 0;
+  if (store.purgeExpiredServerMessages) {
+    try {
+      expiredMessagesPurged = await store.purgeExpiredServerMessages(chatTtlDays);
+    } catch {
+      expiredMessagesPurged = 0;
+    }
+  }
+
   if (rows.length === 0 && queuedRows.length === 0) {
     const emptySummary = {
       scanned: 0,
       purgedIds: 0,
       queuedPurgedIds: 0,
+      expiredChatAssetsPurged: 0,
+      expiredMessagesPurged,
       publicKeysDeleted: 0,
       privateKeysDeleted: 0,
       batches: 0,
@@ -175,6 +202,8 @@ export async function runWeeklyMediaCleanup(
     scanned: rows.length + queuedRows.length,
     purgedIds: ids.length,
     queuedPurgedIds: queuedIds.length,
+    expiredChatAssetsPurged: ids.filter((id) => expiredChatIdSet.has(id)).length,
+    expiredMessagesPurged,
     publicKeysDeleted,
     privateKeysDeleted,
     batches,

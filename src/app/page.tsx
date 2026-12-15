@@ -156,6 +156,7 @@ import {
   mapLiveCoursesToCatalogItems,
   markAllInAppNotificationsReadRemote,
   markInAppNotificationReadRemote,
+  openOrCreateFleaMarketDmRemote,
   renameRemoteChatRoom,
   updateRemoteChatCircleBadge,
   saveMemberUserPrefs,
@@ -4211,6 +4212,119 @@ function KomaNaviAppPageInner() {
                   onAddCustomTransitFavorite={handleAddCustomTransitFavorite}
                   onRefreshTransit={refreshLiveTransit}
                   onOpenLegalReport={(target) => setLegalCenterState({ tab: 'copyright', reportTarget: target })}
+                  onMessageFleaSeller={async (post) => {
+                    if (isGuest) {
+                      requireAuthGate(
+                        '出品者へのメッセージには在学生認証（.ac.jp）が必要です。',
+                        '在学生認証が必要です'
+                      );
+                      return false;
+                    }
+                    if (post.isMine) {
+                      showToast('自分の出品にはメッセージできません');
+                      return false;
+                    }
+                    if (sessionUserId && UUID_RE.test(post.id)) {
+                      const res = await openOrCreateFleaMarketDmRemote(post.id);
+                      if (!res.ok || !res.roomId) {
+                        const errMap: Record<string, string> = {
+                          FLEA_SELF_POST: '自分の出品にはメッセージできません',
+                          FLEA_POST_COMPLETED: 'この出品は取引完了しています',
+                          FLEA_USER_BLOCKED: 'ブロック中のユーザーとはメッセージできません',
+                          FLEA_POST_NOT_FOUND: '出品が見つかりませんでした',
+                        };
+                        const errKey = Object.keys(errMap).find((k) => (res.error ?? '').includes(k));
+                        showToast(errKey ? errMap[errKey] : 'チャットを開始できませんでした');
+                        return false;
+                      }
+                      const roomId = res.roomId;
+                      const sellerName = res.sellerName || (post.anon ? 'フリマ出品者' : post.author);
+                      const sellerDoodle = res.sellerDoodle ?? 0;
+                      const nowIso = new Date().toISOString();
+                      setDmThreads((prev) => {
+                        if (prev.some((t) => t.id === roomId)) return prev;
+                        return [
+                          {
+                            id: roomId,
+                            ...(res.sellerId ? { profileId: res.sellerId } : {}),
+                            category: '友だち' as const,
+                            name: sellerName,
+                            sub: `フリマ: ${post.title}`,
+                            doodleIdx: sellerDoodle,
+                            unread: false,
+                            time: 'たった今',
+                            lastMessageAt: nowIso,
+                            ...(res.sellerId
+                              ? {
+                                  members: [
+                                    {
+                                      id: res.sellerId,
+                                      name: sellerName,
+                                      sub: `フリマ: ${post.title}`,
+                                      doodleIdx: sellerDoodle,
+                                      ...(res.sellerAvatarUrl ? { avatarUrl: res.sellerAvatarUrl } : {}),
+                                      role: 'member' as const,
+                                    },
+                                  ],
+                                }
+                              : {}),
+                            messages: [
+                              {
+                                id: `flea_sys_${Date.now()}`,
+                                from: 'system' as const,
+                                systemKind: 'room_created' as const,
+                                text: `フリマ「${post.title.slice(0, 32)}」についてトークを開始しました`,
+                                time: 'たった今',
+                                createdAtIso: nowIso,
+                              },
+                            ],
+                          },
+                          ...prev,
+                        ];
+                      });
+                      markDmThreadRead(roomId);
+                      setActiveDmId(roomId);
+                      switchChapter(2);
+                      window.setTimeout(() => setActiveDmId(roomId), 160);
+                      return true;
+                    }
+
+                    // Local / QA fallback for non-UUID Flea posts
+                    const localRoomId = `dm_flea_${post.id}`;
+                    const sellerName = post.anon ? 'フリマ出品者' : post.author;
+                    const nowIso = new Date().toISOString();
+                    setDmThreads((prev) => {
+                      if (prev.some((t) => t.id === localRoomId)) return prev;
+                      return [
+                        {
+                          id: localRoomId,
+                          category: '友だち' as const,
+                          name: sellerName,
+                          sub: `フリマ: ${post.title}`,
+                          doodleIdx: (sellerName.length * 5) % 35,
+                          unread: false,
+                          time: 'たった今',
+                          lastMessageAt: nowIso,
+                          messages: [
+                            {
+                              id: `flea_sys_${Date.now()}`,
+                              from: 'system' as const,
+                              systemKind: 'room_created' as const,
+                              text: `フリマ「${post.title.slice(0, 32)}」についてトークを開始しました`,
+                              time: 'たった今',
+                              createdAtIso: nowIso,
+                            },
+                          ],
+                        },
+                        ...prev,
+                      ];
+                    });
+                    markDmThreadRead(localRoomId);
+                    setActiveDmId(localRoomId);
+                    switchChapter(2);
+                    window.setTimeout(() => setActiveDmId(localRoomId), 160);
+                    return true;
+                  }}
                   onBlockAuthor={(authorLabel, meta) => {
                     if (!sessionUserId) {
                       if (IS_DEMO_SEED_ENABLED && !isGuest) {

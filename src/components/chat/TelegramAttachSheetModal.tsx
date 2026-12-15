@@ -706,7 +706,6 @@ export function TelegramAttachSheetModal({
                         <AppIcon name="folder" className="w-5 h-5" />
                       </div>
                       <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">最近のファイルはありません</div>
-                      <div className="text-[11px] text-[var(--kn-text-muted)] mt-0.5">送信した資料や画像がここに表示されます</div>
                     </div>
                   ) : (
                     <div className="divide-y divide-[var(--kn-border-subtle)]">

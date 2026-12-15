@@ -606,6 +606,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     resolvedMap: resolvedMediaMap,
     progressMap: mediaProgressMap,
     failedMap: mediaFailedMap,
+    expiredMap: mediaExpiredMap,
     retryRef: retryMediaRef,
   } = useResolvedChatMediaState(inlineMediaRefs, { userId: props.userId });
   useEffect(() => {
@@ -2501,6 +2502,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
+                            if (m.mediaUrl && mediaExpiredMap[m.mediaUrl]) {
+                              return;
+                            }
                             if (m.mediaUrl && mediaFailedMap[m.mediaUrl]) {
                               retryMediaRef(m.mediaUrl);
                               return;
@@ -2516,6 +2520,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                             mediaHeight={m.mediaHeight}
                             downloadProgress={mediaProgressMap[m.mediaUrl] ?? 0}
                             failed={Boolean(mediaFailedMap[m.mediaUrl])}
+                            expired={Boolean(mediaExpiredMap[m.mediaUrl])}
                             maxW={280}
                             maxH={320}
                           />
@@ -3003,7 +3008,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               type="text"
               value={customSpotDraft}
               onChange={(e) => setCustomSpotDraft(e.target.value)}
-              placeholder="自由入力（例：○号館 2Fエレベーター前）"
+              placeholder="場所を入力"
               maxLength={40}
               className="flex-1 min-w-0 px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] focus:bg-[#FFFFFF] focus:ring-1 focus:ring-[#191F28] text-[11px] text-ink-primary outline-none"
               onKeyDown={(e) => {
@@ -3377,7 +3382,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                                 <AppIcon name="folder" className="w-5 h-5" />
                               </div>
                               <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">最近のファイルはありません</div>
-                              <div className="text-[11px] text-[var(--kn-text-muted)] mt-0.5">送信した資料や画像がここに表示されます</div>
                             </div>
                           );
                         }

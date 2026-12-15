@@ -1310,7 +1310,7 @@ function MapChapterInner(props: MapChapterProps) {
                             value: clean,
                           });
                         }}
-                        placeholder="例: 阪急京都線"
+                        placeholder="駅・路線名"
                         className="flex-1 bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] kn-control px-3.5 py-2 text-[12px] text-[var(--kn-text-primary)] focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] outline-none"
                       />
                       <button

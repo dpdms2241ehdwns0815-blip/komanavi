@@ -334,6 +334,6 @@ test('SQL migration 20261214020000 and UI align all 5 P0 fixes and preserve anon
   assert.equal(wsBody.includes('period_slot'), false);
 
   // UI auto-blind threshold aligned to 3 (not 30)
-  assert.equal(boardUiSrc.includes('activePost.reports + 1 >= 30'), false);
-  assert.ok(boardUiSrc.includes('activePost.reports + 1 >= 3'));
+  assert.equal(boardUiSrc.includes('reports + 1 >= 30'), false);
+  assert.ok(boardUiSrc.includes('reports + 1 >= 3'));
 });

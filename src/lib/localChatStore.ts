@@ -16,7 +16,8 @@ import {
   writeCachedJson,
 } from '@/lib/localJsonCache';
 import type { DmThread, KomaThread } from '@/types/komanavi';
-export { mergeCachedMessageList, mergeCachedThreadCollections } from '@/lib/localChatMerge';
+import { mergeCachedMessageList, mergeCachedThreadCollections } from '@/lib/localChatMerge';
+export { mergeCachedMessageList, mergeCachedThreadCollections };
 
 export const LOCAL_CHAT_DB_NAME = 'komanavi_local_chat_store_v1';
 const LOCAL_CHAT_DB_VERSION = 1;
@@ -27,7 +28,7 @@ const STORE_KOMA_THREADS = 'koma_threads';
 const STORE_GROUP_ROOMS = 'group_rooms';
 const STORE_GROUP_MESSAGES = 'group_messages';
 
-const MAX_IDB_MESSAGES_PER_ROOM = 300;
+const MAX_IDB_MESSAGES_PER_ROOM = 2000;
 const MAX_HOT_MESSAGES_PER_THREAD = 40;
 const MAX_HOT_GROUP_MESSAGES = 60;
 const MAX_HOT_GROUP_ROOMS = 80;
@@ -327,6 +328,46 @@ export function removeCachedGroupRoom(
 }
 
 // ── Account Exit Cleanup ───────────────────────────────────────────────────
+
+export interface LocalChatBackupPayload {
+  version: 1;
+  exportedAt: string;
+  dmThreads: DmThread[];
+  komaThreads: KomaThread[];
+}
+
+export async function exportLocalChatBackup(scopeId?: string | null): Promise<LocalChatBackupPayload> {
+  const [dmThreads, komaThreads] = await Promise.all([
+    loadCachedDmThreads(scopeId),
+    loadCachedKomaThreads(scopeId),
+  ]);
+  return {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    dmThreads,
+    komaThreads,
+  };
+}
+
+export async function importLocalChatBackup(
+  scopeId: string | null | undefined,
+  raw: LocalChatBackupPayload | string
+): Promise<{ dmCount: number; komaCount: number }> {
+  const parsed: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  if (!parsed || typeof parsed !== 'object') return { dmCount: 0, komaCount: 0 };
+  const record = parsed as Partial<LocalChatBackupPayload>;
+  const incomingDms = Array.isArray(record.dmThreads) ? record.dmThreads : [];
+  const incomingKoma = Array.isArray(record.komaThreads) ? record.komaThreads : [];
+  const [existingDms, existingKoma] = await Promise.all([
+    loadCachedDmThreads(scopeId),
+    loadCachedKomaThreads(scopeId),
+  ]);
+  const mergedDms = mergeCachedThreadCollections(incomingDms, existingDms);
+  const mergedKoma = mergeCachedThreadCollections(incomingKoma, existingKoma);
+  if (mergedDms.length > 0) saveCachedDmThreads(scopeId, mergedDms);
+  if (mergedKoma.length > 0) saveCachedKomaThreads(scopeId, mergedKoma);
+  return { dmCount: mergedDms.length, komaCount: mergedKoma.length };
+}
 
 export function clearLocalChatHotCache(): void {
   invalidateCachedStoragePrefix(HOT_CACHE_PREFIX);

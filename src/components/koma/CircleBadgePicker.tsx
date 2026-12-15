@@ -59,7 +59,7 @@ export function CircleBadgePicker({
               maxLength={14}
               value={label}
               onChange={(e) => onChangeLabel(e.target.value)}
-              placeholder="例　新歓中"
+              placeholder="バッジ名"
               className="flex-1 min-w-0 bg-transparent text-[15px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
             />
           </div>

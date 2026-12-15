@@ -29,6 +29,7 @@ export interface MediaApiEnv {
   R2_SECRET_ACCESS_KEY: string;
   R2_BUCKET_MEDIA: string;
   R2_BUCKET_CHAT_PRIVATE: string;
+  CHAT_MEDIA_TTL_DAYS?: string;
   R2_PUBLIC_MEDIA_URL?: string;
   ALLOWED_ORIGINS?: string;
   SES_SNS_TOPIC_ARN?: string;

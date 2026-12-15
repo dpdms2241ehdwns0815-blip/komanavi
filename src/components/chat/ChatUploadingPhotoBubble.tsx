@@ -182,6 +182,7 @@ interface ChatSentPhotoThumbProps {
   mediaHeight?: number;
   downloadProgress?: number;
   failed?: boolean;
+  expired?: boolean;
   maxW?: number;
   maxH?: number;
 }
@@ -208,6 +209,7 @@ export function ChatSentPhotoThumb({
   mediaHeight,
   downloadProgress = 0,
   failed = false,
+  expired = false,
   maxW = 280,
   maxH = 320,
 }: ChatSentPhotoThumbProps) {
@@ -243,7 +245,11 @@ export function ChatSentPhotoThumb({
         }}
         className="relative flex items-center justify-center bg-[#F2F4F6]"
       >
-        {failed ? (
+        {expired ? (
+          <div className="px-3 py-2 text-center space-y-1">
+            <div className="text-[12px] font-semibold text-[#6B7684]">保存期間が終了しました</div>
+          </div>
+        ) : failed ? (
           <div className="px-3 py-2 text-center space-y-1">
             <div className="text-[12px] font-semibold text-[#4E5968]">画像を読み込めません</div>
             <div className="text-[11px] font-bold text-[#2563EB]">タップで再試行</div>

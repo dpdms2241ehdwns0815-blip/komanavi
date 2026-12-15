@@ -247,7 +247,7 @@ export function LegalCenterModal({
                       required
                       value={target}
                       onChange={(e) => setTarget(e.target.value)}
-                      placeholder="例: 講義コード LAW1010 / 投稿タイトル / 大学名"
+                      placeholder="対象（講義コード・投稿タイトルなど）"
                       className="kn-input w-full px-3.5 py-2.5 text-[13px]"
                     />
                   </div>
@@ -259,7 +259,7 @@ export function LegalCenterModal({
                       required
                       value={detail}
                       onChange={(e) => setDetail(e.target.value)}
-                      placeholder="権利関係の根拠、削除または訂正を希望する具体的箇所をご記入ください..."
+                      placeholder="申告内容を入力"
                       className="kn-input w-full px-3.5 py-2.5 text-[13px] resize-none"
                     />
                   </div>
