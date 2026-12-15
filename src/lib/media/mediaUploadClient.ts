@@ -10,6 +10,7 @@
  * - Safe non-destructive fallback when `NEXT_PUBLIC_MEDIA_API_BASE_URL` is unset or unreachable
  */
 
+import { getOrCreateGuestDeviceId } from '@/lib/guestSession';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
   clearChatThumbDiskCache,
@@ -243,6 +244,97 @@ function putBlobWithUploadProgress(
     xhr.onabort = () => reject(new Error('R2_PUT_ABORTED'));
     xhr.send(blob);
   });
+}
+
+const GUEST_BOARD_MAIN_CAP_BYTES = 163_840;
+const GUEST_BOARD_THUMB_CAP_BYTES = 32_768;
+
+/**
+ * Strictly capped guest board image upload (Standard only, <= 160 KB main, <= 32 KB thumb).
+ * Routes exclusively to `POST /media/guest-upload` with `X-Guest-Device-Id`.
+ */
+export async function uploadGuestBoardImage(params: {
+  file: Blob;
+  onProgress?: (pct: number) => void;
+}): Promise<HybridUploadOutcome> {
+  params.onProgress?.(10);
+  let processed = await processImageForUpload(params.file, 'board', 'standard');
+  if (processed.bytes > GUEST_BOARD_MAIN_CAP_BYTES || processed.thumbBytes > GUEST_BOARD_THUMB_CAP_BYTES) {
+    // Re-converge with stricter 120KB / 25KB cap profile to guarantee guest cap compliance
+    processed = await processImageForUpload(params.file, 'avatar', 'standard');
+  }
+  params.onProgress?.(35);
+
+  if (!isMediaWorkerConfigured()) {
+    return { ok: false, via: 'fallback-needed', processed, error: 'MEDIA_WORKER_UNCONFIGURED' };
+  }
+
+  const deviceId = getOrCreateGuestDeviceId();
+  try {
+    const form = new FormData();
+    form.append('main', processed.blob, `main.${processed.ext}`);
+    if (processed.thumbBlob && processed.thumbBytes > 0 && processed.thumbBytes <= GUEST_BOARD_THUMB_CAP_BYTES) {
+      form.append('thumb', processed.thumbBlob, `thumb.${processed.ext}`);
+      form.append('thumbWidth', String(processed.thumbWidth));
+      form.append('thumbHeight', String(processed.thumbHeight));
+      form.append('thumbContentType', processed.thumbContentType);
+    }
+    form.append('purpose', 'board');
+    form.append('mode', 'standard');
+    form.append('contentType', processed.contentType);
+    form.append('sha256', processed.sha256);
+    form.append('width', String(processed.width));
+    form.append('height', String(processed.height));
+
+    const resp = await fetch(`${MEDIA_API_BASE}/media/guest-upload`, {
+      method: 'POST',
+      headers: {
+        'X-Guest-Device-Id': deviceId,
+      },
+      body: form,
+    });
+    params.onProgress?.(90);
+    const json = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+      assetId?: string;
+      bucketKind?: 'public';
+      objectKey?: string;
+      thumbKey?: string;
+      publicUrl?: string;
+      thumbUrl?: string;
+    };
+    if (!resp.ok || !json.ok || !json.objectKey || !json.assetId) {
+      const errMsg =
+        resp.status === 429
+          ? '画像アップロードの上限に達しました'
+          : json.error || `GUEST_MEDIA_UPLOAD_HTTP_${resp.status}`;
+      return { ok: false, via: 'fallback-needed', processed, error: errMsg };
+    }
+    params.onProgress?.(100);
+    const resolvedUrl =
+      json.publicUrl || (R2_PUBLIC_MEDIA_BASE ? `${R2_PUBLIC_MEDIA_BASE}/${json.objectKey}` : '');
+    return {
+      ok: true,
+      via: 'r2-worker',
+      assetId: json.assetId,
+      deduplicated: false,
+      publicUrl: resolvedUrl,
+      thumbUrl:
+        json.thumbUrl || (json.thumbKey && R2_PUBLIC_MEDIA_BASE ? `${R2_PUBLIC_MEDIA_BASE}/${json.thumbKey}` : undefined),
+      objectKey: json.objectKey,
+      thumbKey: json.thumbKey,
+      bucketKind: 'public',
+      processed,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      via: 'fallback-needed',
+      processed,
+      error: err instanceof Error ? err.message : 'GUEST_MEDIA_UPLOAD_FAILED',
+    };
+  }
 }
 
 export async function uploadImageHybrid(params: {

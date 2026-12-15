@@ -42,6 +42,22 @@ export const STRICT_BYTE_CAPS = {
   thumbDefault: 98_304, // 96 KB (640px Retina thumb)
 } as const;
 
+export const GUEST_BOARD_UPLOAD_CAPS = {
+  mainBytes: 163_840, // 160 KB strict cap for unauthenticated guests
+  thumbBytes: 32_768, // 32 KB strict thumb cap
+  maxPerHour: 4,
+  maxPerDay: 8,
+  maxIpPerHour: 8,
+} as const;
+
+const GUEST_DEVICE_ID_RE = /^[A-Za-z0-9._:-]{16,128}$/;
+const GUEST_ALLOWED_MIMES = new Set(['image/webp', 'image/jpeg', 'image/png']);
+
+async function sha256HexWorker(input: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 const VALID_PURPOSES = new Set<MediaPurpose>(['avatar', 'board', 'chat', 'course_note']);
 const VALID_MODES = new Set<MediaQualityMode>(['standard', 'hd']);
 const VALID_CONTENT_TYPES = new Set(['image/webp', 'image/jpeg', 'image/png', 'image/heic']);
@@ -76,7 +92,7 @@ function buildCorsHeaders(req: Request, env: MediaApiEnv): Record<string, string
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Guest-Device-Id',
     'Access-Control-Max-Age': '600',
     Vary: 'Origin',
   };
@@ -606,6 +622,187 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
           'X-Content-Type-Options': 'nosniff',
         },
       });
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /media/guest-upload — Strictly Capped Guest Board Image Upload
+    //   * Public `board` Standard images ONLY (never chat_private / HD / avatar)
+    //   * Max 160KB main / 32KB thumb, magic-byte verified WebP/JPEG/PNG
+    //   * Strict rate limits: 4/hr & 8/day per guest device, 8/hr per IP
+    //   * Stored `status='pending'` under `board/guest/{hash}/...` (auto-purged
+    //     in 24h if not confirmed by `guest-board-action` post publish)
+    // -------------------------------------------------------------------------
+    if (req.method === 'POST' && pathname === '/media/guest-upload') {
+      const rawDeviceId = (req.headers.get('X-Guest-Device-Id') ?? '').trim();
+      if (!GUEST_DEVICE_ID_RE.test(rawDeviceId)) {
+        return jsonResponse({ ok: false, error: 'INVALID_GUEST_DEVICE' }, 400, cors);
+      }
+
+      const contentTypeHeader = (req.headers.get('Content-Type') ?? '').toLowerCase();
+      if (!contentTypeHeader.includes('multipart/form-data')) {
+        return jsonResponse({ ok: false, error: 'MULTIPART_REQUIRED' }, 400, cors);
+      }
+
+      let form: FormData;
+      try {
+        form = await req.formData();
+      } catch {
+        return jsonResponse({ ok: false, error: 'INVALID_FORM_DATA' }, 400, cors);
+      }
+
+      const purpose = String(form.get('purpose') ?? 'board');
+      const mode = String(form.get('mode') ?? 'standard');
+      if (purpose !== 'board') {
+        return jsonResponse({ ok: false, error: 'GUEST_BOARD_ONLY' }, 403, cors);
+      }
+      if (mode !== 'standard') {
+        return jsonResponse({ ok: false, error: 'GUEST_STANDARD_ONLY' }, 400, cors);
+      }
+
+      const mainPart = form.get('main');
+      if (!(mainPart instanceof Blob) || mainPart.size <= 0) {
+        return jsonResponse({ ok: false, error: 'MISSING_MAIN_FILE' }, 400, cors);
+      }
+      if (mainPart.size > GUEST_BOARD_UPLOAD_CAPS.mainBytes) {
+        return jsonResponse(
+          { ok: false, error: `GUEST_BYTES_EXCEED_CAP:${GUEST_BOARD_UPLOAD_CAPS.mainBytes}` },
+          400,
+          cors
+        );
+      }
+
+      const thumbPart = form.get('thumb');
+      const thumbBlob = thumbPart instanceof Blob && thumbPart.size > 0 ? thumbPart : null;
+      if (thumbBlob && thumbBlob.size > GUEST_BOARD_UPLOAD_CAPS.thumbBytes) {
+        return jsonResponse(
+          { ok: false, error: `GUEST_THUMB_BYTES_EXCEED_CAP:${GUEST_BOARD_UPLOAD_CAPS.thumbBytes}` },
+          400,
+          cors
+        );
+      }
+
+      const sha256 = String(form.get('sha256') ?? '').trim().toLowerCase();
+      if (!SHA256_RE.test(sha256)) {
+        return jsonResponse({ ok: false, error: 'INVALID_SHA256' }, 400, cors);
+      }
+      const width = Number(form.get('width') ?? '') || undefined;
+      const height = Number(form.get('height') ?? '') || undefined;
+      if ([width, height].some((v) => v !== undefined && (!Number.isSafeInteger(v) || v <= 0 || v > 1600))) {
+        return jsonResponse({ ok: false, error: 'DIMENSIONS_EXCEED_CAP' }, 400, cors);
+      }
+
+      const mainMime = (mainPart.type || String(form.get('contentType') ?? '')).split(';')[0].trim().toLowerCase();
+      if (!GUEST_ALLOWED_MIMES.has(mainMime)) {
+        return jsonResponse({ ok: false, error: 'UNSUPPORTED_CONTENT_TYPE' }, 400, cors);
+      }
+      const thumbMime = thumbBlob
+        ? (thumbBlob.type || String(form.get('thumbContentType') ?? mainMime)).split(';')[0].trim().toLowerCase()
+        : undefined;
+      if (thumbMime && !GUEST_ALLOWED_MIMES.has(thumbMime)) {
+        return jsonResponse({ ok: false, error: 'UNSUPPORTED_THUMB_CONTENT_TYPE' }, 400, cors);
+      }
+
+      const deviceHash = await sha256HexWorker(`komanavi-guest:${rawDeviceId}`);
+      const clientIp =
+        req.headers.get('cf-connecting-ip')?.trim() ||
+        (req.headers.get('x-forwarded-for') ?? '').split(',')[0]?.trim() ||
+        'unknown';
+      const ipHash = await sha256HexWorker(`komanavi-guest-ip:${clientIp}`);
+
+      // Strict server-side guest upload rate limits (fail-closed)
+      const guestBuckets: Array<[string, number, number]> = [
+        [`guest_media:dev:${deviceHash}:1h`, GUEST_BOARD_UPLOAD_CAPS.maxPerHour, 3600],
+        [`guest_media:dev:${deviceHash}:24h`, GUEST_BOARD_UPLOAD_CAPS.maxPerDay, 86400],
+        [`guest_media:ip:${ipHash}:1h`, GUEST_BOARD_UPLOAD_CAPS.maxIpPerHour, 3600],
+      ];
+      try {
+        for (const [key, maxHits, windowSec] of guestBuckets) {
+          const rl = await checkUploadRateLimitRpc(env, fetcher, key, maxHits, windowSec);
+          if (!rl.allowed) {
+            const retryAfterSec = Math.max(1, rl.retry_after_sec ?? windowSec);
+            return jsonResponse(
+              { ok: false, error: 'GUEST_UPLOAD_RATE_LIMIT_EXCEEDED', retryAfterSec },
+              429,
+              cors,
+              { 'Retry-After': String(retryAfterSec) }
+            );
+          }
+        }
+      } catch {
+        return jsonResponse({ ok: false, error: 'UPLOAD_RATE_LIMIT_UNAVAILABLE' }, 503, cors);
+      }
+
+      const mainBytes = new Uint8Array(await mainPart.arrayBuffer());
+      if (mainBytes.byteLength !== mainPart.size || detectImageMime(mainBytes.subarray(0, 64)) !== mainMime) {
+        return jsonResponse({ ok: false, error: 'UPLOAD_VALIDATION_FAILED' }, 400, cors);
+      }
+
+      let thumbBytesArr: Uint8Array | null = null;
+      if (thumbBlob) {
+        thumbBytesArr = new Uint8Array(await thumbBlob.arrayBuffer());
+        const expectedThumbMime = thumbMime || mainMime;
+        if (
+          thumbBytesArr.byteLength !== thumbBlob.size ||
+          detectImageMime(thumbBytesArr.subarray(0, 64)) !== expectedThumbMime
+        ) {
+          return jsonResponse({ ok: false, error: 'THUMB_VALIDATION_FAILED' }, 400, cors);
+        }
+      }
+
+      if (!env.R2_MEDIA?.put) {
+        return jsonResponse({ ok: false, error: 'R2_BINDING_UNAVAILABLE' }, 503, cors);
+      }
+
+      const ext = mainMime === 'image/jpeg' ? 'jpg' : mainMime === 'image/png' ? 'png' : 'webp';
+      const uuid = crypto.randomUUID();
+      const baseKey = `board/guest/${deviceHash.slice(0, 16)}/${uuid}`;
+      const objectKey = `${baseKey}.${ext}`;
+      const thumbKey = `${baseKey}_thumb.${ext}`;
+      const cacheControl = 'public, max-age=31536000, immutable';
+
+      await env.R2_MEDIA.put(objectKey, mainBytes, {
+        httpMetadata: { contentType: mainMime, cacheControl },
+      });
+      if (thumbBytesArr) {
+        await env.R2_MEDIA.put(thumbKey, thumbBytesArr, {
+          httpMetadata: { contentType: thumbMime || mainMime, cacheControl },
+        });
+      }
+
+      const inserted = await store.insertPendingAsset({
+        owner_id: null,
+        guest_device_hash: deviceHash,
+        purpose: 'board',
+        mode: 'standard',
+        bucket_kind: 'public',
+        object_key: objectKey,
+        thumb_key: thumbBytesArr ? thumbKey : null,
+        sha256,
+        bytes: mainBytes.byteLength,
+        content_type: mainMime,
+        thumb_content_type: thumbBytesArr ? thumbMime || mainMime : null,
+        thumb_bytes: thumbBytesArr ? thumbBytesArr.byteLength : null,
+        width: width ?? null,
+        height: height ?? null,
+        status: 'pending',
+        thread_id: null,
+      });
+
+      const publicBase = (env.R2_PUBLIC_MEDIA_URL ?? '').replace(/\/+$/, '');
+      return jsonResponse(
+        {
+          ok: true,
+          deduplicated: false,
+          assetId: inserted.id,
+          bucketKind: 'public',
+          objectKey,
+          thumbKey: thumbBytesArr ? thumbKey : undefined,
+          publicUrl: publicBase ? `${publicBase}/${objectKey}` : undefined,
+          thumbUrl: publicBase && thumbBytesArr ? `${publicBase}/${thumbKey}` : undefined,
+        },
+        200,
+        cors
+      );
     }
 
     // -------------------------------------------------------------------------

@@ -1,3 +1,12 @@
+const ROUTINE_CAMPUS_CONVENIENCE_PREFIX_RE =
+  /^【(?:学食|生協食堂|図書館|開館時間|学生生活|キャンパス案内)】/;
+
+const ROUTINE_SHUTTLE_OR_CALENDAR_PREFIX_RE =
+  /^【(?:シャトルバス|連絡バス|学内バス|学年暦|学事予定)】/;
+
+const URGENT_CONVENIENCE_OVERRIDE_RE =
+  /(全学休講|授業中止|全線運休|運行見合わせ|緊急運休|臨時運休|気象警報|台風|避難指示)/;
+
 const HARD_ACADEMIC_EMERGENCY_RE =
   /(休講|補講|教室変更|休校|全学休講|授業中止|授業休止|対面授業中止|気象警報|特別警報|暴風警報|大雨警報|大雪警報|暴風|台風|大雪|避難指示|避難勧告)/;
 
@@ -20,6 +29,10 @@ export function isAcademicNoticePushWorthy(title: string, detail?: string | null
   const cleanDetail = (detail ?? '').normalize('NFKC').trim();
   const combined = `${cleanTitle} ${cleanDetail}`.trim();
   if (!combined) return false;
+  if (ROUTINE_CAMPUS_CONVENIENCE_PREFIX_RE.test(cleanTitle)) return false;
+  if (ROUTINE_SHUTTLE_OR_CALENDAR_PREFIX_RE.test(cleanTitle)) {
+    return URGENT_CONVENIENCE_OVERRIDE_RE.test(cleanTitle);
+  }
 
   if (HARD_ACADEMIC_EMERGENCY_RE.test(cleanTitle) || HARD_ACADEMIC_EMERGENCY_RE.test(combined)) {
     return true;
@@ -41,5 +54,9 @@ export function isAcademicNoticeChannelRelevant(title: string, detail?: string |
   const cleanDetail = (detail ?? '').normalize('NFKC').trim();
   const combined = `${cleanTitle} ${cleanDetail}`.trim();
   if (!combined || PROMOTIONAL_OR_EVENT_RE.test(combined)) return false;
+  if (ROUTINE_CAMPUS_CONVENIENCE_PREFIX_RE.test(cleanTitle)) return false;
+  if (ROUTINE_SHUTTLE_OR_CALENDAR_PREFIX_RE.test(cleanTitle) && !URGENT_CONVENIENCE_OVERRIDE_RE.test(cleanTitle)) {
+    return false;
+  }
   return OFFICIAL_ACADEMIC_CHANNEL_RE.test(combined);
 }

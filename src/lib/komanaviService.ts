@@ -41,12 +41,14 @@ import {
 } from '@/lib/boardPostMeta';
 import { collapseConsecutiveTimetableCourses, getCourseCoveredPeriods } from '@/lib/timetableSpan';
 import { sortMessagesChronologically } from '@/lib/threadSort';
+import { normalizeConveniencePushPrefs } from '@/types/komanavi';
 import type {
   AccountRoleMode,
   AppNotificationItem,
   BoardDirectoryItem,
   BoardPostImage,
   ByokAiProvider,
+  CampusConveniencePushPrefs,
   CampusMapData,
   CampusName,
   ChatMessage,
@@ -104,6 +106,7 @@ export interface PersistedAppState {
   permCalendar?: boolean;
   firstPeriodReminder?: boolean;
   academicNoticePush?: boolean;
+  convenienceNoticePush?: CampusConveniencePushPrefs;
   mapRadiusMeters?: MapRadiusMeters;
   fontId: FontPresetId;
   themeMode?: ThemeMode;
@@ -153,6 +156,7 @@ export interface RemoteUserAppPrefs {
   selectedCampus?: CampusName | null;
   firstPeriodReminder?: boolean;
   academicNoticePush?: boolean;
+  convenienceNoticePush?: CampusConveniencePushPrefs;
   themeMode?: ThemeMode;
   fontId?: FontPresetId;
   accountRoleMode?: AccountRoleMode;
@@ -196,6 +200,7 @@ export interface RemoteWorkspaceSnapshot {
     favoriteLines: string[];
     firstPeriodReminder: boolean;
     academicNoticePush: boolean;
+    conveniencePushPrefs: CampusConveniencePushPrefs;
     appPrefs: RemoteUserAppPrefs | null;
   } | null;
   myKomaProfile?: RemoteMyKomaProfile | null;
@@ -413,11 +418,22 @@ export function getUniversityNameById(id: string): UniversityName {
   return getSupportedUniversity(id)?.name ?? id;
 }
 
-function mapNoticeCategory(category: string, isImportant: boolean): string {
+function mapNoticeCategory(category: string, isImportant: boolean, title?: string, campusCode?: string | null): string {
   if (category === 'transit') return isImportant ? '重要 · 交通' : '交通';
-  if (category === 'university') return '大学公式';
   if (category === 'course') return '履修中';
   if (category === 'circle') return 'サークル';
+  if (category === 'university') {
+    const cleanTitle = (title ?? '').trim();
+    const code = (campusCode ?? '').trim().toLowerCase();
+    if (code === 'cafeteria' || /^【(?:学食|生協食堂)】/.test(cleanTitle)) return '学食';
+    if (code === 'academic_calendar' || /^【(?:学年暦|学事予定)】/.test(cleanTitle)) return '学年暦';
+    if (code === 'shuttle' || /^【(?:シャトルバス|連絡バス|学内バス)】/.test(cleanTitle)) {
+      return isImportant ? '重要 · バス' : 'シャトルバス';
+    }
+    if (code === 'campus_life' || /^【図書館】/.test(cleanTitle)) return '図書館';
+    if (/^【(?:開館時間|学生生活|キャンパス案内)】/.test(cleanTitle)) return '学内案内';
+    return '大学公式';
+  }
   return 'お知らせ';
 }
 
@@ -1341,7 +1357,7 @@ export async function fetchRemoteWorkspace(
     supabase.from('board_favorites').select('board_id, is_favorite, last_visited_at').eq('user_id', userId),
     supabase
       .from('university_notices')
-      .select('id, category, is_important, title, body, published_at, course_id, course_title, source_url')
+      .select('id, category, is_important, title, body, published_at, course_id, course_title, source_url, campus_code, expires_at')
       .eq('university_id', uniId)
       .order('published_at', { ascending: false })
       .limit(20),
@@ -1424,14 +1440,18 @@ export async function fetchRemoteWorkspace(
       rawCat === 'transit' || rawCat === 'university' || rawCat === 'course' || rawCat === 'circle'
         ? rawCat
         : 'university';
+    const campusCode = (n as { campus_code?: string | null }).campus_code ?? null;
+    const expiresAtIso = (n as { expires_at?: string | null }).expires_at ?? null;
     return {
       id: n.id,
       important: Boolean(n.is_important),
-      tag: mapNoticeCategory(category, Boolean(n.is_important)),
+      tag: mapNoticeCategory(category, Boolean(n.is_important), n.title, campusCode),
       title: n.title,
       time: formatNoticeTimestampJa(n.published_at),
       detail: n.body,
       category,
+      campusCode,
+      expiresAtIso,
       courseId: (n as { course_id?: string | null }).course_id ?? null,
       courseTitle: (n as { course_title?: string | null }).course_title ?? null,
       sourceUrl: (n as { source_url?: string | null }).source_url ?? null,
@@ -1835,6 +1855,7 @@ export async function fetchRemoteWorkspace(
               : typeof remoteAppPrefs?.academicNoticePush === 'boolean'
                 ? remoteAppPrefs.academicNoticePush
                 : true,
+          conveniencePushPrefs: normalizeConveniencePushPrefs(remoteAppPrefs?.convenienceNoticePush),
           appPrefs: remoteAppPrefs,
         }
       : null,

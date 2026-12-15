@@ -43,7 +43,7 @@ export function AuthGateSheet({
           <div className="flex items-start justify-between gap-2.5">
             <div className="min-w-0 flex-1 space-y-1">
               <span className="inline-block px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">
-                在学生認証（.ac.jp）限定
+                在学生限定
               </span>
               <h2
                 id="auth-gate-sheet-title"

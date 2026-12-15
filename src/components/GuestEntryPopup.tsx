@@ -381,7 +381,7 @@ export function GuestEntryPopup({
                 }}
                 className="w-full py-3.5 px-4 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold smooth-tap"
               >
-                {isEntry ? '会員登録・ログイン' : '会員登録する（.ac.jp認証）'}
+                {isEntry ? '会員登録・ログイン' : '会員登録する'}
               </button>
 
               <button

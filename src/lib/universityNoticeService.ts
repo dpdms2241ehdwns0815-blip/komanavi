@@ -438,6 +438,9 @@ export function subscribeUniversityAcademicNotices(params: {
     body: string;
     important: boolean;
     publishedAtIso?: string | null;
+    sourceUrl?: string | null;
+    campusCode?: string | null;
+    expiresAtIso?: string | null;
   }) => void;
   onOfficialVerifiedDetected?: (orgName: string, deptRole: string) => void;
 }): () => void {
@@ -575,6 +578,9 @@ export function subscribeUniversityAcademicNotices(params: {
           body?: string;
           is_important?: boolean;
           published_at?: string | null;
+          source_url?: string | null;
+          campus_code?: string | null;
+          expires_at?: string | null;
         } | undefined;
         if (row?.id && row.title && row.category === 'university') {
           const publishedAtIso = row.published_at ?? new Date().toISOString();
@@ -588,6 +594,7 @@ export function subscribeUniversityAcademicNotices(params: {
                 university_id: uniId,
                 title: row.title,
                 body: row.body ?? '',
+                source_url: row.source_url ?? null,
                 published_at: publishedAtIso,
               }),
             ]);
@@ -598,6 +605,9 @@ export function subscribeUniversityAcademicNotices(params: {
             body: row.body ?? '',
             important: Boolean(row.is_important),
             publishedAtIso,
+            sourceUrl: row.source_url ?? null,
+            campusCode: row.campus_code ?? null,
+            expiresAtIso: row.expires_at ?? null,
           });
         }
       }

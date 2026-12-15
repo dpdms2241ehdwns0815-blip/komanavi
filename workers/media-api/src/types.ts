@@ -54,7 +54,8 @@ export interface PresignRequestBody {
 
 export interface MediaAssetRow {
   id: string;
-  owner_id: string;
+  owner_id: string | null;
+  guest_device_hash?: string | null;
   purpose: MediaPurpose;
   mode: MediaQualityMode;
   bucket_kind: BucketKind;

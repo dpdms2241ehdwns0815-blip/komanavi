@@ -11,7 +11,14 @@ import {
   updateRemoteUserSettings,
 } from '@/lib/komanaviService';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
-import { composeEffectiveNotices, findMatchingEnrolledCourse, getJstDayKey, isSameJstDay } from '@/lib/noticeEngine';
+import {
+  classifyNoticeKindAndTag,
+  composeEffectiveNotices,
+  findMatchingEnrolledCourse,
+  getJstDayKey,
+  isActiveUniversityNotice,
+  isSameJstDay,
+} from '@/lib/noticeEngine';
 import {
   buildAcademicNotificationSourceRef,
   buildCancelNotificationSourceRef,
@@ -40,6 +47,7 @@ import {
 } from '@/lib/universityNoticeService';
 import type {
   AppNotificationItem,
+  CampusConveniencePushPrefs,
   CampusName,
   DmThread,
   NoticeItem,
@@ -75,6 +83,7 @@ interface UseLiveNoticeAlertsOptions {
   localAlertedRefsRef: React.MutableRefObject<Set<string>>;
   persistedAlertRefsRef: React.MutableRefObject<Set<string>>;
   academicNoticePush?: boolean;
+  conveniencePushPrefs?: CampusConveniencePushPrefs;
   remoteSynced?: boolean;
 }
 
@@ -111,6 +120,7 @@ export function useLiveNoticeAlerts({
   localAlertedRefsRef,
   persistedAlertRefsRef,
   academicNoticePush = true,
+  conveniencePushPrefs,
   remoteSynced = true,
 }: UseLiveNoticeAlertsOptions) {
   const [liveTransitNotices, setLiveTransitNotices] = useState<NoticeItem[]>([]);
@@ -255,7 +265,7 @@ export function useLiveNoticeAlerts({
           rows.filter((r) => isSameJstDay(r.created_at || r.target_date))
         );
         setRemoteNotices((prevNotices) =>
-          prevNotices.filter((n) => n.category !== 'university' || isSameJstDay(n.publishedAtIso))
+          prevNotices.filter((n) => n.category !== 'university' || isActiveUniversityNotice(n))
         );
         return nextDay;
       });
@@ -361,7 +371,19 @@ export function useLiveNoticeAlerts({
       },
       onUniversityNoticeInserted: (notice) => {
         const pushWorthy = isImportantAcademicNotice(notice.title, notice.body);
-        if (pushWorthy) {
+        const classified = classifyNoticeKindAndTag({
+          category: 'university',
+          campusCode: notice.campusCode,
+          title: notice.title,
+          important: pushWorthy,
+          tag: pushWorthy ? '重要' : undefined,
+        });
+        const isConvenienceInsert =
+          classified.noticeKind === 'cafeteria' ||
+          classified.noticeKind === 'academic_calendar' ||
+          classified.noticeKind === 'shuttle' ||
+          classified.noticeKind === 'campus_life';
+        if (pushWorthy || isConvenienceInsert) {
           realtimeNoticeRowIdsRef.current.add(`uni_${notice.id}`);
         }
         const publishedAtIso = notice.publishedAtIso ?? new Date().toISOString();
@@ -370,11 +392,15 @@ export function useLiveNoticeAlerts({
           const item: NoticeItem = {
             id: notice.id,
             category: 'university',
+            noticeKind: classified.noticeKind,
+            campusCode: notice.campusCode ?? null,
+            expiresAtIso: notice.expiresAtIso ?? null,
             important: pushWorthy,
-            tag: pushWorthy ? '重要' : '大学公式',
+            tag: classified.tag,
             title: notice.title,
             detail: notice.body || notice.title,
             time: formatNoticeRelativeDate(publishedAtIso),
+            sourceUrl: notice.sourceUrl ?? null,
             publishedAtIso,
           };
           return [item, ...prev].slice(0, 30);
@@ -532,7 +558,14 @@ export function useLiveNoticeAlerts({
       time: string;
       createdAtIso?: string | null;
       targetTab: number;
-      nativeKind?: 'academic_notice' | 'cancel_notice' | 'transit_notice';
+      nativeKind?:
+        | 'academic_notice'
+        | 'cancel_notice'
+        | 'transit_notice'
+        | 'cafeteria_notice'
+        | 'calendar_notice'
+        | 'shuttle_notice'
+        | 'campus_life_notice';
       realtimeKey?: string;
     }) => {
       if (!localAlertedRefsRef.current.has(params.sourceRef)) {
@@ -684,8 +717,15 @@ export function useLiveNoticeAlerts({
       const isTransitAlert = n.category === 'transit' && n.important;
       const isAcademicAlert =
         n.category === 'university' && isImportantAcademicNotice(n.title, n.detail);
-      if (!isTransitAlert && !isAcademicAlert) continue;
-      if (isAcademicAlert && installAnchorIso && !isNoticeAtOrAfterAnchor(n.publishedAtIso, installAnchorIso)) {
+      const isConvenienceRealtimeAlert =
+        n.category === 'university' &&
+        realtimeNoticeRowIdsRef.current.has(`uni_${n.id}`) &&
+        (n.noticeKind === 'cafeteria' ||
+          n.noticeKind === 'academic_calendar' ||
+          n.noticeKind === 'shuttle' ||
+          n.noticeKind === 'campus_life');
+      if (!isTransitAlert && !isAcademicAlert && !isConvenienceRealtimeAlert) continue;
+      if ((isAcademicAlert || isConvenienceRealtimeAlert) && installAnchorIso && !isNoticeAtOrAfterAnchor(n.publishedAtIso, installAnchorIso)) {
         continue;
       }
 
@@ -696,6 +736,45 @@ export function useLiveNoticeAlerts({
       if (isTransitAlert && (!isFavoriteTransit || !inCommuteHours)) {
         continue;
       }
+
+      if (isConvenienceRealtimeAlert) {
+        const prefEnabled =
+          n.noticeKind === 'cafeteria'
+            ? conveniencePushPrefs?.cafeteria !== false
+            : n.noticeKind === 'academic_calendar'
+              ? conveniencePushPrefs?.academicCalendar !== false
+              : n.noticeKind === 'shuttle'
+                ? conveniencePushPrefs?.shuttle !== false
+                : conveniencePushPrefs?.campusLife !== false;
+        if (!prefEnabled) {
+          realtimeNoticeRowIdsRef.current.delete(`uni_${n.id}`);
+          continue;
+        }
+        const convNativeKind =
+          n.noticeKind === 'cafeteria'
+            ? ('cafeteria_notice' as const)
+            : n.noticeKind === 'academic_calendar'
+              ? ('calendar_notice' as const)
+              : n.noticeKind === 'shuttle'
+                ? ('shuttle_notice' as const)
+                : ('campus_life_notice' as const);
+        const dateSource = n.publishedAtIso ?? null;
+        const displayTime = formatNoticeRelativeDate(dateSource || n.time);
+        const dayKey = resolveDayKey(dateSource);
+        recordNoticeAlert({
+          sourceRef: buildAcademicNotificationSourceRef(dayKey, uniId, n.title),
+          inAppKind: 'system',
+          title: n.title.slice(0, 60),
+          body: (n.detail || n.title).slice(0, 120),
+          time: displayTime,
+          createdAtIso: dateSource,
+          targetTab: 0,
+          nativeKind: convNativeKind,
+          realtimeKey: `uni_${n.id}`,
+        });
+        continue;
+      }
+
       const dateSource = n.publishedAtIso ?? null;
       const displayTime = formatNoticeRelativeDate(dateSource || n.time);
       const dayKey = resolveDayKey(dateSource);
@@ -724,7 +803,7 @@ export function useLiveNoticeAlerts({
             }
       );
     }
-  }, [hydrated, onboarded, isGuest, uni, liveCancelNoticeRows, notices, favoriteLines, favoriteStations, plans, activePlan, sessionUserId, email, academicNoticePush, setNotifications, localAlertedRefsRef, persistedAlertRefsRef]);
+  }, [hydrated, onboarded, isGuest, uni, liveCancelNoticeRows, notices, favoriteLines, favoriteStations, plans, activePlan, sessionUserId, email, academicNoticePush, conveniencePushPrefs, setNotifications, localAlertedRefsRef, persistedAlertRefsRef]);
 
   return {
     favoriteStations,

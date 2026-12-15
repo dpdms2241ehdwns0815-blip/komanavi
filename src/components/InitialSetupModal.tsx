@@ -611,7 +611,7 @@ export function InitialSetupModal({
                           近くの友だち表示・位置共有
                         </div>
                         <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 leading-snug break-words">
-                          アプリを使用中のみ同じキャンパスの友だちとエリアを共有
+                          設定した時間中・アプリ使用中に同じキャンパスの友だちとエリアを共有
                         </div>
                       </div>
                       <button

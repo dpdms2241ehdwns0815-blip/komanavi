@@ -1134,7 +1134,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       draftPhotos.map((p) => p.customUrl)
     );
     if (isDup) {
-      props.onToast?.('同じ写真（または類似画像）は複数枚登録できません。別の写真を選択してください。');
+      props.onToast?.('同じ写真は登録できません');
       return;
     }
     setDraftPhotos((prev) => [
@@ -1189,7 +1189,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       });
     }
     if (blockedDuplicate) {
-      const msg = '同じ写真（または類似した画像）は登録できません。別の写真を選択してください。';
+      const msg = '同じ写真は登録できません';
       setWizardError(msg);
       props.onToast?.(msg);
     }
@@ -1234,7 +1234,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     }
     if (!draftSpecs.birthplace) {
       setWizardStep(4);
-      setWizardError('出身地（エリア・都道府県）を選択してください');
+      setWizardError('出身地を選択してください');
       return;
     }
     const focusList = parseFocusAreaList(draftSpecs.holiday);
@@ -1686,7 +1686,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 data-tutorial-target="tutorial-koma-create-group"
                 onClick={() =>
                   props.onRequireAuthGate?.(
-                    '在学生認証（.ac.jp）すると3名以上の募集・参加ができます',
+                    '在学生認証すると3名以上の募集・参加ができます',
                     '募集の作成・参加は在学生限定です'
                   )
                 }

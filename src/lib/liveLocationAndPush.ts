@@ -15,6 +15,11 @@ import {
   shouldSuppressForegroundBanner,
   type PushNavigatePayload,
 } from '@/lib/pushNavigation';
+import {
+  DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS,
+  normalizeConveniencePushPrefs,
+  type CampusConveniencePushPrefs,
+} from '@/types/komanavi';
 
 export interface LiveLocationPingRow {
   user_id: string;
@@ -106,6 +111,7 @@ interface ActivePushConfig {
   universityId: string;
   firstPeriodEnabled: boolean;
   academicNoticeEnabled: boolean;
+  conveniencePushPrefs: CampusConveniencePushPrefs;
   pushEnabled: boolean;
 }
 
@@ -115,11 +121,37 @@ let cachedNativePushToken: string | null = null;
 let activePushConfig: ActivePushConfig | null = null;
 let pushRuntimeListenersBound = false;
 let academicNoticePushEnabled = true;
+let conveniencePushPrefsEnabled: CampusConveniencePushPrefs = {
+  ...DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS,
+};
 let pushNotificationsEnabled = true;
 
 /** Updates client-side foreground gate for the unified university academic notice toggle. */
 export function setAcademicNoticePushPreference(enabled: boolean): void {
   academicNoticePushEnabled = Boolean(enabled);
+}
+
+/** Updates client-side foreground gate for per-category campus convenience push toggles. */
+export function setConveniencePushPreferences(prefs: Partial<CampusConveniencePushPrefs> | null | undefined): void {
+  conveniencePushPrefsEnabled = normalizeConveniencePushPrefs(prefs);
+}
+
+function isConvenienceNativePushAllowed(pushType: string, prefs: CampusConveniencePushPrefs): boolean {
+  if (pushType === 'cafeteria_notice') return prefs.cafeteria !== false;
+  if (pushType === 'calendar_notice') return prefs.academicCalendar !== false;
+  if (pushType === 'shuttle_notice') return prefs.shuttle !== false;
+  if (pushType === 'campus_life_notice') return prefs.campusLife !== false;
+  return true;
+}
+
+function isMissingConveniencePushColumn(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || '');
+  return (
+    (code === '42703' || code === 'PGRST204' || /column .* does not exist/i.test(msg)) &&
+    /convenience_push_prefs/i.test(msg)
+  );
 }
 
 function computeForegroundPushId(seed: string): number {
@@ -192,7 +224,8 @@ function buildLocalNotificationExtra(payload: PushNavigatePayload): Record<strin
 }
 
 function buildPushSignature(config: ActivePushConfig): string {
-  return `${config.userId}:${config.universityId}:${config.pushEnabled}:${config.firstPeriodEnabled}:${config.academicNoticeEnabled}`;
+  const c = config.conveniencePushPrefs;
+  return `${config.userId}:${config.universityId}:${config.pushEnabled}:${config.firstPeriodEnabled}:${config.academicNoticeEnabled}:${c.cafeteria}:${c.academicCalendar}:${c.shuttle}:${c.campusLife}`;
 }
 
 const latestTransitFavoritesByUser = new Map<string, { stations: string[]; lines: string[] }>();
@@ -230,21 +263,31 @@ async function persistNativePushTokenRow(
     const { data: sess } = await supabase.auth.getSession();
     if (!sess.session || sess.session.user.id !== config.userId) return false;
     const favs = readCachedTransitFavoritesForUser(config.userId);
-    const { error } = await supabase.from('push_tokens').upsert(
-      {
-        user_id: config.userId,
-        platform,
-        token: tokenValue,
-        university_id: config.universityId,
-        asiato_enabled: false,
-        first_period_enabled: config.pushEnabled && config.firstPeriodEnabled,
-        academic_notice_enabled: config.pushEnabled && config.academicNoticeEnabled,
-        dm_enabled: config.pushEnabled,
-        ...(favs ? { favorite_stations: favs.stations, favorite_lines: favs.lines } : {}),
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id,platform' }
-    );
+    const baseRow = {
+      user_id: config.userId,
+      platform,
+      token: tokenValue,
+      university_id: config.universityId,
+      asiato_enabled: false,
+      first_period_enabled: config.pushEnabled && config.firstPeriodEnabled,
+      academic_notice_enabled: config.pushEnabled && config.academicNoticeEnabled,
+      dm_enabled: config.pushEnabled,
+      ...(favs ? { favorite_stations: favs.stations, favorite_lines: favs.lines } : {}),
+      updated_at: new Date().toISOString(),
+    };
+    let { error } = await supabase
+      .from('push_tokens')
+      .upsert(
+        {
+          ...baseRow,
+          convenience_push_prefs: config.conveniencePushPrefs,
+        },
+        { onConflict: 'user_id,platform' }
+      );
+    if (error && isMissingConveniencePushColumn(error)) {
+      const retry = await supabase.from('push_tokens').upsert(baseRow, { onConflict: 'user_id,platform' });
+      error = retry.error;
+    }
     if (!error) {
       registeredPushSignature = buildPushSignature(config);
       return true;
@@ -316,6 +359,9 @@ function ensureNativePushRuntimeListeners(platform: 'ios' | 'android'): void {
 
     const isAcademicPush = payload.type === 'academic_notice' || payload.type === 'cancel_notice';
     if (isAcademicPush && !academicNoticePushEnabled) {
+      return;
+    }
+    if (!isConvenienceNativePushAllowed(payload.type, conveniencePushPrefsEnabled)) {
       return;
     }
     if (payload.type === 'transit_notice' && !isCommuteWindowJst()) {
@@ -427,11 +473,16 @@ export async function registerNativePushToken(params: {
   universityId: string;
   firstPeriodEnabled: boolean;
   academicNoticeEnabled?: boolean;
+  conveniencePushPrefs?: Partial<CampusConveniencePushPrefs>;
   pushEnabled?: boolean;
 }): Promise<void> {
   const academicEnabled = params.academicNoticeEnabled !== false;
+  const resolvedConveniencePrefs = params.conveniencePushPrefs
+    ? normalizeConveniencePushPrefs(params.conveniencePushPrefs)
+    : conveniencePushPrefsEnabled;
   const pushEnabled = params.pushEnabled !== false;
   academicNoticePushEnabled = academicEnabled;
+  conveniencePushPrefsEnabled = resolvedConveniencePrefs;
   pushNotificationsEnabled = pushEnabled;
   if (!Capacitor.isNativePlatform() || !isSupabaseConfigured || !supabase) return;
   if (!Capacitor.isPluginAvailable('PushNotifications')) return;
@@ -442,6 +493,7 @@ export async function registerNativePushToken(params: {
     universityId: params.universityId,
     firstPeriodEnabled: params.firstPeriodEnabled,
     academicNoticeEnabled: academicEnabled,
+    conveniencePushPrefs: resolvedConveniencePrefs,
     pushEnabled,
   };
   activePushConfig = nextConfig;
@@ -507,20 +559,27 @@ export async function syncPushPreferences(params: {
   userId: string;
   firstPeriodEnabled: boolean;
   academicNoticeEnabled?: boolean;
+  conveniencePushPrefs?: Partial<CampusConveniencePushPrefs>;
   pushEnabled?: boolean;
 }): Promise<{ ok: boolean; error?: string }> {
   const previousAcademicEnabled = academicNoticePushEnabled;
+  const previousConveniencePrefs = conveniencePushPrefsEnabled;
   const previousPushEnabled = pushNotificationsEnabled;
   const previousConfig = activePushConfig ? { ...activePushConfig } : null;
   const academicEnabled = params.academicNoticeEnabled !== false;
+  const resolvedConveniencePrefs = params.conveniencePushPrefs
+    ? normalizeConveniencePushPrefs(params.conveniencePushPrefs)
+    : conveniencePushPrefsEnabled;
   const pushEnabled = params.pushEnabled !== false;
   academicNoticePushEnabled = academicEnabled;
+  conveniencePushPrefsEnabled = resolvedConveniencePrefs;
   pushNotificationsEnabled = pushEnabled;
   if (activePushConfig && activePushConfig.userId === params.userId) {
     activePushConfig = {
       ...activePushConfig,
       firstPeriodEnabled: params.firstPeriodEnabled,
       academicNoticeEnabled: academicEnabled,
+      conveniencePushPrefs: resolvedConveniencePrefs,
       pushEnabled,
     };
   }
@@ -529,22 +588,35 @@ export async function syncPushPreferences(params: {
     const { data: sess } = await supabase.auth.getSession();
     if (!sess.session || sess.session.user.id !== params.userId) {
       academicNoticePushEnabled = previousAcademicEnabled;
+      conveniencePushPrefsEnabled = previousConveniencePrefs;
       pushNotificationsEnabled = previousPushEnabled;
       activePushConfig = previousConfig;
       return { ok: false, error: 'ログイン状態を確認できません。再ログインしてください。' };
     }
-    const { error } = await supabase
+    const baseUpdate = {
+      asiato_enabled: false,
+      first_period_enabled: pushEnabled && params.firstPeriodEnabled,
+      academic_notice_enabled: pushEnabled && academicEnabled,
+      dm_enabled: pushEnabled,
+      updated_at: new Date().toISOString(),
+    };
+    let { error } = await supabase
       .from('push_tokens')
       .update({
-        asiato_enabled: false,
-        first_period_enabled: pushEnabled && params.firstPeriodEnabled,
-        academic_notice_enabled: pushEnabled && academicEnabled,
-        dm_enabled: pushEnabled,
-        updated_at: new Date().toISOString(),
+        ...baseUpdate,
+        convenience_push_prefs: resolvedConveniencePrefs,
       })
       .eq('user_id', params.userId);
+    if (error && isMissingConveniencePushColumn(error)) {
+      const retry = await supabase
+        .from('push_tokens')
+        .update(baseUpdate)
+        .eq('user_id', params.userId);
+      error = retry.error;
+    }
     if (error) {
       academicNoticePushEnabled = previousAcademicEnabled;
+      conveniencePushPrefsEnabled = previousConveniencePrefs;
       pushNotificationsEnabled = previousPushEnabled;
       activePushConfig = previousConfig;
       return { ok: false, error: error.message || '通知設定を保存できませんでした。' };
@@ -555,6 +627,7 @@ export async function syncPushPreferences(params: {
     return { ok: true };
   } catch (error) {
     academicNoticePushEnabled = previousAcademicEnabled;
+    conveniencePushPrefsEnabled = previousConveniencePrefs;
     pushNotificationsEnabled = previousPushEnabled;
     activePushConfig = previousConfig;
     return { ok: false, error: error instanceof Error ? error.message : '通知設定を保存できませんでした。' };

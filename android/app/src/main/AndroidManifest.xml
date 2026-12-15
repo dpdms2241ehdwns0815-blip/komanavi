@@ -76,6 +76,12 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/timetable_weekly_widget_info" />
         </receiver>
+
+        <service
+            android:name=".TimedLocationShareService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="location" />
     </application>
 
     <queries>
@@ -101,7 +107,8 @@
     </queries>
 
     <!-- Permissions -->
-    <uses-permission tools:node="remove" android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <uses-permission android:name="android.permission.INTERNET" />

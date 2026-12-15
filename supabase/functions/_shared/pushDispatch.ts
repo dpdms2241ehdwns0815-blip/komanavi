@@ -9,7 +9,14 @@ export interface InAppNotificationDraft {
   source_ref: string;
 }
 
-export type NoticePushKind = 'cancel_notice' | 'transit_notice' | 'academic_notice';
+export type NoticePushKind =
+  | 'cancel_notice'
+  | 'transit_notice'
+  | 'academic_notice'
+  | 'cafeteria_notice'
+  | 'calendar_notice'
+  | 'shuttle_notice'
+  | 'campus_life_notice';
 
 export interface NotificationDispatchSummary {
   insertedCount: number;

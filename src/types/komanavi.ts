@@ -133,6 +133,46 @@ export interface BoardDirectoryItem {
   nameEditedOnce?: boolean;
 }
 
+export type NoticeKind =
+  | 'transit'
+  | 'course'
+  | 'academic_calendar'
+  | 'cafeteria'
+  | 'shuttle'
+  | 'campus_life'
+  | 'university'
+  | 'circle';
+
+export type CampusConveniencePushKind = 'cafeteria' | 'academicCalendar' | 'shuttle' | 'campusLife';
+
+export interface CampusConveniencePushPrefs {
+  cafeteria: boolean;
+  academicCalendar: boolean;
+  shuttle: boolean;
+  campusLife: boolean;
+}
+
+export const DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS: CampusConveniencePushPrefs = {
+  cafeteria: true,
+  academicCalendar: true,
+  shuttle: true,
+  campusLife: true,
+};
+
+export function normalizeConveniencePushPrefs(raw: unknown): CampusConveniencePushPrefs {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS };
+  }
+  const obj = raw as Record<string, unknown>;
+  return {
+    cafeteria: obj.cafeteria !== false,
+    academicCalendar:
+      obj.academicCalendar !== false && obj.academic_calendar !== false,
+    shuttle: obj.shuttle !== false,
+    campusLife: obj.campusLife !== false && obj.campus_life !== false,
+  };
+}
+
 export interface NoticeItem {
   id: string;
   important: boolean;
@@ -141,6 +181,9 @@ export interface NoticeItem {
   time: string;
   detail: string;
   category?: 'transit' | 'university' | 'course' | 'circle';
+  noticeKind?: NoticeKind;
+  campusCode?: string | null;
+  expiresAtIso?: string | null;
   courseTitle?: string | null;
   courseId?: string | null;
   sourceUrl?: string | null;

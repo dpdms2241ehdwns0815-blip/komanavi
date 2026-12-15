@@ -1030,3 +1030,123 @@ it('purges 30-day expired chat_private assets (KakaoTalk-style TTL) and invokes 
   assert.equal(summary.expiredMessagesPurged, 16);
   assert.equal(summary.privateKeysDeleted, 2);
 });
+
+it('allows strictly capped guest board standard uploads via POST /media/guest-upload and blocks HD, >160KB, non-board, and rate-limited requests', async () => {
+  const uploadedKeys = [];
+  let insertedRow = null;
+  let rateLimitCalls = 0;
+  let forceRateLimitBlock = false;
+
+  const env = {
+    SUPABASE_URL: 'https://test-proj.supabase.co',
+    SUPABASE_JWKS_URL: JWKS_URL,
+    SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
+    R2_ACCOUNT_ID: 'acc123456',
+    R2_ACCESS_KEY_ID: 'AKIA_TEST_KEY',
+    R2_SECRET_ACCESS_KEY: 'SECRET_TEST_KEY',
+    R2_BUCKET_MEDIA: 'komanavi-media',
+    R2_BUCKET_CHAT_PRIVATE: 'komanavi-chat-private',
+    R2_PUBLIC_MEDIA_URL: 'https://media.komanavi.app',
+    R2_MEDIA: {
+      async get() { return null; },
+      async put(key) { uploadedKeys.push(key); },
+      async delete() {},
+    },
+    R2_CHAT_PRIVATE: { async get() { return null; }, async delete() {} },
+  };
+
+  const mockFetcher = async (url) => {
+    if (String(url).includes('/rpc/check_rate_limit_v10')) {
+      rateLimitCalls += 1;
+      return Response.json(
+        forceRateLimitBlock
+          ? { allowed: false, count: 5, retry_after_sec: 120 }
+          : { allowed: true, count: 1 }
+      );
+    }
+    throw new Error(`Unexpected fetch in guest upload test: ${url}`);
+  };
+
+  const store = {
+    async findReusableAsset() { return null; },
+    async insertPendingAsset(row) {
+      insertedRow = row;
+      return { ...row, id: 'guest_asset_1', created_at: new Date().toISOString() };
+    },
+    async confirmAsset() { return true; },
+    async getPendingAsset() { return null; },
+    async markAssetDeleted() { return true; },
+    async isThreadParticipant() { return false; },
+    async listOrphanAndDeletedAssets() { return []; },
+    async markAssetsPurged() {},
+  };
+
+  const worker = createMediaApiHandler({ fetcher: mockFetcher, storeFactory: () => store });
+  // Minimal valid WebP RIFF header (RIFF....WEBP)
+  const validWebp = new Uint8Array(64);
+  validWebp.set([0x52, 0x49, 0x46, 0x46, 0x38, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50], 0);
+  const deviceId = 'guest-device-test-1234567890';
+
+  const makeForm = (opts = {}) => {
+    const fd = new FormData();
+    fd.append('main', new Blob([opts.bytes ?? validWebp], { type: 'image/webp' }), 'main.webp');
+    fd.append('purpose', opts.purpose ?? 'board');
+    fd.append('mode', opts.mode ?? 'standard');
+    fd.append('sha256', VALID_SHA256);
+    fd.append('width', '800');
+    fd.append('height', '600');
+    return fd;
+  };
+
+  // 1) Reject non-board purpose (403)
+  const chatDenied = await worker.fetch(new Request('https://worker.test/media/guest-upload', {
+    method: 'POST',
+    headers: { 'X-Guest-Device-Id': deviceId },
+    body: makeForm({ purpose: 'chat' }),
+  }), env);
+  assert.equal(chatDenied.status, 403);
+
+  // 2) Reject HD mode (400)
+  const hdDenied = await worker.fetch(new Request('https://worker.test/media/guest-upload', {
+    method: 'POST',
+    headers: { 'X-Guest-Device-Id': deviceId },
+    body: makeForm({ mode: 'hd' }),
+  }), env);
+  assert.equal(hdDenied.status, 400);
+
+  // 3) Reject >160KB payload (400)
+  const oversized = new Uint8Array(170_000);
+  oversized.set([0x52, 0x49, 0x46, 0x46, 0x38, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50], 0);
+  const sizeDenied = await worker.fetch(new Request('https://worker.test/media/guest-upload', {
+    method: 'POST',
+    headers: { 'X-Guest-Device-Id': deviceId },
+    body: makeForm({ bytes: oversized }),
+  }), env);
+  assert.equal(sizeDenied.status, 400);
+
+  // 4) Accept valid Standard WebP <= 160KB
+  const okRes = await worker.fetch(new Request('https://worker.test/media/guest-upload', {
+    method: 'POST',
+    headers: { 'X-Guest-Device-Id': deviceId },
+    body: makeForm(),
+  }), env);
+  assert.equal(okRes.status, 200);
+  const okJson = await okRes.json();
+  assert.equal(okJson.ok, true);
+  assert.equal(okJson.assetId, 'guest_asset_1');
+  assert.match(okJson.objectKey, /^board\/guest\/[0-9a-f]{16}\/.+\.webp$/);
+  assert.equal(insertedRow.owner_id, null);
+  assert.equal(insertedRow.status, 'pending');
+  assert.ok(typeof insertedRow.guest_device_hash === 'string' && insertedRow.guest_device_hash.length === 64);
+  assert.equal(uploadedKeys.length, 1);
+  assert.equal(rateLimitCalls, 3);
+
+  // 5) Rate limit returns 429
+  forceRateLimitBlock = true;
+  const rlRes = await worker.fetch(new Request('https://worker.test/media/guest-upload', {
+    method: 'POST',
+    headers: { 'X-Guest-Device-Id': deviceId },
+    body: makeForm(),
+  }), env);
+  assert.equal(rlRes.status, 429);
+});

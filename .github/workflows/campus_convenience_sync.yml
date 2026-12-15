@@ -1,0 +1,49 @@
+name: KomaNavi Campus Convenience Sync
+
+on:
+  schedule:
+    # 평일(월~금 JST): 07:15 (전일 22:15 UTC), 11:15 (02:15 UTC), 16:30 (07:30 UTC)
+    # 토요일(JST): 08:30 (금요일 23:30 UTC)
+    - cron: "15 22 * * 0-4"
+    - cron: "15 2 * * 1-5"
+    - cron: "30 7 * * 1-5"
+    - cron: "30 23 * * 5"
+  workflow_dispatch:
+
+concurrency:
+  group: campus-convenience-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-convenience:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Trigger sync-campus-convenience Edge Function (batch 1/2)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          INTERNAL_CRON_SECRET: ${{ secrets.INTERNAL_CRON_SECRET }}
+        run: |
+          curl -sS --fail-with-body --max-time 140 \
+            -X POST "${SUPABASE_URL}/functions/v1/sync-campus-convenience" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "X-Internal-Secret: ${INTERNAL_CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d '{"batch": 1}'
+          echo
+
+      - name: Trigger sync-campus-convenience Edge Function (batch 2/2)
+        if: ${{ always() }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          INTERNAL_CRON_SECRET: ${{ secrets.INTERNAL_CRON_SECRET }}
+        run: |
+          curl -sS --fail-with-body --max-time 140 \
+            -X POST "${SUPABASE_URL}/functions/v1/sync-campus-convenience" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "X-Internal-Secret: ${INTERNAL_CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d '{"batch": 2}'
+          echo

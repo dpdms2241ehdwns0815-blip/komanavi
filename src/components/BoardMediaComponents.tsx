@@ -366,7 +366,7 @@ export function BoardExternalEmbedList({
       ))}
       {compact && extraCount > 0 && (
         <div className="px-1 text-[11px] font-medium text-[var(--kn-text-muted)]">
-          他 {extraCount} 件の外部リンク（詳細で表示）
+          他 {extraCount} 件のリンク
         </div>
       )}
     </div>

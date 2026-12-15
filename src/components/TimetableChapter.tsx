@@ -2637,7 +2637,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                         onClick={() => {
                           if (props.isGuest) {
                             props.onRequireAuthGate?.(
-                              '全件の授業レビューと過去問メモの閲覧には、在学生認証（.ac.jp）が必要です。',
+                              '授業レビューの閲覧には在学生認証が必要です。',
                               '在学生認証が必要です'
                             );
                             return;
@@ -2654,7 +2654,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                       onClick={() => {
                         if (props.isGuest) {
                           props.onRequireAuthGate?.(
-                            '授業レビューと過去問メモの投稿には、在学生認証（.ac.jp）が必要です。',
+                            '授業レビューの投稿には在学生認証が必要です。',
                             'レビュー投稿は在学生認証が必要です'
                           );
                           return;

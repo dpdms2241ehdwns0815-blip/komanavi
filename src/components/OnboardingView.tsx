@@ -144,7 +144,7 @@ const PERMISSION_ITEMS = [
     key: 'location' as const,
     icon: 'pin' as const,
     title: '位置情報',
-    desc: '近くの友だち表示（アプリ使用中）',
+    desc: '近くの友だち表示（時間指定・使用中）',
   },
   {
     key: 'camera' as const,

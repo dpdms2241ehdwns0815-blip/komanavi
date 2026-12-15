@@ -62,6 +62,7 @@ public class MainActivity extends BridgeActivity {
         this.initialPlugins.add(DeviceFontPlugin.class);
         this.initialPlugins.add(DeviceGalleryPlugin.class);
         this.initialPlugins.add(FirebaseRuntimePlugin.class);
+        this.initialPlugins.add(TimedLocationSharePlugin.class);
         ensureDefaultNotificationChannel();
         super.onCreate(savedInstanceState);
 

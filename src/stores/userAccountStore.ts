@@ -1,7 +1,11 @@
 'use client';
 
 import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
-import type { UniversityName } from '@/types/komanavi';
+import {
+  DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS,
+  type CampusConveniencePushPrefs,
+  type UniversityName,
+} from '@/types/komanavi';
 import { createExternalStore, createFieldSetter, useStoreSnapshot } from './createExternalStore';
 
 export interface UserAccountState extends Record<string, unknown> {
@@ -21,6 +25,7 @@ export interface UserAccountState extends Record<string, unknown> {
   permCalendar: boolean;
   firstPeriodReminder: boolean;
   academicNoticePush: boolean;
+  conveniencePushPrefs: CampusConveniencePushPrefs;
   officialAccountVerified: boolean;
   userStrikes: number;
   exp: number;
@@ -48,6 +53,7 @@ export const userAccountStore = createExternalStore<UserAccountState>({
   permCalendar: false,
   firstPeriodReminder: true,
   academicNoticePush: true,
+  conveniencePushPrefs: { ...DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS },
   officialAccountVerified: false,
   userStrikes: 0,
   exp: IS_DEMO_SEED_ENABLED ? 650 : 0,
@@ -75,6 +81,7 @@ const userAccountActions = {
   setPermCalendar: createFieldSetter(userAccountStore, 'permCalendar'),
   setFirstPeriodReminder: createFieldSetter(userAccountStore, 'firstPeriodReminder'),
   setAcademicNoticePush: createFieldSetter(userAccountStore, 'academicNoticePush'),
+  setConveniencePushPrefs: createFieldSetter(userAccountStore, 'conveniencePushPrefs'),
   setOfficialAccountVerified: createFieldSetter(userAccountStore, 'officialAccountVerified'),
   setUserStrikes: createFieldSetter(userAccountStore, 'userStrikes'),
   setExp: createFieldSetter(userAccountStore, 'exp'),

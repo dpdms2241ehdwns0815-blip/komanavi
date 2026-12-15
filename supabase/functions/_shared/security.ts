@@ -277,6 +277,45 @@ export function isSafeAcademicUrl(rawUrl: string): boolean {
 }
 
 /**
+ * SSRF Guard for verified university co-op cafeteria, campus shuttle/bus, and convenience pages.
+ */
+export function isSafeCampusConvenienceUrl(rawUrl: string): boolean {
+  if (isSafeAcademicUrl(rawUrl)) return true;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    const allowedCoopAndBusSuffixes = [
+      'comenu.jp',
+      'west2-univ.jp',
+      'gakushoku.coop',
+      'ritsco-op.jp',
+      's-coop.net',
+      'osaka-univ.coop',
+      'kucoop.jp',
+      'doshisha-coop.com',
+      'kandai.ne.jp',
+      'kgcoop.jp',
+      'wcoop.ne.jp',
+      'utcoop.or.jp',
+      'univcoop.jp',
+      'univcoop.or.jp',
+      '.u-coop.or.jp',
+      'nucoop.jp',
+      'hucoop.jp',
+      'keio-bus.com',
+      'showa-bus.jp',
+      'ohmitetudo.co.jp',
+    ];
+    return allowedCoopAndBusSuffixes.some((sfx) =>
+      sfx.startsWith('.') ? host.endsWith(sfx) : host === sfx || host.endsWith(`.${sfx}`)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * SSRF Guard for official Japanese public transit status feeds.
  */
 export function isSafeTransitUrl(rawUrl: string): boolean {

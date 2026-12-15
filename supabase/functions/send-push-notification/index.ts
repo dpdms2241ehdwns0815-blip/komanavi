@@ -147,6 +147,10 @@ type PushKind =
   | 'cancel_notice'
   | 'transit_notice'
   | 'academic_notice'
+  | 'cafeteria_notice'
+  | 'calendar_notice'
+  | 'shuttle_notice'
+  | 'campus_life_notice'
   | 'support_reply';
 
 function sanitizePushData(kind: PushKind, raw?: Record<string, unknown>): Record<string, string> {
@@ -227,10 +231,38 @@ Deno.serve(async (req) => {
     const serviceAccounts = parseServiceAccounts([fcmSaRaw, fcmQaSaRaw]);
 
     const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
-    const { data: tokens, error: tokenError } = await admin
+    let tokens: Array<{
+      platform: string;
+      token: string;
+      asiato_enabled?: boolean;
+      first_period_enabled?: boolean;
+      dm_enabled?: boolean;
+      academic_notice_enabled?: boolean;
+      convenience_push_prefs?: Record<string, unknown> | null;
+    }> | null = null;
+    let tokenError: { code?: string; message?: string } | null = null;
+
+    const fullTokenRes = await admin
       .from('push_tokens')
-      .select('platform, token, asiato_enabled, first_period_enabled, dm_enabled, academic_notice_enabled')
+      .select('platform, token, asiato_enabled, first_period_enabled, dm_enabled, academic_notice_enabled, convenience_push_prefs')
       .eq('user_id', targetUserId);
+    if (
+      fullTokenRes.error &&
+      (String(fullTokenRes.error.code || '') === '42703' ||
+        String(fullTokenRes.error.code || '') === 'PGRST204' ||
+        /convenience_push_prefs/i.test(String(fullTokenRes.error.message || '')))
+    ) {
+      const legacyTokenRes = await admin
+        .from('push_tokens')
+        .select('platform, token, asiato_enabled, first_period_enabled, dm_enabled, academic_notice_enabled')
+        .eq('user_id', targetUserId);
+      tokens = legacyTokenRes.data as typeof tokens;
+      tokenError = legacyTokenRes.error;
+    } else {
+      tokens = fullTokenRes.data as typeof tokens;
+      tokenError = fullTokenRes.error;
+    }
+
     if (tokenError) {
       logStructured('error', 'push_token_lookup_failed', {
         requestType: 'push_registration', errorCode: tokenError.code ?? 'TOKEN_LOOKUP_FAILED', count: 1,
@@ -238,10 +270,52 @@ Deno.serve(async (req) => {
       return jsonResponse({ ok: false, error: 'PUSH_TOKEN_LOOKUP_FAILED' }, 503);
     }
 
+    const isConvenienceKind =
+      kind === 'cafeteria_notice' ||
+      kind === 'calendar_notice' ||
+      kind === 'shuttle_notice' ||
+      kind === 'campus_life_notice';
+
+    let userAppConveniencePrefs: Record<string, unknown> | null = null;
+    if (isConvenienceKind && (tokens ?? []).some((row) => !row.convenience_push_prefs)) {
+      const { data: userPrefRow } = await admin
+        .from('users')
+        .select('app_prefs, push_enabled')
+        .eq('id', targetUserId)
+        .maybeSingle();
+      if (userPrefRow?.push_enabled === false) {
+        return jsonResponse({ ok: true, sent: 0, skipped: true }, 200);
+      }
+      const rawAppPrefs = userPrefRow?.app_prefs as Record<string, unknown> | null | undefined;
+      if (rawAppPrefs?.convenienceNoticePush && typeof rawAppPrefs.convenienceNoticePush === 'object') {
+        userAppConveniencePrefs = rawAppPrefs.convenienceNoticePush as Record<string, unknown>;
+      }
+    }
+
+    const isConvenienceCategoryEnabled = (
+      rowPrefs: Record<string, unknown> | null | undefined,
+      targetKind: PushKind
+    ): boolean => {
+      const prefs = rowPrefs ?? userAppConveniencePrefs;
+      if (!prefs || typeof prefs !== 'object') return true;
+      if (targetKind === 'cafeteria_notice') return prefs.cafeteria !== false;
+      if (targetKind === 'calendar_notice') {
+        return prefs.academicCalendar !== false && prefs.academic_calendar !== false;
+      }
+      if (targetKind === 'shuttle_notice') return prefs.shuttle !== false;
+      if (targetKind === 'campus_life_notice') {
+        return prefs.campusLife !== false && prefs.campus_life !== false;
+      }
+      return true;
+    };
+
     const eligible = (tokens ?? []).filter((row) => {
       if (kind === 'first_period') return Boolean(row.first_period_enabled);
       if (kind === 'academic_notice' || kind === 'cancel_notice') {
         return row.academic_notice_enabled !== false;
+      }
+      if (isConvenienceKind) {
+        return row.dm_enabled !== false && isConvenienceCategoryEnabled(row.convenience_push_prefs, kind);
       }
       if (
         kind === 'dm' ||

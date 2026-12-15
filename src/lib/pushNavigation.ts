@@ -168,6 +168,10 @@ export function resolveTargetChapterForPush(payload: PushNavigatePayload): numbe
   if (
     eventKind === 'transit_notice' ||
     eventKind === 'academic_notice' ||
+    eventKind === 'cafeteria_notice' ||
+    eventKind === 'calendar_notice' ||
+    eventKind === 'shuttle_notice' ||
+    eventKind === 'campus_life_notice' ||
     eventKind === 'post_comment' ||
     eventKind === 'post_like' ||
     eventKind === 'support_reply'

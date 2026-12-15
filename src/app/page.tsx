@@ -188,7 +188,13 @@ import {
   loadGuestSessionState,
   saveGuestSessionState,
 } from '@/lib/guestSession';
-import { fetchGuestBoardList } from '@/lib/guestBoardService';
+import {
+  addGuestBoardComment,
+  createGuestBoardPost,
+  deleteGuestBoardComment,
+  deleteGuestBoardPost,
+  fetchGuestBoardList,
+} from '@/lib/guestBoardService';
 import { GuestEntryPopup, type GuestEntryPopupVariant } from '@/components/GuestEntryPopup';
 import { AuthGateSheet, GuestMigrationConflictModal, GuestTurnstileHost } from '@/components/AuthGateSheet';
 import {
@@ -258,8 +264,13 @@ import {
   registerNativePushToken,
   resolveNativePushPermissionGranted,
   setAcademicNoticePushPreference,
+  setConveniencePushPreferences,
   syncPushPreferences,
 } from '@/lib/liveLocationAndPush';
+import {
+  isNativeTimedLocationSupported,
+  stopTimedLocationShare,
+} from '@/lib/timedLocationShare';
 import {
   consumePendingPushNavigation,
   parsePushNavigatePayload,
@@ -338,18 +349,21 @@ const NotificationInboxModal = dynamic(
   () => import('@/components/NotificationInboxModal').then((m) => m.NotificationInboxModal),
   { ssr: false }
 );
-import type {
-  AccountRoleMode,
-  CampusName,
-  ChatMessage,
-  CircleBadgeConfig,
-  DmThreadMember,
-  FontPresetId,
-  GraduationSettings,
-  PlanCode,
-  SemesterArchiveRecord,
-  TimetableCourse,
-  UniversityName,
+import {
+  DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS,
+  normalizeConveniencePushPrefs,
+  type AccountRoleMode,
+  type CampusConveniencePushKind,
+  type CampusName,
+  type ChatMessage,
+  type CircleBadgeConfig,
+  type DmThreadMember,
+  type FontPresetId,
+  type GraduationSettings,
+  type PlanCode,
+  type SemesterArchiveRecord,
+  type TimetableCourse,
+  type UniversityName,
 } from '@/types/komanavi';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -377,6 +391,7 @@ function KomaNaviAppPageInner() {
     permCalendar, setPermCalendar,
     firstPeriodReminder, setFirstPeriodReminder,
     academicNoticePush, setAcademicNoticePush,
+    conveniencePushPrefs, setConveniencePushPrefs,
     officialAccountVerified, setOfficialAccountVerified,
     userStrikes, setUserStrikes,
     exp, setExp,
@@ -644,15 +659,16 @@ function KomaNaviAppPageInner() {
   const [sharingIntent, setSharingIntent] = useState<{ uid: string; enabled: boolean } | null>(null);
   const sharingPending = !!sharingIntent && sharingIntent.uid === sessionUserId;
   const sharingDisplay = sharingPending ? sharingIntent.enabled : permLocation;
-  const changeSharing = async (next: boolean) => {
+  const changeSharing = async (next: boolean): Promise<boolean> => {
     const uid = sessionUserId;
-    if (!uid || isGuest) { showToast('位置共有の利用にはログインが必要です'); return; }
-    if (locationBusy.current || tutorialLiveRef.current || !FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation) return;
+    if (!uid || isGuest) { showToast('位置共有の利用にはログインが必要です'); return false; }
+    if (locationBusy.current || tutorialLiveRef.current || !FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation) return false;
     const prevLocation = permLocation;
     if (!next) {
       setPermLocation(false);
       setSharingAccount(null);
       setSharingIntent(null);
+      void stopTimedLocationShare('user_stopped');
       void clearCampusLocationPing(uid);
       localStorage.removeItem('kn.location.optIn.' + uid);
       void updateRemoteUserSettings(uid, { location_sharing_enabled: false }).then((result) => {
@@ -666,17 +682,21 @@ function KomaNaviAppPageInner() {
         if (prevLocation) setSharingAccount(uid);
         showToast('共有設定を保存できませんでした');
       });
-      return;
+      return true;
     }
 
     locationBusy.current = true;
     setSharingIntent({ uid, enabled: true });
     try {
       const permission = await requestRealOsPermission('location');
-      if (sessionUserIdRef.current !== uid) return;
+      if (sessionUserIdRef.current !== uid) return false;
       if (!permission.granted) {
-        showToast(permission.message || '設定からアプリ使用中の位置情報を許可してください');
-        return;
+        showToast(permission.message || '設定から位置情報を許可してください');
+        return false;
+      }
+      if (isNativeTimedLocationSupported()) {
+        // Best-effort notification permission so Android 13+ displays the ongoing FGS stop control
+        await requestRealOsPermission('push').catch(() => undefined);
       }
       localStorage.setItem('kn.location.optIn.' + uid, '1');
       setSharingAccount(uid);
@@ -688,14 +708,17 @@ function KomaNaviAppPageInner() {
         localStorage.removeItem('kn.location.optIn.' + uid);
         setSharingAccount(null);
         setPermLocation(false);
+        void stopTimedLocationShare('settings_save_failed');
         showToast(result.error || '共有設定を保存できませんでした');
       }).catch(() => {
         if (sessionUserIdRef.current !== uid) return;
         localStorage.removeItem('kn.location.optIn.' + uid);
         setSharingAccount(null);
         setPermLocation(false);
+        void stopTimedLocationShare('settings_save_failed');
         showToast('共有設定を保存できませんでした');
       });
+      return true;
     } finally {
       locationBusy.current = false;
       setSharingIntent(null);
@@ -1126,9 +1149,14 @@ function KomaNaviAppPageInner() {
           : typeof localMemberPrefs?.academicNoticePush === 'boolean'
             ? localMemberPrefs.academicNoticePush
             : remote.profile.academicNoticePush;
+      const nextConveniencePush = normalizeConveniencePushPrefs(
+        remoteAppPrefs?.convenienceNoticePush ?? localMemberPrefs?.convenienceNoticePush
+      );
       setFirstPeriodReminder(nextFirstPeriod);
       setAcademicNoticePush(nextAcademicPush);
       setAcademicNoticePushPreference(nextAcademicPush);
+      setConveniencePushPrefs(nextConveniencePush);
+      setConveniencePushPreferences(nextConveniencePush);
       hydrateRemoteTransitFavoritesRef.current(
         remote.profile.favoriteStations,
         remote.profile.favoriteLines
@@ -1186,6 +1214,7 @@ function KomaNaviAppPageInner() {
             selectedCampus: preferredCampus ?? resolveCampusForFaculty(profileUni, profileFaculty, campusKeys, profileYear),
             firstPeriodReminder: nextFirstPeriod,
             academicNoticePush: nextAcademicPush,
+            convenienceNoticePush: nextConveniencePush,
             themeMode: effectivePrefs.themeMode,
             accountRoleMode: effectivePrefs.accountRoleMode,
             activePlan: effectivePrefs.activePlan,
@@ -1406,6 +1435,7 @@ function KomaNaviAppPageInner() {
     dmWatermarksRef,
     email,
     setAcademicNoticePush,
+    setConveniencePushPrefs,
     setAccountRoleMode,
     setActivePlan,
     setBoardDirectory,
@@ -1494,6 +1524,7 @@ function KomaNaviAppPageInner() {
     localAlertedRefsRef,
     persistedAlertRefsRef,
     academicNoticePush,
+    conveniencePushPrefs,
     remoteSynced,
   });
   hydrateRemoteTransitFavoritesRef.current = hydrateRemoteTransitFavorites;
@@ -1525,6 +1556,11 @@ function KomaNaviAppPageInner() {
       if (typeof saved.academicNoticePush === 'boolean') {
         setAcademicNoticePush(saved.academicNoticePush);
         setAcademicNoticePushPreference(saved.academicNoticePush);
+      }
+      if (saved.convenienceNoticePush) {
+        const restoredConv = normalizeConveniencePushPrefs(saved.convenienceNoticePush);
+        setConveniencePushPrefs(restoredConv);
+        setConveniencePushPreferences(restoredConv);
       }
       if (saved.mapRadiusMeters === 500 || saved.mapRadiusMeters === 1000 || saved.mapRadiusMeters === 1500) {
         setMapRadiusMeters(saved.mapRadiusMeters);
@@ -1898,6 +1934,7 @@ function KomaNaviAppPageInner() {
   }, [
     hydrateByokFromCache,
     setAcademicNoticePush,
+    setConveniencePushPrefs,
     setAccountRoleMode,
     setActivePlan,
     setBlockedAuthors,
@@ -2053,6 +2090,7 @@ function KomaNaviAppPageInner() {
       selectedCampus,
       firstPeriodReminder,
       academicNoticePush,
+      convenienceNoticePush: conveniencePushPrefs,
       themeMode,
       accountRoleMode,
       activePlan,
@@ -2069,6 +2107,7 @@ function KomaNaviAppPageInner() {
       selectedCampus,
       firstPeriodReminder,
       academicNoticePush,
+      conveniencePushPrefs,
       themeMode,
       accountRoleMode,
       activePlan,
@@ -2307,6 +2346,7 @@ function KomaNaviAppPageInner() {
         universityId: getUniversityId(uni),
         firstPeriodEnabled: firstPeriodReminder,
         academicNoticeEnabled: academicNoticePush,
+        conveniencePushPrefs,
         pushEnabled: true,
       });
     } else {
@@ -2316,6 +2356,7 @@ function KomaNaviAppPageInner() {
             userId: activeUid,
             firstPeriodEnabled: firstPeriodReminder,
             academicNoticeEnabled: academicNoticePush,
+            conveniencePushPrefs,
             pushEnabled: false,
           });
           return;
@@ -2326,6 +2367,7 @@ function KomaNaviAppPageInner() {
           universityId: getUniversityId(uni),
           firstPeriodEnabled: firstPeriodReminder,
           academicNoticeEnabled: academicNoticePush,
+          conveniencePushPrefs,
           pushEnabled: true,
         });
       });
@@ -2333,20 +2375,22 @@ function KomaNaviAppPageInner() {
     return () => {
       window.removeEventListener('komanavi-request-balance-changed', onBalChange);
     };
-  }, [onboarded, isGuest, sessionUserId, email, uni, permPush, setPermPush, setPurchasedLikes, tutorialIntroPending, showTutorial, tutorialLiveActive, firstPeriodReminder, academicNoticePush]);
+  }, [onboarded, isGuest, sessionUserId, email, uni, permPush, setPermPush, setPurchasedLikes, tutorialIntroPending, showTutorial, tutorialLiveActive, firstPeriodReminder, academicNoticePush, conveniencePushPrefs]);
 
   useEffect(() => {
     if (isGuest) return;
     const activeUid = sessionUserId || email || '';
     if (!activeUid) return;
     setAcademicNoticePushPreference(academicNoticePush);
+    setConveniencePushPreferences(conveniencePushPrefs);
     void syncPushPreferences({
       userId: activeUid,
       firstPeriodEnabled: firstPeriodReminder,
       academicNoticeEnabled: academicNoticePush,
+      conveniencePushPrefs,
       pushEnabled: permPush,
     });
-  }, [isGuest, permPush, firstPeriodReminder, academicNoticePush, sessionUserId, email]);
+  }, [isGuest, permPush, firstPeriodReminder, academicNoticePush, conveniencePushPrefs, sessionUserId, email]);
 
   useEffect(() => {
     if (!onboarded) return;
@@ -2726,6 +2770,7 @@ function KomaNaviAppPageInner() {
         permCalendar,
         firstPeriodReminder,
         academicNoticePush,
+        convenienceNoticePush: conveniencePushPrefs,
         mapRadiusMeters,
         fontId,
         themeMode,
@@ -2798,6 +2843,7 @@ function KomaNaviAppPageInner() {
     permCalendar,
     firstPeriodReminder,
     academicNoticePush,
+    conveniencePushPrefs,
     mapRadiusMeters,
     fontId,
     themeMode,
@@ -4677,6 +4723,48 @@ function KomaNaviAppPageInner() {
                           )
                         );
                       });
+                    } else if (!sessionUserId && isGuest && UUID_RE.test(postId)) {
+                      const guestUniId = getUniversityMeta(uni).id;
+                      void addGuestBoardComment({
+                        universityId: guestUniId,
+                        postId,
+                        text,
+                        replyToLabel,
+                      }).then((res) => {
+                        if (!res.ok) {
+                          setPosts((prev) =>
+                            prev.map((p) =>
+                              p.id === postId
+                                ? { ...p, comments: p.comments.filter((c) => c.id !== tempId) }
+                                : p
+                            )
+                          );
+                          showToast(res.error);
+                          return;
+                        }
+                        setPosts((prev) =>
+                          prev.map((p) =>
+                            p.id === postId
+                              ? {
+                                  ...p,
+                                  comments: p.comments.map((c) =>
+                                    c.id === tempId
+                                      ? {
+                                          ...c,
+                                          id: res.commentId,
+                                          author: res.anonLabel,
+                                          anonNum: res.anonNum,
+                                          isOp: res.isOp,
+                                          createdAtIso: res.createdAt,
+                                        }
+                                      : c
+                                  ),
+                                  commentCount: p.comments.length,
+                                }
+                              : p
+                          )
+                        );
+                      });
                     } else if (
                       shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
                       !UUID_RE.test(postId) &&
@@ -4745,6 +4833,59 @@ function KomaNaviAppPageInner() {
                     const isFleaBoard = board === 'フリマ・譲ります';
                     const resolvedFleaSpot = isFleaBoard ? (fleaSpot?.trim() || '正門前') : undefined;
                     const resolvedFleaCoords = isFleaBoard ? (fleaSpotCoords ?? null) : null;
+                    const effectiveAnon = !sessionUserId && isGuest ? true : anon;
+                    if (!sessionUserId && isGuest) {
+                      if (isFleaBoard) {
+                        requireAuthGate(
+                          'フリマ・譲りますへの出品には在学生認証（.ac.jp）が必要です。',
+                          '在学生認証が必要です'
+                        );
+                        return false;
+                      }
+                      const guestUniId = getUniversityMeta(uni).id;
+                      const guestRes = await createGuestBoardPost({
+                        universityId: guestUniId,
+                        boardName: board,
+                        title,
+                        body,
+                        ...(cleanCourseTag ? { courseTag: cleanCourseTag } : {}),
+                        ...(cleanImages ? { images: cleanImages } : {}),
+                        embedUrl: cleanEmbedUrl,
+                      });
+                      if (!guestRes.ok) {
+                        showToast(guestRes.error);
+                        return false;
+                      }
+                      setPosts((prev) => [
+                        {
+                          id: guestRes.postId,
+                          board,
+                          author: '匿名',
+                          anon: true,
+                          isMine: true,
+                          time: 'たった今',
+                          createdAtIso: guestRes.createdAt,
+                          createdMinutesAgo: 0,
+                          title,
+                          body,
+                          ...(cleanCourseTag ? { courseTag: cleanCourseTag } : {}),
+                          ...(cleanImages ? { images: cleanImages } : {}),
+                          ...(cleanEmbedUrl ? { embedUrl: cleanEmbedUrl } : {}),
+                          likes: 0,
+                          liked: false,
+                          reports: 0,
+                          reportedByMe: false,
+                          blinded: false,
+                          hidden: false,
+                          comments: [],
+                          commentCount: 0,
+                          guestPreviewOnly: false,
+                          guestHasImage: Boolean(cleanImages && cleanImages.length > 0),
+                        },
+                        ...prev.filter((post) => post.id !== guestRes.postId),
+                      ]);
+                      return true;
+                    }
                     const targetBoard = boardDirectory.find((b) => b.name === board);
                     if (sessionUserId && isSupabaseConfigured && !allowQaLocalDemo && (!targetBoard || !UUID_RE.test(targetBoard.id))) {
                       return false;
@@ -4755,10 +4896,10 @@ function KomaNaviAppPageInner() {
                       {
                         id: tempId,
                         board,
-                        author: anon ? '匿名' : `${nickname || 'ゲスト'}`,
+                        author: effectiveAnon ? '匿名' : `${nickname || 'ゲスト'}`,
                         authorRankBadge: rankLabel,
                         isObOg: accountRoleMode === 'obog',
-                        anon,
+                        anon: effectiveAnon,
                         isMine: true,
                         time: 'たった今',
                         createdAtIso: postCreatedIso,
@@ -4934,6 +5075,15 @@ function KomaNaviAppPageInner() {
                         }
                         showToast('投稿を削除できませんでした');
                       });
+                    } else if (!sessionUserId && isGuest && UUID_RE.test(postId)) {
+                      void deleteGuestBoardPost(postId).then((ok) => {
+                        if (!ok) {
+                          if (targetPost) {
+                            setPosts((prev) => (prev.some((p) => p.id === postId) ? prev : [targetPost, ...prev]));
+                          }
+                          showToast('投稿を削除できませんでした');
+                        }
+                      });
                     } else {
                       for (const assetId of orphanAssetIds) {
                         void markUploadedMediaAssetDeleted(assetId);
@@ -4969,6 +5119,19 @@ function KomaNaviAppPageInner() {
                           );
                         }
                         showToast('コメントを削除できませんでした');
+                      });
+                    } else if (!sessionUserId && isGuest && UUID_RE.test(commentId)) {
+                      void deleteGuestBoardComment(postId, commentId).then((ok) => {
+                        if (!ok && targetComment) {
+                          setPosts((prev) =>
+                            prev.map((p) =>
+                              p.id === postId && !p.comments.some((c) => c.id === commentId)
+                                ? { ...p, comments: [...p.comments, targetComment] }
+                                : p
+                            )
+                          );
+                          showToast('コメントを削除できませんでした');
+                        }
                       });
                     }
                   }}
@@ -6114,6 +6277,7 @@ function KomaNaviAppPageInner() {
                     setMapRadiusMeters(r);
                   }}
                   onToggleLocation={() => void changeSharing(!permLocation)}
+                  onSetLocationSharing={(next) => changeSharing(next)}
                   onSelectCampus={setSelectedCampus}
                   onOpenCourseSearchForUni={(uniName, liveCourses) => {
                     if (!getSupportedUniversity(uniName)) return;
@@ -7140,6 +7304,7 @@ function KomaNaviAppPageInner() {
           permCalendar={permCalendar}
           firstPeriodReminder={firstPeriodReminder}
           academicNoticePush={academicNoticePush}
+          conveniencePushPrefs={conveniencePushPrefs}
           syncStatusLabel={syncStatusLabel}
           isRemoteSynced={remoteSynced}
           blockedAuthorsCount={blockedAuthors.length}
@@ -7351,7 +7516,13 @@ function KomaNaviAppPageInner() {
             if (sessionUserId) {
               const result = await updateRemoteUserSettings(sessionUserId, { push_enabled: granted });
               if (!result.ok) { showToast(result.error || '通知設定を保存できませんでした'); return; }
-              const preferenceResult = await syncPushPreferences({ userId: sessionUserId, firstPeriodEnabled: firstPeriodReminder, academicNoticeEnabled: academicNoticePush, pushEnabled: granted });
+              const preferenceResult = await syncPushPreferences({
+                userId: sessionUserId,
+                firstPeriodEnabled: firstPeriodReminder,
+                academicNoticeEnabled: academicNoticePush,
+                conveniencePushPrefs,
+                pushEnabled: granted,
+              });
               if (!preferenceResult.ok) {
                 await updateRemoteUserSettings(sessionUserId, { push_enabled: permPush });
                 showToast(preferenceResult.error || '通知設定を同期できませんでした');
@@ -7359,7 +7530,16 @@ function KomaNaviAppPageInner() {
               }
             }
             setPermPush(granted);
-            if (granted && sessionUserId) void registerNativePushToken({ userId: sessionUserId, universityId: getUniversityId(uni), firstPeriodEnabled: firstPeriodReminder, academicNoticeEnabled: academicNoticePush, pushEnabled: true });
+            if (granted && sessionUserId) {
+              void registerNativePushToken({
+                userId: sessionUserId,
+                universityId: getUniversityId(uni),
+                firstPeriodEnabled: firstPeriodReminder,
+                academicNoticeEnabled: academicNoticePush,
+                conveniencePushPrefs,
+                pushEnabled: true,
+              });
+            }
           }}
           onToggleStorage={() => {
             const next = !permStorage;
@@ -7431,11 +7611,31 @@ function KomaNaviAppPageInner() {
                 userId: sessionUserId,
                 firstPeriodEnabled: firstPeriodReminder,
                 academicNoticeEnabled: next,
+                conveniencePushPrefs,
+                pushEnabled: permPush,
               });
               if (!result.ok) { showToast(result.error || '通知設定を保存できませんでした'); return; }
             }
             setAcademicNoticePush(next);
             setAcademicNoticePushPreference(next);
+          }}
+          onToggleConveniencePushKind={async (kind: CampusConveniencePushKind) => {
+            const nextPrefs = {
+              ...conveniencePushPrefs,
+              [kind]: conveniencePushPrefs[kind] === false,
+            };
+            if (!isGuest && sessionUserId) {
+              const result = await syncPushPreferences({
+                userId: sessionUserId,
+                firstPeriodEnabled: firstPeriodReminder,
+                academicNoticeEnabled: academicNoticePush,
+                conveniencePushPrefs: nextPrefs,
+                pushEnabled: permPush,
+              });
+              if (!result.ok) { showToast(result.error || '通知設定を保存できませんでした'); return; }
+            }
+            setConveniencePushPrefs(nextPrefs);
+            setConveniencePushPreferences(nextPrefs);
           }}
           aiLiveSimEnabled={aiLiveSimEnabled}
           onToggleAiLiveSim={() => {
@@ -7585,6 +7785,7 @@ function KomaNaviAppPageInner() {
             if (prevUid) {
               setSessionUserId(null);
               void Promise.allSettled([
+                stopTimedLocationShare('logout'),
                 clearCampusLocationPing(prevUid),
                 cancelAllTaskReminderNotifications(),
               ]);
@@ -7606,6 +7807,7 @@ function KomaNaviAppPageInner() {
             pendingProfileFieldLockRef.current = { uid: '' };
             cancelPendingPersistedState();
             await Promise.allSettled([
+              stopTimedLocationShare('account_delete'),
               ...(prevUid ? [clearCampusLocationPing(prevUid)] : []),
               clearTimetableWidgetSnapshot(),
               cancelAllTaskReminderNotifications(),
@@ -7654,6 +7856,8 @@ function KomaNaviAppPageInner() {
             setFirstPeriodReminder(true);
             setAcademicNoticePush(true);
             setAcademicNoticePushPreference(true);
+            setConveniencePushPrefs({ ...DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS });
+            setConveniencePushPreferences(DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS);
             setKomaGenderSelf('非公開');
             setKomaPurposeBadge('学内交流');
             setMyPrivateCustomCards([]);
@@ -8044,6 +8248,7 @@ function KomaNaviAppPageInner() {
               permCalendar,
               firstPeriodReminder,
               academicNoticePush,
+              convenienceNoticePush: conveniencePushPrefs,
               mapRadiusMeters,
               fontId,
               themeMode,
@@ -8136,7 +8341,9 @@ function KomaNaviAppPageInner() {
         onReplaceTransitFavorites={handleReplaceTransitFavorites}
         onSetFirstPeriodReminder={setFirstPeriodReminder}
         onSetAcademicNoticePush={setAcademicNoticePush}
-        onSetLocationSharing={changeSharing}
+        onSetLocationSharing={async (enabled) => {
+          await changeSharing(enabled);
+        }}
         onCompleteSetup={async (payload?: InitialSetupCompletionPayload) => {
           // Persist completion before native permission dialogs can background the app.
           const resolvedFaculty = (payload?.faculty ?? faculty).trim();

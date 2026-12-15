@@ -1,3 +1,4 @@
+import { resolveCampusConvenienceSourceFromMeta } from '@/data/campusConvenienceSources';
 import { getUniversityMeta } from '@/data/universities';
 import { resolveCampusForFaculty } from '@/data/universityFaculties';
 import { isAcademicNoticePushWorthy } from '@/lib/academicNoticeFilter';
@@ -7,7 +8,7 @@ import {
   formatLiveTransitHeadlineAndDetail,
   isCommuteWindowJst,
 } from '@/lib/transitFollowService';
-import type { NoticeItem, TimetableCourse, UniversityName } from '@/types/komanavi';
+import type { NoticeItem, NoticeKind, TimetableCourse, UniversityName } from '@/types/komanavi';
 
 export interface CancelNoticeLike {
   id: string;
@@ -276,6 +277,139 @@ export function isSameJstDay(dateLike?: string | null, nowMs: number = Date.now(
   return getJstDayKey(ms) === getJstDayKey(nowMs);
 }
 
+export function classifyNoticeKindAndTag(input: {
+  category?: NoticeItem['category'];
+  noticeKind?: NoticeKind;
+  campusCode?: string | null;
+  tag?: string | null;
+  title?: string | null;
+  important?: boolean;
+}): { noticeKind: NoticeKind; tag: string } {
+  if (input.category === 'transit') {
+    return {
+      noticeKind: 'transit',
+      tag: input.tag || (input.important ? '重要 · 交通' : '交通'),
+    };
+  }
+  if (input.category === 'course') {
+    return { noticeKind: 'course', tag: input.tag || '履修中' };
+  }
+  if (input.category === 'circle') {
+    return { noticeKind: 'circle', tag: input.tag || 'サークル' };
+  }
+
+  const title = (input.title ?? '').trim();
+  const code = (input.campusCode ?? '').trim().toLowerCase();
+  const explicitKind = input.noticeKind;
+
+  if (explicitKind === 'cafeteria' || code === 'cafeteria' || /^【(?:学食|生協食堂)】/.test(title)) {
+    return { noticeKind: 'cafeteria', tag: '学食' };
+  }
+  if (explicitKind === 'academic_calendar' || code === 'academic_calendar' || /^【(?:学年暦|学事予定)】/.test(title)) {
+    return { noticeKind: 'academic_calendar', tag: '学年暦' };
+  }
+  if (explicitKind === 'shuttle' || code === 'shuttle' || /^【(?:シャトルバス|連絡バス|学内バス)】/.test(title)) {
+    return { noticeKind: 'shuttle', tag: input.important ? '重要 · バス' : 'シャトルバス' };
+  }
+  if (explicitKind === 'campus_life' || code === 'campus_life' || /^【図書館】/.test(title)) {
+    return { noticeKind: 'campus_life', tag: '図書館' };
+  }
+  if (/^【(?:開館時間|学生生活|キャンパス案内)】/.test(title)) {
+    return { noticeKind: 'campus_life', tag: '学内案内' };
+  }
+
+  return { noticeKind: 'university', tag: input.tag || '大学公式' };
+}
+
+export function isActiveUniversityNotice(
+  notice: Pick<NoticeItem, 'publishedAtIso' | 'expiresAtIso'>,
+  nowMs: number = Date.now()
+): boolean {
+  if (notice.expiresAtIso) {
+    const expMs = Date.parse(notice.expiresAtIso);
+    if (Number.isFinite(expMs)) {
+      return expMs > nowMs;
+    }
+  }
+  return isSameJstDay(notice.publishedAtIso, nowMs);
+}
+
+function getJstScheduleModeLabel(nowMs: number = Date.now()): string {
+  const dow = new Date(nowMs + 9 * 3600 * 1000).getUTCDay();
+  if (dow === 0) return '日曜・祝日ダイヤ';
+  if (dow === 6) return '土曜ダイヤ';
+  return '平日ダイヤ';
+}
+
+export function buildUniversityConvenienceFallbackNotices(
+  uni: UniversityName,
+  nowMs: number = Date.now()
+): NoticeItem[] {
+  const meta = getUniversityMeta(uni);
+  const src = resolveCampusConvenienceSourceFromMeta(meta);
+  if (!src || !src.universityId || !src.cafeteriaUrl) return [];
+
+  const items: NoticeItem[] = [
+    {
+      id: `fallback_cafeteria_${meta.id}`,
+      important: false,
+      category: 'university',
+      noticeKind: 'cafeteria',
+      campusCode: 'cafeteria',
+      tag: '学食',
+      title: `【学食】${src.cafeteriaLabel}`,
+      time: '本日の食堂',
+      detail: `${meta.shortName}の生協食堂メニュー・営業時間は公式生協ページで確認できます。`,
+      sourceUrl: src.cafeteriaUrl,
+    },
+    {
+      id: `fallback_calendar_${meta.id}`,
+      important: false,
+      category: 'university',
+      noticeKind: 'academic_calendar',
+      campusCode: 'academic_calendar',
+      tag: '学年暦',
+      title: `【学年暦】${meta.shortName} 学事スケジュール・日程案内`,
+      time: '年間予定',
+      detail: `${meta.shortName}の授業開始日・定期試験・休業期間・補講日は公式学年暦から確認できます。`,
+      sourceUrl: src.calendarUrl || meta.syllabusUrl,
+    },
+  ];
+
+  if (src.hasDedicatedShuttle) {
+    const mode = getJstScheduleModeLabel(nowMs);
+    items.push({
+      id: `fallback_shuttle_${meta.id}`,
+      important: false,
+      category: 'university',
+      noticeKind: 'shuttle',
+      campusCode: 'shuttle',
+      tag: 'シャトルバス',
+      title: `【シャトルバス】${src.shuttleLabel}（${mode}）`,
+      time: mode,
+      detail: `本日の運行区分目安: ${mode}\n対象路線: ${src.shuttleSummary}`,
+      sourceUrl: src.shuttleUrl || src.officialRootUrl,
+    });
+  }
+
+  if (src.libraryUrl) {
+    items.push({
+      id: `fallback_library_${meta.id}`,
+      important: false,
+      category: 'university',
+      noticeKind: 'campus_life',
+      campusCode: 'campus_life',
+      tag: '図書館',
+      title: `【図書館】${meta.shortName} 図書館 開館・利用案内`,
+      time: '施設案内',
+      detail: `${meta.shortName}図書館の開館カレンダー・延長開館・休館日を確認できます。`,
+      sourceUrl: src.libraryUrl,
+    });
+  }
+
+  return items;
+}
+
 export function composeEffectiveNotices(params: {
   uni: UniversityName;
   remoteNotices: NoticeItem[];
@@ -363,9 +497,16 @@ export function composeEffectiveNotices(params: {
       ? transitTroubles
       : fallback.filter((n) => n.category === 'transit');
 
-  const uniNotices = remoteNotices.filter(
-    (n) => (n.category === 'university' || n.category === 'circle') && isSameJstDay(n.publishedAtIso, nowMs)
-  );
+  const uniNotices: NoticeItem[] = remoteNotices
+    .filter((n) => (n.category === 'university' || n.category === 'circle') && isActiveUniversityNotice(n, nowMs))
+    .map((n) => {
+      const classified = classifyNoticeKindAndTag(n);
+      return {
+        ...n,
+        noticeKind: classified.noticeKind,
+        tag: classified.tag,
+      };
+    });
 
   const enrolledRemoteCourseNotices: NoticeItem[] = [];
   for (const n of remoteNotices) {
@@ -431,10 +572,16 @@ export function composeEffectiveNotices(params: {
 
   const localCourseAlerts = buildEnrolledCourseLocalNotices(enrolledCourses);
 
-  const effectiveUniversity =
+  const baseUniversity =
     uniNotices.length > 0 || cancelAcademicNotices.length > 0
       ? [...uniNotices, ...cancelAcademicNotices]
       : fallback.filter((n) => n.category === 'university');
+
+  const presentKinds = new Set(baseUniversity.map((n) => n.noticeKind ?? classifyNoticeKindAndTag(n).noticeKind));
+  const convenienceFallbacks = buildUniversityConvenienceFallbackNotices(uni, nowMs).filter(
+    (fb) => fb.noticeKind && !presentKinds.has(fb.noticeKind)
+  );
+  const effectiveUniversity = [...baseUniversity, ...convenienceFallbacks];
 
   const combinedCourse = [...cancelMatchedCourseNotices, ...enrolledRemoteCourseNotices, ...localCourseAlerts];
   const effectiveCourse =
@@ -534,12 +681,13 @@ export function formatHomeNoticeSummaryCard(
   }
 
   const rawBody = (notice.detail ?? '').replace(/\s+/g, ' ').trim();
-  const hasDistinctIntro = rawBody.length > 0 && rawBody !== notice.title.trim();
+  const displayTitle = notice.title.replace(/^【(?:学食|生協食堂|学年暦|学事予定|シャトルバス|連絡バス|学内バス|図書館|開館時間|学生生活|キャンパス案内)】\s*/, '').trim() || notice.title;
+  const hasDistinctIntro = rawBody.length > 0 && rawBody !== notice.title.trim() && rawBody !== displayTitle;
   return {
     tag: notice.tag,
     headerRight: fallbackHeaderRight,
     isSummaryLayout: false,
-    titleLines: [notice.title],
+    titleLines: [displayTitle],
     subtitleLines: hasDistinctIntro ? [rawBody] : [],
   };
 }

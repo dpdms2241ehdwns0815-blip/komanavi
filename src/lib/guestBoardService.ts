@@ -1,12 +1,23 @@
 import { normalizeBoardPostImages, sanitizeExternalMediaUrl } from '@/lib/boardMedia';
+import { extractCourseTagFromBody, normalizeFleaPostStatus } from '@/lib/boardPostMeta';
+import { parseFleaSpotValue } from '@/lib/fleaMeetupSpot';
 import {
   GUEST_UNIQUE_POST_LIMIT,
   getGuestDeviceHashHex,
+  getOrCreateGuestDeviceId,
   markGuestReadLimitSaturated,
   recordGuestViewedPost,
 } from '@/lib/guestSession';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import type { PostComment, PostItem } from '@/types/komanavi';
+import type { BoardPostImage, PostComment, PostItem } from '@/types/komanavi';
+
+export const GUEST_BOARD_MAX_IMAGES = 2;
+
+export function isGuestWritableBoardName(boardName: string): boolean {
+  const clean = boardName.trim();
+  if (!clean) return false;
+  return !/(フリマ|譲ります|譲渡)/.test(clean);
+}
 
 function formatRelativeTimeJa(iso?: string | null): { label: string; minutesAgo: number } {
   if (!iso) return { label: '最近', minutesAgo: 120 };
@@ -29,30 +40,65 @@ export async function fetchGuestBoardList(
 ): Promise<PostItem[]> {
   if (!isSupabaseConfigured || !supabase || !universityId) return [];
   try {
-    const safeLimit = Math.max(1, Math.min(50, options?.limit ?? 30));
+    const safeLimit = Math.max(1, Math.min(60, options?.limit ?? 40));
     const safeOffset = Math.max(0, options?.offset ?? 0);
+    const deviceHash = await getGuestDeviceHashHex();
     const { data, error } = await supabase.rpc('get_guest_board_list', {
       p_university_id: universityId,
       p_category: options?.category ?? null,
       p_limit: safeLimit,
       p_offset: safeOffset,
+      p_device_hash: deviceHash,
     });
     if (error || !Array.isArray(data)) return [];
     return (data as Array<Record<string, unknown>>).map((row) => {
       const createdAt = typeof row.created_at === 'string' ? row.created_at : null;
       const rel = formatRelativeTimeJa(createdAt);
       const commentCount = Math.max(0, Number(row.comments_count ?? 0) || 0);
+      const boardName = typeof row.category === 'string' && row.category ? row.category : '何でも板';
+      const isAnon = row.is_anonymous !== false;
+      const authorNick =
+        !isAnon && typeof row.author_nickname === 'string' && row.author_nickname.trim()
+          ? row.author_nickname.trim()
+          : '匿名';
+      const rawBody =
+        typeof row.body === 'string'
+          ? row.body
+          : typeof row.excerpt === 'string'
+            ? row.excerpt
+            : '';
+      const { cleanBody, courseTag } = extractCourseTagFromBody(rawBody);
+      const images = normalizeBoardPostImages(row.images);
+      const embedUrl = sanitizeExternalMediaUrl(typeof row.embed_url === 'string' ? row.embed_url : null);
+      const isFlea = boardName === 'フリマ・譲ります';
+      const parsedSpot = isFlea
+        ? parseFleaSpotValue(
+            typeof row.flea_spot === 'string' ? row.flea_spot : null,
+            typeof row.flea_lat === 'number' ? row.flea_lat : null,
+            typeof row.flea_lng === 'number' ? row.flea_lng : null
+          )
+        : null;
       return {
         id: String(row.id ?? ''),
-        board: typeof row.category === 'string' && row.category ? row.category : '何でも板',
-        author: '在学生',
-        anon: true,
-        isMine: false,
+        board: boardName,
+        author: authorNick,
+        anon: isAnon,
+        isMine: Boolean(row.is_mine),
         time: rel.label,
         createdAtIso: createdAt ?? undefined,
         createdMinutesAgo: rel.minutesAgo,
         title: typeof row.title === 'string' ? row.title : '',
-        body: typeof row.excerpt === 'string' ? row.excerpt : '',
+        body: cleanBody,
+        ...(courseTag ? { courseTag } : {}),
+        ...(images.length > 0 ? { images } : {}),
+        ...(embedUrl ? { embedUrl } : {}),
+        ...(isFlea
+          ? {
+              fleaStatus: normalizeFleaPostStatus(typeof row.flea_status === 'string' ? row.flea_status : null),
+              fleaSpot: parsedSpot?.label ?? '正門前',
+              ...(parsedSpot?.coords ? { fleaSpotCoords: parsedSpot.coords } : {}),
+            }
+          : {}),
         likes: Math.max(0, Number(row.likes_count ?? 0) || 0),
         liked: false,
         reports: 0,
@@ -62,7 +108,7 @@ export async function fetchGuestBoardList(
         comments: [],
         commentCount,
         guestPreviewOnly: true,
-        guestHasImage: Boolean(row.has_image),
+        guestHasImage: images.length > 0 || Boolean(row.has_image),
       };
     });
   } catch {
@@ -135,19 +181,34 @@ export async function fetchGuestPostDetail(
     const p = res.post ?? {};
     const createdAt = typeof p.created_at === 'string' ? p.created_at : null;
     const rel = formatRelativeTimeJa(createdAt);
+    const boardName = typeof p.category === 'string' && p.category ? p.category : '何でも板';
+    const isAnonPost = p.is_anonymous !== false;
+    const postAuthorNick =
+      !isAnonPost && typeof p.author_nickname === 'string' && p.author_nickname.trim()
+        ? p.author_nickname.trim()
+        : '匿名';
+
     const mappedComments: PostComment[] = Array.isArray(res.comments)
       ? res.comments.map((c, idx) => {
           const cTime = formatRelativeTimeJa(typeof c.created_at === 'string' ? c.created_at : null);
           const isOp = Boolean(c.is_op);
+          const isAnonComment = c.is_anonymous !== false;
           const anonLabel =
             typeof c.anon_label === 'string' && c.anon_label.trim()
               ? c.anon_label.trim()
               : `匿名${idx + 1}`;
+          const commentAuthor = isOp
+            ? '匿名 · 主'
+            : !isAnonComment && typeof c.author_nickname === 'string' && c.author_nickname.trim()
+              ? c.author_nickname.trim()
+              : anonLabel;
+          const anonNumMatch = anonLabel.match(/(\d+)$/);
           return {
             id: String(c.id ?? `gc_${idx}`),
-            author: isOp ? '投稿者' : anonLabel,
-            anonNum: isOp ? undefined : idx + 1,
+            author: commentAuthor,
+            anonNum: isOp ? undefined : anonNumMatch ? Number(anonNumMatch[1]) : idx + 1,
             isOp,
+            isMine: Boolean(c.is_mine),
             text: typeof c.body === 'string' ? c.body : '',
             time: cTime.label,
             createdAtIso: typeof c.created_at === 'string' ? c.created_at : undefined,
@@ -159,21 +220,38 @@ export async function fetchGuestPostDetail(
 
     const images = normalizeBoardPostImages(p.images);
     const embedUrl = sanitizeExternalMediaUrl(typeof p.embed_url === 'string' ? p.embed_url : null);
-    const fullBody = typeof p.content === 'string' ? p.content : typeof p.body === 'string' ? p.body : '';
+    const rawBody = typeof p.content === 'string' ? p.content : typeof p.body === 'string' ? p.body : '';
+    const { cleanBody: fullBody, courseTag } = extractCourseTagFromBody(rawBody);
+    const isFlea = boardName === 'フリマ・譲ります';
+    const parsedSpot = isFlea
+      ? parseFleaSpotValue(
+          typeof p.flea_spot === 'string' ? p.flea_spot : null,
+          typeof p.flea_lat === 'number' ? p.flea_lat : null,
+          typeof p.flea_lng === 'number' ? p.flea_lng : null
+        )
+      : null;
 
     const mappedPost: PostItem = {
       id: String(p.id ?? postId),
-      board: typeof p.category === 'string' && p.category ? p.category : '何でも板',
-      author: '投稿者',
-      anon: true,
-      isMine: false,
+      board: boardName,
+      author: postAuthorNick,
+      anon: isAnonPost,
+      isMine: Boolean(p.is_mine),
       time: rel.label,
       createdAtIso: createdAt ?? undefined,
       createdMinutesAgo: rel.minutesAgo,
       title: typeof p.title === 'string' ? p.title : '',
       body: fullBody,
+      ...(courseTag ? { courseTag } : {}),
       ...(images.length > 0 ? { images } : {}),
       ...(embedUrl ? { embedUrl } : {}),
+      ...(isFlea
+        ? {
+            fleaStatus: normalizeFleaPostStatus(typeof p.flea_status === 'string' ? p.flea_status : null),
+            fleaSpot: parsedSpot?.label ?? '正門前',
+            ...(parsedSpot?.coords ? { fleaSpotCoords: parsedSpot.coords } : {}),
+          }
+        : {}),
       likes: Math.max(0, Number(p.likes_count ?? 0) || 0),
       liked: false,
       reports: 0,
@@ -191,10 +269,126 @@ export async function fetchGuestPostDetail(
       post: mappedPost,
       alreadyRead: Boolean(res.already_read),
       used: Number(res.used ?? 1),
-      remaining: Number(res.remaining ?? GUEST_UNIQUE_POST_LIMIT - 1),
+      remaining: Number(res.remaining ?? GUEST_UNIQUE_POST_LIMIT),
       limit: Number(res.limit ?? GUEST_UNIQUE_POST_LIMIT),
     };
   } catch {
     return { ok: false, limitReached: false, error: '投稿の詳細を取得できませんでした。' };
+  }
+}
+
+export async function createGuestBoardPost(params: {
+  universityId: string;
+  boardName: string;
+  title: string;
+  body: string;
+  courseTag?: string;
+  images?: BoardPostImage[];
+  embedUrl?: string | null;
+}): Promise<{ ok: true; postId: string; createdAt: string } | { ok: false; error: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, error: 'サーバーに接続できませんでした' };
+  }
+  try {
+    const { data, error } = await supabase.functions.invoke('guest-board-action', {
+      headers: { 'x-guest-device-id': getOrCreateGuestDeviceId() },
+      body: {
+        action: 'create_post',
+        universityId: params.universityId,
+        boardName: params.boardName,
+        title: params.title,
+        body: params.body,
+        ...(params.courseTag ? { courseTag: params.courseTag } : {}),
+        ...(params.images && params.images.length > 0
+          ? { images: params.images.slice(0, GUEST_BOARD_MAX_IMAGES) }
+          : {}),
+        ...(params.embedUrl ? { embedUrl: params.embedUrl } : {}),
+      },
+    });
+    const res = data as { ok?: boolean; postId?: string; createdAt?: string; error?: string } | null;
+    if (error || !res?.ok || !res.postId) {
+      return { ok: false, error: res?.error || '投稿を保存できませんでした' };
+    }
+    return {
+      ok: true,
+      postId: res.postId,
+      createdAt: res.createdAt || new Date().toISOString(),
+    };
+  } catch {
+    return { ok: false, error: '投稿を保存できませんでした' };
+  }
+}
+
+export async function addGuestBoardComment(params: {
+  universityId: string;
+  postId: string;
+  text: string;
+  replyToLabel?: string;
+}): Promise<
+  | { ok: true; commentId: string; anonLabel: string; anonNum?: number; isOp: boolean; createdAt: string }
+  | { ok: false; error: string }
+> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, error: 'サーバーに接続できませんでした' };
+  }
+  try {
+    const { data, error } = await supabase.functions.invoke('guest-board-action', {
+      headers: { 'x-guest-device-id': getOrCreateGuestDeviceId() },
+      body: {
+        action: 'add_comment',
+        universityId: params.universityId,
+        postId: params.postId,
+        text: params.text,
+        ...(params.replyToLabel ? { replyToLabel: params.replyToLabel } : {}),
+      },
+    });
+    const res = data as {
+      ok?: boolean;
+      commentId?: string;
+      anonLabel?: string;
+      anonNum?: number | null;
+      isOp?: boolean;
+      createdAt?: string;
+      error?: string;
+    } | null;
+    if (error || !res?.ok || !res.commentId) {
+      return { ok: false, error: res?.error || 'コメントを送信できませんでした' };
+    }
+    return {
+      ok: true,
+      commentId: res.commentId,
+      anonLabel: res.anonLabel || '匿名',
+      ...(typeof res.anonNum === 'number' ? { anonNum: res.anonNum } : {}),
+      isOp: Boolean(res.isOp),
+      createdAt: res.createdAt || new Date().toISOString(),
+    };
+  } catch {
+    return { ok: false, error: 'コメントを送信できませんでした' };
+  }
+}
+
+export async function deleteGuestBoardPost(postId: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase) return false;
+  try {
+    const { data, error } = await supabase.functions.invoke('guest-board-action', {
+      headers: { 'x-guest-device-id': getOrCreateGuestDeviceId() },
+      body: { action: 'delete_post', postId },
+    });
+    return !error && Boolean((data as { ok?: boolean } | null)?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteGuestBoardComment(postId: string, commentId: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase) return false;
+  try {
+    const { data, error } = await supabase.functions.invoke('guest-board-action', {
+      headers: { 'x-guest-device-id': getOrCreateGuestDeviceId() },
+      body: { action: 'delete_comment', postId, commentId },
+    });
+    return !error && Boolean((data as { ok?: boolean } | null)?.ok);
+  } catch {
+    return false;
   }
 }

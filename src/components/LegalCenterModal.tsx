@@ -247,7 +247,7 @@ export function LegalCenterModal({
                       required
                       value={target}
                       onChange={(e) => setTarget(e.target.value)}
-                      placeholder="対象（講義コード・投稿タイトルなど）"
+                      placeholder="対象を入力"
                       className="kn-input w-full px-3.5 py-2.5 text-[13px]"
                     />
                   </div>

@@ -38,7 +38,14 @@ import {
   parseFriendInvitePayload as parseSharedFriendInvitePayload,
 } from '@/lib/appUrl';
 import { isAndroidNativeApp, saveMediaUrlFile, shareDataUrlNative } from '@/lib/nativeFileSaver';
-import type { AccountRoleMode, ByokAiProvider, UniversityName } from '@/types/komanavi';
+import {
+  DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS,
+  type AccountRoleMode,
+  type ByokAiProvider,
+  type CampusConveniencePushKind,
+  type CampusConveniencePushPrefs,
+  type UniversityName,
+} from '@/types/komanavi';
 import { AppHeader } from '@/components/ui/AppHeader';
 
 interface RankSheetProps {
@@ -181,6 +188,7 @@ interface MyPageOverlayProps {
   permCalendar?: boolean;
   firstPeriodReminder?: boolean;
   academicNoticePush?: boolean;
+  conveniencePushPrefs?: CampusConveniencePushPrefs;
   syncStatusLabel?: string;
   isRemoteSynced?: boolean;
   blockedAuthorsCount?: number;
@@ -206,6 +214,7 @@ interface MyPageOverlayProps {
   onToggleCalendar?: () => void;
   onToggleFirstPeriodReminder?: () => void;
   onToggleAcademicNoticePush?: () => void;
+  onToggleConveniencePushKind?: (kind: CampusConveniencePushKind) => void;
   aiLiveSimEnabled?: boolean;
   onToggleAiLiveSim?: () => void;
   onOpenLegalCenter?: (tab?: LegalDocTab) => void;
@@ -931,7 +940,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   {props.permLocation && <span className="w-1.5 h-1.5 rounded-full bg-[#03B26C] shrink-0" />}
                 </div>
                 <div className="text-[11px] text-[var(--kn-text-secondary)] leading-snug break-words">
-                  アプリを使用中のみ位置・状態が共有されます
+                  設定した時間中（通知からいつでも停止可）に位置・状態が共有されます
                 </div>
               </div>
               <SettingsToggleSwitch
@@ -977,6 +986,57 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   onToggle={props.onToggleAcademicNoticePush}
                 />
               </div>
+            )}
+            {props.onToggleConveniencePushKind && (
+              <>
+                {(
+                  [
+                    {
+                      kind: 'cafeteria' as const,
+                      emoji: '🍽️',
+                      title: '学食メニュー通知',
+                      desc: '生協食堂の日替わり・営業時間',
+                    },
+                    {
+                      kind: 'academicCalendar' as const,
+                      emoji: '📅',
+                      title: '学年暦・学事日程通知',
+                      desc: '授業開始・定期試験・休業予定',
+                    },
+                    {
+                      kind: 'shuttle' as const,
+                      emoji: '🚌',
+                      title: 'シャトル・連絡バス通知',
+                      desc: '運行区分・臨時ダイヤ・運休',
+                    },
+                    {
+                      kind: 'campusLife' as const,
+                      emoji: '📚',
+                      title: '図書館・生活案内通知',
+                      desc: '開館時間・休館・学内案内',
+                    },
+                  ] as const
+                ).map((item) => {
+                  const convPrefs = props.conveniencePushPrefs ?? DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS;
+                  const checked = convPrefs[item.kind] !== false;
+                  return (
+                    <div key={item.kind} className="px-4 py-3.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-semibold text-[var(--kn-text-primary)] flex items-center gap-1.5">
+                          <span aria-hidden="true" className="native-emoji text-[13px] leading-none">{item.emoji}</span>
+                          <span>{item.title}</span>
+                        </div>
+                        <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">{item.desc}</div>
+                      </div>
+                      <SettingsToggleSwitch
+                        checked={checked}
+                        label={item.title}
+                        onToggle={() => props.onToggleConveniencePushKind?.(item.kind)}
+                      />
+                    </div>
+                  );
+                })}
+              </>
             )}
             {props.onToggleFirstPeriodReminder && (
               <div className="px-4 py-3.5 flex items-center justify-between gap-3">

@@ -53,7 +53,14 @@ export async function notifyAcademicOrCourseNotice(params: {
   sourceRef: string;
   title: string;
   body: string;
-  kind: 'academic_notice' | 'cancel_notice' | 'transit_notice';
+  kind:
+    | 'academic_notice'
+    | 'cancel_notice'
+    | 'transit_notice'
+    | 'cafeteria_notice'
+    | 'calendar_notice'
+    | 'shuttle_notice'
+    | 'campus_life_notice';
   targetTab: number;
 }): Promise<boolean> {
   if (isNativeNotificationAvailable()) {

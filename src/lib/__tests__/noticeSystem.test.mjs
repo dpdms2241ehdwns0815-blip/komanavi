@@ -26,10 +26,23 @@ const { resolveCampusForFaculty } = await import('../../data/universityFaculties
 const { selectPopularComments, getPopularCommentThreshold } = await import('../../data/constants.ts');
 const {
   buildUniversityFallbackNotices,
+  buildUniversityConvenienceFallbackNotices,
+  classifyNoticeKindAndTag,
   composeEffectiveNotices,
   findMatchingEnrolledCourse,
   formatHomeNoticeSummaryCard,
+  isActiveUniversityNotice,
 } = await import('../noticeEngine.ts');
+const { getCampusConvenienceSource } = await import('../../data/campusConvenienceSources.ts');
+const {
+  isAcademicNoticePushWorthy,
+  isAcademicNoticeChannelRelevant,
+} = await import('../academicNoticeFilter.ts');
+const {
+  DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS,
+  normalizeConveniencePushPrefs,
+} = await import('../../types/komanavi.ts');
+const { resolveTargetChapterForPush } = await import('../pushNavigation.ts');
 const {
   preserveMandatoryOfficialThread,
   ensureMandatoryUniversityNoticeThread,
@@ -1000,4 +1013,149 @@ test('14. Home horizontal summary cards format 交通フォロー & 履修中 wi
   const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
   assert.ok(homeSrc.includes('w-[276px] sm:w-[308px]'));
   assert.ok(homeSrc.includes('formatHomeNoticeSummaryCard'));
+});
+
+test('15. Campus convenience notices (cafeteria, academic calendar, shuttle, library) cover 55 unis, expire cleanly, and stay out of push/DM5 spam', () => {
+  for (const uni of UNIVERSITIES) {
+    const src = getCampusConvenienceSource(uni.id);
+    assert.equal(src.universityId, uni.id);
+    assert.ok(src.cafeteriaUrl.startsWith('https://'));
+    assert.ok(src.calendarUrl.startsWith('https://'));
+    assert.ok(src.shuttleUrl.startsWith('https://'));
+  }
+
+  // Routine cafeteria/calendar/library/shuttle notices must NOT trigger push or spam dm5
+  assert.equal(isAcademicNoticePushWorthy('【学食】立命館生協ユニオンカフェテリア', '定期試験応援フェア ¥385'), false);
+  assert.equal(isAcademicNoticeChannelRelevant('【学食】立命館生協ユニオンカフェテリア', '定期試験応援フェア ¥385'), false);
+  assert.equal(isAcademicNoticePushWorthy('【学年暦】立命館 学事スケジュール・日程案内', '4月 授業開始・定期試験日程'), false);
+  assert.equal(isAcademicNoticeChannelRelevant('【学年暦】立命館 学事スケジュール・日程案内', '4月 授業開始・定期試験日程'), false);
+  assert.equal(isAcademicNoticePushWorthy('【シャトルバス】キャンパス間シャトル・アクセスバス（平日ダイヤ）', '衣笠〜BKC運行'), false);
+  assert.equal(isAcademicNoticePushWorthy('【図書館】早稲田 図書館 開館案内', '開館 9:00-22:00'), false);
+  // Genuine emergency closures/bus suspensions remain pushworthy
+  assert.equal(isAcademicNoticePushWorthy('【シャトルバス】全線運休のお知らせ', '台風のため運休'), true);
+
+  // Expiration retention: multi-day expiresAtIso survives midnight; expired items drop; legacy items without expiresAtIso keep JST-day rule
+  const nowMs = Date.parse('2026-12-16T10:00:00+09:00');
+  const activeCalendar = {
+    id: 'live_cal_1',
+    important: false,
+    tag: '学年暦',
+    title: '【学年暦】2026年度 秋学期スケジュール',
+    time: '昨日',
+    detail: '12/25 冬期休業開始',
+    category: 'university',
+    campusCode: 'academic_calendar',
+    publishedAtIso: '2026-12-15T07:15:00+09:00',
+    expiresAtIso: '2026-12-30T23:59:59+09:00',
+  };
+  const expiredCafeteria = {
+    id: 'live_caf_old',
+    important: false,
+    tag: '学食',
+    title: '【学食】昨日のメニュー',
+    time: '昨日',
+    detail: '昨日のメニュー',
+    category: 'university',
+    campusCode: 'cafeteria',
+    publishedAtIso: '2026-12-15T07:15:00+09:00',
+    expiresAtIso: '2026-12-15T23:59:59+09:00',
+  };
+  assert.equal(isActiveUniversityNotice(activeCalendar, nowMs), true);
+  assert.equal(isActiveUniversityNotice(expiredCafeteria, nowMs), false);
+
+  const composed = composeEffectiveNotices({
+    uni: '立命館大学',
+    remoteNotices: [activeCalendar, expiredCafeteria],
+    cancelNotices: [],
+    enrolledCourses: [],
+    nowMs,
+  });
+  assert.ok(composed.some((n) => n.id === 'live_cal_1'), 'Non-expired calendar notice must remain visible across days');
+  assert.equal(composed.some((n) => n.id === 'live_caf_old'), false, 'Expired cafeteria notice must be hidden');
+  assert.ok(composed.some((n) => n.id === 'fallback_cafeteria_ritsumei'), 'Fallback cafeteria card fills missing live cafeteria');
+  assert.ok(composed.some((n) => n.id === 'fallback_shuttle_ritsumei'), 'Shuttle card renders for shuttle-equipped universities');
+  assert.equal(composed.some((n) => n.id === 'fallback_calendar_ritsumei'), false, 'Live DB calendar notice suppresses fallback calendar');
+
+  const cardDisplay = formatHomeNoticeSummaryCard(
+    { ...activeCalendar, ...classifyNoticeKindAndTag(activeCalendar) },
+    '昨日'
+  );
+  assert.equal(cardDisplay.tag, '学年暦');
+  assert.deepEqual(cardDisplay.titleLines, ['2026年度 秋学期スケジュール']);
+
+  // Verify fallback builder does not leak into non-shuttle urban campus inappropriately
+  const utokyoFallback = buildUniversityConvenienceFallbackNotices('東京大学', nowMs);
+  assert.ok(utokyoFallback.some((n) => n.noticeKind === 'cafeteria'));
+  assert.ok(utokyoFallback.some((n) => n.noticeKind === 'campus_life' && n.tag === '図書館'));
+
+  // Edge Function, Cron Workflow, SSRF Guard, and Home UI Contracts
+  const secSrc = fs.readFileSync(path.join(repoRoot, 'supabase/functions/_shared/security.ts'), 'utf8');
+  assert.ok(secSrc.includes('isSafeCampusConvenienceUrl'));
+  const convFn = fs.readFileSync(path.join(repoRoot, 'supabase/functions/sync-campus-convenience/index.ts'), 'utf8');
+  assert.ok(convFn.includes('parseWest2CafeteriaHtml'));
+  assert.ok(convFn.includes('parseCoMenuHtml'));
+  for (const uni of UNIVERSITIES) {
+    assert.ok(convFn.includes(`universityId: '${uni.id}'`), `sync-campus-convenience must include ${uni.id}`);
+  }
+  const convWf = fs.readFileSync(path.join(repoRoot, '.github/workflows/campus_convenience_sync.yml'), 'utf8');
+  assert.ok(convWf.includes('sync-campus-convenience'));
+  const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.ok(homeSrc.includes('HOME_NOTICE_FILTER_TABS') && homeSrc.includes('すべて見る'));
+});
+
+test('16. Campus convenience push notifications default ON for all 4 categories and support per-category opt-out end-to-end', () => {
+  assert.deepEqual(DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS, {
+    cafeteria: true,
+    academicCalendar: true,
+    shuttle: true,
+    campusLife: true,
+  });
+
+  // Missing/partial configs keep remaining categories ON by default
+  assert.deepEqual(normalizeConveniencePushPrefs(null), DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS);
+  assert.deepEqual(normalizeConveniencePushPrefs({ cafeteria: false }), {
+    cafeteria: false,
+    academicCalendar: true,
+    shuttle: true,
+    campusLife: true,
+  });
+  assert.deepEqual(normalizeConveniencePushPrefs({ shuttle: false, campus_life: false }), {
+    cafeteria: true,
+    academicCalendar: true,
+    shuttle: false,
+    campusLife: false,
+  });
+
+  for (const kind of ['cafeteria_notice', 'calendar_notice', 'shuttle_notice', 'campus_life_notice']) {
+    assert.equal(resolveTargetChapterForPush({ kind, type: kind }), 0);
+  }
+
+  const migrationSql = fs.readFileSync(
+    path.join(repoRoot, 'supabase/migrations/20261216050000_campus_convenience_push_prefs.sql'),
+    'utf8'
+  );
+  assert.ok(migrationSql.includes('convenience_push_prefs'));
+  assert.ok(migrationSql.includes('"cafeteria":true') && migrationSql.includes('"campusLife":true'));
+
+  const dispatchSrc = fs.readFileSync(path.join(repoRoot, 'supabase/functions/_shared/pushDispatch.ts'), 'utf8');
+  assert.ok(dispatchSrc.includes("'cafeteria_notice'") && dispatchSrc.includes("'shuttle_notice'"));
+
+  const sendPushSrc = fs.readFileSync(path.join(repoRoot, 'supabase/functions/send-push-notification/index.ts'), 'utf8');
+  assert.ok(sendPushSrc.includes('convenience_push_prefs'));
+  assert.ok(sendPushSrc.includes('isConvenienceCategoryEnabled'));
+
+  const convFnSrc = fs.readFileSync(path.join(repoRoot, 'supabase/functions/sync-campus-convenience/index.ts'), 'utf8');
+  assert.ok(convFnSrc.includes('insertFreshInAppNotificationsAndDispatchPush'));
+  assert.ok(convFnSrc.includes('fannedOutNotifications') && convFnSrc.includes('pushNotificationsSent'));
+
+  const pushClientSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/liveLocationAndPush.ts'), 'utf8');
+  assert.ok(pushClientSrc.includes('setConveniencePushPreferences'));
+  assert.ok(pushClientSrc.includes('isConvenienceNativePushAllowed'));
+
+  const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
+  assert.ok(myPageSrc.includes('学食メニュー通知'));
+  assert.ok(myPageSrc.includes('学年暦・学事日程通知'));
+  assert.ok(myPageSrc.includes('シャトル・連絡バス通知'));
+  assert.ok(myPageSrc.includes('図書館・生活案内通知'));
+  assert.ok(myPageSrc.includes('onToggleConveniencePushKind'));
 });

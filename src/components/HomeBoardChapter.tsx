@@ -19,8 +19,11 @@ import {
   selectPopularComments,
 } from '@/data/constants';
 import { getUniversityMeta } from '@/data/universities';
-import { fetchGuestPostDetail } from '@/lib/guestBoardService';
-import { checkGuestPostReadQuota, loadGuestSessionState } from '@/lib/guestSession';
+import {
+  GUEST_BOARD_MAX_IMAGES,
+  fetchGuestPostDetail,
+  isGuestWritableBoardName,
+} from '@/lib/guestBoardService';
 import { hapticLight } from '@/lib/haptics';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { formatHomeNoticeSummaryCard } from '@/lib/noticeEngine';
@@ -103,6 +106,7 @@ import {
   confirmUploadedMediaAsset,
   isMediaWorkerConfigured,
   markUploadedMediaAssetDeleted,
+  uploadGuestBoardImage,
   uploadImageHybrid,
 } from '@/lib/media/mediaUploadClient';
 import type { AccountRoleMode, BoardDirectoryItem, BoardPostImage, NoticeItem, PostComment, PostItem, TimetableCourse, UniversityName } from '@/types/komanavi';
@@ -115,12 +119,73 @@ import { HomeSearchOverlay } from '@/components/HomeSearchOverlay';
 import { cleanSearchInput } from '@/lib/searchInput';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 
+type HomeNoticeFilterTab =
+  | 'all'
+  | 'cafeteria'
+  | 'academic_calendar'
+  | 'shuttle_transit'
+  | 'course_uni'
+  | 'campus_life';
+
+const HOME_NOTICE_FILTER_TABS: Array<{ id: HomeNoticeFilterTab; label: string; emoji: string }> = [
+  { id: 'all', label: 'すべて', emoji: '' },
+  { id: 'cafeteria', label: '学食', emoji: '🍽️' },
+  { id: 'academic_calendar', label: '学年暦', emoji: '📅' },
+  { id: 'shuttle_transit', label: 'バス・交通', emoji: '🚌' },
+  { id: 'course_uni', label: '授業・大学', emoji: '📢' },
+  { id: 'campus_life', label: '図書館・生活', emoji: '📚' },
+];
+
 function resolveNoticeSpotEmoji(tag?: string | null, title?: string | null): string {
   const text = `${tag ?? ''} ${title ?? ''}`;
+  if (text.includes('学食') || text.includes('食堂') || text.includes('メニュー')) return '🍽️';
+  if (text.includes('シャトル') || text.includes('連絡バス') || text.includes('学内バス') || text.includes('バス')) return '🚌';
+  if (text.includes('学年暦') || text.includes('学事予定')) return '📅';
+  if (text.includes('図書館') || text.includes('開館')) return '📚';
   if (text.includes('交通')) return '🚃';
   if (text.includes('休講') || text.includes('補講')) return '📢';
   if (text.includes('履修') || text.includes('試験') || text.includes('課題')) return '📝';
   return '🏫';
+}
+
+function isUrgentNoticeTag(notice: NoticeItem): boolean {
+  const text = `${notice.tag ?? ''} ${notice.title ?? ''}`;
+  return Boolean(
+    notice.important ||
+      text.includes('交通') ||
+      text.includes('休講') ||
+      text.includes('出席注意') ||
+      text.includes('運休')
+  );
+}
+
+function matchesHomeNoticeFilterTab(notice: NoticeItem, tab: HomeNoticeFilterTab): boolean {
+  if (tab === 'all') return true;
+  const kind = notice.noticeKind;
+  const text = `${notice.tag ?? ''} ${notice.title ?? ''}`;
+  if (tab === 'cafeteria') return kind === 'cafeteria' || /学食|食堂/.test(text);
+  if (tab === 'academic_calendar') return kind === 'academic_calendar' || /学年暦|学事予定/.test(text);
+  if (tab === 'shuttle_transit') {
+    return kind === 'shuttle' || kind === 'transit' || notice.category === 'transit' || /シャトル|バス|交通/.test(text);
+  }
+  if (tab === 'campus_life') return kind === 'campus_life' || /図書館|開館|学生生活|学内案内/.test(text);
+  return (
+    kind === 'course' ||
+    kind === 'university' ||
+    notice.category === 'course' ||
+    (notice.category === 'university' && !/学食|食堂|学年暦|学事予定|シャトル|バス|図書館|開館|学生生活|学内案内/.test(text))
+  );
+}
+
+function getHomeNoticeDisplayRank(n: NoticeItem): number {
+  if (n.important) return 0;
+  const t = `${n.tag ?? ''} ${n.title ?? ''}`;
+  if (t.includes('交通')) return 1;
+  if (t.includes('履修') || t.includes('休講')) return 2;
+  if (n.noticeKind === 'cafeteria' || t.includes('学食')) return 3;
+  if (n.noticeKind === 'shuttle' || t.includes('バス')) return 4;
+  if (n.noticeKind === 'academic_calendar' || t.includes('学年暦') || t.includes('試験') || t.includes('課題')) return 5;
+  return 6;
 }
 
 interface HomeBoardChapterProps {
@@ -352,6 +417,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     }
   }, [miniApps, miniMetaMap, props]);
   const [activeNotice, setActiveNotice] = useState<NoticeItem | null>(null);
+  const [allNoticesOpen, setAllNoticesOpen] = useState(false);
+  const [noticeFilterTab, setNoticeFilterTab] = useState<HomeNoticeFilterTab>('all');
+  const noticeFilterDrag = useHorizontalDragScroll();
   const [showCompose, setShowCompose] = useState(false);
   const [composeBoard, setComposeBoard] = useState<string>(OFFICIAL_BOARDS[0]);
   const [composeAnon, setComposeAnon] = useState(true);
@@ -486,7 +554,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const [composeLinkOpen, setComposeLinkOpen] = useState(false);
   const [lightboxState, setLightboxState] = useState<{ images: BoardPostImage[]; index: number } | null>(null);
 
+  const effectiveMaxBoardImages = props.isGuest ? GUEST_BOARD_MAX_IMAGES : BOARD_MAX_IMAGES;
+
   const runSingleBoardImageUpload = async (localId: string, file: File, mode: MediaQualityMode) => {
+    const safeMode: MediaQualityMode = props.isGuest ? 'standard' : mode;
     setComposeImages((prev) =>
       prev.map((item) =>
         item.localId === localId ? { ...item, status: 'uploading', error: undefined } : item
@@ -494,18 +565,20 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     );
     try {
       const outcome = await enqueueImageTask(() =>
-        uploadImageHybrid({
-          file,
-          purpose: 'board',
-          mode,
-          deferConfirm: true,
-        })
+        props.isGuest
+          ? uploadGuestBoardImage({ file })
+          : uploadImageHybrid({
+              file,
+              purpose: 'board',
+              mode: safeMode,
+              deferConfirm: true,
+            })
       );
 
       // Guard if user already removed this thumbnail or closed compose during upload
       const stillPresent = composeImagesRef.current.some((item) => item.localId === localId);
       if (!stillPresent) {
-        if (outcome.ok && outcome.assetId && !outcome.deduplicated) {
+        if (!props.isGuest && outcome.ok && outcome.assetId && !outcome.deduplicated) {
           void markUploadedMediaAssetDeleted(outcome.assetId);
         }
         return;
@@ -518,7 +591,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           thumbUrl: outcome.thumbUrl || outcome.publicUrl,
           width: outcome.processed?.width || 1200,
           height: outcome.processed?.height || 900,
-          mode,
+          mode: safeMode,
           ...(outcome.objectKey ? { objectKey: outcome.objectKey } : {}),
           ...(outcome.thumbKey ? { thumbKey: outcome.thumbKey } : {}),
         };
@@ -530,8 +603,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         return;
       }
 
-      // Safe fallback to compressed Data URL when R2 upload is unavailable or fails
-      if (outcome.processed) {
+      // Safe fallback to compressed Data URL for authenticated members when R2 upload is unavailable
+      if (!props.isGuest && outcome.processed) {
         const [fullDataUrl, thumbDataUrl] = await Promise.all([
           blobToDataUrl(outcome.processed.blob),
           blobToDataUrl(outcome.processed.thumbBlob),
@@ -541,7 +614,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           thumbUrl: thumbDataUrl || fullDataUrl,
           width: outcome.processed.width || 1200,
           height: outcome.processed.height || 900,
-          mode,
+          mode: safeMode,
         };
         setComposeImages((prev) =>
           prev.map((item) =>
@@ -549,6 +622,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           )
         );
         return;
+      }
+
+      if (props.isGuest && outcome.error) {
+        setComposeMediaNotice(outcome.error);
+        props.onToast(outcome.error);
       }
 
       setComposeImages((prev) =>
@@ -570,7 +648,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const handleSelectComposeImages = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     const files = Array.from(fileList);
-    const validation = validateBoardImageFiles(files, composeImagesRef.current.length, BOARD_MAX_IMAGES);
+    const validation = validateBoardImageFiles(files, composeImagesRef.current.length, effectiveMaxBoardImages);
     if (validation.errorMessage) {
       setComposeMediaNotice(validation.errorMessage);
       props.onToast(validation.errorMessage);
@@ -579,7 +657,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     }
     if (validation.accepted.length === 0) return;
 
-    const qualityMode: MediaQualityMode = composeHdMode ? 'hd' : 'standard';
+    const qualityMode: MediaQualityMode = props.isGuest ? 'standard' : composeHdMode ? 'hd' : 'standard';
     const queued = validation.accepted.map((file, idx) => ({
       localId: `bimg_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
       file,
@@ -666,9 +744,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     setComposeSubmitting(true);
     try {
       const cleanCourseTag = sanitizeCourseTagLabel(composeCourseTag);
+      const effectiveAnon = props.isGuest ? true : composeAnon;
       const published = await props.onCreatePost(
         composeBoard,
-        composeAnon,
+        effectiveAnon,
         composeTitle.trim(),
         composeBody.trim(),
         composeBoard === 'フリマ・譲ります' ? (composeFleaSpot.trim() || '正門前') : undefined,
@@ -688,10 +767,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       }
 
       // Transition R2 media_assets from pending -> attached strictly AFTER DB post save succeeds
+      // (For guest posts, guest-board-action Edge Function confirms guest assets server-side.)
       const assetIds = readyImages
         .map((img) => img.assetId)
         .filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
-      if (assetIds.length > 0) {
+      if (!props.isGuest && assetIds.length > 0) {
         void Promise.allSettled(assetIds.map((assetId) => confirmUploadedMediaAsset(assetId)));
       }
       for (const item of composeImages) {
@@ -756,7 +836,18 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
   useEffect(() => {
     const srcUrl = activeNotice?.sourceUrl?.trim() ?? '';
-    if (!activeNotice || !srcUrl || activeNotice.category === 'transit') return;
+    if (
+      !activeNotice ||
+      !srcUrl ||
+      activeNotice.category === 'transit' ||
+      activeNotice.noticeKind === 'cafeteria' ||
+      activeNotice.noticeKind === 'shuttle' ||
+      activeNotice.noticeKind === 'academic_calendar' ||
+      activeNotice.noticeKind === 'campus_life' ||
+      activeNotice.tag === '学食'
+    ) {
+      return;
+    }
     if (enrichedNoticeMap[srcUrl]) return;
 
     const cleanTitle = activeNotice.title.trim();
@@ -813,10 +904,12 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   }, [detailPostId, myCommentsOnly]);
 
   const noticeSheet = useExpandableSheet({ onClose: () => setActiveNotice(null) });
+  const allNoticesSheet = useExpandableSheet({ onClose: () => setAllNoticesOpen(false) });
   const composeSheet = useExpandableSheet({ onClose: closeComposeWithCleanup });
   const postSheet = useExpandableSheet({ onClose: () => setDetailPostId(null) });
 
   useOverlayLock(Boolean(activeBoardRoom), () => setActiveBoardRoom(null));
+  useOverlayLock(allNoticesOpen, () => setAllNoticesOpen(false));
   useOverlayLock(Boolean(activeNotice), () => setActiveNotice(null));
   useOverlayLock(showCompose, closeComposeWithCleanup);
   useOverlayLock(Boolean(detailPostId), () => setDetailPostId(null));
@@ -829,6 +922,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       if (stepId === '__tutorial_end__') {
         setActiveBoardRoom(null);
         setShowMiniModal(false);
+        setAllNoticesOpen(false);
         setActiveNotice(null);
         setShowCompose(false);
         setDetailPostId(null);
@@ -840,6 +934,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         setSearchOpen(false);
         setShowCompose(false);
         setDetailPostId(null);
+        setAllNoticesOpen(false);
         setActiveNotice(null);
         setCardActionMenuId(null);
         setRecentBoardMenuName(null);
@@ -868,7 +963,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
   const homePull = usePullToRefresh({
     getScrollTop: () => homeScrollRef.current?.scrollTop ?? 0,
-    disabled: Boolean(activeBoardRoom || activeNotice || showCompose || detailPostId || searchOpen),
+    disabled: Boolean(activeBoardRoom || allNoticesOpen || activeNotice || showCompose || detailPostId || searchOpen),
     onRefresh: async () => {
       noticeScrollRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
       await runBoardRefresh();
@@ -1214,14 +1309,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       return;
     }
 
-    if (/(フリマ|譲ります|譲渡|過去問)/.test(p.board)) {
-      props.onRequireAuthGate?.(
-        `「${p.board}」の閲覧には、在学生認証（.ac.jp）が必要です。`,
-        '在学生認証が必要です'
-      );
-      return;
-    }
-
     if (p.guestPreviewOnly === false) {
       setReplyToLabel(null);
       setMyCommentsOnly(false);
@@ -1229,26 +1316,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       return;
     }
 
-    const localQuota = checkGuestPostReadQuota(p.id, loadGuestSessionState().viewedPostIds);
-    if (!localQuota.allowed) {
-      props.onRequireAuthGate?.(
-        'ゲスト閲覧の上限（4件）に達しました。在学生認証後にすべての投稿を閲覧できます。',
-        '掲示板の閲覧上限に達しました'
-      );
-      return;
-    }
-
     const uniId = getUniversityMeta(props.uni).id;
     const res = await fetchGuestPostDetail(p.id, uniId);
     if (!res.ok) {
-      if (res.limitReached) {
-        props.onRequireAuthGate?.(
-          'ゲスト閲覧の上限（4件）に達しました。在学生認証後にすべての投稿を閲覧できます。',
-          '掲示板の閲覧上限に達しました'
-        );
-      } else {
-        props.onToast(res.error ?? '投稿の詳細を開けませんでした');
-      }
+      props.onToast(res.error ?? '投稿の詳細を開けませんでした');
       return;
     }
 
@@ -1260,12 +1331,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
   const openBoardRoom = (boardName: string) => {
     const dirMeta = props.boardDirectory.find((b) => b.name === boardName);
-    if (
-      props.isGuest &&
-      (/(フリマ|譲ります|譲渡|過去問)/.test(boardName) || dirMeta?.minor)
-    ) {
+    if (props.isGuest && dirMeta?.minor) {
       props.onRequireAuthGate?.(
-        `「${boardName}」の閲覧には、在学生認証（.ac.jp）が必要です。`,
+        `「${boardName}」の閲覧には、在学生認証が必要です。`,
         '在学生認証が必要です'
       );
       return;
@@ -1357,7 +1425,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const openCreateMiniBoardModal = () => {
     if (
       requireAuthForGuest(
-        'ミニ板の開設・利用には、在学生認証（.ac.jp）が必要です。',
+        'ミニ板の開設・利用には、在学生認証が必要です。',
         'ミニ板開設は在学生限定です'
       )
     ) {
@@ -1410,7 +1478,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             e.stopPropagation();
             if (
               requireAuthForGuest(
-                'お気に入り掲示板の同期と管理には、在学生認証（.ac.jp）が必要です。',
+                'お気に入り掲示板の同期と管理には、在学生認証が必要です。',
                 'お気に入り設定は在学生認証が必要です'
               )
             ) {
@@ -1650,7 +1718,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           ) : p.guestPreviewOnly && p.guestHasImage ? (
             <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)]">
               <AppIcon name="image" className="w-3.5 h-3.5 shrink-0" />
-              <span>写真あり（タップして詳細を表示）</span>
+              <span>写真あり</span>
             </div>
           ) : null}
           <BoardExternalEmbedList
@@ -1666,7 +1734,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   e.stopPropagation();
                   if (
                     requireAuthForGuest(
-                      '投稿へのいいね・保存・コメントには、在学生認証（.ac.jp）が必要です。',
+                      '投稿へのいいね・保存・コメントには、在学生認証が必要です。',
                       '在学生認証が必要です'
                     )
                   ) {
@@ -2018,7 +2086,25 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         )}
       </div>
 
-      {/* Horizontal Swipeable Notices (Free Momentum Scroll, Chapter-Swipe Guarded) */}
+      {/* Campus Notices Header & Horizontal Swipeable Notices (Free Momentum Scroll, Chapter-Swipe Guarded) */}
+      <div className="px-4 pt-1 pb-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="text-[14px] font-bold text-[var(--kn-text-primary)] tracking-tight">キャンパスお知らせ</span>
+          <span className="font-num text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">
+            {props.notices.length}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setNoticeFilterTab('all');
+            setAllNoticesOpen(true);
+          }}
+          className="text-[12px] font-semibold text-[var(--kn-brand)] hover:opacity-80 px-1.5 py-1 rounded-[var(--kn-radius-xs)] transition-opacity smooth-tap shrink-0"
+        >
+          すべて見る ›
+        </button>
+      </div>
       <div
         ref={noticeScrollRef}
         data-no-chapter-swipe="strict"
@@ -2041,19 +2127,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         className="px-3.5 pb-3.5 flex items-stretch gap-2.5 overflow-x-auto overscroll-x-contain no-scrollbar touch-pan-x touch-pan-y cursor-grab active:cursor-grabbing"
       >
         {[...props.notices]
-          .sort((a, b) => {
-            const rank = (n: typeof a) => {
-              const t = `${n.tag ?? ''} ${n.title ?? ''}`;
-              if (t.includes('交通')) return 0;
-              if (t.includes('履修') || t.includes('休講')) return 1;
-              if (t.includes('試験') || t.includes('課題')) return 2;
-              return 3;
-            };
-            return rank(a) - rank(b);
-          })
+          .sort((a, b) => getHomeNoticeDisplayRank(a) - getHomeNoticeDisplayRank(b))
           .map((n) => {
           const fallbackRight = formatNoticeRelativeDate(n.publishedAtIso || n.time, { now: liveNowMs });
           const card = formatHomeNoticeSummaryCard(n, fallbackRight);
+          const tagColorClass = isUrgentNoticeTag(n)
+            ? 'text-[var(--kn-status-danger)]'
+            : 'text-[var(--kn-brand)]';
           return (
             <div
               key={n.id}
@@ -2062,7 +2142,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             >
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-2 min-w-0">
-                  <span className="inline-flex items-center gap-1.5 text-[12px] font-bold shrink-0 whitespace-nowrap text-[var(--kn-status-danger)]">
+                  <span className={`inline-flex items-center gap-1.5 text-[12px] font-bold shrink-0 whitespace-nowrap ${tagColorClass}`}>
                     <span aria-hidden="true" className="native-emoji text-[13px] leading-none">
                       {resolveNoticeSpotEmoji(n.tag, n.title)}
                     </span>
@@ -2340,13 +2420,17 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 {canPostInMiniBoard(miniMetaMap[activeBoardRoom], miniActorId, props.isMasterUser, props.nickname) ? (
                   <button
                     onClick={() => {
-                      if (
-                        requireAuthForGuest(
-                          '投稿の作成には在学生認証が必要です。',
-                          '投稿の作成には在学生認証が必要です'
-                        )
-                      ) {
+                      const targetDir = props.boardDirectory.find((b) => b.name === activeBoardRoom);
+                      if (props.isGuest && (!isGuestWritableBoardName(activeBoardRoom) || targetDir?.minor)) {
+                        props.onRequireAuthGate?.(
+                          `「${activeBoardRoom}」への投稿には在学生認証が必要です。`,
+                          '在学生認証が必要です'
+                        );
                         return;
+                      }
+                      if (props.isGuest) {
+                        setComposeAnon(true);
+                        setComposeHdMode(false);
                       }
                       setComposeBoard(activeBoardRoom);
                       setShowCompose(true);
@@ -2465,13 +2549,17 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       )}
                       <button
                         onClick={() => {
-                          if (
-                            requireAuthForGuest(
-                              '投稿の作成には在学生認証が必要です。',
-                              '投稿の作成には在学生認証が必要です'
-                            )
-                          ) {
+                          const targetDir = props.boardDirectory.find((b) => b.name === activeBoardRoom);
+                          if (props.isGuest && (!isGuestWritableBoardName(activeBoardRoom) || targetDir?.minor)) {
+                            props.onRequireAuthGate?.(
+                              `「${activeBoardRoom}」への投稿には在学生認証が必要です。`,
+                              '在学生認証が必要です'
+                            );
                             return;
+                          }
+                          if (props.isGuest) {
+                            setComposeAnon(true);
+                            setComposeHdMode(false);
                           }
                           setComposeBoard(activeBoardRoom);
                           setShowCompose(true);
@@ -2617,6 +2705,119 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         />
       )}
 
+      {/* All Campus Notices & Convenience Info Filter Sheet */}
+      {allNoticesOpen && (
+        <ModalPortal>
+          <div ref={allNoticesSheet.overlayRef} className={getExpandableSheetOverlayClass(allNoticesSheet.isFullscreen, 'z-50')}>
+            <div onClick={() => setAllNoticesOpen(false)} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+            <div
+              ref={allNoticesSheet.sheetRef}
+              {...allNoticesSheet.bodyHandlers}
+              className={`${getExpandableSheetFrameClass(allNoticesSheet.isFullscreen, allNoticesSheet.hasSheetInteracted, 'max-h-[86dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+                allNoticesSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
+              }`}
+            >
+              <div
+                ref={allNoticesSheet.headerDragZoneRef}
+                {...allNoticesSheet.headerHandlers}
+                className="px-4 pt-2 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={allNoticesSheet.grabberProps} isFullscreen={allNoticesSheet.isFullscreen} />
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="kn-title">キャンパスお知らせ・学校便利情報</h3>
+                    <p className="kn-meta mt-0.5">学食・学年暦・シャトルバス・交通・休講をまとめて確認</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAllNoticesOpen(false)}
+                    aria-label="閉じる"
+                    className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                  >
+                    <AppIcon name="close" className="w-4 h-4" />
+                  </button>
+                </div>
+                <div
+                  {...noticeFilterDrag.handlers}
+                  className="-mx-4 px-4 mt-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none"
+                >
+                  {HOME_NOTICE_FILTER_TABS.map((tab) => {
+                    const count = props.notices.filter((n) => matchesHomeNoticeFilterTab(n, tab.id)).length;
+                    const active = noticeFilterTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setNoticeFilterTab(tab.id)}
+                        className={`px-3 py-1.5 rounded-full text-[12px] font-bold shrink-0 inline-flex items-center gap-1 transition-colors smooth-tap ${
+                          active
+                            ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                            : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                        }`}
+                      >
+                        {tab.emoji && <span aria-hidden="true" className="native-emoji text-[12px]">{tab.emoji}</span>}
+                        <span>{tab.label}</span>
+                        <span className="font-num text-[11px] opacity-80">{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div ref={allNoticesSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 safe-sheet-pb space-y-2.5">
+                {(() => {
+                  const list = [...props.notices]
+                    .filter((n) => matchesHomeNoticeFilterTab(n, noticeFilterTab))
+                    .sort((a, b) => getHomeNoticeDisplayRank(a) - getHomeNoticeDisplayRank(b));
+                  if (list.length === 0) {
+                    return (
+                      <div className="kn-card-subtle py-10 px-4 text-center text-[13px] text-[var(--kn-text-secondary)]">
+                        該当するお知らせはありません
+                      </div>
+                    );
+                  }
+                  return list.map((n) => {
+                    const fallbackRight = formatNoticeRelativeDate(n.publishedAtIso || n.time, { now: liveNowMs });
+                    const card = formatHomeNoticeSummaryCard(n, fallbackRight);
+                    const tagColorClass = isUrgentNoticeTag(n)
+                      ? 'text-[var(--kn-status-danger)]'
+                      : 'text-[var(--kn-brand)]';
+                    return (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => setActiveNotice(n)}
+                        className="kn-section-card w-full text-left p-3.5 hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`inline-flex items-center gap-1.5 text-[12px] font-bold ${tagColorClass}`}>
+                            <span aria-hidden="true" className="native-emoji text-[13px] leading-none">
+                              {resolveNoticeSpotEmoji(n.tag, n.title)}
+                            </span>
+                            <span>{card.tag}</span>
+                          </span>
+                          <span className="font-num text-[11px] text-[var(--kn-text-muted)] truncate">
+                            {card.headerRight}
+                          </span>
+                        </div>
+                        <div className="text-[14px] font-bold text-[var(--kn-text-primary)] leading-[1.35]">
+                          {card.titleLines.join(' ')}
+                        </div>
+                        {card.subtitleLines.length > 0 && (
+                          <p className="text-[12px] text-[var(--kn-text-secondary)] line-clamp-2 leading-[1.45]">
+                            {card.subtitleLines.join(' ')}
+                          </p>
+                        )}
+                      </button>
+                    );
+                  });
+                })()}
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+
       {/* Expandable Notice Detail Modal (Swipe up Fullscreen / Down Close) */}
       {activeNotice && (() => {
         const currentNotice = props.notices.find((n) => n.id === activeNotice.id) ?? activeNotice;
@@ -2642,7 +2843,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     <span aria-hidden="true" className="native-emoji text-[13px] leading-none shrink-0">
                       {resolveNoticeSpotEmoji(currentNotice.tag, currentNotice.title)}
                     </span>
-                    <span className="text-[var(--kn-status-danger)] shrink-0">{currentNotice.tag}</span>
+                    <span className={`${isUrgentNoticeTag(currentNotice) ? 'text-[var(--kn-status-danger)]' : 'text-[var(--kn-brand)]'} shrink-0`}>{currentNotice.tag}</span>
                     <span className="text-[var(--kn-text-tertiary)] shrink-0">·</span>
                     <span className="truncate font-semibold text-[var(--kn-text-secondary)]">
                       {formatNoticeRelativeDate(currentNotice.publishedAtIso || currentNotice.time, { now: liveNowMs })}
@@ -2664,10 +2865,16 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   const enriched = currentNotice.sourceUrl ? enrichedNoticeMap[currentNotice.sourceUrl] : undefined;
                   const fullTitle = enriched?.title || currentNotice.title;
                   const rawDetail = (enriched?.detail || currentNotice.detail || '').replace(/\s+/g, ' ').trim();
+                  const isConvenienceNotice =
+                    currentNotice.noticeKind === 'cafeteria' ||
+                    currentNotice.noticeKind === 'academic_calendar' ||
+                    currentNotice.noticeKind === 'shuttle' ||
+                    currentNotice.noticeKind === 'campus_life';
                   const isUniversityOrAcademic =
-                    currentNotice.category === 'university' ||
-                    currentNotice.tag.includes('大学') ||
-                    currentNotice.tag === '重要';
+                    !isConvenienceNotice &&
+                    (currentNotice.category === 'university' ||
+                      currentNotice.tag.includes('大学') ||
+                      currentNotice.tag === '重要');
                   const hasDistinctBody = rawDetail.length > 0 && rawDetail !== fullTitle.trim();
                   const excerptDetail = isUniversityOrAcademic
                     ? hasDistinctBody
@@ -2675,7 +2882,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         ? `${rawDetail.slice(0, 100)}…`
                         : rawDetail
                       : ''
-                    : currentNotice.detail;
+                    : (enriched?.detail || currentNotice.detail || '');
                   const isLoadingDetail = Boolean(
                     currentNotice.sourceUrl && noticeDetailLoadingUrl === currentNotice.sourceUrl
                   );
@@ -2904,7 +3111,15 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         >
                           {currentNotice.category === 'transit'
                             ? '運行情報サイトを見る ↗'
-                            : '大学サイトを開く ↗'}
+                            : currentNotice.noticeKind === 'cafeteria'
+                              ? '生協・食堂ページを見る ↗'
+                              : currentNotice.noticeKind === 'academic_calendar'
+                                ? '公式学年暦を開く ↗'
+                                : currentNotice.noticeKind === 'shuttle'
+                                  ? 'バス・アクセス案内を開く ↗'
+                                  : currentNotice.noticeKind === 'campus_life'
+                                    ? '公式ページを開く ↗'
+                                    : '大学サイトを開く ↗'}
                         </a>
                       )}
                     </div>
@@ -2963,17 +3178,19 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-5 pb-4 flex flex-col gap-4"
               >
                 <div className="flex flex-col gap-3.5">
-                  <div className="space-y-1.5 shrink-0">
-                    <span className="block text-[12px] font-bold text-[var(--kn-text-secondary)]">投稿者名</span>
-                    <SegmentedTabs
-                      value={composeAnon ? 'anon' : 'named'}
-                      onChange={(next) => setComposeAnon(next === 'anon')}
-                      options={[
-                        { value: 'anon', label: '匿名' },
-                        { value: 'named', label: props.nickname || 'ゲスト' },
-                      ]}
-                    />
-                  </div>
+                  {!props.isGuest && (
+                    <div className="space-y-1.5 shrink-0">
+                      <span className="block text-[12px] font-bold text-[var(--kn-text-secondary)]">投稿者名</span>
+                      <SegmentedTabs
+                        value={composeAnon ? 'anon' : 'named'}
+                        onChange={(next) => setComposeAnon(next === 'anon')}
+                        options={[
+                          { value: 'anon', label: '匿名' },
+                          { value: 'named', label: props.nickname || 'ゲスト' },
+                        ]}
+                      />
+                    </div>
+                  )}
                   {myCourseTagOptions.length > 0 && (
                     <div className="space-y-1.5 shrink-0">
                       <span className="block text-[12px] font-bold text-[var(--kn-text-secondary)]">
@@ -3078,11 +3295,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         placeholder="手渡しスポット名を入力"
                         className="kn-input w-full px-3 py-2 text-[13px] font-semibold"
                       />
-                      {composeAnon && (
-                        <p className="text-[11px] text-[var(--kn-text-secondary)]">
-                          匿名出品時は「フリマ出品者」として取引トークできます
-                        </p>
-                      )}
                     </div>
                   )}
                   <div
@@ -3130,7 +3342,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     type="file"
                     accept="image/*"
                     multiple
-                    disabled={composeImages.length >= BOARD_MAX_IMAGES}
+                    disabled={composeImages.length >= effectiveMaxBoardImages}
                     onChange={(e) => {
                       void handleSelectComposeImages(e.target.files);
                       e.target.value = '';
@@ -3142,7 +3354,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     type="file"
                     accept="image/*"
                     capture="environment"
-                    disabled={composeImages.length >= BOARD_MAX_IMAGES}
+                    disabled={composeImages.length >= effectiveMaxBoardImages}
                     onChange={(e) => {
                       void handleSelectComposeImages(e.target.files);
                       e.target.value = '';
@@ -3156,25 +3368,27 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         <div className="space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[12px] font-semibold text-[var(--kn-text-primary)] font-num">
-                              写真 {composeImages.length}枚選択中 ({composeImages.length}/{BOARD_MAX_IMAGES})
+                              写真 {composeImages.length}枚選択中 ({composeImages.length}/{effectiveMaxBoardImages})
                             </span>
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={composeHdMode}
-                              onClick={() => setComposeHdMode((v) => !v)}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition smooth-tap ${
-                                composeHdMode
-                                  ? 'bg-[#2563EB] text-white'
-                                  : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
-                              }`}
-                            >
-                              <span>{composeHdMode ? '高画質 1920px' : '標準画質 1200px'}</span>
-                            </button>
+                            {!props.isGuest && (
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={composeHdMode}
+                                onClick={() => setComposeHdMode((v) => !v)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition smooth-tap ${
+                                  composeHdMode
+                                    ? 'bg-[#2563EB] text-white'
+                                    : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                                }`}
+                              >
+                                <span>{composeHdMode ? '高画質 1920px' : '標準画質 1200px'}</span>
+                              </button>
+                            )}
                           </div>
 
                           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
-                            {composeImages.length < BOARD_MAX_IMAGES && (
+                            {composeImages.length < effectiveMaxBoardImages && (
                               <button
                                 type="button"
                                 aria-label="写真を追加"
@@ -3182,7 +3396,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                 className="w-[72px] h-[72px] shrink-0 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] flex flex-col items-center justify-center gap-1 text-[var(--kn-text-secondary)] smooth-tap"
                               >
                                 <span className="text-[18px] leading-none font-medium">+</span>
-                                <span className="text-[11px] font-semibold font-num">{composeImages.length}/{BOARD_MAX_IMAGES}</span>
+                                <span className="text-[11px] font-semibold font-num">{composeImages.length}/{effectiveMaxBoardImages}</span>
                               </button>
                             )}
                             {composeImages.map((item) => (
@@ -3592,7 +3806,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                             onClick={() => {
                               if (
                                 requireAuthForGuest(
-                                  '出品者へのメッセージには在学生認証（.ac.jp）が必要です。',
+                                  '出品者へのメッセージには在学生認証が必要です。',
                                   '在学生認証が必要です'
                                 )
                               ) {
@@ -3934,12 +4148,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     onChange={(e) => setCommentInput(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && commentInput.trim()) {
-                        if (
-                          requireAuthForGuest(
-                            '掲示板へのコメント・返信には、在学生認証（.ac.jp）が必要です。',
+                        if (props.isGuest && !isGuestWritableBoardName(activePost.board)) {
+                          props.onRequireAuthGate?.(
+                            `「${activePost.board}」へのコメントには、在学生認証が必要です。`,
                             'コメントするには在学生認証が必要です'
-                          )
-                        ) {
+                          );
                           return;
                         }
                         props.onAddComment(activePost.id, commentInput.trim(), replyToLabel ?? undefined);
@@ -3947,19 +4160,18 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         setReplyToLabel(null);
                       }
                     }}
-                    placeholder={activePost.isMine ? '返信を入力...' : '匿名でコメントを入力...'}
+                    placeholder={activePost.isMine ? '返信を入力' : 'コメントを入力'}
                     className="flex-1 min-w-0 rounded-full bg-[var(--kn-surface-subtle)] px-4 py-2.5 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-1 focus:ring-[var(--kn-border-strong)]"
                   />
                   <button
                     type="button"
                     disabled={!commentInput.trim()}
                     onClick={() => {
-                      if (
-                        requireAuthForGuest(
-                          '掲示板へのコメント・返信には、在学生認証（.ac.jp）が必要です。',
+                      if (props.isGuest && !isGuestWritableBoardName(activePost.board)) {
+                        props.onRequireAuthGate?.(
+                          `「${activePost.board}」へのコメントには、在学生認証が必要です。`,
                           'コメントするには在学生認証が必要です'
-                        )
-                      ) {
+                        );
                         return;
                       }
                       if (!commentInput.trim()) return;

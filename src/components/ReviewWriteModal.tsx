@@ -221,8 +221,8 @@ export function ReviewWriteModal({
                   {celebrationStock !== null
                     ? '初回3件のレビュー投稿を達成しました'
                     : isFirstEventActive
-                      ? '50文字以上のレビュー（初回特典イベント対象）'
-                      : '30文字以上のレビュー・星評価を選んで投稿'}
+                      ? '50文字以上'
+                      : '30文字以上'}
                 </p>
               </div>
               <button
@@ -266,7 +266,7 @@ export function ReviewWriteModal({
                   className="kn-section-card w-full p-3.5 hover:bg-[#F9FAFB] text-left space-y-2 transition-colors smooth-tap"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[11.5px] font-bold text-[var(--kn-text-primary)]">星評価（タップして変更）</span>
+                    <span className="text-[11.5px] font-bold text-[var(--kn-text-primary)]">星評価</span>
                     <span className="text-[11px] font-bold text-[var(--kn-brand)]">大きな画面で選ぶ ›</span>
                   </div>
                   <div className="grid grid-cols-4 gap-1.5 text-center">
@@ -286,7 +286,7 @@ export function ReviewWriteModal({
 
                 <div className="kn-section-card p-3.5 space-y-3">
                   <div className="space-y-1.5">
-                    <div className="text-[11.5px] font-bold text-[var(--kn-text-secondary)]">出席確認（1タップ選択）</div>
+                    <div className="text-[11.5px] font-bold text-[var(--kn-text-secondary)]">出席確認</div>
                     <div className="flex flex-wrap gap-1.5">
                       {ATTENDANCE_CHIPS.map((opt) => (
                         <button
@@ -306,7 +306,7 @@ export function ReviewWriteModal({
                   </div>
 
                   <div className="space-y-1.5">
-                    <div className="text-[11.5px] font-bold text-[var(--kn-text-secondary)]">試験・評価形式（1タップ選択）</div>
+                    <div className="text-[11.5px] font-bold text-[var(--kn-text-secondary)]">試験・評価形式</div>
                     <div className="flex flex-wrap gap-1.5">
                       {EXAM_FORMAT_CHIPS.map((opt) => (
                         <button
@@ -329,7 +329,7 @@ export function ReviewWriteModal({
                 <div className={`kn-section-card p-3.5 flex flex-col gap-1.5 ${swipe.isFullscreen ? 'flex-1 min-h-[180px]' : ''}`}>
                   <div className="flex items-center justify-between text-[11.5px] shrink-0">
                     <span className="font-bold text-[var(--kn-text-secondary)]">
-                      受講コメント（{requiredChars}文字以上 · AI審査対応）
+                      受講コメント
                     </span>
                     <span className={`font-num font-bold ${trimmedLen >= requiredChars && !hasRepeatSpam ? 'text-[#03B26C]' : 'text-[var(--kn-text-muted)]'}`}>
                       {trimmedLen} / {requiredChars}文字

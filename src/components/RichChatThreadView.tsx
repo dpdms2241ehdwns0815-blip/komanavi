@@ -3064,7 +3064,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
       {props.isReadOnlyChannel ? (
         <div className="mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom,0px))] mt-1 px-4 py-3 rounded-2xl bg-[#FFFFFF] border border-black/[0.08] text-center text-[12px] font-semibold text-ink-secondary shadow-[0_2px_10px_rgba(25,31,40,0.04)] shrink-0">
-          {props.readOnlyNoticeText || '配信専用チャンネル（メッセージ送信はできません）'}
+          {props.readOnlyNoticeText || '配信専用チャンネル'}
         </div>
       ) : (
         <RichChatComposer
@@ -3324,7 +3324,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                           <AppIcon name="image" className="w-5 h-5" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">ギャラリー（無圧縮・高画質）</div>
+                          <div className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">ギャラリー</div>
                           <div className="text-[12px] text-[var(--kn-text-muted)] truncate">写真・動画を高画質で送信</div>
                         </div>
                       </button>
