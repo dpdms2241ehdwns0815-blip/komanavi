@@ -35,7 +35,13 @@ GRADE = "B"
 ENTRY_URL = "https://spoon.adm.konan-u.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006"
 
 
-def parse_konan_unipa_row(row_text: str, link_text: str, link_id: str, year: str) -> Optional[Dict[str, Any]]:
+def parse_konan_unipa_row(
+    row_text: str,
+    link_text: str,
+    link_id: str,
+    year: str,
+    faculty_name: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
     norm = re.sub(r"\s+", " ", row_text or "").strip()
     l_norm = re.sub(r"\s+", " ", link_text or "").strip()
     if not l_norm:
@@ -52,7 +58,7 @@ def parse_konan_unipa_row(row_text: str, link_text: str, link_id: str, year: str
         "semester": base.normalize_semester(norm),
         "course_code": code,
         "title": title,
-        "faculty_name": None,
+        "faculty_name": faculty_name,
         "campus_name": "岡本キャンパス",
         "professor_name": None,
         "day": day,
@@ -79,14 +85,14 @@ async def _crawl_konan_async(
     existing_codes: Optional[Set[str]],
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     from playwright.async_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeoutError, async_playwright
-    from lib.public_catalogs import _UNIPA_JSF_FETCH_SCRIPT
+    from lib.public_catalogs import _UNIPA_JSF_FETCH_SCRIPT, extract_unipa_faculty_options
 
     diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
     collected: Dict[str, Dict[str, Any]] = {}
     details_attempted = 0
     detail_cap = max_details if max_details > 0 else (12 if (dry_run and max_pages == 1) else 0)
-    queue: asyncio.Queue[Tuple[str, str, Optional[str], Optional[int]]] = asyncio.Queue()
-    seen_queries: Set[Tuple[str, str, Optional[str], Optional[int]]] = set()
+    queue: asyncio.Queue[Tuple[str, str, str, Optional[str], Optional[int]]] = asyncio.Queue()
+    seen_queries: Set[Tuple[str, str, str, Optional[str], Optional[int]]] = set()
 
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
@@ -125,16 +131,29 @@ async def _crawl_konan_async(
                         raise
                     await asyncio.sleep(2.0)
 
-            jb_vals = await boot_page.evaluate(
-                """() => Array.from(document.querySelectorAll("select[id='funcForm:jbushoCd_input'] option"))
-                    .map(o => (o.value || '').trim()).filter(Boolean)"""
+            raw_cgks = await boot_page.evaluate(
+                """() => Array.from(document.querySelectorAll("select[id='funcForm:cgksSearchType0_input'] option"))
+                    .map(o => [(o.value || '').trim(), (o.textContent || '').replace(/\\s+/g, ' ').trim()])"""
             )
-            if max_faculties == 1:
-                init_tasks = [(jb_vals[0], "", None, None)] if jb_vals else [("", "", "yobi", 0)]
-            elif jb_vals:
-                init_tasks = [(jb, "", None, None) for jb in jb_vals]
+            faculty_opts = extract_unipa_faculty_options(raw_cgks, univ_id=UNIV_ID)
+            faculty_label_map: Dict[str, str] = {val: lbl for val, lbl in faculty_opts}
+
+            if faculty_opts:
+                if max_faculties == 1:
+                    init_tasks = [(faculty_opts[0][0], "", "", None, None)]
+                else:
+                    init_tasks = [(val, "", "", None, None) for val, _ in faculty_opts]
             else:
-                init_tasks = [("", "", "yobi", yi) for yi in range(7)] + [("", "", "jugyoKbn", 5), ("", "", "jugyoKbn", 6)]
+                jb_vals = await boot_page.evaluate(
+                    """() => Array.from(document.querySelectorAll("select[id='funcForm:jbushoCd_input'] option"))
+                        .map(o => (o.value || '').trim()).filter(Boolean)"""
+                )
+                if max_faculties == 1:
+                    init_tasks = [("", jb_vals[0], "", None, None)] if jb_vals else [("", "", "", "yobi", 0)]
+                elif jb_vals:
+                    init_tasks = [("", jb, "", None, None) for jb in jb_vals]
+                else:
+                    init_tasks = [("", "", "", "yobi", yi) for yi in range(7)] + [("", "", "", "jugyoKbn", 5), ("", "", "", "jugyoKbn", 6)]
 
             for item in init_tasks:
                 if item not in seen_queries:
@@ -158,11 +177,12 @@ async def _crawl_konan_async(
                 try:
                     while True:
                         try:
-                            jb_val, gk_val, extra_kind, extra_val = queue.get_nowait()
+                            cgks_val, jb_val, gk_val, extra_kind, extra_val = queue.get_nowait()
                         except asyncio.QueueEmpty:
                             break
                         try:
-                            q_key = (jb_val, gk_val, extra_kind, extra_val)
+                            q_key = (cgks_val, jb_val, gk_val, extra_kind, extra_val)
+                            fac_label = faculty_label_map.get(cgks_val) if cgks_val else None
                             search_ok = False
                             hit_over_1000 = False
                             for s_try in range(2):
@@ -181,9 +201,14 @@ async def _crawl_konan_async(
                                         )
                                     )
                                     await w_pg.evaluate(
-                                        """([yr, jb, gk, cbId]) => {
+                                        """([yr, cgks, jb, gk, cbId]) => {
                                             const inp = document.getElementById('funcForm:kaikoNendo_input');
                                             if (inp) inp.value = yr;
+                                            const cEl = document.getElementById('funcForm:cgksSearchType0_input');
+                                            if (cEl && cgks !== undefined) {
+                                                cEl.value = cgks;
+                                                cEl.dispatchEvent(new Event('change', { bubbles: true }));
+                                            }
                                             const jEl = document.getElementById('funcForm:jbushoCd_input');
                                             if (jEl && jb !== undefined) {
                                                 jEl.value = jb;
@@ -202,7 +227,7 @@ async def _crawl_konan_async(
                                                 }
                                             });
                                         }""",
-                                        [str(year), jb_val, gk_val, cb_id],
+                                        [str(year), cgks_val, jb_val, gk_val, cb_id],
                                     )
                                     async with w_pg.expect_response(_is_unipa_post, timeout=45000):
                                         await w_pg.locator("[id='funcForm:search']").click()
@@ -221,7 +246,7 @@ async def _crawl_konan_async(
                                         observed_once = True
                                         base.observe_list_page(
                                             await w_pg.content(), w_pg.url, method="POST",
-                                            params={"year": year, "jbusho": jb_val, "gakki": gk_val, "extra": cb_id or "ALL"},
+                                            params={"year": year, "cgks": cgks_val, "jbusho": jb_val, "gakki": gk_val, "extra": cb_id or "ALL"},
                                             global_total=False,
                                         )
                                     search_ok = True
@@ -239,12 +264,12 @@ async def _crawl_konan_async(
                                         print(f"  [KONAN-WARN] partition={q_key} failed after 2 attempts", flush=True)
 
                             if hit_over_1000:
-                                sub_tasks: List[Tuple[str, str, Optional[str], Optional[int]]] = []
+                                sub_tasks: List[Tuple[str, str, str, Optional[str], Optional[int]]] = []
                                 if not gk_val:
-                                    sub_tasks = [(jb_val, gk_sub, extra_kind, extra_val) for gk_sub in ("01", "02")]
+                                    sub_tasks = [(cgks_val, jb_val, gk_sub, extra_kind, extra_val) for gk_sub in ("01", "02")]
                                 elif extra_kind is None:
-                                    sub_tasks = [(jb_val, gk_val, "yobi", yi) for yi in range(7)] + [
-                                        (jb_val, gk_val, "jugyoKbn", kb) for kb in (5, 6)
+                                    sub_tasks = [(cgks_val, jb_val, gk_val, "yobi", yi) for yi in range(7)] + [
+                                        (cgks_val, jb_val, gk_val, "jugyoKbn", kb) for kb in (5, 6)
                                     ]
                                 for st_item in sub_tasks:
                                     if st_item not in seen_queries:
@@ -269,17 +294,24 @@ async def _crawl_konan_async(
 
                                 pending_konan: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
                                 for item in row_items:
-                                    parsed = parse_konan_unipa_row(item["row_text"], item["link_text"], item["id"], year)
+                                    parsed = parse_konan_unipa_row(
+                                        item["row_text"], item["link_text"], item["id"], year, faculty_name=fac_label
+                                    )
                                     if not parsed or base.v8.is_cancelled_course(parsed["title"]):
                                         continue
-                                    if parsed["course_code"] in collected:
+                                    code = parsed["course_code"]
+                                    if code in collected:
+                                        if fac_label:
+                                            collected[code]["faculty_name"] = base.merge_faculty_names(
+                                                collected[code].get("faculty_name"), fac_label
+                                            )
                                         continue
-                                    collected[parsed["course_code"]] = parsed
-                                    if existing_codes and parsed["course_code"] in existing_codes:
+                                    collected[code] = parsed
+                                    if existing_codes and code in existing_codes:
                                         continue
                                     if detail_cap == 0 or details_attempted < detail_cap:
                                         details_attempted += 1
-                                        pending_konan.append((item, collected[parsed["course_code"]]))
+                                        pending_konan.append((item, collected[code]))
 
                                 if pending_konan:
                                     started_batch = time.monotonic()

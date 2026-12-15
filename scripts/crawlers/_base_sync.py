@@ -131,9 +131,134 @@ def clean_html_to_text(html: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", raw).strip()
 
 
+_FACULTY_STOP_LABELS = (
+    "年次", "クラス", "講義学期", "開講学期", "単位", "必選区分", "学期", "曜日", "時限",
+    "教室", "担当", "教員", "科目コード", "講義コード", "科目ナンバリング", "授業形態",
+    "校地", "使用言語", "履修", "配当年次", "職 名", "職名", "氏 名", "氏名",
+    "Subject Code", "Course Code", "Course Number", "Academic Year",
+)
+_FACULTY_UNIT_HINT_RE = re.compile(
+    r"(?:学部|学群|学域|研究科|学類|学院|学環|学科|専攻|全学|共通|教養|課程|センター|教育|科目|前期課程|後期課程)"
+)
+
+
+def merge_faculty_names(existing: Optional[str], incoming: Optional[str]) -> Optional[str]:
+    """Merge comma-separated faculty/department names cleanly without duplicates."""
+    parts: List[str] = []
+    seen: Set[str] = set()
+    for raw in (existing, incoming):
+        if not raw:
+            continue
+        for token in re.split(r"[,、\n]+", str(raw)):
+            clean = re.sub(r"\s+", " ", token).strip()
+            if not clean:
+                continue
+            key = clean.lower()
+            if key not in seen:
+                seen.add(key)
+                parts.append(clean)
+    return ",".join(parts) if parts else None
+
+
+def _clean_extracted_faculty(val: str) -> Optional[str]:
+    text = re.sub(r"\s+", " ", (val or "")).strip(" ：:\t|｜/／・-")
+    if not text:
+        return None
+    # Strip trailing English translation like `文学部/College of Arts`
+    if "/" in text:
+        left, right = text.split("/", 1)
+        if re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", left) and re.fullmatch(r"[A-Za-z0-9\s&.,\-()'’/]+", right.strip()):
+            text = left.strip()
+    if len(text) > 120 or not _FACULTY_UNIT_HINT_RE.search(text):
+        return None
+    if any(w in text for w in ("参照して", "確認して", "履修登録システム")):
+        return None
+    return text
+
+
+def extract_faculty_from_detail_text(full_text: str) -> Optional[str]:
+    """Extract faculty/department from standard Japanese university syllabus detail text."""
+    if not full_text:
+        return None
+
+    # 1. UTokyo catalog page title: `憲法演習 - 法学部 - 東京大学授業カタログ`
+    m_ut = re.search(r"-\s*([^\-\n]{2,40})\s*-\s*東京大学授業カタログ", full_text[:400])
+    if m_ut:
+        cand = _clean_extracted_faculty(m_ut.group(1))
+        if cand:
+            return cand
+
+    lines = [re.sub(r"\s+", " ", ln).strip() for ln in full_text.splitlines() if ln.strip()]
+
+    # 2. Kyoto KULASIS 3-column header: `(所属部局) / (職 名) / (氏 名) / <faculty>`
+    for idx, ln in enumerate(lines[:60]):
+        if ln in ("(所属部局)", "（所属部局）", "所属部局"):
+            scan = lines[idx + 1 : idx + 6]
+            for cand_ln in scan:
+                if cand_ln.startswith("(") or cand_ln.startswith("（") or cand_ln in ("職 名", "職名", "氏 名", "氏名"):
+                    continue
+                cand = _clean_extracted_faculty(cand_ln)
+                if cand:
+                    return cand
+
+    # 3. Meijo multi-row `全開講対象学科` / `対象研究科・専攻` list (stops at next table header like `年次`)
+    for idx, ln in enumerate(lines[:60]):
+        if ln in ("全開講対象学科", "対象研究科・専攻"):
+            items: List[str] = []
+            for cand_ln in lines[idx + 1 : idx + 25]:
+                if any(cand_ln.startswith(stop) for stop in _FACULTY_STOP_LABELS):
+                    break
+                cand = _clean_extracted_faculty(cand_ln)
+                if cand:
+                    # Normalize `経済学部経済学科` -> `経済学部` / `理工学研究科数学専攻...` -> `理工学研究科`
+                    m_fac = re.match(r"^(.+?(?:学部|研究科|学群|学域|学院|学環))", cand)
+                    items.append(m_fac.group(1) if m_fac else cand)
+            if items:
+                merged = merge_faculty_names(None, ",".join(items))
+                if merged:
+                    return merged
+
+    # 4. Generic labeled key -> value lines (Gakushuin, Rikkyo, Kagoshima, and future portals)
+    label_prefixes = (
+        "科目設置学部/College",
+        "科目設置学部/",
+        "科目設置学部",
+        "開設部門/Faculty・Department",
+        "開設部門",
+        "開講所属",
+        "開講学部・研究科",
+        "開講学部",
+        "開設学部",
+        "対象学部",
+        "開講部局",
+        "所属学部",
+        "学部・研究科",
+    )
+    for idx, ln in enumerate(lines[:80]):
+        for prefix in label_prefixes:
+            if ln == prefix or ln.startswith(prefix + " ") or ln.startswith(prefix + ":") or ln.startswith(prefix + "："):
+                rest = ln[len(prefix) :].strip(" ：:/|｜")
+                if rest and not re.fullmatch(r"[A-Za-z・\s/]+", rest):
+                    cand = _clean_extracted_faculty(rest)
+                    if cand:
+                        return cand
+                # Value may be on the next 1-3 lines (skipping bilingual header rows like `College`)
+                for nxt in lines[idx + 1 : idx + 5]:
+                    if any(nxt.startswith(stop) for stop in _FACULTY_STOP_LABELS):
+                        break
+                    if re.fullmatch(r"[A-Za-z・\s/]+", nxt):
+                        continue
+                    cand = _clean_extracted_faculty(nxt)
+                    if cand:
+                        return cand
+                break
+
+    return None
+
+
 def extract_detail_fields_jp(full_text: str) -> Dict[str, Optional[str]]:
     if not full_text:
-        return {"room": None, "eval_breakdown": None, "exam_info": None, "attendance_policy": None}
+        return {"faculty_name": None, "room": None, "eval_breakdown": None, "exam_info": None, "attendance_policy": None}
 
     def grab(headers: Tuple[str, ...], limit: int = 180) -> Optional[str]:
         for h in headers:
@@ -145,6 +270,7 @@ def extract_detail_fields_jp(full_text: str) -> Dict[str, Optional[str]]:
         return None
 
     return {
+        "faculty_name": extract_faculty_from_detail_text(full_text),
         "room": grab(("教室情報 Classroom", "教室名称", "教室情報", "授業施設", "開講教室", "講義室", "教室"), 60),
         "eval_breakdown": grab(
             (
@@ -267,6 +393,8 @@ def enrich_course_with_detail_text(
     if len(cleaned) > len(str(course.get("raw_syllabus_text") or "")):
         course["raw_syllabus_text"] = cleaned[:FULL_TEXT_CAP]
         flds = extract_detail_fields_jp(course["raw_syllabus_text"])
+        if flds.get("faculty_name") and not str(course.get("faculty_name") or "").strip():
+            course["faculty_name"] = flds["faculty_name"]
         if flds["room"] and (not course.get("room") or course["room"] in ("公開シラバス準拠", "未定")):
             course["room"] = flds["room"]
         if flds["eval_breakdown"]:

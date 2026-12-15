@@ -164,6 +164,43 @@ def _infer_semester_jp(term: str) -> str:
     return "春学期"
 
 
+def infer_tsukuba_faculty(course_code: str) -> Optional[str]:
+    """Map University of Tsukuba official KdB course number prefixes to school/college names."""
+    code = (course_code or "").strip().upper()
+    if not code:
+        return None
+    first = code[0]
+    if first == "0":
+        return "大学院"
+    if first in ("1", "2", "3", "4", "5", "6", "8"):
+        return "全学共通"
+    if first == "9":
+        return "教職・資格課程"
+    if first == "A":
+        return "人文・文化学群"
+    if first == "B":
+        return "社会・国際学群"
+    if first == "C":
+        return "人間学群"
+    if first == "E":
+        return "生命環境学群"
+    if first == "F":
+        return "理工学群"
+    if first == "G":
+        return "情報学群"
+    if first in ("H", "Q"):
+        return "医学群"
+    if first == "W":
+        return "体育専門学群"
+    if first == "Y":
+        return "芸術専門学群"
+    if first in ("U", "V"):
+        return "総合学域群"
+    if first == "X":
+        return "全学共通"
+    return None
+
+
 def parse_kdb_csv_rows(rows: List[Dict[str, str]], year: str) -> List[Dict[str, Any]]:
     courses: List[Dict[str, Any]] = []
     seen_codes: Set[str] = set()
@@ -200,7 +237,7 @@ def parse_kdb_csv_rows(rows: List[Dict[str, str]], year: str) -> List[Dict[str, 
                 "semester": _infer_semester_jp(term),
                 "course_code": code,
                 "title": title[:180],
-                "faculty_name": None,
+                "faculty_name": infer_tsukuba_faculty(code),
                 "campus_name": "筑波キャンパス",
                 "professor_name": prof[:80] if prof else None,
                 "day": day,

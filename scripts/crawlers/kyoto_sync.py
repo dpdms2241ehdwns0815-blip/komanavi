@@ -53,7 +53,7 @@ def parse_kyoto_all_html(html: str, year: str, base_url: str = ENTRY_URL) -> Lis
             "semester": base.normalize_semester(ctx),
             "course_code": code,
             "title": title,
-            "faculty_name": None,
+            "faculty_name": "全学共通" if dept_no.upper() == "LA" else None,
             "campus_name": "吉田キャンパス",
             "professor_name": None,
             "day": day,

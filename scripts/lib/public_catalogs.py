@@ -154,45 +154,84 @@ def _seikei_http(school, *, year, max_pages, max_details, delay, dry_run, existi
     page_limit, detail_limit = _limits(max_pages, max_details, dry_run)
     eff_delay = min(float(delay or 0.0), 0.02)
     http = _SeikeiCampusmateEngine(school["url"], delay_sec=eff_delay)
-    status, url, html, _ = http.fetch(school["url"])
-    diag = {"http_status": status, "final_url": url, "raw_html": html, "pages_crawled": 0, "verified_tier": 1}
+    status, entry_url, entry_html, _ = http.fetch(school["url"])
+    diag = {"http_status": status, "final_url": entry_url, "raw_html": entry_html, "pages_crawled": 0, "verified_tier": 1}
     if status >= 400:
         return [], diag
-    form = BeautifulSoup(html, "html.parser").find("form")
+    entry_soup = BeautifulSoup(entry_html, "html.parser")
+    form = entry_soup.find("form")
     if form is None or not form.select_one(f"select[name='value(nendo)'] option[value='{year}']"):
         return [], diag
-    action, data = http.extract_form_payload(html, str(year))
+
+    base_action, base_data = http.extract_form_payload(entry_html, str(year))
     for field in form.select("select[name]"):
         option = field.select_one("option[selected]") or field.select_one("option")
         if option is not None:
-            data[field["name"]] = str(option.get("value") or "")
-    data.update({"value(nendo)": str(year), "value(methodname)": "sylkougi_search", "buttonName": "searchKougi"})
+            base_data[field["name"]] = str(option.get("value") or "")
+    base_data.update({"value(nendo)": str(year), "value(methodname)": "sylkougi_search", "buttonName": "searchKougi"})
+
+    # Seikei's detail page omits faculty names; partition by `value(kaisyocd)` (15 options) to tag every course.
+    faculty_slices: list[tuple[str, str | None]] = [("", None)]
+    if school["id"] == "seikei":
+        k_opts = [
+            (str(opt.get("value") or "").strip(), re.sub(r"\s+", " ", opt.get_text(" ", strip=True)).strip())
+            for opt in form.select("select[name='value(kaisyocd)'] option")
+            if str(opt.get("value") or "").strip()
+        ]
+        if k_opts:
+            faculty_slices = [(k_opts[0][0], k_opts[0][1])] if (dry_run and max_pages == 1) else k_opts
+
     collected = {}
-    pagination = PaginationGuard(max_pages=page_limit, duplicate_limit=1)
-    for number in range(1, page_limit + 1):
-        status, url, html, _ = http.fetch(urljoin(url, action), method="POST", data=data)
-        diag.update(http_status=status, final_url=url, raw_html=html)
-        if number == 1:
-            base.observe_list_page(html, url, method="POST", params={"value(nendo)": year})
-        if status >= 400:
+    observed_once = False
+    for k_val, k_label in faculty_slices:
+        remaining_pages = max(1, page_limit - diag["pages_crawled"]) if page_limit < 10_000 else page_limit
+        if diag["pages_crawled"] >= page_limit:
             break
-        rows = _campusmate_rows(school, year, html, url)
-        if not pagination.should_continue([row["course_code"] for row in rows]):
-            break
-        collected.update((row["course_code"], row) for row in rows)
-        diag["pages_crawled"] += 1
-        counter = base.parse_site_reported_total(html)
-        if counter is not None and len(collected) >= counter:
-            break
-        if number >= page_limit:
-            break
-        action, data = http.extract_form_payload(html, str(year))
-        data.update({
-            "value(pageCount)": str(number + 1), "value(maxCount)": data.get("value(maxCount)") or "20",
-            "navigateKougiList": "navigateKougiList", "dummy": "dummy",
-        })
-        if delay:
-            time.sleep(delay)
+        action = base_action
+        url = entry_url
+        data = dict(base_data)
+        if k_val:
+            data["value(kaisyocd)"] = k_val
+        slice_seen = set()
+        pagination = PaginationGuard(max_pages=remaining_pages, duplicate_limit=1)
+        for number in range(1, remaining_pages + 1):
+            status, url, html, _ = http.fetch(urljoin(url, action), method="POST", data=data)
+            diag.update(http_status=status, final_url=url, raw_html=html)
+            if not observed_once and number == 1:
+                observed_once = True
+                base.observe_list_page(
+                    html, url, method="POST",
+                    params={"value(nendo)": year, "value(kaisyocd)": k_val or "ALL"},
+                    global_total=(len(faculty_slices) == 1),
+                )
+            if status >= 400:
+                break
+            rows = _campusmate_rows(school, year, html, url)
+            if not pagination.should_continue([row["course_code"] for row in rows]):
+                break
+            for row in rows:
+                code = row["course_code"]
+                slice_seen.add(code)
+                if k_label:
+                    row["faculty_name"] = k_label
+                if code in collected:
+                    if k_label:
+                        collected[code]["faculty_name"] = base.merge_faculty_names(collected[code].get("faculty_name"), k_label)
+                else:
+                    collected[code] = row
+            diag["pages_crawled"] += 1
+            counter = base.parse_site_reported_total(html)
+            if counter is not None and len(slice_seen) >= counter:
+                break
+            if number >= remaining_pages:
+                break
+            action, data = http.extract_form_payload(html, str(year))
+            data.update({
+                "value(pageCount)": str(number + 1), "value(maxCount)": data.get("value(maxCount)") or "20",
+                "navigateKougiList": "navigateKougiList", "dummy": "dummy",
+            })
+            if delay:
+                time.sleep(delay)
     base.enrich_courses_http(http, list(collected.values()), delay_sec=eff_delay,
                              existing_codes=existing_codes, max_details=detail_limit,
                              workers=max(8, base.resolve_detail_workers(univ_id=school["id"])),
@@ -618,6 +657,7 @@ def _sit_static(school, *, year, max_pages, max_faculties, max_details, delay, d
 
 
 _KAGOSHIMA_SECTIONS = {
+    "courseName": "開講所属",
     "overview": "授業概要", "learningGoal": "到達目標", "curriculum": "授業計画",
     "way": "授業方法", "necessaryLearningTime": "授業時間外学習",
     "textbook": "教科書", "referenceDocument": "参考文献", "evaluationCriteria": "成績評価方法",
@@ -667,6 +707,17 @@ def _kagoshima(school, *, year, max_pages, max_details, delay, dry_run, existing
     def codes(group):
         return list(dict.fromkeys(row["code"] for row in data[group]
                                   if str(row["academic_year"]) == str(year) and str(row["language_class"]) == "1"))
+    course_org_map = {
+        str(row["code"]).strip(): str(row.get("name") or row.get("name_en") or "").strip()
+        for row in (data.get("courseList") or [])
+        if str(row.get("academic_year")) == str(year) and str(row.get("language_class")) == "1" and str(row.get("code") or "").strip()
+    }
+    if not course_org_map:
+        course_org_map = {
+            str(row["code"]).strip(): str(row.get("name") or row.get("name_en") or "").strip()
+            for row in (data.get("courseList") or [])
+            if str(row.get("code") or "").strip() and (row.get("name") or row.get("name_en"))
+        }
     size = max(int(item["code"]) for item in data["perPageList"] if str(item["code"]).isdigit())
     filters = {
         "languageClass": "1", "academicYear": str(year), "courseCode": "", "programCodes": [],
@@ -706,8 +757,10 @@ def _kagoshima(school, *, year, max_pages, max_details, delay, dry_run, existing
             if str(row.get("academic_year")) != str(year) or not str(row.get("id")).isdigit():
                 continue
             code = str(row["id"])
+            fac_code = str(row.get("course_code") or "").strip()
             record = _course(school, year, code, row.get("syllabus_name") or row.get("syllabus_name_en"),
                              urljoin(entry, f"/showDetail/ja/{code}"),
+                             faculty=course_org_map.get(fac_code) or None,
                              schedule=" ".join(str(row.get(field) or "") for field in ("semester_name", "day_name", "time_name")),
                              professor=row.get("teacher"))
             rows[code] = record
@@ -731,8 +784,72 @@ _UNIPA_GUEST_URLS = {
     "tohokugakuin": "https://unipa.mytg.tohoku-gakuin.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006",
 }
 
+_UNIPA_VALID_ROOTS = {"大学", "学部", "学部生", "大学院", "大学院修士", "大学院博士", "専攻科", "別科"}
+_KONAN_FACULTY_LABEL_MAP = {
+    "文": "文学部",
+    "理": "理学部",
+    "経済": "経済学部",
+    "法": "法学部",
+    "経営": "経営学部",
+    "理工": "理工学部",
+    "知能情報": "知能情報学部",
+    "マネジメント創造": "マネジメント創造学部",
+    "フロンティア": "フロンティアサイエンス学部",
+    "学部等連携課程": "全学共通",
+    "人文（修士）": "人文科学研究科",
+    "人文（博士）": "人文科学研究科",
+    "自然（修士）": "自然科学研究科",
+    "自然（博士）": "自然科学研究科",
+    "社会（修士）": "社会科学研究科",
+    "社会（博士）": "社会科学研究科",
+    "ビジネス(修士）": "ビジネス研究科",
+    "フロント（修士）": "フロンティアサイエンス研究科",
+    "フロント（博士）": "フロンティアサイエンス研究科",
+    "法学（博士）": "法学研究科",
+}
 
-def _unipa_rows(school, year, raw_rows, guest):
+
+def extract_unipa_faculty_options(
+    raw_options: list[tuple[str, str]] | list[list[str]],
+    univ_id: str = "",
+) -> list[tuple[str, str]]:
+    """Extract clean depth-2 (value, normalized_faculty_label) options from UNIPA `cgksSearchType0_input`."""
+    out: list[tuple[str, str]] = []
+    seen_values: set[str] = set()
+    seen_labels: set[str] = set()
+    for item in raw_options or []:
+        if not item or len(item) < 2:
+            continue
+        val = str(item[0] or "").strip()
+        txt = re.sub(r"\s+", " ", str(item[1] or "")).strip()
+        if not val or not txt or val in seen_values:
+            continue
+        parts = txt.split(" ")
+        if len(parts) != 2:
+            continue
+        root, leaf = parts[0], parts[1]
+        if root not in _UNIPA_VALID_ROOTS:
+            continue
+        if any(skip in leaf for skip in ("非正規", "特別学生", "その他", "科目等", "聴講")):
+            continue
+        if univ_id == "konan":
+            label = _KONAN_FACULTY_LABEL_MAP.get(leaf, leaf)
+        elif univ_id == "kokugakuin" and leaf == "観光まちづくり":
+            label = "観光まちづくり学部"
+        elif root == "大学院" and leaf in ("前期", "後期"):
+            label = f"大学院（{leaf}）"
+        else:
+            label = leaf
+        # Dedupe identical labels (e.g. tohokugakuin B5 & B51 both `人間情報学研究科`)
+        if univ_id != "konan" and label in seen_labels:
+            continue
+        seen_values.add(val)
+        seen_labels.add(label)
+        out.append((val, label))
+    return out
+
+
+def _unipa_rows(school, year, raw_rows, guest, faculty_name=None):
     for row in raw_rows:
         cells = row["cells"]
         if len(cells) < 6:
@@ -742,6 +859,7 @@ def _unipa_rows(school, year, raw_rows, guest):
             continue
         code, title = match.groups()
         course = _course(school, year, code, title.strip(), guest,
+                         faculty=faculty_name,
                          schedule=f"{cells[4]} {cells[0]}", professor=cells[2])
         credits = re.search(r"\d+(?:\.\d+)?", cells[5])
         if credits:
@@ -866,7 +984,7 @@ async def _unipa_parallel_async(school, *, year, page_limit, detail_limit, dry_r
     def _is_kmh_post(resp):
         return resp.request.method == "POST" and urlsplit(resp.url).path.endswith("/Kmh00601.xhtml")
 
-    async def _open_and_search(pg, semester, weekday, is_primary=False, stagger_sec: float = 0.0):
+    async def _open_and_search(pg, semester, weekday, cgks_val="", is_primary=False, stagger_sec: float = 0.0):
         if stagger_sec > 0:
             await asyncio.sleep(stagger_sec)
         attempts_left = 2 if is_primary else 1
@@ -884,6 +1002,21 @@ async def _unipa_parallel_async(school, *, year, page_limit, detail_limit, dry_r
                 if (await y_inp.input_value()) != str(year):
                     await y_inp.fill(str(year))
                     await y_inp.press("Tab")
+                if cgks_val:
+                    await pg.evaluate(
+                        """(val) => {
+                            const sel = document.getElementById('funcForm:cgksSearchType0_input');
+                            if (sel) { sel.value = val; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+                        }""",
+                        cgks_val,
+                    )
+                    try:
+                        await pg.wait_for_function(
+                            "() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()",
+                            timeout=10000,
+                        )
+                    except Exception:
+                        pass
                 if semester is not None:
                     await pg.locator("[id='funcForm:kaikoGakki_input']").select_option(semester, force=True)
                 if weekday is not None:
@@ -936,10 +1069,10 @@ async def _unipa_parallel_async(school, *, year, page_limit, detail_limit, dry_r
                 contexts.append(cx)
                 pages.append(pg)
 
-            async def _read_partition(semester, weekday, remaining):
+            async def _read_partition(semester, weekday, remaining, cgks_val="", faculty_name=None):
                 nonlocal attempts
                 statuses = await asyncio.gather(
-                    *(_open_and_search(pg, semester, weekday, is_primary=(idx == 0), stagger_sec=idx * 0.25) for idx, pg in enumerate(pages))
+                    *(_open_and_search(pg, semester, weekday, cgks_val=cgks_val, is_primary=(idx == 0), stagger_sec=idx * 0.25) for idx, pg in enumerate(pages))
                 )
                 if not statuses[0]:
                     return False
@@ -950,8 +1083,8 @@ async def _unipa_parallel_async(school, *, year, page_limit, detail_limit, dry_r
                 count_text = await pag.inner_text() if await pag.count() else ""
                 base.observe_list_page(
                     f"{listing}\n{count_text}", main_pg.url, method="POST",
-                    params={"year": year, "semester": semester or "", "weekday": weekday},
-                    global_total=semester == "" and weekday is None,
+                    params={"year": year, "cgks": cgks_val, "semester": semester or "", "weekday": weekday},
+                    global_total=(not cgks_val and semester == "" and weekday is None),
                 )
                 pagination = PaginationGuard(max_pages=remaining, duplicate_limit=1)
                 for number in range(remaining):
@@ -960,14 +1093,20 @@ async def _unipa_parallel_async(school, *, year, page_limit, detail_limit, dry_r
                             id: link.id, cells: Array.from(link.closest('tr').cells, cell => cell.innerText.trim())
                         }))"""
                     )
-                    rows = list(_unipa_rows(school, year, raw_rows, guest))
+                    rows = list(_unipa_rows(school, year, raw_rows, guest, faculty_name=faculty_name))
                     if not pagination.should_continue([course["course_code"] for _, course in rows]):
                         break
                     diag["pages_crawled"] += 1
                     pending_rows = []
                     for link_id, course in rows:
                         code = course["course_code"]
-                        collected.setdefault(code, course)
+                        if code in collected:
+                            if faculty_name:
+                                collected[code]["faculty_name"] = base.merge_faculty_names(
+                                    collected[code].get("faculty_name"), faculty_name
+                                )
+                        else:
+                            collected[code] = course
                         if code in visited or (detail_limit and attempts >= detail_limit):
                             continue
                         visited.add(code)
@@ -1015,8 +1154,42 @@ async def _unipa_parallel_async(school, *, year, page_limit, detail_limit, dry_r
                     active_pages = [pg for pg, ok in zip(active_pages, adv) if ok]
                 return True
 
+            faculty_opts: list[tuple[str, str]] = []
+            try:
+                boot_resp = await pages[0].goto(guest, wait_until="domcontentloaded", timeout=25000)
+                if boot_resp and boot_resp.status < 400:
+                    await pages[0].locator("[id='funcForm:search']").wait_for(timeout=18000)
+                    raw_cgks = await pages[0].evaluate(
+                        """() => Array.from(document.querySelectorAll("select[id='funcForm:cgksSearchType0_input'] option"))
+                            .map(o => [(o.value || '').trim(), (o.textContent || '').replace(/\\s+/g, ' ').trim()])"""
+                    )
+                    faculty_opts = extract_unipa_faculty_options(raw_cgks, univ_id=school["id"])
+            except Exception:
+                faculty_opts = []
+
             if dry_run:
-                await _read_partition(None, 0, page_limit)
+                if faculty_opts:
+                    await _read_partition(None, 0, page_limit, cgks_val=faculty_opts[0][0], faculty_name=faculty_opts[0][1])
+                else:
+                    await _read_partition(None, 0, page_limit)
+            elif faculty_opts:
+                for cgks_val, fac_label in faculty_opts:
+                    if diag["pages_crawled"] >= page_limit:
+                        break
+                    rem = max(1, page_limit - diag["pages_crawled"])
+                    if not await _read_partition("", None, rem, cgks_val=cgks_val, faculty_name=fac_label):
+                        for semester in ("01", "02"):
+                            if diag["pages_crawled"] >= page_limit:
+                                break
+                            rem = max(1, page_limit - diag["pages_crawled"])
+                            if not await _read_partition(semester, None, rem, cgks_val=cgks_val, faculty_name=fac_label):
+                                for weekday in range(7):
+                                    if diag["pages_crawled"] >= page_limit:
+                                        break
+                                    await _read_partition(
+                                        semester, weekday, max(1, page_limit - diag["pages_crawled"]),
+                                        cgks_val=cgks_val, faculty_name=fac_label,
+                                    )
             else:
                 if not await _read_partition("", None, page_limit):
                     for semester in ("01", "02"):
@@ -1077,7 +1250,22 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                     year_field.press("Tab")
                 return True
 
-            def apply_search(semester, weekday, keyword=None):
+            def apply_search(semester, weekday, keyword=None, cgks_val=""):
+                if cgks_val:
+                    page.evaluate(
+                        """(val) => {
+                            const sel = document.getElementById('funcForm:cgksSearchType0_input');
+                            if (sel) { sel.value = val; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+                        }""",
+                        cgks_val,
+                    )
+                    try:
+                        page.wait_for_function(
+                            "() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()",
+                            timeout=10000,
+                        )
+                    except Exception:
+                        pass
                 if semester is not None:
                     semester_field.select_option(semester, force=True)
                 if weekday is not None:
@@ -1086,40 +1274,46 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                     )
                 if keyword:
                     page.locator("[id='funcForm:jugyoKamoku']").fill(keyword)
-                with page.expect_response(primeface_post, timeout=18000) as submitted:
+                with page.expect_response(primeface_post, timeout=22000) as submitted:
                     search_button.click()
                 diag["http_status"] = submitted.value.status
                 if submitted.value.status >= 400:
                     diag["raw_html"] = page.content()
                     return False
                 try:
-                    links.first.or_(paginator).first.wait_for(timeout=11000)
+                    links.first.or_(paginator).first.wait_for(timeout=18000)
                 except BrowserTimeout:
                     diag["body_snippet"] = page.locator("body").inner_text()[-500:]
                     diag["raw_html"] = page.content()
                     return False
                 return True
 
-            def read_pages(semester, weekday, remaining):
+            def read_pages(semester, weekday, remaining, cgks_val="", faculty_name=None):
                 nonlocal attempts
                 listing = page.content()
                 count_text = paginator.inner_text() if paginator.count() else ""
                 base.observe_list_page(f"{listing}\n{count_text}", page.url, method="POST",
-                                       params={"year": year, "semester": semester or "", "weekday": weekday},
-                                       global_total=semester == "" and weekday is None)
+                                       params={"year": year, "cgks": cgks_val, "semester": semester or "", "weekday": weekday},
+                                       global_total=(not cgks_val and semester == "" and weekday is None))
                 pagination = PaginationGuard(max_pages=remaining, duplicate_limit=1)
                 for number in range(remaining):
                     raw_rows = links.evaluate_all("""items => items.map(link => ({
                         id: link.id, cells: Array.from(link.closest('tr').cells, cell => cell.innerText.trim())
                     }))""")
-                    rows = list(_unipa_rows(school, year, raw_rows, guest))
+                    rows = list(_unipa_rows(school, year, raw_rows, guest, faculty_name=faculty_name))
                     if not pagination.should_continue([course["course_code"] for _, course in rows]):
                         break
                     diag["pages_crawled"] += 1
                     pending_rows = []
                     for link_id, course in rows:
                         code = course["course_code"]
-                        collected.setdefault(code, course)
+                        if code in collected:
+                            if faculty_name:
+                                collected[code]["faculty_name"] = base.merge_faculty_names(
+                                    collected[code].get("faculty_name"), faculty_name
+                                )
+                        else:
+                            collected[code] = course
                         if code in visited or (detail_limit and attempts >= detail_limit):
                             continue
                         visited.add(code)
@@ -1164,29 +1358,69 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                         arg=old, timeout=10000,
                     )
 
-            if dry_run:
-                # One public Monday partition verifies the launcher without requesting a term-wide list.
-                sample_keyword = "英語" if school["id"] == "kokugakuin" else None
-                if open_search() and apply_search(None, 0, sample_keyword):
-                    read_pages(None, 0, page_limit)
-            else:
-                if open_search() and apply_search("", None):
-                    read_pages("", None, page_limit)
-                else:
-                    # Some installations require a search qualifier for otherwise broad requests.
-                    for semester in ("01", "02"):
-                        if not open_search():
-                            break
-                        if apply_search(semester, None):
-                            read_pages(semester, None, max(0, page_limit - diag["pages_crawled"]))
-                        else:
-                            for weekday in range(7):
-                                if diag["pages_crawled"] >= page_limit or not open_search():
-                                    break
-                                if apply_search(semester, weekday):
-                                    read_pages(semester, weekday, max(0, page_limit - diag["pages_crawled"]))
+            faculty_opts: list[tuple[str, str]] = []
+            if open_search():
+                try:
+                    raw_cgks = page.evaluate(
+                        """() => Array.from(document.querySelectorAll("select[id='funcForm:cgksSearchType0_input'] option"))
+                            .map(o => [(o.value || '').trim(), (o.textContent || '').replace(/\\s+/g, ' ').trim()])"""
+                    )
+                    faculty_opts = extract_unipa_faculty_options(raw_cgks, univ_id=school["id"])
+                except Exception:
+                    faculty_opts = []
+
+                if dry_run:
+                    sample_keyword = "英語" if school["id"] == "kokugakuin" else None
+                    if faculty_opts:
+                        cgks_val, fac_label = faculty_opts[0]
+                        if apply_search(None, 0, sample_keyword, cgks_val=cgks_val):
+                            read_pages(None, 0, page_limit, cgks_val=cgks_val, faculty_name=fac_label)
+                    else:
+                        if apply_search(None, 0, sample_keyword):
+                            read_pages(None, 0, page_limit)
+                elif faculty_opts:
+                    for idx_f, (cgks_val, fac_label) in enumerate(faculty_opts):
                         if diag["pages_crawled"] >= page_limit:
                             break
+                        if idx_f > 0 and not open_search():
+                            break
+                        rem = max(1, page_limit - diag["pages_crawled"])
+                        if apply_search("", None, cgks_val=cgks_val):
+                            read_pages("", None, rem, cgks_val=cgks_val, faculty_name=fac_label)
+                        else:
+                            for semester in ("01", "02"):
+                                if diag["pages_crawled"] >= page_limit or not open_search():
+                                    break
+                                rem = max(1, page_limit - diag["pages_crawled"])
+                                if apply_search(semester, None, cgks_val=cgks_val):
+                                    read_pages(semester, None, rem, cgks_val=cgks_val, faculty_name=fac_label)
+                                else:
+                                    for weekday in range(7):
+                                        if diag["pages_crawled"] >= page_limit or not open_search():
+                                            break
+                                        if apply_search(semester, weekday, cgks_val=cgks_val):
+                                            read_pages(
+                                                semester, weekday, max(1, page_limit - diag["pages_crawled"]),
+                                                cgks_val=cgks_val, faculty_name=fac_label,
+                                            )
+                else:
+                    if apply_search("", None):
+                        read_pages("", None, page_limit)
+                    else:
+                        # Some installations require a search qualifier for otherwise broad requests.
+                        for semester in ("01", "02"):
+                            if not open_search():
+                                break
+                            if apply_search(semester, None):
+                                read_pages(semester, None, max(0, page_limit - diag["pages_crawled"]))
+                            else:
+                                for weekday in range(7):
+                                    if diag["pages_crawled"] >= page_limit or not open_search():
+                                        break
+                                    if apply_search(semester, weekday):
+                                        read_pages(semester, weekday, max(0, page_limit - diag["pages_crawled"]))
+                            if diag["pages_crawled"] >= page_limit:
+                                break
         finally:
             browser.close()
     return list(collected.values()), diag

@@ -30,7 +30,55 @@ GRADE = "B"
 ENTRY_URL = "https://portal.chibatech.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006"
 
 
-def parse_chibatech_unipa_row(row_text: str, link_text: str, link_id: str, year: str) -> Optional[Dict[str, Any]]:
+_CHIBATECH_DEPT_HINTS: Tuple[Tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?:宇宙半導体|\bSS\b|宇宙|半導体)"), "宇宙半導体工学部"),
+    (re.compile(r"(?:情報変革|情工|認知|高度)"), "情報変革科学部"),
+    (re.compile(r"(?:未来変革|デジ|デジタル変革)"), "未来変革科学部"),
+    (re.compile(r"(?:社会システム|経情|経デ|経P|マネジメント|\bPM\b|プロジェクトマネジメント|会計システム|金融)"), "社会システム科学部"),
+    (re.compile(r"(?:情報科学|情報工|情報ネット|\bNS\b|情報\d年|コンピュータ工学|情報メディア)"), "情報科学部"),
+    (re.compile(r"(?:創造工|建築|都市|デザイン科学|インテリア|建設|測量|土質)"), "創造工学部"),
+    (re.compile(r"(?:先進工|未ロ|未来ロボ|ロボット|生命|知能メディア|微生物|生化学)"), "先進工学部"),
+    (re.compile(r"(?:機械|電情|電気|電子|応化|応用化学|材料|ものづくり|量子化学)"), "工学部"),
+)
+
+
+def infer_chibatech_faculty(course_code: str, title: str, row_text: str = "") -> Optional[str]:
+    """Infer Chiba Institute of Technology faculty from official course number & title/department tags."""
+    code = (course_code or "").strip()
+    prefix2 = code[:2]
+    if prefix2 in ("11", "12", "13"):
+        return "全学共通"
+    if prefix2 == "31":
+        return "教職課程"
+    combined = f"{title} {row_text}"
+    if prefix2.startswith("8"):
+        if re.search(r"建築|都市|デザイン|創造", combined):
+            return "創造工学研究科"
+        if re.search(r"ロボット|生命|知能|先進", combined):
+            return "先進工学研究科"
+        if re.search(r"情報|ネットワーク|データ|コンピュータ", combined):
+            return "情報科学研究科"
+        if re.search(r"経営|マネジメント|金融|社会|会計", combined):
+            return "社会システム科学研究科"
+        return "工学研究科"
+    matched: List[str] = []
+    for pat, fac in _CHIBATECH_DEPT_HINTS:
+        if pat.search(title):
+            matched.append(fac)
+    if matched:
+        return base.merge_faculty_names(None, ",".join(matched))
+    if prefix2 in ("21", "22", "23", "25", "29"):
+        return "工学部"
+    return None
+
+
+def parse_chibatech_unipa_row(
+    row_text: str,
+    link_text: str,
+    link_id: str,
+    year: str,
+    faculty_name: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
     norm = re.sub(r"\s+", " ", row_text or "").strip()
     l_norm = re.sub(r"\s+", " ", link_text or "").strip()
     if not l_norm:
@@ -41,13 +89,14 @@ def parse_chibatech_unipa_row(row_text: str, link_text: str, link_id: str, year:
     day, period = base.parse_day_period(norm)
     m_cred = re.search(r"(\d+(?:\.\d+)?)\s*単位", norm)
     credits = float(m_cred.group(1)) if m_cred else 2.0
+    resolved_faculty = faculty_name or infer_chibatech_faculty(code, title, norm)
     return {
         "university_id": UNIV_ID,
         "academic_year": str(year),
         "semester": base.normalize_semester(norm),
         "course_code": code,
         "title": title,
-        "faculty_name": None,
+        "faculty_name": resolved_faculty,
         "campus_name": "津田沼キャンパス" if "津田沼" in norm else "新習志野キャンパス",
         "professor_name": None,
         "day": day,

@@ -1,0 +1,48 @@
+# One-shot scheduled full recrawl for the 12 universities whose R2 bundles lacked `faculty`:
+#   Track A (11): chibatech, gakushuin, kagoshima, kokugakuin, konan, kyoto, meijo,
+#                 rikkyo, seikei, tohokugakuin, utokyo
+#   Tier 0  ( 1): tsukuba (runs automatically inside tier0_tsukuba_csv when crawl_mode=full)
+# Scheduled for 2026-12-16 09:30 JST (00:30 UTC), safely after 00:00-07:00 JST portal maintenance.
+name: KomaNavi 12-Univ Faculty Backfill (2026-12-16 09:30 JST)
+
+on:
+  schedule:
+    # 2026-12-16 00:30 UTC == 2026-12-16 09:30 JST
+    - cron: '30 0 16 12 *'
+  workflow_dispatch:
+
+jobs:
+  year_guard:
+    name: One-shot 2026 guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      should_run: ${{ steps.check.outputs.should_run }}
+    steps:
+      - name: Allow manual dispatch or 2026-12-16 schedule only
+        id: check
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]] || [[ "$(date -u +%Y-%m-%d)" == "2026-12-16" ]]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "Skipped expired one-shot schedule ($(date -u +%Y-%m-%d))." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  run_faculty_backfill:
+    needs: year_guard
+    if: needs.year_guard.outputs.should_run == 'true'
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    uses: ./.github/workflows/komanavi_v2_55univ_factory.yml
+    secrets: inherit
+    with:
+      academic_year: '2026'
+      crawl_mode: 'full'
+      target_univs: 'chibatech,gakushuin,kagoshima,kokugakuin,konan,kyoto,meijo,rikkyo,seikei,tohokugakuin,utokyo'
+      track_b_mode: 'skip'
+      max_univ_seconds: '5400'
+      relay_depth: '0'
+      auto_heal_mode: 'pr_and_issue'

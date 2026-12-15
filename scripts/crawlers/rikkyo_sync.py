@@ -30,9 +30,33 @@ GRADE = "A"
 TOP_URL = "https://sy.rikkyo.ac.jp/web/web_search.php"
 
 
-def parse_rikkyo_list_html(html: str, base_url: str, year: str) -> List[Dict[str, Any]]:
+def parse_rikkyo_gakubu_map(html: str) -> Dict[str, str]:
+    """Parse `<select name="gakubu">` Japanese faculty labels from the Rikkyo search form."""
+    if not html:
+        return {}
+    soup = BeautifulSoup(html, "lxml")
+    mapping: Dict[str, str] = {}
+    for sel in soup.select("select[name='gakubu']"):
+        for opt in sel.select("option[value]"):
+            val = str(opt.get("value") or "").strip()
+            txt = re.sub(r"\s+", " ", opt.get_text(" ", strip=True)).strip()
+            if not val or not txt:
+                continue
+            # Prefer Japanese option label over the duplicate English select
+            if val not in mapping or re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", txt):
+                mapping[val] = txt
+    return mapping
+
+
+def parse_rikkyo_list_html(
+    html: str,
+    base_url: str,
+    year: str,
+    gakubu_map: Optional[Dict[str, str]] = None,
+) -> List[Dict[str, Any]]:
     soup = BeautifulSoup(html, "lxml")
     out: Dict[str, Dict[str, Any]] = {}
+    gmap = gakubu_map or {}
     for a in soup.find_all("a", href=re.compile(r"preview\.php\?", re.I)):
         href = urllib.parse.urljoin(base_url, a["href"])
         qs = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
@@ -46,13 +70,15 @@ def parse_rikkyo_list_html(html: str, base_url: str, year: str) -> List[Dict[str
             continue
         ctx = re.sub(r"\s+", " ", a.parent.get_text(" ", strip=True)).strip() if a.parent else title
         day, period = base.parse_day_period(ctx)
+        gakubu_id = (qs.get("gakubu_id") or [""])[0].strip()
+        faculty_name = gmap.get(gakubu_id) if gakubu_id else None
         out[code] = {
             "university_id": UNIV_ID,
             "academic_year": str(year),
             "semester": base.normalize_semester(ctx),
             "course_code": code,
             "title": title,
-            "faculty_name": None,
+            "faculty_name": faculty_name,
             "campus_name": None,
             "professor_name": None,
             "day": day,
@@ -80,8 +106,11 @@ def crawl_courses(
     collected: Dict[str, Dict[str, Any]] = {}
     diag: Dict[str, Any] = {"http_status": None, "final_url": TOP_URL, "body_snippet": "", "pages_crawled": 0}
 
+    gakubu_map: Dict[str, str] = {}
     try:
-        engine.fetch(TOP_URL)
+        top_st, _, top_html, _ = engine.fetch(TOP_URL)
+        if top_st < 400 and top_html:
+            gakubu_map = parse_rikkyo_gakubu_map(top_html)
     except Exception:
         pass
 
@@ -105,7 +134,7 @@ def crawl_courses(
         diag.update({"http_status": status, "final_url": final_url, "body_snippet": html[:500]})
         if status >= 400:
             break
-        rows = parse_rikkyo_list_html(html, final_url, year)
+        rows = parse_rikkyo_list_html(html, final_url, year, gakubu_map=gakubu_map)
         if not guard.should_continue([r["course_code"] for r in rows]):
             break
         diag["pages_crawled"] = guard.pages_seen
