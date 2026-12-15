@@ -937,7 +937,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               <AppIcon name="chevronLeft" className="w-4 h-4" />
               <span>{signupStep === 1 ? 'ログイン' : '戻る'}</span>
             </button>
-            <span className="font-num text-[11.5px] font-semibold text-[var(--kn-text-muted)]">
+            <span className="font-num text-[12px] font-semibold text-[var(--kn-text-muted)]">
               新規登録 {signupStep} / 3
             </span>
           </div>
@@ -955,7 +955,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               <div className="shrink-0 bg-[var(--kn-surface)] rounded-[var(--kn-radius-card)] px-4 py-3 flex items-center justify-between gap-3">
                 <label
                   htmlFor="signup-admission-year"
-                  className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] shrink-0"
+                  className="text-[14px] font-semibold text-[var(--kn-text-primary)] shrink-0"
                 >
                   入学年度
                 </label>
@@ -972,7 +972,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                         props.onChangeYear(deriveGradeFromAdmissionYear(yr, selectedUniversity.name));
                       }
                     }}
-                    className="appearance-none bg-transparent pr-5 py-0.5 text-right text-[13.5px] font-semibold text-[var(--kn-brand)] focus:outline-none"
+                    className="appearance-none bg-transparent pr-5 py-0.5 text-right text-[14px] font-semibold text-[var(--kn-brand)] focus:outline-none"
                   >
                     <option value="" disabled hidden>
                       選択してください
@@ -1008,7 +1008,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                     value={uniQuery}
                     onChange={(e) => setUniQuery(e.target.value)}
                     placeholder="大学名・エリアで検索"
-                    className="min-w-0 flex-1 bg-transparent text-[13.5px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
+                    className="min-w-0 flex-1 bg-transparent text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
                   />
                   {uniQuery ? (
                     <button
@@ -1068,7 +1068,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                               style={{ backgroundColor: dotColor }}
                             />
                             <div className="min-w-0">
-                              <div className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">
+                              <div className="text-[14px] font-semibold text-[var(--kn-text-primary)] truncate">
                                 {uMeta.name}
                               </div>
                               <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">
@@ -1097,7 +1097,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 <h1 className="text-[22px] font-bold tracking-[-0.03em] text-[var(--kn-text-primary)] leading-tight">
                   プロフィール設定
                 </h1>
-                <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--kn-text-secondary)]">
+                <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--kn-text-secondary)]">
                   <span
                     aria-hidden="true"
                     className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -1132,7 +1132,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                     if (profileStepError) setProfileStepError(null);
                   }}
                   placeholder="ニックネームを入力"
-                  className="kn-input w-full px-3.5 py-2.5 text-[14px] font-semibold rounded-[14px]"
+                  className="kn-input w-full px-3.5 py-2.5 text-[14px] font-semibold rounded-[12px]"
                 />
                 <p className="text-[11px] text-[var(--kn-text-muted)] leading-relaxed">
                   ※ 掲示板の「匿名投稿」では表示されません。あとからマイページでいつでも変更できます。
@@ -1177,7 +1177,7 @@ export function OnboardingView(props: OnboardingViewProps) {
 
                 {profileImageMode === 'photo' ? (
                   <div className="space-y-2.5">
-                    <label className="w-full rounded-[16px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-dashed border-[var(--kn-border-strong)] p-4 flex items-center gap-3.5 cursor-pointer transition-colors">
+                    <label className="w-full rounded-[18px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-dashed border-[var(--kn-border-strong)] p-4 flex items-center gap-3.5 cursor-pointer transition-colors">
                       {props.customPhotoUrl ? (
                         <UserAvatar
                           doodleIdx={props.doodleIdx}
@@ -1190,10 +1190,10 @@ export function OnboardingView(props: OnboardingViewProps) {
                         </span>
                       )}
                       <div className="min-w-0 flex-1">
-                        <div className="text-[13.5px] font-bold text-[var(--kn-text-primary)]">
+                        <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">
                           {props.customPhotoUrl ? '写真を変更する' : 'ライブラリから写真を選ぶ'}
                         </div>
-                        <div className="text-[11.5px] text-[var(--kn-text-secondary)] mt-0.5 leading-snug">
+                        <div className="text-[12px] text-[var(--kn-text-secondary)] mt-0.5 leading-snug">
                           {props.customPhotoUrl
                             ? 'タップして別の写真をアップロードできます'
                             : '「基本アイコン」から35種類のイラストも選べます'}
@@ -1233,7 +1233,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                           <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
                             基本アイコン（全35種）
                           </div>
-                          <div className="text-[11.5px] text-[var(--kn-text-secondary)] truncate mt-0.5">
+                          <div className="text-[12px] text-[var(--kn-text-secondary)] truncate mt-0.5">
                             No.{(DOODLE_LIST[props.doodleIdx] ?? DOODLE_LIST[0]).no} {(DOODLE_LIST[props.doodleIdx] ?? DOODLE_LIST[0]).name}
                           </div>
                         </div>
@@ -1270,7 +1270,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                             >
                               <UserAvatar doodleIdx={idx} sizeClass="w-9 h-9" />
                               <span
-                                className={`font-num text-[10px] mt-0.5 ${
+                                className={`font-num text-[11px] mt-0.5 ${
                                   isSel ? 'font-bold text-[var(--kn-brand)]' : 'text-[var(--kn-text-secondary)]'
                                 }`}
                               >
@@ -1300,7 +1300,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 <h1 className="text-[22px] font-bold tracking-[-0.03em] text-[var(--kn-text-primary)] leading-tight">
                   大学メール認証
                 </h1>
-                <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--kn-text-secondary)]">
+                <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--kn-text-secondary)]">
                   <span
                     aria-hidden="true"
                     className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -1353,7 +1353,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                       type="button"
                       disabled={otpSending || resendLeft > 0}
                       onClick={() => void handleSendSignupOtp()}
-                      className="px-3 py-1.5 kn-control bg-[#191F28] text-[#FFFFFF] text-[11.5px] font-bold shrink-0 disabled:opacity-45 kn-press"
+                      className="px-3 py-1.5 kn-control bg-[#191F28] text-[#FFFFFF] text-[12px] font-bold shrink-0 disabled:opacity-45 kn-press"
                     >
                       {otpSending
                         ? '送信中...'
@@ -1414,7 +1414,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                       type="button"
                       disabled={otpVerifying || otpVerified || otp.length !== OTP_LENGTH}
                       onClick={() => void handleVerifySignupOtp()}
-                      className={`px-3.5 py-1.5 kn-control text-[11.5px] font-bold shrink-0 disabled:opacity-45 kn-press ${
+                      className={`px-3.5 py-1.5 kn-control text-[12px] font-bold shrink-0 disabled:opacity-45 kn-press ${
                         otpVerified
                           ? 'crayon-green-badge'
                           : otp.length === OTP_LENGTH
@@ -1446,7 +1446,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                         if (signupError) setSignupError(null);
                       }}
                       placeholder="8文字以上のパスワードを設定"
-                      className="min-w-0 flex-1 bg-transparent py-0.5 text-[14.5px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
+                      className="min-w-0 flex-1 bg-transparent py-0.5 text-[15px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
                     />
                     <button
                       type="button"
@@ -1466,7 +1466,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               </div>
 
               {otpDeliveryHint && (
-                <p className="px-1 text-[11.5px] font-medium text-[#027648]">
+                <p className="px-1 text-[12px] font-medium text-[#027648]">
                   {otpDeliveryHint}
                 </p>
               )}
@@ -1474,7 +1474,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               {otpError && (
                 <div
                   role="alert"
-                  className="px-1 text-[11.5px] font-semibold text-[var(--kn-status-danger)] space-y-1 break-words [word-break:normal] leading-relaxed"
+                  className="px-1 text-[12px] font-semibold text-[var(--kn-status-danger)] space-y-1 break-words [word-break:normal] leading-relaxed"
                 >
                   <div>{otpError}</div>
                   {cooldownDaysLeft !== null && (
@@ -1509,7 +1509,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                     私は18歳以上であり、利用規約およびプライバシーポリシーに同意します
                   </span>
                 </label>
-                <div className="px-4 py-2.5 flex items-center justify-between gap-2 text-[11.5px]">
+                <div className="px-4 py-2.5 flex items-center justify-between gap-2 text-[12px]">
                   <div className="flex items-center gap-3 font-medium text-[var(--kn-text-secondary)]">
                     <button
                       type="button"
@@ -1665,7 +1665,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   <div className="space-y-1.5">
                     <label
                       htmlFor="forgot-pw-email"
-                      className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
+                      className="block text-[12px] font-semibold text-[var(--kn-text-secondary)]"
                     >
                       大学メールアドレス
                     </label>
@@ -1686,7 +1686,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                     />
                   </div>
 
-                  <p className="text-[10.5px] leading-relaxed text-[var(--kn-text-muted)]">
+                  <p className="text-[11px] leading-relaxed text-[var(--kn-text-muted)]">
                     入力アドレスは認証とメール配信のため処理されます。登録の有無にかかわらず同じ受付画面を表示します。
                   </p>
 
@@ -1701,7 +1701,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 </>
               ) : (
                 <div className="space-y-3">
-                  <div className="px-0.5 text-[11.5px] font-semibold text-[#027648] space-y-1">
+                  <div className="px-0.5 text-[12px] font-semibold text-[#027648] space-y-1">
                     <div className="break-all">
                       コードを送りました（10分以内に入力）。届かない場合は迷惑メールを確認してください。
                     </div>
@@ -1745,7 +1745,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                     <div className="flex items-center justify-between gap-2">
                       <label
                         htmlFor="forgot-pw-code"
-                        className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
+                        className="text-[12px] font-semibold text-[var(--kn-text-secondary)]"
                       >
                         確認コード（{OTP_LENGTH}桁）
                       </label>
@@ -1777,7 +1777,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   <div className="space-y-1.5">
                     <label
                       htmlFor="forgot-pw-new"
-                      className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
+                      className="block text-[12px] font-semibold text-[var(--kn-text-secondary)]"
                     >
                       新しいパスワード（{MIN_PASSWORD_LENGTH}文字以上）
                     </label>
@@ -1808,7 +1808,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   <div className="space-y-1.5">
                     <label
                       htmlFor="forgot-pw-confirm"
-                      className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)]"
+                      className="block text-[12px] font-semibold text-[var(--kn-text-secondary)]"
                     >
                       新しいパスワード（確認用）
                     </label>
@@ -1829,7 +1829,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               )}
 
               {forgotPwError && (
-                <p role="alert" className="text-[11.5px] font-semibold text-[var(--kn-status-danger)] break-words [word-break:normal] leading-relaxed">
+                <p role="alert" className="text-[12px] font-semibold text-[var(--kn-status-danger)] break-words [word-break:normal] leading-relaxed">
                   {forgotPwError}
                 </p>
               )}
@@ -1838,7 +1838,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 <button
                   type="submit"
                   disabled={forgotPwSent ? forgotPwConfirming : forgotPwSending}
-                  className="w-full py-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13.5px] font-bold disabled:opacity-50 smooth-tap"
+                  className="w-full py-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-50 smooth-tap"
                 >
                   {forgotPwSent
                     ? forgotPwConfirming
@@ -1851,7 +1851,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 <button
                   type="button"
                   onClick={() => setForgotPwOpen(false)}
-                  className="w-full py-2.5 rounded-xl bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[12.5px] font-semibold smooth-tap"
+                  className="w-full py-2.5 rounded-xl bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[13px] font-semibold smooth-tap"
                 >
                   閉じる
                 </button>
@@ -1874,10 +1874,10 @@ export function OnboardingView(props: OnboardingViewProps) {
             <div className="relative w-full max-w-[min(100%,352px)] overflow-hidden rounded-[var(--kn-radius-sheet)] bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-3.5 anim-pop-burst">
               <div className="flex items-start justify-between gap-2 min-w-0">
                 <div className="min-w-0 flex-1">
-                  <h2 id="onboarding-perm-title" className="text-[15.5px] font-bold text-[var(--kn-text-primary)]">
+                  <h2 id="onboarding-perm-title" className="text-[16px] font-bold text-[var(--kn-text-primary)]">
                     アプリ権限設定
                   </h2>
-                  <p className="text-[11.5px] text-[var(--kn-text-secondary)] mt-0.5 break-words [word-break:normal] whitespace-normal">
+                  <p className="text-[12px] text-[var(--kn-text-secondary)] mt-0.5 break-words [word-break:normal] whitespace-normal">
                     休講通知や写真保存に使う権限を確認・設定できます
                   </p>
                 </div>
@@ -1920,10 +1920,10 @@ export function OnboardingView(props: OnboardingViewProps) {
                           <AppIcon name={item.icon} className="w-3.5 h-3.5" />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] truncate">
+                          <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">
                             {item.title}
                           </div>
-                          <div className="text-[10.5px] text-[var(--kn-text-secondary)] truncate">{item.desc}</div>
+                          <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">{item.desc}</div>
                         </div>
                       </div>
                       <span
@@ -1945,7 +1945,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               <button
                 type="button"
                 onClick={() => setPermModalOpen(false)}
-                className="w-full py-2.5 rounded-xl bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[12.5px] font-semibold smooth-tap"
+                className="w-full py-2.5 rounded-xl bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[13px] font-semibold smooth-tap"
               >
                 閉じる
               </button>
@@ -1979,7 +1979,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               <button
                 type="button"
                 onClick={() => setOtpVerifiedPopupOpen(false)}
-                className="mt-5 w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[14.5px] font-bold smooth-tap"
+                className="mt-5 w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[15px] font-bold smooth-tap"
               >
                 次へ進む
               </button>

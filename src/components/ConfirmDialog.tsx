@@ -32,30 +32,32 @@ export function ConfirmDialog({
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-[80] flex items-center justify-center p-5">
-        <div onClick={onCancel} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+        <div onClick={onCancel} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           role="dialog"
           aria-modal="true"
           aria-label={title}
           data-modal-autofocus="true"
           tabIndex={-1}
-          className="relative w-full max-w-[330px] bg-[#FFFFFF] rounded-[26px] p-5 shadow-[0_20px_50px_rgba(25,31,40,0.16)] anim-pop space-y-3"
+          className="relative w-full max-w-[332px] bg-[var(--kn-surface)] rounded-[24px] p-5 shadow-[var(--kn-shadow-sheet)] anim-pop space-y-3"
         >
-          <h3 className="text-[16px] font-bold tracking-[-0.015em] text-ink-primary leading-snug">{title}</h3>
-          <p className="text-[12.5px] text-[var(--kn-text-muted)] leading-relaxed whitespace-pre-line">{message}</p>
+          <h3 className="text-[16px] font-bold tracking-[-0.015em] text-[var(--kn-text-primary)] leading-snug">{title}</h3>
+          <p className="text-[13px] text-[var(--kn-text-secondary)] leading-relaxed whitespace-pre-line">{message}</p>
           <div className="grid grid-cols-2 gap-2 pt-1.5">
             <button
               type="button"
               onClick={onCancel}
-              className="py-2.5 rounded-[14px] bg-surface-subtle hover:bg-[#E5E8EB] text-[13px] font-semibold text-[#333D4B] smooth-tap"
+              className="py-2.5 rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[13px] font-semibold text-[var(--kn-text-primary)] transition-colors smooth-tap"
             >
               {cancelLabel}
             </button>
             <button
               type="button"
               onClick={onConfirm}
-              className={`py-2.5 rounded-[14px] text-[13px] font-bold smooth-tap ${
-                danger ? 'bg-[#F04452] text-[#FFFFFF]' : 'bg-[#191F28] text-[#FFFFFF]'
+              className={`py-2.5 rounded-[14px] text-[13px] font-bold transition-colors smooth-tap ${
+                danger
+                  ? 'bg-[#F04452] hover:bg-[#DC2626] text-[#FFFFFF]'
+                  : 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
               }`}
             >
               {confirmLabel}

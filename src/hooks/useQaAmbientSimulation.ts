@@ -214,34 +214,8 @@ export function useQaAmbientSimulation({
           const peer =
             candidates.length > 0
               ? candidates[Math.floor(Math.random() * candidates.length)]
-              : prev[0];
-          if (!peer) {
-            const promptText = QA_DM_CONVERSATION_PROMPTS[step % QA_DM_CONVERSATION_PROMPTS.length];
-            const replyText = generateQaDmReply(targetPeerName, promptText, '友だち');
-            sentBody = replyText;
-            return [
-              {
-                id: `dm_ai_${stamp}`,
-                category: '友だち',
-                name: targetPeerName,
-                sub: '法学部 3回生',
-                doodleIdx: 26,
-                unread: true,
-                time: 'たった今',
-                lastMessageAt: nowIso,
-                messages: [
-                  {
-                    id: `dm_msg_${stamp}`,
-                    from: 'them',
-                    text: replyText,
-                    time: 'たった今',
-                    createdAtIso: nowIso,
-                  },
-                ],
-              },
-              ...prev,
-            ];
-          }
+              : null;
+          if (!peer) return prev;
           targetThreadId = peer.id;
           targetPeerName = peer.name;
           const history = peer.messages.slice(-5).map((m) => ({ from: m.from, text: m.text }));

@@ -38,7 +38,7 @@ export function AuthGateSheet({
         aria-labelledby="auth-gate-sheet-title"
         className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
       >
-        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div className="relative w-full max-w-[min(100%,360px)] rounded-3xl bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-4 anim-up">
           <div className="flex items-start justify-between gap-2.5">
             <div className="min-w-0 flex-1 space-y-1">
@@ -63,7 +63,7 @@ export function AuthGateSheet({
           </div>
 
           {reasonText && (
-            <p className="text-[12.5px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal] whitespace-normal">
+            <p className="text-[13px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal] whitespace-normal">
               {reasonText}
             </p>
           )}
@@ -155,11 +155,11 @@ export function GuestTurnstileHost({ disabled = false }: { disabled?: boolean })
         <div className="relative w-full max-w-[min(100%,350px)] rounded-3xl bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-3.5 anim-up">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-[14.5px] font-bold text-[var(--kn-text-primary)]">
-                AI機能のセキュリティ確認
+              <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)]">
+                セキュリティ確認
               </h3>
-              <p className="text-[11.5px] text-[var(--kn-text-secondary)] mt-0.5">
-                認証後にAI解析を開始します
+              <p className="text-[12px] text-[var(--kn-text-secondary)] mt-0.5">
+                確認後すぐに続行します
               </p>
             </div>
             <button
@@ -218,7 +218,7 @@ export function GuestMigrationConflictModal({
             >
               サーバーにも登録済みの時間割があります
             </h2>
-            <p className="text-[12.5px] text-[var(--kn-text-secondary)] leading-[1.6]">
+            <p className="text-[13px] text-[var(--kn-text-secondary)] leading-[1.6]">
               残す時間割を選んでください
             </p>
           </div>
@@ -227,7 +227,7 @@ export function GuestMigrationConflictModal({
             <button
               type="button"
               onClick={onChooseServer}
-              className="w-full py-3.5 px-4 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13.5px] font-bold smooth-tap"
+              className="w-full py-3.5 px-4 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold smooth-tap"
             >
               サーバーの時間割を読み込む（推奨）
             </button>

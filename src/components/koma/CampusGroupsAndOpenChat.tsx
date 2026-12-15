@@ -37,7 +37,7 @@ import {
   hasRecentSystemNotice,
   reconcileOptimisticChatMessages,
 } from '@/lib/chatEngine';
-import { createSystemChatEvent } from '@/lib/chatMessageEnvelope';
+import { buildChatSystemEventText, createSystemChatEvent } from '@/lib/chatMessageEnvelope';
 import {
   formatChatBubbleTime,
   formatChatDateDividerLabel,
@@ -89,6 +89,7 @@ import { ScheduleFormFields } from '@/components/koma/ScheduleFormFields';
 import type { KomaProfile } from '@/types/komanavi';
 import {
   campusGroupError,
+  deleteCampusGroup,
   fetchCampusGroupMessages,
   fetchCampusGroups,
   sendCampusGroupMessage,
@@ -97,6 +98,16 @@ import {
   updateCampusGroup,
   uploadGroupCoverImage,
 } from '@/lib/campusGroupService';
+import {
+  loadCachedGroupMessages,
+  loadCachedGroupRooms,
+  mergeCachedMessageList,
+  readCachedGroupMessagesSync,
+  readCachedGroupRoomsSync,
+  removeCachedGroupRoom,
+  saveCachedGroupMessages,
+  saveCachedGroupRooms,
+} from '@/lib/localChatStore';
 import { supabase } from '@/lib/supabase';
 import { getUniversityId, submitChatSafetyReport } from '@/lib/komanaviService';
 import { cleanSearchInput } from '@/lib/searchInput';
@@ -308,7 +319,7 @@ const OpenChatComposer = React.memo(function OpenChatComposer({
       {recording ? (
         <div className="flex items-center justify-between gap-2 px-3 py-2 kn-control bg-[#FFFFFF] shadow-[var(--kn-shadow-sm)]">
           <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#191F28] animate-pulse" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[#191F28] kn-live-breathe" />
             <span className="font-num text-[12px] font-bold text-ink-primary">録音中 {recordSec}s</span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -333,7 +344,7 @@ const OpenChatComposer = React.memo(function OpenChatComposer({
           </div>
         </div>
       ) : (
-        <div className="flex items-end gap-1.5 px-2 py-1.5 rounded-[28px] bg-[#FFFFFF] shadow-[var(--kn-shadow-sm)]">
+        <div className="flex items-end gap-1.5 px-2 py-1.5 rounded-[24px] bg-[#FFFFFF] shadow-[var(--kn-shadow-sm)]">
           <button
             type="button"
             disabled={saving}
@@ -407,7 +418,7 @@ const OpenChatComposer = React.memo(function OpenChatComposer({
               }
             }}
             placeholder="メッセージ..."
-            className="flex-1 bg-transparent px-1.5 py-1.5 text-[13.5px] leading-[1.4] text-ink-primary placeholder:text-[#8B95A1] outline-none resize-none max-h-[110px]"
+            className="flex-1 bg-transparent px-1.5 py-1.5 text-[14px] leading-[1.4] text-ink-primary placeholder:text-[#8B95A1] outline-none resize-none max-h-[110px]"
           />
           <button
             ref={emojiTriggerRef}
@@ -527,13 +538,17 @@ export function CampusGroupsAndOpenChat({
     }
     return stored.filter((group) => !isDemoCampusGroupId(group.id) && (group.joined || group.isHost));
   });
-  const [remoteGroups, setRemoteGroups] = useState<CampusGroupRoom[]>([]);
+  const [remoteGroups, setRemoteGroups] = useState<CampusGroupRoom[]>(() =>
+    readRemoteUserId ? readCachedGroupRoomsSync(readRemoteUserId, uni) : []
+  );
   const [remoteMessages, setRemoteMessages] = useState<{ groupId: string; messages: CampusOpenChatMessage[] } | null>(null);
   const [remoteOptimisticMsgs, setRemoteOptimisticMsgs] = useState<Record<string, CampusOpenChatMessage[]>>({});
   const [groupError, setGroupError] = useState<string | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(() =>
+    Boolean(readRemoteUserId && readCachedGroupRoomsSync(readRemoteUserId, uni).length > 0)
+  );
   const showGroupsSkeleton = useDelayedLoading(Boolean(readRemoteUserId && !loaded));
   const [refreshKey, setRefreshKey] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -958,12 +973,19 @@ export function CampusGroupsAndOpenChat({
         const outsideList = previous.find(
           (room) => room.id === activeRoomId && !incoming.some((item) => item.id === room.id)
         );
-        return outsideList ? [...incoming, outsideList] : incoming;
+        const nextRooms = outsideList ? [...incoming, outsideList] : incoming;
+        saveCachedGroupRooms(readRemoteUserId, uni, nextRooms);
+        return nextRooms;
       });
       setGroupError(null);
       if (activeRoomId && incoming.some((r) => r.id === activeRoomId)) {
         const msgs = await fetchCampusGroupMessages(activeRoomId, readRemoteUserId, controller.signal);
-        setRemoteMessages({ groupId: activeRoomId, messages: msgs });
+        setRemoteMessages((prev) => {
+          const cached = prev?.groupId === activeRoomId ? prev.messages : readCachedGroupMessagesSync(readRemoteUserId, activeRoomId);
+          const merged = mergeCachedMessageList(cached, msgs);
+          saveCachedGroupMessages(readRemoteUserId, activeRoomId, merged);
+          return { groupId: activeRoomId, messages: merged };
+        });
         setChatError(null);
       }
     } catch (error) {
@@ -985,6 +1007,17 @@ export function CampusGroupsAndOpenChat({
 
   useEffect(() => {
     if (!readRemoteUserId) return;
+    let cancelled = false;
+    const syncCached = readCachedGroupRoomsSync(readRemoteUserId, uni);
+    if (syncCached.length > 0) {
+      setRemoteGroups((prev) => (prev.length > 0 ? prev : syncCached));
+      setLoaded(true);
+    }
+    void loadCachedGroupRooms(readRemoteUserId, uni).then((cachedRooms) => {
+      if (cancelled || cachedRooms.length === 0) return;
+      setRemoteGroups((prev) => (prev.length > 0 ? prev : cachedRooms));
+      setLoaded(true);
+    });
     let request: AbortController | undefined;
     const refresh = async () => {
       if (document.hidden || request) return;
@@ -995,7 +1028,9 @@ export function CampusGroupsAndOpenChat({
         if (current.signal.aborted) return;
         setRemoteGroups((previous) => {
           const outsideList = previous.find((room) => room.id === activeRoomId && !incoming.some((item) => item.id === room.id));
-          return outsideList ? [...incoming, outsideList] : incoming;
+          const nextRooms = outsideList ? [...incoming, outsideList] : incoming;
+          saveCachedGroupRooms(readRemoteUserId, uni, nextRooms);
+          return nextRooms;
         });
         setGroupError(null);
       } catch (error) {
@@ -1009,6 +1044,7 @@ export function CampusGroupsAndOpenChat({
     const timer = window.setInterval(refresh, activeRoomId ? 9_000 : 35_000);
     document.addEventListener('visibilitychange', refresh);
     return () => {
+      cancelled = true;
       request?.abort();
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
@@ -1022,6 +1058,24 @@ export function CampusGroupsAndOpenChat({
       return;
     }
     const controller = new AbortController();
+    const syncCachedMsgs = readCachedGroupMessagesSync(readRemoteUserId, currentRemoteRoomId);
+    if (syncCachedMsgs.length > 0) {
+      setRemoteMessages((prev) =>
+        prev?.groupId === currentRemoteRoomId && prev.messages.length >= syncCachedMsgs.length
+          ? prev
+          : { groupId: currentRemoteRoomId, messages: syncCachedMsgs }
+      );
+    }
+    void loadCachedGroupMessages(readRemoteUserId, currentRemoteRoomId).then((cachedMsgs) => {
+      if (controller.signal.aborted || cachedMsgs.length === 0) return;
+      setRemoteMessages((prev) => {
+        if (prev?.groupId === currentRemoteRoomId) {
+          const merged = mergeCachedMessageList(cachedMsgs, prev.messages);
+          return { groupId: currentRemoteRoomId, messages: merged };
+        }
+        return { groupId: currentRemoteRoomId, messages: cachedMsgs };
+      });
+    });
     let loading = false;
     const refresh = async (force = false) => {
       if ((document.hidden && !force) || loading) return;
@@ -1029,7 +1083,12 @@ export function CampusGroupsAndOpenChat({
       try {
         const messages = await fetchCampusGroupMessages(currentRemoteRoomId, readRemoteUserId, controller.signal);
         if (!controller.signal.aborted) {
-          setRemoteMessages({ groupId: currentRemoteRoomId, messages });
+          setRemoteMessages((prev) => {
+            const base = prev?.groupId === currentRemoteRoomId ? prev.messages : syncCachedMsgs;
+            const merged = mergeCachedMessageList(base, messages);
+            saveCachedGroupMessages(readRemoteUserId, currentRemoteRoomId, merged);
+            return { groupId: currentRemoteRoomId, messages: merged };
+          });
           setRemoteOptimisticMsgs((prev) => {
             const pendingList = prev[currentRemoteRoomId];
             if (!pendingList || pendingList.length === 0) return prev;
@@ -1158,9 +1217,9 @@ export function CampusGroupsAndOpenChat({
 
   const groups = useMemo(() => {
     const remoteIds = new Set(remoteGroups.map((r) => r.id));
-    return [...remoteGroups, ...localGroups.filter((g) => !remoteIds.has(g.id))].map((room) =>
-      mergeClubExtras(room, clubExtrasMap[room.id])
-    );
+    return [...remoteGroups, ...localGroups.filter((g) => !remoteIds.has(g.id))]
+      .filter((room) => !clubExtrasMap[room.id]?.deletedOverride)
+      .map((room) => mergeClubExtras(room, clubExtrasMap[room.id]));
   }, [remoteGroups, localGroups, clubExtrasMap]);
 
   useEffect(() => {
@@ -1342,7 +1401,7 @@ export function CampusGroupsAndOpenChat({
     progressMap: openChatMediaProgressMap,
     failedMap: openChatMediaFailedMap,
     retryRef: retryOpenChatMediaRef,
-  } = useResolvedChatMediaState(openChatMediaRefs);
+  } = useResolvedChatMediaState(openChatMediaRefs, { userId: remoteUserId });
   useEffect(() => {
     if (!remoteUserId || openChatMediaRefs.length === 0) return;
     void prewarmPrivateChatThumbsFromDisk(openChatMediaRefs, remoteUserId);
@@ -1364,11 +1423,11 @@ export function CampusGroupsAndOpenChat({
     activeRoomTailMsg?.senderName === 'システム' ||
     activeRoomTailMsg?.senderName === '安全チェックイン';
   const [openChatUploadingPhotos, setOpenChatUploadingPhotos] = useState<
-    Array<{ id: string; roomId: string; previewUrl: string; progress: number; width?: number; height?: number; caption?: string; pendingMessageId?: string }>
+    Array<{ id: string; roomId: string; previewUrl: string; previewUrls?: string[]; progress: number; width?: number; height?: number; caption?: string; pendingMessageId?: string }>
   >([]);
   const activeOpenChatBlobUrlsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    const nextUrls = new Set(openChatUploadingPhotos.map((p) => p.previewUrl));
+    const nextUrls = new Set(openChatUploadingPhotos.flatMap((p) => [p.previewUrl, ...(p.previewUrls ?? [])]));
     activeOpenChatBlobUrlsRef.current.forEach((prevUrl) => {
       if (!nextUrls.has(prevUrl) && prevUrl.startsWith('blob:')) {
         try {
@@ -2334,6 +2393,10 @@ export function CampusGroupsAndOpenChat({
   };
 
   const handleArchiveClub = (room: CampusGroupRoom) => {
+    if (isGroupAutoArchived(room)) {
+      onToast?.('このグループはすでに運営終了（アーカイブ）済みです');
+      return;
+    }
     setPendingConfirm({
       title: `「${room.title}」を運営終了にしますか？`,
       message: 'アーカイブ後は閲覧専用になり、新規メッセージや日程作成ができなくなります。',
@@ -2344,15 +2407,100 @@ export function CampusGroupsAndOpenChat({
         setManagerRoomId(null);
         setActiveRoomId(null);
         setDetailRoomId(null);
-        if (remoteUserId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(room.id)) {
-          setRemoteGroups((prev) =>
-            prev.map((g) => (g.id === room.id ? { ...g, archived: true, recruitmentClosed: true } : g))
-          );
-          void updateCampusGroup('archive', room.id).catch(() => {});
-        } else if (!remoteUserId) {
-          persistLocalOnly(groups.map((g) => (g.id === room.id ? { ...g, archived: true } : g)));
+        const isRemoteUuid = Boolean(
+          remoteUserId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(room.id)
+        );
+        if (isRemoteUuid) {
+          setRemoteGroups((prev) => {
+            const next = prev.map((g) => (g.id === room.id ? { ...g, archived: true, recruitmentClosed: true } : g));
+            saveCachedGroupRooms(readRemoteUserId, uni, next);
+            return next;
+          });
+          void updateCampusGroup('archive', room.id).catch((error) => {
+            onToast?.(campusGroupError(error));
+          });
         }
-        updateClubExtras(room.id, (prev) => ({ ...prev, recruitmentClosed: true }));
+        if (localGroups.some((g) => g.id === room.id)) {
+          persistLocalOnly(
+            localGroups.map((g) => (g.id === room.id ? { ...g, archived: true, recruitmentClosed: true } : g))
+          );
+        }
+        updateClubExtras(room.id, (prev) => ({
+          ...prev,
+          archivedOverride: true,
+          recruitmentClosed: true,
+        }));
+        onToast?.(`「${room.title}」を運営終了（アーカイブ）にしました`);
+      },
+    });
+  };
+
+  const handleDeleteClub = (room: CampusGroupRoom) => {
+    setPendingConfirm({
+      title: `「${room.title}」を完全に削除しますか？`,
+      message: 'グループ情報・参加メンバー・日程・トーク履歴がすべて完全に削除され、元に戻せません。',
+      confirmLabel: '完全に削除する',
+      danger: true,
+      onConfirm: () => {
+        setPendingConfirm(null);
+        setManagerRoomId(null);
+        setActiveRoomId(null);
+        setDetailRoomId(null);
+        const isRemoteUuid = Boolean(
+          remoteUserId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(room.id)
+        );
+        const prevRemote = remoteGroups;
+        const prevLocal = localGroups;
+        setRemoteGroups((prev) => {
+          const next = prev.filter((g) => g.id !== room.id);
+          saveCachedGroupRooms(readRemoteUserId, uni, next);
+          return next;
+        });
+        removeCachedGroupRoom(readRemoteUserId, uni, room.id);
+        if (localGroups.some((g) => g.id === room.id)) {
+          persistLocalOnly(localGroups.filter((g) => g.id !== room.id));
+        }
+        setClubExtrasMap((prev) => {
+          const next = {
+            ...prev,
+            [room.id]: {
+              ...(prev[room.id] ?? {}),
+              deletedOverride: true,
+              archivedOverride: true,
+              recruitmentClosed: true,
+            },
+          };
+          saveClubExtrasMap(uni, next);
+          return next;
+        });
+        if (remoteMessages?.groupId === room.id) {
+          setRemoteMessages(null);
+        }
+        if (isRemoteUuid) {
+          void deleteCampusGroup(room.id)
+            .then(() => {
+              onToast?.(`「${room.title}」を完全に削除しました`);
+            })
+            .catch((error) => {
+              setRemoteGroups(prevRemote);
+              if (prevLocal.some((g) => g.id === room.id)) {
+                persistLocalOnly(prevLocal);
+              }
+              setClubExtrasMap((prev) => {
+                const next = { ...prev };
+                if (next[room.id]) {
+                  const rest = { ...next[room.id] };
+                  delete rest.deletedOverride;
+                  next[room.id] = rest;
+                }
+                saveClubExtrasMap(uni, next);
+                return next;
+              });
+              onToast?.(campusGroupError(error));
+            });
+        } else {
+          onToast?.(`「${room.title}」を完全に削除しました`);
+        }
       },
     });
   };
@@ -2814,7 +2962,7 @@ export function CampusGroupsAndOpenChat({
     const items: ChatLightboxItem[] = await Promise.all(
       refs.map(async (ref, idx) => {
         const cached = resolveChatMediaDisplayUrl(ref, resolvedOpenChatMediaMap);
-        const url = cached || (await getChatMediaSignedUrl(ref));
+        const url = cached || (await getChatMediaSignedUrl(ref, { userId: remoteUserId }));
         return {
           url,
           fileName: refs.length > 1 ? `${msg.fileName || '写真'} (${idx + 1}/${refs.length})` : msg.fileName,
@@ -2973,9 +3121,9 @@ export function CampusGroupsAndOpenChat({
       setFormError('グループを作成するには大学アカウントでログインしてください。');
       return;
     }
-    const cleanBadgeLabel = newCircleBadgeLabel.trim().slice(0, 14);
+    const cleanBadgeLabel = (newCircleBadgeLabel.trim() || 'サークル').slice(0, 14);
     const nextCircleBadge: CircleBadgeConfig | null =
-      newCircleBadgeEnabled && cleanBadgeLabel
+      newCircleBadgeEnabled
         ? { label: cleanBadgeLabel, tone: newCircleBadgeTone }
         : null;
     const initialExtras: ClubExtrasData = {
@@ -3027,17 +3175,42 @@ export function CampusGroupsAndOpenChat({
         initialExtras.coverImageUrlOverride = newCoverImageUrl;
       }
       const createdTitle = newTitle.trim();
+      const actorName = myName.trim() || 'あなた';
+      const createSysId = generateClientMessageUuid();
+      const createSysIso = new Date().toISOString();
+      const createSysText = buildChatSystemEventText('create', actorName, createdTitle);
       void performRemoteAction(
         'create',
         id,
         payload,
         () => {
+          setRemoteOptimisticMsgs((prev) => ({
+            ...prev,
+            [id]: [
+              {
+                id: createSysId,
+                senderName: 'システム',
+                senderMeta: 'グループチャット',
+                text: createSysText,
+                time: 'たった今',
+                createdAtIso: createSysIso,
+                isMe: false,
+                msgType: 'system',
+                sysKind: 'create',
+                actorName,
+                deliveryStatus: 'sent',
+              },
+              ...(prev[id] ?? []),
+            ],
+          }));
           finishCreate(id, true);
           void sendCampusGroupSystemEvent({
             groupId: id,
+            messageId: createSysId,
             kind: 'create',
-            actorName: myName.trim() || 'あなた',
+            actorName,
             detail: createdTitle,
+            text: createSysText,
           });
         },
         initialExtras
@@ -3228,7 +3401,7 @@ export function CampusGroupsAndOpenChat({
         <div className="mx-3.5 mt-3.5 px-3.5 sm:px-4 py-3 kn-section-card space-y-2.5 overflow-hidden">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">参加中のグループ</span>
+              <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">参加中のグループ</span>
               <span className="font-num text-[12px] font-bold text-brand">{joinedRooms.length}</span>
             </div>
             <button
@@ -3237,7 +3410,7 @@ export function CampusGroupsAndOpenChat({
                 void hapticLight();
                 setQuickFilter('joined');
               }}
-              className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 transition-colors smooth-tap"
+              className="text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 transition-colors smooth-tap"
             >
               すべて見る
             </button>
@@ -3376,7 +3549,7 @@ export function CampusGroupsAndOpenChat({
                     </div>
 
                     {descriptionText && (
-                      <p className="text-[12.5px] text-ink-secondary leading-[1.45] line-clamp-1 [overflow-wrap:anywhere]">
+                      <p className="text-[13px] text-ink-secondary leading-[1.45] line-clamp-1 [overflow-wrap:anywhere]">
                         {descriptionText}
                       </p>
                     )}
@@ -3384,24 +3557,20 @@ export function CampusGroupsAndOpenChat({
                     <div className="flex items-center justify-between gap-2 min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-wrap">
                         {room.recruitmentClosed ? (
-                          <span className="px-2.5 py-0.5 kn-tag crayon-neutral-badge">募集停止
-                          </span>
+                          <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">募集停止 ·</span>
                         ) : room.joined ? (
-                          <span className="px-2.5 py-0.5 kn-tag crayon-neutral-badge">参加中
-                          </span>
+                          <span className="text-[12px] font-semibold text-[var(--kn-status-success)]">参加中 ·</span>
                         ) : isFull ? (
-                          <span className="px-2.5 py-0.5 kn-tag crayon-neutral-badge">満員
-                          </span>
+                          <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">満員 ·</span>
                         ) : (
-                          <span className="px-2.5 py-0.5 kn-tag crayon-blue-badge">募集中
-                          </span>
+                          <span className="text-[12px] font-semibold text-[var(--kn-brand)]">募集中 ·</span>
                         )}
                         {room.circleBadge?.label && (
-                          <span className={`${getCircleBadgeClass(room.circleBadge.tone)} px-2.5 py-0.5 kn-tag max-w-full truncate`}>
+                          <span className={`${getCircleBadgeClass(room.circleBadge.tone)} px-2 py-0.5 kn-tag shrink-0 whitespace-nowrap`}>
                             {room.circleBadge.label}
                           </span>
                         )}
-                        <span className="font-num text-[11px] font-medium text-[var(--kn-text-secondary)] [overflow-wrap:anywhere] min-w-0">
+                        <span className="font-num text-[12px] font-medium text-[var(--kn-text-secondary)] [overflow-wrap:anywhere] min-w-0">
                           {room.campusSpot} · <span className="whitespace-nowrap">{(() => {
                             const count = Math.max(room.memberNames.length, room.members?.length ?? 0, room.joined ? 1 : 0);
                             return unlimited ? `${count}名` : `${count}/${room.maxMembers}名`;
@@ -3515,7 +3684,7 @@ export function CampusGroupsAndOpenChat({
                         <GroupAvatarTile
                           memberNames={[myDisplayTag]} category={newCat} coverImageUrl={newCoverImageUrl}
                           myName={myName} myDoodleIdx={myDoodleIdx} myAvatarUrl={myAvatarUrl}
-                          sizeClass="w-16 h-16 rounded-[20px] bg-[var(--kn-surface-subtle)]"
+                          sizeClass="w-16 h-16 rounded-[18px] bg-[var(--kn-surface-subtle)]"
                         />
                         <span className="kn-cover-camera"><AppIcon name="camera" className="w-4 h-4" /></span>
                         <input type="file" accept="image/*" aria-label="グループの写真を選ぶ" disabled={coverUploading}
@@ -3606,7 +3775,7 @@ export function CampusGroupsAndOpenChat({
                                   key={cap}
                                   type="button"
                                   onClick={() => setNewMaxMembers(cap)}
-                                  className={`px-3 py-2 rounded-[10px] font-num text-[12px] font-medium transition ${
+                                  className={`px-3 py-2 rounded-[12px] font-num text-[12px] font-medium transition ${
                                     newMaxMembers === cap
                                       ? 'bg-[var(--brand-soft)] text-[var(--kn-text-primary)]'
                                       : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)]'
@@ -3627,7 +3796,7 @@ export function CampusGroupsAndOpenChat({
                                   setNewMaxMembers(Number.isFinite(parsed) ? parsed : MIN_MIXED_GENDER_GROUP_MEMBERS);
                                 }}
                                 aria-label="募集人数を直接入力"
-                                className="w-12 bg-transparent font-num text-[11.5px] font-bold text-[var(--kn-text-primary)] text-center outline-none"
+                                className="w-12 bg-transparent font-num text-[12px] font-bold text-[var(--kn-text-primary)] text-center outline-none"
                               />
                               <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">名</span>
                             </div>
@@ -3830,10 +3999,10 @@ export function CampusGroupsAndOpenChat({
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start gap-1.5 min-w-0">
-                      <span className="text-[13.5px] sm:text-[14.5px] font-bold text-ink-primary leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">
+                      <span className="text-[14px] sm:text-[15px] font-bold text-ink-primary leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">
                         {activeRoom.title}
                       </span>
-                      <span className="font-num text-[11px] sm:text-[11.5px] font-semibold text-brand shrink-0 pt-0.5">
+                      <span className="font-num text-[11px] sm:text-[12px] font-semibold text-brand shrink-0 pt-0.5">
                         {(() => {
                           const count = Math.max(activeRoom.memberNames.length, activeRoom.members?.length ?? 0, activeRoom.joined ? 1 : 0);
                           return activeRoom.isUnlimited || activeRoom.maxMembers === 0
@@ -3896,7 +4065,7 @@ export function CampusGroupsAndOpenChat({
                 />
                 {chatSearchQuery && (
                   <div className="flex items-center gap-1 shrink-0">
-                    <span className="font-num text-[10.5px] font-semibold text-[var(--kn-text-muted)] tabular-nums">
+                    <span className="font-num text-[11px] font-semibold text-[var(--kn-text-muted)] tabular-nums">
                       {openChatSearchMatchIds.length > 0
                         ? `${openChatSearchIdx + 1}/${openChatSearchMatchIds.length}`
                         : '0件'}
@@ -3977,10 +4146,10 @@ export function CampusGroupsAndOpenChat({
                       setDetailRoomId(activeRoom.id);
                     }
                   }}
-                  className="w-full px-3.5 py-2 rounded-[14px] bg-[#FFFFFF] hover:bg-[#F9FAFB] ring-1 ring-black/[0.06] shadow-[var(--kn-shadow-xs)] flex items-start gap-2 text-left transition smooth-tap"
+                  className="w-full px-3.5 py-2 rounded-[12px] bg-[#FFFFFF] hover:bg-[#F9FAFB] ring-1 ring-black/[0.06] shadow-[var(--kn-shadow-xs)] flex items-start gap-2 text-left transition smooth-tap"
                 >
                   <AppIcon name="bell" className="w-3.5 h-3.5 text-ink-primary shrink-0 mt-0.5" />
-                  <span className="text-[11.5px] font-semibold text-ink-primary leading-[1.35] break-words [overflow-wrap:anywhere] [word-break:normal] flex-1 min-w-0">
+                  <span className="text-[12px] font-semibold text-ink-primary leading-[1.35] break-words [overflow-wrap:anywhere] [word-break:normal] flex-1 min-w-0">
                     {activeRoom.pinnedAnnouncement}
                   </span>
                   <AppIcon name="chevronRight" className="w-3.5 h-3.5 text-[#8B95A1] shrink-0 mt-0.5" />
@@ -4172,11 +4341,11 @@ export function CampusGroupsAndOpenChat({
                                 <AppIcon name={sch.kind === 'lightning' ? 'zap' : 'calendar'} className="w-3 h-3" />
                                 <span>{sch.kind === 'lightning' ? '突発集合' : 'グループ日程'}</span>
                               </span>
-                              <span className="font-num tabular-nums text-[10px] text-[var(--kn-text-muted)]">{bubbleTimeLabel}</span>
+                              <span className="font-num tabular-nums text-[11px] text-[var(--kn-text-muted)]">{bubbleTimeLabel}</span>
                             </div>
                             <div>
-                              <div className="text-[13.5px] font-bold text-ink-primary">{sch.title}</div>
-                              <div className="text-[11.5px] text-ink-secondary mt-1 flex items-center gap-2 flex-wrap">
+                              <div className="text-[14px] font-bold text-ink-primary">{sch.title}</div>
+                              <div className="text-[12px] text-ink-secondary mt-1 flex items-center gap-2 flex-wrap">
                                 <span>{sch.dateMonth}{sch.dateDay}日({sch.dateWeekday}) {sch.timeLabel}</span>
                                 <span>·</span>
                                 <span>{sch.location}</span>
@@ -4190,7 +4359,7 @@ export function CampusGroupsAndOpenChat({
                                 type="button"
                                 disabled={ended || full || !activeRoom.joined}
                                 onClick={() => handleToggleJoinSchedule(activeRoom, sch.id)}
-                                className={`px-3.5 py-1.5 rounded-xl text-[11.5px] font-bold transition-colors smooth-tap ${
+                                className={`px-3.5 py-1.5 rounded-xl text-[12px] font-bold transition-colors smooth-tap ${
                                   ended
                                     ? 'bg-surface-subtle text-[#8B95A1]'
                                     : joinedSch
@@ -4225,7 +4394,7 @@ export function CampusGroupsAndOpenChat({
                                 <AppIcon name="clipboard" className="w-3 h-3" />
                                 <span>グループ投票 · {poll.creatorName}</span>
                               </span>
-                              <span className="font-num text-[10px] text-[var(--kn-text-muted)]">{totalVotes}票</span>
+                              <span className="font-num text-[11px] text-[var(--kn-text-muted)]">{totalVotes}票</span>
                             </div>
                             <div className="text-[13px] font-bold text-ink-primary">{poll.question}</div>
                             <div className="space-y-1.5">
@@ -4277,7 +4446,7 @@ export function CampusGroupsAndOpenChat({
                               <AppIcon name="bell" className="w-3 h-3" />
                               <span>マネージャーお知らせ</span>
                             </span>
-                            <p className="text-[12.5px] text-ink-primary leading-relaxed whitespace-pre-line">
+                            <p className="text-[13px] text-ink-primary leading-relaxed whitespace-pre-line">
                               {msg.text}
                             </p>
                           </div>
@@ -4367,7 +4536,11 @@ export function CampusGroupsAndOpenChat({
                                           className="w-full h-full object-cover kn-media-reveal"
                                         />
                                       ) : (
-                                        <div className="w-full h-full animate-pulse bg-[#E8ECF0]" />
+                                        <div
+                                          className={`w-full h-full ${
+                                            (openChatMediaProgressMap[ref] ?? 0) > 0 ? 'kn-media-shimmer' : 'bg-[#F2F4F6]'
+                                          }`}
+                                        />
                                       )}
                                     </button>
                                   );
@@ -4420,7 +4593,7 @@ export function CampusGroupsAndOpenChat({
                         </div>
                       ) : (
                         <div
-                          className={`px-4 py-2.5 rounded-[22px] text-[13.5px] leading-[1.55] shadow-[var(--kn-shadow-xs)] ${
+                          className={`px-4 py-2.5 rounded-[18px] text-[14px] leading-[1.55] shadow-[var(--kn-shadow-xs)] ${
                             darkBg
                               ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                               : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
@@ -4450,7 +4623,7 @@ export function CampusGroupsAndOpenChat({
                               動画を読み込み中...
                             </div>
                           ) : null}
-                          <div className="px-3 py-1.5 bg-[#FFFFFF] flex items-center justify-between gap-2 text-[10px]">
+                          <div className="px-3 py-1.5 bg-[#FFFFFF] flex items-center justify-between gap-2 text-[11px]">
                             <span className="font-semibold text-ink-primary truncate">{msg.fileName || '動画'}</span>
                             {msg.mediaUrl && (
                               <a
@@ -4473,7 +4646,7 @@ export function CampusGroupsAndOpenChat({
                                       url: downloadUrl,
                                       filename: msg.fileName || 'video.mp4',
                                       mimeType: msg.mimeType || 'video/mp4',
-                                      showNativeToast: false,
+                                      showNativeToast: true,
                                     });
                                     return;
                                   }
@@ -4502,12 +4675,12 @@ export function CampusGroupsAndOpenChat({
                               : 'bg-[#FFFFFF] border-line-subtle text-ink-primary'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
                             <span className="font-bold truncate inline-flex items-center gap-1">
                               <AppIcon name="mic" className="w-3.5 h-3.5" />
                               <span>{msg.fileName || '音声ファイル'}</span>
                             </span>
-                            <span className="font-num text-[9.5px] shrink-0 text-ink-secondary">
+                            <span className="font-num text-[11px] shrink-0 text-ink-secondary">
                               {formatFileSizeLabel(msg.fileSize)}
                             </span>
                           </div>
@@ -4541,7 +4714,7 @@ export function CampusGroupsAndOpenChat({
                                 url: resolved,
                                 filename: msg.fileName || 'attachment',
                                 mimeType: msg.mimeType,
-                                showNativeToast: false,
+                                showNativeToast: true,
                               });
                               return;
                             }
@@ -4551,7 +4724,7 @@ export function CampusGroupsAndOpenChat({
                               window.open(url, '_blank', 'noopener,noreferrer');
                             }
                           }}
-                          className={`px-4 py-2.5 rounded-[22px] flex items-center gap-2.5 text-left smooth-tap shadow-[var(--kn-shadow-xs)] ${
+                          className={`px-4 py-2.5 rounded-[18px] flex items-center gap-2.5 text-left smooth-tap shadow-[var(--kn-shadow-xs)] ${
                             darkBg
                               ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                               : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
@@ -4562,7 +4735,7 @@ export function CampusGroupsAndOpenChat({
                           </span>
                           <div className="min-w-0">
                             <div className="text-[12px] font-bold truncate max-w-[170px]">{msg.fileName || '添付ファイル'}</div>
-                            <div className="font-num text-[10px] text-ink-secondary">
+                            <div className="font-num text-[11px] text-ink-secondary">
                               {formatFileSizeLabel(msg.fileSize)} · タップで開く
                             </div>
                           </div>
@@ -4572,7 +4745,7 @@ export function CampusGroupsAndOpenChat({
                     if (msg.mediaType === 'voice') {
                       return (
                         <div
-                          className={`px-3.5 py-2.5 rounded-[22px] flex items-center gap-2.5 shadow-[var(--kn-shadow-xs)] ${
+                          className={`px-3.5 py-2.5 rounded-[18px] flex items-center gap-2.5 shadow-[var(--kn-shadow-xs)] ${
                             darkBg
                               ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                               : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
@@ -4604,7 +4777,7 @@ export function CampusGroupsAndOpenChat({
                               />
                             ))}
                           </div>
-                          <span className="font-num text-[10px] shrink-0">{msg.voiceDurationSec ?? 5}s</span>
+                          <span className="font-num text-[11px] shrink-0">{msg.voiceDurationSec ?? 5}s</span>
                           <button
                             type="button"
                             onClick={(e) => {
@@ -4626,7 +4799,7 @@ export function CampusGroupsAndOpenChat({
                     if (meetup) {
                       return (
                         <div
-                          className={`px-4 py-3 rounded-[22px] space-y-2 w-[min(66vw,310px)] min-w-[180px] max-w-full shadow-[var(--kn-shadow-xs)] ${
+                          className={`px-4 py-3 rounded-[18px] space-y-2 w-[min(66vw,310px)] min-w-[180px] max-w-full shadow-[var(--kn-shadow-xs)] ${
                             darkBg
                                   ? 'rounded-tr-[6px] kn-chat-outgoing'
                               : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
@@ -4634,7 +4807,7 @@ export function CampusGroupsAndOpenChat({
                         >
                           <div className="flex items-center gap-1.5">
                             <AppIcon name="pin" className="w-3.5 h-3.5 shrink-0" />
-                            <span className="text-[10px] font-bold text-ink-secondary">
+                            <span className="text-[11px] font-bold text-ink-secondary">
                               待ち合わせ場所
                             </span>
                           </div>
@@ -4677,7 +4850,7 @@ export function CampusGroupsAndOpenChat({
                     }
                     return (
                       <div
-                        className={`min-w-0 max-w-full px-4 py-2.5 rounded-[22px] text-[13.5px] leading-[1.55] break-words whitespace-pre-wrap ${
+                        className={`min-w-0 max-w-full px-4 py-2.5 rounded-[18px] text-[14px] leading-[1.55] break-words whitespace-pre-wrap ${
                           darkBg
                             ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] shadow-[var(--kn-shadow-xs)]'
                             : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary shadow-[var(--kn-shadow-xs)]'
@@ -4724,7 +4897,7 @@ export function CampusGroupsAndOpenChat({
                               }`}
                             >
                               <span className="native-emoji">{em}</span>
-                              {count > 1 ? <span className="text-[10.5px] font-bold">{count}</span> : null}
+                              {count > 1 ? <span className="text-[11px] font-bold">{count}</span> : null}
                             </button>
                           );
                         })}
@@ -4757,7 +4930,7 @@ export function CampusGroupsAndOpenChat({
                           className="flex flex-col items-end max-w-[78%] min-w-0 select-none"
                         >
                           {msg.replyPreview && (
-                            <div className="mb-1 px-2.5 py-1 rounded-xl border-l-2 bg-[#191F28] border-[#FFFFFF]/60 text-[#E5E8EB] text-[10.5px] truncate max-w-full">
+                            <div className="mb-1 px-2.5 py-1 rounded-xl border-l-2 bg-[#191F28] border-[#FFFFFF]/60 text-[#E5E8EB] text-[11px] truncate max-w-full">
                               {msg.replyPreview}
                             </div>
                           )}
@@ -4777,10 +4950,10 @@ export function CampusGroupsAndOpenChat({
                                 </button>
                               )}
                               {msg.deliveryStatus === 'sending' && (
-                                <span className="text-[9px] font-semibold text-[var(--kn-text-muted)]">送信中</span>
+                                <span className="text-[11px] font-semibold text-[var(--kn-text-muted)]">送信中</span>
                               )}
                               {(cluster.showTimestamp || msg.deliveryStatus === 'sending' || msg.deliveryStatus === 'failed') && (
-                                <span className="font-num tabular-nums text-[10px] text-ink-secondary">
+                                <span className="font-num tabular-nums text-[11px] text-ink-secondary">
                                   {bubbleTimeLabel}
                                 </span>
                               )}
@@ -4831,33 +5004,33 @@ export function CampusGroupsAndOpenChat({
                         >
                           {(cluster.showSenderHeader || showDateDivider) && (
                           <div className="flex items-center gap-1.5 mb-1 flex-wrap min-w-0">
-                            <span className="text-[11.5px] font-bold text-ink-primary truncate max-w-[140px]">
+                            <span className="text-[12px] font-bold text-ink-primary truncate max-w-[140px]">
                               {msg.isMe ? (myName.trim() || msg.senderName) : msg.senderName}
                             </span>
                             {senderMember?.role === 'manager' && (
-                              <span className="inline-flex items-center rounded-[5px] bg-brand px-1.5 py-0.5 text-[9px] font-bold text-white shrink-0">
+                              <span className="inline-flex items-center rounded-[5px] bg-brand px-1.5 py-0.5 text-[11px] font-bold text-white shrink-0">
                                 マネージャー
                               </span>
                             )}
                             {senderMember?.role === 'sub_manager' && (
-                              <span className="inline-flex items-center rounded-[5px] kn-chat-sub-manager px-1.5 py-0.5 text-[9px] font-bold shrink-0">
+                              <span className="inline-flex items-center rounded-[5px] kn-chat-sub-manager px-1.5 py-0.5 text-[11px] font-bold shrink-0">
                                 副マネージャー
                               </span>
                             )}
                             {cleanedSenderMeta && (
-                              <span className="text-[10.5px] text-ink-secondary truncate">{cleanedSenderMeta}</span>
+                              <span className="text-[11px] text-ink-secondary truncate">{cleanedSenderMeta}</span>
                             )}
                           </div>
                           )}
                           {msg.replyPreview && (
-                            <div className="mb-1 px-2.5 py-1 rounded-xl border-l-2 bg-surface-subtle border-[#191F28] text-[var(--kn-text-muted)] text-[10.5px] truncate max-w-[78%]">
+                            <div className="mb-1 px-2.5 py-1 rounded-xl border-l-2 bg-surface-subtle border-[#191F28] text-[var(--kn-text-muted)] text-[11px] truncate max-w-[78%]">
                               {msg.replyPreview}
                             </div>
                           )}
                           <div className="flex items-end gap-1.5 max-w-[78%] min-w-0">
                             {renderBubbleBody(false)}
                             {cluster.showTimestamp && (
-                              <span className="font-num tabular-nums text-[10px] text-ink-secondary shrink-0 pb-0.5">{bubbleTimeLabel}</span>
+                              <span className="font-num tabular-nums text-[11px] text-ink-secondary shrink-0 pb-0.5">{bubbleTimeLabel}</span>
                             )}
                           </div>
                           {renderReactionChips(false)}
@@ -4875,6 +5048,7 @@ export function CampusGroupsAndOpenChat({
                 <ChatUploadingPhotoBubble
                   key={opt.id}
                   previewUrl={opt.previewUrl}
+                  previewUrls={opt.previewUrls}
                   progress={opt.progress}
                   width={opt.width}
                   height={opt.height}
@@ -4887,9 +5061,9 @@ export function CampusGroupsAndOpenChat({
                     <span className="font-semibold text-ink-primary">{openChatTypingPeer}</span>
                     <span>が入力中</span>
                     <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-                      <span className="w-1 h-1 rounded-full bg-[#6B7684] animate-bounce [animation-delay:-0.25s]" />
-                      <span className="w-1 h-1 rounded-full bg-[#6B7684] animate-bounce [animation-delay:-0.12s]" />
-                      <span className="w-1 h-1 rounded-full bg-[#6B7684] animate-bounce" />
+                      <span className="w-1 h-1 rounded-full bg-[#6B7684] kn-typing-dot [animation-delay:-0.25s]" />
+                      <span className="w-1 h-1 rounded-full bg-[#6B7684] kn-typing-dot [animation-delay:-0.12s]" />
+                      <span className="w-1 h-1 rounded-full bg-[#6B7684] kn-typing-dot" />
                     </span>
                   </div>
                 </div>
@@ -4918,7 +5092,7 @@ export function CampusGroupsAndOpenChat({
             {openChatReplyTarget && (
               <div className="mx-3 mb-1 px-3.5 py-2 rounded-[18px] bg-[#FFFFFF] border border-line-subtle shadow-[var(--kn-shadow-xs)] flex items-center justify-between gap-2 shrink-0 anim-fade">
                 <div className="min-w-0">
-                  <div className="text-[10px] font-bold text-ink-primary">
+                  <div className="text-[11px] font-bold text-ink-primary">
                     {openChatReplyTarget.senderName} に返信
                   </div>
                   <div className="text-[11px] text-[var(--kn-text-muted)] truncate">
@@ -5203,7 +5377,7 @@ export function CampusGroupsAndOpenChat({
                 onClick={() => {
                   setChatDrawerOpen(false);
                 }}
-                className="absolute inset-0 bg-black/40 transition-opacity duration-300"
+                className="absolute inset-0 kn-overlay-scrim transition-opacity duration-300"
               />
               <aside
                 ref={chatDrawerAsideRef}
@@ -5285,10 +5459,10 @@ export function CampusGroupsAndOpenChat({
                 }}
                 style={{
                   transform: chatDrawerOpen ? 'translate3d(0%, 0, 0)' : 'translate3d(100%, 0, 0)',
-                  transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
                   willChange: 'transform',
                 }}
-                  className="relative z-10 w-[84%] max-w-[340px] h-full bg-[var(--kn-surface)] flex flex-col shadow-none"
+                  className="relative z-10 w-[86%] max-w-[348px] h-full bg-[var(--kn-bg)] flex flex-col shadow-[-10px_0_34px_rgba(25,31,40,0.14)]"
               >
                 <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0">
                   <button type="button" aria-label="閉じる" onClick={() => setChatDrawerOpen(false)} className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap">
@@ -5319,7 +5493,7 @@ export function CampusGroupsAndOpenChat({
                 </div>
 
                 <div className="flex-1 overflow-y-auto no-scrollbar px-3 py-2 space-y-3">
-                  <div className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)]">
+                  <div className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)]">
                     <div className="flex flex-col items-center gap-2 min-w-0 text-center">
                       <GroupAvatarTile
                         memberNames={activeRoom.memberNames}
@@ -5332,12 +5506,12 @@ export function CampusGroupsAndOpenChat({
                         showBadge={false}
                       />
                       <div className="min-w-0 w-full">
-                        <div className="text-[14.5px] font-bold text-ink-primary truncate">{activeRoom.title}</div>
-                        <div className="text-[11.5px] text-[var(--kn-text-muted)] truncate">{activeRoom.campusSpot || activeRoom.category}</div>
+                        <div className="text-[15px] font-bold text-ink-primary truncate">{activeRoom.title}</div>
+                        <div className="text-[12px] text-[var(--kn-text-muted)] truncate">{activeRoom.campusSpot || activeRoom.category}</div>
                       </div>
                     </div>
                   </div>
-                  <section className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-3">
+                  <section className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-[14px] font-bold text-[var(--kn-text-primary)]">共有メディア</h3>
                       <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
@@ -5351,7 +5525,7 @@ export function CampusGroupsAndOpenChat({
                               {drawerImageUrl ? (
                                 <Image src={drawerImageUrl} alt={message.fileName || '共有写真'} width={120} height={120} unoptimized className="h-full w-full object-cover" />
                               ) : (
-                                <div className="h-full w-full flex items-center justify-center text-[10px] text-[var(--kn-text-muted)]">画像</div>
+                                <div className="h-full w-full flex items-center justify-center text-[11px] text-[var(--kn-text-muted)]">画像</div>
                               )}
                             </button>
                           );
@@ -5361,7 +5535,7 @@ export function CampusGroupsAndOpenChat({
                       <p className="py-2 text-center text-[12px] text-[var(--kn-text-muted)]">共有された写真はありません</p>
                     )}
                   </section>
-                  <section className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-3">
+                  <section className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-[14px] font-bold text-[var(--kn-text-primary)]">今後の日程</h3>
                       <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
@@ -5378,7 +5552,7 @@ export function CampusGroupsAndOpenChat({
                     ) : <p className="py-1 text-center text-[12px] text-[var(--kn-text-muted)]">今後の日程はありません</p>}
                     <button type="button" disabled={!activeRoom.joined || isGroupAutoArchived(activeRoom)} onClick={() => { setToolSchTitle(''); setToolSchLoc(''); setChatDrawerOpen(false); setChatToolModal('schedule'); }} className="w-full rounded-xl bg-[#191F28] px-3 py-3 text-[13px] font-bold text-white disabled:opacity-50">＋ 日程を作成</button>
                   </section>
-                  <section className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-3">
+                  <section className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-[14px] font-bold text-[var(--kn-text-primary)]">進行中の投票</h3>
                       <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
@@ -5392,7 +5566,7 @@ export function CampusGroupsAndOpenChat({
                     ) : <p className="py-1 text-center text-[12px] text-[var(--kn-text-muted)]">進行中の投票はありません</p>}
                     <button type="button" disabled={!activeRoom.joined || isGroupAutoArchived(activeRoom)} onClick={() => { setToolPollQ(''); setToolPollOpts(['', '', '']); setChatDrawerOpen(false); setChatToolModal('poll'); }} className="w-full rounded-xl bg-[#191F28] px-3 py-3 text-[13px] font-bold text-white disabled:opacity-50">＋ 投票を作成</button>
                   </section>
-                  <div ref={chatDrawerSettingsRef} className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2">
+                  <div ref={chatDrawerSettingsRef} className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2">
                     <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">トーク設定</div>
                     <button
                       type="button"
@@ -5486,7 +5660,7 @@ export function CampusGroupsAndOpenChat({
                   </div>
 
                   {/* Quick Shortcuts Grid — Always Even 2-Col Pairs */}
-                  <div className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2">
+                  <div className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2">
                     <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">ショートカット</div>
                     <input
                       ref={roomWallpaperInputRef}
@@ -5570,7 +5744,7 @@ export function CampusGroupsAndOpenChat({
                             key={opt.id}
                             type="button"
                             onClick={() => handleRateManner(activeRoom.id, opt.id)}
-                            className={`px-3 py-1.5 kn-control text-[11.5px] font-semibold transition ${
+                            className={`px-3 py-1.5 kn-control text-[12px] font-semibold transition ${
                               opt.positive
                                 ? 'bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
                                 : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
@@ -5611,11 +5785,11 @@ export function CampusGroupsAndOpenChat({
                     const expanded = expandedChatParticipantsRoomId === activeRoom.id;
                     const visibleParticipants = expanded ? chatParticipants : chatParticipants.slice(0, 6);
                     return (
-                      <section className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2.5" aria-label="参加メンバー">
+                      <section className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2.5" aria-label="参加メンバー">
                         <div className="flex items-center justify-between">
                           <span className="text-[12px] font-semibold text-[var(--kn-text-primary)]">メンバー <span className="tabular-nums">{chatParticipants.length}</span></span>
                           {isClubManager(activeRoom) && (
-                            <span className="inline-flex items-center rounded-[5px] bg-brand px-2 py-0.5 text-[10px] font-bold text-white">管理者</span>
+                            <span className="inline-flex items-center rounded-[5px] bg-brand px-2 py-0.5 text-[11px] font-bold text-white">管理者</span>
                           )}
                         </div>
                         <div className="divide-y divide-[var(--kn-bg)] rounded-[18px] bg-[var(--kn-surface)] overflow-hidden px-1">
@@ -5631,8 +5805,8 @@ export function CampusGroupsAndOpenChat({
                                   <div className="flex items-center gap-1.5">
                                     <span className="truncate text-[13px] font-bold text-ink-primary">{isSelf ? roomMyName : member.name}</span>
                                     {isSelf && <span className="shrink-0 kn-tag bg-[#FFFFFF] px-1.5 py-0.5 text-[var(--kn-text-secondary)]">自分</span>}
-                                    {member.role === 'manager' && <span className="inline-flex items-center rounded-[5px] bg-brand px-2 py-0.5 text-[9.5px] font-bold text-white shrink-0">マネージャー</span>}
-                                    {member.role === 'sub_manager' && <span className="inline-flex items-center rounded-[5px] kn-chat-sub-manager px-2 py-0.5 text-[9.5px] font-bold shrink-0">副マネージャー</span>}
+                                    {member.role === 'manager' && <span className="inline-flex items-center rounded-[5px] bg-brand px-2 py-0.5 text-[11px] font-bold text-white shrink-0">マネージャー</span>}
+                                    {member.role === 'sub_manager' && <span className="inline-flex items-center rounded-[5px] kn-chat-sub-manager px-2 py-0.5 text-[11px] font-bold shrink-0">副マネージャー</span>}
                                   </div>
                                   <div className="truncate text-[11px] text-[var(--kn-text-muted)]">{member.campusMeta}</div>
                                 </div>
@@ -5645,7 +5819,7 @@ export function CampusGroupsAndOpenChat({
                             type="button"
                             aria-expanded={expanded}
                             onClick={() => setExpandedChatParticipantsRoomId(expanded ? null : activeRoom.id)}
-                            className="w-full py-1 text-[11.5px] font-semibold text-[var(--kn-text-muted)] smooth-tap"
+                            className="w-full py-1 text-[12px] font-semibold text-[var(--kn-text-muted)] smooth-tap"
                           >
                             {expanded ? '閉じる' : 'メンバーをすべて表示'}
                           </button>
@@ -5656,7 +5830,7 @@ export function CampusGroupsAndOpenChat({
                 </div>
 
                 {activeRoom.joined && (
-                  <div className="p-3 shrink-0 mx-3 mb-3 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)]">
+                  <div className="p-3 shrink-0 mx-3 mb-3 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)]">
                     <button
                       type="button"
                       disabled={saving}
@@ -5673,7 +5847,7 @@ export function CampusGroupsAndOpenChat({
                           },
                         });
                       }}
-                      className="w-full py-3 rounded-[14px] text-[13px] font-bold text-[#D22030] hover:bg-[#FFEEEE] transition smooth-tap"
+                      className="w-full py-3 rounded-[12px] text-[13px] font-bold text-[#D22030] hover:bg-[#FFEEEE] transition smooth-tap"
                     >
                       グループから退出
                     </button>
@@ -5772,7 +5946,7 @@ export function CampusGroupsAndOpenChat({
                           );
                           setChatToolModal(null);
                         }}
-                        className="mt-auto shrink-0 w-full h-[50px] rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14.5px] font-bold disabled:bg-[var(--kn-surface-subtle)] disabled:text-[var(--kn-text-muted)] smooth-tap"
+                        className="mt-auto shrink-0 w-full h-[50px] rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold disabled:bg-[var(--kn-surface-subtle)] disabled:text-[var(--kn-text-muted)] smooth-tap"
                       >
                         トークに投稿して募集する
                       </button>
@@ -5812,7 +5986,7 @@ export function CampusGroupsAndOpenChat({
                                     : `選択肢 ${idx + 1}`
                             }
                             className={`w-full rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] px-3.5 text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] transition ${
-                              chatToolSheet.isFullscreen ? 'py-3 text-[14px]' : 'py-2.5 text-[12.5px]'
+                              chatToolSheet.isFullscreen ? 'py-3 text-[14px]' : 'py-2.5 text-[13px]'
                             }`}
                           />
                         ))}
@@ -5877,13 +6051,13 @@ export function CampusGroupsAndOpenChat({
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        <div className="p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] border-0 text-[12.5px] text-[var(--kn-text-primary)] leading-relaxed whitespace-pre-wrap break-words">
+                        <div className="p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] border-0 text-[13px] text-[var(--kn-text-primary)] leading-relaxed whitespace-pre-wrap break-words">
                           {activeRoom.pinnedAnnouncement?.trim() || '現在、固定されたお知らせはありません。'}
                         </div>
                         <button
                           type="button"
                           onClick={() => setChatToolModal(null)}
-                          className="w-full py-2.5 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12.5px] font-bold smooth-tap"
+                          className="w-full py-2.5 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
                         >
                           閉じる
                         </button>
@@ -5959,6 +6133,7 @@ export function CampusGroupsAndOpenChat({
           onApproveJoinRequest={(reqId) => handleApproveJoinRequest(managerRoom, reqId)}
           onRejectJoinRequest={(reqId) => handleRejectJoinRequest(managerRoom, reqId)}
           onArchiveClub={() => handleArchiveClub(managerRoom)}
+          onDeleteClub={() => handleDeleteClub(managerRoom)}
         />
       )}
 

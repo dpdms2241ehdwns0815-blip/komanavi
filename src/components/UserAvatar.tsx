@@ -70,7 +70,7 @@ export function UserAvatar({ doodleIdx, customPhotoUrl, sizeClass = 'w-10 h-10',
           onError={() => setImgFailed(true)}
         />
       ) : (
-        <span className="font-num text-[10px] font-bold text-[var(--kn-text-muted)]">{doodle.no}</span>
+        <span className="font-num text-[11px] font-bold text-[var(--kn-text-muted)]">{doodle.no}</span>
       )}
     </div>
   );

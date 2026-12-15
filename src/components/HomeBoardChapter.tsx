@@ -115,6 +115,14 @@ import { HomeSearchOverlay } from '@/components/HomeSearchOverlay';
 import { cleanSearchInput } from '@/lib/searchInput';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 
+function resolveNoticeSpotEmoji(tag?: string | null, title?: string | null): string {
+  const text = `${tag ?? ''} ${title ?? ''}`;
+  if (text.includes('交通')) return '🚃';
+  if (text.includes('休講') || text.includes('補講')) return '📢';
+  if (text.includes('履修') || text.includes('試験') || text.includes('課題')) return '📝';
+  return '🏫';
+}
+
 interface HomeBoardChapterProps {
   uni: UniversityName;
   userId?: string | null;
@@ -152,6 +160,7 @@ interface HomeBoardChapterProps {
     authorLabel: string,
     meta?: { postId?: string; authorId?: string | null; isAnon?: boolean }
   ) => void;
+  onUnblockAuthor?: (authorKey: string) => Promise<void> | void;
   onDeletePost?: (postId: string) => void;
   onDeleteComment?: (postId: string, commentId: string) => void;
   onVoteComment?: (postId: string, commentId: string, dir: 'up' | 'down') => void;
@@ -247,6 +256,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [recentBoardMenuName, setRecentBoardMenuName] = useState<string | null>(null);
   const [cardActionMenuId, setCardActionMenuId] = useState<string | null>(null);
+  const [blockedManagerOpen, setBlockedManagerOpen] = useState(false);
+  useOverlayLock(blockedManagerOpen, () => setBlockedManagerOpen(false));
   const [pendingConfirm, setPendingConfirm] = useState<{
     title: string;
     message: string;
@@ -334,7 +345,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       setBoardSort('latest');
       props.onClearExternalOpenMiniSlug?.();
     } else if (miniApps.some((a) => a.status === 'pending' && a.slug.toLowerCase() === slug)) {
-      props.onToast('このミニ板は現在運営事務局で審査中です');
+      props.onToast('このミニ板は現在準備中です');
       props.onClearExternalOpenMiniSlug?.();
     }
   }, [miniApps, miniMetaMap, props]);
@@ -1065,10 +1076,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     () => resolveOfficialBoardDirectoryItems(props.boardDirectory, FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket),
     [props.boardDirectory]
   );
-  const miniDirectoryItems = useMemo(
-    () => searchableBoards.filter((b) => Boolean(b.minor) && !officialBoardSet.has(b.name) && canDisplayDirectoryBoard(b)),
-    [searchableBoards, officialBoardSet, canDisplayDirectoryBoard]
-  );
   const favoriteDirectoryItems = useMemo(
     () =>
       resolveFavoriteBoardItems(
@@ -1347,8 +1354,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const openCreateMiniBoardModal = () => {
     if (
       requireAuthForGuest(
-        'ミニ板の作成・参加申請には、在学生認証（.ac.jp）が必要です。',
-        'ミニ板作成は在学生限定です'
+        'ミニ板の開設・利用には、在学生認証（.ac.jp）が必要です。',
+        'ミニ板開設は在学生限定です'
       )
     ) {
       return;
@@ -1393,11 +1400,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           <span className={`text-[12px] truncate ${isPinnedRecent ? 'font-bold text-[var(--kn-text-primary)]' : 'font-medium text-[var(--kn-text-primary)]'}`}>
             {b.name}
           </span>
-          {b.minor && (
-            <span className="crayon-blue-badge font-num text-[11px] px-1 py-0.5 rounded font-semibold inline-flex items-center shrink-0">
-              <AppIcon name="boardM" className="w-2.5 h-2.5" />
-            </span>
-          )}
         </div>
         <button
           type="button"
@@ -1622,7 +1624,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   setActiveCourseTagFilter((cur) => (cur === p.courseTag ? null : p.courseTag!));
                   setHotPage(1);
                 }}
-                className={`inline-flex items-center text-[11.5px] font-medium border-b leading-tight pb-[1px] transition-colors smooth-tap ${
+                className={`inline-flex items-center text-[12px] font-medium border-b leading-tight pb-[1px] transition-colors smooth-tap ${
                   activeCourseTagFilter === p.courseTag
                     ? 'text-[var(--kn-brand)] border-[var(--kn-brand)] font-semibold'
                     : 'text-[var(--kn-text-secondary)] border-[var(--kn-border-subtle)] hover:text-[var(--kn-brand)]'
@@ -1726,7 +1728,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             <HeaderPill
               onClick={props.onOpenRank}
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-white" />
               <span>{rankBadge.communityLabel}</span>
             </HeaderPill>
             {props.onOpenNotifications && (
@@ -1772,7 +1773,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           else props.onOpenCourseSearch?.(profName);
         }}
         onCreateBoard={(name) => {
-          if (requireAuthForGuest('ミニ板の作成には在学生認証（.ac.jp）が必要です。', 'ミニ板作成は在学生限定です')) return;
+          if (requireAuthForGuest('ミニ板の作成には在学生認証が必要です。', '在学生認証が必要です')) return;
           setMiniBoardInitialName(name);
           closeHomeSearch();
           setShowMiniModal(true);
@@ -1924,11 +1925,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     </svg>
                   )}
                   <span>{b.name}</span>
-                  {b.minor && (
-                    <span className="crayon-blue-badge font-num text-[10.5px] px-1 py-0.5 rounded font-semibold inline-flex items-center shrink-0">
-                      <AppIcon name="boardM" className="w-2.5 h-2.5" />
-                    </span>
-                  )}
                 </button>
               );
             })
@@ -1946,7 +1942,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 setDrawerTab('official');
                 setDrawerOpen(true);
               }}
-              className={`px-1 py-1 border-b-2 text-[12.5px] whitespace-nowrap transition-colors smooth-tap ${
+              className={`px-1 py-1 border-b-2 text-[13px] whitespace-nowrap transition-colors smooth-tap ${
                 drawerTab === 'official'
                   ? 'border-[var(--kn-text-primary)] font-bold text-[var(--kn-text-primary)]'
                   : 'border-transparent font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -1960,7 +1956,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 setDrawerTab('favorite');
                 setDrawerOpen(true);
               }}
-              className={`px-1 py-1 border-b-2 text-[12.5px] whitespace-nowrap transition-colors smooth-tap ${
+              className={`px-1 py-1 border-b-2 text-[13px] whitespace-nowrap transition-colors smooth-tap ${
                 drawerTab === 'favorite'
                   ? 'border-[var(--kn-text-primary)] font-bold text-[var(--kn-text-primary)]'
                   : 'border-transparent font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -1974,7 +1970,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               <button
                 type="button"
                 onClick={openCreateMiniBoardModal}
-                className="px-2 py-1.5 rounded-[var(--kn-radius-xs)] text-[11.5px] font-semibold text-[var(--kn-brand)] hover:bg-[var(--kn-surface-subtle)] whitespace-nowrap shrink-0 smooth-tap"
+                className="px-2 py-1.5 rounded-[var(--kn-radius-xs)] text-[12px] font-semibold text-[var(--kn-brand)] hover:bg-[var(--kn-surface-subtle)] whitespace-nowrap shrink-0 smooth-tap"
               >
                 + ミニ板を作る
               </button>
@@ -2001,17 +1997,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 {officialDirectoryItems.map((b) => renderBoardDirectoryCell(b, false))}
                 {officialDirectoryItems.length % 2 === 1 && <div className="bg-[var(--kn-surface)]" />}
               </div>
-              {miniDirectoryItems.length > 0 && (
-                <>
-                  <div className="px-3.5 py-1.5 bg-[var(--kn-surface-subtle)] border-t border-[var(--kn-border-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)]">
-                    ユーザー作成ミニ板
-                  </div>
-                  <div className="grid grid-cols-2 gap-[1px] bg-[var(--kn-border-subtle)] border-t border-[var(--kn-border-subtle)]">
-                    {miniDirectoryItems.map((b) => renderBoardDirectoryCell(b, false))}
-                    {miniDirectoryItems.length % 2 === 1 && <div className="bg-[var(--kn-surface)]" />}
-                  </div>
-                </>
-              )}
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-[1px] bg-[var(--kn-border-subtle)] anim-fade">
@@ -2074,9 +2059,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             >
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-2 min-w-0">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold shrink-0 whitespace-nowrap text-[var(--kn-text-primary)]">
-                    <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-[var(--kn-status-danger)]" />
-                    {card.tag}
+                  <span className="inline-flex items-center gap-1.5 text-[12px] font-bold shrink-0 whitespace-nowrap text-[var(--kn-status-danger)]">
+                    <span aria-hidden="true" className="native-emoji text-[13px] leading-none">
+                      {resolveNoticeSpotEmoji(n.tag, n.title)}
+                    </span>
+                    <span>{card.tag}</span>
                   </span>
                   <span className="font-num text-[11px] text-[var(--kn-text-muted)] min-w-0 truncate text-right">
                     {card.headerRight}
@@ -2123,7 +2110,16 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         <div className="flex items-center gap-2 min-w-0">
           <span className="kn-h2 truncate">HOT 掲示板</span>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {(props.blockedAuthors?.length ?? 0) > 0 && props.onUnblockAuthor && (
+            <button
+              type="button"
+              onClick={() => setBlockedManagerOpen(true)}
+              className="px-2.5 py-1 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface)] text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] whitespace-nowrap smooth-tap"
+            >
+              ブロック解除 ({props.blockedAuthors!.length})
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -2175,7 +2171,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 setActiveCourseTagFilter(null);
                 setHotPage(1);
               }}
-              className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 smooth-tap"
+              className="text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 smooth-tap"
             >
               解除
             </button>
@@ -2185,7 +2181,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           props.isLoadingFeed || homePull.refreshing ? (
             showHomeFeedSkeleton ? <SkeletonLoader variant="board" /> : null
           ) : (
-            <EmptyStateCard icon="note" title="該当する投稿がありません" borderless />
+            <EmptyStateCard emoji="📝" title="該当する投稿がありません" borderless />
           )
         ) : (
           pagedHotPosts.map((p, idx) => renderPostCard(p, idx, true))
@@ -2229,13 +2225,27 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           </div>
         )}
 
-        {hiddenCount > 0 && (
-          <button
-            onClick={props.onRestoreHiddenPosts}
-            className="kn-btn-secondary w-full py-2.5 text-[12px]"
-          >
-            非表示にした投稿 {hiddenCount}件を戻す
-          </button>
+        {(hiddenCount > 0 || ((props.blockedAuthors?.length ?? 0) > 0 && Boolean(props.onUnblockAuthor))) && (
+          <div className="space-y-2">
+            {hiddenCount > 0 && (
+              <button
+                type="button"
+                onClick={props.onRestoreHiddenPosts}
+                className="kn-btn-secondary w-full py-2.5 text-[12px]"
+              >
+                非表示にした投稿 {hiddenCount}件を戻す
+              </button>
+            )}
+            {(props.blockedAuthors?.length ?? 0) > 0 && props.onUnblockAuthor && (
+              <button
+                type="button"
+                onClick={() => setBlockedManagerOpen(true)}
+                className="kn-btn-secondary w-full py-2.5 text-[12px]"
+              >
+                ブロック中の投稿者 {props.blockedAuthors!.length}件を管理・解除
+              </button>
+            )}
+          </div>
         )}
       </div>
       </div>
@@ -2275,11 +2285,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <h2 className="kn-title truncate">{activeBoardRoom}</h2>
-                    {activeBoardMeta?.minor && (
-                      <span className="crayon-blue-badge font-num text-[11px] px-1.5 py-0.5 rounded font-semibold inline-flex items-center shrink-0">
-                        <AppIcon name="boardM" className="w-3 h-3" />
-                      </span>
-                    )}
                     {miniMetaMap[activeBoardRoom]?.visibility === 'private' && (
                       <span className="px-1.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0">
                         非公開
@@ -2292,16 +2297,16 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     )}
                   </div>
                   {miniMetaMap[activeBoardRoom] && (
-                    <div className="flex items-center gap-1 mt-0.5 flex-wrap">
-                      <span className="px-1.5 py-0.5 kn-tag crayon-amber-badge truncate max-w-[130px]">
-                        主マネ · {miniMetaMap[activeBoardRoom].managerName}
+                    <div className="flex items-center gap-1.5 mt-0.5 flex-wrap text-[12px] text-[var(--kn-text-secondary)]">
+                      <span className="font-medium truncate max-w-[130px]">
+                        主マネ {miniMetaMap[activeBoardRoom].managerName}
                       </span>
                       {(miniMetaMap[activeBoardRoom].subManagerNames?.length ?? 0) > 0 && (
                         <span className="px-1.5 py-0.5 kn-tag kn-chat-sub-manager shrink-0">
                           副マネ {miniMetaMap[activeBoardRoom].subManagerNames?.length}
                         </span>
                       )}
-                      <span className="text-[10.5px] text-[var(--kn-text-secondary)] truncate">
+                      <span className="truncate">
                         · {miniMetaMap[activeBoardRoom].category}
                       </span>
                     </div>
@@ -2334,7 +2339,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     onClick={() => {
                       if (
                         requireAuthForGuest(
-                          '掲示板への投稿・質問作成には、在学生認証（.ac.jp）が必要です。',
+                          '投稿の作成には在学生認証が必要です。',
                           '投稿の作成には在学生認証が必要です'
                         )
                       ) {
@@ -2383,7 +2388,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 <button
                   data-tutorial-target="tutorial-board-sort"
                   onClick={() => setBoardSort('popular')}
-                  className={`px-2.5 py-1 rounded-[var(--kn-radius-xs)] text-[11px] transition-colors ${
+                  className={`px-2.5 py-1 rounded-[var(--kn-radius-xs)] text-[11px] transition-colors smooth-tap ${
                     boardSort === 'popular'
                       ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] font-bold shadow-[var(--kn-shadow-xs)]'
                       : 'font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -2414,7 +2419,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   <button
                     type="button"
                     onClick={() => setActiveCourseTagFilter(null)}
-                    className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 smooth-tap"
+                    className="text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 smooth-tap"
                   >
                     解除
                   </button>
@@ -2423,7 +2428,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               {!canReadMiniBoardPosts(miniMetaMap[activeBoardRoom], miniActorId, props.isMasterUser) ? (
                 <EmptyStateCard
                   borderless
-                  icon="lock"
+                  emoji="🔒"
                   title="メンバー限定の非公開ミニ板です"
                   description="投稿を閲覧するには、マネージャーからのメンバー承認が必要です"
                   action={
@@ -2442,7 +2447,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 ) : (
                 <EmptyStateCard
                   borderless
-                  icon="note"
+                  emoji="📝"
                   title={bq ? `「${boardSearch}」に一致する投稿がありません` : 'まだ投稿がありません'}
                   action={
                     <div className="flex items-center justify-center gap-2">
@@ -2459,7 +2464,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         onClick={() => {
                           if (
                             requireAuthForGuest(
-                              '掲示板への投稿・質問作成には、在学生認証（.ac.jp）が必要です。',
+                              '投稿の作成には在学生認証が必要です。',
                               '投稿の作成には在学生認証が必要です'
                             )
                           ) {
@@ -2631,9 +2636,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 <SheetGrabberBar grabberProps={noticeSheet.grabberProps} isFullscreen={noticeSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[var(--kn-text-primary)] truncate">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-status-danger)] shrink-0" />
-                    <span className="truncate">
-                      {currentNotice.tag} · {formatNoticeRelativeDate(currentNotice.publishedAtIso || currentNotice.time, { now: liveNowMs })}
+                    <span aria-hidden="true" className="native-emoji text-[13px] leading-none shrink-0">
+                      {resolveNoticeSpotEmoji(currentNotice.tag, currentNotice.title)}
+                    </span>
+                    <span className="text-[var(--kn-status-danger)] shrink-0">{currentNotice.tag}</span>
+                    <span className="text-[var(--kn-text-tertiary)] shrink-0">·</span>
+                    <span className="truncate font-semibold text-[var(--kn-text-secondary)]">
+                      {formatNoticeRelativeDate(currentNotice.publishedAtIso || currentNotice.time, { now: liveNowMs })}
                     </span>
                   </span>
                   <button
@@ -2669,7 +2678,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   );
                   return (
                     <div>
-                      <h3 className="kn-readable text-[15.5px] font-bold leading-[1.4]">{fullTitle}</h3>
+                      <h3 className="kn-readable text-[16px] font-bold leading-[1.4]">{fullTitle}</h3>
                       {isLoadingDetail ? (
                         <SkeletonLoader variant="noticeDetail" />
                       ) : excerptDetail ? (
@@ -2974,7 +2983,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         <button
                           type="button"
                           onClick={() => setComposeCourseTag('')}
-                          className={`px-2.5 py-1 kn-control text-[11.5px] font-medium border shrink-0 transition smooth-tap ${
+                          className={`px-2.5 py-1 kn-control text-[12px] font-medium border shrink-0 transition smooth-tap ${
                             !composeCourseTag
                               ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)] font-semibold'
                               : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)]'
@@ -2989,7 +2998,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                               key={courseName}
                               type="button"
                               onClick={() => setComposeCourseTag(selected ? '' : courseName)}
-                              className={`px-2.5 py-1 kn-control text-[11.5px] font-medium border shrink-0 max-w-[160px] truncate transition smooth-tap ${
+                              className={`px-2.5 py-1 kn-control text-[12px] font-medium border shrink-0 max-w-[160px] truncate transition smooth-tap ${
                                 selected
                                   ? 'bg-[var(--kn-brand)] border-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-semibold'
                                   : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)]'
@@ -3010,7 +3019,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                           <span>手渡しスポット</span>
                         </span>
                         {composeFleaCoords && (
-                          <span className="font-num text-[10.5px] text-[var(--kn-text-secondary)]">
+                          <span className="font-num text-[11px] text-[var(--kn-text-secondary)]">
                             {formatCoordsSummary(composeFleaCoords)}
                           </span>
                         )}
@@ -3067,7 +3076,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         value={composeFleaSpot}
                         onChange={(e) => setComposeFleaSpot(e.target.value)}
                         placeholder="手渡しスポット名を入力"
-                        className="kn-input w-full px-3 py-2 text-[12.5px] font-semibold"
+                        className="kn-input w-full px-3 py-2 text-[13px] font-semibold"
                       />
                     </div>
                   )}
@@ -3168,7 +3177,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                 className="w-[72px] h-[72px] shrink-0 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] flex flex-col items-center justify-center gap-1 text-[var(--kn-text-secondary)] smooth-tap"
                               >
                                 <span className="text-[18px] leading-none font-medium">+</span>
-                                <span className="text-[10px] font-semibold font-num">{composeImages.length}/{BOARD_MAX_IMAGES}</span>
+                                <span className="text-[11px] font-semibold font-num">{composeImages.length}/{BOARD_MAX_IMAGES}</span>
                               </button>
                             )}
                             {composeImages.map((item) => (
@@ -3185,22 +3194,22 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                   }`}
                                 />
                                 {item.mode === 'hd' && item.status === 'ready' && (
-                                  <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/70 text-white text-[9.5px] font-bold">
+                                  <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/70 text-white text-[11px] font-bold">
                                     HD
                                   </span>
                                 )}
                                 {item.status === 'uploading' && (
-                                  <span className="absolute inset-0 bg-black/45 text-white text-[10.5px] font-bold flex items-center justify-center">
+                                  <span className="absolute inset-0 bg-black/45 text-white text-[11px] font-bold flex items-center justify-center">
                                     圧縮中…
                                   </span>
                                 )}
                                 {item.status === 'error' && (
                                   <div className="absolute inset-0 bg-black/70 text-white flex flex-col items-center justify-center gap-1 p-1 text-center">
-                                    <span className="text-[10px] font-bold leading-tight">失敗</span>
+                                    <span className="text-[11px] font-bold leading-tight">失敗</span>
                                     <button
                                       type="button"
                                       onClick={() => void runSingleBoardImageUpload(item.localId, item.file, item.mode)}
-                                      className="px-2 py-0.5 kn-control bg-white text-ink-primary text-[10.5px] font-bold smooth-tap"
+                                      className="px-2 py-0.5 kn-control bg-white text-ink-primary text-[11px] font-bold smooth-tap"
                                     >
                                       再試行
                                     </button>
@@ -3255,7 +3264,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                 setCommittedDedicatedUrl(sanitizeExternalMediaUrl(composeEmbedUrl) ?? '');
                               }}
                               placeholder="https:// YouTube / X / Instagram URL"
-                              className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
+                              className="flex-1 min-w-0 bg-transparent text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
                             />
                             <button
                               type="button"
@@ -3348,7 +3357,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     aria-checked={composeHdMode}
                     aria-label="画質切替"
                     onClick={() => setComposeHdMode((v) => !v)}
-                    className={`ml-auto px-2.5 py-1 rounded-full text-[11.5px] font-semibold transition-colors smooth-tap ${
+                    className={`ml-auto px-2.5 py-1 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
                       composeHdMode
                         ? 'bg-[#2563EB] text-white'
                         : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
@@ -3372,7 +3381,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               ref={postSheet.sheetRef}
               {...postSheet.bodyHandlers}
               className={`${getExpandableSheetFrameClass(postSheet.isFullscreen, postSheet.hasSheetInteracted, 'h-[88dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
-                postSheet.isFullscreen ? '' : 'rounded-t-[28px]'
+                postSheet.isFullscreen ? '' : 'rounded-t-[24px]'
               }`}
             >
               <div
@@ -3464,7 +3473,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                             <span className="truncate">{detailSpot.label}</span>
                           </div>
                           {detailSpot.coords && (
-                            <div className="text-[10.5px] font-num text-[var(--kn-text-muted)]">
+                            <div className="text-[11px] font-num text-[var(--kn-text-muted)]">
                               {formatCoordsSummary(detailSpot.coords)}
                             </div>
                           )}
@@ -3474,7 +3483,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                           onClick={() =>
                             setViewingFleaSpot({ label: detailSpot.label, coords: detailSpot.coords })
                           }
-                          className="px-3 py-2 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold inline-flex items-center gap-1.5 shrink-0 smooth-tap"
+                          className="px-3 py-2 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center gap-1.5 shrink-0 smooth-tap"
                         >
                           <AppIcon name="map" className="w-3.5 h-3.5 shrink-0" />
                           <span>マップで見る</span>
@@ -3502,7 +3511,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         onClick={() => {
                           if (
                             requireAuthForGuest(
-                              '投稿へのいいね・保存・コメントには、在学生認証（.ac.jp）が必要です。',
+                              'いいね・コメントには在学生認証が必要です。',
                               '在学生認証が必要です'
                             )
                           ) {
@@ -3554,7 +3563,18 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                           削除
                         </button>
                       )}
-                      {props.onOpenLegalReport && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetId = activePost.id;
+                          setDetailPostId(null);
+                          props.onHidePost(targetId);
+                        }}
+                        className="px-2 py-1 rounded-[var(--kn-radius-xs)] hover:bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
+                      >
+                        非表示にする
+                      </button>
+                      {!activePost.isMine && props.onOpenLegalReport && (
                         <button
                           type="button"
                           onClick={() => props.onOpenLegalReport?.(`投稿「${activePost.title}」`)}
@@ -3588,38 +3608,53 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                           ブロック
                         </button>
                       )}
-                      <button
-                        onClick={() =>
-                          setPendingConfirm({
-                            title: 'この投稿を通報しますか？',
-                            message: '不適切な投稿としてコミュニティ運営・モデレーションへ報告します。',
-                            confirmLabel: '通報する',
-                            danger: true,
-                            onConfirm: () => {
-                              setPendingConfirm(null);
-                              const willBlind = activePost.reports + 1 >= 3 && !activePost.reportedByMe;
-                              props.onReportPost(activePost.id);
-                              if (willBlind) setDetailPostId(null);
-                            },
-                          })
-                        }
-                        className={`px-2 py-1 rounded-[var(--kn-radius-xs)] text-[11px] font-num font-semibold smooth-tap ${
-                          activePost.reports >= 3
-                            ? 'text-[var(--kn-status-danger)] bg-[#FFEEEE]'
-                            : 'text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)]'
-                        }`}
-                      >
-                        通報する
-                      </button>
+                      {!activePost.isMine && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPendingConfirm({
+                              title: 'この投稿を通報しますか？',
+                              message: '不適切な投稿としてコミュニティ運営・モデレーションへ報告します。',
+                              confirmLabel: '通報する',
+                              danger: true,
+                              onConfirm: () => {
+                                setPendingConfirm(null);
+                                const willBlind = activePost.reports + 1 >= 3 && !activePost.reportedByMe;
+                                props.onReportPost(activePost.id);
+                                if (willBlind) setDetailPostId(null);
+                              },
+                            })
+                          }
+                          className={`px-2 py-1 rounded-[var(--kn-radius-xs)] text-[11px] font-num font-semibold smooth-tap ${
+                            activePost.reports >= 3
+                              ? 'text-[var(--kn-status-danger)] bg-[#FFEEEE]'
+                              : 'text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)]'
+                          }`}
+                        >
+                          通報する
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
 
                 {/* Comments: Upvote/Downvote, Top 4 Popular Comments Pinned, 30 Comments/Page Pagination */}
+                {(() => {
+                  const unblockedComments = activePost.comments.filter((c) => {
+                    if (!c.isMine && !c.anonNum && c.author && c.author !== '匿名' && blockedSet.has(c.author)) {
+                      return false;
+                    }
+                    const cid = (c as { authorId?: string }).authorId;
+                    if (!c.isMine && cid && blockedSet.has(cid)) {
+                      return false;
+                    }
+                    return true;
+                  });
+                  return (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[12px] font-bold text-[var(--kn-text-secondary)]">
-                      コメント {activePost.comments.length}件
+                      コメント {unblockedComments.length}件
                     </span>
                     <button
                       type="button"
@@ -3633,13 +3668,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       自分のコメント
                     </button>
                   </div>
-                  {activePost.comments.length === 0 ? (
+                  {unblockedComments.length === 0 ? (
                     <div className="kn-card-subtle py-8 text-center text-[13px] text-[var(--kn-text-secondary)]">
                       最初のコメントを残してみましょう
                     </div>
                   ) : (
                     (() => {
-                      const filteredComments = activePost.comments.filter((c) => {
+                      const filteredComments = unblockedComments.filter((c) => {
                         if (!myCommentsOnly) return true;
                         if (c.isMine) return true;
                         if (activePost.isMine && c.isOp) return true;
@@ -3648,7 +3683,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       });
 
                       const topPopularComments: PostComment[] = !myCommentsOnly
-                        ? selectPopularComments(activePost, 4)
+                        ? selectPopularComments({ ...activePost, comments: unblockedComments }, 4)
                         : [];
 
                       const totalPages = Math.max(1, Math.ceil(filteredComments.length / COMMENTS_PER_PAGE));
@@ -3704,7 +3739,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                   onClick={() => {
                                     if (
                                       requireAuthForGuest(
-                                        'コメントへの評価・投稿には、在学生認証（.ac.jp）が必要です。',
+                                        'コメント機能には在学生認証が必要です。',
                                         '在学生認証が必要です'
                                       )
                                     ) {
@@ -3726,7 +3761,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                   onClick={() => {
                                     if (
                                       requireAuthForGuest(
-                                        'コメントへの評価・投稿には、在学生認証（.ac.jp）が必要です。',
+                                        'コメント機能には在学生認証が必要です。',
                                         '在学生認証が必要です'
                                       )
                                     ) {
@@ -3787,7 +3822,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                           {topPopularComments.length > 0 && (
                             <div className="space-y-2 pb-3 border-b border-[var(--kn-border-subtle)]">
                               <div className="text-[11px] font-bold text-[var(--kn-text-secondary)]">
-                                人気コメント（上位{topPopularComments.length}件）
+                                人気コメント
                               </div>
                               {topPopularComments.map((bc) => renderCommentRow(bc, true))}
                             </div>
@@ -3825,6 +3860,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     })()
                   )}
                 </div>
+                  );
+                })()}
               </div>
 
               <div className="border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface-elevated)] shrink-0 safe-sheet-pb">
@@ -4008,24 +4045,28 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               setCardActionMenuId(null);
             },
           },
-          {
-            key: 'report',
-            label: '通報する',
-            tone: 'danger' as const,
-            onClick: () => {
-              setCardActionMenuId(null);
-              setPendingConfirm({
-                title: 'この投稿を通報しますか？',
-                message: '不適切な投稿としてコミュニティ運営・モデレーションへ報告します。',
-                confirmLabel: '通報する',
-                danger: true,
-                onConfirm: () => {
-                  setPendingConfirm(null);
-                  props.onReportPost(p.id);
+          ...(!p.isMine
+            ? [
+                {
+                  key: 'report',
+                  label: '通報する',
+                  tone: 'danger' as const,
+                  onClick: () => {
+                    setCardActionMenuId(null);
+                    setPendingConfirm({
+                      title: 'この投稿を通報しますか？',
+                      message: '不適切な投稿としてコミュニティ運営・モデレーションへ報告します。',
+                      confirmLabel: '通報する',
+                      danger: true,
+                      onConfirm: () => {
+                        setPendingConfirm(null);
+                        props.onReportPost(p.id);
+                      },
+                    });
+                  },
                 },
-              });
-            },
-          },
+              ]
+            : []),
           ...(!p.isMine && props.onBlockAuthor
             ? [
                 {
@@ -4041,7 +4082,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       danger: true,
                       onConfirm: () => {
                         setPendingConfirm(null);
-                        props.onBlockAuthor?.(p.author);
+                        props.onBlockAuthor?.(p.author, {
+                          postId: p.id,
+                          authorId: p.authorId,
+                          isAnon: p.anon,
+                        });
                       },
                     });
                   },
@@ -4143,6 +4188,70 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           }
           onClose={() => setLightboxState(null)}
         />
+      )}
+
+      {blockedManagerOpen && props.onUnblockAuthor && (
+        <ModalPortal>
+          <div className="fixed inset-0 z-[85] flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div onClick={() => setBlockedManagerOpen(false)} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="ブロック中の投稿者"
+              className="relative w-full sm:max-w-[400px] max-h-[75dvh] rounded-t-[24px] sm:rounded-[24px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-lg)] flex flex-col overflow-hidden anim-pop"
+            >
+              <div className="px-5 py-4 border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 shrink-0">
+                <h3 className="text-[16px] font-bold text-[var(--kn-text-primary)]">ブロック中の投稿者</h3>
+                <button
+                  type="button"
+                  aria-label="閉じる"
+                  onClick={() => setBlockedManagerOpen(false)}
+                  className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
+                >
+                  <AppIcon name="close" className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2 pb-[calc(1rem+var(--sab))]">
+                {(props.blockedAuthors?.length ?? 0) === 0 ? (
+                  <p className="py-8 text-center text-[13px] text-[var(--kn-text-secondary)]">
+                    ブロック中の投稿者はいません
+                  </p>
+                ) : (
+                  (props.blockedAuthors ?? []).map((key) => {
+                    const matchedPost = props.posts.find((item) => item.authorId === key || item.author === key);
+                    const isUuidKey = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key);
+                    const displayName =
+                      matchedPost && !matchedPost.anon
+                        ? matchedPost.author
+                        : isUuidKey
+                          ? 'ブロック中のユーザー'
+                          : key;
+                    return (
+                      <div
+                        key={key}
+                        className="p-3 rounded-[16px] bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-3 min-w-0"
+                      >
+                        <span className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">
+                          {displayName}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void props.onUnblockAuthor?.(key);
+                            props.onToast('ブロックを解除しました');
+                          }}
+                          className="px-3 py-1.5 rounded-[12px] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[12px] font-bold text-[var(--kn-text-primary)] shrink-0 smooth-tap"
+                        >
+                          解除する
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
       )}
 
       {pendingConfirm && (

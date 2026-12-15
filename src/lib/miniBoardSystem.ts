@@ -146,10 +146,10 @@ export function validateMiniBoardApplication(params: {
 
   const cleanReason = draft.reason.trim();
   if (!cleanReason) {
-    return { ok: false, error: '申請理由を入力してください。' };
+    return { ok: false, error: '開設目的・一言テーマを入力してください。' };
   }
   if (Array.from(cleanReason).length > MINI_BOARD_REASON_MAX_LEN) {
-    return { ok: false, error: `申請理由は${MINI_BOARD_REASON_MAX_LEN}文字以内で入力してください。` };
+    return { ok: false, error: `開設目的・一言テーマは${MINI_BOARD_REASON_MAX_LEN}文字以内で入力してください。` };
   }
 
   if (!draft.agreedGuideline) {
@@ -169,7 +169,7 @@ export function validateMiniBoardApplication(params: {
       (a) => a.status !== 'rejected' && a.name.trim().toLowerCase() === cleanName.toLowerCase()
     );
   if (nameTaken) {
-    return { ok: false, error: '同じタイトルの掲示板がすでに存在または申請中です。' };
+    return { ok: false, error: '同じタイトルの掲示板がすでに存在します。' };
   }
 
   return { ok: true, cleanSlug, cleanName };

@@ -35,4 +35,8 @@ export const GUEST_TUTORIAL_STEP_META: readonly TutorialStepMeta[] = INTERACTIVE
     s.id === 'past_exam_ai' ||
     s.id === 'home_board_sort' ||
     s.id === 'koma_community_entry'
+).map((s) =>
+  s.id === 'past_exam_ai'
+    ? { ...s, keepOverlayOnAdvance: false }
+    : s
 );

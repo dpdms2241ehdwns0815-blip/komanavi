@@ -91,7 +91,7 @@ export async function fetchCampusGroups(universityName: string, viewerId: string
   const { data, error } = await withRequestTimeout(12_000, (signal) =>
     client.rpc('list_campus_groups', { p_group_id: groupId ?? null }).abortSignal(signal), cancellation);
   if (error) throw error;
-  const rows = (data ?? []) as GroupRow[];
+  const rows = ((data ?? []) as GroupRow[]).filter((row) => !row.extras?.deletedOverride);
   const memberIds = Array.from(new Set(rows.flatMap((row) =>
     (row.extras?.members ?? []).map((member) => member.id).filter((id) => UUID_RE.test(id))
   )));
@@ -157,7 +157,7 @@ export async function fetchCampusGroupMessages(groupId: string, userId: string, 
   );
 }
 
-type GroupAction = 'create' | 'join' | 'leave' | 'send' | 'check_in' | 'rate' | 'update_cover' | 'update_extras' | 'archive';
+type GroupAction = 'create' | 'join' | 'leave' | 'send' | 'check_in' | 'rate' | 'update_cover' | 'update_extras' | 'archive' | 'delete';
 
 function isRetryableGroupCreateError(error: unknown): boolean {
   const record = error && typeof error === 'object' ? error as Record<string, unknown> : {};
@@ -212,6 +212,25 @@ export async function updateCampusGroup(action: GroupAction, groupId: string, in
       eventType: 'group_join',
       groupId,
     });
+  }
+}
+
+export async function deleteCampusGroup(groupId: string): Promise<void> {
+  try {
+    await updateCampusGroup('delete', groupId);
+    return;
+  } catch (error) {
+    const raw = String((error as { message?: string } | null)?.message ?? error ?? '');
+    if (!raw.includes('GROUP_INVALID_ACTION')) throw error;
+    // Graceful fallback when remote DB has not yet applied the delete RPC migration:
+    // mark soft-deleted in extras, archive the room, and leave active membership.
+    await updateCampusGroup('update_extras', groupId, {
+      deletedOverride: true,
+      archivedOverride: true,
+      recruitmentClosed: true,
+    });
+    await updateCampusGroup('archive', groupId);
+    await updateCampusGroup('leave', groupId).catch(() => {});
   }
 }
 

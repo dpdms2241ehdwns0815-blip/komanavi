@@ -142,3 +142,23 @@ test('publicImageCache enforces LRU eviction, URL filtering, UI wiring, and logo
   assert.match(boardMediaSrc, /useCachedImageSrc\(/);
   assert.match(feedSrc, /prefetchPublicImages\(/);
 });
+
+test('Supabase chat-media paths persist in IndexedDB across restarts and cached bubbles suppress spinner flash', () => {
+  const chatMediaSrc = fs.readFileSync(path.join(ROOT, 'src/lib/chatMediaService.ts'), 'utf8');
+  const hookSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/useResolvedChatMediaUrls.ts'), 'utf8');
+  const bubbleSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/chat/ChatUploadingPhotoBubble.tsx'),
+    'utf8'
+  );
+  const komaSrc = fs.readFileSync(path.join(ROOT, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+
+  assert.match(uploadClientSrc, /export function buildSupabaseChatThumbObjectKey/);
+  assert.match(uploadClientSrc, /export async function getCachedSupabaseChatMediaUrlDisk/);
+  assert.match(uploadClientSrc, /export async function seedSupabaseChatMediaCache/);
+  assert.match(chatMediaSrc, /getCachedSupabaseChatMediaUrlDisk\(/);
+  assert.match(chatMediaSrc, /seedSupabaseChatMediaCache\(/);
+  assert.match(hookSrc, /spinnerTimer/);
+  assert.match(bubbleSrc, /decodedPhotoUrlSet/);
+  assert.match(bubbleSrc, /downloadProgress > 0/);
+  assert.match(komaSrc, /prewarmPrivateChatThumbsFromDisk\(/);
+});

@@ -436,20 +436,36 @@ export function saveRoomReadWatermarks(storageKey: string, map: Record<string, R
 }
 
 /**
- * Returns true when an app notification represents a direct/open-chat message rather than
- * an activity/system alert for the notification box.
+ * Returns true when an app notification represents any chat/DM/group-chat/invitation event
+ * rather than a Home board/academic/system alert for the Home notification box.
  */
 export function isMessageNotificationItem(
-  item: Pick<AppNotificationItem, 'kind' | 'sourceRef' | 'targetThreadId'>
+  item: Pick<AppNotificationItem, 'kind' | 'sourceRef' | 'targetThreadId' | 'targetGroupId' | 'targetTab'>
 ): boolean {
-  const kind = String(item.kind ?? '').trim();
-  const sourceRef = String(item.sourceRef ?? '').trim();
+  const kind = String(item.kind ?? '').trim().toLowerCase();
+  const sourceRef = String(item.sourceRef ?? '').trim().toLowerCase();
   return (
     kind === 'koma_msg' ||
     kind === 'dm' ||
+    kind === 'match' ||
+    kind === 'chat' ||
+    kind === 'message' ||
+    kind === 'group_chat' ||
+    kind === 'group_invite' ||
+    kind === 'chat_invite' ||
     sourceRef.startsWith('dm:') ||
     sourceRef.startsWith('koma_dm:') ||
-    Boolean(item.targetThreadId)
+    sourceRef.startsWith('group:') ||
+    sourceRef.startsWith('group_chat:') ||
+    sourceRef.startsWith('chat:') ||
+    sourceRef.startsWith('room:') ||
+    sourceRef.startsWith('msg:') ||
+    sourceRef.startsWith('message:') ||
+    sourceRef.startsWith('talk_req:') ||
+    sourceRef.startsWith('koma_match:') ||
+    Boolean(item.targetThreadId) ||
+    Boolean(item.targetGroupId) ||
+    item.targetTab === 2
   );
 }
 

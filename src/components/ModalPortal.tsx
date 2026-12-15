@@ -1,11 +1,27 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 
 interface ModalPortalProps {
   children: ReactNode;
+}
+
+const ModalPortalThemeContext = createContext<string>('');
+
+export function ModalPortalThemeProvider({
+  themeClassName,
+  children,
+}: {
+  themeClassName: string;
+  children: ReactNode;
+}) {
+  return (
+    <ModalPortalThemeContext.Provider value={themeClassName}>
+      {children}
+    </ModalPortalThemeContext.Provider>
+  );
 }
 
 const emptySubscribe = () => () => {};
@@ -18,6 +34,7 @@ const getServerSnapshot = () => null;
  */
 export function ModalPortal({ children }: ModalPortalProps) {
   const container = useSyncExternalStore(emptySubscribe, getModalContainer, getServerSnapshot);
+  const inheritedTheme = useContext(ModalPortalThemeContext);
   const portalRootRef = useRef<HTMLDivElement | null>(null);
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
 
@@ -50,7 +67,7 @@ export function ModalPortal({ children }: ModalPortalProps) {
     <div
       data-komanavi-overlay="true"
       ref={portalRootRef}
-      className="contents"
+      className={inheritedTheme ? `contents ${inheritedTheme}` : 'contents'}
       onTouchStart={stopBubble}
       onTouchMove={stopBubble}
       onTouchEnd={stopBubble}

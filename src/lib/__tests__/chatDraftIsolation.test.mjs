@@ -57,7 +57,7 @@ test('DM composers and thread containers isolate drafts across partners and clea
   assert.doesNotMatch(msgSrc, /id:\s*['"]draft_pending['"]/);
   assert.match(msgSrc, /id:\s*`draft_pending_/);
 
-  // 3. RichChatThreadView instances are keyed by thread identity in both DM entry points
-  assert.match(msgSrc, /<RichChatThreadView\s+key=\{currentView\.id\}/);
+  // 3. RichChatThreadView instances are keyed by stable thread identity in both DM entry points
+  assert.match(msgSrc, /<RichChatThreadView\s+key=\{activeThread\?\.clientTempId \|\| draftThread\?\.draftKey \|\| currentView\.id\}/);
   assert.match(komaSrc, /<RichChatThreadView\s+key=\{activeThread\.clientTempId \|\| activeThread\.id\}/);
 });

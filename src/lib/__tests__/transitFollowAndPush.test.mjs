@@ -174,7 +174,7 @@ test('preset transit chip confirmation and post-tutorial mandatory InitialSetupM
   assert.ok(pageSrc.includes('maybeOpenInitialSetup'));
   assert.ok(pageSrc.includes('markInitialSetupDone'));
   assert.match(pageSrc, /endTutorialTour[\s\S]*?const openedInitialSetup = maybeOpenInitialSetup\(\)/);
-  assert.match(pageSrc, /onFinish=\{\(\) => \{\s*setShowTutorial\(false\);\s*setTutorialSeen\(true\);\s*const openedInitialSetup = maybeOpenInitialSetup\(\)/);
+  assert.match(pageSrc, /onFinish=\{\(\) => \{\s*setShowTutorial\(false\);\s*setTutorialSeen\(true\);[\s\S]{0,220}maybeOpenInitialSetup\(\)/);
 
   // Faculty/grade start unset ("選択" / '') and 1st-period push notification defaults ON
   assert.match(setupSrc, /<select[\s\S]*?id="initial-setup-faculty"[\s\S]*?<option value="">選択<\/option>/);

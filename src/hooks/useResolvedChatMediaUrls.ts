@@ -19,7 +19,7 @@ export function isDirectPlayableMediaUrl(url?: string | null): boolean {
  */
 export function useResolvedChatMediaState(
   rawRefs: ReadonlyArray<string | null | undefined>,
-  options?: { preferThumb?: boolean }
+  options?: { preferThumb?: boolean; userId?: string | null }
 ): {
   resolvedMap: Record<string, string>;
   progressMap: Record<string, number>;
@@ -27,6 +27,7 @@ export function useResolvedChatMediaState(
   retryRef: (ref: string) => void;
 } {
   const preferThumb = options?.preferThumb ?? true;
+  const userId = options?.userId ?? null;
   const [resolvedMap, setResolvedMap] = useState<Record<string, string>>({});
   const [progressMap, setProgressMap] = useState<Record<string, number>>({});
   const [failedMap, setFailedMap] = useState<Record<string, boolean>>({});
@@ -93,9 +94,19 @@ export function useResolvedChatMediaState(
 
     toFetch.forEach((ref) => {
       inFlightRef.current.add(ref);
-      setProgressMap((prev) => (prev[ref] !== undefined ? prev : { ...prev, [ref]: 5 }));
+      let settled = false;
+      // Delay revealing the spinner briefly so fast IndexedDB disk hits (~2-20ms) paint silently with 0 flash.
+      const spinnerTimer =
+        typeof window !== 'undefined'
+          ? window.setTimeout(() => {
+              if (!settled && mountedRef.current) {
+                setProgressMap((prev) => (prev[ref] !== undefined ? prev : { ...prev, [ref]: 5 }));
+              }
+            }, 90)
+          : null;
       void getChatMediaSignedUrl(ref, {
         preferThumb,
+        userId,
         onProgress: (pct) => {
           if (!mountedRef.current) return;
           const clamped = Math.max(0, Math.min(100, Math.round(pct)));
@@ -103,6 +114,8 @@ export function useResolvedChatMediaState(
         },
       })
         .then((url) => {
+          settled = true;
+          if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
           if (!mountedRef.current) return;
           if (!isDirectPlayableMediaUrl(url)) {
             failedAtRef.current.set(ref, Date.now());
@@ -120,16 +133,20 @@ export function useResolvedChatMediaState(
           setResolvedMap((prev) => (prev[ref] === url ? prev : { ...prev, [ref]: url }));
         })
         .catch(() => {
+          settled = true;
+          if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
           failedAtRef.current.set(ref, Date.now());
           if (mountedRef.current) {
             setFailedMap((prev) => (prev[ref] ? prev : { ...prev, [ref]: true }));
           }
         })
         .finally(() => {
+          settled = true;
+          if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
           inFlightRef.current.delete(ref);
         });
     });
-  }, [pendingRefs, preferThumb, retryTick]);
+  }, [pendingRefs, preferThumb, userId, retryTick]);
 
   return { resolvedMap: mergedMap, progressMap, failedMap, retryRef };
 }

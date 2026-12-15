@@ -136,7 +136,7 @@ export function KomaAgeWheelPicker({ value, onChange, placeholderLabel }: KomaAg
       {/* Center Apple iOS Elevated White Selection Loupe */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[64px] h-[44px] rounded-[14px] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.08)] ring-1 ring-inset ring-black/[0.05] z-0 transition-transform duration-150"
+        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[64px] h-[44px] rounded-[12px] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.08)] ring-1 ring-inset ring-black/[0.05] z-0 transition-transform duration-150"
       />
       {/* Soft Cool-Gray Edge Fades */}
       <div
@@ -228,11 +228,11 @@ export function KomaAgeWheelPicker({ value, onChange, placeholderLabel }: KomaAg
               className={`shrink-0 snap-center h-[44px] flex items-center justify-center font-num transition-colors duration-100 will-change-transform ${
                 item.isPlaceholder
                   ? isCentered
-                    ? 'text-[13.5px] font-bold text-[var(--kn-text-muted)]'
+                    ? 'text-[14px] font-bold text-[var(--kn-text-muted)]'
                     : 'text-[12px] font-medium text-[#B0B8C1] hover:text-[var(--kn-text-muted)]'
                   : isCentered
                     ? 'text-[16px] font-bold text-ink-primary'
-                    : 'text-[13.5px] font-medium text-[#8B95A1] hover:text-ink-primary'
+                    : 'text-[14px] font-medium text-[#8B95A1] hover:text-ink-primary'
               }`}
             >
               {item.isPlaceholder ? (
@@ -240,7 +240,7 @@ export function KomaAgeWheelPicker({ value, onChange, placeholderLabel }: KomaAg
               ) : (
                 <>
                   {item.label.replace('歳', '')}
-                  <span className={`text-[10.5px] ml-0.5 ${isCentered ? 'font-semibold text-[var(--kn-text-muted)]' : 'text-[#B0B8C1]'}`}>歳</span>
+                  <span className={`text-[11px] ml-0.5 ${isCentered ? 'font-semibold text-[var(--kn-text-muted)]' : 'text-[#B0B8C1]'}`}>歳</span>
                 </>
               )}
             </button>

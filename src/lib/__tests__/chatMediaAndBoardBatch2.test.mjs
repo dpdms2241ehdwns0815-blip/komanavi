@@ -301,3 +301,61 @@ test('Chat photo upload progress reaches 100% strictly after message delivery co
   assert.ok(attachSheetSrc.includes('scaleChatUploadProgress') && attachSheetSrc.includes('finalizeChatPhotoUploadProgress'));
   assert.ok(openChatSrc.includes('pendingUploadMsgIds') && openChatSrc.includes('!pendingUploadMsgIds.has(msg.id)'));
 });
+
+test('KakaoTalk chat parity: 6-photo bundled envelope stays <=490 chars, single album bubble, sequential room creation, and chronological order', () => {
+  const envelope = loadTsModule('src/lib/chatMessageEnvelope.ts');
+  const threadSort = loadTsModule('src/lib/threadSort.ts');
+
+  const prefix = 'r2chat:chat/group_11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/';
+  const sixUrls = Array.from({ length: 6 }, (_, i) => `${prefix}33333333-3333-4333-8333-33333333333${i}-0123456789abcdef.webp`);
+  const encodedAlbum = envelope.encodeRemoteChatBody(
+    '[写真 6枚]',
+    {
+      mediaType: 'image',
+      mediaUrl: sixUrls[0],
+      mediaUrls: sixUrls,
+      mediaWidth: 1200,
+      mediaHeight: 900,
+      fileName: 'photo_1.webp',
+      fileSize: 540000,
+      mimeType: 'image/webp',
+    },
+    { maxEnvelopeLength: 490 }
+  );
+  assert.ok(encodedAlbum.startsWith('__KN_CHAT_V1__:'), 'Bundled 6-photo album must stay encoded as envelope');
+  assert.ok(encodedAlbum.length <= 490, `Expected <= 490 chars for 6-photo album, got ${encodedAlbum.length}`);
+  const decodedAlbum = envelope.decodeRemoteChatBody(encodedAlbum);
+  assert.deepEqual([...decodedAlbum.extra.mediaUrls], sixUrls);
+  assert.equal(decodedAlbum.extra.mediaUrl, sixUrls[0]);
+  assert.equal(decodedAlbum.extra.mediaType, 'image');
+
+  // Creation system notice must always precede equal-timestamp user messages
+  const sameIso = '2026-12-15T00:10:00.000Z';
+  const sorted = threadSort.sortMessagesChronologically([
+    { id: 'u1', from: 'me', text: '最初のメッセージ', createdAtIso: sameIso },
+    { id: 's1', from: 'system', sysKind: 'create', text: 'グループを作成しました。', createdAtIso: sameIso },
+  ]);
+  assert.equal(sorted[0].id, 's1');
+  assert.equal(sorted[1].id, 'u1');
+
+  // Verify sequential room creation (no Promise.all race), single album upload bubble, IME guard, and stable thread key
+  const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
+  const createRoomStart = serviceSrc.indexOf('export async function createRemoteChatRoom(');
+  const createRoomEnd = serviceSrc.indexOf('export async function renameRemoteChatRoom(', createRoomStart);
+  const createRoomFn = serviceSrc.slice(createRoomStart, createRoomEnd);
+  assert.equal(createRoomFn.includes('Promise.all(initialSendTasks)'), false);
+  const sysSendIdx = createRoomFn.indexOf('params.initialSystemText?.trim()');
+  const msgSendIdx = createRoomFn.indexOf('const hasInitialMessage');
+  assert.ok(sysSendIdx > 0 && msgSendIdx > sysSendIdx);
+
+  const uploadBubbleSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatUploadingPhotoBubble.tsx'), 'utf8');
+  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const messagesSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+
+  assert.ok(uploadBubbleSrc.includes('previewUrls?: string[]'));
+  assert.ok(richChatSrc.includes('!e.nativeEvent.isComposing'));
+  assert.ok(richChatSrc.includes('onEnsureThreadId'));
+  assert.ok(messagesSrc.includes('activeThread?.clientTempId || draftThread?.draftKey || currentView.id'));
+  assert.equal(pageSrc.includes('さんとのトークに参加しました。'), false);
+});

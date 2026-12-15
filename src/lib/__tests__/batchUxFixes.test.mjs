@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { getOnboardingUniversities } from '../../data/universities.ts';
+import { filterOutDemoDmThreads } from '../../data/seedCore.ts';
+
+const repoRoot = path.resolve(import.meta.dirname, '../../..');
+const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), 'utf8');
+
+test('tutorial exit returns to Home tab (chapter 0) for both completed and skipped flows', () => {
+  const page = read('src/app/page.tsx');
+  const tourFn = page.match(/const endTutorialTour = \(completed: boolean\) => \{[\s\S]*?\n  \};/)?.[0] ?? '';
+  assert.ok(tourFn.length > 0, 'Expected endTutorialTour function');
+  assert.match(tourFn, /setTutorialSeen\(true\);\s*(?:\r?\n\s*)?switchChapter\(0\);/);
+  assert.equal(tourFn.includes('switchChapter(1)'), false);
+});
+
+test('runtime chat hydration filters out seeded demo talks and QA ambient fake threads', () => {
+  const page = read('src/app/page.tsx');
+  const ambient = read('src/hooks/useQaAmbientSimulation.ts');
+  assert.equal(page.includes('getInitialDemoDmThreads(true)'), false);
+  assert.equal(ambient.includes('dm_ai_'), false);
+
+  const filtered = filterOutDemoDmThreads([
+    { id: 'official_notice', category: '公式・通知', name: '公式', sub: '', doodleIdx: 0, unread: false, time: '今', messages: [] },
+    { id: 'dm1', category: '友だち', name: 'demo', sub: '', doodleIdx: 0, unread: false, time: '今', messages: [] },
+    { id: 'dm_ai_123', category: '友だち', name: 'ai', sub: '', doodleIdx: 0, unread: false, time: '今', messages: [] },
+    { id: 'real-uuid', category: '友だち', name: 'real', sub: '', doodleIdx: 0, unread: false, time: '今', messages: [] },
+  ]);
+  assert.deepEqual(filtered.map((t) => t.id), ['official_notice', 'real-uuid']);
+});
+
+test('signup onboarding university list exposes all 55 supported universities without search', () => {
+  const list = getOnboardingUniversities('');
+  assert.equal(list.length, 55);
+  assert.equal(new Set(list.map((u) => u.id)).size, 55);
+});
+
+test('Board & Feed support Block, Unblock, Hide Post, and preserve anonymous block metadata', () => {
+  const board = read('src/components/HomeBoardChapter.tsx');
+  const feed = read('src/components/koma/CampusInstagramFeed.tsx');
+  const koma = read('src/components/KomaTomoChapter.tsx');
+
+  // Card menu bugfix: passes { postId, authorId, isAnon }
+  assert.match(board, /props\.onBlockAuthor\?\.\(p\.author,\s*\{\s*postId:\s*p\.id,\s*authorId:\s*p\.authorId,\s*isAnon:\s*p\.anon,?\s*\}\)/);
+  assert.ok(board.includes('onUnblockAuthor'));
+  assert.ok(board.includes('非表示にする'));
+  assert.ok(board.includes('ブロック中の投稿者'));
+
+  assert.ok(koma.includes('onBlockUser={props.onBlockProfile}'));
+  assert.ok(koma.includes('onUnblockUser={props.onUnblockProfile}'));
+  assert.ok(feed.includes('この投稿者をブロック'));
+  assert.ok(feed.includes('ブロック中のユーザー'));
+  assert.ok(feed.includes('ブロックを解除する'));
+});
+
+test('ChatInviteModal renders KakaoTalk two-step invite flow for MessagesChapter and RichChatThreadView', () => {
+  const modal = read('src/components/chat/ChatInviteModal.tsx');
+  const msg = read('src/components/MessagesChapter.tsx');
+  const rich = read('src/components/RichChatThreadView.tsx');
+
+  assert.ok(modal.includes('対話相手を招待'));
+  assert.ok(modal.includes('グループチャット設定'));
+  assert.ok(modal.includes('チャットルーム名'));
+  assert.ok(modal.includes('#FEE500'));
+  assert.ok(msg.includes('<ChatInviteModal'));
+  assert.ok(rich.includes('<ChatInviteModal'));
+});
+
+test('MapChapter displays friend status message bubble, message button, and enables horizontal swipe on bottom overlays', () => {
+  const map = read('src/components/MapChapter.tsx');
+  const page = read('src/app/page.tsx');
+
+  assert.ok(page.includes('friendNotes={friendNotes}'));
+  assert.ok(map.includes('pinStatusMessage'));
+  assert.ok(map.includes('onSendMessageFromMap(activePin.threadId, activePin.name, activeKey)'));
+  const allowCount = (map.match(/data-allow-chapter-swipe="true"/g) ?? []).length;
+  assert.ok(allowCount >= 8, `Expected all bottom overlays/buttons to opt into chapter swipe, got ${allowCount}`);
+  assert.equal(/var\(--kn-[^)]+\)\//.test(map), false);
+});

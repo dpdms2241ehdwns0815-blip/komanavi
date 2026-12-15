@@ -31,8 +31,8 @@ export function TransitFavoriteConfirmModal({
         aria-label="お気に入り駅・路線の追加確認"
         className="absolute inset-0 z-[70] flex items-center justify-center p-5"
       >
-        <div onClick={onCancel} className="absolute inset-0 bg-black/35" />
-        <div className="relative w-full max-w-[332px] bg-[var(--kn-surface)] rounded-[22px] p-5 space-y-3.5 shadow-[var(--kn-shadow-sheet)] anim-pop">
+        <div onClick={onCancel} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+        <div className="relative w-full max-w-[332px] bg-[var(--kn-surface)] rounded-[24px] p-5 space-y-3.5 shadow-[var(--kn-shadow-sheet)] anim-pop">
           <div className="flex items-start gap-2.5">
             <div className="w-9 h-9 rounded-2xl bg-[var(--kn-surface-subtle)] flex items-center justify-center shrink-0 text-[var(--kn-text-primary)]">
               <AppIcon name={draft.kind === 'station' ? 'pin' : 'train'} className="w-4 h-4" />
@@ -51,14 +51,14 @@ export function TransitFavoriteConfirmModal({
             <button
               type="button"
               onClick={onCancel}
-              className="py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[12.5px] font-bold kn-press"
+              className="py-2.5 rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[13px] font-semibold transition-colors smooth-tap"
             >
               キャンセル
             </button>
             <button
               type="button"
               onClick={onConfirm}
-              className="py-2.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12.5px] font-bold kn-press"
+              className="py-2.5 rounded-[14px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap"
             >
               追加する
             </button>

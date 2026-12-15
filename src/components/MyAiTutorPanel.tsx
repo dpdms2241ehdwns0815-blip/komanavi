@@ -367,7 +367,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
     >
       {/* Clean Header (Full Title Visible, Zero Clutter Badges) */}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[12.5px] font-bold text-ink-primary whitespace-nowrap">マイAIチューター</span>
+        <span className="text-[13px] font-bold text-ink-primary whitespace-nowrap">マイAIチューター</span>
 
         {!tutorialActive && (
           <button
@@ -410,7 +410,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
           {attachments.map((att) => (
             <div
               key={att.id}
-              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-xl bg-surface-card border border-line-subtle text-[10.5px] text-ink-primary max-w-full"
+              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-xl bg-surface-card border border-line-subtle text-[11px] text-ink-primary max-w-full"
             >
               {att.mediaType === 'image' ? (
                 <Image
@@ -430,13 +430,13 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
                 {att.mediaType === 'audio' && att.durationSec ? `録音 ${att.durationSec}s` : att.name}
               </span>
               {att.sizeLabel && att.mediaType !== 'audio' && (
-                <span className="text-[9.5px] text-ink-secondary shrink-0">{att.sizeLabel}</span>
+                <span className="text-[11px] text-ink-secondary shrink-0">{att.sizeLabel}</span>
               )}
               <button
                 type="button"
                 aria-label={`${att.name}を削除`}
                 onClick={() => setAttachments((prev) => prev.filter((item) => item.id !== att.id))}
-                className="w-4 h-4 rounded-full bg-surface-subtle hover:bg-[#E5E8EB] text-ink-secondary text-[9px] flex items-center justify-center shrink-0"
+                className="w-4 h-4 rounded-full bg-surface-subtle hover:bg-[#E5E8EB] text-ink-secondary text-[11px] flex items-center justify-center shrink-0"
               >
                 ✕
               </button>
@@ -453,9 +453,9 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
 
       {/* Always-Open DM-Style Multimodal Search / Question Input Bar */}
       {recording ? (
-        <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-[26px] bg-surface-card border border-[#F04452]/40">
+        <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-[24px] bg-surface-card border border-[#F04452]/40">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#F04452] animate-pulse shrink-0" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[#F04452] kn-live-breathe shrink-0" />
             <span className="font-num text-[12px] font-bold text-ink-primary truncate">録音中 {recordSec}s</span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -480,7 +480,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
           </div>
         </div>
       ) : (
-        <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-[26px] bg-surface-card border border-line-subtle focus-within:border-brand">
+        <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-[24px] bg-surface-card border border-line-subtle focus-within:border-brand">
           <button
             type="button"
             disabled={qaLoading}
@@ -576,7 +576,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
                 <AppIcon name="key" className="w-5 h-5" />
               </div>
               <h3 className="text-[15px] font-bold text-ink-primary">APIキーが未登録です</h3>
-              <p className="text-[11.5px] text-[var(--kn-text-muted)] leading-relaxed">
+              <p className="text-[12px] text-[var(--kn-text-muted)] leading-relaxed">
                 マイページでGeminiまたはChatGPTのAPIキーを登録すると使えます。
               </p>
               <div className="grid grid-cols-2 gap-2 pt-1">

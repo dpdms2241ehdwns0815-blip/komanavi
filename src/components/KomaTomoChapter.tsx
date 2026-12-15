@@ -17,6 +17,14 @@ import {
   PREFECTURES_47,
 } from '@/data/constants';
 import { normalizeUniversityCatalogId } from '@/data/universities';
+import {
+  buildKomatomoUnlockFallback,
+  fetchKomatomoUnlockStatus,
+  getCachedKomatomoUnlockStatus,
+  resolveKomatomoUnlockAliases,
+  type KomatomoUnlockStatus,
+} from '@/lib/komatomoUnlockService';
+import { KomaTomoUnlockGate } from '@/components/koma/KomaTomoUnlockGate';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
 import { triggerLightHaptic } from '@/lib/native';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -60,8 +68,9 @@ import {
   getScopedKomaQaStorageKey,
   getKomaAccountAvatarPhoto,
 } from '@/components/koma/komaShared';
-import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { ModalPortal, ModalPortalThemeProvider, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
+import { prewarmPrivateChatThumbsFromDisk } from '@/lib/media/mediaUploadClient';
 import type { UnifiedChatMessage } from '@/components/RichChatThreadView';
 import { AppHeader } from '@/components/ui/AppHeader';
 
@@ -201,6 +210,7 @@ interface KomaTomoChapterProps {
       onRemoteThreadReady?: (remoteThreadId: string) => void;
     }
   ) => string;
+  onEnsureThreadId?: (kthId: string) => Promise<string | null>;
   onSendText: (kthId: string, text: string, extra?: Partial<KomaMessage>) => void | Promise<boolean>;
   onSendOneTimePhoto?: (kthId: string, mediaUrl?: string) => void;
   onMarkOneTimeOpened?: (kthId: string, msgId: string) => void;
@@ -240,6 +250,39 @@ const OFFICIAL_CARD_SET = new Set<string>(KONOMI_CARD_CATALOG);
 
 function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const iapEnabled = isIapEnabled();
+  const [unlockStatus, setUnlockStatus] = useState<KomatomoUnlockStatus>(() => {
+    return getCachedKomatomoUnlockStatus(props.uni) ?? buildKomatomoUnlockFallback(props.uni);
+  });
+  const [unlockLoaded, setUnlockLoaded] = useState<boolean>(() => {
+    const cached = getCachedKomatomoUnlockStatus(props.uni);
+    if (cached) return true;
+    return resolveKomatomoUnlockAliases(props.uni).canonicalId === 'ritsumei';
+  });
+
+  useEffect(() => {
+    let active = true;
+    const cached = getCachedKomatomoUnlockStatus(props.uni);
+    if (cached) {
+      setUnlockStatus(cached);
+      setUnlockLoaded(true);
+    } else if (resolveKomatomoUnlockAliases(props.uni).canonicalId === 'ritsumei') {
+      setUnlockStatus(buildKomatomoUnlockFallback(props.uni));
+      setUnlockLoaded(true);
+    } else {
+      setUnlockLoaded(false);
+    }
+
+    void fetchKomatomoUnlockStatus(props.uni, {
+      forceRefresh: Boolean(props.userId && !props.isGuest),
+    }).then((next) => {
+      if (!active) return;
+      setUnlockStatus(next);
+      setUnlockLoaded(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [props.uni, props.userId, props.isGuest]);
   const dailyLimit = props.dailyLikeLimit ?? getActiveDailyFreeRequestLimit();
   const freeLeft = Math.max(0, dailyLimit - props.dailyLikesUsed);
   const bonusLikes = iapEnabled ? Math.max(0, props.purchasedLikes ?? 0) : 0;
@@ -410,7 +453,11 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const menuOrigin = useRef<(() => void) | undefined>(undefined);
   const menuOriginTabRef = useRef<CommunityTab | null>(null);
   const [quickActionOpen, setQuickActionOpen] = useState(false);
-  const menuSwipe = useCommunitySwipe({ right: () => setQuickActionOpen(false) });
+  const [quickDrawerMounted, setQuickDrawerMounted] = useState(false);
+  const [quickDrawerVisible, setQuickDrawerVisible] = useState(false);
+  const [quickDrawerDragX, setQuickDrawerDragX] = useState(0);
+  const [quickDrawerDragging, setQuickDrawerDragging] = useState(false);
+  const quickDrawerDragRef = useRef<{ x: number; y: number; t: number; locked: 'x' | 'y' | null } | null>(null);
   const [viralShareInput, setViralShareInput] = useState<ViralCardInput | null>(null);
 
   const { externalOpenGroupId, onClearExternalOpenGroupId } = props;
@@ -484,7 +531,29 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     else setQuickActionOpen(false);
   });
   useEffect(() => {
-    if (!quickActionOpen) { setMenuPage(null); }
+    if (quickActionOpen) {
+      setQuickDrawerMounted(true);
+      setQuickDrawerDragX(0);
+      setQuickDrawerDragging(false);
+      let raf2 = 0;
+      const raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          setQuickDrawerVisible(true);
+        });
+      });
+      return () => {
+        window.cancelAnimationFrame(raf1);
+        if (raf2) window.cancelAnimationFrame(raf2);
+      };
+    }
+    setQuickDrawerVisible(false);
+    setQuickDrawerDragging(false);
+    setQuickDrawerDragX(0);
+    const closeTimer = window.setTimeout(() => {
+      setQuickDrawerMounted(false);
+      setMenuPage(null);
+    }, 270);
+    return () => window.clearTimeout(closeTimer);
   }, [quickActionOpen]);
 
   const [photoIndices, setPhotoIndices] = useState<Record<string, number>>({});
@@ -676,7 +745,12 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const komaPull = usePullToRefresh({
     getScrollTop: () => komaScrollRef.current?.scrollTop ?? 0,
     onRefresh: async () => {
+      const unlockTask = fetchKomatomoUnlockStatus(props.uni, { forceRefresh: true }).then((next) => {
+        setUnlockStatus(next);
+        setUnlockLoaded(true);
+      });
       await Promise.all([
+        unlockTask,
         props.onRefresh?.(),
         komaMainView === 'groups' ? groupsRefreshRef.current?.() : feedRefreshRef.current?.(),
       ]);
@@ -1002,6 +1076,26 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       markThreadReadRef.current(activeThread.id);
     }
   }, [activeThread?.id, activeThread?.unread]);
+
+  useEffect(() => {
+    if (activeKthId || !props.userId || props.threads.length === 0) return;
+    const refs: string[] = [];
+    for (const thread of props.threads.slice(0, 12)) {
+      const msgs = thread.messages ?? [];
+      let picked = 0;
+      for (let i = msgs.length - 1; i >= 0 && picked < 3; i -= 1) {
+        const m = msgs[i];
+        if (m?.mediaType === 'image' && m.mediaUrl) {
+          refs.push(m.mediaUrl);
+          picked += 1;
+        }
+      }
+      if (refs.length >= 30) break;
+    }
+    if (refs.length > 0) {
+      void prewarmPrivateChatThumbsFromDisk(refs, props.userId);
+    }
+  }, [activeKthId, props.threads, props.userId]);
 
   const formatProfileMetaLine = (prof: KomaProfile) => formatKomaProfileMetaLine(prof, props.uni);
 
@@ -1478,13 +1572,80 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     );
   };
 
+  if (!komaTourActive && (!unlockLoaded || !unlockStatus.isUnlocked)) {
+    return (
+      <ModalPortalThemeProvider themeClassName="kn-koma-theme">
+        <div
+          ref={komaPull.containerRef}
+          {...komaPull.handlers}
+          className="kn-koma-theme relative h-full w-full max-w-full overflow-hidden flex flex-col bg-[var(--kn-bg)]"
+        >
+          <PullToRefreshIndicator
+            indicatorRef={komaPull.indicatorRef}
+            pullPx={komaPull.pullPx}
+            refreshing={komaPull.refreshing}
+            armed={komaPull.armed}
+          />
+          <div
+            ref={komaPull.contentRef}
+            style={komaPull.contentStyle}
+            {...communitySwipe}
+            data-no-chapter-swipe="strict"
+            className={`relative z-10 flex flex-col flex-1 min-h-0 touch-pan-y bg-[var(--kn-bg)] ${komaPull.contentClassName}`}
+          >
+            <div className="shrink-0 bg-[var(--kn-surface)]">
+              <AppHeader
+                variant="canvas"
+                title={`${props.uni} のコマ友`}
+                className="!bg-[var(--kn-surface)]"
+                right={
+                  <button
+                    type="button"
+                    aria-label="コマナビに戻る"
+                    onClick={props.onExit}
+                    className="grid place-items-center w-[40px] h-[40px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] kn-press"
+                  >
+                    <CampusIcon name="back" className="w-[22px] h-[22px]" />
+                  </button>
+                }
+              />
+            </div>
+            <div
+              ref={komaScrollRef}
+              className="relative min-h-0 flex-1 w-full max-w-full overflow-y-auto overflow-x-hidden no-scrollbar pb-[calc(24px+var(--sab))] touch-pan-y bg-[var(--kn-bg)]"
+            >
+              {!unlockLoaded ? (
+                <div className="px-4 py-8 flex justify-center">
+                  <div className="w-full max-w-[344px] bg-[var(--kn-surface)] rounded-[20px] p-6 shadow-[var(--kn-shadow-sm)] space-y-4">
+                    <div className="h-5 w-32 mx-auto rounded-full bg-[var(--kn-surface-subtle)] animate-pulse" />
+                    <div className="h-2.5 w-full rounded-full bg-[var(--kn-surface-subtle)] animate-pulse" />
+                    <div className="h-12 w-full rounded-[14px] bg-[var(--kn-surface-subtle)] animate-pulse" />
+                  </div>
+                </div>
+              ) : (
+                <KomaTomoUnlockGate
+                  universityName={props.uni}
+                  status={unlockStatus}
+                  isGuest={Boolean(props.isGuest)}
+                  onRequireAuthGate={props.onRequireAuthGate}
+                  onToast={props.onToast}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      </ModalPortalThemeProvider>
+    );
+  }
+
   if (props.isGuest) {
     const isGroupPreview = komaMainView === 'groups';
     return (
+      <ModalPortalThemeProvider themeClassName="kn-koma-theme">
       <div
         ref={komaPull.containerRef}
         {...komaPull.handlers}
-        className={`relative h-full w-full max-w-full overflow-hidden flex flex-col bg-[var(--kn-surface)]`}
+        className="kn-koma-theme relative h-full w-full max-w-full overflow-hidden flex flex-col bg-[var(--kn-surface)]"
       >
         <PullToRefreshIndicator
           indicatorRef={komaPull.indicatorRef}
@@ -1538,14 +1699,14 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         ) : (
           <div className="px-4 py-8 flex justify-center">
             <div className="w-full max-w-[340px] kn-section-card p-6 text-center space-y-4">
-              <div className="w-12 h-12 rounded-2xl bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-primary)]">
-                <AppIcon name="lock" className="w-5 h-5" />
+              <div className="w-12 h-12 rounded-[18px] bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center">
+                <span aria-hidden="true" className="native-emoji text-[22px] leading-none">🎓</span>
               </div>
               <div className="space-y-1.5">
                 <h2 className="text-[16px] font-bold text-[var(--kn-text-primary)]">
                   大学メイト・フィード
                 </h2>
-                <p className="text-[12.5px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal]">
+                <p className="text-[13px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal]">
                   <span className="font-num font-semibold">.ac.jp</span>
                   認証すると、同じ大学の募集やフィードが使えます
                 </p>
@@ -1558,7 +1719,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     '在学生認証が必要です'
                   )
                 }
-                className="w-full py-3.5 px-4 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13.5px] font-bold shadow-[var(--kn-shadow-sm)] kn-press"
+                className="w-full py-3.5 px-4 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-[var(--kn-shadow-sm)] kn-press"
               >
                 会員登録する
               </button>
@@ -1570,12 +1731,14 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         </div>
         {renderCommunityChrome(komaMainView, undefined, 'nav')}
       </div>
+      </ModalPortalThemeProvider>
     );
   }
 
   if (!hasRequiredKomaPhotos) {
     return (
-      <div className="flex flex-col h-full bg-[var(--kn-surface)]">
+      <ModalPortalThemeProvider themeClassName="kn-koma-theme">
+      <div className="kn-koma-theme flex flex-col h-full bg-[var(--kn-surface)]">
       <KomaOnboardingWizard
         uniName={props.uni}
         myName={props.myName}
@@ -1612,14 +1775,16 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         onCompletePhotoGate={handleCompletePhotoGate}
       />
       </div>
+      </ModalPortalThemeProvider>
     );
   }
 
   return (
+    <ModalPortalThemeProvider themeClassName="kn-koma-theme">
     <div
       ref={komaPull.containerRef}
       {...komaPull.handlers}
-      className="relative h-full w-full max-w-full overflow-hidden bg-[var(--kn-surface)]"
+      className="kn-koma-theme relative h-full w-full max-w-full overflow-hidden bg-[var(--kn-surface)]"
     >
       <PullToRefreshIndicator
         indicatorRef={komaPull.indicatorRef}
@@ -1726,6 +1891,8 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             myVoiceIntro={voiceIntro}
             komaProfiles={props.profiles}
             blockedUserIds={props.blockedUserIds}
+            onBlockUser={props.onBlockProfile}
+            onUnblockUser={props.onUnblockProfile}
             followingIds={followingIds}
             onToggleFollow={handleToggleFollowUser}
             onRequireAuthGate={props.onRequireAuthGate}
@@ -1792,7 +1959,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                       sizeClass="w-8 h-8 shrink-0"
                     />
                     <div className="min-w-0">
-                      <h3 className="text-[14.5px] font-bold text-[var(--kn-text-primary)] truncate">
+                      <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate">
                         {msgLikeTarget.name}さんにトークリクエスト
                       </h3>
                       <p className="text-[11px] text-[var(--kn-text-secondary)] font-num truncate">
@@ -1904,12 +2071,12 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 <section className="kn-section-card p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="text-[13.5px] font-bold text-[var(--kn-text-primary)] block leading-tight">
+                      <span className="text-[14px] font-bold text-[var(--kn-text-primary)] block leading-tight">
                         写真 <span className="font-num text-[var(--kn-text-secondary)] font-semibold">{draftPhotos.length}/5</span>
                       </span>
                       <span className="text-[11px] text-[var(--kn-text-secondary)]">1枚目が代表プロフィール画像</span>
                     </div>
-                    <label className="px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold cursor-pointer shrink-0 transition-colors smooth-tap">
+                    <label className="px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold cursor-pointer shrink-0 transition-colors smooth-tap">
                       + 写真追加
                       <input type="file" accept="image/*" className="hidden" onChange={handleUploadKomaPhoto} />
                     </label>
@@ -1982,14 +2149,14 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 {/* Purpose, Visibility & Basic Campus Specs (Single iOS Grouped Card) */}
                 <section className="kn-section-card divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
                   <div className="p-4 space-y-2.5">
-                    <span className="block text-[12.5px] font-bold text-[var(--kn-text-primary)]">主な利用目的</span>
+                    <span className="block text-[13px] font-bold text-[var(--kn-text-primary)]">主な利用目的</span>
                     <div className="flex flex-wrap gap-1.5">
                       {KOMA_PURPOSE_BADGES.map((badge) => (
                         <button
                           key={badge}
                           type="button"
                           onClick={() => setDraftPurpose(badge)}
-                          className={`px-3 py-1.5 kn-control text-[11.5px] font-semibold smooth-tap transition-colors ${
+                          className={`px-3 py-1.5 kn-control text-[12px] font-semibold smooth-tap transition-colors ${
                             draftPurpose === badge
                               ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                               : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -2043,8 +2210,8 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   <div className="p-4 space-y-3">
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
-                        <label className="block text-[12.5px] font-bold text-[var(--kn-text-primary)]">年齢</label>
-                        <span className="font-num text-[12.5px] font-bold text-[var(--kn-text-primary)]">{draftSpecs.age || '20歳'}</span>
+                        <label className="block text-[13px] font-bold text-[var(--kn-text-primary)]">年齢</label>
+                        <span className="font-num text-[13px] font-bold text-[var(--kn-text-primary)]">{draftSpecs.age || '20歳'}</span>
                       </div>
                       <KomaAgeWheelPicker
                         value={draftSpecs.age || '20歳'}
@@ -2052,11 +2219,11 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                       />
                     </div>
                     <div>
-                      <label className="block text-[12.5px] font-bold text-[var(--kn-text-primary)] mb-1.5">出身地</label>
+                      <label className="block text-[13px] font-bold text-[var(--kn-text-primary)] mb-1.5">出身地</label>
                       <select
                         value={draftSpecs.birthplace}
                         onChange={(e) => setDraftSpecs((prev) => ({ ...prev, birthplace: e.target.value }))}
-                        className="kn-input w-full px-3 py-2.5 text-[12.5px] font-semibold"
+                        className="kn-input w-full px-3 py-2.5 text-[13px] font-semibold"
                       >
                         {PREFECTURES_47.map((pref) => (
                           <option key={pref} value={pref}>
@@ -2069,13 +2236,13 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
                   <div className="p-4 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <label className="block text-[12.5px] font-bold text-[var(--kn-text-primary)]">
+                      <label className="block text-[13px] font-bold text-[var(--kn-text-primary)]">
                         キャンパス関心領域
                       </label>
                       <button
                         type="button"
                         onClick={() => setShowAllFocusAreas((v) => !v)}
-                        className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]"
+                        className="text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]"
                       >
                         {showAllFocusAreas ? '折りたたむ' : `すべて表示 (${DEFAULT_CAMPUS_FOCUS_AREAS.length})`}
                       </button>
@@ -2103,7 +2270,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                                   : [...curFocus, area];
                                 setDraftSpecs((prev) => ({ ...prev, holiday: next.join(FOCUS_AREA_DELIMITER) }));
                               }}
-                              className={`px-3 py-1.5 kn-control text-[11.5px] font-semibold transition-colors smooth-tap ${
+                              className={`px-3 py-1.5 kn-control text-[12px] font-semibold transition-colors smooth-tap ${
                                 active
                                   ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                                   : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -2118,7 +2285,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   </div>
 
                   <div className="p-4 space-y-2.5">
-                    <label className="block text-[12.5px] font-bold text-[var(--kn-text-primary)]">
+                    <label className="block text-[13px] font-bold text-[var(--kn-text-primary)]">
                       大学生活スタイル
                     </label>
                     <div className="flex flex-wrap gap-1.5">
@@ -2129,7 +2296,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                             key={opt}
                             type="button"
                             onClick={() => setDraftSpecs((prev) => ({ ...prev, meetPref: opt }))}
-                            className={`px-3 py-1.5 kn-control text-[11.5px] font-semibold transition-colors smooth-tap ${
+                            className={`px-3 py-1.5 kn-control text-[12px] font-semibold transition-colors smooth-tap ${
                               active
                                 ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                                 : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -2146,7 +2313,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                       value={draftSpecs.meetPref}
                       onChange={(e) => setDraftSpecs((prev) => ({ ...prev, meetPref: e.target.value }))}
                       placeholder="自由記入（24文字以内）"
-                      className="kn-input w-full px-3.5 py-2.5 text-[12.5px] font-medium"
+                      className="kn-input w-full px-3.5 py-2.5 text-[13px] font-medium"
                     />
                   </div>
                 </section>
@@ -2155,7 +2322,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 {FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures && <section className="kn-section-card p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">音声プロフィール（最大{VOICE_INTRO_LIMIT_SECONDS}秒）</div>
+                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">音声プロフィール · 最大{VOICE_INTRO_LIMIT_SECONDS}秒</div>
                       <div className="text-[11px] text-[var(--kn-text-secondary)]">音声を録音してプロフィールに添付</div>
                     </div>
                     <button
@@ -2164,7 +2331,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                       disabled={voiceCapture.phase === 'stopping'}
                       className={`px-3 py-1.5 kn-control text-[11px] font-bold shrink-0 smooth-tap disabled:opacity-60 ${
                         voiceCapture.phase === 'recording'
-                          ? 'bg-[var(--kn-status-danger)] text-white animate-pulse'
+                          ? 'bg-[var(--kn-status-danger)] text-white kn-live-breathe'
                           : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
                       }`}
                     >
@@ -2451,6 +2618,11 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                       </button>
                     }
                     messages={unifiedMsgs}
+                    onEnsureThreadId={
+                      props.onEnsureThreadId
+                        ? () => props.onEnsureThreadId!(activeThread.id)
+                        : undefined
+                    }
                     onSendMessage={(msg) =>
                       props.onSendText(activeThread.id, msg.text || 'メディアを送信しました', {
                         ...(msg.id ? { id: msg.id } : {}),
@@ -2610,15 +2782,82 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         />
       )}
 
-      {quickActionOpen && (
+      {quickDrawerMounted && (
         <ModalPortal>
-          <div className="absolute inset-0 z-[55] flex justify-end p-0">
+          <div className={`absolute inset-0 z-[55] flex justify-end p-0 ${quickDrawerVisible ? 'pointer-events-auto' : 'pointer-events-none'}`}>
             <div
               onClick={() => setQuickActionOpen(false)}
-              className="absolute inset-0 bg-[#191F28]/35 anim-fade"
+              data-open={quickDrawerVisible ? 'true' : 'false'}
+              style={
+                quickDrawerDragging
+                  ? {
+                      transition: 'none',
+                      opacity: Math.max(0, 1 - quickDrawerDragX / 320),
+                    }
+                  : undefined
+              }
+              className="kn-koma-menu-backdrop absolute inset-0"
             />
-            <div {...menuSwipe} role="dialog" aria-modal="true" aria-label="コマ友メニュー" className="kn-koma-menu relative overflow-y-auto touch-pan-y space-y-3">
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--kn-border-subtle)]">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="コマ友メニュー"
+              data-open={quickDrawerVisible ? 'true' : 'false'}
+              style={
+                quickDrawerDragging
+                  ? {
+                      transition: 'none',
+                      transform: `translate3d(${quickDrawerDragX}px, 0, 0)`,
+                    }
+                  : undefined
+              }
+              onTouchStart={(e) => {
+                if (e.touches.length !== 1) return;
+                const t = e.touches[0];
+                quickDrawerDragRef.current = { x: t.clientX, y: t.clientY, t: Date.now(), locked: null };
+              }}
+              onTouchMove={(e) => {
+                const drag = quickDrawerDragRef.current;
+                if (!drag || e.touches.length !== 1) return;
+                const t = e.touches[0];
+                const dx = t.clientX - drag.x;
+                const dy = t.clientY - drag.y;
+                if (!drag.locked) {
+                  if (dx > 8 && dx > Math.abs(dy) * 1.15) {
+                    drag.locked = 'x';
+                    setQuickDrawerDragging(true);
+                  } else if (Math.abs(dy) > 10) {
+                    drag.locked = 'y';
+                    return;
+                  } else {
+                    return;
+                  }
+                }
+                if (drag.locked === 'x') {
+                  setQuickDrawerDragX(Math.max(0, dx));
+                }
+              }}
+              onTouchEnd={() => {
+                const drag = quickDrawerDragRef.current;
+                quickDrawerDragRef.current = null;
+                if (!drag || drag.locked !== 'x') return;
+                const elapsed = Math.max(1, Date.now() - drag.t);
+                const velocity = quickDrawerDragX / elapsed;
+                setQuickDrawerDragging(false);
+                if (quickDrawerDragX > 78 || (quickDrawerDragX > 28 && velocity > 0.35)) {
+                  setQuickActionOpen(false);
+                } else {
+                  setQuickDrawerDragX(0);
+                }
+              }}
+              onTouchCancel={() => {
+                quickDrawerDragRef.current = null;
+                setQuickDrawerDragging(false);
+                setQuickDrawerDragX(0);
+              }}
+              className="kn-koma-menu relative overflow-y-auto touch-pan-y space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2 px-1 pb-1">
                 <div className="min-w-0">
                   <h3 className="kn-title">コマ友</h3>
                 </div>
@@ -2626,21 +2865,21 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   type="button"
                   onClick={() => setQuickActionOpen(false)}
                   aria-label="閉じる"
-                  className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                  className="w-9 h-9 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                 >
                   <AppIcon name="close" className="w-4 h-4" />
                 </button>
               </div>
               {menuPage ? (
                 <div className="space-y-2">
-                  <button type="button" className="min-h-[44px] text-sm font-bold kn-press" onClick={() => setMenuPage(null)}>
+                  <button type="button" className="min-h-[44px] px-1 text-sm font-bold kn-press" onClick={() => setMenuPage(null)}>
                     ← {menuPage === 'mates' ? 'コマメイト' : 'ブロック一覧'}
                   </button>
                   {menuPage === 'blocked' ? (
                     blockedSet.size ? (
                       <div className="space-y-2">
                         {Array.from(blockedSet).map((id) => (
-                          <div key={id} className="kn-card-subtle p-3 flex items-center justify-between gap-2 min-w-0">
+                          <div key={id} className="kn-section-card p-3 flex items-center justify-between gap-2 min-w-0">
                             <span className="text-[13px] font-semibold text-[var(--kn-text-primary)] truncate">
                               {props.profiles.find((p) => p.id === id)?.name ?? 'ブロック中のユーザー'}
                             </span>
@@ -2648,7 +2887,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                               <button
                                 type="button"
                                 onClick={() => void props.onUnblockProfile?.(id)}
-                                className="px-3 py-1.5 rounded-lg bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11.5px] font-bold text-[var(--kn-text-primary)] shrink-0 smooth-tap"
+                                className="px-3 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-bold text-[var(--kn-text-primary)] shrink-0 transition-colors smooth-tap"
                               >
                                 解除
                               </button>
@@ -2657,7 +2896,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                         ))}
                       </div>
                     ) : (
-                      <p className="py-8 text-center text-[13px] text-[var(--kn-text-secondary)]">ブロック中のユーザーはいません</p>
+                      <div className="kn-section-card py-8 text-center text-[13px] text-[var(--kn-text-secondary)]">ブロック中のユーザーはいません</div>
                     )
                   ) : (
                     <div className="space-y-2.5">
@@ -2667,10 +2906,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                             key={f.id}
                             type="button"
                             onClick={() => setTabMode(f.id)}
-                            className={`px-3 py-1.5 kn-control text-[11.5px] font-bold shrink-0 whitespace-nowrap smooth-tap ${
+                            className={`px-3 py-1.5 kn-control text-[12px] font-bold shrink-0 whitespace-nowrap transition-colors smooth-tap ${
                               tabMode === f.id
                                 ? 'bg-[#191F28] text-[#FFFFFF]'
-                                : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                                : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                             }`}
                           >
                             {f.label}
@@ -2678,7 +2917,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                         ))}
                       </div>
                       {visibleProfiles.length ? visibleProfiles.map((p) => (
-                        <button type="button" key={p.id} className="w-full text-left kn-card-subtle p-3 kn-press [overflow-wrap:anywhere]"
+                        <button type="button" key={p.id} className="w-full text-left kn-section-card p-3.5 hover:bg-[#F9FAFB] transition-colors kn-press [overflow-wrap:anywhere]"
                           onClick={() => { closeMenuDrawerOnly(); openProfileSheet(p); }}>
                           <strong>{p.name}</strong>
                           <span className="ml-2 text-xs text-[var(--kn-text-secondary)]">{formatProfileMetaLine(p)}</span>
@@ -2686,7 +2925,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                             <span className="ml-2 text-xs">{getMatchedFreeSlots(p).join(' · ')}</span>
                           )}
                         </button>
-                      )) : <p className="py-6 text-center text-sm text-[var(--kn-text-secondary)]">条件に合うメイトはまだいません</p>}
+                      )) : <div className="kn-section-card py-6 text-center text-sm text-[var(--kn-text-secondary)]">条件に合うメイトはまだいません</div>}
                     </div>
                   )}
                 </div>
@@ -2707,7 +2946,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     <div className="flex items-center gap-3 min-w-0">
                       <AppIcon name="camera" className="w-5 h-5 shrink-0" />
                       <div className="min-w-0">
-                        <div className="text-[13.5px] font-bold truncate">キャンパスフィードに投稿</div>
+                        <div className="text-[14px] font-bold truncate">キャンパスフィードに投稿</div>
                         <div className="text-[11px] opacity-85 truncate">写真やキャンパスの近況をシェア</div>
                       </div>
                     </div>
@@ -2715,9 +2954,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   </button>
                 )}
 
-                <section aria-label="作成・コミュニケーション" className="space-y-1">
-                  <div className="px-1 text-[11px] font-bold text-[var(--kn-text-muted)]">コミュニティ</div>
-                  <div className="rounded-2xl bg-[var(--kn-surface-subtle)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                <section aria-label="作成・コミュニケーション" className="space-y-1.5">
+                  <div className="px-1.5 text-[11px] font-bold text-[var(--kn-text-muted)]">コミュニティ</div>
+                  <div className="kn-section-card divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
                     <button
                       type="button"
                       onClick={() => {
@@ -2736,7 +2975,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     >
                       <span className="flex items-center gap-3 min-w-0">
                         <AppIcon name="users" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
-                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">募集・グループチャットを作成</span>
+                        <span className="text-[14px] font-semibold text-[var(--kn-text-primary)] truncate">募集・グループチャットを作成</span>
                       </span>
                       <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
                     </button>
@@ -2759,7 +2998,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     >
                       <span className="flex items-center gap-3 min-w-0">
                         <AppIcon name="mail" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
-                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">トークリクエスト</span>
+                        <span className="text-[14px] font-semibold text-[var(--kn-text-primary)] truncate">トークリクエスト</span>
                       </span>
                       <span className="flex items-center gap-1.5 shrink-0">
                         {incomingRequests.some((r) => !seenRequestIds.includes(r.id)) && (
@@ -2775,7 +3014,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     >
                       <span className="flex items-center gap-3 min-w-0">
                         <AppIcon name="sparkles" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
-                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">コマメイト</span>
+                        <span className="text-[14px] font-semibold text-[var(--kn-text-primary)] truncate">コマメイト</span>
                       </span>
                       <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
                     </button>
@@ -2789,7 +3028,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     >
                       <span className="flex items-center gap-3 min-w-0">
                         <AppIcon name="bell" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
-                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">通知ボックス</span>
+                        <span className="text-[14px] font-semibold text-[var(--kn-text-primary)] truncate">通知ボックス</span>
                       </span>
                       <span className="flex items-center gap-1.5 shrink-0">
                         {komaUnreadNotifCount > 0 && <span className="w-2 h-2 rounded-full bg-[#F04452]" />}
@@ -2799,9 +3038,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   </div>
                 </section>
 
-                <section aria-label="プロフィール・管理" className="space-y-1">
-                  <div className="px-1 text-[11px] font-bold text-[var(--kn-text-muted)]">アカウント・管理</div>
-                  <div className="rounded-2xl bg-[var(--kn-surface-subtle)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                <section aria-label="プロフィール・管理" className="space-y-1.5">
+                  <div className="px-1.5 text-[11px] font-bold text-[var(--kn-text-muted)]">アカウント・管理</div>
+                  <div className="kn-section-card divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
                     <button
                       type="button"
                       onClick={() => {
@@ -2822,7 +3061,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     >
                       <span className="flex items-center gap-3 min-w-0">
                         <AppIcon name="user" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
-                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate"><span>マイプロフィール</span></span>
+                        <span className="text-[14px] font-semibold text-[var(--kn-text-primary)] truncate"><span>マイプロフィール</span></span>
                       </span>
                       <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
                     </button>
@@ -2836,7 +3075,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     >
                       <span className="flex items-center gap-3 min-w-0">
                         <AppIcon name="edit" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
-                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">プロフィール設定</span>
+                        <span className="text-[14px] font-semibold text-[var(--kn-text-primary)] truncate">プロフィール設定</span>
                       </span>
                       <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
                     </button>
@@ -2854,7 +3093,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                       >
                         <span className="flex items-center gap-3 min-w-0">
                           <AppIcon name="bookmark" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
-                          <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">保存済みの投稿</span>
+                          <span className="text-[14px] font-semibold text-[var(--kn-text-primary)] truncate">保存済みの投稿</span>
                         </span>
                         <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
                       </button>
@@ -2866,7 +3105,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     >
                       <span className="flex items-center gap-3 min-w-0">
                         <AppIcon name="shield" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
-                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">ブロック一覧</span>
+                        <span className="text-[14px] font-semibold text-[var(--kn-text-primary)] truncate">ブロック一覧</span>
                       </span>
                       <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
                     </button>
@@ -2886,7 +3125,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     >
                       <span className="flex items-center gap-3 min-w-0">
                         <AppIcon name="book" className="w-[18px] h-[18px] text-[var(--kn-text-secondary)] shrink-0" />
-                        <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] truncate">コマ友 機能ガイド</span>
+                        <span className="text-[14px] font-semibold text-[var(--kn-text-primary)] truncate">コマ友 機能ガイド</span>
                       </span>
                       <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
                     </button>
@@ -2999,6 +3238,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         />
       )}
     </div>
+    </ModalPortalThemeProvider>
   );
 }
 

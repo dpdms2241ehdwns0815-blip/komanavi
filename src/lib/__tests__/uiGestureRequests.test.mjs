@@ -68,6 +68,11 @@ test('Light accent tokens use Toss blue', () => {
   const css = source('../../app/globals.css');
   assert.equal((css.match(/--kn-brand: #2563EB;/g) ?? []).length, 1);
   assert.equal((css.match(/--brand-primary-rgb: 49 130 246;/g) ?? []).length, 1);
+  assert.match(css, /\.kn-koma-theme\s*\{[\s\S]*--kn-brand:\s*#3182F6;/);
+  const komaSrc = source('../../components/KomaTomoChapter.tsx');
+  const portalSrc = source('../../components/ModalPortal.tsx');
+  assert.match(komaSrc, /ModalPortalThemeProvider themeClassName="kn-koma-theme"/);
+  assert.match(portalSrc, /ModalPortalThemeContext/);
 });
 
 test('Received requests open by tab, swipe and direct navigation even with outbound requests off', () => {

@@ -115,10 +115,13 @@ function toPublicCatalogCourse(
   const professor = typeof row.professor === 'string' ? row.professor : '担当教員未設定';
   const syllabus = row.syllabus_url ?? row.syllabusUrl;
   const tags = row.ai_summary_tags ?? row.tags;
+  const rawFaculty = row.faculty_name ?? row.facultyName ?? row.faculty ?? row.department ?? row.school;
+  const facultyName = typeof rawFaculty === 'string' && rawFaculty.trim() ? rawFaculty.trim() : undefined;
   return {
     id: typeof row.id === 'string' ? row.id : undefined,
     universityId: university.db_id,
     universityName: university.name,
+    facultyName,
     academicYear: academicYear === undefined ? undefined : String(academicYear),
     courseCode: code,
     title: row.title,

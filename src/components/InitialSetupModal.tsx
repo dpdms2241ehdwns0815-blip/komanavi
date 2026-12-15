@@ -264,7 +264,7 @@ export function InitialSetupModal({
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="relative w-full max-w-[min(100%,352px)] max-h-[86dvh] rounded-[26px] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sheet)] flex flex-col overflow-hidden anim-pop-burst"
+          className="relative w-full max-w-[min(100%,352px)] max-h-[86dvh] rounded-[24px] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sheet)] flex flex-col overflow-hidden anim-pop-burst"
         >
           {/* Header */}
           <div className="px-5 pt-5 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0">
@@ -296,7 +296,7 @@ export function InitialSetupModal({
                 {/* Campus Selector */}
                 {campusOptions.length > 1 ? (
                   <div className="space-y-2">
-                    <div className="text-[11.5px] font-bold text-[var(--kn-text-secondary)]">
+                    <div className="text-[12px] font-bold text-[var(--kn-text-secondary)]">
                       メインキャンパス
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -328,16 +328,16 @@ export function InitialSetupModal({
                     <span className="text-[12px] font-bold text-[var(--kn-text-secondary)]">
                       キャンパス
                     </span>
-                    <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">
+                    <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">
                       {activeCampusName}キャンパス
                     </span>
                   </div>
                 ) : null}
 
                 {/* Stations */}
-                <div className="rounded-[20px] bg-[var(--kn-surface-subtle)] p-3.5 space-y-3">
+                <div className="rounded-[18px] bg-[var(--kn-surface-subtle)] p-3.5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">
+                    <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">
                       お気に入り駅・路線
                     </span>
                     <span className="font-num px-2 py-0.5 kn-tag bg-[var(--kn-surface)] text-[var(--kn-text-primary)]">
@@ -346,7 +346,7 @@ export function InitialSetupModal({
                   </div>
 
                   {campusOptions.length > 1 && !activeCampusName ? (
-                    <div className="rounded-[14px] bg-[var(--kn-surface)] px-3.5 py-3 text-[12px] text-[var(--kn-text-secondary)]">
+                    <div className="rounded-[12px] bg-[var(--kn-surface)] px-3.5 py-3 text-[12px] text-[var(--kn-text-secondary)]">
                       上のメインキャンパスを選択すると利用駅・対象路線が表示されます。
                     </div>
                   ) : null}
@@ -371,7 +371,7 @@ export function InitialSetupModal({
                                   addTransitFavorite('station', st);
                                 }
                               }}
-                              className={`min-h-[36px] px-3 py-1 kn-control text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1 ${
+                              className={`min-h-[36px] px-3 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1 ${
                                 active
                                   ? 'kn-transit-star'
                                   : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -390,7 +390,7 @@ export function InitialSetupModal({
                             key={`setup_cst_${st}`}
                             type="button"
                             onClick={() => setDraftStations((prev) => prev.filter((x) => x !== st))}
-                            className="kn-transit-star min-h-[36px] px-3 py-1 kn-control text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1"
+                            className="kn-transit-star min-h-[36px] px-3 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1"
                           >
                             <AppIcon name="star" className="w-3 h-3" />
                             <span>{st}</span>
@@ -420,7 +420,7 @@ export function InitialSetupModal({
                                   addTransitFavorite('line', ln);
                                 }
                               }}
-                              className={`min-h-[36px] px-3 py-1 kn-control text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1 ${
+                              className={`min-h-[36px] px-3 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1 ${
                                 active
                                   ? 'kn-transit-star'
                                   : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -439,7 +439,7 @@ export function InitialSetupModal({
                             key={`setup_cln_${ln}`}
                             type="button"
                             onClick={() => setDraftLines((prev) => prev.filter((x) => x !== ln))}
-                            className="kn-transit-star min-h-[36px] px-3 py-1 kn-control text-[11.5px] font-semibold smooth-tap inline-flex items-center gap-1"
+                            className="kn-transit-star min-h-[36px] px-3 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1"
                           >
                             <AppIcon name="star" className="w-3 h-3" />
                             <span>{ln}</span>
@@ -471,7 +471,7 @@ export function InitialSetupModal({
                         if (!clean) return;
                         addTransitFavorite(clean.endsWith('駅') ? 'station' : 'line', clean);
                       }}
-                      className="px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold shrink-0 smooth-tap"
+                      className="px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 smooth-tap"
                     >
                       追加
                     </button>
@@ -481,11 +481,11 @@ export function InitialSetupModal({
             ) : (
               <>
                 {/* Faculty & Grade */}
-                <div className="rounded-[20px] bg-[var(--kn-surface-subtle)] p-3.5 space-y-3">
+                <div className="rounded-[18px] bg-[var(--kn-surface-subtle)] p-3.5 space-y-3">
                   <div className="space-y-1.5">
                     <label
                       htmlFor="initial-setup-faculty"
-                      className="block text-[11.5px] font-bold text-[var(--kn-text-secondary)]"
+                      className="block text-[12px] font-bold text-[var(--kn-text-secondary)]"
                     >
                       所属学部・学群
                     </label>
@@ -497,7 +497,7 @@ export function InitialSetupModal({
                           setDraftFaculty(e.target.value);
                           if (step2Error && e.target.value && draftYear) setStep2Error(null);
                         }}
-                        className={`appearance-none w-full py-2.5 pl-3.5 pr-9 rounded-[14px] bg-[var(--kn-surface)] text-[13px] font-semibold leading-snug focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)] ${
+                        className={`appearance-none w-full py-2.5 pl-3.5 pr-9 rounded-[12px] bg-[var(--kn-surface)] text-[13px] font-semibold leading-snug focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)] ${
                           draftFaculty ? 'text-[var(--kn-text-primary)]' : 'text-[var(--kn-text-muted)]'
                         }`}
                       >
@@ -516,7 +516,7 @@ export function InitialSetupModal({
                   </div>
 
                   <div className="space-y-1.5 pt-2.5 border-t border-[var(--kn-border-subtle)]">
-                    <div className="text-[11.5px] font-bold text-[var(--kn-text-secondary)]">
+                    <div className="text-[12px] font-bold text-[var(--kn-text-secondary)]">
                       学年
                     </div>
                     <div className="grid grid-cols-5 gap-1.5">
@@ -545,10 +545,10 @@ export function InitialSetupModal({
                 </div>
 
                 {/* Notification & App Settings */}
-                <div className="rounded-[20px] bg-[var(--kn-surface-subtle)] p-3.5 divide-y divide-[var(--kn-border-subtle)]">
+                <div className="rounded-[18px] bg-[var(--kn-surface-subtle)] p-3.5 divide-y divide-[var(--kn-border-subtle)]">
                   <div className="pb-2.5 flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">
+                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
                         1限リマインダー通知
                       </div>
                       <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
@@ -579,7 +579,7 @@ export function InitialSetupModal({
 
                   <div className="py-2.5 flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">
+                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
                         対応範囲内の大学公式・休講・遅延通知
                       </div>
                       <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
@@ -607,7 +607,7 @@ export function InitialSetupModal({
                   {FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation && (!isGuest ? (
                     <div className="pt-2.5 flex items-center justify-between gap-3 min-w-0">
                       <div className="min-w-0 flex-1">
-                        <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] break-words">
+                        <div className="text-[13px] font-bold text-[var(--kn-text-primary)] break-words">
                           近くの友だち表示・位置共有
                         </div>
                         <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 leading-snug break-words">

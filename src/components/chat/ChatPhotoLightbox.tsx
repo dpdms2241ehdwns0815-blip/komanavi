@@ -317,7 +317,7 @@ export function ChatPhotoLightbox({
               type="button"
               onClick={() => resetZoom(true)}
               aria-label="拡大率をリセット"
-              className="px-2.5 h-8 rounded-full bg-white/15 hover:bg-white/25 text-[11.5px] font-num font-bold text-white smooth-tap"
+              className="px-2.5 h-8 rounded-full bg-white/15 hover:bg-white/25 text-[12px] font-num font-bold text-white smooth-tap"
             >
               {Math.round(scale * 100)}%
             </button>
@@ -355,6 +355,17 @@ export function ChatPhotoLightbox({
           </div>
         )}
 
+        {(saveState === 'saved' || saveState === 'error') && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-1 px-4 py-2 rounded-full bg-[#191F28]/95 border border-white/15 text-white text-[13px] font-semibold inline-flex items-center gap-1.5 shadow-[0_6px_20px_rgba(0,0,0,0.4)] anim-fade"
+          >
+            {saveState === 'saved' && <AppIcon name="check" className="w-4 h-4 text-[#4ADE80] shrink-0" />}
+            <span>{saveState === 'saved' ? '画像を保存しました' : '画像を保存できませんでした'}</span>
+          </div>
+        )}
+
         <div className="w-full max-w-[360px] flex items-center justify-around">
           {current?.url && (
             <button
@@ -373,7 +384,7 @@ export function ChatPhotoLightbox({
                 </svg>
               )}
               {saveState !== 'idle' && (
-                <span className="text-[10px] font-semibold leading-none text-white/85">
+                <span className="text-[11px] font-semibold leading-none text-white/85">
                   {saveState === 'saving' ? '保存中' : saveState === 'saved' ? '保存済' : '失敗'}
                 </span>
               )}

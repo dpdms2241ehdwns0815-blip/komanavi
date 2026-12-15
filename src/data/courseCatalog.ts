@@ -8,6 +8,7 @@ export interface CourseCatalogItem extends SyllabusCourseEntry {
   id?: string;
   universityId?: string;
   universityName: string;
+  facultyName?: string;
   campusName?: string;
   academicYear?: string;
   syllabusUrl?: string;
@@ -25,10 +26,24 @@ export interface CourseCatalogItem extends SyllabusCourseEntry {
   userReviews: CourseUserReview[];
 }
 
+function inferDemoFacultyName(courseCode: string): string {
+  const code = courseCode.toUpperCase();
+  if (code.startsWith('LAW')) return '法学部';
+  if (code.startsWith('ECN')) return '経済学部';
+  if (code.startsWith('BUS')) return '経営学部';
+  if (code.startsWith('INF') || code.startsWith('DAT')) return '情報理工学部';
+  if (code.startsWith('WAS-POL')) return '政治経済学部';
+  if (code.startsWith('GEN') || code.startsWith('ENG') || code.startsWith('SEM') || code.includes('GEN')) {
+    return '全学共通';
+  }
+  return '全学共通';
+}
+
 export const INITIAL_COURSE_CATALOG: CourseCatalogItem[] = applyReleaseCatalogPolicy(
   RITSUMEI_SYLLABUS.map((item, idx) => ({
     ...item,
     universityName: '立命館大学',
+    facultyName: inferDemoFacultyName(item.courseCode),
     category:
       item.courseCode.startsWith('LAW')
         ? '専門必修'
@@ -72,6 +87,7 @@ export const TIMETABLE_CORE_CATALOG: CourseCatalogItem[] = [
   {
     courseCode: 'LAW1010',
     universityName: '立命館大学',
+    facultyName: '法学部',
     day: 0,
     period: 2,
     campus: '衣笠',
@@ -117,6 +133,7 @@ export const TIMETABLE_CORE_CATALOG: CourseCatalogItem[] = [
   {
     courseCode: 'LAW1020',
     universityName: '立命館大学',
+    facultyName: '法学部',
     day: 1,
     period: 2,
     campus: '衣笠',
@@ -162,6 +179,7 @@ export const TIMETABLE_CORE_CATALOG: CourseCatalogItem[] = [
   {
     courseCode: 'ENG1011',
     universityName: '立命館大学',
+    facultyName: '全学共通',
     day: 1,
     period: 3,
     campus: '衣笠',
@@ -207,6 +225,7 @@ export const TIMETABLE_CORE_CATALOG: CourseCatalogItem[] = [
   {
     courseCode: 'SEM1001',
     universityName: '立命館大学',
+    facultyName: '全学共通',
     day: 2,
     period: 3,
     campus: '衣笠',
@@ -238,6 +257,7 @@ export const TIMETABLE_CORE_CATALOG: CourseCatalogItem[] = [
   {
     courseCode: 'DAT1005',
     universityName: '立命館大学',
+    facultyName: '全学共通',
     day: 3,
     period: 2,
     campus: '衣笠',
@@ -270,6 +290,7 @@ export const TIMETABLE_CORE_CATALOG: CourseCatalogItem[] = [
   {
     courseCode: 'ECN2010',
     universityName: '立命館大学',
+    facultyName: '経済学部',
     day: 4,
     period: 3,
     campus: '衣笠',
@@ -402,7 +423,10 @@ export const ALL_INITIAL_COURSE_CATALOG: CourseCatalogItem[] = applyReleaseCatal
   ...TIMETABLE_CORE_CATALOG,
   ...INITIAL_COURSE_CATALOG,
   ...NATIONAL_SAMPLE_COURSES,
-]);
+].map((item) => ({
+  ...item,
+  facultyName: item.facultyName ?? inferDemoFacultyName(item.courseCode),
+})));
 
 export function findCatalogEntryForCourse(
   catalog: CourseCatalogItem[],

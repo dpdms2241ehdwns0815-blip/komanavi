@@ -1,0 +1,176 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Share } from '@capacitor/share';
+import { CampusIcon } from '@/components/ui/CampusIcon';
+import type { KomatomoUnlockStatus } from '@/lib/komatomoUnlockService';
+
+export interface KomaTomoUnlockGateProps {
+  universityName: string;
+  status: KomatomoUnlockStatus;
+  isGuest?: boolean;
+  onRequireAuthGate?: (reasonText: string, title?: string) => void;
+  onToast?: (msg: string) => void;
+}
+
+const SHARE_APP_URL = 'https://komanavi.app';
+
+export function KomaTomoUnlockGate({
+  universityName,
+  status,
+  isGuest = false,
+  onRequireAuthGate,
+  onToast,
+}: KomaTomoUnlockGateProps) {
+  const [sharing, setSharing] = useState(false);
+  const [copiedFeedback, setCopiedFeedback] = useState(false);
+
+  const shareText = `${universityName}のコマナビでコマ友をオープンしよう！現在 ${status.verifiedCount}/${status.threshold}人（あと${status.remainingCount}人） ${SHARE_APP_URL}`;
+
+  const handleShareInvite = async () => {
+    if (sharing) return;
+    setSharing(true);
+    try {
+      if (Capacitor.isNativePlatform()) {
+        try {
+          await Share.share({
+            title: `${universityName}のコマ友`,
+            text: shareText,
+            url: SHARE_APP_URL,
+            dialogTitle: '共有先を選択',
+          });
+          return;
+        } catch {
+          // Fall back to Web Share / clipboard if native share sheet cancels or errors
+        }
+      }
+
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          await navigator.share({
+            title: `${universityName}のコマ友`,
+            text: shareText,
+            url: SHARE_APP_URL,
+          });
+          return;
+        } catch (error) {
+          if (error instanceof Error && error.name === 'AbortError') return;
+        }
+      }
+
+      let copied = false;
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(shareText);
+          copied = true;
+        } catch {
+          copied = false;
+        }
+      }
+      if (!copied && typeof document !== 'undefined') {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = shareText;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          copied = document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch {
+          copied = false;
+        }
+      }
+      if (copied) {
+        setCopiedFeedback(true);
+        window.setTimeout(() => setCopiedFeedback(false), 2200);
+        onToast?.('招待リンクをコピーしました');
+      } else {
+        onToast?.('招待文を共有できませんでした');
+      }
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  return (
+    <div className="w-full min-h-full bg-[var(--kn-bg)] px-4 py-7 flex items-center justify-center">
+      <section
+        aria-label={`${universityName}のコマ友開放状況`}
+        className="w-full max-w-[344px] bg-[var(--kn-surface)] rounded-[20px] border-0 p-6 shadow-[var(--kn-shadow-sm)] space-y-5"
+      >
+        <div className="space-y-2.5 text-center">
+          <div className="w-12 h-12 rounded-[16px] bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-primary)]">
+            <CampusIcon name="users" className="w-5 h-5" />
+          </div>
+          <div className="inline-flex items-center px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-secondary)]">
+            先行オープン待ち
+          </div>
+          <h2 className="text-[19px] font-bold tracking-tight text-[var(--kn-text-primary)] [overflow-wrap:anywhere]">
+            {universityName}のコマ友
+          </h2>
+        </div>
+
+        <div className="space-y-2.5">
+          <div className="flex items-baseline justify-between gap-2 min-w-0 tabular-nums">
+            <span className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">
+              現在 {status.verifiedCount} / {status.threshold}人
+            </span>
+            <span className="text-[13px] font-bold text-[var(--kn-text-secondary)] shrink-0">
+              あと {status.remainingCount}人でオープン
+            </span>
+          </div>
+
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={status.threshold}
+            aria-valuenow={Math.min(status.verifiedCount, status.threshold)}
+            aria-label={`${universityName}の在学生認証進捗`}
+            className="h-2.5 w-full rounded-full bg-[var(--kn-surface-subtle)] overflow-hidden"
+          >
+            <div
+              className="h-full rounded-full bg-[#111111] transition-[width] duration-300 ease-out"
+              style={{
+                width: `${status.progressPercent}%`,
+                minWidth: status.verifiedCount > 0 && status.progressPercent < 4 ? '8px' : undefined,
+              }}
+            />
+          </div>
+        </div>
+
+        <p className="text-[13px] text-[var(--kn-text-secondary)] leading-[1.6] text-center break-words">
+          .ac.jp認証済みの在学生が{status.threshold}人に達すると、キャンパス限定のグループ募集・フィードが永久に解放されます。
+        </p>
+
+        <div className="space-y-2.5 pt-1">
+          <button
+            type="button"
+            disabled={sharing}
+            onClick={() => void handleShareInvite()}
+            className="w-full min-h-[48px] px-4 rounded-[14px] bg-[#111111] hover:bg-[#222222] text-white text-[14px] font-bold inline-flex items-center justify-center gap-2 transition-colors smooth-tap disabled:opacity-60"
+          >
+            <span>{copiedFeedback ? 'コピーしました！同期に送ろう' : '同期にシェアしてあと1人集める'}</span>
+          </button>
+
+          {isGuest && (
+            <button
+              type="button"
+              onClick={() =>
+                onRequireAuthGate?.(
+                  '在学生認証（.ac.jp）を完了すると、キャンパスの開放人数に+1人カウントされます。',
+                  '30秒で.ac.jp認証して参加'
+                )
+              }
+              className="w-full min-h-[44px] px-4 rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[13px] font-bold transition-colors smooth-tap"
+            >
+              30秒で.ac.jp認証して+1人カウントする
+            </button>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

@@ -151,9 +151,9 @@ export function SkeletonLoader({ variant }: SkeletonLoaderProps) {
             <SkBar className="h-3.5 w-3/5 rounded-full" delayMs={80} />
           </div>
           <div className="flex items-center gap-1 bg-[var(--kn-surface-subtle)] p-1 rounded-[var(--kn-radius-sm)]">
-            <SkBar className="h-7 flex-1 rounded-[10px]" delayMs={120} />
-            <SkBar className="h-7 flex-1 rounded-[10px]" delayMs={120} />
-            <SkBar className="h-7 w-20 rounded-[10px] shrink-0" delayMs={120} />
+            <SkBar className="h-7 flex-1 rounded-[12px]" delayMs={120} />
+            <SkBar className="h-7 flex-1 rounded-[12px]" delayMs={120} />
+            <SkBar className="h-7 w-20 rounded-[12px] shrink-0" delayMs={120} />
           </div>
           <div className="flex items-center gap-2">
             <SkBar className="h-[34px] flex-1 rounded-[var(--kn-radius-sm)]" delayMs={160} />
@@ -438,9 +438,9 @@ export function SkeletonLoader({ variant }: SkeletonLoaderProps) {
 
         {/* Segmented Tab Switcher */}
         <div className="px-3.5 pb-2.5 shrink-0">
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-[var(--kn-surface-subtle)]">
-            <SkBar className="h-8 rounded-[10px]" delayMs={80} />
-            <SkBar className="h-8 rounded-[10px]" delayMs={80} />
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-[12px] bg-[var(--kn-surface-subtle)]">
+            <SkBar className="h-8 rounded-[12px]" delayMs={80} />
+            <SkBar className="h-8 rounded-[12px]" delayMs={80} />
           </div>
         </div>
 

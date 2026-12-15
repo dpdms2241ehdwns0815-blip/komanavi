@@ -617,7 +617,7 @@ export function KomaOnboardingWizard({
         {wizardStep === 2 && (
           <div className="flex-1 min-h-0 flex flex-col gap-2 anim-fade">
             <div className="shrink-0">
-              <div className="font-num text-[10px] font-bold tracking-[0.1em] uppercase text-[var(--kn-text-muted)]">
+              <div className="font-num text-[11px] font-bold tracking-[0.1em] uppercase text-[var(--kn-text-muted)]">
                 STEP 02 · BASICS
               </div>
               <h2 className="kn-h2 mt-0.5">
@@ -628,8 +628,8 @@ export function KomaOnboardingWizard({
             <div className="my-auto space-y-2.5">
               <section className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">主な利用目的</span>
-                  <span className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)]">
+                  <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">主な利用目的</span>
+                  <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">
                     {draftPurpose || '1つ選択'}
                   </span>
                 </div>
@@ -644,7 +644,7 @@ export function KomaOnboardingWizard({
                           setWizardError(null);
                           setDraftPurpose(p);
                         }}
-                        className={`relative px-2.5 py-2 rounded-[var(--kn-radius-md)] text-[12.5px] font-semibold text-left flex items-center justify-between gap-1.5 transition-colors smooth-tap ${
+                        className={`relative px-2.5 py-2 rounded-[var(--kn-radius-md)] text-[13px] font-semibold text-left flex items-center justify-between gap-1.5 transition-colors smooth-tap ${
                           active
                             ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] ring-inset ring-[1.5px] ring-[var(--kn-border-focus)]'
                             : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
@@ -652,7 +652,7 @@ export function KomaOnboardingWizard({
                       >
                         <span className="truncate">{p}</span>
                         <span
-                          className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 transition-colors ${
+                          className={`w-4 h-4 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 transition-colors ${
                             active
                               ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                               : 'bg-[var(--kn-border-subtle)] text-transparent'
@@ -664,15 +664,15 @@ export function KomaOnboardingWizard({
                     );
                   })}
                 </div>
-                <p className="text-[10.5px] text-[var(--kn-text-secondary)] leading-tight">
+                <p className="text-[11px] text-[var(--kn-text-secondary)] leading-tight">
                   {draftPurpose ? KOMA_PURPOSE_DESCRIPTIONS[draftPurpose] : '目的に合わせておすすめが表示されます'}
                 </p>
               </section>
 
               <section className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">年齢</span>
-                  <span className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)]">
+                  <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">年齢</span>
+                  <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">
                     {draftSpecs.age || '未選択'}
                   </span>
                 </div>
@@ -691,7 +691,7 @@ export function KomaOnboardingWizard({
                   />
                 </div>
                 <div className="rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
-                  <div className="px-3 py-1.5 flex items-center justify-between text-[10.5px] font-semibold text-[var(--kn-text-secondary)]">
+                  <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-semibold text-[var(--kn-text-secondary)]">
                     <span>公開範囲設定</span>
                     <span>{myFaculty || '学部'} {myYear || '学年'}</span>
                   </div>
@@ -705,7 +705,7 @@ export function KomaOnboardingWizard({
                       role="switch"
                       aria-checked={row.checked}
                       onClick={row.toggle}
-                      className="w-full px-3 py-2 flex items-center justify-between text-[12.5px] font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] transition-colors"
+                      className="w-full px-3 py-2 flex items-center justify-between text-[13px] font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] transition-colors"
                     >
                       <span>{row.label}</span>
                       <span
@@ -762,7 +762,7 @@ export function KomaOnboardingWizard({
                     >
                       <span className="truncate">{styleOpt}</span>
                       <span
-                        className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 transition-colors ${
+                        className={`w-4 h-4 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 transition-colors ${
                           active
                             ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                             : 'bg-[var(--kn-border-subtle)] text-transparent'
@@ -849,7 +849,7 @@ export function KomaOnboardingWizard({
                     >
                       <span className="text-[12px] font-bold leading-none whitespace-nowrap">{area.label}</span>
                       <span
-                        className={`text-[10px] mt-0.5 leading-none whitespace-nowrap ${
+                        className={`text-[11px] mt-0.5 leading-none whitespace-nowrap ${
                           active ? 'opacity-75' : 'text-[var(--kn-text-secondary)]'
                         }`}
                       >

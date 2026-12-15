@@ -69,6 +69,7 @@ import {
 } from '@/lib/localJsonCache';
 import type { MediaQualityMode } from '@/lib/media/imageProcessor';
 import { ChatLocationPicker } from '@/components/chat/ChatLocationPicker';
+import { ChatInviteModal } from '@/components/chat/ChatInviteModal';
 import {
   getFileExtensionBadge,
   recordRecentChatFile,
@@ -94,6 +95,8 @@ import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { prewarmPrivateChatThumbsFromDisk } from '@/lib/media/mediaUploadClient';
 import { getStandaloneEmojiSizeClass, isStandaloneEmojiMessage } from '@/lib/chatEmoji';
+import { getCircleBadgeClass } from '@/lib/campusGroups';
+import { CircleBadgePicker } from '@/components/koma/CircleBadgePicker';
 import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
 import {
   getExpandableSheetFrameClass,
@@ -106,6 +109,8 @@ import type {
   ChatMediaType,
   ChatSystemEventKind,
   ChatViewMode,
+  CircleBadgeConfig,
+  CircleBadgeTone,
   KomaPhotoItem,
 } from '@/types/komanavi';
 
@@ -166,6 +171,9 @@ interface RichChatThreadViewProps {
   onOpenPartnerProfile?: () => void;
   canRename?: boolean;
   onRenameThread?: (nextName: string) => void;
+  circleBadge?: CircleBadgeConfig | null;
+  canEditCircleBadge?: boolean;
+  onUpdateCircleBadge?: (badge: CircleBadgeConfig | null) => void;
   isMuted?: boolean;
   onToggleMute?: () => void;
   isPinned?: boolean;
@@ -186,6 +194,8 @@ interface RichChatThreadViewProps {
   members?: Array<{ id: string; name: string; sub: string; doodleIdx: number; avatarUrl?: string | null; role: 'manager' | 'member' }>;
   onKickMember?: (memberId: string) => void;
   onSendMessage: (msg: Omit<UnifiedChatMessage, 'id' | 'time'> & { id?: string }) => void | Promise<boolean>;
+  /** Ensures a real persisted room/thread UUID exists before private chat media upload. */
+  onEnsureThreadId?: () => Promise<string | null>;
   onUpdateMessage?: (msgId: string, patch: Partial<UnifiedChatMessage>) => void;
   onApplyNoticeToTimetable?: (noticeText: string) => void;
   externalPartnerTyping?: boolean;
@@ -361,7 +371,7 @@ const RichChatComposer = React.memo(function RichChatComposer({
         {recording ? (
           <div className="flex items-center justify-between gap-2 px-3 py-2 kn-control bg-[#FFFFFF] shadow-[0_2px_12px_rgba(25,31,40,0.08)]">
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#191F28] animate-pulse" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#191F28] kn-live-breathe" />
               <span className="font-num text-[12px] font-bold text-ink-primary">録音中 {recordSec}s</span>
             </div>
             <div className="flex items-center gap-1.5">
@@ -386,7 +396,7 @@ const RichChatComposer = React.memo(function RichChatComposer({
             </div>
           </div>
         ) : (
-          <div className="flex items-end gap-1.5 px-2 py-1.5 rounded-[28px] bg-[#FFFFFF] shadow-[0_2px_14px_rgba(25,31,40,0.09)]">
+          <div className="flex items-end gap-1.5 px-2 py-1.5 rounded-[24px] bg-[#FFFFFF] shadow-[0_2px_14px_rgba(25,31,40,0.09)]">
             <button
               type="button"
               disabled={uploading}
@@ -452,7 +462,7 @@ const RichChatComposer = React.memo(function RichChatComposer({
                   onBroadcastTyping(val.trim().length > 0);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey && text.trim()) {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229 && text.trim()) {
                     e.preventDefault();
                     handleSendText();
                   }
@@ -534,9 +544,11 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const [drawerMediaTab, setDrawerMediaTab] = useState<'media' | 'files'>('media');
   const [renameEditing, setRenameEditing] = useState(false);
   const [renameDraft, setRenameDraft] = useState(props.partnerName);
+  const [badgeEditing, setBadgeEditing] = useState(false);
+  const [badgeEnabled, setBadgeEnabled] = useState(Boolean(props.circleBadge?.label));
+  const [badgeLabel, setBadgeLabel] = useState(props.circleBadge?.label ?? '新歓中');
+  const [badgeTone, setBadgeTone] = useState<CircleBadgeTone>(props.circleBadge?.tone ?? 'blue');
   const [drawerInviteOpen, setDrawerInviteOpen] = useState(false);
-  const [drawerInviteQuery, setDrawerInviteQuery] = useState('');
-  const [drawerInviteSelectedIds, setDrawerInviteSelectedIds] = useState<string[]>([]);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const drawerAsideRef = useRef<HTMLElement | null>(null);
   const drawerBackdropRef = useRef<HTMLDivElement | null>(null);
@@ -562,6 +574,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     setDrawerOpen(false);
     setDrawerInviteOpen(false);
     setRenameEditing(false);
+    setBadgeEditing(false);
     setDeleteConfirm(false);
   });
   useOverlayLock(drawerInviteOpen, () => setDrawerInviteOpen(false));
@@ -571,6 +584,13 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   useEffect(() => {
     setRenameDraft(props.partnerName);
   }, [props.partnerName]);
+
+  useEffect(() => {
+    setBadgeEnabled(Boolean(props.circleBadge?.label));
+    setBadgeLabel(props.circleBadge?.label ?? '新歓中');
+    setBadgeTone(props.circleBadge?.tone ?? 'blue');
+    setBadgeEditing(false);
+  }, [props.threadId, props.circleBadge]);
 
   const inlineMediaRefs = useMemo(() => {
     const refs: Array<string | undefined> = [];
@@ -587,7 +607,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     progressMap: mediaProgressMap,
     failedMap: mediaFailedMap,
     retryRef: retryMediaRef,
-  } = useResolvedChatMediaState(inlineMediaRefs);
+  } = useResolvedChatMediaState(inlineMediaRefs, { userId: props.userId });
   useEffect(() => {
     if (!props.userId || inlineMediaRefs.length === 0) return;
     void prewarmPrivateChatThumbsFromDisk(inlineMediaRefs, props.userId);
@@ -675,7 +695,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [tgAttachTab, setTgAttachTab] = useState<'gallery' | 'file' | 'location' | null>(null);
   const [tgStagedPhotos, setTgStagedPhotos] = useState<Array<{ id: string; file: File; previewUrl: string; width?: number; height?: number }>>([]);
-  const [localUploadingPhotos, setLocalUploadingPhotos] = useState<Array<{ id: string; previewUrl: string; progress: number; width?: number; height?: number; caption?: string; pendingMessageId?: string }>>([]);
+  const [localUploadingPhotos, setLocalUploadingPhotos] = useState<Array<{ id: string; previewUrl: string; previewUrls?: string[]; progress: number; width?: number; height?: number; caption?: string; pendingMessageId?: string }>>([]);
   const mountedRef = useRef(true);
   const activeTgBlobUrlsRef = useRef<Set<string>>(new Set());
 
@@ -683,7 +703,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     const nextUrls = new Set([
       ...(pendingPhoto?.previewUrl ? [pendingPhoto.previewUrl] : []),
       ...tgStagedPhotos.map((p) => p.previewUrl),
-      ...localUploadingPhotos.map((p) => p.previewUrl),
+      ...localUploadingPhotos.flatMap((p) => [p.previewUrl, ...(p.previewUrls ?? [])]),
     ]);
     activeTgBlobUrlsRef.current.forEach((prevUrl) => {
       if (!nextUrls.has(prevUrl) && prevUrl.startsWith('blob:')) {
@@ -884,6 +904,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   useEffect(() => {
     onMarkReadRef.current = props.onMarkThreadRead;
   }, [props.onMarkThreadRead]);
+  const onSendMessageRef = useRef(props.onSendMessage);
+  onSendMessageRef.current = props.onSendMessage;
 
   // Mark room read on enter, when new messages arrive while open, and on exit/unmount (closing enter/exit race)
   useEffect(() => {
@@ -1145,8 +1167,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     const kind = inferChatMediaTypeFromFile(rawFile);
     if (kind === 'video') {
       setUploading(true);
+      const targetThreadId = await resolveUploadThreadId();
       const up = await uploadChatMediaFile({
-        threadId: props.threadId,
+        threadId: targetThreadId,
         userId: props.userId,
         file: rawFile,
         fileName: rawFile.name,
@@ -1176,6 +1199,16 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     setPendingPhoto({ file: rawFile, previewUrl: URL.createObjectURL(rawFile), width: dims?.width, height: dims?.height });
   };
 
+  const resolveUploadThreadId = async (): Promise<string> => {
+    if (!props.onEnsureThreadId) return props.threadId;
+    try {
+      const ensured = await props.onEnsureThreadId();
+      return ensured || props.threadId;
+    } catch {
+      return props.threadId;
+    }
+  };
+
   const handleSendPendingPhoto = async () => {
     if (!pendingPhoto) return;
     const item = pendingPhoto;
@@ -1192,8 +1225,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     requestAnimationFrame(() => scrollThreadToBottom('smooth'));
     let handedOff = false;
     try {
+      const targetThreadId = await resolveUploadThreadId();
       const up = await uploadChatMediaFile({
-        threadId: props.threadId,
+        threadId: targetThreadId,
         userId: props.userId,
         file: item.file,
         fileName: item.file.name,
@@ -1216,7 +1250,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       const clientMsgId = generateClientMessageUuid();
       handedOff = true;
       await finalizeChatPhotoUploadProgress({
-        sendPromise: props.onSendMessage({
+        sendPromise: onSendMessageRef.current({
           id: clientMsgId,
           from: 'me',
           text: `[写真] ${item.file.name || '写真'}`,
@@ -1274,8 +1308,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       }
       if (inferChatMediaTypeFromFile(rawFile) === 'video') {
         setUploading(true);
+        const targetThreadId = await resolveUploadThreadId();
         const up = await uploadChatMediaFile({
-          threadId: props.threadId,
+          threadId: targetThreadId,
           userId: props.userId,
           file: rawFile,
           fileName: rawFile.name,
@@ -1321,26 +1356,43 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     const captionTrim = tgCaption.trim();
     const qMode = pendingQualityMode;
     const replySnapshot = replyTarget;
+    const bundlePhotos = groupStagedPhotos && batch.length >= 2;
+    const bundleUploadId = `opt_album_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setTgStagedUploadError(null);
     setTgStagedPhotos([]);
     setTgCaption('');
     setReplyTarget(null);
     setTgAttachTab(null);
-    setLocalUploadingPhotos((prev) => [
-      ...prev,
-      ...batch.map((item, i) => ({
-        id: item.id,
-        previewUrl: item.previewUrl,
-        progress: 0,
-        width: item.width,
-        height: item.height,
-        ...(i === 0 && captionTrim ? { caption: captionTrim } : {}),
-      })),
-    ]);
+    if (bundlePhotos) {
+      setLocalUploadingPhotos((prev) => [
+        ...prev,
+        {
+          id: bundleUploadId,
+          previewUrl: batch[0].previewUrl,
+          previewUrls: batch.map((b) => b.previewUrl),
+          progress: 0,
+          caption: captionTrim || undefined,
+        },
+      ]);
+    } else {
+      setLocalUploadingPhotos((prev) => [
+        ...prev,
+        ...batch.map((item, i) => ({
+          id: item.id,
+          previewUrl: item.previewUrl,
+          progress: 0,
+          width: item.width,
+          height: item.height,
+          ...(i === 0 && captionTrim ? { caption: captionTrim } : {}),
+        })),
+      ]);
+    }
     requestAnimationFrame(() => scrollThreadToBottom('smooth'));
 
-    const batchIds = new Set(batch.map((item) => item.id));
+    const cleanupIds = new Set(bundlePhotos ? [bundleUploadId] : batch.map((item) => item.id));
+    const itemPcts = new Array<number>(batch.length).fill(0);
     try {
+      const targetThreadId = await resolveUploadThreadId();
       const uploadedSlots: Array<{
         uploadId: string;
         path: string;
@@ -1356,7 +1408,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           let succeeded = false;
           try {
             const up = await uploadChatMediaFile({
-              threadId: props.threadId,
+              threadId: targetThreadId,
               userId: props.userId,
               file: item.file,
               fileName: item.file.name,
@@ -1364,10 +1416,19 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               qualityMode: qMode,
               onProgress: (pct) => {
                 if (!mountedRef.current) return;
-                const scaled = scaleChatUploadProgress(pct);
-                setLocalUploadingPhotos((prev) =>
-                  prev.map((p) => (p.id === item.id ? { ...p, progress: Math.max(p.progress, scaled) } : p))
-                );
+                if (bundlePhotos) {
+                  itemPcts[i] = Math.max(itemPcts[i], pct);
+                  const avg = itemPcts.reduce((sum, v) => sum + v, 0) / batch.length;
+                  const scaled = scaleChatUploadProgress(avg);
+                  setLocalUploadingPhotos((prev) =>
+                    prev.map((p) => (p.id === bundleUploadId ? { ...p, progress: Math.max(p.progress, scaled) } : p))
+                  );
+                } else {
+                  const scaled = scaleChatUploadProgress(pct);
+                  setLocalUploadingPhotos((prev) =>
+                    prev.map((p) => (p.id === item.id ? { ...p, progress: Math.max(p.progress, scaled) } : p))
+                  );
+                }
               },
             });
             if (!up.ok || !up.path) {
@@ -1384,7 +1445,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               mediaUrl: up.path,
             });
             uploadedSlots[i] = {
-              uploadId: item.id,
+              uploadId: bundlePhotos ? bundleUploadId : item.id,
               path: up.path,
               fileName: item.file.name || '写真',
               size: up.size ?? item.file.size,
@@ -1394,7 +1455,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             };
             succeeded = true;
           } finally {
-            if (!succeeded && mountedRef.current) {
+            if (!succeeded && !bundlePhotos && mountedRef.current) {
               setLocalUploadingPhotos((prev) => prev.filter((p) => p.id !== item.id));
             }
           }
@@ -1402,11 +1463,17 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       );
 
       const uploaded = uploadedSlots.filter((u): u is NonNullable<typeof u> => Boolean(u));
-      if (groupStagedPhotos && uploaded.length >= 2) {
+      if (uploaded.length === 0) {
+        if (bundlePhotos && mountedRef.current) {
+          setLocalUploadingPhotos((prev) => prev.filter((p) => p.id !== bundleUploadId));
+        }
+        return;
+      }
+
+      if (bundlePhotos && uploaded.length >= 2) {
         const clientMsgId = generateClientMessageUuid();
-        const uploadedIds = new Set(uploaded.map((u) => u.uploadId));
         await finalizeChatPhotoUploadProgress({
-          sendPromise: props.onSendMessage({
+          sendPromise: onSendMessageRef.current({
             id: clientMsgId,
             from: 'me',
             text: captionTrim || `[写真 ${uploaded.length}枚]`,
@@ -1428,7 +1495,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             if (!mountedRef.current) return;
             setLocalUploadingPhotos((prev) =>
               prev.map((p) =>
-                uploadedIds.has(p.id)
+                p.id === bundleUploadId
                   ? { ...p, pendingMessageId: clientMsgId, progress: Math.max(p.progress, CHAT_DISPATCH_PHASE_PCT) }
                   : p
               )
@@ -1437,20 +1504,21 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           onCompleted: () => {
             if (!mountedRef.current) return;
             setLocalUploadingPhotos((prev) =>
-              prev.map((p) => (uploadedIds.has(p.id) ? { ...p, progress: 100 } : p))
+              prev.map((p) => (p.id === bundleUploadId ? { ...p, progress: 100 } : p))
             );
           },
           onCleanup: () => {
             if (!mountedRef.current) return;
-            setLocalUploadingPhotos((prev) => prev.filter((p) => !uploadedIds.has(p.id)));
+            setLocalUploadingPhotos((prev) => prev.filter((p) => p.id !== bundleUploadId));
           },
         });
       } else {
         await Promise.all(
           uploaded.map((u, idx) => {
             const clientMsgId = generateClientMessageUuid();
+            const targetUploadId = bundlePhotos ? bundleUploadId : u.uploadId;
             return finalizeChatPhotoUploadProgress({
-              sendPromise: props.onSendMessage({
+              sendPromise: onSendMessageRef.current({
                 id: clientMsgId,
                 from: 'me',
                 text: idx === 0 && captionTrim ? captionTrim : `[写真] ${u.fileName}`,
@@ -1471,7 +1539,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 if (!mountedRef.current) return;
                 setLocalUploadingPhotos((prev) =>
                   prev.map((p) =>
-                    p.id === u.uploadId
+                    p.id === targetUploadId
                       ? { ...p, pendingMessageId: clientMsgId, progress: Math.max(p.progress, CHAT_DISPATCH_PHASE_PCT) }
                       : p
                   )
@@ -1480,12 +1548,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               onCompleted: () => {
                 if (!mountedRef.current) return;
                 setLocalUploadingPhotos((prev) =>
-                  prev.map((p) => (p.id === u.uploadId ? { ...p, progress: 100 } : p))
+                  prev.map((p) => (p.id === targetUploadId ? { ...p, progress: 100 } : p))
                 );
               },
               onCleanup: () => {
                 if (!mountedRef.current) return;
-                setLocalUploadingPhotos((prev) => prev.filter((p) => p.id !== u.uploadId));
+                setLocalUploadingPhotos((prev) => prev.filter((p) => p.id !== targetUploadId));
               },
             });
           })
@@ -1493,7 +1561,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       }
     } catch {
       if (mountedRef.current) {
-        setLocalUploadingPhotos((prev) => prev.filter((p) => !batchIds.has(p.id)));
+        setLocalUploadingPhotos((prev) => prev.filter((p) => !cleanupIds.has(p.id)));
       }
       const errMsg = '写真を送れませんでした。もう一度試してください';
       setTgStagedUploadError(errMsg);
@@ -1507,8 +1575,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     if (!file) return;
     const detectedType = inferChatMediaTypeFromFile(file);
     setUploading(true);
+    const targetThreadId = await resolveUploadThreadId();
     const up = await uploadChatMediaFile({
-      threadId: props.threadId,
+      threadId: targetThreadId,
       userId: props.userId,
       file,
       fileName: file.name,
@@ -1596,8 +1665,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     const blob = audioChunksRef.current.length > 0 ? new Blob(audioChunksRef.current, { type: 'audio/webm' }) : null;
     let mediaUrl: string | undefined;
     if (blob) {
+      const targetThreadId = await resolveUploadThreadId();
       const up = await uploadChatMediaFile({
-        threadId: props.threadId,
+        threadId: targetThreadId,
         userId: props.userId,
         file: blob,
         fileName: `voice_${Date.now()}.webm`,
@@ -1653,7 +1723,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       initialIndex: Math.max(0, Math.min(initialIndex, rawList.length - 1)),
     });
     const fullUrls = await Promise.all(
-      rawList.map((ref) => getChatMediaSignedUrl(ref, { preferThumb: false }).catch(() => ''))
+      rawList.map((ref) => getChatMediaSignedUrl(ref, { preferThumb: false, userId: props.userId }).catch(() => ''))
     );
     setViewer((cur) => {
       if (!cur || cur.msgId !== m.id) return cur;
@@ -2089,8 +2159,13 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           >
             {props.partnerAvatar}
             <div className="min-w-0 flex-1">
-              <div className="text-[13px] sm:text-[13.5px] font-bold text-ink-primary flex items-start gap-1 min-w-0">
+              <div className="text-[13px] sm:text-[14px] font-bold text-ink-primary flex items-center flex-wrap gap-1 min-w-0">
                 <span className="leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">{props.partnerName}</span>
+                {props.circleBadge?.label && (
+                  <span className={`px-2 py-0.5 kn-tag shrink-0 whitespace-nowrap ${getCircleBadgeClass(props.circleBadge.tone)}`}>
+                    {props.circleBadge.label}
+                  </span>
+                )}
                 {props.isMuted && (
                   <span className="px-1.5 py-0.5 kn-tag bg-[#FFFFFF]/75 text-[var(--kn-text-secondary)] shrink-0">
                     通知OFF
@@ -2144,7 +2219,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           />
           {chatSearchQuery && (
             <div className="flex items-center gap-1 shrink-0">
-              <span className="font-num text-[10.5px] font-semibold text-[var(--kn-text-muted)] tabular-nums">
+              <span className="font-num text-[11px] font-semibold text-[var(--kn-text-muted)] tabular-nums">
                 {searchMatchIds.length > 0 ? `${activeSearchIdx + 1}/${searchMatchIds.length}` : '0件'}
               </span>
               {searchMatchIds.length > 1 && (
@@ -2184,7 +2259,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       {props.subBanner}
 
       {pinnedNoticeText && (
-        <div className="mx-3 mt-1.5 px-3.5 py-2 rounded-[14px] bg-[#FFFFFF] border border-line-subtle shadow-[0_2px_8px_rgba(25,31,40,0.06)] flex items-start gap-2 shrink-0">
+        <div className="mx-3 mt-1.5 px-3.5 py-2 rounded-[12px] bg-[#FFFFFF] border border-line-subtle shadow-[0_2px_8px_rgba(25,31,40,0.06)] flex items-start gap-2 shrink-0">
           <button
             type="button"
             onClick={handleJumpToPinnedNotice}
@@ -2192,7 +2267,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             className="flex items-start gap-2 flex-1 min-w-0 text-left smooth-tap"
           >
             <AppIcon name="bell" className="w-3.5 h-3.5 text-ink-primary shrink-0 mt-0.5" />
-            <span className="text-[11.5px] font-semibold text-ink-primary leading-[1.35] break-words [overflow-wrap:anywhere] [word-break:normal] flex-1 min-w-0">{pinnedNoticeText}</span>
+            <span className="text-[12px] font-semibold text-ink-primary leading-[1.35] break-words [overflow-wrap:anywhere] [word-break:normal] flex-1 min-w-0">{pinnedNoticeText}</span>
           </button>
           {canManagePinnedAnnouncement && (
             <button
@@ -2331,7 +2406,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 </div>
               )}
               {props.isGroupRoom && !isMe && cluster.showSenderHeader && incomingLabel && (
-                <span className="text-[10.5px] font-semibold text-ink-secondary mb-1 ml-1">
+                <span className="text-[11px] font-semibold text-ink-secondary mb-1 ml-1">
                   {incomingLabel}
                 </span>
               )}
@@ -2355,7 +2430,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       e.stopPropagation();
                       if (m.replyToId) scrollToMessage(m.replyToId);
                     }}
-                    className={`mb-1 px-2.5 py-1 rounded-xl border-l-2 text-left text-[10.5px] truncate block max-w-full ${
+                    className={`mb-1 px-2.5 py-1 rounded-xl border-l-2 text-left text-[11px] truncate block max-w-full ${
                       isMe
                         ? 'bg-[#191F28] border-[#FFFFFF]/60 text-[#E5E8EB]'
                         : 'bg-surface-subtle border-[#191F28] text-[var(--kn-text-muted)]'
@@ -2400,9 +2475,13 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                                     decoding="async"
                                     className="w-full h-full object-cover kn-media-reveal"
                                   />
-                                ) : (
-                                  <div className="w-full h-full animate-pulse bg-[#E8ECF0]" />
-                                )}
+                                  ) : (
+                                    <div
+                                      className={`w-full h-full ${
+                                        (mediaProgressMap[ref] ?? 0) > 0 ? 'kn-media-shimmer' : 'bg-[#F2F4F6]'
+                                      }`}
+                                    />
+                                  )}
                               </button>
                             );
                           })}
@@ -2450,7 +2529,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         e.stopPropagation();
                         void openMediaBubble(m);
                       }}
-                      className="w-[180px] h-[220px] rounded-[20px] overflow-hidden relative shadow-[0_4px_14px_rgba(25,31,40,0.08)] smooth-tap block"
+                      className="w-[180px] h-[220px] rounded-[18px] overflow-hidden relative shadow-[0_4px_14px_rgba(25,31,40,0.08)] smooth-tap block"
                     >
                       <EditorialPhoto scene={m.scene ?? 'vinyl_corner'} caption="" />
                     </button>
@@ -2476,7 +2555,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                             動画を読み込み中...
                           </div>
                         ) : null}
-                        <div className="px-3 py-1.5 bg-[#FFFFFF] flex items-center justify-between gap-2 text-[10px]">
+                        <div className="px-3 py-1.5 bg-[#FFFFFF] flex items-center justify-between gap-2 text-[11px]">
                           <span className="font-semibold text-ink-primary truncate">{m.fileName || '動画'}</span>
                           {m.mediaUrl && (
                             <a
@@ -2499,7 +2578,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                                     url: downloadUrl,
                                     filename: m.fileName || 'video.mp4',
                                     mimeType: m.mimeType || 'video/mp4',
-                                    showNativeToast: false,
+                                    showNativeToast: true,
                                   });
                                   return;
                                 }
@@ -2527,7 +2606,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                           isMe ? 'bg-[var(--kn-brand)] border-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]' : 'bg-[#FFFFFF] border-line-subtle text-ink-primary'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
                           <span className="font-bold truncate inline-flex items-center gap-1">
                             <AppIcon name="mic" className="w-3.5 h-3.5" />
                             <span>{m.fileName || '音声ファイル'}</span>
@@ -2565,7 +2644,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                           url: resolved,
                           filename: m.fileName || 'attachment',
                           mimeType: m.mimeType,
-                          showNativeToast: false,
+                          showNativeToast: true,
                         });
                         return;
                       }
@@ -2575,7 +2654,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         window.open(url, '_blank', 'noopener,noreferrer');
                       }
                     }}
-                    className={`px-4 py-2.5 rounded-[22px] flex items-center gap-2.5 text-left smooth-tap shadow-[0_2px_10px_rgba(25,31,40,0.06)] ${
+                    className={`px-4 py-2.5 rounded-[18px] flex items-center gap-2.5 text-left smooth-tap shadow-[0_2px_10px_rgba(25,31,40,0.06)] ${
                       isMe
                         ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                         : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
@@ -2591,14 +2670,14 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     </span>
                     <div className="min-w-0">
                       <div className="text-[12px] font-bold truncate max-w-[170px]">{m.fileName || '添付ファイル'}</div>
-                      <div className="font-num text-[10px] text-ink-secondary">
+                      <div className="font-num text-[11px] text-ink-secondary">
                         {formatFileSizeLabel(m.fileSize)} · タップで開く/保存
                       </div>
                     </div>
                   </a>
                 ) : m.mediaType === 'voice' ? (
                   <div
-                    className={`px-3.5 py-2.5 rounded-[22px] flex items-center gap-2.5 shadow-[0_2px_10px_rgba(25,31,40,0.06)] ${
+                    className={`px-3.5 py-2.5 rounded-[18px] flex items-center gap-2.5 shadow-[0_2px_10px_rgba(25,31,40,0.06)] ${
                       isMe
                         ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                         : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
@@ -2627,7 +2706,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         />
                       ))}
                     </div>
-                    <span className="font-num text-[10px] shrink-0">{m.voiceDurationSec ?? 5}s</span>
+                    <span className="font-num text-[11px] shrink-0">{m.voiceDurationSec ?? 5}s</span>
                     <button
                       type="button"
                       onClick={(e) => {
@@ -2648,7 +2727,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   if (meetup) {
                     return (
                       <div
-                        className={`px-4 py-3 rounded-[22px] space-y-2 w-[min(68vw,310px)] min-w-[180px] max-w-full shadow-[0_2px_10px_rgba(25,31,40,0.06)] ${
+                        className={`px-4 py-3 rounded-[18px] space-y-2 w-[min(68vw,310px)] min-w-[180px] max-w-full shadow-[0_2px_10px_rgba(25,31,40,0.06)] ${
                           isMe
                             ? 'rounded-tr-[6px] kn-chat-outgoing'
                             : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
@@ -2656,7 +2735,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       >
                         <div className="flex items-center gap-1.5">
                           <AppIcon name="pin" className="w-3.5 h-3.5 shrink-0" />
-                          <span className="text-[10px] font-bold text-ink-secondary">
+                          <span className="text-[11px] font-bold text-ink-secondary">
                             待ち合わせ場所
                           </span>
                         </div>
@@ -2693,7 +2772,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                                   e.stopPropagation();
                                   props.onSendMessage({ from: 'me', text: replyText, mediaType: 'text' });
                                 }}
-                                className="px-2 py-1 rounded-lg bg-surface-subtle border border-line-subtle hover:border-[#191F28] text-[10px] font-bold text-ink-primary smooth-tap"
+                                className="px-2 py-1 rounded-lg bg-surface-subtle border border-line-subtle hover:border-[#191F28] text-[11px] font-bold text-ink-primary smooth-tap"
                               >
                                 {replyText}
                               </button>
@@ -2721,7 +2800,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   }
                   return (
                     <div
-                      className={`px-4 py-2.5 rounded-[22px] text-[15px] leading-[1.55] whitespace-pre-wrap ${
+                      className={`px-4 py-2.5 rounded-[18px] text-[15px] leading-[1.55] whitespace-pre-wrap ${
                         isMe
                           ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] shadow-[0_2px_10px_rgba(25,31,40,0.12)]'
                           : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary shadow-[0_2px_10px_rgba(25,31,40,0.06)]'
@@ -2785,7 +2864,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                           }`}
                         >
                           <span className="native-emoji">{displayEmoji}</span>
-                          {count > 1 ? <span className="text-[10.5px] font-bold">{count}</span> : null}
+                          {count > 1 ? <span className="text-[11px] font-bold">{count}</span> : null}
                         </button>
                       );
                     })}
@@ -2807,12 +2886,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     </button>
                   )}
                   {isMe && m.deliveryStatus === 'sending' && (
-                    <span className="text-[9.5px] font-semibold text-[var(--kn-text-muted)]">送信中...</span>
+                    <span className="text-[11px] font-semibold text-[var(--kn-text-muted)]">送信中...</span>
                   )}
                   {isMe && m.deliveryStatus !== 'failed' && m.deliveryStatus !== 'sending' && localMessages[localMessages.length - 1]?.id === m.id && props.lastOutgoingRead !== false && (
-                    <span className="text-[9.5px] font-semibold text-ink-secondary">既読</span>
+                    <span className="text-[11px] font-semibold text-ink-secondary">既読</span>
                   )}
-                  <span className="font-num tabular-nums text-[9.5px] text-ink-secondary">
+                  <span className="font-num tabular-nums text-[11px] text-ink-secondary">
                     {formatChatBubbleTime(m.createdAtIso, m.time, { now: chatNowMs })}
                   </span>
                 </div>
@@ -2826,6 +2905,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           <ChatUploadingPhotoBubble
             key={opt.id}
             previewUrl={opt.previewUrl}
+            previewUrls={opt.previewUrls}
             progress={opt.progress}
             width={opt.width}
             height={opt.height}
@@ -2835,12 +2915,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
         {(partnerTyping || props.externalPartnerTyping) && (
           <div className="flex items-start mt-2">
-            <div className="px-4 py-2 rounded-[20px] rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)] text-[11px] text-[var(--kn-text-muted)] inline-flex items-center gap-1.5">
+            <div className="px-4 py-2 rounded-[18px] rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)] text-[11px] text-[var(--kn-text-muted)] inline-flex items-center gap-1.5">
               <span>入力中</span>
               <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-                <span className="w-1 h-1 rounded-full bg-[#6B7684] animate-bounce [animation-delay:-0.25s]" />
-                <span className="w-1 h-1 rounded-full bg-[#6B7684] animate-bounce [animation-delay:-0.12s]" />
-                <span className="w-1 h-1 rounded-full bg-[#6B7684] animate-bounce" />
+                <span className="w-1 h-1 rounded-full bg-[#6B7684] kn-typing-dot [animation-delay:-0.25s]" />
+                <span className="w-1 h-1 rounded-full bg-[#6B7684] kn-typing-dot [animation-delay:-0.12s]" />
+                <span className="w-1 h-1 rounded-full bg-[#6B7684] kn-typing-dot" />
               </span>
             </div>
           </div>
@@ -2869,7 +2949,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       {replyTarget && (
         <div className="mx-3 mb-1.5 px-3.5 py-2 rounded-[18px] bg-[#FFFFFF] border border-line-subtle shadow-[0_2px_10px_rgba(25,31,40,0.06)] flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0 border-l-2 border-[#191F28] pl-2">
-            <div className="text-[10px] font-bold text-ink-primary">返信先</div>
+            <div className="text-[11px] font-bold text-ink-primary">返信先</div>
             <div className="text-[11px] text-[var(--kn-text-muted)] truncate">
               {getReplyPreviewText(replyTarget) || 'メッセージ'}
             </div>
@@ -2888,10 +2968,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       {spotDrawerOpen && (
         <div
           ref={spotDrawerRef}
-          className="mx-3 mb-1.5 px-3.5 py-2.5 rounded-[20px] bg-[#FFFFFF]/95 shadow-[0_4px_16px_rgba(25,31,40,0.08)] space-y-2 shrink-0 anim-fade"
+          className="mx-3 mb-1.5 px-3.5 py-2.5 rounded-[18px] bg-[#FFFFFF]/95 shadow-[0_4px_16px_rgba(25,31,40,0.08)] space-y-2 shrink-0 anim-fade"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10.5px] font-bold text-ink-primary inline-flex items-center gap-1">
+            <span className="text-[11px] font-bold text-ink-primary inline-flex items-center gap-1">
               <AppIcon name="pin" className="w-3.5 h-3.5" />
               <span>待ち合わせ場所を提案</span>
             </span>
@@ -3032,7 +3112,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             </div>
             <div className="space-y-3">
               {/* 2-Tier WebP Quality Selector (Apple Segmented Style) */}
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-[16px] bg-surface-subtle">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-[18px] bg-surface-subtle">
                 {(
                   [
                     { id: 'standard' as const, label: '標準画質', sub: '最大200KB · 軽量' },
@@ -3054,12 +3134,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       <div className="flex items-center justify-between gap-1">
                         <span className="text-[12px] font-bold leading-tight">{q.label}</span>
                         {selected && (
-                          <span className="w-4 h-4 rounded-full bg-[#191F28] text-[#FFFFFF] text-[9px] font-bold flex items-center justify-center shrink-0">
+                          <span className="w-4 h-4 rounded-full bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold flex items-center justify-center shrink-0">
                             ✓
                           </span>
                         )}
                       </div>
-                      <div className="text-[10px] mt-0.5 text-[var(--kn-text-muted)]">
+                      <div className="text-[11px] mt-0.5 text-[var(--kn-text-muted)]">
                         {q.sub}
                       </div>
                     </button>
@@ -3067,7 +3147,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 })}
               </div>
               {photoUploadError && (
-                <div role="alert" className="px-1 text-[11.5px] font-semibold text-[#BC1B2A] flex items-center justify-between gap-2">
+                <div role="alert" className="px-1 text-[12px] font-semibold text-[#BC1B2A] flex items-center justify-between gap-2">
                   <span className="truncate">{photoUploadError}</span>
                   <button
                     type="button"
@@ -3082,7 +3162,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 type="button"
                 disabled={uploading}
                 onClick={() => void handleSendPendingPhoto()}
-                className="w-full h-[50px] rounded-[16px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[14.5px] font-bold smooth-tap disabled:opacity-60"
+                className="w-full h-[50px] rounded-[18px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[15px] font-bold smooth-tap disabled:opacity-60"
               >
                 {uploading ? '送信中...' : '送信する'}
               </button>
@@ -3119,7 +3199,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               className={`${getExpandableSheetFrameClass(
                 tgAttachSheet.isFullscreen,
                 tgAttachSheet.hasSheetInteracted,
-                `kn-attach-size rounded-t-[20px] ${
+                `kn-attach-size rounded-t-[24px] ${
                   tgAttachTab === 'file' ? 'bg-[var(--kn-bg)]' : 'bg-[var(--kn-surface)]'
                 }`
               )} shadow-2xl`}
@@ -3218,12 +3298,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         }}
                         className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition smooth-tap"
                       >
-                        <div className="w-10 h-10 rounded-[14px] bg-[#E5F7F0] text-[#0F9D58] flex items-center justify-center shrink-0">
+                        <div className="w-10 h-10 rounded-[12px] bg-[#E5F7F0] text-[#0F9D58] flex items-center justify-center shrink-0">
                           <AppIcon name="folder" className="w-5 h-5" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">端末のファイル</div>
-                          <div className="text-[11.5px] text-[var(--kn-text-muted)] truncate">PDF · Office資料 · ZIP（最大25MB）</div>
+                          <div className="text-[12px] text-[var(--kn-text-muted)] truncate">PDF · Office資料 · ZIP（最大25MB）</div>
                         </div>
                       </button>
 
@@ -3235,12 +3315,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         }}
                         className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition smooth-tap"
                       >
-                        <div className="w-10 h-10 rounded-[14px] bg-[#FFF2E2] text-[#D97706] flex items-center justify-center shrink-0">
+                        <div className="w-10 h-10 rounded-[12px] bg-[#FFF2E2] text-[#D97706] flex items-center justify-center shrink-0">
                           <AppIcon name="image" className="w-5 h-5" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">ギャラリー（無圧縮・高画質）</div>
-                          <div className="text-[11.5px] text-[var(--kn-text-muted)] truncate">写真・動画を高画質で送信</div>
+                          <div className="text-[12px] text-[var(--kn-text-muted)] truncate">写真・動画を高画質で送信</div>
                         </div>
                       </button>
 
@@ -3253,12 +3333,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                           }}
                           className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition smooth-tap"
                         >
-                          <div className="w-10 h-10 rounded-[14px] bg-[#E8F3FF] text-[#3182F6] flex items-center justify-center shrink-0">
+                          <div className="w-10 h-10 rounded-[12px] bg-[#E8F3FF] text-[#3182F6] flex items-center justify-center shrink-0">
                             <AppIcon name="mic" className="w-5 h-5" />
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">ボイスメッセージを録音</div>
-                            <div className="text-[11.5px] text-[var(--kn-text-muted)] truncate">その場で録音してトークへ送信</div>
+                            <div className="text-[12px] text-[var(--kn-text-muted)] truncate">その場で録音してトークへ送信</div>
                           </div>
                         </button>
                       )}
@@ -3266,7 +3346,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
                     {/* Recent Files Section */}
                     <div className="flex-1 flex flex-col rounded-[18px] bg-[var(--kn-surface)] p-3.5 space-y-2">
-                      <div className="text-[12.5px] font-bold text-[#3182F6] px-1">最近のファイル</div>
+                      <div className="text-[13px] font-bold text-[#3182F6] px-1">最近のファイル</div>
                       {(() => {
                         const roomRecent: Array<{
                           id: string;
@@ -3297,7 +3377,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                                 <AppIcon name="folder" className="w-5 h-5" />
                               </div>
                               <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">最近のファイルはありません</div>
-                              <div className="text-[10.5px] text-[var(--kn-text-muted)] mt-0.5">送信した資料や画像がここに表示されます</div>
+                              <div className="text-[11px] text-[var(--kn-text-muted)] mt-0.5">送信した資料や画像がここに表示されます</div>
                             </div>
                           );
                         }
@@ -3330,7 +3410,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                                   className="w-full py-2.5 px-1 flex items-center gap-3 text-left hover:bg-[var(--kn-surface-subtle)] rounded-xl transition smooth-tap"
                                 >
                                   <div
-                                    className="w-10 h-10 rounded-xl flex items-center justify-center text-[10.5px] font-extrabold shrink-0"
+                                    className="w-10 h-10 rounded-xl flex items-center justify-center text-[11px] font-extrabold shrink-0"
                                     style={{ backgroundColor: badge.bg, color: badge.fg }}
                                   >
                                     {badge.label}
@@ -3450,7 +3530,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 <SheetGrabberBar grabberProps={meetupViewerSheet.grabberProps} isFullscreen={meetupViewerSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-[10px] font-bold text-[var(--kn-text-muted)] flex items-center gap-1">
+                    <div className="text-[11px] font-bold text-[var(--kn-text-muted)] flex items-center gap-1">
                       <AppIcon name="pin" className="w-3 h-3" />
                       <span>待ち合わせスポット</span>
                     </div>
@@ -3579,7 +3659,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             setRenameEditing(false);
             setDeleteConfirm(false);
           }}
-          className="absolute inset-0 bg-black/40 transition-opacity duration-300"
+          className="absolute inset-0 kn-overlay-scrim transition-opacity duration-300"
         />
         <aside
           ref={drawerAsideRef}
@@ -3654,10 +3734,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           onTouchCancel={cancelDrawerSwipe}
           style={{
             transform: drawerOpen ? 'translate3d(0%, 0, 0)' : 'translate3d(100%, 0, 0)',
-            transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
             willChange: 'transform',
           }}
-          className="relative z-10 w-[84%] max-w-[340px] h-full bg-[var(--kn-bg)] flex flex-col shadow-none"
+          className="relative z-10 w-[86%] max-w-[348px] h-full bg-[var(--kn-bg)] flex flex-col shadow-[-10px_0_34px_rgba(25,31,40,0.14)]"
         >
           <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0">
             <button
@@ -3704,12 +3784,19 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
           <div className="flex-1 overflow-y-auto no-scrollbar px-3 py-2 space-y-3">
             {/* Setlog Warm Ivory Profile & Rename Block */}
-            <div className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-3 text-center">
+            <div className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-3 text-center">
               <div className="flex flex-col items-center gap-2 min-w-0">
                 {props.partnerAvatar}
                 <div className="min-w-0 w-full">
-                  <div className="text-[14.5px] font-bold text-ink-primary truncate">{props.partnerName}</div>
-                  <div className="text-[11.5px] text-[var(--kn-text-muted)] truncate">{props.partnerSub}</div>
+                  <div className="text-[15px] font-bold text-ink-primary truncate">{props.partnerName}</div>
+                  {props.circleBadge?.label && (
+                    <div className="mt-1 flex justify-center">
+                      <span className={`kn-tag px-2.5 py-0.5 shrink-0 whitespace-nowrap ${getCircleBadgeClass(props.circleBadge.tone)}`}>
+                        {props.circleBadge.label}
+                      </span>
+                    </div>
+                  )}
+                  <div className="text-[12px] text-[var(--kn-text-muted)] truncate mt-0.5">{props.partnerSub}</div>
                 </div>
               </div>
 
@@ -3722,7 +3809,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       value={renameDraft}
                       onChange={(e) => setRenameDraft(e.target.value)}
                       placeholder="トーク・グループ名"
-                      className="flex-1 min-w-0 rounded-[12px] bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2 text-[12.5px] text-ink-primary outline-none"
+                      className="flex-1 min-w-0 rounded-[12px] bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2 text-[13px] text-ink-primary outline-none"
                     />
                     <button
                       type="button"
@@ -3745,24 +3832,99 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       setRenameDraft(props.partnerName);
                       setRenameEditing(true);
                     }}
-                    className="w-full py-2.5 px-3.5 rounded-[14px] bg-[#FFFFFF] hover:bg-surface-subtle text-[12.5px] font-semibold text-ink-primary flex items-center justify-between transition smooth-tap"
+                    className="w-full py-2.5 px-3.5 rounded-[12px] bg-[#FFFFFF] hover:bg-surface-subtle text-[13px] font-semibold text-ink-primary flex items-center justify-between transition smooth-tap"
                   >
                     <span>トーク名を変更</span>
                     <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1]" />
                   </button>
                 )
               )}
+
+              {props.canEditCircleBadge && props.onUpdateCircleBadge && (
+                badgeEditing ? (
+                  <div className="pt-1 space-y-2 text-left">
+                    <CircleBadgePicker
+                      enabled={badgeEnabled}
+                      onToggleEnabled={setBadgeEnabled}
+                      label={badgeLabel}
+                      onChangeLabel={setBadgeLabel}
+                      tone={badgeTone}
+                      onChangeTone={setBadgeTone}
+                      title="サークルバッジ"
+                    />
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBadgeEnabled(Boolean(props.circleBadge?.label));
+                          setBadgeLabel(props.circleBadge?.label ?? '新歓中');
+                          setBadgeTone(
+                            props.circleBadge?.tone === 'purple' || props.circleBadge?.tone === 'neutral'
+                              ? props.circleBadge.tone
+                              : 'blue'
+                          );
+                          setBadgeEditing(false);
+                        }}
+                        className="px-3 py-1.5 rounded-[12px] bg-[var(--kn-surface-subtle)] text-[12px] font-semibold text-[var(--kn-text-secondary)] smooth-tap"
+                      >
+                        キャンセル
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cleanLabel = (badgeLabel.trim() || 'サークル').slice(0, 14);
+                          const nextBadge: CircleBadgeConfig | null = badgeEnabled
+                            ? { label: cleanLabel, tone: badgeTone }
+                            : null;
+                          props.onUpdateCircleBadge?.(nextBadge);
+                          setBadgeEditing(false);
+                        }}
+                        className="px-3.5 py-1.5 rounded-[12px] bg-[#191F28] text-[#FFFFFF] text-[12px] font-bold smooth-tap"
+                      >
+                        保存
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBadgeEnabled(Boolean(props.circleBadge?.label));
+                      setBadgeLabel(props.circleBadge?.label ?? '新歓中');
+                      setBadgeTone(
+                        props.circleBadge?.tone === 'purple' || props.circleBadge?.tone === 'neutral'
+                          ? props.circleBadge.tone
+                          : 'blue'
+                      );
+                      setBadgeEditing(true);
+                    }}
+                    className="w-full py-2.5 px-3.5 rounded-[12px] bg-[#FFFFFF] hover:bg-surface-subtle text-[13px] font-semibold text-ink-primary flex items-center justify-between gap-2 transition smooth-tap"
+                  >
+                    <span>サークルバッジを設定</span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {props.circleBadge?.label ? (
+                        <span className={`kn-tag px-2 py-0.5 whitespace-nowrap ${getCircleBadgeClass(props.circleBadge.tone)}`}>
+                          {props.circleBadge.label}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-medium text-[var(--kn-text-muted)]">なし</span>
+                      )}
+                      <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1]" />
+                    </div>
+                  </button>
+                )
+              )}
             </div>
 
             {/* Media / Files / Voice Archive */}
-            <div className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2.5">
+            <div className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[12px] font-semibold text-[var(--kn-text-muted)]">共有メディア</span>
-                <div className="grid grid-cols-2 gap-0.5 p-0.5 rounded-[11px] bg-surface-subtle">
+                <div className="grid grid-cols-2 gap-0.5 p-0.5 rounded-[12px] bg-surface-subtle">
                   <button
                     type="button"
                     onClick={() => setDrawerMediaTab('media')}
-                    className={`px-2.5 py-1 rounded-[9px] text-[11px] font-bold transition ${
+                    className={`px-2.5 py-1 rounded-[12px] text-[11px] font-bold transition ${
                       drawerMediaTab === 'media'
                         ? 'bg-[#FFFFFF] text-ink-primary shadow-xs'
                         : 'text-[var(--kn-text-muted)]'
@@ -3773,7 +3935,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   <button
                     type="button"
                     onClick={() => setDrawerMediaTab('files')}
-                    className={`px-2.5 py-1 rounded-[9px] text-[11px] font-bold transition ${
+                    className={`px-2.5 py-1 rounded-[12px] text-[11px] font-bold transition ${
                       drawerMediaTab === 'files'
                         ? 'bg-[#FFFFFF] text-ink-primary shadow-xs'
                         : 'text-[var(--kn-text-muted)]'
@@ -3786,7 +3948,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
               {drawerMediaTab === 'media' ? (
                 drawerMediaImages.length === 0 ? (
-                  <div className="py-5 text-center text-[12px] text-[var(--kn-text-muted)] bg-[#F9FAFB] rounded-[16px]">
+                  <div className="py-5 text-center text-[12px] text-[var(--kn-text-muted)] bg-[#F9FAFB] rounded-[18px]">
                     共有された写真はありません
                   </div>
                 ) : (
@@ -3821,7 +3983,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               ) : (
                 <div className="space-y-1.5">
                   {drawerFiles.length === 0 && drawerVoices.length === 0 && drawerLinks.length === 0 ? (
-                    <div className="py-5 text-center text-[12px] text-[var(--kn-text-muted)] bg-[#F9FAFB] rounded-[16px]">
+                    <div className="py-5 text-center text-[12px] text-[var(--kn-text-muted)] bg-[#F9FAFB] rounded-[18px]">
                       ファイル・音声はまだありません
                     </div>
                   ) : (
@@ -3836,13 +3998,13 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                               window.open(url, '_blank', 'noopener,noreferrer');
                             }
                           }}
-                          className="w-full px-3.5 py-2.5 rounded-[14px] bg-[#F9FAFB] hover:bg-surface-subtle flex items-center justify-between gap-2 text-left transition"
+                          className="w-full px-3.5 py-2.5 rounded-[12px] bg-[#F9FAFB] hover:bg-surface-subtle flex items-center justify-between gap-2 text-left transition"
                         >
                           <div className="min-w-0">
-                            <div className="text-[12.5px] font-bold text-ink-primary truncate">
+                            <div className="text-[13px] font-bold text-ink-primary truncate">
                               {f.fileName ?? f.text}
                             </div>
-                            <div className="text-[10.5px] text-[var(--kn-text-muted)]">
+                            <div className="text-[11px] text-[var(--kn-text-muted)]">
                               {f.fileSize ? formatFileSizeLabel(f.fileSize) : 'ファイル'} · {f.time}
                             </div>
                           </div>
@@ -3854,17 +4016,17 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                           key={v.id}
                           type="button"
                           onClick={() => void toggleVoicePlay(v)}
-                          className="w-full px-3.5 py-2.5 rounded-[14px] bg-[#F9FAFB] hover:bg-surface-subtle flex items-center justify-between gap-2 text-left transition"
+                          className="w-full px-3.5 py-2.5 rounded-[12px] bg-[#F9FAFB] hover:bg-surface-subtle flex items-center justify-between gap-2 text-left transition"
                         >
                           <div className="min-w-0 flex items-center gap-2.5">
-                            <span className="w-7 h-7 rounded-full bg-[#191F28] text-[#FFFFFF] text-[10px] flex items-center justify-center shrink-0">
+                            <span className="w-7 h-7 rounded-full bg-[#191F28] text-[#FFFFFF] text-[11px] flex items-center justify-center shrink-0">
                               {playingVoiceId === v.id ? '■' : '▶'}
                             </span>
                             <div className="min-w-0">
-                              <div className="text-[12.5px] font-bold text-ink-primary truncate">
+                              <div className="text-[13px] font-bold text-ink-primary truncate">
                                 ボイスメッセージ ({v.voiceDurationSec ?? 3}秒)
                               </div>
-                              <div className="text-[10.5px] text-[var(--kn-text-muted)]">{v.time}</div>
+                              <div className="text-[11px] text-[var(--kn-text-muted)]">{v.time}</div>
                             </div>
                           </div>
                         </button>
@@ -3875,10 +4037,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                           href={lnk.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="block px-3.5 py-2.5 rounded-[14px] bg-[#F9FAFB] hover:bg-surface-subtle transition"
+                          className="block px-3.5 py-2.5 rounded-[12px] bg-[#F9FAFB] hover:bg-surface-subtle transition"
                         >
                           <div className="text-[12px] font-semibold text-brand truncate">{lnk.url}</div>
-                          <div className="text-[10.5px] text-[var(--kn-text-muted)]">{lnk.time}</div>
+                          <div className="text-[11px] text-[var(--kn-text-muted)]">{lnk.time}</div>
                         </a>
                       ))}
                     </>
@@ -3888,7 +4050,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             </div>
 
             {/* Clean Borderless Apple Settings List */}
-            <div ref={drawerSettingsRef} className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-1">
+            <div ref={drawerSettingsRef} className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-1">
               <div className="text-[12px] font-semibold text-[var(--kn-text-muted)] pb-1">トーク設定</div>
               <div className="divide-y divide-[var(--kn-bg)]">
               {props.onToggleMute && (
@@ -3950,81 +4112,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 <div>
                   <button
                     type="button"
-                    onClick={() => {
-                      setDrawerInviteQuery('');
-                      setDrawerInviteSelectedIds([]);
-                      setDrawerInviteOpen((v) => !v);
-                    }}
+                    onClick={() => setDrawerInviteOpen(true)}
                     className="w-full py-3.5 text-[14px] font-semibold text-ink-primary flex items-center justify-between smooth-tap"
                   >
                     <span>友だちを招待</span>
-                    <AppIcon name={drawerInviteOpen ? 'chevronDown' : 'chevronRight'} className="w-4 h-4 text-[#8B95A1]" />
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1]" />
                   </button>
-                  {drawerInviteOpen && (() => {
-                    const qInv = drawerInviteQuery.trim().toLowerCase();
-                    const filteredInv = qInv
-                      ? props.inviteCandidates!.filter(
-                          (c) => c.name.toLowerCase().includes(qInv) || c.sub.toLowerCase().includes(qInv)
-                        )
-                      : props.inviteCandidates!;
-                    const picked = props.inviteCandidates!.filter((c) => drawerInviteSelectedIds.includes(c.id));
-                    return (
-                      <div className="p-3 mb-2 rounded-[18px] bg-[#F9FAFB] space-y-2.5 anim-fade">
-                        <input
-                          type="text"
-                          value={drawerInviteQuery}
-                          onChange={(e) => setDrawerInviteQuery(e.target.value)}
-                          placeholder="友だちを検索"
-                          className="w-full rounded-[12px] bg-[#FFFFFF] px-3 py-2 text-[12.5px] text-ink-primary outline-none focus:ring-1.5 focus:ring-[#191F28]"
-                        />
-                        <div className="max-h-44 overflow-y-auto divide-y divide-[#F2F4F6] rounded-[14px] bg-[#FFFFFF]">
-                          {filteredInv.map((cand) => {
-                            const checked = drawerInviteSelectedIds.includes(cand.id);
-                            return (
-                              <button
-                                key={cand.id}
-                                type="button"
-                                onClick={() =>
-                                  setDrawerInviteSelectedIds((prev) =>
-                                    prev.includes(cand.id)
-                                      ? prev.filter((x) => x !== cand.id)
-                                      : [...prev, cand.id]
-                                  )
-                                }
-                                className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--kn-surface-hover)]"
-                              >
-                                <div className="min-w-0">
-                                  <div className="text-[12.5px] font-bold text-ink-primary truncate">{cand.name}</div>
-                                  <div className="text-[10.5px] text-[var(--kn-text-muted)] truncate">{cand.sub}</div>
-                                </div>
-                                <span
-                                  className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 transition ${
-                                    checked
-                                      ? 'bg-[#191F28] text-[#FFFFFF]'
-                                      : 'bg-surface-subtle text-transparent'
-                                  }`}
-                                >
-                                  ✓
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <button
-                          type="button"
-                          disabled={picked.length === 0}
-                          onClick={() => {
-                            props.onInviteFriends?.(picked);
-                            setDrawerInviteSelectedIds([]);
-                            setDrawerInviteOpen(false);
-                          }}
-                          className="w-full py-2.5 rounded-[12px] bg-[#191F28] text-white text-[12.5px] font-bold disabled:bg-[var(--kn-surface-subtle)] disabled:text-[var(--kn-text-muted)]"
-                        >
-                          {picked.length > 0 ? `${picked.length}名を招待` : '招待する相手を選択'}
-                        </button>
-                      </div>
-                    );
-                  })()}
                 </div>
               )}
 
@@ -4103,7 +4196,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               </div>
 
               {drawerParticipants.length > 0 && (
-                <div className="p-3.5 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2.5">
+                <div className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[12px] font-semibold text-[var(--kn-text-muted)]">
                       メンバー <span className="tabular-nums">{drawerParticipants.length}</span>
@@ -4158,7 +4251,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       type="button"
                       aria-expanded={drawerParticipantsExpanded}
                       onClick={() => setDrawerParticipantsExpanded((expanded) => !expanded)}
-                      className="w-full py-1 text-[11.5px] font-semibold text-[var(--kn-text-muted)] smooth-tap"
+                      className="w-full py-1 text-[12px] font-semibold text-[var(--kn-text-muted)] smooth-tap"
                     >
                       {drawerParticipantsExpanded ? '閉じる' : 'メンバーをすべて表示'}
                     </button>
@@ -4167,13 +4260,13 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               )}
 
               {(props.onLeaveThread || props.onDeleteThread) && (
-                <div className="p-3 rounded-[20px] border-0 shadow-none bg-[var(--kn-surface)]">
+                <div className="p-3 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)]">
                   {deleteConfirm ? (
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => setDeleteConfirm(false)}
-                        className="py-2.5 rounded-[14px] bg-surface-subtle text-ink-secondary text-[12.5px] font-semibold"
+                        className="py-2.5 rounded-[12px] bg-surface-subtle text-ink-secondary text-[13px] font-semibold"
                       >
                         キャンセル
                       </button>
@@ -4188,7 +4281,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                             props.onDeleteThread?.();
                           }
                         }}
-                        className="py-2.5 rounded-[14px] bg-[#F04452] text-[#FFFFFF] text-[12.5px] font-bold"
+                        className="py-2.5 rounded-[12px] bg-[#F04452] text-[#FFFFFF] text-[13px] font-bold"
                       >
                         {props.onLeaveThread ? '退出する' : '削除を実行'}
                       </button>
@@ -4197,7 +4290,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     <button
                       type="button"
                       onClick={() => setDeleteConfirm(true)}
-                      className="w-full py-3 rounded-[14px] text-[#D22030] hover:bg-[#FFEEEE] text-[13px] font-bold transition smooth-tap"
+                      className="w-full py-3 rounded-[12px] text-[#D22030] hover:bg-[#FFEEEE] text-[13px] font-bold transition smooth-tap"
                     >
                       {props.onLeaveThread ? 'このトークから退出' : 'このトークを削除'}
                     </button>
@@ -4304,6 +4397,20 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           />
         );
       })()}
+
+      {props.inviteCandidates && props.inviteCandidates.length > 0 && props.onInviteFriends && (
+        <ChatInviteModal
+          open={drawerInviteOpen}
+          mode="invite"
+          candidates={props.inviteCandidates}
+          onClose={() => setDrawerInviteOpen(false)}
+          onConfirmInvite={(picked) => {
+            props.onInviteFriends?.(picked);
+            setDrawerInviteOpen(false);
+            setDrawerOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -32,7 +32,7 @@ export function OfflineStatusBanner({ pendingSyncCount = 0 }: OfflineStatusBanne
   return (
     <div
       role="status"
-      className="px-3.5 py-1.5 bg-[#191F28] text-[#FFFFFF] text-[10.5px] font-semibold flex items-center justify-between gap-2 shrink-0"
+      className="px-3.5 py-1.5 bg-[#191F28] text-[#FFFFFF] text-[11px] font-semibold flex items-center justify-between gap-2 shrink-0"
     >
       <span className="truncate">
         {readOnly

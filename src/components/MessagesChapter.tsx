@@ -7,6 +7,7 @@ import { getUniversitySchoolColor } from '@/data/universities';
 import { AppIcon } from '@/components/AppIcon';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
+import { ChatInvitationInbox } from '@/components/ChatInvitationInbox';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { TossActionPopup } from '@/components/TossActionPopup';
@@ -31,8 +32,8 @@ import {
   useExpandableSheet,
   useSwipeToClose,
 } from '@/lib/useSwipeToClose';
-import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { CircleBadgePicker } from '@/components/koma/CircleBadgePicker';
+import { ChatInviteModal } from '@/components/chat/ChatInviteModal';
 import { getCircleBadgeClass } from '@/lib/campusGroups';
 import { buildChatInviteCandidates } from '@/lib/dmInviteCandidates';
 import {
@@ -84,9 +85,11 @@ interface MessagesChapterProps {
   onDeleteThread?: (id: string) => void;
   onLeaveThread?: (id: string) => void;
   onRenameThread?: (id: string, nextName: string) => void;
+  onUpdateThreadCircleBadge?: (id: string, badge: CircleBadgeConfig | null) => void;
   onInviteToThread?: (id: string, members: Array<{ id: string; name: string; sub: string; doodleIdx: number }>) => void;
   onKickThreadMember?: (id: string, memberId: string) => void;
   onCreateThread?: (payload: {
+    clientTempId?: string;
     category: '友だち' | 'サークル';
     name: string;
     sub?: string;
@@ -95,7 +98,8 @@ interface MessagesChapterProps {
     members?: DmThreadMember[];
     initialMessage?: string;
     initialExtra?: Partial<ChatMessage>;
-  }) => void;
+  }) => void | Promise<{ threadId: string; remoteRoomId: string | null; messageSent: boolean } | null>;
+  onEnsureDmRoomId?: (threadId: string) => Promise<string | null>;
   onSendDm: (threadId: string, text: string, extra?: Partial<ChatMessage>) => void | Promise<boolean>;
   blockedAuthors?: string[];
   universityId?: string;
@@ -221,15 +225,13 @@ function MessagesChapterInner(props: MessagesChapterProps) {
 
   // KakaoTalk-style new chat composer & deferred draft thread (created on first sent message)
   const [composeOpen, setComposeOpen] = useState(false);
-  const [inviteSearchQuery, setInviteSearchQuery] = useState('');
-  const [selectedInviteIds, setSelectedInviteIds] = useState<string[]>([]);
-  const [circleTitle, setCircleTitle] = useState('');
   const [circleBadgeEnabled, setCircleBadgeEnabled] = useState(false);
   const [circleBadgeLabel, setCircleBadgeLabel] = useState('新歓中');
-  const [circleBadgeTone, setCircleBadgeTone] = useState<CircleBadgeTone>('green');
+  const [circleBadgeTone, setCircleBadgeTone] = useState<CircleBadgeTone>('blue');
   const [remoteCampusProfiles, setRemoteCampusProfiles] = useState<SameUniversityPublicProfile[]>([]);
   const loadedCampusUserRef = useRef<string | null>(null);
   const [draftThread, setDraftThread] = useState<{
+    draftKey?: string;
     category: '友だち' | 'サークル';
     name: string;
     sub: string;
@@ -240,7 +242,6 @@ function MessagesChapterInner(props: MessagesChapterProps) {
 
   const portalSheet = useExpandableSheet({ onClose: () => setOfficialPortalOpen(false) });
   const partnerProfileSheet = useExpandableSheet({ onClose: () => setPartnerProfileOpen(false) });
-  const composeSheet = useExpandableSheet({ onClose: () => setComposeOpen(false) });
 
   useEffect(() => {
     const uid = props.userId ?? '';
@@ -266,7 +267,6 @@ function MessagesChapterInner(props: MessagesChapterProps) {
       cancelled = true;
     };
   }, [composeOpen, props.activeThreadId, draftThread, props.isGuest, props.userId]);
-  const inviteChipsDrag = useHorizontalDragScroll();
   const [threadMenuId, setThreadMenuId] = useState<string | null>(null);
   const locallyDeletedIds = threadPrefs.deleted;
 
@@ -460,7 +460,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               <h2 className="text-[16px] font-bold text-[var(--kn-text-primary)]">
                 メッセージは在学生限定です
               </h2>
-              <p className="text-[12.5px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal]">
+              <p className="text-[13px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal]">
                 大学メール（<span className="font-num font-semibold">.ac.jp</span>
                 ）の認証後、同じ大学の友だちとメッセージや待ち合わせ位置を共有できます。
               </p>
@@ -473,7 +473,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   '在学生認証が必要です'
                 )
               }
-              className="w-full py-3.5 px-4 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13.5px] font-bold shadow-[var(--kn-shadow-sm)] kn-press"
+              className="w-full py-3.5 px-4 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-[var(--kn-shadow-sm)] kn-press"
             >
               会員登録する
             </button>
@@ -550,6 +550,9 @@ function MessagesChapterInner(props: MessagesChapterProps) {
           ))}
         </div>
       <div key={threadFilter} data-community-panel className={`overflow-hidden ${filterAnimClass}`}>
+        <div className="px-4">
+          <ChatInvitationInbox onAccepted={() => { void props.onRefresh?.(); }} />
+        </div>
         {filtered.length === 0 ? (
           props.isLoadingThreads || msgPull.refreshing ? (
             showThreadsSkeleton ? <SkeletonLoader variant="messagesRows" /> : null
@@ -557,7 +560,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
             <div className="px-4 py-6 cursor-pointer">
               <EmptyStateCard
                 borderless
-                icon="message"
+                emoji="💬"
                 title={threadFilter === 'unread' ? '未読のトークはありません' : 'メッセージはありません'}
               />
             </div>
@@ -649,10 +652,10 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                         className="w-1.5 h-1.5 rounded-full shrink-0"
                         style={{ backgroundColor: getUniversitySchoolColor(props.uni) }}
                       />
-                      <span className="text-[12.5px] font-semibold text-[var(--kn-text-primary)] truncate">
+                      <span className="text-[13px] font-semibold text-[var(--kn-text-primary)] truncate">
                         {displayName}
                       </span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--kn-bg)] text-[var(--kn-text-secondary)] shrink-0">
+                      <span className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--kn-bg)] text-[var(--kn-text-secondary)] shrink-0">
                         {verified ? '公式認証 ✓' : '非公式・参考要約'}
                       </span>
                       {isMuted && (
@@ -688,44 +691,40 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                 <>
               <UserAvatar doodleIdx={th.doodleIdx} customPhotoUrl={th.avatarUrl} sizeClass="w-12 h-12 shrink-0" />
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    {isPinned && (
-                      <span className="text-[var(--kn-text-primary)] shrink-0 inline-flex" title="固定表示中">
-                        <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M12 17v5" />
-                          <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
-                        </svg>
+                <div className="flex items-start justify-between gap-2.5 min-w-0">
+                  <div className="flex items-center gap-x-1.5 gap-y-1 flex-wrap min-w-0 flex-1">
+                    <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
+                      {isPinned && (
+                        <span className="text-[var(--kn-text-primary)] shrink-0 inline-flex" title="固定表示中">
+                          <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M12 17v5" />
+                            <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+                          </svg>
+                        </span>
+                      )}
+                      <span className="text-[15px] leading-[1.35] truncate text-[var(--kn-text-primary)] font-semibold">
+                        {displayName}
                       </span>
-                    )}
-                    <span className={`text-[15px] leading-[1.35] truncate text-[var(--kn-text-primary)] font-semibold`}>
-                      {displayName}
+                      {isMuted && (
+                        <span className="text-[var(--kn-text-muted)] shrink-0 inline-flex" title="通知オフ">
+                          <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5" />
+                            <path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7" />
+                            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                            <path d="m2 2 20 20" />
+                          </svg>
+                        </span>
+                      )}
                     </span>
-                    {isMuted && (
-                      <span className="text-[var(--kn-text-muted)] shrink-0 inline-flex" title="通知オフ">
-                        <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5" />
-                          <path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7" />
-                          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-                          <path d="m2 2 20 20" />
-                        </svg>
-                      </span>
-                    )}
-                    {th.circleBadge?.label ? (
+                    {th.circleBadge?.label && (
                       <span
-                        className={`${getCircleBadgeClass(th.circleBadge.tone)} px-2 py-0.5 kn-tag shrink-0 max-w-[45%] truncate`}
+                        className={`${getCircleBadgeClass(th.circleBadge.tone)} px-2 py-0.5 kn-tag shrink-0 whitespace-nowrap`}
                       >
                         {th.circleBadge.label}
                       </span>
-                    ) : (
-                      th.category !== '友だち' && (
-                        <span className="crayon-neutral-badge px-2.5 py-0.5 kn-tag shrink-0 truncate max-w-[45%]">
-                          {th.category}
-                        </span>
-                      )
                     )}
                   </div>
-                  <span className="font-num text-[11px] font-normal shrink-0 text-[var(--kn-text-muted)]">
+                  <span className="font-num text-[11px] font-normal shrink-0 pt-0.5 text-[var(--kn-text-muted)]">
                     {formatNoticeRelativeDate(
                       lastMsg?.createdAtIso ?? th.lastMessageAt ?? lastMsg?.time ?? th.time,
                       { now: chatNowMs }
@@ -762,6 +761,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               sub: activeThread.sub,
               doodleIdx: activeThread.doodleIdx,
               officialVerified: isThreadVerified(activeThread),
+              circleBadge: activeThread.circleBadge,
               members: activeThread.members,
               managerNames: activeThread.managerNames,
               messages: activeThread.messages,
@@ -773,6 +773,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               sub: draftThread!.sub,
               doodleIdx: draftThread!.doodleIdx,
               officialVerified: false,
+              circleBadge: draftThread!.circleBadge,
               members: draftThread!.members,
               managerNames: draftThread!.category === 'サークル' ? [myNick] : undefined,
               messages: [] as ChatMessage[],
@@ -859,7 +860,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                 className="kn-thread-drawer relative w-full h-full bg-[#FFFFFF] overflow-hidden flex flex-col anim-slide"
               >
                 <RichChatThreadView
-                  key={currentView.id}
+                  key={activeThread?.clientTempId || draftThread?.draftKey || currentView.id}
                   threadId={currentView.id}
                   userId={props.userId}
                   mapCenter={props.mapCenter}
@@ -897,7 +898,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   isGroupRoom={isGroupRoom}
                   isRoomManager={isGroupRoom && isRoomManager}
                   isReadOnlyChannel={currentView.category === '公式・通知'}
-                  readOnlyNoticeText="このチャンネルは配信専用です（ユーザーからのメッセージ送信はできません）"
+                  readOnlyNoticeText="配信専用チャンネルです"
                   myMemberName={myNick}
                   myDoodleIdx={props.myDoodleIdx}
                   myAvatarUrl={props.myCustomPhotoUrl}
@@ -909,6 +910,26 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                       setDraftThread({ ...draftThread, category: 'サークル', name: nextName });
                     } else if (activeThread) {
                       props.onRenameThread?.(activeThread.id, nextName);
+                    }
+                  }}
+                  circleBadge={currentView.circleBadge ?? null}
+                  canEditCircleBadge={
+                    isGroupRoom &&
+                    (isRoomManager || resolvedMembers.every((m) => m.role !== 'manager'))
+                  }
+                  onUpdateCircleBadge={(nextBadge) => {
+                    if (isDraft && draftThread) {
+                      const memberSub =
+                        draftThread.members && draftThread.members.length > 0
+                          ? `メンバー: ${draftThread.members.map((m) => m.name).join('・')}`
+                          : 'グループチャット';
+                      setDraftThread({
+                        ...draftThread,
+                        circleBadge: nextBadge,
+                        sub: nextBadge?.label ?? memberSub,
+                      });
+                    } else if (activeThread) {
+                      props.onUpdateThreadCircleBadge?.(activeThread.id, nextBadge);
                     }
                   }}
                   isMuted={activeThread ? threadPrefs.muted.includes(activeThread.id) : false}
@@ -1008,7 +1029,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   subBanner={
                     currentView.category === '公式・通知' ? (
                       <div className="px-4 py-2 bg-[#F9FAFB] border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 shrink-0">
-                        <span className="text-[10.5px] text-[var(--kn-text-secondary)] truncate">
+                        <span className="text-[11px] text-[var(--kn-text-secondary)] truncate">
                           {currentView.officialVerified
                             ? `✓ ${props.uni} 公式組織として認証・直接運用中`
                             : '自動要約'}
@@ -1022,7 +1043,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                         </button>
                       </div>
                     ) : isDraft ? (
-                      <div className="px-4 py-1.5 bg-[#F9FAFB] border-b border-[var(--kn-border-subtle)] text-[10.5px] text-[var(--kn-text-secondary)] text-center shrink-0">
+                      <div className="px-4 py-1.5 bg-[#F9FAFB] border-b border-[var(--kn-border-subtle)] text-[11px] text-[var(--kn-text-secondary)] text-center shrink-0">
                         最初のメッセージを送信するとトークルームが作成されます
                       </div>
                     ) : undefined
@@ -1085,12 +1106,31 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                           })
                       : undefined
                   }
-                  onSendMessage={(msg) => {
-                    if (currentView.category === '公式・通知') return Promise.resolve(false);
+                  onEnsureThreadId={async () => {
+                    if (isDraft && draftThread) {
+                      const created = await props.onCreateThread?.({
+                        clientTempId: draftThread.draftKey,
+                        category: draftThread.category,
+                        name: draftThread.name,
+                        sub: draftThread.sub,
+                        doodleIdx: draftThread.doodleIdx,
+                        circleBadge: draftThread.circleBadge,
+                        members: draftThread.members,
+                      });
+                      setDraftThread(null);
+                      return created?.remoteRoomId ?? created?.threadId ?? null;
+                    }
+                    if (activeThread) {
+                      return (await props.onEnsureDmRoomId?.(activeThread.id)) ?? activeThread.id;
+                    }
+                    return null;
+                  }}
+                  onSendMessage={async (msg) => {
+                    if (currentView.category === '公式・通知') return false;
                     const cleanText = (msg.text || '').trim();
                     const hasAttachment = Boolean(msg.mediaUrl || msg.fileName);
                     const sendText = cleanText || (hasAttachment ? 'メディアを送信しました' : '');
-                    if (!sendText) return Promise.resolve(false);
+                    if (!sendText) return false;
                     const extraPayload: Partial<ChatMessage> = {
                       ...(msg.id ? { id: msg.id } : {}),
                       mediaType: msg.mediaType,
@@ -1110,7 +1150,8 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                       replyPreview: msg.replyPreview,
                     };
                     if (isDraft && draftThread) {
-                      props.onCreateThread?.({
+                      const created = await props.onCreateThread?.({
+                        clientTempId: draftThread.draftKey,
                         category: draftThread.category,
                         name: draftThread.name,
                         sub: draftThread.sub,
@@ -1121,12 +1162,13 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                         initialExtra: extraPayload,
                       });
                       setDraftThread(null);
-                      return Promise.resolve(true);
+                      return created ? created.messageSent : true;
                     }
                     if (activeThread) {
-                      return props.onSendDm(activeThread.id, sendText, extraPayload);
+                      const res = await props.onSendDm(activeThread.id, sendText, extraPayload);
+                      return res !== false;
                     }
-                    return Promise.resolve(false);
+                    return false;
                   }}
                   blockedUserIds={props.blockedAuthors}
                   universityId={props.universityId}
@@ -1177,7 +1219,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   <div className="flex items-center gap-3 min-w-0">
                     <UserAvatar doodleIdx={activeThread.doodleIdx} customPhotoUrl={activeThread.avatarUrl} sizeClass="w-11 h-11" />
                     <div className="min-w-0">
-                      <h3 className="text-[15.5px] font-bold text-ink-primary truncate">{activeThread.name}</h3>
+                      <h3 className="text-[16px] font-bold text-ink-primary truncate">{activeThread.name}</h3>
                       <p className="text-[11px] text-[var(--kn-text-secondary)] truncate">{activeThread.sub}</p>
                     </div>
                   </div>
@@ -1211,7 +1253,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                           if (displayClasses.length === 0) return null;
                           return (
                             <div className="p-3 rounded-2xl bg-[#F9FAFB] border border-[var(--kn-border-subtle)] space-y-1.5">
-                              <div className="text-[10.5px] font-bold text-[var(--kn-text-secondary)]">共通の履修授業</div>
+                              <div className="text-[11px] font-bold text-[var(--kn-text-secondary)]">共通の履修授業</div>
                               <div className="flex flex-wrap gap-1">
                                 {displayClasses.map((cls) => (
                                   <span key={cls} className="px-2 py-0.5 kn-tag crayon-blue-badge">
@@ -1267,8 +1309,8 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                 <SheetGrabberBar grabberProps={portalSheet.grabberProps} isFullscreen={portalSheet.isFullscreen} />
                 <div className="flex items-center justify-between">
                   <div className="min-w-0">
-                    <h3 className="text-[14.5px] font-bold text-ink-primary">大学公式アカウント連携申請</h3>
-                    <p className="text-[10.5px] text-[var(--kn-text-secondary)]">{props.uni} 教務・学生支援・広報室向け</p>
+                    <h3 className="text-[15px] font-bold text-ink-primary">大学公式アカウント連携申請</h3>
+                    <p className="text-[11px] text-[var(--kn-text-secondary)]">{props.uni} 教務・学生支援・広報室向け</p>
                   </div>
                   <button
                     onClick={() => setOfficialPortalOpen(false)}
@@ -1382,7 +1424,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
             actions={actions}
             footerNote={
               menuThread.category === '公式・通知'
-                ? '大学の教務・学事通知アカウントは全学生に自動配信されるため削除できません（「通知をオフにする」でミュートできます）。'
+                ? '大学からの公式通知は削除できません。通知オフでミュートできます。'
                 : undefined
             }
             onClose={() => setThreadMenuId(null)}
@@ -1390,76 +1432,66 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         );
       })()}
 
-      {/* KakaoTalk-style Clean New Chat Modal (Search + Friend List, Responsive to Fullscreen) */}
-      {composeOpen && (() => {
-        const q = inviteSearchQuery.trim().toLowerCase();
-        const filteredCandidates = q
-          ? allInviteCandidates.filter(
-              (c) => c.name.toLowerCase().includes(q) || c.sub.toLowerCase().includes(q)
-            )
-          : friendInviteCandidates;
-        const selectedCandidates = allInviteCandidates.filter((c) => selectedInviteIds.includes(c.id));
-        const toggleInviteId = (id: string) => {
-          setSelectedInviteIds((prev) =>
-            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-          );
-        };
-
-        const resetComposeModal = () => {
+      {/* KakaoTalk-style Two-Step New Chat Invite & Group Setup Modal */}
+      <ChatInviteModal
+        open={composeOpen}
+        mode="create"
+        candidates={friendInviteCandidates}
+        searchCandidates={allInviteCandidates}
+        existingThreads={props.dmThreads}
+        onClose={() => {
           setComposeOpen(false);
-          setCircleTitle('');
           setCircleBadgeEnabled(false);
           setCircleBadgeLabel('新歓中');
-          setCircleBadgeTone('green');
-          setSelectedInviteIds([]);
-          setInviteSearchQuery('');
-        };
-
-        const handleStartChat = () => {
-          if (selectedCandidates.length === 0) return;
-          if (selectedCandidates.length === 1) {
-            const target = selectedCandidates[0];
-            const isTargetUuid = /^[0-9a-f-]{36}$/i.test(target.id);
-            const existing = props.dmThreads.find(
-              (t) =>
-                t.category === '友だち' &&
-                ((t.profileId && t.profileId === target.id) ||
-                  t.members?.some((m) => m.id === target.id) ||
-                  (t.name === target.name &&
-                    (!isTargetUuid || /^[0-9a-f-]{36}$/i.test(t.id))))
-            );
-            resetComposeModal();
-            if (existing) {
-              props.onOpenThread(existing.id);
-              return;
-            }
-            setDraftThread({
-              category: '友だち',
-              name: target.name,
-              sub: target.sub || '友だち',
-              doodleIdx: target.doodleIdx,
-              members: [
-                {
-                  id: target.id,
-                  name: target.name,
-                  sub: target.sub || '友だち',
-                  doodleIdx: target.doodleIdx,
-                  ...(target.avatarUrl ? { avatarUrl: target.avatarUrl } : {}),
-                  role: 'member',
-                },
-              ],
-            });
+          setCircleBadgeTone('blue');
+        }}
+        onOpenExistingThread={(threadId) => {
+          setComposeOpen(false);
+          setCircleBadgeEnabled(false);
+          props.onOpenThread(threadId);
+        }}
+        onConfirmDirect={(target) => {
+          const isTargetUuid = /^[0-9a-f-]{36}$/i.test(target.id);
+          const existing = props.dmThreads.find(
+            (t) =>
+              t.category === '友だち' &&
+              ((t.profileId && t.profileId === target.id) ||
+                t.members?.some((m) => m.id === target.id) ||
+                (t.name === target.name &&
+                  (!isTargetUuid || /^[0-9a-f-]{36}$/i.test(t.id))))
+          );
+          setComposeOpen(false);
+          setCircleBadgeEnabled(false);
+          if (existing) {
+            props.onOpenThread(existing.id);
             return;
           }
-
+          setDraftThread({
+            draftKey: `dm_custom_${Date.now()}`,
+            category: '友だち',
+            name: target.name,
+            sub: target.sub || '友だち',
+            doodleIdx: target.doodleIdx,
+            members: [
+              {
+                id: target.id,
+                name: target.name,
+                sub: target.sub || '友だち',
+                doodleIdx: target.doodleIdx,
+                ...(target.avatarUrl ? { avatarUrl: target.avatarUrl } : {}),
+                role: 'member',
+              },
+            ],
+          });
+        }}
+        onCreateGroup={({ title, candidates: selectedCandidates }) => {
           const cleanTitle =
-            circleTitle.trim() ||
+            title.trim() ||
             `${selectedCandidates.slice(0, 3).map((s) => s.name).join('・')} (${selectedCandidates.length + 1}名)`;
-          const cleanBadgeLabel = circleBadgeLabel.trim().slice(0, 14);
-          const nextCircleBadge: CircleBadgeConfig | null =
-            circleBadgeEnabled && cleanBadgeLabel
-              ? { label: cleanBadgeLabel, tone: circleBadgeTone }
-              : null;
+          const cleanBadgeLabel = (circleBadgeLabel.trim() || 'サークル').slice(0, 14);
+          const nextCircleBadge: CircleBadgeConfig | null = circleBadgeEnabled
+            ? { label: cleanBadgeLabel, tone: circleBadgeTone }
+            : null;
           const myNick = (props.myName || 'あなた').trim();
           const groupMembers: DmThreadMember[] = [
             {
@@ -1472,8 +1504,25 @@ function MessagesChapterInner(props: MessagesChapterProps) {
             ...selectedCandidates.map((s) => ({ ...s, role: 'member' as const })),
           ];
           const invitedSub = `メンバー: ${groupMembers.map((m) => m.name).join('・')}`;
-          resetComposeModal();
+          setComposeOpen(false);
+          setCircleBadgeEnabled(false);
+          setCircleBadgeLabel('新歓中');
+          setCircleBadgeTone('blue');
+          if (props.onCreateThread) {
+            setDraftThread(null);
+            void props.onCreateThread({
+              clientTempId: `dm_custom_${Date.now()}`,
+              category: 'サークル',
+              name: cleanTitle,
+              sub: nextCircleBadge?.label || invitedSub,
+              doodleIdx: (cleanTitle.length * 5) % 35,
+              circleBadge: nextCircleBadge,
+              members: groupMembers,
+            });
+            return;
+          }
           setDraftThread({
+            draftKey: `dm_custom_${Date.now()}`,
             category: 'サークル',
             name: cleanTitle,
             sub: nextCircleBadge?.label || invitedSub,
@@ -1481,181 +1530,18 @@ function MessagesChapterInner(props: MessagesChapterProps) {
             circleBadge: nextCircleBadge,
             members: groupMembers,
           });
-        };
-
-        return (
-          <ModalPortal>
-            <div ref={composeSheet.overlayRef} className={getExpandableSheetOverlayClass(composeSheet.isFullscreen, 'z-50')}>
-              <div onClick={() => setComposeOpen(false)} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
-              <div
-                ref={composeSheet.sheetRef}
-                {...composeSheet.bodyHandlers}
-                className={getExpandableSheetFrameClass(
-                  composeSheet.isFullscreen,
-                  composeSheet.hasSheetInteracted,
-                  'h-[84%] max-h-[92%]'
-                )}
-              >
-                <div
-                  ref={composeSheet.headerDragZoneRef}
-                  {...composeSheet.headerHandlers}
-                  className="px-5 pt-2.5 pb-3 shrink-0 cursor-grab active:cursor-grabbing select-none"
-                >
-                  <SheetGrabberBar grabberProps={composeSheet.grabberProps} isFullscreen={composeSheet.isFullscreen} />
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-[17px] font-bold text-ink-primary tracking-tight truncate">新しいトーク</h3>
-                    <button
-                      type="button"
-                      onClick={() => setComposeOpen(false)}
-                      className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-ink-secondary text-[13px] shrink-0 flex items-center justify-center"
-                    >
-                      ✕
-                    </button>
-                  </div>
-
-                  {/* Apple x IG Search Input */}
-                  <div className="mt-3 relative flex items-center">
-                    <AppIcon name="search" className="w-4 h-4 text-[#8B95A1] absolute left-3.5 pointer-events-none" />
-                    <input
-                      type="text"
-                      name="komanavi-friend-search"
-                      autoComplete="off"
-                      value={inviteSearchQuery}
-                      onChange={(e) => setInviteSearchQuery(e.target.value)}
-                      placeholder="名前 · 学部で検索"
-                      className="w-full rounded-[14px] bg-[var(--kn-surface-subtle)] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] pl-10 pr-8 py-2.5 text-[13px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
-                    />
-                    {inviteSearchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setInviteSearchQuery('')}
-                        className="absolute right-3 text-[12px] font-bold text-[#8B95A1]"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Selected Chips */}
-                  {selectedCandidates.length > 0 && (
-                    <div
-                      {...inviteChipsDrag.handlers}
-                      className="mt-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing pb-0.5"
-                    >
-                      {selectedCandidates.map((sel) => (
-                        <button
-                          key={sel.id}
-                          type="button"
-                          onClick={() => toggleInviteId(sel.id)}
-                          className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 kn-control bg-[#191F28] text-[#FFFFFF] text-[12px] font-semibold shrink-0 smooth-tap"
-                        >
-                          <UserAvatar doodleIdx={sel.doodleIdx} sizeClass="w-5 h-5" />
-                          <span className="max-w-[84px] truncate">{sel.name}</span>
-                          <span className="text-[#8B95A1] text-[10px]">✕</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Optional Group Name & Circle Badge when 2+ members selected */}
-                  {selectedCandidates.length >= 2 && (
-                    <div className="mt-2.5 space-y-2 max-h-[210px] overflow-y-auto no-scrollbar">
-                      <input
-                        type="text"
-                        maxLength={48}
-                        value={circleTitle}
-                        onChange={(e) => setCircleTitle(e.target.value)}
-                        placeholder={`グループ名（例: ${selectedCandidates.slice(0, 2).map((s) => s.name).join('・')}）`}
-                        className="w-full rounded-[14px] bg-[var(--kn-surface-subtle)] focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[13px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
-                      />
-                      <CircleBadgePicker
-                        enabled={circleBadgeEnabled}
-                        onToggleEnabled={setCircleBadgeEnabled}
-                        label={circleBadgeLabel}
-                        onChangeLabel={setCircleBadgeLabel}
-                        tone={circleBadgeTone}
-                        onChangeTone={setCircleBadgeTone}
-                      />
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex-1 min-h-0 flex flex-col px-5 pb-3 gap-2 overflow-hidden">
-                  <div className="flex items-center justify-between shrink-0">
-                    <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">
-                      {q ? `検索結果 (${filteredCandidates.length})` : `友だち (${filteredCandidates.length})`}
-                    </span>
-                    {selectedCandidates.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedInviteIds([])}
-                        className="text-[12px] font-semibold text-ink-primary underline"
-                      >
-                        選択解除 ({selectedCandidates.length})
-                      </button>
-                    )}
-                  </div>
-
-                  {filteredCandidates.length === 0 ? (
-                    <div className="flex-1 flex items-center justify-center text-[13px] text-[var(--kn-text-secondary)] bg-[var(--kn-surface-subtle)] rounded-2xl">
-                      {q ? '一致する友だちが見つかりません' : 'まだ友だちがいません'}
-                    </div>
-                  ) : (
-                    <div
-                      ref={composeSheet.scrollRef}
-                      className="flex-1 min-h-0 divide-y divide-[var(--kn-border-subtle)] bg-[var(--kn-surface)] overflow-y-auto no-scrollbar"
-                    >
-                      {filteredCandidates.slice(0, 60).map((prof) => {
-                        const checked = selectedInviteIds.includes(prof.id);
-                        return (
-                          <button
-                            key={prof.id}
-                            type="button"
-                            onClick={() => toggleInviteId(prof.id)}
-                            className="w-full py-3 flex items-center justify-between gap-3 hover:bg-[var(--kn-surface-subtle)] text-left transition-colors"
-                          >
-                            <div className="flex items-center gap-3 min-w-0 flex-1">
-                              <UserAvatar doodleIdx={prof.doodleIdx} customPhotoUrl={prof.avatarUrl} sizeClass="w-10 h-10" />
-                              <div className="min-w-0">
-                                <div className="text-[14px] font-bold text-ink-primary truncate">{prof.name}</div>
-                                <div className="text-[11.5px] text-[var(--kn-text-secondary)] truncate">{prof.sub}</div>
-                              </div>
-                            </div>
-                            <span
-                              className={`w-6 h-6 rounded-full flex items-center justify-center text-[12px] font-bold shrink-0 transition-colors ${
-                                checked
-                                  ? 'bg-[#191F28] text-[#FFFFFF]'
-                                  : 'bg-[var(--kn-surface-subtle)] text-transparent'
-                              }`}
-                            >
-                              ✓
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                <div className="px-5 py-3 bg-[#FFFFFF] shrink-0">
-                  <button
-                    type="button"
-                    disabled={selectedCandidates.length === 0}
-                    onClick={handleStartChat}
-                    className="w-full h-[50px] rounded-[16px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:bg-[var(--kn-surface-subtle)] disabled:text-[#8B95A1] smooth-tap"
-                  >
-                    {selectedCandidates.length === 0
-                      ? 'トーク相手を選択してください'
-                      : selectedCandidates.length === 1
-                        ? `${selectedCandidates[0].name}さんとトーク`
-                        : `${selectedCandidates.length}名でグループトーク`}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </ModalPortal>
-        );
-      })()}
+        }}
+        renderGroupExtra={() => (
+          <CircleBadgePicker
+            enabled={circleBadgeEnabled}
+            onToggleEnabled={setCircleBadgeEnabled}
+            label={circleBadgeLabel}
+            onChangeLabel={setCircleBadgeLabel}
+            tone={circleBadgeTone}
+            onChangeTone={setCircleBadgeTone}
+          />
+        )}
+      />
     </div>
   );
 }

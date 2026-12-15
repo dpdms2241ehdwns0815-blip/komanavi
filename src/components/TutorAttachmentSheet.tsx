@@ -282,14 +282,14 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
             <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-[14.5px] font-bold text-ink-primary">
+                <h3 className="text-[15px] font-bold text-ink-primary">
                   {activeTab === 'gallery'
                     ? 'ギャラリー · カメラ'
                     : activeTab === 'file'
                       ? 'ファイルを添付'
                       : 'アーティクルを添付'}
                 </h3>
-                <p className="text-[10.5px] text-[var(--kn-text-muted)] truncate">
+                <p className="text-[11px] text-[var(--kn-text-muted)] truncate">
                   {remainingSlots > 0
                     ? `あと${remainingSlots}件添付できます（最大12MB）`
                     : `最大${maxCount}件まで添付済みです`}
@@ -369,7 +369,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
           {/* Scrollable Tab Content */}
           <div data-attach-body ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-3 space-y-3">
             {sheetError && (
-              <p role="alert" className="px-1 text-[11.5px] font-semibold text-[#BC1B2A]">
+              <p role="alert" className="px-1 text-[12px] font-semibold text-[#BC1B2A]">
                 {sheetError}
               </p>
             )}
@@ -381,7 +381,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                     type="button"
                     onClick={handleCaptureCameraFrame}
                     aria-label="カメラで撮影"
-                    className="aspect-square w-full relative rounded-[10px] overflow-hidden bg-[#191F28] smooth-tap"
+                    className="aspect-square w-full relative rounded-[12px] overflow-hidden bg-[#191F28] smooth-tap"
                   >
                     <video
                       ref={bindVideo}
@@ -396,7 +396,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                       <AppIcon name="camera" className="w-4 h-4" />
                     </span>
                     {!cameraReady && (
-                      <span className="absolute inset-x-2 bottom-3 z-10 text-[10px] font-semibold text-[#FFFFFF]/85 text-center leading-tight">
+                      <span className="absolute inset-x-2 bottom-3 z-10 text-[11px] font-semibold text-[#FFFFFF]/85 text-center leading-tight">
                         {cameraError ? '撮影する' : 'カメラ起動中'}
                       </span>
                     )}
@@ -518,13 +518,13 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                         ) : (
                           <div className="w-full h-full bg-[#F9FAFB] flex flex-col items-center justify-center p-2 text-center">
                             <AppIcon name="camera" className="w-5 h-5 text-ink-primary" />
-                            <span className="text-[9.5px] font-semibold text-ink-secondary truncate w-full mt-1">
+                            <span className="text-[11px] font-semibold text-ink-secondary truncate w-full mt-1">
                               {item.name}
                             </span>
                           </div>
                         )}
                         <span
-                          className={`absolute top-1.5 right-1.5 w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center ${
+                          className={`absolute top-1.5 right-1.5 w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center ${
                             selected
                               ? 'bg-[#191F28] text-[#FFFFFF] ring-1 ring-[#FFFFFF]'
                               : 'bg-[#191F28]/30 ring-1 ring-[#FFFFFF]/80 text-transparent'
@@ -541,7 +541,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
 
             {activeTab === 'file' && (
               <div className="flex flex-col gap-3 min-h-full">
-                <div className="rounded-[20px] bg-[#F9FAFB] border border-line-subtle divide-y divide-[#F2F4F6] overflow-hidden shrink-0">
+                <div className="rounded-[18px] bg-[#F9FAFB] border border-line-subtle divide-y divide-[#F2F4F6] overflow-hidden shrink-0">
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
@@ -552,7 +552,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-[13px] font-bold text-ink-primary">端末のファイル</div>
-                      <div className="text-[10.5px] text-[var(--kn-text-muted)] truncate">PDF・資料・TXT・CSV (12MBまで)</div>
+                      <div className="text-[11px] text-[var(--kn-text-muted)] truncate">PDF・資料・TXT・CSV (12MBまで)</div>
                     </div>
                     <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
                   </button>
@@ -567,7 +567,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-[13px] font-bold text-ink-primary">ギャラリー</div>
-                      <div className="text-[10.5px] text-[var(--kn-text-muted)] truncate">写真・ノート画像を選ぶ</div>
+                      <div className="text-[11px] text-[var(--kn-text-muted)] truncate">写真・ノート画像を選ぶ</div>
                     </div>
                     <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
                   </button>
@@ -582,15 +582,15 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-[13px] font-bold text-ink-primary">録音・音声ファイル</div>
-                      <div className="text-[10.5px] text-[var(--kn-text-muted)] truncate">MP3 / M4A / WAV / WebM</div>
+                      <div className="text-[11px] text-[var(--kn-text-muted)] truncate">MP3 / M4A / WAV / WebM</div>
                     </div>
                     <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
                   </button>
                 </div>
 
                 {/* Telegram-style Recent Files Section filling remaining sheet space */}
-                <div className="flex-1 flex flex-col rounded-[20px] bg-[#F9FAFB] border border-line-subtle p-3 space-y-2">
-                  <div className="text-[11.5px] font-bold text-brand px-1">最近のファイル</div>
+                <div className="flex-1 flex flex-col rounded-[18px] bg-[#F9FAFB] border border-line-subtle p-3 space-y-2">
+                  <div className="text-[12px] font-bold text-brand px-1">最近のファイル</div>
                   {(() => {
                     const recentList: RecentChatFileRecord[] = loadRecentChatFiles();
                     if (recentList.length === 0) {
@@ -600,7 +600,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                             <AppIcon name="folder" className="w-5 h-5" />
                           </div>
                           <div className="text-[12px] font-semibold text-ink-secondary">最近のファイルはありません</div>
-                          <div className="text-[10.5px] text-[#8B95A1] mt-0.5">選択したファイルがここに表示されます</div>
+                          <div className="text-[11px] text-[#8B95A1] mt-0.5">選択したファイルがここに表示されます</div>
                         </div>
                       );
                     }
@@ -633,14 +633,14 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                               className="w-full py-2.5 px-1 flex items-center gap-3 text-left hover:bg-[#FFFFFF]/80 rounded-xl transition smooth-tap"
                             >
                               <div
-                                className="w-10 h-10 rounded-xl flex items-center justify-center text-[10.5px] font-extrabold shrink-0"
+                                className="w-10 h-10 rounded-xl flex items-center justify-center text-[11px] font-extrabold shrink-0"
                                 style={{ backgroundColor: badge.bg, color: badge.fg }}
                               >
                                 {badge.label}
                               </div>
                               <div className="flex-1 min-w-0">
-                                <div className="text-[12.5px] font-bold text-ink-primary truncate">{rf.name}</div>
-                                <div className="font-num text-[10.5px] text-[var(--kn-text-muted)]">
+                                <div className="text-[13px] font-bold text-ink-primary truncate">{rf.name}</div>
+                                <div className="font-num text-[11px] text-[var(--kn-text-muted)]">
                                   {formatFileSizeLabel(rf.size)}
                                 </div>
                               </div>
@@ -699,7 +699,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                 <button
                   type="button"
                   onClick={handleAttachArticle}
-                  className="w-full py-2.5 rounded-2xl bg-[#191F28] text-[#FFFFFF] text-[12.5px] font-bold smooth-tap"
+                  className="w-full py-2.5 rounded-2xl bg-[#191F28] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
                 >
                   アーティクルを添付
                 </button>
@@ -763,7 +763,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                     }`}
                   >
                     {tab.icon}
-                    <span className="text-[10.5px] leading-tight">{tab.label}</span>
+                    <span className="text-[11px] leading-tight">{tab.label}</span>
                   </button>
                 );
               })}

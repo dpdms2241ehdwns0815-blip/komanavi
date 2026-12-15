@@ -325,6 +325,7 @@ export interface DmThreadMember {
 
 export interface DmThread {
   id: string;
+  clientTempId?: string;
   profileId?: string;
   category: Exclude<MsgFilter, 'すべて'>;
   name: string;

@@ -1,6 +1,7 @@
 import { withRequestTimeout } from '@/lib/requestTimeout';
 import { resolvePublicAppOrigin } from '@/lib/appUrl';
 import { invalidateCachedStoragePrefix } from '@/lib/localJsonCache';
+import { LOCAL_CHAT_DB_NAME, clearLocalChatHotCache } from '@/lib/localChatStore';
 import type { Session } from '@supabase/supabase-js';
 import {
   collectNonAnonymousAuthorIds,
@@ -327,6 +328,7 @@ export function clearMemberPreservedLocalState(): void {
 export function clearPersistedState(): void {
   lastRecordedScopeKey = null;
   invalidateCachedStoragePrefix('komanavi_');
+  clearLocalChatHotCache();
   if (typeof window === 'undefined') return;
   try {
     const keysToRemove = [
@@ -362,6 +364,7 @@ export async function clearDeviceIndexedDbCaches(): Promise<void> {
   void clearPublicImageCache();
   if (typeof indexedDB === 'undefined') return;
   const dbNames = [
+    LOCAL_CHAT_DB_NAME,
     'komanavi_chat_thumb_cache_v1',
     'komanavi_public_image_cache_v1',
     'komanavi_device_gallery_v1',
@@ -1688,7 +1691,13 @@ export async function fetchRemoteWorkspace(
         category: cat,
         name: directPeer?.name ?? r.title ?? 'キャンパスチャット',
         avatarUrl: directPeer?.avatarUrl ?? null,
-        sub: circleBadge?.label ?? (cat === 'サークル' ? 'サークル・グループ' : cat),
+        sub:
+          circleBadge?.label ??
+          (cat === 'サークル'
+            ? roomMembers && roomMembers.length > 0
+              ? `メンバー: ${roomMembers.map((m) => m.name).join('・')}`
+              : 'グループチャット'
+            : cat),
         doodleIdx: directPeer?.doodleIdx ?? (idx * 5) % 35,
         unread: Boolean(latestIncomingMs > 0 && latestIncomingMs > myReadAtMs),
         ...(peerReadAtMs > 0 ? { peerLastReadAtMs: peerReadAtMs } : {}),
@@ -2430,7 +2439,7 @@ export async function createRemoteChatRoom(params: {
   initialSystemText?: string;
   initialMessage?: string;
   initialExtra?: Partial<ChatMessage>;
-}): Promise<{ ok: boolean; roomId?: string; error?: string }> {
+}): Promise<{ ok: boolean; roomId?: string; messageSent?: boolean; inviteWarning?: boolean; error?: string }> {
   if (!isSupabaseConfigured || !supabase || !/^[0-9a-f-]{36}$/i.test(params.creatorId)) {
     return { ok: false, error: 'NOT_AUTHENTICATED' };
   }
@@ -2446,33 +2455,41 @@ export async function createRemoteChatRoom(params: {
   const peerIds = Array.from(new Set(params.memberUserIds ?? [])).filter(
     (uid) => REMOTE_UUID_RE.test(uid) && uid !== params.creatorId
   );
-  if (peerIds.length && !(await inviteRemoteChatMembers(roomId, peerIds))) {
-    return { ok: false, roomId, error: 'CHAT_INVITE_FAILED' };
+  let inviteWarning = false;
+  if (peerIds.length > 0) {
+    const invited = await inviteRemoteChatMembers(roomId, peerIds);
+    if (!invited) {
+      inviteWarning = true;
+    }
   }
-  const initialSendTasks: Array<Promise<unknown>> = [];
+  // Insert system event strictly BEFORE initial user message so DB `created_at`
+  // ordering matches KakaoTalk (room creation / invite banner always precedes messages).
   if (params.initialSystemText?.trim()) {
-    initialSendTasks.push(
-      sendRemoteDmMessage(roomId, params.creatorId, params.initialSystemText.trim(), {
-        ...(params.initialSystemId ? { id: params.initialSystemId } : {}),
-        from: 'system',
-        sysKind: params.roomType === 'circle' ? 'create' : 'invite',
-      })
+    await sendRemoteDmMessage(roomId, params.creatorId, params.initialSystemText.trim(), {
+      ...(params.initialSystemId ? { id: params.initialSystemId } : {}),
+      from: 'system',
+      sysKind: params.roomType === 'circle' ? 'create' : 'invite',
+    });
+  }
+  const hasInitialMessage = Boolean(
+    params.initialMessage?.trim() || params.initialExtra?.mediaUrl || params.initialExtra?.fileName
+  );
+  if (hasInitialMessage) {
+    const msgRes = await sendRemoteDmMessage(
+      roomId,
+      params.creatorId,
+      (params.initialMessage ?? '').trim() || 'メディアを送信しました',
+      params.initialExtra
     );
+    return {
+      ok: true,
+      roomId,
+      messageSent: msgRes.ok,
+      inviteWarning,
+      ...(msgRes.ok ? {} : { error: msgRes.error }),
+    };
   }
-  if (params.initialMessage?.trim() || params.initialExtra?.mediaUrl || params.initialExtra?.fileName) {
-    initialSendTasks.push(
-      sendRemoteDmMessage(
-        roomId,
-        params.creatorId,
-        (params.initialMessage ?? '').trim() || 'メディアを送信しました',
-        params.initialExtra
-      )
-    );
-  }
-  if (initialSendTasks.length > 0) {
-    await Promise.all(initialSendTasks);
-  }
-  return { ok: true, roomId };
+  return { ok: true, roomId, messageSent: true, inviteWarning };
 }
 
 export async function renameRemoteChatRoom(roomId: string, nextTitle: string): Promise<boolean> {
@@ -2480,6 +2497,16 @@ export async function renameRemoteChatRoom(roomId: string, nextTitle: string): P
   const clean = nextTitle.trim().slice(0, 48);
   if (!clean) return false;
   const { error } = await supabase.from('chat_rooms').update({ title: clean }).eq('id', roomId);
+  return !error;
+}
+
+export async function updateRemoteChatCircleBadge(
+  roomId: string,
+  badge: CircleBadgeConfig | null
+): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId)) return false;
+  const encoded = encodeRemoteCircleBadge(badge) ?? 'none';
+  const { error } = await supabase.from('chat_rooms').update({ circle_badge: encoded }).eq('id', roomId);
   return !error;
 }
 
@@ -2997,13 +3024,29 @@ export function subscribeRemoteDmRoomMessages(
 }
 
 function isMessageInAppNotificationRow(row: Record<string, unknown>): boolean {
-  const rawKind = String(row.kind ?? '').trim();
-  const sourceRef = typeof row.source_ref === 'string' ? row.source_ref.trim() : '';
+  const rawKind = String(row.kind ?? '').trim().toLowerCase();
+  const sourceRef = typeof row.source_ref === 'string' ? row.source_ref.trim().toLowerCase() : '';
+  const targetTab = typeof row.target_tab === 'number' ? row.target_tab : Number(row.target_tab);
   return (
     rawKind === 'dm' ||
     rawKind === 'koma_msg' ||
+    rawKind === 'match' ||
+    rawKind === 'chat' ||
+    rawKind === 'message' ||
+    rawKind === 'group_chat' ||
+    rawKind === 'group_invite' ||
+    rawKind === 'chat_invite' ||
     sourceRef.startsWith('dm:') ||
-    sourceRef.startsWith('koma_dm:')
+    sourceRef.startsWith('koma_dm:') ||
+    sourceRef.startsWith('group:') ||
+    sourceRef.startsWith('group_chat:') ||
+    sourceRef.startsWith('chat:') ||
+    sourceRef.startsWith('room:') ||
+    sourceRef.startsWith('msg:') ||
+    sourceRef.startsWith('message:') ||
+    sourceRef.startsWith('talk_req:') ||
+    sourceRef.startsWith('koma_match:') ||
+    targetTab === 2
   );
 }
 
@@ -3511,6 +3554,7 @@ export function mapLiveCoursesToCatalogItems(
       id: c.id,
       universityId: c.university_id,
       universityName,
+      facultyName: c.faculty_name?.trim() || undefined,
       campusName: c.campus_name ?? undefined,
       academicYear: `${c.academic_year}年度`,
       syllabusUrl: c.syllabus_url ?? undefined,
@@ -3532,8 +3576,8 @@ export function mapLiveCoursesToCatalogItems(
       summary: {
         jp:
           rawTips?.summary_jp ??
-          `${universityName} ${c.faculty_name ?? ''}（${c.semester}）の公開シラバスデータです。`,
-        en: `${universityName} ${c.title} (${c.academic_year} ${c.semester})`,
+          `${c.faculty_name ? `${c.faculty_name}` : ''}${c.semester ? `（${c.semester}）` : ''}の公開シラバスデータです。`,
+        en: `${c.title} (${c.academic_year} ${c.semester})`,
       },
       sampleReview: rawTips?.sample_review ?? '',
       overallRating: Number(c.overall_rating ?? 0),

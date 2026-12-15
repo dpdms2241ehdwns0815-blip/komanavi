@@ -17,7 +17,7 @@ import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
 import { getKomaAccountAvatarPhoto } from '@/components/koma/komaShared';
 import { GroupAvatarTile } from '@/components/koma/GroupAvatarTile';
-import type { CampusGroupRoom } from '@/lib/campusGroups';
+import { getCircleBadgeClass, type CampusGroupRoom } from '@/lib/campusGroups';
 import type { KomaProfile, KomaThread } from '@/types/komanavi';
 
 export interface KomaIncomingTalkRequest {
@@ -511,32 +511,39 @@ export function KomaInboxModal({
                         coverImageUrl={room.coverImageUrl}
                         myName={myName}
                         myDoodleIdx={myDoodleIdx}
-                        sizeClass="w-12 h-12 rounded-[16px] bg-[var(--kn-surface-subtle)]"
+                        sizeClass="w-12 h-12 rounded-[18px] bg-[var(--kn-surface-subtle)]"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2 min-w-0">
-                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                            <span className="text-[15px] font-semibold text-[var(--kn-text-primary)] truncate">
+                        <div className="flex items-start justify-between gap-2 min-w-0">
+                          <div className="flex items-center gap-x-1.5 gap-y-1 flex-wrap min-w-0 flex-1">
+                            <span className="text-[15px] font-semibold text-[var(--kn-text-primary)] truncate max-w-full">
                               {room.title}
                             </span>
                             <span className="font-num text-[12px] font-semibold text-[var(--kn-text-muted)] shrink-0">
                               {Math.max(room.memberNames.length, room.members?.length ?? 0, room.joined ? 1 : 0)}
                             </span>
-                            <span className="px-2 py-0.5 kn-tag crayon-green-badge shrink-0">
+                            <span className="px-2 py-0.5 kn-tag crayon-green-badge shrink-0 whitespace-nowrap">
                               グループ
                             </span>
+                            {room.circleBadge?.label && (
+                              <span
+                                className={`${getCircleBadgeClass(room.circleBadge.tone)} px-2 py-0.5 kn-tag shrink-0 whitespace-nowrap`}
+                              >
+                                {room.circleBadge.label}
+                              </span>
+                            )}
                             {isPinned && (
-                              <span className="px-1.5 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[10px] font-bold text-[var(--kn-text-primary)] shrink-0">
+                              <span className="px-1.5 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0">
                                 固定
                               </span>
                             )}
                             {isMuted && (
-                              <span className="px-1.5 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[10px] font-semibold text-[var(--kn-text-secondary)] shrink-0">
+                              <span className="px-1.5 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">
                                 通知オフ
                               </span>
                             )}
                           </div>
-                          <span className="font-num text-[11px] font-normal shrink-0 text-[var(--kn-text-muted)]">
+                          <span className="font-num text-[11px] font-normal shrink-0 pt-0.5 text-[var(--kn-text-muted)]">
                             {last ? formatNoticeRelativeDate(last.createdAtIso ?? last.time, { now: chatNowMs }) : room.category}
                           </span>
                         </div>
@@ -606,12 +613,12 @@ export function KomaInboxModal({
                             {kth.name}
                           </span>
                           {isPinned && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[10px] font-bold text-[var(--kn-text-primary)] shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0">
                               固定
                             </span>
                           )}
                           {isMuted && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[10px] font-semibold text-[var(--kn-text-secondary)] shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">
                               通知オフ
                             </span>
                           )}

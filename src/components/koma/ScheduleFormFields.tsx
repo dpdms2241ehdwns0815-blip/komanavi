@@ -69,7 +69,7 @@ export function ScheduleFormFields({
           value={title}
           onChange={(e) => onChangeTitle(e.target.value)}
           placeholder={titlePlaceholder}
-          className="w-full rounded-[14px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[13.5px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
+          className="w-full rounded-[12px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[14px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
         />
       </div>
 
@@ -106,7 +106,7 @@ export function ScheduleFormFields({
                 onChangeTimeLabel(val);
               }
             }}
-            className="w-full rounded-[14px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2.5 text-[13px] font-semibold text-ink-primary outline-none transition"
+            className="w-full rounded-[12px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2.5 text-[13px] font-semibold text-ink-primary outline-none transition"
           >
             {TIME_PRESETS.map((tp) => (
               <option key={tp} value={tp}>
@@ -122,7 +122,7 @@ export function ScheduleFormFields({
             aria-label="募集人数"
             value={CAPACITY_OPTIONS.includes(maxParticipants as (typeof CAPACITY_OPTIONS)[number]) ? maxParticipants : 6}
             onChange={(e) => onChangeMaxParticipants(Number(e.target.value) || 6)}
-            className="w-full rounded-[14px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2.5 text-[13px] font-num font-semibold text-ink-primary outline-none transition"
+            className="w-full rounded-[12px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2.5 text-[13px] font-num font-semibold text-ink-primary outline-none transition"
           >
             {CAPACITY_OPTIONS.map((cap) => (
               <option key={cap} value={cap}>
@@ -140,7 +140,7 @@ export function ScheduleFormFields({
           value={timeLabel}
           onChange={(e) => onChangeTimeLabel(e.target.value)}
           placeholder="時間を入力（例: 15:00〜16:30）"
-          className="w-full rounded-[14px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[13px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
+          className="w-full rounded-[12px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[13px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
         />
       )}
 
@@ -152,7 +152,7 @@ export function ScheduleFormFields({
           value={location}
           onChange={(e) => onChangeLocation(e.target.value)}
           placeholder={locationPlaceholder}
-          className="w-full rounded-[14px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[13px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
+          className="w-full rounded-[12px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[13px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
         />
       </div>
     </div>

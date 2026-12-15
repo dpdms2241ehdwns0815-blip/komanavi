@@ -8,6 +8,7 @@ import {
   saveLocalCatalogSnapshotToCache,
   syncUniversityCatalogFromR2,
 } from '@/lib/catalog/catalogCache';
+import { resolveCourseFacultyName } from '@/lib/catalog/courseSearchEngine';
 import type { GpaScaleId, UniversityName } from '@/types/komanavi';
 
 export interface UniversityAcademicRulePatch {
@@ -194,8 +195,9 @@ export async function loadAndMergeUniversityDatabase(
 
     // Strict per-university isolation: merge only courses belonging to activeUni
     const sanitizeCatalogItem = (c: CourseCatalogItem): CourseCatalogItem => {
+      const resolvedFaculty = resolveCourseFacultyName(c);
       if (IS_DEMO_SEED_ENABLED) {
-        return { ...c, universityName: activeUni };
+        return { ...c, universityName: activeUni, ...(resolvedFaculty ? { facultyName: resolvedFaculty } : {}) };
       }
       const rawReviews = Array.isArray(c.userReviews) ? c.userReviews : [];
       const realReviews = rawReviews.filter(
@@ -204,6 +206,7 @@ export async function loadAndMergeUniversityDatabase(
       return {
         ...c,
         universityName: activeUni,
+        ...(resolvedFaculty ? { facultyName: resolvedFaculty } : {}),
         sampleReview: '',
         userReviews: realReviews,
         ...(realReviews.length === 0

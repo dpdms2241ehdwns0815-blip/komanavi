@@ -94,7 +94,7 @@ export function MessageCopy({ text, close, toast, rowMode }: {
               rows={Math.min(6, Math.max(2, Math.ceil(text.length / 16)))}
               value={text}
               onFocus={(e) => e.currentTarget.select()}
-              className="w-full rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] p-2.5 text-[12.5px] text-[var(--kn-text-primary)] outline-none resize-none"
+              className="w-full rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] p-2.5 text-[13px] text-[var(--kn-text-primary)] outline-none resize-none"
             />
           </div>
         )}

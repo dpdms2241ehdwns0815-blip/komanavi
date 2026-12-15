@@ -174,7 +174,7 @@ export function ChatLocationPicker({ center, pin, label, setPin, setLabel, send,
           <AppIcon name="pin" className="w-4 h-4" />
         </span>
         <div className="flex-1 min-w-0">
-          <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] leading-tight">
+          <div className="text-[13px] font-bold text-[var(--kn-text-primary)] leading-tight">
             選択した位置を送信
           </div>
           <input

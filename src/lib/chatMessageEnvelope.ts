@@ -99,6 +99,30 @@ export function createSystemChatEvent(params: {
   };
 }
 
+function extractCommonSlashPrefix(urls: readonly string[]): string {
+  if (urls.length < 2) return '';
+  let prefix = urls[0];
+  for (let i = 1; i < urls.length; i++) {
+    const cur = urls[i];
+    let j = 0;
+    const maxLen = Math.min(prefix.length, cur.length);
+    while (j < maxLen && prefix.charCodeAt(j) === cur.charCodeAt(j)) j++;
+    prefix = prefix.slice(0, j);
+    if (!prefix) return '';
+  }
+  const lastSlash = prefix.lastIndexOf('/');
+  return lastSlash >= 8 ? prefix.slice(0, lastSlash + 1) : '';
+}
+
+function extractCommonExtensionSuffix(parts: readonly string[]): string {
+  if (parts.length < 2) return '';
+  const firstDot = parts[0].lastIndexOf('.');
+  if (firstDot <= 0) return '';
+  const ext = parts[0].slice(firstDot);
+  if (ext.length < 3 || ext.length > 8 || ext.includes('/')) return '';
+  return parts.every((p) => p.length > ext.length && p.endsWith(ext)) ? ext : '';
+}
+
 /** Encodes rich chat metadata or structured system event alongside text body when non-plain fields exist. */
 export function encodeRemoteChatBody(
   text: string,
@@ -111,10 +135,24 @@ export function encodeRemoteChatBody(
   if (extra.sysKind && ALLOWED_SYS_KINDS.has(extra.sysKind)) meta.sk = extra.sysKind;
   if (extra.actorName?.trim()) meta.act = extra.actorName.trim().slice(0, 32);
   if (extra.mediaType && extra.mediaType !== 'text') meta.mediaType = extra.mediaType;
-  if (extra.mediaUrl) meta.mediaUrl = extra.mediaUrl;
-  if (Array.isArray(extra.mediaUrls)) {
-    const cleanUrls = extra.mediaUrls.filter((u): u is string => typeof u === 'string' && u.trim().length > 0).slice(0, 6);
-    if (cleanUrls.length >= 2) meta.mu = cleanUrls;
+  const cleanMultiUrls = Array.isArray(extra.mediaUrls)
+    ? extra.mediaUrls.filter((u): u is string => typeof u === 'string' && u.trim().length > 0).slice(0, 6)
+    : [];
+  if (cleanMultiUrls.length >= 2) {
+    const commonPrefix = extractCommonSlashPrefix(cleanMultiUrls);
+    let compactUrls = commonPrefix ? cleanMultiUrls.map((u) => u.slice(commonPrefix.length)) : [...cleanMultiUrls];
+    const commonSuffix = extractCommonExtensionSuffix(compactUrls);
+    if (commonSuffix) {
+      compactUrls = compactUrls.map((u) => u.slice(0, -commonSuffix.length));
+    }
+    if (commonPrefix) meta.mp = commonPrefix;
+    if (commonSuffix) meta.ms = commonSuffix;
+    meta.mu = compactUrls;
+    if (extra.mediaUrl && extra.mediaUrl !== cleanMultiUrls[0]) {
+      meta.mediaUrl = extra.mediaUrl;
+    }
+  } else if (extra.mediaUrl) {
+    meta.mediaUrl = extra.mediaUrl;
   }
   if (typeof extra.mediaWidth === 'number' && Number.isFinite(extra.mediaWidth) && extra.mediaWidth > 0) {
     meta.mw = Math.round(extra.mediaWidth);
@@ -134,18 +172,36 @@ export function encodeRemoteChatBody(
   if (Object.keys(meta).length === 0) return text;
 
   const limit = options?.maxEnvelopeLength;
-  let candidate = `${ENVELOPE_PREFIX}${JSON.stringify({ t: text, ...meta })}`;
+  const build = (t: string) => `${ENVELOPE_PREFIX}${JSON.stringify({ t, ...meta })}`;
+  let candidate = build(text);
   if (limit && candidate.length > limit && typeof meta.replyPreview === 'string') {
     meta.replyPreview = meta.replyPreview.slice(0, 24);
-    candidate = `${ENVELOPE_PREFIX}${JSON.stringify({ t: text, ...meta })}`;
+    candidate = build(text);
   }
   if (limit && candidate.length > limit && typeof meta.replyPreview === 'string') {
     delete meta.replyPreview;
-    candidate = `${ENVELOPE_PREFIX}${JSON.stringify({ t: text, ...meta })}`;
+    candidate = build(text);
   }
   if (limit && candidate.length > limit) {
-    const slimText = text.slice(0, Math.max(20, text.length - (candidate.length - limit) - 4));
-    candidate = `${ENVELOPE_PREFIX}${JSON.stringify({ t: slimText, ...meta })}`;
+    // Drop non-essential display metadata before ever sacrificing media URLs.
+    for (const droppable of ['fileName', 'mimeType', 'fileSize', 'mw', 'mh', 'replyToId'] as const) {
+      if (candidate.length <= limit) break;
+      if (droppable in meta) {
+        delete meta[droppable];
+        candidate = build(text);
+      }
+    }
+  }
+  if (limit && candidate.length > limit && meta.mediaType === 'image') {
+    delete meta.mediaType;
+    meta.mt = 'i';
+    candidate = build(text);
+  }
+  if (limit && candidate.length > limit) {
+    const overhead = candidate.length - text.length;
+    const maxTextLen = Math.max(0, limit - overhead);
+    const slimText = maxTextLen > 0 ? text.slice(0, maxTextLen) : '';
+    candidate = build(slimText);
     if (candidate.length > limit) {
       return text.slice(0, limit);
     }
@@ -173,11 +229,27 @@ export function decodeRemoteChatBody(rawBody: string | null | undefined): {
     if (typeof parsed.act === 'string' && parsed.act.trim()) {
       extra.actorName = parsed.act.trim();
     }
-    if (typeof parsed.mediaType === 'string') extra.mediaType = parsed.mediaType as ChatMessage['mediaType'];
+    if (typeof parsed.mediaType === 'string') {
+      extra.mediaType = parsed.mediaType as ChatMessage['mediaType'];
+    } else if (parsed.mt === 'i') {
+      extra.mediaType = 'image';
+    }
     if (typeof parsed.mediaUrl === 'string') extra.mediaUrl = parsed.mediaUrl;
     if (Array.isArray(parsed.mu)) {
-      const cleanUrls = parsed.mu.filter((u): u is string => typeof u === 'string' && u.trim().length > 0).slice(0, 6);
-      if (cleanUrls.length >= 2) extra.mediaUrls = cleanUrls;
+      const prefix = typeof parsed.mp === 'string' ? parsed.mp : '';
+      const suffix = typeof parsed.ms === 'string' ? parsed.ms : '';
+      const cleanUrls = parsed.mu
+        .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+        .map((u) => {
+          const isFull = u.startsWith('r2chat:') || u.startsWith('http') || u.startsWith('blob:') || u.startsWith('data:');
+          const withPrefix = prefix && !isFull ? `${prefix}${u}` : u;
+          return suffix && !isFull && !withPrefix.endsWith(suffix) ? `${withPrefix}${suffix}` : withPrefix;
+        })
+        .slice(0, 6);
+      if (cleanUrls.length >= 2) {
+        extra.mediaUrls = cleanUrls;
+        if (!extra.mediaUrl) extra.mediaUrl = cleanUrls[0];
+      }
     }
     if (typeof parsed.mw === 'number' && Number.isFinite(parsed.mw) && parsed.mw > 0) extra.mediaWidth = parsed.mw;
     if (typeof parsed.mh === 'number' && Number.isFinite(parsed.mh) && parsed.mh > 0) extra.mediaHeight = parsed.mh;

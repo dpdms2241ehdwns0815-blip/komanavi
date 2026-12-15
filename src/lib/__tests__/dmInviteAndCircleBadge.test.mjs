@@ -123,12 +123,37 @@ test('decodeRemoteCircleBadge ignores sentinel "none"/"null" strings and preserv
   assert.deepEqual(decodeRemoteCircleBadge(encoded), { label: '新歓中', tone: 'green' });
 });
 
-test('MessagesChapter wires CircleBadgePicker for circle talk creation and receives komaThreads from page.tsx', () => {
+test('MessagesChapter, ChatInviteModal, and RichChatThreadView expose visible CircleBadgePicker creation and editing', () => {
   const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const inboxSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaInboxModal.tsx'), 'utf8');
+  const inviteSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatInviteModal.tsx'), 'utf8');
+  const threadSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const svcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
+  const clubMgrSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/ClubManagerModal.tsx'), 'utf8');
+
   assert.ok(msgSrc.includes('CircleBadgePicker'));
   assert.ok(msgSrc.includes('fetchSameUniversityPublicProfiles'));
   assert.ok(msgSrc.includes('buildChatInviteCandidates'));
   assert.ok(msgSrc.includes('circleBadge: draftThread.circleBadge'));
+  assert.ok(msgSrc.includes('onUpdateCircleBadge'));
+  assert.ok(msgSrc.includes("useState<CircleBadgeTone>('blue')"));
   assert.ok(pageSrc.includes('komaThreads={komaThreads}'));
+  assert.ok(pageSrc.includes('onUpdateThreadCircleBadge'));
+  assert.ok(pageSrc.includes('updateRemoteChatCircleBadge'));
+  // Group chats without explicit circleBadge must NOT auto-attach the category "サークル" pill
+  assert.equal(msgSrc.includes("th.category !== '友だち'"), false);
+  // Circle badges in chat lists must never truncate with max-w-[45%] / truncate
+  assert.equal(msgSrc.includes('max-w-[45%]'), false);
+  assert.ok(msgSrc.includes('shrink-0 whitespace-nowrap'));
+  assert.ok(inboxSrc.includes('room.circleBadge?.label'));
+  // ChatInviteModal must show renderGroupExtra directly in step 2 instead of hiding behind badgeDrawerOpen
+  assert.equal(inviteSrc.includes('badgeDrawerOpen'), false);
+  assert.ok(inviteSrc.includes('{renderGroupExtra && ('));
+  // Existing group chats can edit/clear circleBadge in RichChatThreadView drawer and persist to Supabase
+  assert.ok(threadSrc.includes('CircleBadgePicker'));
+  assert.ok(threadSrc.includes('サークルバッジを設定'));
+  assert.ok(threadSrc.includes('onUpdateCircleBadge'));
+  assert.ok(svcSrc.includes('export async function updateRemoteChatCircleBadge'));
+  assert.ok(clubMgrSrc.includes("room.circleBadge?.tone ?? 'blue'"));
 });

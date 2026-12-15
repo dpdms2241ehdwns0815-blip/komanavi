@@ -64,7 +64,7 @@ export function TossActionPopup({
                   </div>
                 )}
                 {badge && (
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[10.5px] font-bold text-[var(--kn-text-secondary)] shrink-0">
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-secondary)] shrink-0">
                     {badge}
                   </span>
                 )}

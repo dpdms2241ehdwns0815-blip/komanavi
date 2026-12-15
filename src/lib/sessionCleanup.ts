@@ -14,6 +14,7 @@
 
 import { clearChatMediaSignedUrlCache } from '@/lib/chatMediaService';
 import { clearDeviceIndexedDbCaches, clearPersistedState } from '@/lib/komanaviService';
+import { clearLocalChatStore } from '@/lib/localChatStore';
 import { clearPrivateChatMediaUrlCache } from '@/lib/media/mediaUploadClient';
 import { clearTimetableWidgetSnapshot } from '@/lib/native';
 import { clearRecentChatFiles } from '@/lib/recentChatFiles';
@@ -72,6 +73,7 @@ export async function runAccountExitCleanup(
 
   // 3) Async IndexedDB & Android home widget snapshot cleanup (safe no-op on Web)
   await Promise.allSettled([
+    clearLocalChatStore(),
     deps.clearDeviceIndexedDbCaches(),
     deps.clearTimetableWidgetSnapshot(),
   ]);

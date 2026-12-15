@@ -81,9 +81,9 @@
   --kn-status-danger: #D22030;
 
   --kn-radius-xs: 12px;
-  --kn-radius-sm: 16px;
+  --kn-radius-sm: 12px;
   --kn-radius-md: 18px;
-  --kn-radius-card: 20px;
+  --kn-radius-card: 18px;
   --kn-radius-sheet: 24px;
   --kn-radius-pill: 9999px;
 
@@ -100,6 +100,16 @@
 
   --kn-skeleton-base: #E5E8EB;
   --kn-skeleton-highlight: rgba(255, 255, 255, 0.72);
+}
+
+/* KomaTomo community chapter & its modal portals use Toss Blue (#3182F6) across all brand accents. */
+.kn-koma-theme {
+  --kn-link: #3182F6;
+  --kn-brand: #3182F6;
+  --kn-brand-hover: #2272EB;
+  --kn-border-focus: #3182F6;
+  --brand-primary: #3182F6;
+  --brand-primary-hover: #2272EB;
 }
 
 @supports (height: 100dvh) {
@@ -989,14 +999,37 @@ summary {
   }
 }
 
+@keyframes tutorialRingPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale3d(1, 1, 1);
+  }
+  50% {
+    opacity: 0.16;
+    transform: scale3d(1.06, 1.12, 1);
+  }
+}
+
+@keyframes tutorialTapRipple {
+  0% {
+    opacity: 0.85;
+    transform: translate3d(-50%, -50%, 0) scale3d(0.45, 0.45, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale3d(1.85, 1.85, 1);
+  }
+}
+
 .tutorial-mask-reveal {
   backface-visibility: hidden;
-  animation: tutorialMaskReveal 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tutorialMaskReveal 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-spot-enter {
   backface-visibility: hidden;
-  animation: tutorialStageFadeIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tutorialStageFadeIn 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-fade-layer {
@@ -1005,11 +1038,33 @@ summary {
 }
 
 .tutorial-ring-static {
-  /* Borderless highlight container; composited strictly via transform + opacity */
+  /* Crisp brand-blue highlight container; composited strictly via transform + opacity */
   backface-visibility: hidden;
-  outline: 2px solid #03B26C;
-  outline-offset: 3px;
-  box-shadow: 0 0 0 4px rgba(3, 178, 108, 0.14);
+  outline: 2.5px solid #3182F6;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(49, 130, 246, 0.16);
+}
+
+.tutorial-ring-halo {
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 2px solid #3182F6;
+  pointer-events: none;
+  backface-visibility: hidden;
+  animation: tutorialRingPulse 1500ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.tutorial-tap-ripple {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  border: 2.5px solid #3182F6;
+  background-color: rgba(49, 130, 246, 0.14);
+  pointer-events: none;
+  backface-visibility: hidden;
+  animation: tutorialTapRipple 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .tutorial-shimmer-sweep {
@@ -1066,31 +1121,31 @@ summary {
 
 .tutorial-card-spring-up {
   backface-visibility: hidden;
-  animation: tutorialCardSpringUp 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tutorialCardSpringUp 230ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-card-pop-out {
   backface-visibility: hidden;
-  animation: tutorialCardPopOut 150ms cubic-bezier(0.32, 0, 0.67, 0) both;
+  animation: tutorialCardPopOut 120ms cubic-bezier(0.32, 0, 0.67, 0) both;
 }
 
 .tutorial-popup-spring {
   backface-visibility: hidden;
-  animation: tutorialPopupSpring 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tutorialPopupSpring 230ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-beat-pop-in {
   backface-visibility: hidden;
-  animation: tutorialBeatPopIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tutorialBeatPopIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-beat-pop-out {
   backface-visibility: hidden;
-  animation: tutorialBeatPopOut 110ms cubic-bezier(0.32, 0, 0.67, 0) both;
+  animation: tutorialBeatPopOut 100ms cubic-bezier(0.32, 0, 0.67, 0) both;
 }
 
 .tutorial-mask-leave {
-  animation: tutorialMaskLeave 150ms cubic-bezier(0.32, 0, 0.67, 0) both;
+  animation: tutorialMaskLeave 120ms cubic-bezier(0.32, 0, 0.67, 0) both;
 }
 
 @keyframes tutorialMaskLeave {
@@ -1477,14 +1532,13 @@ select:-webkit-autofill {
   transition: background-color 9999s ease-out 0s;
 }
 
-/* ── Skeleton Loading Blocks (GPU-composited width-invariant wave) ──── */
-@keyframes knSkeletonPulse {
-  0%,
-  100% {
-    opacity: 1;
+/* ── Skeleton Loading Blocks & Native Micro-Motion (replaces Tailwind default bounce/pulse) ─ */
+@keyframes knSkeletonShimmer {
+  0% {
+    background-position: 200% 0;
   }
-  50% {
-    opacity: 0.44;
+  100% {
+    background-position: -200% 0;
   }
 }
 
@@ -1497,6 +1551,50 @@ select:-webkit-autofill {
   }
 }
 
+@keyframes knTypingWave {
+  0%,
+  70%,
+  100% {
+    opacity: 0.3;
+    transform: translate3d(0, 0, 0);
+  }
+  35% {
+    opacity: 0.92;
+    transform: translate3d(0, -1.5px, 0);
+  }
+}
+
+@keyframes knLiveBreathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.42;
+  }
+}
+
+.kn-typing-dot {
+  animation: knTypingWave 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: opacity, transform;
+}
+
+.kn-live-breathe {
+  animation: knLiveBreathe 2.1s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  will-change: opacity;
+}
+
+.kn-media-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--kn-skeleton-base, #E5E8EB) 25%,
+    #EEF1F4 50%,
+    var(--kn-skeleton-base, #E5E8EB) 75%
+  );
+  background-size: 200% 100%;
+  animation: knSkeletonShimmer 1.7s ease-in-out infinite;
+}
+
 .kn-skeleton-card {
   animation: knSkeletonCardEnter 160ms ease-out both;
   will-change: opacity;
@@ -1505,15 +1603,21 @@ select:-webkit-autofill {
 .kn-skeleton-block {
   position: relative;
   overflow: hidden;
-  background-color: var(--kn-skeleton-base, #E5E8EB);
-  animation: knSkeletonPulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) var(--kn-sk-delay, 0ms) infinite;
-  will-change: opacity;
+  background: linear-gradient(
+    90deg,
+    var(--kn-skeleton-base, #E5E8EB) 25%,
+    #EEF1F4 50%,
+    var(--kn-skeleton-base, #E5E8EB) 75%
+  );
+  background-size: 200% 100%;
+  animation: knSkeletonShimmer 1.7s ease-in-out var(--kn-sk-delay, 0ms) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kn-skeleton-card {
-    animation: none;
-  }
+  .kn-typing-dot,
+  .kn-live-breathe,
+  .kn-media-shimmer,
+  .kn-skeleton-card,
   .kn-skeleton-block {
     animation: none;
   }
@@ -1610,8 +1714,33 @@ input[type=checkbox][role=switch]:checked + span { background-color: var(--kn-sw
 }
 .kn-transit-star svg { fill:#191F28; color:#191F28; }
 
-.kn-koma-menu { width:min(88vw,360px); height:100%; margin-left:auto; background:var(--kn-surface); padding:max(16px,var(--sat)) 18px max(18px,var(--sab)); box-shadow:-8px 0 32px #191f2815; animation:kn-side-enter .22s ease-out; }
-@keyframes kn-side-enter { from {transform:translateX(100%)} }
+/* Unified overlay scrim & right-side drawer layer tokens */
+.kn-overlay-scrim {
+  background-color: rgba(25, 31, 40, 0.36);
+}
+.kn-koma-menu-backdrop {
+  background-color: rgba(25, 31, 40, 0.36);
+  opacity: 0;
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity;
+}
+.kn-koma-menu-backdrop[data-open="true"] {
+  opacity: 1;
+}
+.kn-koma-menu {
+  width: min(86vw, 348px);
+  height: 100%;
+  margin-left: auto;
+  background: var(--kn-bg);
+  padding: max(16px, var(--sat)) 14px max(18px, var(--sab));
+  box-shadow: -10px 0 34px rgba(25, 31, 40, 0.14);
+  transform: translate3d(100%, 0, 0);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.kn-koma-menu[data-open="true"] {
+  transform: translate3d(0, 0, 0);
+}
 .kn-topics { gap:18px; background:var(--kn-surface); padding-block:0; }
 .kn-topics button[aria-pressed] { position:relative; border:0; border-radius:0; padding:0 1px; min-height:42px; font-size:14px; font-weight:500; color:var(--kn-text-muted); background:none; }
 .kn-topics button[aria-pressed=true] { font-weight:700; color:var(--kn-text-primary); }
@@ -1690,15 +1819,15 @@ input[type=checkbox][role=switch]:checked + span { background-color: var(--kn-sw
 .kn-times { min-width:0; gap:6px; }
 .kn-schedule input { min-height:38px; border-radius:10px; background:var(--kn-surface-subtle); padding-inline:6px; }
 .kn-recruit-list { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); padding-top:6px; }
-.kn-section-card.kn-board-story { border-radius:24px; }
-.kn-recruit-list article { border:1px solid var(--kn-border-subtle); border-radius:22px; gap:12px; padding:16px 14px; box-shadow:0 2px 6px #142a4505; }
+.kn-section-card.kn-board-story { border-radius:18px; }
+.kn-recruit-list article { border:0; border-radius:18px; gap:12px; padding:16px 14px; box-shadow:none; }
 .kn-recruit-list article h3 { font-size:16px; line-height:1.5; }
 .kn-recruit-list article p { font-size:14px; line-height:1.55; color:var(--kn-text-secondary); }
-.kn-club-facts { padding:16px; background:var(--kn-surface); border:1px solid var(--kn-border-subtle); border-radius:16px; }
+.kn-club-facts { padding:16px; background:var(--kn-surface); border:0; border-radius:18px; }
 .kn-capacity { min-width:0; flex:1; height:6px; border:0; border-radius:6px; overflow:hidden; accent-color:var(--kn-brand); }
 .kn-capacity::-webkit-progress-bar { background:var(--kn-border-subtle); }
 .kn-capacity::-webkit-progress-value { background:var(--kn-brand); border-radius:6px; }
 .kn-expandable-sheet:not(.kn-expandable-sheet-fullscreen) > .cursor-grab { padding-top:2px; }
 
-.kn-gallery-pick { min-height:104px; border-radius:10px; display:grid; place-content:center; justify-items:center; gap:8px; color:var(--kn-brand); background:var(--kn-surface-subtle); font-size:14px; font-weight:600; }
+.kn-gallery-pick { min-height:104px; border-radius:12px; display:grid; place-content:center; justify-items:center; gap:8px; color:var(--kn-brand); background:var(--kn-surface-subtle); font-size:14px; font-weight:600; }
 .kn-gallery-pick > span { color:var(--kn-text-muted); font-size:12px; font-weight:400; }

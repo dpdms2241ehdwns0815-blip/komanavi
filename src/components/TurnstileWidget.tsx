@@ -204,7 +204,7 @@ export function TurnstileWidget({
     <div className={`w-full flex flex-col items-center gap-1.5 ${className}`}>
       <div ref={containerRef} className="w-full flex justify-center min-h-[65px]" />
       {(loadFailed || expired) && (
-        <div className="flex items-center justify-center gap-2 text-[10.5px] text-[var(--kn-text-muted)]">
+        <div className="flex items-center justify-center gap-2 text-[11px] text-[var(--kn-text-muted)]">
           <span>
             {expired
               ? '確認の有効期限が切れました'

@@ -62,7 +62,8 @@ export function ViralShareModal({ input, onClose, onToast }: ViralShareModalProp
     const readyUrl = previewUrl ?? renderViralCardDataUrl(spec);
     const mode = isIosDevice() ? 'share' : 'download';
     const outcome = saveOrShareViralCardSync(spec, readyUrl, mode);
-    if (outcome === 'failed') onToast?.('保存できませんでした。画像を長押しして保存してください');
+    if (outcome === 'downloaded') onToast?.('画像を保存しました');
+    else if (outcome === 'failed') onToast?.('保存できませんでした。画像を長押しして保存してください');
   };
 
   const handleShareSheet = () => {

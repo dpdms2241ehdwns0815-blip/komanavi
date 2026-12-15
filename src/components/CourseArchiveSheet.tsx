@@ -48,7 +48,7 @@ export function CourseArchiveSheet({
   return (
     <ModalPortal>
       <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-[55]')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
@@ -62,11 +62,11 @@ export function CourseArchiveSheet({
             <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-[15.5px] font-bold text-ink-primary truncate">
-                  講義AI要約・評価まとめ
+                <h3 className="text-[16px] font-bold text-ink-primary truncate">
+                  講義の評価まとめ
                 </h3>
-                <p className="text-[10.5px] text-[var(--kn-text-muted)] truncate">
-                  {uni} · 全{ownCatalog.length}科目（10件/ページ）
+                <p className="text-[12px] text-[var(--kn-text-muted)] truncate">
+                  {uni} · 全{ownCatalog.length}科目
                 </p>
               </div>
               <button
@@ -101,22 +101,22 @@ export function CourseArchiveSheet({
                     className="w-full text-left p-3.5 rounded-2xl bg-[#FFFFFF] border border-line-subtle hover:border-[#191F28] transition space-y-1.5 smooth-tap"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-num px-2 py-0.5 kn-tag crayon-neutral-badge">
+                      <span className="font-num text-[12px] font-medium text-[var(--kn-text-secondary)]">
                         {DAYS[c.day] ?? '月'}{c.period} · {c.credits}単位
                       </span>
-                      <span className="font-num text-[11px] font-bold text-ink-primary">
+                      <span className="font-num text-[12px] font-bold text-ink-primary">
                         ★ {c.overallRating.toFixed(1)} · 楽単 {c.easinessRating.toFixed(1)}
                       </span>
                     </div>
-                    <div className="text-[13.5px] font-bold text-ink-primary">{c.title}</div>
-                    <div className="text-[10.5px] text-[var(--kn-text-muted)]">
+                    <div className="text-[14px] font-bold text-ink-primary">{c.title}</div>
+                    <div className="text-[11px] text-[var(--kn-text-muted)]">
                       {c.professor} · {c.evalBreakdown}
                     </div>
                     <p className="text-[11px] text-[#191F28]/90 leading-[1.6] line-clamp-2">
                       {c.summary.jp}
                     </p>
                     {topTip && (
-                      <div className="p-2 rounded-xl bg-[#F9FAFB] border border-line-subtle text-[10px] text-[#333D4B] line-clamp-2">
+                      <div className="p-2 rounded-xl bg-[#F9FAFB] border border-line-subtle text-[11px] text-[#333D4B] line-clamp-2">
                         {topTip.heading ? `${topTip.heading} ` : ''}{topTip.body}
                       </div>
                     )}

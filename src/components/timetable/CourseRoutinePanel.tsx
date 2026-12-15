@@ -150,7 +150,7 @@ export function CourseRoutinePanel({
       <div className="flex items-center justify-between gap-2 min-w-0">
         <div className="min-w-0">
           <div className="text-[12px] font-bold text-ink-primary">出欠・課題ルーティン</div>
-          <div className="font-num text-[10px] text-[var(--kn-text-muted)] truncate mt-0.5">
+          <div className="font-num text-[11px] text-[var(--kn-text-muted)] truncate mt-0.5">
             換算欠席 {evalState.effectiveAbsences} / 上限 {evalState.maxAbsences}回
             {lateConversionOn ? ' · 遅刻3回=欠席1' : ''}
           </div>
@@ -179,7 +179,7 @@ export function CourseRoutinePanel({
       {settingsOpen && (
         <div className="p-2.5 rounded-xl bg-[#FFFFFF] border border-line-subtle space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10.5px] font-semibold text-ink-secondary">欠席上限</span>
+            <span className="text-[11px] font-semibold text-ink-secondary">欠席上限</span>
             <div className="flex items-center gap-1">
               {MAX_ABSENCE_PRESETS.map((lim) => (
                 <button
@@ -189,7 +189,7 @@ export function CourseRoutinePanel({
                     void hapticLight();
                     onUpdateAttendance(course, (prev) => ({ ...prev, maxAbsences: lim }));
                   }}
-                  className={`px-1.5 py-0.5 rounded font-num text-[10px] font-bold border transition-colors ${
+                  className={`px-1.5 py-0.5 rounded font-num text-[11px] font-bold border transition-colors ${
                     evalState.maxAbsences === lim
                       ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
                       : 'bg-[#F9FAFB] border-line-subtle text-[var(--kn-text-muted)]'
@@ -201,7 +201,7 @@ export function CourseRoutinePanel({
             </div>
           </div>
           <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F2F4F6]">
-            <span className="text-[10.5px] font-semibold text-ink-secondary">遅刻3回 = 欠席1回</span>
+            <span className="text-[11px] font-semibold text-ink-secondary">遅刻3回 = 欠席1回</span>
             <button
               type="button"
               onClick={() => {
@@ -240,9 +240,9 @@ export function CourseRoutinePanel({
         ).map((col) => (
           <div
             key={col.key}
-            className="rounded-[14px] bg-[#FFFFFF] px-1.5 py-2 flex flex-col items-center gap-1 min-w-0"
+            className="rounded-[12px] bg-[#FFFFFF] px-1.5 py-2 flex flex-col items-center gap-1 min-w-0"
           >
-            <span className="text-[10px] font-bold text-[var(--kn-text-muted)]">{col.label}</span>
+            <span className="text-[11px] font-bold text-[var(--kn-text-muted)]">{col.label}</span>
             <div className="flex items-center justify-center gap-1 w-full">
               <button
                 type="button"
@@ -270,7 +270,7 @@ export function CourseRoutinePanel({
               </button>
             </div>
             {col.sub && (
-              <span className="font-num text-[8.5px] font-semibold text-[#E45600] leading-none">
+              <span className="font-num text-[11px] font-semibold text-[#E45600] leading-none">
                 {col.sub}
               </span>
             )}
@@ -290,7 +290,7 @@ export function CourseRoutinePanel({
       <div className="pt-2.5 border-t border-line-subtle space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-[11.5px] font-bold text-ink-primary">課題・締切</span>
+            <span className="text-[12px] font-bold text-ink-primary">課題・締切</span>
             <span className="font-num px-1.5 py-0.5 kn-tag crayon-neutral-badge">
               {courseTasks.filter((t) => !t.completed).length}件
             </span>
@@ -312,7 +312,7 @@ export function CourseRoutinePanel({
               onChange={(e) => setTitleDraft(e.target.value)}
               placeholder="課題名・テスト範囲（例: 第3回レポート）"
               maxLength={80}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-[#F9FAFB] border border-line-subtle text-[11.5px] text-ink-primary focus:outline-none focus:border-[#191F28]"
+              className="w-full px-2.5 py-1.5 rounded-lg bg-[#F9FAFB] border border-line-subtle text-[12px] text-ink-primary focus:outline-none focus:border-[#191F28]"
             />
             <div className="grid grid-cols-4 gap-1">
               {TASK_TYPES.map((tp) => (
@@ -320,7 +320,7 @@ export function CourseRoutinePanel({
                   key={tp}
                   type="button"
                   onClick={() => setTypeDraft(tp)}
-                  className={`py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+                  className={`py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                     typeDraft === tp
                       ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
                       : 'bg-[#F9FAFB] border-line-subtle text-ink-secondary'
@@ -338,7 +338,7 @@ export function CourseRoutinePanel({
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#F9FAFB] border border-line-subtle font-num text-[11px] text-ink-primary focus:outline-none focus:border-[#191F28]"
               />
               <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                <span className="text-[10px] font-semibold text-[var(--kn-text-muted)] shrink-0">通知:</span>
+                <span className="text-[11px] font-semibold text-[var(--kn-text-muted)] shrink-0">通知:</span>
                 <div className="flex items-center gap-1">
                   {REMINDER_OPTIONS.map((opt) => (
                     <button
@@ -367,7 +367,7 @@ export function CourseRoutinePanel({
         )}
 
         {courseTasks.length === 0 ? (
-          <div className="px-2.5 py-2 rounded-xl bg-[#FFFFFF] border border-dashed border-line-subtle text-[10.5px] text-[var(--kn-text-muted)] text-center">
+          <div className="px-2.5 py-2 rounded-xl bg-[#FFFFFF] border border-dashed border-line-subtle text-[11px] text-[var(--kn-text-muted)] text-center">
             登録済みの課題はありません
           </div>
         ) : (
@@ -406,7 +406,7 @@ export function CourseRoutinePanel({
                   </button>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1 min-w-0">
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-surface-subtle text-ink-secondary shrink-0">
+                      <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-surface-subtle text-ink-secondary shrink-0">
                         {task.type}
                       </span>
                       <span
@@ -417,7 +417,7 @@ export function CourseRoutinePanel({
                         {task.title}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5 mt-0.5 font-num text-[9.5px] text-[var(--kn-text-muted)]">
+                    <div className="flex items-center gap-1.5 mt-0.5 font-num text-[11px] text-[var(--kn-text-muted)]">
                       <span>{formatDueShort(task.dueAt)}</span>
                       {task.reminder !== 'none' && !task.completed && (
                         <span>· 通知{task.reminder === '24h' ? '24h前' : '3h前'}</span>

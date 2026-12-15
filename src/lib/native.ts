@@ -437,6 +437,7 @@ export function syncTimetableWidgetSnapshot(params: {
       updatedAt: new Date().toISOString(),
       universityName: params.universityName,
       activePlan: params.activePlan,
+      periodTimes: (classHours ?? []).slice(0, 7).map((slot) => [slot?.[0] ?? '', slot?.[1] ?? '']),
       courses: params.courses.map((c) => {
         const span = typeof c.spanPeriods === 'number' && Number.isFinite(c.spanPeriods) ? Math.max(1, Math.trunc(c.spanPeriods)) : 1;
         const slot = classHours?.[c.period - 1];

@@ -58,7 +58,13 @@ import {
   queryCourseSearchWorker,
   syncCourseSearchWorkerIndex,
 } from '@/lib/catalog/courseSearchWorkerClient';
-import type { SearchableCourseRecord } from '@/lib/catalog/courseSearchEngine';
+import {
+  formatFacultyBadgeLabel,
+  isStudentFacultyFilterable,
+  matchesStudentFaculty,
+  resolveCourseFacultyName,
+  type SearchableCourseRecord,
+} from '@/lib/catalog/courseSearchEngine';
 import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
@@ -69,6 +75,7 @@ import type { ByokAiProvider, PlanCode, TimetableCourse, UniversityName } from '
 
 interface CourseSearchSheetProps {
   uni: UniversityName;
+  userFaculty?: string;
   activePlan: PlanCode;
   initialQuery?: string;
   initialCourseCode?: string | null;
@@ -117,6 +124,14 @@ interface CourseSearchSheetProps {
   onRequireAuthGate?: (reasonText: string, title?: string) => void;
 }
 
+function stripLeadingUniversityName(text: string, universityName: string): string {
+  const trimmed = text.trim();
+  const uniTrimmed = universityName.trim();
+  if (!trimmed || !uniTrimmed) return trimmed;
+  if (!trimmed.startsWith(uniTrimmed)) return trimmed;
+  return trimmed.slice(uniTrimmed.length).replace(/^[\s・·:：]+/, '').trimStart();
+}
+
 function StarRow({ score }: { score: number }) {
   const filled = Math.round(score);
   return (
@@ -129,6 +144,7 @@ function StarRow({ score }: { score: number }) {
 
 export function CourseSearchSheet({
   uni,
+  userFaculty = '',
   activePlan,
   initialQuery = '',
   initialCourseCode = null,
@@ -152,6 +168,13 @@ export function CourseSearchSheet({
   isGuest = false,
   onRequireAuthGate,
 }: CourseSearchSheetProps) {
+  const studentFaculty = isStudentFacultyFilterable(userFaculty) ? userFaculty.trim() : '';
+  const [facultyScope, setFacultyScope] = useState<'my_faculty' | 'all'>(() =>
+    studentFaculty ? 'my_faculty' : 'all'
+  );
+  useEffect(() => {
+    setFacultyScope(studentFaculty ? 'my_faculty' : 'all');
+  }, [studentFaculty]);
   const [query, setQuery] = useState(initialQuery);
   const deferredQuery = React.useDeferredValue(query);
   const [visibleLimit, setVisibleLimit] = useState(24);
@@ -283,7 +306,14 @@ export function CourseSearchSheet({
 
   const mergedCatalog = React.useMemo<CourseCatalogItem[]>(() => {
     if (!university) return [];
-    const ownLocal = catalog.filter((c) => c.universityName === university.name);
+    const normalizeFaculty = (item: CourseCatalogItem): CourseCatalogItem => {
+      const resolved = resolveCourseFacultyName(item);
+      if (!resolved || resolved === item.facultyName) return item;
+      return { ...item, facultyName: resolved };
+    };
+    const ownLocal = catalog
+      .filter((c) => c.universityName === university.name)
+      .map(normalizeFaculty);
     if (!v10Courses || v10Courses.length === 0) return ownLocal;
     const byCode = new Map<string, CourseCatalogItem>();
     for (const c of ownLocal) byCode.set(c.courseCode, c);
@@ -294,10 +324,21 @@ export function CourseSearchSheet({
       if (v.structured_tags?.has_final_exam === false) autoTags.push('#テストなし');
       if (v.structured_tags?.delivery_mode === 'オンライン') autoTags.push('#オンライン');
       if (v.structured_tags?.open_book_exam) autoTags.push('#持込可');
+      const v10Category = (v.category as CourseCatalogItem['category']) || '専門選択';
+      const v10SummaryJp = `${v.title}（${v.professor_name ?? '担当教員'}）の公開シラバスデータです。`;
       byCode.set(v.course_code, {
         id: v.id,
         universityId: university.id,
         universityName: university.name,
+        facultyName: resolveCourseFacultyName({
+          facultyName: v.faculty_name,
+          courseCode: v.course_code,
+          title: v.title,
+          professor: v.professor_name,
+          category: v10Category,
+          tags: autoTags,
+          summary: { jp: v10SummaryJp },
+        }),
         campusName: v.campus_name ?? 'メイン',
         courseCode: v.course_code,
         day: v.day ?? 0,
@@ -307,12 +348,12 @@ export function CourseSearchSheet({
         room: cleanRoomLabel(v.room) || '未定',
         professor: v.professor_name ?? '担当教員',
         credits: Number(v.credits) || 2,
-        category: (v.category as CourseCatalogItem['category']) || '専門選択',
+        category: v10Category,
         evalBreakdown: coerceCourseTextField(v.eval_breakdown, '公開シラバス基準'),
         examInfo: v.structured_tags?.has_final_exam === false ? 'テストなし・レポート' : '期末試験・レポート',
         tags: autoTags.length > 0 ? autoTags : ['#標準構成'],
         summary: {
-          jp: `${v.title}（${v.professor_name ?? '担当教員'}）の公開シラバスデータです。`,
+          jp: v10SummaryJp,
           en: `Course overview for ${v.title}.`,
         },
         sampleReview: '',
@@ -338,6 +379,23 @@ export function CourseSearchSheet({
     return map;
   }, [ownUniCatalog]);
 
+  const effectiveFacultyFilter =
+    facultyScope === 'my_faculty' && studentFaculty ? studentFaculty : undefined;
+
+  const facultyEligibleCatalog = React.useMemo(() => {
+    if (!effectiveFacultyFilter) return ownUniCatalog;
+    const eligible = ownUniCatalog.filter((c) =>
+      matchesStudentFaculty(c.facultyName, c.category, effectiveFacultyFilter)
+    );
+    // Safety fallback: if a catalog has faculty labels none of which match the user's string at all, keep searchable
+    return eligible.length > 0 ? eligible : ownUniCatalog;
+  }, [ownUniCatalog, effectiveFacultyFilter]);
+
+  const activeFacultyFilterForSearch =
+    effectiveFacultyFilter && facultyEligibleCatalog.length < ownUniCatalog.length
+      ? effectiveFacultyFilter
+      : undefined;
+
   const searchableRecords = React.useMemo<SearchableCourseRecord[]>(
     () =>
       ownUniCatalog.map((c) => ({
@@ -346,6 +404,7 @@ export function CourseSearchSheet({
         professor: c.professor,
         room: c.room,
         campus: c.campusName ?? c.campus ?? '',
+        faculty: c.facultyName ?? '',
         day: c.day,
         period: c.period,
         credits: c.credits,
@@ -362,7 +421,8 @@ export function CourseSearchSheet({
   );
 
   const workerVersionKey = React.useMemo(
-    () => `${uniId}:${ownUniCatalog.length}:${ownUniCatalog[0]?.courseCode ?? ''}:${ownUniCatalog[ownUniCatalog.length - 1]?.courseCode ?? ''}`,
+    () =>
+      `${uniId}:${ownUniCatalog.length}:${ownUniCatalog[0]?.courseCode ?? ''}:${ownUniCatalog[0]?.facultyName ?? ''}:${ownUniCatalog[ownUniCatalog.length - 1]?.courseCode ?? ''}:${ownUniCatalog[ownUniCatalog.length - 1]?.facultyName ?? ''}`,
     [uniId, ownUniCatalog]
   );
 
@@ -372,7 +432,7 @@ export function CourseSearchSheet({
   // Pre-warm Web Worker inverted index off the main thread AFTER first paint (skip delay when query/filter is active)
   useEffect(() => {
     if (!uniId || searchableRecords.length === 0) return;
-    if (deferredQuery.trim() || tagFilter !== 'すべて' || v10Filter !== 'none' || sortBy !== 'overall') {
+    if (deferredQuery.trim() || tagFilter !== 'すべて' || v10Filter !== 'none' || sortBy !== 'overall' || activeFacultyFilterForSearch) {
       void syncCourseSearchWorkerIndex(uniId, searchableRecords, workerVersionKey);
       return;
     }
@@ -380,11 +440,11 @@ export function CourseSearchSheet({
       void syncCourseSearchWorkerIndex(uniId, searchableRecords, workerVersionKey);
     }, 80);
     return () => window.clearTimeout(id);
-  }, [uniId, searchableRecords, workerVersionKey, deferredQuery, tagFilter, v10Filter, sortBy]);
+  }, [uniId, searchableRecords, workerVersionKey, deferredQuery, tagFilter, v10Filter, sortBy, activeFacultyFilterForSearch]);
 
   // Execute 0ms Web Worker search when user types or changes filters/sort
   useEffect(() => {
-    if (!uniId || (!deferredQuery.trim() && tagFilter === 'すべて' && v10Filter === 'none' && sortBy === 'overall')) {
+    if (!uniId || (!deferredQuery.trim() && tagFilter === 'すべて' && v10Filter === 'none' && sortBy === 'overall' && !activeFacultyFilterForSearch)) {
       setWorkerMatchedCodes(null);
       return;
     }
@@ -394,6 +454,7 @@ export function CourseSearchSheet({
       query: deferredQuery,
       tagFilter,
       v10Filter,
+      facultyFilter: activeFacultyFilterForSearch,
       sortBy,
       limit: 240,
     }).then((res) => {
@@ -404,7 +465,7 @@ export function CourseSearchSheet({
     return () => {
       cancelled = true;
     };
-  }, [uniId, searchableRecords, workerVersionKey, deferredQuery, tagFilter, v10Filter, sortBy]);
+  }, [uniId, searchableRecords, workerVersionKey, deferredQuery, tagFilter, v10Filter, sortBy, activeFacultyFilterForSearch]);
 
   const qNorm = normalizeCourseSearchText(deferredQuery);
   const filtered = React.useMemo(() => {
@@ -412,18 +473,20 @@ export function CourseSearchSheet({
       const resolved: CourseCatalogItem[] = [];
       for (const code of workerMatchedCodes) {
         const hit = catalogByCode.get(code);
-        if (hit) resolved.push(hit);
+        if (hit && (!activeFacultyFilterForSearch || matchesStudentFaculty(hit.facultyName, hit.category, activeFacultyFilterForSearch))) {
+          resolved.push(hit);
+        }
       }
       return resolved;
     }
     // Instant zero-scan fast path on initial open
     if (!deferredQuery.trim() && tagFilter === 'すべて' && v10Filter === 'none' && sortBy === 'overall') {
-      return ownUniCatalog;
+      return facultyEligibleCatalog;
     }
-    return ownUniCatalog
+    return facultyEligibleCatalog
       .filter((c) => {
         const matchQ = courseMatchesSearchQuery(
-          [c.title, c.professor, c.courseCode, c.room, c.campusName ?? c.campus ?? '', ...c.tags],
+          [c.title, c.professor, c.courseCode, c.room, c.campusName ?? c.campus ?? '', c.facultyName ?? '', ...c.tags],
           deferredQuery
         );
         const matchTag =
@@ -447,9 +510,9 @@ export function CourseSearchSheet({
         if (effectiveSort === 'reviews') return b.userReviews.length - a.userReviews.length;
         return b.overallRating - a.overallRating;
       });
-  }, [workerMatchedCodes, catalogByCode, ownUniCatalog, deferredQuery, tagFilter, v10Filter, sortBy]);
+  }, [workerMatchedCodes, catalogByCode, facultyEligibleCatalog, activeFacultyFilterForSearch, deferredQuery, tagFilter, v10Filter, sortBy]);
   const matchingProfessors = qNorm
-    ? buildProfessorAggregates(ownUniCatalog, uni).filter((p) =>
+    ? buildProfessorAggregates(facultyEligibleCatalog, uni).filter((p) =>
         normalizeCourseSearchText(p.professorName).includes(qNorm)
       )
     : [];
@@ -729,7 +792,6 @@ export function CourseSearchSheet({
                       <span>{activeCourse.professor}</span>
                       <AppIcon name="chevronRight" className="w-3.5 h-3.5" />
                     </button>
-                    <span>{activeCourse.universityName}</span>
                     <button
                       type="button"
                       onClick={async () => {
@@ -782,7 +844,7 @@ export function CourseSearchSheet({
                   <button
                     type="button"
                     onClick={() => setManualOpen((v) => !v)}
-                    className={`px-3 py-1.5 kn-control text-[11.5px] font-bold inline-flex items-center gap-1 transition-colors smooth-tap ${
+                    className={`px-3 py-1.5 kn-control text-[12px] font-bold inline-flex items-center gap-1 transition-colors smooth-tap ${
                       manualOpen
                         ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                         : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
@@ -821,10 +883,37 @@ export function CourseSearchSheet({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="講義名・教授名・コード・大学名 例: 松田 / 憲法 / 早稲田"
+                placeholder="講義名・教授名・コード 例: 松田 / 憲法"
                 className="kn-input w-full h-10 px-3.5 text-[13px]"
               />
               <div {...chipDrag.handlers} className="-mx-4 px-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none">
+                {studentFaculty && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setFacultyScope('my_faculty')}
+                      className={`px-3 py-1 kn-control text-[11px] font-bold shrink-0 transition-colors smooth-tap ${
+                        facultyScope === 'my_faculty'
+                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                      }`}
+                    >
+                      {studentFaculty}・共通
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFacultyScope('all')}
+                      className={`px-3 py-1 kn-control text-[11px] font-semibold shrink-0 transition-colors smooth-tap ${
+                        facultyScope === 'all'
+                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                      }`}
+                    >
+                      全学部
+                    </button>
+                    <span aria-hidden="true" className="w-[1px] h-4 bg-[var(--kn-border-subtle)] shrink-0 mx-0.5" />
+                  </>
+                )}
                 {([
                   { id: 'none' as const, label: 'すべて', icon: null },
                   { id: 'rakutan' as const, label: '楽単順', icon: 'sparkles' as const },
@@ -1049,17 +1138,26 @@ export function CourseSearchSheet({
               ) : filtered.length === 0 && matchingProfessors.length === 0 ? (
                 <EmptyStateCard
                   borderless
-                  icon="search"
+                  emoji="🔍"
                   title="一致する講義・教授がありません"
                   action={
                     <div className="flex flex-wrap items-center justify-center gap-2">
+                      {facultyScope === 'my_faculty' && studentFaculty && (
+                        <button
+                          type="button"
+                          onClick={() => setFacultyScope('all')}
+                          className="kn-btn-primary px-4 py-2 text-[12px] smooth-tap"
+                        >
+                          全学部の講義から探す ›
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
                           if (query.trim()) setManualTitle(query.trim());
                           setManualOpen(true);
                         }}
-                        className="kn-btn-primary px-4 py-2 text-[12px] smooth-tap"
+                        className={`${facultyScope === 'my_faculty' && studentFaculty ? 'px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold' : 'kn-btn-primary px-4 py-2 text-[12px]'} smooth-tap`}
                       >
                         {query.trim() ? `「${query.trim()}」を手入力で登録 ›` : '手入力で1秒登録 ›'}
                       </button>
@@ -1117,18 +1215,28 @@ export function CourseSearchSheet({
                     </div>
                   )}
 
-                  {filtered.slice(0, visibleLimit).map((item, idx) => (
+                  {filtered.slice(0, visibleLimit).map((item, idx) => {
+                    const facultyBadge = formatFacultyBadgeLabel(item.facultyName, studentFaculty);
+                    return (
                     <div
                       key={item.courseCode}
                       data-tutorial-target={idx === 0 ? 'tutorial-course-card' : undefined}
                       onClick={() => setSelectedCode(item.courseCode)}
-                      className="kn-section-card p-4 cursor-pointer hover:bg-[#F9FAFB] transition-colors space-y-2 komanavi-list-item"
+                      className="kn-section-card p-4 cursor-pointer hover:bg-[#F9FAFB] transition-colors smooth-tap space-y-2 komanavi-list-item"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="crayon-blue-badge font-num px-2 py-0.5 kn-tag">
-                              {item.universityName}{(item.campusName || item.campus) ? ` · ${(item.campusName || item.campus || '').replace(/キャンパス$/, '')}` : ''} · {DAYS[item.day] && item.period > 0 ? `${DAYS[item.day]}${item.period}` : '時限未定'}
+                              {[
+                                facultyBadge,
+                                (item.campusName || item.campus)
+                                  ? (item.campusName || item.campus || '').replace(/キャンパス$/, '')
+                                  : '',
+                                DAYS[item.day] && item.period > 0 ? `${DAYS[item.day]}${item.period}` : '時限未定',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
                             </span>
                             <span className="font-num text-[11px] text-[var(--kn-text-muted)]">{item.courseCode}</span>
                           </div>
@@ -1157,7 +1265,9 @@ export function CourseSearchSheet({
                           </div>
                         </div>
                       </div>
-                      <p className="text-[12px] text-[var(--kn-text-secondary)] line-clamp-2 leading-[1.55]">{item.summary.jp}</p>
+                      <p className="text-[12px] text-[var(--kn-text-secondary)] line-clamp-2 leading-[1.55]">
+                        {stripLeadingUniversityName(item.summary.jp, item.universityName || uni)}
+                      </p>
                       <div className="flex items-center justify-between gap-2 pt-1">
                         <div className="flex flex-wrap gap-1.5">
                           {item.tags.slice(0, 3).map((t) => (
@@ -1175,7 +1285,8 @@ export function CourseSearchSheet({
                         <span className="text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0">講義評価・対策 ›</span>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                   {filtered.length > visibleLimit && (
                     <button
                       type="button"
@@ -1247,7 +1358,9 @@ export function CourseSearchSheet({
                       ))}
                     </div>
                   </div>
-                  <p className="text-[13px] text-[var(--kn-text-primary)] leading-[1.68]">{activeCourse.summary[lang]}</p>
+                  <p className="text-[13px] text-[var(--kn-text-primary)] leading-[1.68]">
+                    {stripLeadingUniversityName(activeCourse.summary[lang], activeCourse.universityName || uni)}
+                  </p>
                   <div className="text-[11px] text-[var(--kn-text-secondary)] pt-2 border-t border-[var(--kn-border-subtle)]">
                     評価基準: {activeCourse.evalBreakdown} · 試験: {activeCourse.examInfo}
                   </div>
@@ -1315,23 +1428,23 @@ export function CourseSearchSheet({
                     )}
                     {crawling && resolvedActiveTips.length < 8 ? (
                       <div className="py-3 text-[12px] text-[var(--kn-text-secondary)]">
-                        8項目のAI試験対策を生成中...
+                        試験対策をまとめています...
                       </div>
                     ) : (
                       <div className="space-y-2">
                         {collectiveSignal && collectiveSignal.activeUpdateUnlocked && (
                           <div className="p-3 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] space-y-0.5">
                             <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">
-                              今期受講生シグナル反映（匿名{collectiveSignal.signalCount}件集約）
+                              今期の受講メモ {collectiveSignal.signalCount}件
                             </div>
                             {collectiveSignal.topTopics.length > 0 && (
-                              <div className="text-[11px] text-[var(--kn-text-secondary)]">
-                                強調トピック: {collectiveSignal.topTopics.join('・')}
+                              <div className="text-[12px] text-[var(--kn-text-secondary)]">
+                                注目トピック: {collectiveSignal.topTopics.join('・')}
                               </div>
                             )}
                             {collectiveSignal.latestCarryInRule && (
-                              <div className="text-[11px] text-[var(--kn-text-secondary)]">
-                                持込・実施ルール: {collectiveSignal.latestCarryInRule}
+                              <div className="text-[12px] text-[var(--kn-text-secondary)]">
+                                持込・試験形式: {collectiveSignal.latestCarryInRule}
                               </div>
                             )}
                           </div>
@@ -1364,15 +1477,14 @@ export function CourseSearchSheet({
                             className="w-full py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] text-[12px] font-bold text-[var(--kn-text-primary)] smooth-tap"
                           >
                             {examTipsShowAll
-                              ? '5〜8項目を折りたたむ ∧'
-                              : `もっと見る（残り${resolvedActiveTips.length - 4}項目） ∨`}
+                              ? '閉じる ∧'
+                              : `残り${resolvedActiveTips.length - 4}件を見る ∨`}
                           </button>
                         )}
                       </div>
                     )}
                     <div className="pt-2 border-t border-[var(--kn-border-subtle)] flex items-center justify-between gap-2">
-                      <div className="text-[11px] text-[var(--kn-text-secondary)] flex items-center gap-1.5 min-w-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-status-success)] shrink-0" />
+                      <div className="text-[12px] text-[var(--kn-text-secondary)] flex items-center gap-1.5 min-w-0">
                         <span className="truncate">{resolvedActiveNotice}</span>
                       </div>
                       {onOpenLegalReport && (
@@ -1486,7 +1598,7 @@ export function CourseSearchSheet({
                       onClick={() => {
                         if (isGuest) {
                           onRequireAuthGate?.(
-                            '全件の授業レビューと過去問メモの閲覧には、在学生認証（.ac.jp）が必要です。',
+                            '全件のレビュー閲覧には在学生認証が必要です。',
                             '在学生認証が必要です'
                           );
                           return;
@@ -1495,7 +1607,7 @@ export function CourseSearchSheet({
                       }}
                       className="w-full py-2.5 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-bold text-[var(--kn-text-primary)] transition-colors smooth-tap"
                     >
-                      すべてのレビューを見る（全{activeCourse.userReviews.length}件）＆ AI 5項目要約 ›
+                      レビューをすべて見る ({activeCourse.userReviews.length}) ›
                     </button>
                   )}
 
@@ -1568,7 +1680,7 @@ export function CourseSearchSheet({
                         setRevComment(e.target.value);
                         if (inlineModError) setInlineModError(null);
                       }}
-                      placeholder={`出題傾向・教授の採点スタイルなど（${STANDARD_REVIEW_MIN_CHARS}文字以上）...`}
+                      placeholder={`出題傾向や採点基準などを入力 (${STANDARD_REVIEW_MIN_CHARS}文字以上)`}
                       className="w-full bg-[var(--kn-surface-subtle)] rounded-[var(--kn-radius-sm)] px-3 py-2 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:bg-[var(--kn-surface)] focus:ring-1 focus:ring-[var(--kn-border-focus)] resize-none"
                     />
                     {inlineModError && (
@@ -1582,8 +1694,8 @@ export function CourseSearchSheet({
                       onClick={async () => {
                         if (isGuest) {
                           onRequireAuthGate?.(
-                            '授業レビューと過去問メモの投稿には、在学生認証（.ac.jp）が必要です。',
-                            'レビュー投稿は在学生認証が必要です'
+                            'レビュー投稿には在学生認証が必要です。',
+                            '在学生認証が必要です'
                           );
                           return;
                         }

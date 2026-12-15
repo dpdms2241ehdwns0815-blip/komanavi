@@ -66,6 +66,8 @@ export function ChatPhotoProgressBadge({ progress = 0 }: { progress?: number }) 
 
 interface ChatUploadingPhotoBubbleProps {
   previewUrl: string;
+  /** When bundled (2..6 photos), renders a single album grid matching the final sent album bubble. */
+  previewUrls?: string[];
   progress?: number;
   width?: number;
   height?: number;
@@ -73,26 +75,71 @@ interface ChatUploadingPhotoBubbleProps {
 }
 
 /**
- * Optimistic uploading photo bubble that preserves the image's natural aspect ratio
- * from frame 0 and overlays a circular progress ring with the percentage label underneath.
+ * Optimistic uploading photo (or bundled album) bubble that preserves the final
+ * bubble geometry from frame 0 and overlays a circular progress ring with percentage.
  */
 export function ChatUploadingPhotoBubble({
   previewUrl,
+  previewUrls,
   progress = 0,
   width,
   height,
   caption,
 }: ChatUploadingPhotoBubbleProps) {
   const [measured, setMeasured] = useState<{ w: number; h: number } | null>(null);
+  const albumUrls = previewUrls && previewUrls.length >= 2 ? previewUrls.slice(0, 6) : null;
   const effW = width || measured?.w;
   const effH = height || measured?.h;
   const aspectStyle: React.CSSProperties | undefined =
     effW && effH ? { aspectRatio: `${effW} / ${effH}` } : undefined;
   const box = effW && effH ? getChatPhotoAspectSize(effW, effH, 260, 320) : null;
 
+  if (albumUrls) {
+    return (
+      <div className="flex flex-col items-end mt-1.5 kn-bubble-enter">
+        <div className="rounded-2xl overflow-hidden w-[min(68vw,272px)] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)]">
+          <div className="relative">
+            <div
+              className={`grid gap-[2px] bg-[#E5E8EB] ${
+                albumUrls.length >= 5 ? 'grid-cols-3' : 'grid-cols-2'
+              }`}
+            >
+              {albumUrls.map((url, idx) => {
+                const spanFull = albumUrls.length === 3 && idx === 0;
+                return (
+                  <div
+                    key={`${url}-${idx}`}
+                    className={`relative overflow-hidden bg-[#F2F4F6] ${
+                      spanFull ? 'col-span-2 aspect-[2/1]' : 'aspect-square'
+                    }`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={url}
+                      alt={`アップロード中の写真 (${idx + 1})`}
+                      className="w-full h-full object-cover opacity-90"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            <div className="absolute inset-0 bg-black/25 flex items-center justify-center pointer-events-none">
+              <ChatPhotoProgressBadge progress={progress} />
+            </div>
+          </div>
+          {caption && (
+            <div className="px-3 py-2 text-[13px] text-[var(--kn-text-primary)] leading-snug break-words whitespace-pre-wrap">
+              {caption}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col items-end mt-1.5 kn-bubble-enter">
-      <div className="w-fit max-w-[min(78%,280px)] rounded-[20px] rounded-tr-[6px] overflow-hidden border border-line-subtle bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)]">
+      <div className="w-fit max-w-[min(78%,280px)] rounded-[18px] rounded-tr-[6px] overflow-hidden border border-line-subtle bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)]">
         <div
           style={
             box
@@ -119,7 +166,7 @@ export function ChatUploadingPhotoBubble({
           </div>
         </div>
         {caption && (
-          <div className="px-3 py-1.5 text-[12.5px] text-ink-primary whitespace-pre-wrap max-w-[min(66vw,260px)]">
+          <div className="px-3 py-1.5 text-[13px] text-ink-primary whitespace-pre-wrap max-w-[min(66vw,260px)]">
             {caption}
           </div>
         )}
@@ -137,6 +184,17 @@ interface ChatSentPhotoThumbProps {
   failed?: boolean;
   maxW?: number;
   maxH?: number;
+}
+
+const decodedPhotoUrlSet = new Set<string>();
+
+function rememberDecodedPhotoUrl(url: string): void {
+  if (!url) return;
+  if (decodedPhotoUrlSet.size >= 400) {
+    const oldest = decodedPhotoUrlSet.values().next().value;
+    if (oldest) decodedPhotoUrlSet.delete(oldest);
+  }
+  decodedPhotoUrlSet.add(url);
 }
 
 /**
@@ -159,13 +217,19 @@ export function ChatSentPhotoThumb({
   const imgElRef = React.useRef<HTMLImageElement | null>(null);
   const box = getChatPhotoAspectSize(mediaWidth, mediaHeight, maxW, maxH);
   const hasKnownDims = Boolean(mediaWidth && mediaHeight && mediaWidth > 0 && mediaHeight > 0);
-  const isInstantLocal = Boolean(displaySrc && (displaySrc.startsWith('blob:') || displaySrc.startsWith('data:')));
+  const isInstantLocal = Boolean(
+    displaySrc &&
+      (displaySrc.startsWith('blob:') ||
+        displaySrc.startsWith('data:') ||
+        decodedPhotoUrlSet.has(displaySrc))
+  );
   const isImageReady = Boolean(displaySrc && (isInstantLocal || decodedSrc === displaySrc));
   const overlayProgress = displaySrc ? Math.max(downloadProgress, 92) : downloadProgress;
 
   React.useLayoutEffect(() => {
     const el = imgElRef.current;
     if (displaySrc && el && el.complete && el.naturalWidth > 0) {
+      rememberDecodedPhotoUrl(displaySrc);
       setDecodedSrc(displaySrc);
     }
   }, [displaySrc]);
@@ -181,12 +245,12 @@ export function ChatSentPhotoThumb({
       >
         {failed ? (
           <div className="px-3 py-2 text-center space-y-1">
-            <div className="text-[11.5px] font-semibold text-[#4E5968]">画像を読み込めません</div>
+            <div className="text-[12px] font-semibold text-[#4E5968]">画像を読み込めません</div>
             <div className="text-[11px] font-bold text-[#2563EB]">タップで再試行</div>
           </div>
-        ) : (
+        ) : downloadProgress > 0 ? (
           <ChatPhotoProgressBadge progress={downloadProgress} />
-        )}
+        ) : null}
       </div>
     );
   }
@@ -209,7 +273,10 @@ export function ChatSentPhotoThumb({
         unoptimized
         loading="eager"
         decoding="async"
-        onLoad={() => setDecodedSrc(displaySrc)}
+        onLoad={() => {
+          rememberDecodedPhotoUrl(displaySrc);
+          setDecodedSrc(displaySrc);
+        }}
         onError={() => cachedHttp.onImageError()}
         className={`block w-auto max-w-full max-h-[320px] h-auto object-contain transition-opacity duration-100 ${
           isImageReady ? 'opacity-100' : 'opacity-0'

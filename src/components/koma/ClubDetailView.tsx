@@ -145,7 +145,7 @@ export function ClubDetailView({
           >
             <AppIcon name="chevronLeft" className="w-4 h-4" />
           </button>
-          <span className="text-[13.5px] font-bold text-ink-primary leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">募集詳細</span>
+          <span className="text-[14px] font-bold text-ink-primary leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">募集詳細</span>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -269,7 +269,7 @@ export function ClubDetailView({
               <div className="p-3 rounded-2xl bg-[var(--kn-surface)] border border-line-subtle flex items-start gap-2">
                 <AppIcon name="bell" className="w-4 h-4 text-ink-primary shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[10.5px] font-bold text-[var(--kn-text-muted)]">お知らせ</div>
+                  <div className="text-[11px] font-bold text-[var(--kn-text-muted)]">お知らせ</div>
                   <p className="text-[12px] font-medium text-ink-primary leading-relaxed mt-0.5 break-words">
                     {room.pinnedAnnouncement}
                   </p>
@@ -281,7 +281,7 @@ export function ClubDetailView({
           {/* Section 2: Members */}
           <section className="p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[14.5px] font-bold text-ink-primary">
+              <h2 className="text-[15px] font-bold text-ink-primary">
                 メンバー <span className="font-num text-[var(--kn-text-muted)] ml-0.5">{members.length}</span>
               </h2>
               {room.joined && isManager && (
@@ -302,21 +302,21 @@ export function ClubDetailView({
                     <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={av.photoUrl} sizeClass="w-9 h-9 mt-0.5" />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[12.5px] font-bold text-ink-primary truncate">{m.name}</span>
+                        <span className="text-[13px] font-bold text-ink-primary truncate">{m.name}</span>
                         <span className="text-[11px] text-[var(--kn-text-muted)] truncate">{m.campusMeta}</span>
                         {m.role === 'manager' && (
-                          <span className="px-1.5 py-[1px] rounded bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[9px] font-bold shrink-0">
+                          <span className="px-1.5 py-[1px] rounded bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0">
                             マネージャー
                           </span>
                         )}
                         {m.role === 'sub_manager' && (
-                          <span className="px-1.5 py-[1px] rounded kn-chat-sub-manager text-[9px] font-bold shrink-0">
+                          <span className="px-1.5 py-[1px] rounded kn-chat-sub-manager text-[11px] font-bold shrink-0">
                             副マネージャー
                           </span>
                         )}
                       </div>
                       {m.intro && (
-                        <p className="text-[11.5px] text-ink-secondary line-clamp-1 mt-0.5">{m.intro}</p>
+                        <p className="text-[12px] text-ink-secondary line-clamp-1 mt-0.5">{m.intro}</p>
                       )}
                     </div>
                   </div>
@@ -337,7 +337,7 @@ export function ClubDetailView({
           {/* Section 3: Schedules & Meetups */}
           <section className="p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[14.5px] font-bold text-ink-primary">
+              <h2 className="text-[15px] font-bold text-ink-primary">
                 日程・集合予定 <span className="font-num text-[var(--kn-text-muted)] ml-0.5">{schedules.length}</span>
               </h2>
               {room.joined && (
@@ -370,11 +370,11 @@ export function ClubDetailView({
                       className="p-3 rounded-2xl bg-[var(--kn-surface)] border border-line-subtle flex items-center gap-3"
                     >
                       <div className="w-12 py-1.5 rounded-xl bg-[#FFFFFF] border border-line-subtle text-center shrink-0">
-                        <div className="text-[9px] font-bold text-[var(--kn-text-muted)]">{sch.dateMonth}</div>
+                        <div className="text-[11px] font-bold text-[var(--kn-text-muted)]">{sch.dateMonth}</div>
                         <div className="font-num text-[15px] font-extrabold text-ink-primary leading-tight">
                           {sch.dateDay}
                         </div>
-                        <div className="text-[9px] font-semibold text-[var(--kn-text-muted)]">{sch.dateWeekday}</div>
+                        <div className="text-[11px] font-semibold text-[var(--kn-text-muted)]">{sch.dateWeekday}</div>
                       </div>
                       <div className="flex-1 min-w-0 space-y-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -391,7 +391,7 @@ export function ClubDetailView({
                         </div>
                         <div className="flex items-center gap-1.5 pt-0.5">
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
                               isEnded
                                 ? 'bg-[#E5E8EB] text-ink-secondary'
                                 : isFull
@@ -405,7 +405,7 @@ export function ClubDetailView({
                             <button
                               type="button"
                               onClick={() => onToggleEndSchedule(sch.id)}
-                              className="text-[10px] font-semibold text-[var(--kn-text-muted)] underline hover:text-ink-primary"
+                              className="text-[11px] font-semibold text-[var(--kn-text-muted)] underline hover:text-ink-primary"
                             >
                               {isEnded ? '再開' : '終了にする'}
                             </button>
@@ -450,14 +450,14 @@ export function ClubDetailView({
           }`}
         >
           <AppIcon name="bookmark" className="w-4 h-4" />
-          <span className="font-num text-[10px] font-bold mt-0.5">{interestCount}</span>
+          <span className="font-num text-[11px] font-bold mt-0.5">{interestCount}</span>
         </button>
 
         {room.joined ? (
           <button
             type="button"
             onClick={onOpenChat}
-            className="flex-1 min-w-0 py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13.5px] font-bold shadow-sm truncate smooth-tap"
+            className="flex-1 min-w-0 py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-sm truncate smooth-tap"
           >
             全体トークルームへ ({room.messages.length})
           </button>
@@ -481,7 +481,7 @@ export function ClubDetailView({
           <button
             type="button"
             onClick={() => setConfirmJoinOpen(true)}
-            className="flex-1 min-w-0 py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13.5px] font-bold shadow-sm smooth-tap"
+            className="flex-1 min-w-0 py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-sm smooth-tap"
           >
             {room.joinApprovalRequired ? '参加を申請する' : '参加する'}
           </button>
@@ -507,7 +507,7 @@ export function ClubDetailView({
           <div onClick={() => setAllMembersOpen(false)} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
           <div className="relative w-full max-w-full max-h-[75dvh] bg-[#FFFFFF] rounded-t-3xl flex flex-col overflow-hidden anim-up">
             <div className="px-5 py-3.5 border-b border-line-subtle flex items-center justify-between">
-              <h3 className="text-[14.5px] font-bold text-ink-primary">メンバー ({members.length}名)</h3>
+              <h3 className="text-[15px] font-bold text-ink-primary">メンバー ({members.length}名)</h3>
               <button
                 type="button"
                 onClick={() => setAllMembersOpen(false)}
@@ -524,20 +524,20 @@ export function ClubDetailView({
                     <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={av.photoUrl} sizeClass="w-9 h-9" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[12.5px] font-bold text-ink-primary">{m.name}</span>
+                        <span className="text-[13px] font-bold text-ink-primary">{m.name}</span>
                         <span className="text-[11px] text-[var(--kn-text-muted)]">{m.campusMeta}</span>
                         {m.role === 'manager' && (
-                          <span className="px-1.5 py-[1px] rounded bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[9px] font-bold">
+                          <span className="px-1.5 py-[1px] rounded bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold">
                             マネージャー
                           </span>
                         )}
                         {m.role === 'sub_manager' && (
-                          <span className="px-1.5 py-[1px] rounded kn-chat-sub-manager text-[9px] font-bold">
+                          <span className="px-1.5 py-[1px] rounded kn-chat-sub-manager text-[11px] font-bold">
                             副マネージャー
                           </span>
                         )}
                       </div>
-                      {m.intro && <p className="text-[11.5px] text-ink-secondary mt-0.5">{m.intro}</p>}
+                      {m.intro && <p className="text-[12px] text-ink-secondary mt-0.5">{m.intro}</p>}
                     </div>
                   </div>
                 );
@@ -571,7 +571,7 @@ export function ClubDetailView({
                   key={k.id}
                   type="button"
                   onClick={() => setSchKind(k.id)}
-                  className={`py-2 rounded-xl text-[11.5px] font-bold border ${
+                  className={`py-2 rounded-xl text-[12px] font-bold border ${
                     schKind === k.id
                       ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
                       : 'bg-[var(--kn-surface)] border-line-subtle text-ink-secondary'

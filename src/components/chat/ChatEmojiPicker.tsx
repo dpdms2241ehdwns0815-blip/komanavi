@@ -84,7 +84,7 @@ export function ChatEmojiPicker({
     <div
       ref={pickerRef}
       data-chat-emoji-picker="true"
-      className={`${className} px-3 pt-2 pb-2.5 rounded-[22px] bg-[#FFFFFF] shadow-[0_8px_26px_rgba(25,31,40,0.12)] ring-1 ring-black/[0.06] shrink-0 anim-fade select-none`}
+      className={`${className} px-3 pt-2 pb-2.5 rounded-[18px] bg-[#FFFFFF] shadow-[0_8px_26px_rgba(25,31,40,0.12)] ring-1 ring-black/[0.06] shrink-0 anim-fade select-none`}
     >
       {/* Category Tabs */}
       <div

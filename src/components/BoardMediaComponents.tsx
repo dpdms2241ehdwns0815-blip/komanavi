@@ -106,7 +106,7 @@ export function BoardFeedMediaStrip({
             height={img.height || 600}
           />
           {img.mode === 'hd' && (
-            <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/65 text-white text-[10px] font-bold tracking-wide">
+            <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/65 text-white text-[11px] font-bold tracking-wide">
               HD
             </span>
           )}
@@ -198,7 +198,7 @@ export function BoardDetailImageGallery({
               objectFit="contain"
             />
             {img.mode === 'hd' && (
-              <span className="absolute bottom-2 right-2 z-20 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10.5px] font-bold">
+              <span className="absolute bottom-2 right-2 z-20 px-2 py-0.5 rounded-md bg-black/70 text-white text-[11px] font-bold">
                 HD
               </span>
             )}
@@ -287,7 +287,7 @@ export function BoardExternalEmbedCard({
           target="_blank"
           rel="noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
-          className="px-3 py-2 flex items-center justify-between gap-2 min-w-0 text-[11.5px] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] transition-colors"
+          className="px-3 py-2 flex items-center justify-between gap-2 min-w-0 text-[12px] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] transition-colors"
         >
           <span className="min-w-0 flex-1 truncate font-medium text-[var(--kn-text-primary)]">
             {parsed.host}
@@ -427,7 +427,7 @@ export function BoardImageLightboxModal({
               {safeIdx + 1} / {images.length}
             </span>
             {current.mode === 'hd' && (
-              <span className="px-1.5 py-0.5 rounded-md bg-white/15 text-white text-[10.5px] font-bold">
+              <span className="px-1.5 py-0.5 rounded-md bg-white/15 text-white text-[11px] font-bold">
                 HD
               </span>
             )}
@@ -527,20 +527,33 @@ export function BoardImageLightboxModal({
 
         <div
           onClick={(e) => e.stopPropagation()}
-          className="px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom,0px))] flex items-center justify-center gap-1.5 shrink-0"
+          className="px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom,0px))] flex flex-col items-center justify-center gap-2 shrink-0"
         >
-          {images.length > 1 &&
-            images.map((_, dotIdx) => (
-              <button
-                key={dotIdx}
-                type="button"
-                aria-label={`${dotIdx + 1}枚目の画像`}
-                onClick={() => onChangeIndex(dotIdx)}
-                className={`h-1.5 rounded-full transition-[width,background-color] ${
-                  dotIdx === safeIdx ? 'w-5 bg-white' : 'w-1.5 bg-white/40'
-                }`}
-              />
-            ))}
+          {(saveState === 'saved' || saveState === 'error') && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="px-4 py-2 rounded-full bg-[#191F28]/95 border border-white/15 text-white text-[13px] font-semibold inline-flex items-center gap-1.5 shadow-[0_6px_20px_rgba(0,0,0,0.4)] anim-fade"
+            >
+              {saveState === 'saved' && <AppIcon name="check" className="w-4 h-4 text-[#4ADE80] shrink-0" />}
+              <span>{saveState === 'saved' ? '画像を保存しました' : '画像を保存できませんでした'}</span>
+            </div>
+          )}
+          {images.length > 1 && (
+            <div className="flex items-center justify-center gap-1.5">
+              {images.map((_, dotIdx) => (
+                <button
+                  key={dotIdx}
+                  type="button"
+                  aria-label={`${dotIdx + 1}枚目の画像`}
+                  onClick={() => onChangeIndex(dotIdx)}
+                  className={`h-1.5 rounded-full transition-[width,background-color] ${
+                    dotIdx === safeIdx ? 'w-5 bg-white' : 'w-1.5 bg-white/40'
+                  }`}
+                />
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </ModalPortal>

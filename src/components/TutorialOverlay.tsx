@@ -262,7 +262,7 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     speech: '先生の5軸評価と指導スタイルをすぐ確認できます。',
     speechAfter: '教授プロフィールを開きました。担当科目の傾向を比べる時にも便利です。',
     explainLines: [
-      '伝達力・対応・公平性・指導力・対策のしやすさを\n五角形チャートでひと目で見比べられます。',
+      '伝達力・対応・公平性・指導力・対策のしやすさを\n5項目の評価グラフでひと目で見比べられます。',
       '同じ先生が担当している他の講義もまとめて見られますよ。',
     ],
     mode: 'action',
@@ -273,7 +273,7 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
       {
         targetId: 'tutorial-prof-profile-btn',
         dialogueLines: [
-          '先生によって授業のスタイルも変わりますよね。\n上の「教授プロフィール ›」をタップしてみてください。',
+          '先生によって授業のスタイルも変わりますよね。\n光っている「教授プロフィール ›」をタップしてみてください。',
         ],
         prompt: '「教授プロフィール ›」をタップします',
         tapLabel: '「教授プロフィール ›」をタップ',
@@ -338,21 +338,21 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-board-sort',
     tag: '掲示板',
     title: '⑨ 掲示板・授業タグを使う',
-    speech: '10個の公式掲示板とミニ板で、授業の質問や取引ができます。',
+    speech: '8個の公式掲示板とミニ板で、授業の質問や取引ができます。',
     speechAfter: '人気順に並びました。よく使う板は「最近訪問」や「お気に入り」にまとまります。',
     explainLines: [
-      '「10個の公式掲示板」に加えて、投稿時に時間割の\n「#講義名」タグを付けるとタップで授業ごとに絞り込めます。',
-      'フリマは「募集中 → 取引中 → 取引完了」まで\n1タップで切り替えられ、希望テーマの「ミニ板」も申請できます。',
+      '「8個の公式掲示板」に加えて、投稿時に時間割の\n「#講義名」タグを付けるとタップで授業ごとに絞り込めます。',
+      'フリマは「募集中 → 取引中 → 取引完了」まで\n1タップで切り替えられ、希望テーマの「ミニ板」もすぐ開設できます。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
     needsRecovery: true,
-    whatIsIt: '10個の公式掲示板とミニ板で、#講義名タグ付きの質問や取引ができます。',
+    whatIsIt: '8個の公式掲示板とミニ板で、#講義名タグ付きの質問や取引ができます。',
     subActions: [
       {
         targetId: 'tutorial-board-sort',
         dialogueLines: [
-          'ホームには「10個の公式掲示板」と「ミニ板」、\n自分の時間割とつながる「#講義名」タグがあります。',
+          'ホームには「8個の公式掲示板」と「ミニ板」、\n自分の時間割とつながる「#講義名」タグがあります。',
           '右上の「人気」をタップして並べ替えてみてください。',
         ],
         prompt: '「人気」をタップします',
@@ -502,62 +502,194 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
   },
 ];
 
-const GUEST_STEP_OVERRIDES: Record<string, { speech: string; speechAfter?: string; explainLines?: string[] }> = {
+interface GuestStepOverride {
+  tag?: string;
+  speech: string;
+  speechAfter?: string;
+  explainLines?: string[];
+  whatIsIt?: string;
+  keepOverlayOnAdvance?: boolean;
+  subActions?: TutorialSubAction[];
+  sequentialPopups?: TutorialSequentialPopupCard[];
+}
+
+const GUEST_STEP_OVERRIDES: Record<string, GuestStepOverride> = {
   course_search: {
-    speech: 'ゲストでも講義検索と時間割登録を試せます。登録するとクラウドにも残ります。',
+    speech: '登録なしでもシラバスと先輩レビューを検索して、時間割に追加できます。',
+    speechAfter: '講義詳細が開きました。評価基準やレビューを見比べて、そのまま時間割に追加できます。',
+    whatIsIt: 'ゲストのままシラバス検索・レビュー閲覧・時間割登録まで試せます。',
     explainLines: [
-      'ゲストのまま講義検索と時間割登録を試せます。',
-      '.ac.jp認証で登録すると機種変更しても\n同じ時間割をそのまま引き継げますよ。',
+      'ゲストのまま講義検索と時間割登録がすぐ使えます。',
+      '.ac.jp認証で会員登録すると機種変更しても\n同じ時間割をクラウドから引き継げます。',
+    ],
+    subActions: [
+      {
+        targetId: 'tutorial-course-search-btn',
+        dialogueLines: [
+          'まずは登録なしですぐ使える講義検索を見てみましょう。\n右上の「講義検索」をタップしてください。',
+        ],
+        prompt: '右上の「講義検索」をタップします',
+        tapLabel: '「講義検索」をタップ',
+      },
+      {
+        targetId: 'tutorial-course-card',
+        dialogueLines: [
+          '大学のシラバスとレビューが並んでいます。\n上の講義カードを1つタップしてみてください。',
+        ],
+        prompt: '講義カードを1つタップします',
+        tapLabel: '講義カードをタップ',
+      },
     ],
   },
   timetable_import: {
-    speech: 'AI時間割読取はゲスト1日5回、会員登録すると1日10回使えます。',
+    speech: 'スクショやPDFから時間割を自動登録できます（ゲスト1日5回・会員1日10回）。',
+    speechAfter: 'サンプルの5科目を時間割に登録しました。ガイド終了後に元の状態へ戻ります。',
+    whatIsIt: '履修画面のスクショやPDFから時間割を自動作成できます。',
     explainLines: [
-      'ゲストは1日5回、会員登録すると1日10回使えます。',
-      '登録するとAI枠が1日10回に増えて、\n時間割や出欠もクラウドに保存されます。',
+      'AI時間割読取はゲスト1日5回、\n.ac.jp会員登録すると1日10回使えます。',
+      '登録するとAI枠が増えるだけでなく、\n時間割や出欠データもクラウドに自動保存されます。',
+    ],
+    subActions: [
+      {
+        targetId: 'tutorial-timetable-import',
+        dialogueLines: [
+          'スクショやPDFから時間割をまとめて登録できます。\n右上の「管理」をタップしてみてください。',
+        ],
+        prompt: '右上の「管理」をタップします',
+        tapLabel: '管理',
+      },
+      {
+        targetId: 'tutorial-tools-import-btn',
+        dialogueLines: [
+          'メニューが開きました。\n「時間割AI自動取込」をタップしてください。',
+        ],
+        prompt: '「時間割AI自動取込」をタップします',
+        tapLabel: '時間割AI自動取込',
+      },
+      {
+        targetId: 'tutorial-import-sample-btn',
+        dialogueLines: [
+          '手元に画像がなくても大丈夫です。\n「サンプルで試す」で読み取りを体験してみましょう。',
+        ],
+        prompt: '「サンプルで試す」をタップします',
+        tapLabel: 'サンプルで試す',
+      },
+      {
+        targetId: 'tutorial-import-sample-read',
+        prompt: 'サンプルを読み取ります',
+        tapLabel: '読み取る',
+      },
+      {
+        targetId: 'tutorial-import-apply-btn',
+        dialogueLines: [
+          '科目と教室が自動で読み取られました。\n下のボタンをタップして時間割に入れてみましょう。',
+        ],
+        prompt: '時間割に登録します',
+        tapLabel: '時間割に登録',
+      },
+    ],
+    sequentialPopups: [],
+  },
+  timetable_course: {
+    speech: '登録したコマをタップすると、出欠・課題・試験対策をまとめて確認できます。',
+    whatIsIt: '時間割のコマから出欠・課題・試験対策へすぐアクセスできます。',
+    subActions: [
+      {
+        targetId: 'tutorial-timetable-course',
+        dialogueLines: [
+          '時間割のコマをタップすると、\n出欠記録や試験対策がすぐ開きます。',
+          '光っている講義コマをタップしてみてください。',
+        ],
+        prompt: '光っている講義コマをタップします',
+        tapLabel: '講義コマをタップ',
+      },
     ],
   },
   timetable_attendance: {
-    speech: '出欠・課題とD-Day通知はゲストでも使えて、登録後にクラウドへ引き継げます。',
+    speech: '出欠カウントと課題D-Dayはゲストでも使え、登録後にクラウドへ引き継げます。',
+    speechAfter: '欠席カウントを更新しました。お試しで増やした数はガイド終了時に元へ戻ります。',
+    whatIsIt: '出席・遅刻・欠席と課題の締切を授業ごとに記録できます。',
     explainLines: [
-      '出欠カウントや課題D-Dayは端末に保存されて、\n登録なしですぐ試せます。',
-      'あとから会員登録すると、\nそのままクラウドへバックアップされますよ。',
+      '出欠カウントや課題D-Dayは端末に保存され、\n登録なしですぐ管理できます。',
+      'あとから.ac.jpで会員登録すると、\n記録した出欠や課題もそのままクラウドへ引き継げます。',
+    ],
+    subActions: [
+      {
+        targetId: 'tutorial-attendance-plus',
+        dialogueLines: [
+          '出欠カウントや課題D-Dayもゲストのまま記録できます。\n欠席の横にある「＋」をタップしてみてください。',
+        ],
+        prompt: '欠席の「＋」をタップします',
+        tapLabel: '欠席の「＋」をタップ',
+      },
     ],
   },
   past_exam_ai: {
-    speech: 'AI試験対策はゲスト1日5回、会員登録すると1日10回使えます。',
+    speech: 'シラバスから試験対策を8項目に整理します（ゲスト1日5回・会員1日10回）。',
+    speechAfter: '8項目すべてが開きました。出題形式や持込条件を試験前にすぐ見返せます。',
+    whatIsIt: '講義ごとの試験形式・頻出論点・持込条件を8項目に整理します。',
+    keepOverlayOnAdvance: false,
     explainLines: [
-      'ゲストはAI分析を1日5回まで試せます。',
-      '会員登録すると1日10回まで使えますよ。',
+      '試験形式や重点ポイントを8項目で確認できます。\nAI分析はゲスト1日5回まで試せます。',
+      '.ac.jpで会員登録すると1日10回まで増えて、\nAIチューターへの個別質問もフル活用できます。',
+    ],
+    subActions: [
+      {
+        targetId: 'tutorial-past-exam-more',
+        dialogueLines: [
+          'この授業の試験対策が8項目にまとまっています。\n「もっと見る ∨」をタップして全部開いてみましょう。',
+        ],
+        prompt: '「もっと見る ∨」をタップします',
+        tapLabel: '「もっと見る ∨」をタップ',
+      },
     ],
   },
   my_ai_tutor: {
     speech: 'AIチューターはゲストでも試せて、会員登録すると1日10回になります。',
     explainLines: [
       'AIチューターで授業の疑問をそのまま質問できます。',
-      '.ac.jp認証をすると1日10回に増えて、\n質問の履歴も引き継げますよ。',
-    ],
-  },
-  messages_meetup_pin: {
-    speech: '在学生認証をすると、同じ大学の仲間とトークや位置共有ができます。',
-    explainLines: [
-      'トークや位置共有には在学生認証が必要です。',
-      '認証が終わると同じ大学の仲間とやり取りできます。',
+      '.ac.jp認証をすると1日10回に増えて、\n質問の履歴も引き継げます。',
     ],
   },
   home_board_sort: {
-    speech: 'ゲストは一覧と詳細4件まで試せます。.ac.jp認証で投稿やフリマも使えます。',
+    tag: '学内掲示板',
+    speech: 'ゲストは8個の公式掲示板の一覧と詳細4件まで閲覧できます。',
+    speechAfter: '人気順に並び替えました。大学ごとのリアルな授業情報が見られます。',
+    whatIsIt: 'ゲストは一覧と詳細4件まで閲覧でき、.ac.jp認証で投稿・過去問・フリマが解放されます。',
     explainLines: [
-      'ゲストでは掲示板の一覧と詳細（4件まで）を試せます。',
-      '.ac.jp認証をすると、投稿・コメント・過去問・フリマまで\nすべて使えますよ。',
+      '8個の公式掲示板はゲストでも一覧と\n投稿詳細（4件まで）を閲覧できます。',
+      '.ac.jp認証をすると、投稿・コメント・\n過去問共有・フリマ・ミニ板作成まで全機能が使えます。',
+    ],
+    subActions: [
+      {
+        targetId: 'tutorial-board-sort',
+        dialogueLines: [
+          'ホームの掲示板では同じ大学の学生の投稿を見られます。\n右上の「人気」をタップして並べ替えてみましょう。',
+        ],
+        prompt: '右上の「人気」をタップします',
+        tapLabel: '「人気」をタップ',
+      },
     ],
   },
   koma_community_entry: {
-    speech: '募集やフィードへの参加には在学生認証が必要です。',
-    speechAfter: '在学生認証をすると、募集やフィードもすぐに使えます。',
+    tag: 'コマ友（在学生限定）',
+    speech: '同じ大学の在学生が集まる募集・フィード機能です（.ac.jp認証後に利用可能）。',
+    speechAfter: 'コマ友の案内画面が開きました。ゲスト向けガイド全7ステップは以上です。',
+    whatIsIt: '.ac.jp在学生限定で、3名以上の募集グループや空きコマフィードを利用できます。',
     explainLines: [
-      '同じ大学の.ac.jp在学生だけで、\n3名以上の募集やフィードを利用できます。',
-      '認証が終わるとすぐに参加できますよ。',
+      'コマ友は同じ大学の.ac.jp在学生限定で、\n3名以上の募集グループや140字フィードを楽しめます。',
+      'ゲスト向けガイド全7ステップは以上です。\nまずは時間割と講義検索から気軽に使ってみてください。',
+    ],
+    subActions: [
+      {
+        targetId: 'tutorial-komatomo-entry',
+        dialogueLines: [
+          '最後のステップです。同じ大学の在学生が集まる\n「コマ友」タブを見てみましょう。',
+          '右下の「コマ友」アイコンをタップしてください。',
+        ],
+        prompt: '右下の「コマ友」タブをタップします',
+        tapLabel: '「コマ友」タブをタップ',
+      },
     ],
   },
 };
@@ -571,35 +703,23 @@ export function getInteractiveTutorialSteps(isGuest: boolean): TutorialStepDef[]
     const ov = GUEST_STEP_OVERRIDES[step.id];
     const cleanTitle = step.title.replace(/^[①-⑩\d.]+\s*/, '');
     const numberedTitle = `${CIRCLED_NUMS[idx] ?? `${idx + 1}.`} ${cleanTitle}`;
-    const isLastGuestStep = idx === GUEST_TUTORIAL_STEP_META.length - 1;
-    const filteredSubActions =
-      isLastGuestStep && step.id === 'koma_community_entry'
-        ? [
-            {
-              targetId: 'tutorial-komatomo-entry',
-              dialogueLines: [
-                '最後のステップです。同じ大学の学生が集まる\n「コマ友」タブを見てみましょう。',
-                '右下の「コマ友」アイコンをタップしてください。',
-              ],
-              prompt: '右下の「コマ友」タブアイコンをタップして開きます。',
-              tapLabel: '「コマ友」タブをタップ',
-            },
-          ]
-        : step.subActions;
     if (!ov) {
       return {
         ...step,
         title: numberedTitle,
-        subActions: filteredSubActions,
       };
     }
     return {
       ...step,
       title: numberedTitle,
+      tag: ov.tag ?? step.tag,
       speech: ov.speech,
-      subActions: filteredSubActions,
+      whatIsIt: ov.whatIsIt ?? step.whatIsIt,
+      subActions: ov.subActions ?? step.subActions,
+      keepOverlayOnAdvance: ov.keepOverlayOnAdvance ?? step.keepOverlayOnAdvance,
       ...(ov.speechAfter ? { speechAfter: ov.speechAfter } : {}),
       ...(ov.explainLines ? { explainLines: ov.explainLines } : {}),
+      ...(ov.sequentialPopups !== undefined ? { sequentialPopups: ov.sequentialPopups } : {}),
     };
   });
 }
@@ -608,7 +728,7 @@ export function getInteractiveTutorialSteps(isGuest: boolean): TutorialStepDef[]
 function SequentialLineReveal({
   text,
   revealKey,
-  className = 'text-[11.5px] font-semibold text-ink-primary leading-[1.58]',
+  className = 'text-[12px] font-semibold text-ink-primary leading-[1.58]',
 }: {
   text: string;
   revealKey: string;
@@ -619,26 +739,16 @@ function SequentialLineReveal({
       .split('\n')
       .map((s) => s.trim())
       .filter(Boolean);
-    if (manual.length >= 2) return manual.slice(0, 2);
+    if (manual.length >= 2) return manual.slice(0, 3);
     const flat = manual[0] ?? text.trim();
-    if (flat.length <= 28) return [flat];
-    // Split naturally into 2 clean lines near midpoint punctuation or halfway
-    const mid = Math.floor(flat.length / 2);
-    let splitAt = -1;
-    for (let offset = 0; offset < 12; offset++) {
-      const rightIdx = mid + offset;
-      const leftIdx = mid - offset;
-      if (rightIdx < flat.length - 4 && /[。、・\s]/.test(flat[rightIdx])) {
-        splitAt = rightIdx + 1;
-        break;
-      }
-      if (leftIdx > 6 && /[。、・\s]/.test(flat[leftIdx])) {
-        splitAt = leftIdx + 1;
-        break;
-      }
+    if (!flat) return [];
+    // Split only at a real Japanese sentence boundary (`。`) when both halves are substantial
+    // so words are never chopped mid-token and single-character orphans never occur.
+    const periodIdx = flat.indexOf('。');
+    if (periodIdx >= 7 && flat.length - (periodIdx + 1) >= 8) {
+      return [flat.slice(0, periodIdx + 1).trim(), flat.slice(periodIdx + 1).trim()].filter(Boolean);
     }
-    if (splitAt === -1) splitAt = mid;
-    return [flat.slice(0, splitAt).trim(), flat.slice(splitAt).trim()].filter(Boolean);
+    return [flat];
   }, [text]);
 
   return (
@@ -717,7 +827,7 @@ function useTutorialPopOut() {
       lockKeyRef.current = key;
       setExiting(true);
       setMaskExiting(opts?.withMask ?? true);
-      timerRef.current = window.setTimeout(finish, 200);
+      timerRef.current = window.setTimeout(finish, 150);
     },
     [finish]
   );
@@ -774,7 +884,7 @@ function useTutorialBeatPop() {
       nextRef.current = next;
       lockKeyRef.current = key;
       setBeatExiting(true);
-      timerRef.current = window.setTimeout(finishBeat, 150);
+      timerRef.current = window.setTimeout(finishBeat, 125);
     },
     [finishBeat]
   );
@@ -818,7 +928,7 @@ export function TutorialOverlay({
             <button
               type="button"
               onClick={() => popOut(onFinish, { lockKey: 'intro:close' })}
-              className="px-3 py-1 kn-control bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
+              className="px-3 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] transition-colors smooth-tap"
             >
               スキップ
             </button>
@@ -827,11 +937,13 @@ export function TutorialOverlay({
           <div className="mt-3 flex items-center gap-3 text-left p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)]">
             <UserAvatar doodleIdx={customPhotoUrl ? 0 : doodleIdx} sizeClass="w-12 h-12" />
             <div className="min-w-0">
-              <div className="text-[13.5px] font-bold text-[var(--kn-text-primary)]">
-                {isGuest ? 'ゲスト利用中' : `${nickname.trim() || '学生'}さん`}
+              <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">
+                {isGuest ? 'ゲストモードで体験中' : `${nickname.trim() || '学生'}さん`}
               </div>
               <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 leading-snug">
-                {stepList.length}つの機能を、実際に触りながら見られます。
+                {isGuest
+                  ? `登録なしで使える機能を中心に、${stepList.length}ステップで体験できます。`
+                  : `${stepList.length}個の機能を、実際に触りながら見られます。`}
               </p>
             </div>
           </div>
@@ -846,12 +958,12 @@ export function TutorialOverlay({
                     key={step.id}
                     type="button"
                     onClick={() => setSelectedQuest(i)}
-                    className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold text-left truncate flex items-center justify-between gap-1 smooth-tap ${
+                    className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold text-left truncate flex items-center justify-between gap-1 transition-colors smooth-tap ${
                       active
                         ? 'crayon-green-badge border-transparent'
                         : done
-                          ? 'bg-[var(--kn-surface-subtle)] border-transparent text-[var(--kn-text-primary)]'
-                          : 'bg-[var(--kn-surface-subtle)] border-transparent text-[var(--kn-text-secondary)]'
+                          ? 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border-transparent text-[var(--kn-text-primary)]'
+                          : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border-transparent text-[var(--kn-text-secondary)]'
                     }`}
                   >
                     <span className="truncate">{i + 1}. {step.tag}</span>
@@ -861,14 +973,14 @@ export function TutorialOverlay({
               })}
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] space-y-1.5">
+            <div key={activeStep.id} className="p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] space-y-1.5 tutorial-beat-pop-in">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">{activeStep.title}</span>
                 <span className="px-2 py-0.5 kn-tag crayon-neutral-badge shrink-0">
                   {activeStep.chapterTag}
                 </span>
               </div>
-              <p className="text-[11.5px] text-[var(--kn-text-secondary)] leading-[1.55]">{activeStep.speech}</p>
+              <p className="text-[12px] text-[var(--kn-text-secondary)] leading-[1.55]">{activeStep.speech}</p>
             </div>
           </div>
 
@@ -876,14 +988,14 @@ export function TutorialOverlay({
             <button
               type="button"
               onClick={() => popOut(onFinish, { lockKey: 'intro:close' })}
-              className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] text-[12px] font-semibold text-[var(--kn-text-secondary)] smooth-tap"
+              className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] transition-colors smooth-tap"
             >
               あとで
             </button>
             <button
               type="button"
               onClick={() => popOut(() => onStartLiveTour(selectedQuest), { lockKey: 'intro:start' })}
-              className="flex-1 py-2.5 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12.5px] font-bold smooth-tap"
+              className="flex-1 py-2.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap tutorial-next-bounce"
             >
               始める ›
             </button>
@@ -953,10 +1065,19 @@ export function TutorialLiveCoachHud({
   const [phase, setPhase] = useState<'prompt' | 'explain_popup'>('prompt');
   const [popupSubIdx, setPopupSubIdx] = useState(0);
   const [peekScreen, setPeekScreen] = useState(false);
+  const [tapBurst, setTapBurst] = useState<{ key: number; x: number; y: number } | null>(null);
   const { exiting, maskExiting, popOut, cancel: cancelPopOut, onAnimationEnd } = useTutorialPopOut();
   const { beatExiting, triggerBeatPop, cancelBeatPop, onBeatAnimationEnd } = useTutorialBeatPop();
   const previousChapterRef = useRef(chapterIdx);
   const [chapterEffect, setChapterEffect] = useState<{ key: number; direction: 'forward' | 'back' } | null>(null);
+
+  useLayoutEffect(() => {
+    const el = hudCardRef.current;
+    if (!el || el.offsetHeight <= 0) return;
+    if (Math.abs(el.offsetHeight - hudMeasuredH) > 4) {
+      setHudMeasuredH(el.offsetHeight);
+    }
+  }, [placementReady, phase, stepIdx, displayedSubIdx, dialogueBeatIdx, hudMeasuredH]);
 
   useLayoutEffect(() => {
     const direction = getTutorialChapterDirection(previousChapterRef.current, chapterIdx);
@@ -1030,6 +1151,7 @@ export function TutorialLiveCoachHud({
     let observedScroller: HTMLElement | null = null;
     let aligned = false;
     let smoothScrollUntilMs = 0;
+    let smoothScrollStableFrames = 0;
     let previousRect: DOMRect | null = null;
     let motionFrames = 0;
     let stableFrames = 0;
@@ -1095,7 +1217,8 @@ export function TutorialLiveCoachHud({
       if (scroller && needsScrollAlign && (!aligned || !scrollLockedRef.current)) {
         scrollLockedRef.current = false;
         aligned = true;
-        smoothScrollUntilMs = performance.now() + 620;
+        smoothScrollUntilMs = performance.now() + 400;
+        smoothScrollStableFrames = 0;
         const targetTop = scroller.scrollTop + rect.top - clip.top - (clip.height - rect.height) / 2;
         scroller.scrollTo({
           top: Math.max(0, targetTop),
@@ -1106,18 +1229,25 @@ export function TutorialLiveCoachHud({
       }
       aligned = true;
 
-      // Hold coordinate placement while smooth scroll settles so CSS transitions don't fight per-frame setState
+      // Hold coordinate placement while smooth scroll settles, releasing immediately once stationary for 2 frames
       if (smoothScrollUntilMs > 0) {
         if (performance.now() < smoothScrollUntilMs) {
           const movedDuringScroll =
             previousRect !== null && Math.abs(rect.top - previousRect.top) >= 0.5;
           previousRect = rect;
-          if (movedDuringScroll || performance.now() < smoothScrollUntilMs - 180) {
+          if (movedDuringScroll) {
+            smoothScrollStableFrames = 0;
+            scheduleMeasure();
+            return;
+          }
+          smoothScrollStableFrames += 1;
+          if (smoothScrollStableFrames < 2) {
             scheduleMeasure();
             return;
           }
         }
         smoothScrollUntilMs = 0;
+        smoothScrollStableFrames = 0;
         previousRect = null;
         motionFrames = 0;
         stableFrames = 0;
@@ -1140,7 +1270,7 @@ export function TutorialLiveCoachHud({
         }
         animCursor = animCursor.parentElement;
       }
-      if (entranceAnimating && animWaitFrames < 20) {
+      if (entranceAnimating && animWaitFrames < 14) {
         animWaitFrames += 1;
         stableFrames = 0;
         scheduleMeasure();
@@ -1150,10 +1280,11 @@ export function TutorialLiveCoachHud({
 
       if (!waitRectStable(rect)) return;
 
-      const left = Math.max(origin.left, clip.left, rect.left - 4);
-      const top = Math.max(origin.top, clip.top, rect.top - 4);
-      const right = Math.min(origin.right, clip.right, rect.right + 4);
-      const bottom = Math.min(origin.bottom, clip.bottom, rect.bottom + 4);
+      const edgeInset = 6;
+      const left = Math.max(origin.left + edgeInset, clip.left, rect.left - 3);
+      const top = Math.max(origin.top + edgeInset, clip.top, rect.top - 3);
+      const right = Math.min(origin.right - edgeInset, clip.right, rect.right + 3);
+      const bottom = Math.min(origin.bottom - edgeInset, clip.bottom, rect.bottom + 3);
       if (right <= left || bottom <= top) {
         scrollLockedRef.current = false;
         setBox(null);
@@ -1357,6 +1488,13 @@ export function TutorialLiveCoachHud({
       }
 
       tappedGuardRef.current = true;
+      if (box) {
+        setTapBurst({
+          key: Date.now(),
+          x: box.left + box.width / 2,
+          y: box.top + box.height / 2,
+        });
+      }
       const safetyResetTimer = window.setTimeout(() => {
         tappedGuardRef.current = false;
       }, 900);
@@ -1380,7 +1518,7 @@ export function TutorialLiveCoachHud({
       window.removeEventListener('komanavi-tutorial-sample-read-done', onSampleReadDone);
       window.removeEventListener('komanavi-tutorial-sample-applied', onSampleApplied);
     };
-  }, [activeTargetId, displayedSubIdx, hasMoreDialogueBeats, phase, popOut, sampleDialogStep, step, stepIdx]);
+  }, [activeTargetId, box, displayedSubIdx, hasMoreDialogueBeats, phase, popOut, sampleDialogStep, step, stepIdx]);
 
   const explainBeats = useMemo(() => {
     const raw =
@@ -1409,7 +1547,16 @@ export function TutorialLiveCoachHud({
           <div key={chapterEffect.key} aria-hidden="true" data-direction={chapterEffect.direction}
             className="absolute inset-0 pointer-events-none tutorial-chapter-transition" />
         )}
-        {/* Synchronized Target Highlight (Mounted at final coordinates without sliding across screen) */}
+        {tapBurst && (
+          <div
+            key={tapBurst.key}
+            aria-hidden="true"
+            onAnimationEnd={() => setTapBurst(null)}
+            className="tutorial-tap-ripple"
+            style={{ left: `${tapBurst.x}px`, top: `${tapBurst.y}px` }}
+          />
+        )}
+        {/* Synchronized Target Highlight (Crisp brand ring + breathing halo) */}
         {phase === 'prompt' && box && readyForTargetTap && (
           <div
             key={`spot:${step.id}:${displayedSubIdx}:${activeTargetId}`}
@@ -1423,28 +1570,27 @@ export function TutorialLiveCoachHud({
               backfaceVisibility: 'hidden',
             }}
           >
-
-            {[
-              ['-top-2 -right-2', '#03B26C'],
-              ['-bottom-2 -left-2', '#FFC342'],
-              ['-top-2 -left-2', '#3FD599'],
-              ['-bottom-2 -right-2', '#3FD599'],
-              ['-top-2 left-1/4', '#FFC342'],
-              ['-bottom-2 right-1/4', '#3182F6'],
-            ].map(([position, color], index) => (
-              <svg
-                key={position}
-                className={`absolute ${position} tutorial-sparkle-twinkle`}
-                style={{ color, animationDelay: `${80 + index * 65}ms, ${80 + index * 65}ms` }}
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
-              </svg>
-            ))}
+            <span aria-hidden="true" className="tutorial-ring-halo" />
+            <svg
+              className="absolute -top-2 -right-2 tutorial-sparkle-twinkle"
+              style={{ color: '#3182F6' }}
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
+            </svg>
+            <svg
+              className="absolute -bottom-2 -left-2 tutorial-sparkle-twinkle"
+              style={{ color: '#03B26C' }}
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
+            </svg>
             <span
-              className="absolute top-[calc(50%-3px)] -right-2 w-1.5 h-1.5 rounded-full bg-[#03B26C] tutorial-orbit-dot"
+              className="absolute top-[calc(50%-3px)] -right-2 w-1.5 h-1.5 rounded-full bg-[#3182F6] tutorial-orbit-dot"
               style={{ animationDelay: '100ms, 100ms' }}
             />
             <span
@@ -1452,7 +1598,7 @@ export function TutorialLiveCoachHud({
               style={{ animationDelay: '180ms, 180ms' }}
             />
             <span
-              className="absolute -top-1 right-4 w-1.5 h-1.5 rounded-full bg-[#3FD599] tutorial-orbit-dot"
+              className="absolute -top-1 right-4 w-1.5 h-1.5 rounded-full bg-[#03B26C] tutorial-orbit-dot"
               style={{ animationDelay: '260ms, 260ms' }}
             />
           </div>
@@ -1522,14 +1668,9 @@ export function TutorialLiveCoachHud({
             })()}
           >
             <div
-              ref={(el) => {
-                hudCardRef.current = el;
-                if (el && el.offsetHeight > 0 && Math.abs(el.offsetHeight - hudMeasuredH) > 4) {
-                  setHudMeasuredH(el.offsetHeight);
-                }
-              }}
+              ref={hudCardRef}
               onAnimationEnd={onAnimationEnd}
-              className={`pointer-events-auto w-full max-w-[366px] rounded-[22px] bg-[#FFFFFF] ring-1 ring-[#191F28]/10 shadow-[0_14px_38px_rgba(25,31,40,0.16),0_2px_8px_rgba(25,31,40,0.06)] px-3.5 py-3 space-y-2.5 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}
+              className={`pointer-events-auto w-full max-w-[366px] rounded-[18px] bg-[#FFFFFF] ring-1 ring-[#191F28]/10 shadow-[0_14px_38px_rgba(25,31,40,0.16),0_2px_8px_rgba(25,31,40,0.06)] px-3.5 py-3 space-y-2.5 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
@@ -1546,7 +1687,7 @@ export function TutorialLiveCoachHud({
                 <button
                   type="button"
                   onClick={() => popOut(onSkip, { lockKey: 'hud:skip', force: true })}
-                  className="px-2.5 py-1 kn-control bg-[#F2F4F6] text-[11px] font-semibold text-[#4E5968] hover:text-[#191F28] shrink-0 smooth-tap"
+                  className="px-2.5 py-1 kn-control bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[11px] font-semibold text-[#4E5968] hover:text-[#191F28] shrink-0 transition-colors smooth-tap"
                 >
                   終了
                 </button>
@@ -1603,7 +1744,7 @@ export function TutorialLiveCoachHud({
                   <button
                     type="button"
                     onClick={() => popOut(onPrev, { lockKey: 'hud:prev', force: true })}
-                    className="text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
+                    className="px-2.5 py-1.5 -ml-1 rounded-xl text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] transition-colors smooth-tap"
                   >
                     ‹ 前のステップ
                   </button>
@@ -1611,12 +1752,12 @@ export function TutorialLiveCoachHud({
                   <span />
                 )}
                 {!hasMoreDialogueBeats && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     {!box && onRecoverStepContext && (
                       <button
                         type="button"
                         onClick={() => onRecoverStepContext(step.id)}
-                        className="px-2.5 py-1 rounded-xl bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] smooth-tap"
+                        className="px-3 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-bold text-[var(--kn-text-primary)] transition-colors smooth-tap"
                       >
                         画面を開く
                       </button>
@@ -1627,10 +1768,10 @@ export function TutorialLiveCoachHud({
                         onMarkStepCompleted(step.id);
                         popOut(onCompleteStepAndNext, { lockKey: `hud:skip-step:${step.id}`, force: true });
                       }}
-                      className={`px-2.5 py-1 rounded-xl text-[11px] font-bold smooth-tap ${
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors smooth-tap ${
                         !box
-                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
-                          : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                          ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
+                          : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)]'
                       }`}
                     >
                       {!box ? (isLast ? finishButtonLabel : '次へ進む ›') : 'このステップを飛ばす ›'}
@@ -1651,7 +1792,7 @@ export function TutorialLiveCoachHud({
             <button
               type="button"
               onClick={() => onRecoverStepContext(step.id)}
-              className="pointer-events-auto px-4 py-2 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold shadow-lg smooth-tap"
+              className="pointer-events-auto px-4 py-2 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold shadow-lg smooth-tap"
             >
               画面を開く ›
             </button>
@@ -1666,7 +1807,7 @@ export function TutorialLiveCoachHud({
             <div
               key={`popup:${step.id}`}
               onAnimationEnd={onAnimationEnd}
-              className={`w-full max-w-[358px] rounded-[28px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-sheet)] p-5 space-y-3.5 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-popup-spring'}`}
+              className={`w-full max-w-[358px] rounded-[24px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-sheet)] p-5 space-y-3.5 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-popup-spring'}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -1680,7 +1821,7 @@ export function TutorialLiveCoachHud({
                 <button
                   type="button"
                   onClick={() => popOut(onSkip, { lockKey: 'popup:skip', force: true })}
-                  className="px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] smooth-tap"
+                  className="px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] transition-colors smooth-tap"
                 >
                   終了
                 </button>
@@ -1722,7 +1863,7 @@ export function TutorialLiveCoachHud({
                 <button
                   type="button"
                   onClick={() => popOut(() => setPeekScreen(true), { lockKey: 'popup:peek', force: true })}
-                  className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] text-[11.5px] font-semibold text-[var(--kn-text-primary)] shrink-0 smooth-tap"
+                  className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] shrink-0 transition-colors smooth-tap"
                 >
                   画面を見る
                 </button>
@@ -1735,7 +1876,7 @@ export function TutorialLiveCoachHud({
                         `exp:${step.id}:${explainBeatIdx}`
                       )
                     }
-                    className="flex-1 py-2.5 px-3 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold smooth-tap tutorial-next-bounce"
+                    className="flex-1 py-2.5 px-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold transition-colors smooth-tap tutorial-next-bounce"
                   >
                     次の説明 › ({explainBeatIdx + 1}/{explainBeats.length})
                   </button>
@@ -1748,7 +1889,7 @@ export function TutorialLiveCoachHud({
                         `sub:${step.id}:${popupSubIdx}`
                       )
                     }
-                    className="flex-1 py-2.5 px-3 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold smooth-tap tutorial-next-bounce"
+                    className="flex-1 py-2.5 px-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold transition-colors smooth-tap tutorial-next-bounce"
                   >
                     補足を確認 ({popupSubIdx + 1}/{totalPopupStages}) ›
                   </button>
@@ -1756,7 +1897,7 @@ export function TutorialLiveCoachHud({
                   <button
                     type="button"
                     onClick={() => popOut(onCompleteStepAndNext, { lockKey: `popup:next:${step.id}`, force: true })}
-                    className="flex-1 py-2.5 px-3 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold smooth-tap tutorial-next-bounce"
+                    className="flex-1 py-2.5 px-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold transition-colors smooth-tap tutorial-next-bounce"
                   >
                     {isLast ? finishButtonLabel : '次へ進む ›'}
                   </button>
@@ -1772,7 +1913,10 @@ export function TutorialLiveCoachHud({
             data-tutorial-hud="true"
             className="absolute bottom-[max(76px,calc(68px+env(safe-area-inset-bottom,0px)))] inset-x-0 flex justify-center px-3 pointer-events-none"
           >
-            <div className="w-full max-w-[390px] pointer-events-auto p-2.5 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] shadow-[var(--kn-shadow-sheet)] flex items-center justify-between gap-2 tutorial-card-spring-up">
+            <div
+              onAnimationEnd={onAnimationEnd}
+              className={`w-full max-w-[390px] pointer-events-auto p-2.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] flex items-center justify-between gap-2 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}
+            >
               <button
                 type="button"
                 onClick={() => {
@@ -1780,7 +1924,7 @@ export function TutorialLiveCoachHud({
                   cancelBeatPop();
                   setPeekScreen(false);
                 }}
-                className="px-3 py-1.5 rounded-xl bg-[#191F28] text-[11px] font-bold text-[#FFFFFF] shrink-0 smooth-tap"
+                className="px-3.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-bold text-[var(--kn-text-primary)] shrink-0 transition-colors smooth-tap"
               >
                 説明に戻る
               </button>
@@ -1801,9 +1945,9 @@ export function TutorialLiveCoachHud({
                         }
                       : () => popOut(onCompleteStepAndNext, { lockKey: `peek:next:${step.id}`, force: true })
                 }
-                className="flex-1 py-1.5 px-3 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold smooth-tap tutorial-next-bounce"
+                className="flex-1 py-2 px-3 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold transition-colors smooth-tap tutorial-next-bounce"
               >
-                {hasMoreExplainBeats || hasMorePopups ? '次の説明 ›' : isLast ? 'ガイド完了 ✓' : '次へ進む ›'}
+                {hasMoreExplainBeats || hasMorePopups ? '次の説明 ›' : isLast ? finishButtonLabel : '次へ進む ›'}
               </button>
             </div>
           </div>
@@ -1851,7 +1995,7 @@ export function TutorialCompleteBanner({
         <button
           type="button"
           onClick={onClose}
-          className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[11px] shrink-0 smooth-tap"
+          className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] text-[11px] shrink-0 transition-colors smooth-tap"
           aria-label="閉じる"
         >
           ✕

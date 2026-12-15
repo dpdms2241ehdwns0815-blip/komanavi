@@ -37,11 +37,11 @@ export class AppErrorBoundary extends React.Component<AppErrorBoundaryProps, App
           </div>
           <div className="space-y-1">
             <h2 className="text-[16px] font-bold text-ink-primary">表示エラーが発生しました</h2>
-            <p className="text-[11.5px] text-[var(--kn-text-muted)] leading-relaxed">
+            <p className="text-[12px] text-[var(--kn-text-muted)] leading-relaxed">
               画面の読み込み中に一時的な問題が発生しました。再読み込みで復帰できます。
             </p>
             {this.state.errorMessage && (
-              <p className="text-[10px] font-num text-[var(--kn-text-muted)] bg-surface-subtle rounded-xl px-2.5 py-1.5 break-all">
+              <p className="text-[11px] font-num text-[var(--kn-text-muted)] bg-surface-subtle rounded-xl px-2.5 py-1.5 break-all">
                 {this.state.errorMessage}
               </p>
             )}
@@ -52,7 +52,7 @@ export class AppErrorBoundary extends React.Component<AppErrorBoundaryProps, App
               onClick={() => {
                 if (typeof window !== 'undefined') window.location.reload();
               }}
-              className="w-full py-2.5 rounded-2xl bg-[#191F28] text-[#FFFFFF] text-[12.5px] font-bold"
+              className="w-full py-2.5 rounded-2xl bg-[#191F28] text-[#FFFFFF] text-[13px] font-bold"
             >
               画面を再読み込み
             </button>
@@ -61,7 +61,7 @@ export class AppErrorBoundary extends React.Component<AppErrorBoundaryProps, App
               onClick={() => {
                 if (typeof window !== 'undefined') window.location.reload();
               }}
-              className="w-full py-2.5 rounded-2xl bg-surface-subtle border border-line-subtle text-ink-primary text-[11.5px] font-bold"
+              className="w-full py-2.5 rounded-2xl bg-surface-subtle border border-line-subtle text-ink-primary text-[12px] font-bold"
             >
               保存データを保持して再起動
             </button>

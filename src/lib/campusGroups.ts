@@ -244,6 +244,8 @@ export interface ClubExtrasData {
   maxMembersOverride?: number;
   isUnlimitedOverride?: boolean;
   coverImageUrlOverride?: string;
+  archivedOverride?: boolean;
+  deletedOverride?: boolean;
 }
 
 export interface CampusGroupRoom {
@@ -1157,6 +1159,7 @@ export function mergeClubExtras(room: CampusGroupRoom, extras?: ClubExtrasData |
 
   return {
     ...room,
+    archived: extras?.archivedOverride !== undefined ? extras.archivedOverride : room.archived,
     joined: extras?.joinedOverride !== undefined ? extras.joinedOverride : room.joined,
     title: extras?.titleOverride ?? room.title,
     description: extras?.descriptionOverride ?? room.description,

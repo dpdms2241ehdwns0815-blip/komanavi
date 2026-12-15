@@ -148,7 +148,7 @@ export function ChatMessageContextMenu({
           }`}
         >
           {/* Floating Emoji Reaction Pill */}
-          <div className="w-full flex flex-col gap-2 rounded-[26px] bg-[var(--kn-surface)] px-3 py-2 shadow-[0_10px_28px_rgba(25,31,40,0.18)]">
+          <div className="w-full flex flex-col gap-2 rounded-[24px] bg-[var(--kn-surface)] px-3 py-2 shadow-[0_10px_28px_rgba(25,31,40,0.18)]">
             <div className="flex items-center justify-between gap-1">
               {primaryReactions.map((em) => {
                 const active = activeReaction === em;
@@ -214,9 +214,9 @@ export function ChatMessageContextMenu({
           </div>
 
           {/* Floating Compact Action Card (no dividers, no bottom cancel bar) */}
-          <div className="w-[min(238px,76vw)] rounded-[20px] bg-[var(--kn-surface)] shadow-[0_14px_38px_rgba(25,31,40,0.2)] py-2 overflow-hidden">
+          <div className="w-[min(238px,76vw)] rounded-[18px] bg-[var(--kn-surface)] shadow-[0_14px_38px_rgba(25,31,40,0.2)] py-2 overflow-hidden">
             {timestamp && (
-              <div className="px-4 pt-1.5 pb-1 text-[11.5px] font-medium text-[var(--kn-text-muted)]">
+              <div className="px-4 pt-1.5 pb-1 text-[12px] font-medium text-[var(--kn-text-muted)]">
                 {timestamp}
               </div>
             )}
@@ -228,7 +228,7 @@ export function ChatMessageContextMenu({
                   type="button"
                   disabled={item.disabled}
                   onClick={() => void item.onClick()}
-                  className={`w-full px-4 h-[44px] flex items-center gap-3.5 text-left text-[14.5px] font-medium hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors smooth-tap disabled:opacity-40 ${
+                  className={`w-full px-4 h-[44px] flex items-center gap-3.5 text-left text-[15px] font-medium hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors smooth-tap disabled:opacity-40 ${
                     item.tone === 'danger' ? 'text-[#F04452]' : 'text-[var(--kn-text-primary)]'
                   }`}
                 >
@@ -241,7 +241,7 @@ export function ChatMessageContextMenu({
                 <button
                   type="button"
                   onClick={() => void handleCopy()}
-                  className="w-full px-4 h-[44px] flex items-center gap-3.5 text-left text-[14.5px] font-medium text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors smooth-tap"
+                  className="w-full px-4 h-[44px] flex items-center gap-3.5 text-left text-[15px] font-medium text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors smooth-tap"
                 >
                   <ActionIcon name="copy" />
                   <span>コピー</span>
@@ -257,7 +257,7 @@ export function ChatMessageContextMenu({
                     rows={Math.min(5, Math.max(2, Math.ceil(manualCopyText.length / 18)))}
                     value={manualCopyText}
                     onFocus={(e) => e.currentTarget.select()}
-                    className="w-full rounded-xl bg-[var(--kn-surface-subtle)] p-2.5 text-[12.5px] text-[var(--kn-text-primary)] outline-none resize-none"
+                    className="w-full rounded-xl bg-[var(--kn-surface-subtle)] p-2.5 text-[13px] text-[var(--kn-text-primary)] outline-none resize-none"
                   />
                 </div>
               )}

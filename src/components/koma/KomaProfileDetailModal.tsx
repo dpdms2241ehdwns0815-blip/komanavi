@@ -173,7 +173,7 @@ export function KomaProfileDetailModal({
                         </span>
                       )}
                     </div>
-                    <div className="text-[11.5px] text-[var(--kn-text-secondary)] truncate mt-0.5">{metaLine}</div>
+                    <div className="text-[12px] text-[var(--kn-text-secondary)] truncate mt-0.5">{metaLine}</div>
                     {followSummary && (
                       <div className="text-[11px] font-num text-[var(--kn-text-muted)] mt-0.5">
                         {followSummary.followingCount} フォロー · {followSummary.followerCount} フォロワー
@@ -191,7 +191,7 @@ export function KomaProfileDetailModal({
                   <button
                     type="button"
                     onClick={onToggleFollow}
-                    className={`px-3 py-1.5 kn-control text-[11.5px] font-bold shrink-0 transition-colors smooth-tap ${
+                    className={`px-3 py-1.5 kn-control text-[12px] font-bold shrink-0 transition-colors smooth-tap ${
                       isFollowing
                         ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                         : 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
@@ -474,15 +474,15 @@ export function KomaProfileDetailModal({
                     </span>
                   )}
                 </div>
-                <p className="text-[12.5px] text-[var(--kn-text-secondary)] mt-0.5">{metaLine}</p>
+                <p className="text-[13px] text-[var(--kn-text-secondary)] mt-0.5">{metaLine}</p>
                 <div className="mt-3 flex items-center justify-center gap-1.5 flex-wrap">
                   {profile.purposeBadge && (
-                    <span className="px-3 py-1 kn-tag bg-[var(--kn-surface-subtle)] text-[11.5px] text-[var(--kn-text-primary)]">
+                    <span className="px-3 py-1 kn-tag bg-[var(--kn-surface-subtle)] text-[12px] text-[var(--kn-text-primary)]">
                       {profile.purposeBadge}
                     </span>
                   )}
                   {firstCaption && (
-                    <span className="px-3 py-1 kn-tag bg-[var(--kn-surface-subtle)] text-[11.5px] text-[var(--kn-text-secondary)]">
+                    <span className="px-3 py-1 kn-tag bg-[var(--kn-surface-subtle)] text-[12px] text-[var(--kn-text-secondary)]">
                       {firstCaption}
                     </span>
                   )}
@@ -544,7 +544,7 @@ export function KomaProfileDetailModal({
                 <button
                   type="button"
                   onClick={() => onToggleVoicePlay(profile.id, profile.voiceIntroUrl)}
-                  className="px-3.5 h-8 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold inline-flex items-center gap-1.5 shrink-0 smooth-tap"
+                  className="px-3.5 h-8 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center gap-1.5 shrink-0 smooth-tap"
                 >
                   <AppIcon name={playingVoiceProfId === profile.id ? 'pause' : 'play'} className="w-3 h-3" />
                   <span>{playingVoiceProfId === profile.id ? '停止' : '再生'}</span>
@@ -558,7 +558,7 @@ export function KomaProfileDetailModal({
               <button
                 type="button"
                 onClick={() => onRequestLike(profile)}
-                className={`flex-1 min-w-0 h-12 px-3 rounded-[16px] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors smooth-tap ${
+                className={`flex-1 min-w-0 h-12 px-3 rounded-[18px] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors smooth-tap ${
                   requestCooldownMessage
                     ? 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)] opacity-70'
                     : profile.liked
@@ -579,7 +579,7 @@ export function KomaProfileDetailModal({
                     }
                     onOpenChat(profile);
                   }}
-                  className={`flex-1 min-w-0 h-12 px-3 rounded-[16px] text-[13px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors smooth-tap ${
+                  className={`flex-1 min-w-0 h-12 px-3 rounded-[18px] text-[13px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors smooth-tap ${
                     isMessagingApproved
                       ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
                       : 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)]'
@@ -598,7 +598,7 @@ export function KomaProfileDetailModal({
                     }
                     onOpenMsgLike(profile);
                   }}
-                  className={`flex-[1.25] min-w-0 h-12 px-3 rounded-[16px] text-[13px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors smooth-tap ${
+                  className={`flex-[1.25] min-w-0 h-12 px-3 rounded-[18px] text-[13px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors smooth-tap ${
                     isMessagingApproved
                       ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
                       : 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)]'

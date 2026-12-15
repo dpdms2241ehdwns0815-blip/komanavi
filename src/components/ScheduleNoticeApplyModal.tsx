@@ -192,21 +192,21 @@ export function ScheduleNoticeApplyModal({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[60]')}>
-        <div onClick={onClose} className="absolute inset-0 bg-black/35 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
-          className={getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'max-h-[88dvh]')}
+          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'max-h-[88dvh]')} !bg-[var(--kn-bg)]`}
         >
           <div
             ref={sheet.headerDragZoneRef}
             {...sheet.headerHandlers}
-            className="px-4 pt-2.5 pb-3 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] shrink-0 cursor-grab active:cursor-grabbing select-none"
+            className="px-4 pt-2.5 pb-3 bg-[var(--kn-bg)] shrink-0 cursor-grab active:cursor-grabbing select-none"
           >
             <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-full bg-[var(--kn-surface)] flex items-center justify-center shrink-0">
                   <AppIcon name="calendar" className="w-4 h-4 text-[var(--kn-text-primary)]" />
                 </span>
                 <div className="min-w-0">
@@ -220,23 +220,23 @@ export function ScheduleNoticeApplyModal({
                 type="button"
                 aria-label="閉じる"
                 onClick={onClose}
-                className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
+                className="w-8 h-8 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
               >
                 <AppIcon name="close" className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-3.5 space-y-4">
-            <div className="p-3 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] space-y-1">
+          <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 py-2 space-y-3 bg-[var(--kn-bg)]">
+            <div className="kn-section-card p-3.5 space-y-1">
               <div className="text-[11px] font-semibold text-[var(--kn-text-muted)]">通知内容</div>
-              <p className="text-[12.5px] text-[var(--kn-text-primary)] leading-relaxed line-clamp-3 break-words">
+              <p className="text-[13px] text-[var(--kn-text-primary)] leading-relaxed line-clamp-3 break-words">
                 {displayNoticeText || draft.noticeText}
               </p>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="text-[11.5px] font-bold text-[var(--kn-text-secondary)]">反映するステータス</div>
+            <div className="kn-section-card p-3.5 space-y-2">
+              <div className="text-[12px] font-bold text-[var(--kn-text-secondary)]">反映するステータス</div>
               <div className="grid grid-cols-4 gap-1.5">
                 {ACTION_OPTIONS.map((opt) => (
                   <button
@@ -246,10 +246,10 @@ export function ScheduleNoticeApplyModal({
                       setSelectedAction(opt.id);
                       setFormError(null);
                     }}
-                    className={`h-9 px-2 rounded-xl border text-[11.5px] font-bold whitespace-nowrap transition-colors smooth-tap ${
+                    className={`h-9 px-2 rounded-xl text-[12px] font-bold whitespace-nowrap transition-colors smooth-tap ${
                       selectedAction === opt.id
-                        ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                        : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                        ? 'bg-[#191F28] text-[#FFFFFF]'
+                        : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                     }`}
                   >
                     {opt.label}
@@ -260,7 +260,7 @@ export function ScheduleNoticeApplyModal({
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11.5px] font-bold text-[var(--kn-text-secondary)]">対象プラン</span>
+                <span className="text-[12px] font-bold text-[var(--kn-text-secondary)]">対象プラン</span>
                 <div className="inline-flex items-center gap-1 bg-[var(--kn-surface-subtle)] p-0.5 rounded-[var(--kn-radius-sm)]">
                   {(['A', 'B', 'C'] as const).map((p) => (
                     <button
@@ -289,7 +289,7 @@ export function ScheduleNoticeApplyModal({
                     setTargetMode('update_existing');
                     setFormError(null);
                   }}
-                  className={`h-8 rounded-lg text-[11.5px] font-bold transition-colors smooth-tap disabled:opacity-45 ${
+                  className={`h-8 rounded-lg text-[12px] font-bold transition-colors smooth-tap disabled:opacity-45 ${
                     targetMode === 'update_existing'
                       ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                       : 'text-[var(--kn-text-secondary)]'
@@ -303,7 +303,7 @@ export function ScheduleNoticeApplyModal({
                     setTargetMode('create_new');
                     setFormError(null);
                   }}
-                  className={`h-8 rounded-lg text-[11.5px] font-bold transition-colors smooth-tap ${
+                  className={`h-8 rounded-lg text-[12px] font-bold transition-colors smooth-tap ${
                     targetMode === 'create_new'
                       ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                       : 'text-[var(--kn-text-secondary)]'
@@ -388,7 +388,7 @@ export function ScheduleNoticeApplyModal({
                       <select
                         value={newDay}
                         onChange={(e) => setNewDay(Number(e.target.value))}
-                        className="w-full h-9 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] px-2.5 text-[12.5px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:border-[var(--kn-border-focus)]"
+                        className="w-full h-9 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] px-2.5 text-[13px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:border-[var(--kn-border-focus)]"
                       >
                         {DAYS.map((d, idx) => (
                           <option key={d} value={idx}>
@@ -402,7 +402,7 @@ export function ScheduleNoticeApplyModal({
                       <select
                         value={newPeriod}
                         onChange={(e) => setNewPeriod(Number(e.target.value))}
-                        className="w-full h-9 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] px-2.5 text-[12.5px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:border-[var(--kn-border-focus)]"
+                        className="w-full h-9 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] px-2.5 text-[13px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:border-[var(--kn-border-focus)]"
                       >
                         {[1, 2, 3, 4, 5, 6].map((p) => (
                           <option key={p} value={p}>
@@ -423,7 +423,7 @@ export function ScheduleNoticeApplyModal({
 
             {showRoomInput && (
               <div className="space-y-1">
-                <label className="block text-[11.5px] font-bold text-[var(--kn-text-secondary)]">
+                <label className="block text-[12px] font-bold text-[var(--kn-text-secondary)]">
                   {selectedAction === 'room_change' ? '変更後の教室' : '教室'}
                 </label>
                 <input
@@ -455,7 +455,7 @@ export function ScheduleNoticeApplyModal({
             <button
               type="button"
               onClick={handleSubmit}
-              className="flex-1 h-11 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13.5px] font-bold smooth-tap"
+              className="flex-1 h-11 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold smooth-tap"
             >
               時間割に反映する
             </button>

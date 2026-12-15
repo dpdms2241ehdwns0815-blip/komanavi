@@ -89,10 +89,10 @@ export function RankSheet({
         </div>
         <div ref={swipe.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-5">
 
-        <div className="mt-3.5 p-3.5 rounded-[22px] bg-[var(--kn-surface-subtle)] border-0 space-y-2.5">
+        <div className="mt-3.5 p-3.5 rounded-[18px] bg-[var(--kn-surface-subtle)] border-0 space-y-2.5">
           <div className="flex items-center justify-between">
             <div>
-              <div className="font-num text-[10px] font-semibold text-[var(--kn-text-secondary)]">
+              <div className="font-num text-[11px] font-semibold text-[var(--kn-text-secondary)]">
                 学内推定 {rankData.estimatedRank.toLocaleString()}位 / {rankData.activeUsers.toLocaleString()}人中
               </div>
               <div className="text-[16px] font-bold text-ink-primary mt-0.5 flex items-center gap-1.5">
@@ -103,10 +103,10 @@ export function RankSheet({
               </div>
             </div>
             <div className="text-right font-num">
-              <div className="text-[12.5px] font-bold text-ink-primary">
+              <div className="text-[13px] font-bold text-ink-primary">
                 {exp} {RANK_POINT_UNIT}
               </div>
-              <div className="text-[10px] text-[var(--kn-text-secondary)]">
+              <div className="text-[11px] text-[var(--kn-text-secondary)]">
                 {next ? `次ランク 上位${next.topPct}% まで ${Math.max(1, next.exp - exp)}` : '上位1%圏到達'}
               </div>
             </div>
@@ -116,7 +116,7 @@ export function RankSheet({
             <div className="h-full bg-[#191F28] rounded-full" style={{ width: `${pct}%` }} />
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-1 text-[10px] leading-[1.5]">
+          <div className="flex items-center justify-between gap-2 pt-1 text-[11px] leading-[1.5]">
             <span className="text-[var(--kn-text-secondary)]">
               {lastRankDelta === 'promoted'
                 ? '▲ コミュニティ貢献により自動昇格しました'
@@ -140,10 +140,10 @@ export function RankSheet({
                   active ? 'border-[var(--kn-brand)] border-[1.5px] bg-[var(--kn-surface)]' : 'border-[var(--kn-border-subtle)] bg-[var(--kn-surface-subtle)]'
                 } ${unlocked ? '' : 'opacity-45'}`}
               >
-                <div className="font-num text-[10.5px] font-bold text-ink-primary">
+                <div className="font-num text-[11px] font-bold text-ink-primary">
                   Lv.{r.lv} {r.label}
                 </div>
-                <div className="font-num text-[9px] text-[var(--kn-text-secondary)] mt-0.5">
+                <div className="font-num text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
                   {r.lv === 15 ? '上位1%確定' : `上位 ${r.topPct}%`}
                 </div>
               </div>
@@ -627,7 +627,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
                       (props.pendingSyncCount ?? 0) > 0
-                        ? 'bg-[#FE9800] animate-pulse'
+                        ? 'bg-[#FE9800] kn-live-breathe'
                         : props.isRemoteSynced
                           ? 'bg-[#03B26C]'
                           : 'bg-[#FE9800]'
@@ -676,7 +676,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               <button
                 type="button"
                 onClick={props.onRemovePhoto}
-                className="text-[11.5px] font-semibold text-[var(--kn-text-muted)] hover:text-[var(--kn-status-danger)] px-1.5 py-0.5 rounded-lg transition-colors smooth-tap"
+                className="text-[12px] font-semibold text-[var(--kn-text-muted)] hover:text-[var(--kn-status-danger)] px-1.5 py-0.5 rounded-lg transition-colors smooth-tap"
               >
                 プロフィール写真を削除
               </button>
@@ -710,9 +710,9 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 <input id="my-page-nickname" type="text" maxLength={12} autoComplete="nickname" enterKeyHint="done"
                   value={nickDraft} disabled={nicknameSaving}
                   onChange={(event) => { setNickDraft(event.target.value); setNicknameSaveResult(''); }}
-                  className="flex-1 w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-2xl px-3.5 py-2 text-[12.5px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]" />
+                  className="flex-1 w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-2xl px-3.5 py-2 text-[13px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]" />
                 <button type="submit" disabled={!nickDraft.trim() || nicknameSaving} aria-busy={nicknameSaving}
-                  className="px-3.5 py-2 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-semibold shrink-0 disabled:opacity-40 smooth-tap">
+                  className="px-3.5 py-2 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-semibold shrink-0 disabled:opacity-40 smooth-tap">
                   {nicknameSaving ? '保存中' : '保存'}
                 </button>
               </div>
@@ -725,7 +725,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 <select
                   value={props.faculty}
                   onChange={(e) => props.onChangeFaculty?.(e.target.value)}
-                  className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
+                  className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
                 >
                   <option value="">選択</option>
                   {facultyOptions.map((f) => (
@@ -743,7 +743,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     if (!e.target.value.trim()) return;
                     props.onChangeYear?.(e.target.value);
                   }}
-                  className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
+                  className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
                 >
                   <option value="" disabled={Boolean(props.year)}>選択</option>
                   {yearOptions.map((y) => (
@@ -761,7 +761,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   <span className="text-[11px] font-bold text-[var(--kn-text-primary)]">
                     ゲスト所属設定（いつでも変更可）
                   </span>
-                  <span className="text-[10px] font-semibold text-[var(--kn-text-muted)]">
+                  <span className="text-[11px] font-semibold text-[var(--kn-text-muted)]">
                     登録後に自動引き継ぎ
                   </span>
                 </div>
@@ -778,7 +778,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                         deriveGradeFromAdmissionYear(yrNum, nextUni)
                       );
                     }}
-                    className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
+                    className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
                   >
                     {UNIVERSITIES.map((u) => (
                       <option key={u.id} value={u.name}>
@@ -797,7 +797,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                         deriveGradeFromAdmissionYear(yrNum, props.uni)
                       );
                     }}
-                    className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
+                    className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
                   >
                     {ADMISSION_YEAR_OPTIONS.map((yr) => (
                       <option key={yr} value={String(yr)}>
@@ -835,7 +835,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   key={prov.id}
                   type="button"
                   onClick={() => props.onChangeByokProvider?.(prov.id)}
-                  className={`w-full min-w-0 max-w-full shrink-0 py-2 px-2 rounded-xl text-[11.5px] font-bold transition ${
+                  className={`w-full min-w-0 max-w-full shrink-0 py-2 px-2 rounded-xl text-[12px] font-bold transition ${
                     active
                       ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                       : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -851,7 +851,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               href={GEMINI_FREE_KEY_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full min-w-0 max-w-full py-2 px-3 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11.5px] font-semibold flex items-center justify-between smooth-tap"
+              className="w-full min-w-0 max-w-full py-2 px-3 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-semibold flex items-center justify-between smooth-tap"
             >
               <span className="min-w-0 [overflow-wrap:anywhere]">Gemini APIキーを無料で取得（Google AI Studio）</span>
               <span className="shrink-0">↗</span>
@@ -863,12 +863,12 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               value={byokDraft}
               onChange={(e) => setByokDraft(e.target.value)}
               placeholder={(props.byokAiProvider ?? 'gemini') === 'openai' ? 'sk-... OpenAI APIキー' : 'AIza... / AQ.... Gemini APIキー'}
-              className="flex-1 w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-3 py-2 text-[11.5px] font-num text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
+              className="flex-1 w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-3 py-2 text-[12px] font-num text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
             />
             <button
               type="button"
               onClick={() => props.onSaveByokGeminiKey(byokDraft.trim())}
-              className="px-3.5 py-2 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold shrink-0 smooth-tap"
+              className="px-3.5 py-2 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 smooth-tap"
             >
               保存
             </button>
@@ -908,7 +908,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     }`}
                   >
                     <UserAvatar doodleIdx={idx} sizeClass="w-9 h-9" />
-                    <span className={`font-num text-[10px] mt-0.5 ${isSel ? 'font-bold text-[var(--kn-text-primary)]' : 'text-[var(--kn-text-secondary)]'}`}>
+                    <span className={`font-num text-[11px] mt-0.5 ${isSel ? 'font-bold text-[var(--kn-text-primary)]' : 'text-[var(--kn-text-secondary)]'}`}>
                       No.{d.no}
                     </span>
                   </button>
@@ -922,7 +922,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
 
         {/* Settings Grouped List */}
         <div className="space-y-2">
-          <div className="px-1 text-[11.5px] font-bold tracking-wide text-[var(--kn-text-secondary)]">設定</div>
+          <div className="px-1 text-[12px] font-bold tracking-wide text-[var(--kn-text-secondary)]">設定</div>
           <div className="kn-section-card w-full min-w-0 max-w-full box-border divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
             {FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation && <div className="px-4 py-3.5 flex items-center justify-between gap-3 min-w-0">
               <div className="min-w-0 flex-1">
@@ -1048,7 +1048,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
 
         {/* Support & Account Section */}
         <div className="space-y-2">
-          <div className="px-1 text-[11.5px] font-bold tracking-wide text-[var(--kn-text-secondary)]">サポート・アカウント</div>
+          <div className="px-1 text-[12px] font-bold tracking-wide text-[var(--kn-text-secondary)]">サポート・アカウント</div>
           <div className="kn-section-card w-full min-w-0 max-w-full box-border divide-y divide-[var(--kn-border-subtle)] text-[13px] overflow-hidden">
             {Boolean(props.isAdminUser) && (
               <>
@@ -1212,7 +1212,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       {!props.isGuest && confirmDelete && (
         <div className="absolute inset-0 z-50">
           <div onClick={() => setConfirmDelete(false)} className="absolute inset-0 bg-[#191F28]/30" />
-          <div className="absolute inset-x-5 top-1/2 -translate-y-1/2 bg-[var(--kn-surface)] rounded-[22px] p-5 border-0 shadow-[var(--kn-shadow-sheet)]">
+          <div className="absolute inset-x-5 top-1/2 -translate-y-1/2 bg-[var(--kn-surface)] rounded-[18px] p-5 border-0 shadow-[var(--kn-shadow-sheet)]">
             <h3 className="text-[15px] font-bold text-ink-primary">アカウントを削除しますか？</h3>
             <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1.5 leading-relaxed">
               退会するとアカウントデータを削除し、画像・音声も順次削除されます。再登録は退会後<strong className="text-[#F04452] font-num">30日間</strong>できません。
@@ -1417,13 +1417,13 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               <div className="flex-1 flex flex-col items-center justify-center px-5 py-4 space-y-3.5">
                 {/* Main QR Identity Card */}
                 <div
-                  className="w-full max-w-[320px] rounded-[28px] p-6 shadow-[0_14px_34px_-14px_rgba(25,31,40,0.16)] flex flex-col items-center text-center"
+                  className="w-full max-w-[320px] rounded-[24px] p-6 shadow-[0_14px_34px_-14px_rgba(25,31,40,0.16)] flex flex-col items-center text-center"
                   style={{
                     backgroundColor: qrTheme.cardBg,
                     border: `1px solid ${qrTheme.border}`,
                   }}
                 >
-                  <div className="relative w-52 h-52 p-2 rounded-[22px] bg-[#FFFFFF] flex items-center justify-center">
+                  <div className="relative w-52 h-52 p-2 rounded-[18px] bg-[#FFFFFF] flex items-center justify-center">
                     {qrDataUrl ? (
                       <NextImage
                         src={qrDataUrl}
@@ -1439,13 +1439,13 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                       </div>
                     )}
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                      <div className="w-11 h-11 rounded-[14px] bg-[#FFFFFF] p-0.5 shadow-md ring-2 ring-[#FFFFFF] overflow-hidden flex items-center justify-center">
+                      <div className="w-11 h-11 rounded-[12px] bg-[#FFFFFF] p-0.5 shadow-md ring-2 ring-[#FFFFFF] overflow-hidden flex items-center justify-center">
                         <NextImage
                           src="/assets/brand/komanavi-logo.png"
                           alt="コマナビ"
                           width={40}
                           height={40}
-                          className="w-full h-full rounded-[11px] object-cover"
+                          className="w-full h-full rounded-[12px] object-cover"
                         />
                       </div>
                     </div>
@@ -1554,13 +1554,13 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                         themeBorder: qrTheme.border,
                       });
                       const outUrl = pngUrl || qrDataUrl;
-                      await saveMediaUrlFile({
+                      const saved = await saveMediaUrlFile({
                         url: outUrl,
                         filename: `komanavi_my_qr_${Date.now()}.png`,
                         mimeType: 'image/png',
-                        showNativeToast: false,
+                        showNativeToast: true,
                       });
-                      setQrScanStatus('マイQR画像を保存しました');
+                      setQrScanStatus(saved ? 'マイQR画像を保存しました' : '画像を保存できませんでした');
                     }}
                     className="flex flex-col items-center gap-1.5 smooth-tap"
                   >
@@ -1577,7 +1577,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
 
                 {/* Compact Image Scan + Invite Link Fallback */}
                 <div
-                  className="w-full max-w-[320px] rounded-[20px] px-3.5 py-2.5 space-y-2"
+                  className="w-full max-w-[320px] rounded-[18px] px-3.5 py-2.5 space-y-2"
                   style={{
                     backgroundColor: qrTheme.cardBg,
                     border: `1px solid ${qrTheme.border}`,
@@ -1668,7 +1668,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     </label>
                   </div>
                   {qrScanStatus && (
-                    <p className="text-[10.5px] text-[#029359] font-semibold text-center">{qrScanStatus}</p>
+                    <p className="text-[11px] text-[#029359] font-semibold text-center">{qrScanStatus}</p>
                   )}
                 </div>
               </div>
@@ -1680,7 +1680,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       {showSupportModal && (
         <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
           <div onClick={() => setShowSupportModal(false)} className="absolute inset-0 bg-black/35" />
-          <div className="relative w-full max-w-[360px] bg-[var(--kn-surface)] rounded-[22px] border-0 p-5 space-y-3 shadow-[var(--kn-shadow-sheet)] anim-pop">
+          <div className="relative w-full max-w-[360px] bg-[var(--kn-surface)] rounded-[18px] border-0 p-5 space-y-3 shadow-[var(--kn-shadow-sheet)] anim-pop">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)]">お問い合わせ・バグ報告</h3>
               <button
@@ -1765,7 +1765,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   setSupportDone('保存しました。メールアプリから support@komanavi.app へそのまま送信できます。');
                 }
               }}
-              className="w-full py-2.5 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12.5px] font-bold disabled:opacity-40 smooth-tap"
+              className="w-full py-2.5 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold disabled:opacity-40 smooth-tap"
             >
               運営へ送信する
             </button>
@@ -1823,7 +1823,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                         className="w-full h-full object-contain select-none"
                       />
                     </div>
-                    <span className="px-3 py-1 kn-tag bg-white/15 text-white/90 text-[11.5px]">
+                    <span className="px-3 py-1 kn-tag bg-white/15 text-white/90 text-[12px]">
                       No.{curDoodle.no} {curDoodle.name}
                     </span>
                   </div>

@@ -112,7 +112,7 @@ export function HomeSearchOverlay(props: HomeSearchOverlayProps) {
         {submitted && <div role="group" aria-label="検索結果の種類" className="px-4 pb-3 grid grid-cols-5 gap-1 shrink-0">
           {(['all', 'boards', 'posts', 'courses', 'professors'] as const).map((value) => <button key={value} type="button"
             aria-pressed={filter === value} onClick={() => setFilter(value)}
-            className={`h-9 rounded-xl text-[11.5px] font-bold smooth-tap ${filter === value ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)]'}`}>
+            className={`h-9 rounded-xl text-[12px] font-bold smooth-tap ${filter === value ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)]'}`}>
             {value === 'all' ? 'すべて' : value === 'boards' ? '掲示板' : value === 'posts' ? '投稿' : value === 'courses' ? '講義' : '先生'}
           </button>)}
         </div>}
@@ -191,7 +191,7 @@ export function HomeSearchOverlay(props: HomeSearchOverlayProps) {
                           className="w-full min-w-0 px-3 py-3 flex items-center justify-between gap-2 text-left smooth-tap">
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <p className="text-[13px] font-bold [overflow-wrap:anywhere]"><SearchHighlight text={course.title} query={query} /></p>
-                            <p className="text-[11.5px] text-[var(--kn-text-secondary)] truncate">
+                            <p className="text-[12px] text-[var(--kn-text-secondary)] truncate">
                               <SearchHighlight text={course.professor} query={query} /> · {slot}{course.room ? ` · ${course.room}` : ''}
                             </p>
                           </div>

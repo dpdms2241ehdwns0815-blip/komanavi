@@ -128,7 +128,7 @@ export function GuestEntryPopup({
                     setSubStep('prompt');
                   }
                 }}
-                className="text-[12.5px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
+                className="text-[13px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
               >
                 ← 戻る
               </button>
@@ -145,7 +145,7 @@ export function GuestEntryPopup({
                 >
                   大学・入学年度を選択
                 </h2>
-                <p className="text-[11.5px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed">
+                <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed">
                   大学のシラバスと時間割を確認できます。大学はマイページで変更できます。
                 </p>
               </div>
@@ -202,7 +202,7 @@ export function GuestEntryPopup({
                       }, 180);
                     }}
                     placeholder="大学名・エリアで検索"
-                    className="kn-input w-full pl-9 pr-8 py-2 text-[12.5px] rounded-2xl"
+                    className="kn-input w-full pl-9 pr-8 py-2 text-[13px] rounded-2xl"
                   />
                   {uniQuery && (
                     <button
@@ -298,7 +298,7 @@ export function GuestEntryPopup({
                   width={34}
                   height={34}
                   unoptimized
-                  className="w-[34px] h-[34px] rounded-[11px] object-cover border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] shrink-0"
+                  className="w-[34px] h-[34px] rounded-[12px] object-cover border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] shrink-0"
                 />
                 <span className="kn-logo-title text-[16px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)] truncate">
                   コマナビ
@@ -320,7 +320,7 @@ export function GuestEntryPopup({
             <div className="space-y-1.5">
               <h2
                 id="guest-entry-popup-title"
-                className="text-[18.5px] font-bold tracking-[-0.025em] text-[var(--kn-text-primary)] leading-[1.32]"
+                className="text-[18px] font-bold tracking-[-0.025em] text-[var(--kn-text-primary)] leading-[1.32]"
               >
                 {isEntry ? '大学を選んで利用' : '会員登録'}
               </h2>
@@ -358,7 +358,7 @@ export function GuestEntryPopup({
               <div className="rounded-2xl bg-[var(--kn-surface-subtle)] p-3.5 space-y-2">
                 {GUEST_POST_TUTORIAL_BENEFITS.map((item, idx) => (
                   <div key={item} className="flex items-start gap-2.5 text-[12px] text-[var(--kn-text-primary)] leading-snug">
-                    <span className="w-4 h-4 rounded-full bg-[#029359] text-[#FFFFFF] text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5 font-num">
+                    <span className="w-4 h-4 rounded-full bg-[#029359] text-[#FFFFFF] text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5 font-num">
                       {idx + 1}
                     </span>
                     <span className="font-medium">{item}</span>

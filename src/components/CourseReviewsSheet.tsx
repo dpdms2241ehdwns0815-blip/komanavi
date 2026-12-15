@@ -59,7 +59,7 @@ export function StarRatingPickerModal({
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-[70] flex items-end justify-center p-0">
-        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.sheetHandlers}
@@ -69,7 +69,7 @@ export function StarRatingPickerModal({
           <div className="flex items-center justify-between gap-2">
             <div>
               <h4 className="text-[15px] font-bold text-ink-primary">星評価を選択</h4>
-              <p className="text-[10.5px] text-[var(--kn-text-muted)]">大きなボタンで4項目を正確に入力できます</p>
+              <p className="text-[11px] text-[var(--kn-text-muted)]">大きなボタンで4項目を正確に入力できます</p>
             </div>
             <button
               type="button"
@@ -84,7 +84,7 @@ export function StarRatingPickerModal({
               <div key={row.key} className="p-3 rounded-2xl bg-[#F9FAFB] border border-line-subtle space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[12px] font-bold text-ink-primary">{row.label}</span>
-                  <span className="text-[10px] text-[var(--kn-text-muted)]">{row.hint}</span>
+                  <span className="text-[11px] text-[var(--kn-text-muted)]">{row.hint}</span>
                 </div>
                 <div className="grid grid-cols-5 gap-1.5">
                   {[1, 2, 3, 4, 5].map((star) => (
@@ -172,7 +172,7 @@ export function AllCourseReviewsModal({
   return (
     <ModalPortal>
       <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-[65]')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
@@ -189,7 +189,7 @@ export function AllCourseReviewsModal({
                 <h3 className="text-[15px] font-bold text-ink-primary truncate">
                   在学生レビュー全件 · {reviews.length}件
                 </h3>
-                <p className="text-[10.5px] text-[var(--kn-text-muted)] truncate">
+                <p className="text-[11px] text-[var(--kn-text-muted)] truncate">
                   {courseTitle} · {professor}
                 </p>
               </div>
@@ -204,12 +204,12 @@ export function AllCourseReviewsModal({
           </div>
 
           <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 space-y-3.5">
-            {/* AI 5-Criterion Summary */}
-            <div className="p-3.5 rounded-2xl bg-[#F9FAFB] border border-line-subtle space-y-2">
+            {/* 5-Criterion Summary */}
+            <div className="p-3.5 rounded-[18px] bg-[#F2F4F6] space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11.5px] font-bold text-ink-primary">AI 5基準レビュー要約</span>
-                <span className="font-num px-2 py-0.5 kn-tag bg-[#191F28] text-[#FFFFFF]">
-                  {loadingSummary ? '解析中...' : `${reviews.length}件集計`}
+                <span className="text-[13px] font-bold text-ink-primary">5項目の評価まとめ</span>
+                <span className="font-num text-[12px] font-semibold text-[var(--kn-text-secondary)]">
+                  {loadingSummary ? '集計中...' : `${reviews.length}件`}
                 </span>
               </div>
               <div className="space-y-1.5">
@@ -217,9 +217,9 @@ export function AllCourseReviewsModal({
                   <SkeletonLoader variant="reviewsSummary" />
                 ) : (
                   summaryItems.map((item) => (
-                    <div key={item.label} className="p-2.5 rounded-xl bg-[#FFFFFF] border border-line-subtle space-y-0.5">
-                      <div className="text-[10.5px] font-bold text-ink-primary">{item.label}</div>
-                      <div className="text-[11px] text-[#333D4B] leading-relaxed">{item.body}</div>
+                    <div key={item.label} className="p-2.5 rounded-[12px] bg-[#FFFFFF] space-y-0.5">
+                      <div className="text-[12px] font-bold text-ink-primary">{item.label}</div>
+                      <div className="text-[12px] text-[#333D4B] leading-relaxed">{item.body}</div>
                     </div>
                   ))
                 )}
@@ -228,12 +228,12 @@ export function AllCourseReviewsModal({
 
             {/* All Individual Reviews */}
             <div className="space-y-2">
-              <div className="text-[11.5px] font-bold text-ink-primary">投稿されたレビュー・過去問メモ</div>
+              <div className="text-[13px] font-bold text-ink-primary">レビュー一覧</div>
               {reviews.map((rev) => {
                 const canDelete = Boolean(onDeleteReview && (rev.isMine || (currentUserId && rev.authorUserId === currentUserId)));
                 return (
                   <div key={rev.id} className="p-3 rounded-2xl bg-[#FFFFFF] border border-line-subtle space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--kn-text-muted)] font-num">
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--kn-text-muted)] font-num">
                       <span className="font-semibold text-ink-primary truncate">{rev.authorLabel}</span>
                       <div className="flex items-center gap-2 shrink-0">
                         <span>
@@ -251,7 +251,7 @@ export function AllCourseReviewsModal({
                       </div>
                     </div>
                     <p className="text-[12px] text-ink-primary leading-relaxed">{rev.comment}</p>
-                    <div className="text-[9.5px] text-[var(--kn-text-muted)]">
+                    <div className="text-[11px] text-[var(--kn-text-muted)]">
                       出席: {rev.attendance} · {rev.createdAt}
                     </div>
                   </div>

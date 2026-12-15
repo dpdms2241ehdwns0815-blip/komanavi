@@ -60,7 +60,7 @@ function DoodleLightboxCircle({
         />
       </div>
       {badge && (
-        <span className="px-3 py-1 kn-tag bg-white/15 text-white/90 text-[11.5px]">
+        <span className="px-3 py-1 kn-tag bg-white/15 text-white/90 text-[12px]">
           {badge}
         </span>
       )}

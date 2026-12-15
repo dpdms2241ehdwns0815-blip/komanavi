@@ -23,8 +23,8 @@ export function AttConsentModal({ onContinue, onLater }: AttConsentModalProps) {
             <AppIcon name="sparkles" className="w-5 h-5" />
           </div>
           <div className="space-y-1.5">
-            <h3 className="text-[15.5px] font-bold text-ink-primary">大学生活に合う情報を表示</h3>
-            <p className="text-[11.5px] text-[var(--kn-text-muted)] leading-[1.65]">
+            <h3 className="text-[16px] font-bold text-ink-primary">大学生活に合う情報を表示</h3>
+            <p className="text-[12px] text-[var(--kn-text-muted)] leading-[1.65]">
               許可すると大学生向けの案内が表示されます。
             </p>
           </div>
@@ -39,7 +39,7 @@ export function AttConsentModal({ onContinue, onLater }: AttConsentModalProps) {
             <button
               type="button"
               onClick={onLater}
-              className="w-full py-2 rounded-2xl text-[11.5px] font-semibold text-[var(--kn-text-muted)] hover:text-ink-primary smooth-tap"
+              className="w-full py-2 rounded-2xl text-[12px] font-semibold text-[var(--kn-text-muted)] hover:text-ink-primary smooth-tap"
             >
               あとで設定する
             </button>

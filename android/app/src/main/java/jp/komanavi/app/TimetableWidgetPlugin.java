@@ -28,6 +28,7 @@ public class TimetableWidgetPlugin extends Plugin {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit().putString(KEY_SNAPSHOT_JSON, snapshotJson != null ? snapshotJson : "").apply();
         TimetableWidgetProvider.updateAllWidgets(context);
+        WeeklyTimetableWidgetProvider.updateAllWidgets(context);
         call.resolve();
     }
 
@@ -41,6 +42,7 @@ public class TimetableWidgetPlugin extends Plugin {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit().remove(KEY_SNAPSHOT_JSON).apply();
         TimetableWidgetProvider.updateAllWidgets(context);
+        WeeklyTimetableWidgetProvider.updateAllWidgets(context);
         call.resolve();
     }
 }

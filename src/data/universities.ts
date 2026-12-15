@@ -537,7 +537,7 @@ export function searchUniversities(query: string): UniversityMaster[] {
 }
 
 export function getOnboardingUniversities(query: string): UniversityMaster[] {
-  return query.trim() ? searchUniversities(query) : ONBOARDING_FEATURED_UNIVERSITIES;
+  return query.trim() ? searchUniversities(query) : UNIVERSITIES;
 }
 
 const UNIVERSITY_SCHOOL_COLORS: Record<string, string> = {

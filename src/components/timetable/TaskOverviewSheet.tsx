@@ -69,7 +69,7 @@ export function TaskOverviewSheet({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-40')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/30 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
@@ -86,7 +86,7 @@ export function TaskOverviewSheet({
                 <h3 className="text-[15px] font-bold text-ink-primary truncate">
                   課題・締切一覧 · Plan {activePlan}
                 </h3>
-                <p className="text-[10.5px] text-[var(--kn-text-muted)] mt-0.5">
+                <p className="text-[11px] text-[var(--kn-text-muted)] mt-0.5">
                   未完了 {counts.incomplete}件 · 締切が近い順に表示
                 </p>
               </div>
@@ -130,7 +130,7 @@ export function TaskOverviewSheet({
           >
             {visibleTasks.length === 0 ? (
               <div className="py-10 px-4 text-center rounded-2xl bg-[#F9FAFB] border border-dashed border-line-subtle">
-                <p className="text-[12.5px] font-bold text-ink-primary">
+                <p className="text-[13px] font-bold text-ink-primary">
                   {filter === 'completed'
                     ? '完了済みの課題はまだありません'
                     : '未完了の課題はありません'}
@@ -177,7 +177,7 @@ export function TaskOverviewSheet({
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center justify-between gap-1.5">
                         <span
-                          className={`text-[12.5px] font-bold text-ink-primary truncate ${
+                          className={`text-[13px] font-bold text-ink-primary truncate ${
                             task.completed ? 'line-through' : ''
                           }`}
                         >
@@ -190,7 +190,7 @@ export function TaskOverviewSheet({
                         </span>
                       </div>
 
-                      <div className="flex items-center flex-wrap gap-1.5 text-[10px]">
+                      <div className="flex items-center flex-wrap gap-1.5 text-[11px]">
                         <button
                           type="button"
                           disabled={!course}

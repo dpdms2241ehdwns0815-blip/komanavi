@@ -209,13 +209,17 @@ test('Task 1: Unread State Single Source of Truth eliminates clock skew, own mes
     { id: 'n_msg_1', kind: 'koma_msg', title: 'そうた', body: 'hi', time: '今', read: false, targetThreadId: 'room1' },
     { id: 'n_dm_2', kind: 'system', sourceRef: 'dm:room2:123', title: 'かなえ', body: 'hello', time: '今', read: false },
     { id: 'n_kdm_3', kind: 'system', sourceRef: 'koma_dm:th1:456', title: 'みお', body: 'yo', time: '今', read: false },
+    { id: 'n_grp_4', kind: 'match', sourceRef: 'group:g1:join:u2', title: 'ゼミ相談', body: '参加しました', time: '今', read: false, targetGroupId: 'g1' },
+    { id: 'n_tab2_5', kind: 'system', title: 'チャット', body: 'new msg', time: '今', read: false, targetTab: 2 },
     { id: 'n_reply_1', kind: 'reply', sourceRef: 'post:p1:comment:5', title: '憲法Ⅰ', body: 'コメントが5件に達しました', time: '今', read: false, targetPostId: 'p1' },
     { id: 'n_cancel_1', kind: 'cancel', sourceRef: 'cancel_notice_99', title: '休講連絡', body: '2限休講', time: '今', read: false },
   ];
   assert.equal(isMessageNotificationItem(mixedNotifs[0]), true);
   assert.equal(isMessageNotificationItem(mixedNotifs[1]), true);
   assert.equal(isMessageNotificationItem(mixedNotifs[2]), true);
-  assert.equal(isMessageNotificationItem(mixedNotifs[3]), false);
+  assert.equal(isMessageNotificationItem(mixedNotifs[3]), true);
+  assert.equal(isMessageNotificationItem(mixedNotifs[4]), true);
+  assert.equal(isMessageNotificationItem(mixedNotifs[5]), false);
   const filteredOnlyNonMsg = filterInboxNotifications(mixedNotifs);
   assert.deepEqual(filteredOnlyNonMsg.map((n) => n.id), ['n_reply_1', 'n_cancel_1']);
 
@@ -239,11 +243,16 @@ test('Task 1: Unread State Single Source of Truth eliminates clock skew, own mes
   const dispatchSrc = fs.readFileSync(path.join(repoRoot, 'supabase/functions/dispatch-social-push/index.ts'), 'utf8');
   const dmBlock = dispatchSrc.slice(dispatchSrc.indexOf("eventType === 'dm'"), dispatchSrc.indexOf("eventType === 'koma_dm'"));
   const komaDmBlock = dispatchSrc.slice(dispatchSrc.indexOf("eventType === 'koma_dm'"), dispatchSrc.indexOf("eventType === 'group_chat'"));
+  const groupBlock = dispatchSrc.slice(dispatchSrc.indexOf("eventType === 'group_chat'"), dispatchSrc.indexOf("eventType === 'post_comment'"));
+  const talkReqBlock = dispatchSrc.slice(dispatchSrc.indexOf("eventType === 'talk_request'"), dispatchSrc.indexOf('Deno.serve'));
   assert.equal(dmBlock.includes('inAppDraft'), false, 'DM push must not insert into notification box');
   assert.equal(komaDmBlock.includes('inAppDraft'), false, 'Koma DM push must not insert into notification box');
+  assert.equal(groupBlock.includes('inAppDraft'), false, 'Group chat/join/event push must not insert into Home notification box');
+  assert.equal(talkReqBlock.includes('inAppDraft'), false, 'Talk request/match push must not insert into Home notification box');
 
   const notifInboxSrc = fs.readFileSync(path.join(repoRoot, 'src/components/NotificationInboxModal.tsx'), 'utf8');
   assert.ok(notifInboxSrc.includes('onDeleteItem') && notifInboxSrc.includes('onClearAll'), 'NotificationInboxModal must support deleting notifications');
+  assert.equal(notifInboxSrc.includes('ChatInvitationInbox'), false, 'Home NotificationInboxModal must not render ChatInvitationInbox');
 });
 
 test('Task 2: Share Card Header Safe Exclusion Zone blocks header/badge doodle overlaps without clipping iPhone bezel', () => {
@@ -724,6 +733,7 @@ test('Android timetable home widget, verified social push Edge Function, and aud
     'utf8'
   );
   assert.ok(manifest.includes('TimetableWidgetProvider'));
+  assert.ok(manifest.includes('WeeklyTimetableWidgetProvider'));
   assert.ok(manifest.includes('android.appwidget.action.APPWIDGET_UPDATE'));
 
   const widgetPlugin = fs.readFileSync(
@@ -731,12 +741,26 @@ test('Android timetable home widget, verified social push Edge Function, and aud
     'utf8'
   );
   assert.ok(widgetPlugin.includes('@CapacitorPlugin(name = "TimetableWidget")'));
+  assert.ok(widgetPlugin.includes('WeeklyTimetableWidgetProvider.updateAllWidgets(context)'));
 
   const widgetProvider = fs.readFileSync(
     path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/TimetableWidgetProvider.java'),
     'utf8'
   );
   assert.ok(widgetProvider.includes('extends AppWidgetProvider'));
+
+  const weeklyProvider = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/WeeklyTimetableWidgetProvider.java'),
+    'utf8'
+  );
+  assert.ok(weeklyProvider.includes('extends AppWidgetProvider'));
+  assert.ok(weeklyProvider.includes('R.layout.widget_timetable_grid'));
+
+  const weeklyLayout = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/res/layout/widget_timetable_grid.xml'),
+    'utf8'
+  );
+  assert.ok(weeklyLayout.includes('@+id/grid_cell_1_0') && weeklyLayout.includes('@+id/grid_cell_7_5'));
 
   const nativeTs = fs.readFileSync(path.join(repoRoot, 'src/lib/native.ts'), 'utf8');
   assert.ok(nativeTs.includes("registerPlugin<TimetableWidgetPlugin>('TimetableWidget')"));

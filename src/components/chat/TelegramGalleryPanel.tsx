@@ -51,7 +51,7 @@ export function TelegramAttachSheetHeader({
       <div
         ref={headerDragZoneRef}
         {...headerHandlers}
-        className="px-4 pt-2 pb-2.5 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] rounded-t-[20px] shrink-0 cursor-grab active:cursor-grabbing select-none"
+        className="px-4 pt-2 pb-2.5 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] rounded-t-[24px] shrink-0 cursor-grab active:cursor-grabbing select-none"
       >
         <div className="flex justify-center mb-1.5">
           <button
@@ -93,7 +93,7 @@ export function TelegramAttachSheetHeader({
       <div
         ref={headerDragZoneRef}
         {...headerHandlers}
-        className="px-4 pt-2 pb-2.5 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] rounded-t-[20px] shrink-0 cursor-grab active:cursor-grabbing select-none"
+        className="px-4 pt-2 pb-2.5 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] rounded-t-[24px] shrink-0 cursor-grab active:cursor-grabbing select-none"
       >
         <div className="flex justify-center mb-1.5">
           <button
@@ -166,7 +166,7 @@ export function TelegramAttachSheetHeader({
     <div
       ref={headerDragZoneRef}
       {...headerHandlers}
-      className="px-4 pt-2 pb-2 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] rounded-t-[20px] shrink-0 cursor-grab active:cursor-grabbing select-none"
+      className="px-4 pt-2 pb-2 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] rounded-t-[24px] shrink-0 cursor-grab active:cursor-grabbing select-none"
     >
       <div className="flex justify-center mb-1">
         <button
@@ -239,7 +239,7 @@ export function TelegramAttachBottomDock({
             }`}
           >
             <AppIcon name={tab.icon} className="w-[18px] h-[18px] shrink-0" />
-            <span className="text-[10.5px] leading-tight whitespace-nowrap">{tab.label}</span>
+            <span className="text-[11px] leading-tight whitespace-nowrap">{tab.label}</span>
           </button>
         );
       })}
@@ -316,7 +316,7 @@ export function TelegramGalleryPanel({
           <button
             type="button"
             onClick={onRequestGalleryAccess}
-            className="shrink-0 px-3 py-1.5 rounded-full bg-[#3182F6] text-white text-[11.5px] font-bold smooth-tap"
+            className="shrink-0 px-3 py-1.5 rounded-full bg-[#3182F6] text-white text-[12px] font-bold smooth-tap"
           >
             許可する
           </button>
@@ -418,7 +418,7 @@ export function TelegramGalleryPanel({
                   {isSelected ? stagedIdx + 1 : null}
                 </span>
                 {isVideo && (
-                  <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/65 text-white font-num text-[10px] font-semibold">
+                  <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/65 text-white font-num text-[11px] font-semibold">
                     ▶ 動画
                   </span>
                 )}
@@ -477,7 +477,7 @@ export function TelegramGalleryPanel({
                 type="button"
                 disabled={uploading}
                 onClick={onSend}
-                className="shrink-0 px-2.5 py-1 rounded-full bg-[#3182F6] text-white font-bold text-[10.5px]"
+                className="shrink-0 px-2.5 py-1 rounded-full bg-[#3182F6] text-white font-bold text-[11px]"
               >
                 再試行
               </button>
@@ -487,7 +487,7 @@ export function TelegramGalleryPanel({
             <button
               type="button"
               onClick={() => onChangeQualityMode(qualityMode === 'standard' ? 'hd' : 'standard')}
-              className={`shrink-0 h-9 px-2.5 rounded-full text-[11.5px] font-semibold transition-colors smooth-tap ${
+              className={`shrink-0 h-9 px-2.5 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
                 qualityMode === 'hd'
                   ? 'bg-[#2563EB] text-white font-bold'
                   : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
@@ -500,7 +500,7 @@ export function TelegramGalleryPanel({
                 type="button"
                 aria-pressed={groupPhotos}
                 onClick={() => onChangeGroupPhotos(!groupPhotos)}
-                className={`shrink-0 h-9 px-2.5 rounded-full text-[11.5px] font-semibold transition-colors smooth-tap ${
+                className={`shrink-0 h-9 px-2.5 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
                   groupPhotos
                     ? 'bg-[#2563EB] text-white font-bold'
                     : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
@@ -535,7 +535,7 @@ export function TelegramGalleryPanel({
                 <path d="M22 2L11 13" />
                 <path d="M22 2l-7 20-4-9-9-4 20-7z" />
               </svg>
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#3182F6] text-white border-[1.5px] border-white font-num text-[10px] font-bold flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#3182F6] text-white border-[1.5px] border-white font-num text-[11px] font-bold flex items-center justify-center">
                 {stagedPhotos.length}
               </span>
             </button>

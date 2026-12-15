@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { ChatInvitationInbox } from '@/components/ChatInvitationInbox';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
@@ -26,14 +25,14 @@ interface NotificationInboxModalProps {
 }
 
 const KIND_BADGE: Record<AppNotificationItem['kind'], { label: string; cls: string }> = {
-  reply: { label: 'コメント', cls: 'bg-surface-subtle text-ink-secondary border-line-subtle' },
-  match: { label: 'グループチャット', cls: 'bg-surface-subtle text-ink-secondary border-line-subtle' },
-  like: { label: 'リクエスト', cls: 'bg-surface-subtle text-ink-secondary border-line-subtle' },
-  footprint: { label: 'フィード', cls: 'bg-surface-subtle text-ink-secondary border-line-subtle' },
-  koma_msg: { label: 'メッセージ', cls: 'bg-surface-subtle text-ink-secondary border-line-subtle' },
-  cancel: { label: '休講・授業', cls: 'bg-surface-subtle text-ink-secondary border-line-subtle' },
-  verify: { label: 'お知らせ', cls: 'bg-surface-subtle text-ink-secondary border-line-subtle' },
-  system: { label: 'お知らせ', cls: 'bg-surface-subtle text-ink-secondary border-line-subtle' },
+  reply: { label: 'コメント', cls: 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]' },
+  match: { label: 'グループチャット', cls: 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]' },
+  like: { label: 'リクエスト', cls: 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]' },
+  footprint: { label: 'フィード', cls: 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]' },
+  koma_msg: { label: 'メッセージ', cls: 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]' },
+  cancel: { label: '休講・授業', cls: 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]' },
+  verify: { label: 'お知らせ', cls: 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]' },
+  system: { label: 'お知らせ', cls: 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]' },
 };
 
 export function NotificationInboxModal({
@@ -44,7 +43,6 @@ export function NotificationInboxModal({
   onSelectItem,
   onDeleteItem,
   onClearAll,
-  onGroupInviteAccepted,
   onClose,
 }: NotificationInboxModalProps) {
   const swipe = useExpandableSheet({ onClose });
@@ -55,7 +53,7 @@ export function NotificationInboxModal({
   return (
     <ModalPortal>
       <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-[58]')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/30 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
@@ -102,7 +100,7 @@ export function NotificationInboxModal({
                     <button
                       type="button"
                       onClick={onClearAll}
-                      className="px-2.5 py-1 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] border border-[var(--kn-border-subtle)] text-[11px] font-semibold transition-colors smooth-tap"
+                      className="px-2.5 py-1 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[11px] font-semibold transition-colors smooth-tap"
                     >
                       すべて削除
                     </button>
@@ -113,9 +111,8 @@ export function NotificationInboxModal({
           </div>
 
           <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pt-1 pb-6 bg-[var(--kn-bg)]">
-            <ChatInvitationInbox onAccepted={onGroupInviteAccepted} />
             {items.length === 0 ? (
-              <div className="kn-section-card py-14 text-center text-[12.5px] text-[var(--kn-text-secondary)]">
+              <div className="kn-section-card py-14 text-center text-[13px] text-[var(--kn-text-secondary)]">
                 新しい通知はありません
               </div>
             ) : (
@@ -135,10 +132,10 @@ export function NotificationInboxModal({
                         className="flex-1 min-w-0 text-left px-4 py-3.5 space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${badge.cls}`}>
+                          <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${badge.cls}`}>
                             {badge.label}
                           </span>
-                          <span className="font-num text-[10.5px] text-[var(--kn-text-secondary)] flex items-center gap-1.5">
+                          <span className="font-num text-[11px] text-[var(--kn-text-secondary)] flex items-center gap-1.5">
                             {!item.read && <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-brand)]" />}
                             {formatNoticeRelativeDate(item.createdAtIso || item.time, { now: liveNowMs })}
                           </span>
@@ -153,7 +150,7 @@ export function NotificationInboxModal({
                             <span className="text-[12px] font-semibold text-[var(--kn-text-muted)] shrink-0">›</span>
                           )}
                         </div>
-                        <p className="text-[11.5px] text-[var(--kn-text-secondary)] leading-relaxed line-clamp-2">{item.body}</p>
+                        <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed line-clamp-2">{item.body}</p>
                       </button>
                       {onDeleteItem && (
                         <button

@@ -378,6 +378,10 @@ test('Home board layout swap: top 最近訪問 fallback + bottom 公式ボード
   assert.ok(homeSrc.includes('長押しで固定'));
   assert.ok(homeSrc.includes("b.fav ? 'text-[#FE9800]' : 'text-[var(--kn-text-muted)]'"));
   assert.equal(homeSrc.includes('最近訪問した掲示板はありません'), false);
+  assert.equal(homeSrc.includes('ユーザー作成ミニ板'), false);
+  assert.equal(homeSrc.includes('aria-label="ミニ板"'), false);
+  const iconSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppIcon.tsx'), 'utf8');
+  assert.match(iconSrc, /case 'boardM':[\s\S]*?<rect x="4" y="4" width="16" height="16" rx="4\.5" \/>/);
 });
 
 test('Full Release audit: zero demo plans, groups, unchosen tags, pre-favorited Supabase boards, or fake super-likes', () => {

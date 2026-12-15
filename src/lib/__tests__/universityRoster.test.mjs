@@ -46,16 +46,16 @@ test('the app, crawler compatibility file and SQL use the same 55 supported IDs'
   assert.deepEqual(rows.map((match) => match.slice(1)), manifest.universities.map((u) => [u.db_id, u.name, u.email_domain]));
 });
 
-test('onboarding defaults to 30 supported universities and searches all 55', () => {
+test('onboarding defaults to all 55 supported universities and searches all 55', () => {
   const featured = getOnboardingUniversities('  ');
-  assert.equal(featured.length, 30);
-  assert.equal(new Set(featured.map((u) => u.id)).size, 30);
+  assert.equal(featured.length, 55);
+  assert.equal(new Set(featured.map((u) => u.id)).size, 55);
   assert.ok(featured.every((u) => getSupportedUniversity(u.id)));
   for (const school of UNIVERSITIES) {
     assert.ok(getOnboardingUniversities(school.name).includes(school));
   }
-  assert.equal(featured.some((u) => u.id === 'kagoshima'), false);
-  assert.equal(featured.some((u) => u.id === 'gakushuin'), false);
+  assert.equal(featured.some((u) => u.id === 'kagoshima'), true);
+  assert.equal(featured.some((u) => u.id === 'gakushuin'), true);
   assert.ok(getOnboardingUniversities('学習院大学').some((u) => u.id === 'gakushuin'));
   assert.deepEqual(getOnboardingUniversities('慶應義塾大学'), []);
 });

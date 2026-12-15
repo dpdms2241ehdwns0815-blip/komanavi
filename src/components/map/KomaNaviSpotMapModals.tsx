@@ -231,7 +231,7 @@ export function KomaNaviSpotPickerModal({
                   type="button"
                   disabled={searching}
                   onClick={() => void handleRunSearch()}
-                  className="px-3.5 py-2 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11.5px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
+                  className="px-3.5 py-2 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
                 >
                   {searching ? '検索中' : '検索'}
                 </button>
@@ -242,7 +242,7 @@ export function KomaNaviSpotPickerModal({
                   {...presetDrag.handlers}
                   className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 cursor-grab active:cursor-grabbing select-none"
                 >
-                  <span className="text-[10.5px] font-bold text-[var(--kn-text-muted)] shrink-0">学内目安:</span>
+                  <span className="text-[11px] font-bold text-[var(--kn-text-muted)] shrink-0">学内目安:</span>
                   {presets.map((preset) => (
                     <button
                       key={preset}
@@ -288,13 +288,13 @@ export function KomaNaviSpotPickerModal({
                       className="w-full px-2.5 py-1.5 rounded-xl bg-[var(--kn-surface-elevated)] border border-[var(--kn-border-subtle)] hover:border-[var(--kn-border-strong)] flex items-center justify-between gap-2 text-left smooth-tap"
                     >
                       <div className="min-w-0">
-                        <div className="text-[11.5px] font-bold text-[var(--kn-text-primary)] truncate inline-flex items-center gap-1">
+                        <div className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate inline-flex items-center gap-1">
                           <AppIcon name="pin" className="w-3 h-3 shrink-0" />
                           <span className="truncate">{res.name}</span>
                         </div>
-                        <div className="text-[10px] text-[var(--kn-text-secondary)] truncate">{res.subtitle}</div>
+                        <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">{res.subtitle}</div>
                       </div>
-                      <span className="font-num text-[10px] font-semibold text-[var(--kn-text-secondary)] shrink-0">
+                      <span className="font-num text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">
                         {formatWorldwideDistanceLabel(res.distanceMeters)}
                       </span>
                     </button>
@@ -381,7 +381,7 @@ export function KomaNaviSpotPickerModal({
                   {resolvingLabel ? '場所名を取得中…' : 'スポット名'}
                 </span>
                 {pickedCoordsObj && (
-                  <span className="font-num text-[10.5px] text-[var(--kn-text-muted)]">
+                  <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
                     {formatCoordsSummary(pickedCoordsObj)}
                   </span>
                 )}
@@ -395,7 +395,7 @@ export function KomaNaviSpotPickerModal({
                 }}
                 maxLength={48}
                 placeholder="場所名を入力"
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] focus:border-[var(--kn-border-focus)] text-[12.5px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] focus:border-[var(--kn-border-focus)] text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
               />
               <button
                 type="button"
@@ -406,7 +406,7 @@ export function KomaNaviSpotPickerModal({
                     coords: pickedCoordsObj,
                   });
                 }}
-                className="w-full py-2.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12.5px] font-bold smooth-tap"
+                className="w-full py-2.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
               >
                 {confirmLabel}
               </button>
@@ -465,13 +465,13 @@ export function KomaNaviSpotViewerModal({
             <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[10.5px] font-bold text-[var(--kn-text-secondary)] flex items-center gap-1">
+                <div className="text-[11px] font-bold text-[var(--kn-text-secondary)] flex items-center gap-1">
                   <AppIcon name="pin" className="w-3 h-3 shrink-0" />
                   <span>{eyebrow}</span>
                 </div>
-                <h4 className="text-[14.5px] font-bold text-[var(--kn-text-primary)] truncate mt-0.5">{label}</h4>
+                <h4 className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate mt-0.5">{label}</h4>
                 {hasExactCoords && coords && (
-                  <p className="text-[10.5px] font-num text-[var(--kn-text-muted)]">
+                  <p className="text-[11px] font-num text-[var(--kn-text-muted)]">
                     {formatCoordsSummary(coords)}
                   </p>
                 )}

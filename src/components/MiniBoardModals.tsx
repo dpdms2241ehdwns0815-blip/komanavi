@@ -121,7 +121,7 @@ export function MiniBoardApplyModal({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-50')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
@@ -139,11 +139,11 @@ export function MiniBoardApplyModal({
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="kn-title inline-flex items-center gap-1.5">
-                  <AppIcon name="boardM" className="w-4 h-4 text-brand shrink-0" />
-                  <span className="truncate">ミニ板を作成</span>
+                  <AppIcon name="boardM" className="w-4 h-4 text-[#3182F6] shrink-0" />
+                  <span className="truncate">ミニ板を開設</span>
                 </h3>
                 <p className="kn-caption mt-0.5 text-[var(--kn-text-secondary)] font-medium">
-                  掲示板の開設を申請できます。
+                  好きなテーマのミニ板をすぐ開設できます。
                 </p>
               </div>
               <button
@@ -181,9 +181,9 @@ export function MiniBoardApplyModal({
                 {myApplications.length === 0 ? (
                   <EmptyStateCard
                     borderless
-                    icon="boardM"
-                    title="申請済みのミニ板はありません"
-                    description="ゼミ・趣味・授業ごとのミニ板申請状況が表示されます"
+                    emoji="📌"
+                    title="開設済みのミニ板はありません"
+                    description="ゼミ・趣味・授業ごとに開設したミニ板が表示されます"
                   />
                 ) : (
                   myApplications.map((app) => {
@@ -194,7 +194,7 @@ export function MiniBoardApplyModal({
                           ? 'bg-[#FFEEEE] text-[#D22030]'
                           : 'crayon-yellow-badge';
                     const statusLabel =
-                      app.status === 'approved' ? '開設済み' : app.status === 'rejected' ? '閉鎖・停止' : '有効化待ち';
+                      app.status === 'approved' ? '開設済み' : app.status === 'rejected' ? '閉鎖・停止' : '準備中';
                     return (
                       <div key={app.id} className="kn-section-card p-4 space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
@@ -569,7 +569,7 @@ export function MiniBoardManagerModal({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-50')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
@@ -648,7 +648,7 @@ export function MiniBoardManagerModal({
                             subManagerNames: subManagerNames.filter((n) => n !== subName),
                           });
                         }}
-                        className="ml-0.5 text-[10px] opacity-75 hover:opacity-100"
+                        className="ml-0.5 text-[11px] opacity-75 hover:opacity-100"
                       >
                         ✕
                       </button>
@@ -695,7 +695,7 @@ export function MiniBoardManagerModal({
                 {isManager && (
                   <>
                     <div className="p-4 space-y-2.5">
-                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">投稿権限の設定（主マネ専用）</div>
+                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">投稿権限の設定</div>
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-[12px] text-[var(--kn-text-secondary)]">
                           承認されたメンバーのみ投稿可能にする
@@ -732,7 +732,7 @@ export function MiniBoardManagerModal({
                     </div>
 
                     <div className="p-4 space-y-2.5">
-                      <span className="text-[13px] font-bold text-[var(--kn-text-primary)] block">副マネ（イエローバッジ）の任命</span>
+                      <span className="text-[13px] font-bold text-[var(--kn-text-primary)] block">副マネージャー設定</span>
                       <p className="kn-meta">副マネは投稿のお知らせ固定・削除・書込制限・参加承認を行えます。</p>
                       <div className="flex gap-2">
                         <input
@@ -740,7 +740,7 @@ export function MiniBoardManagerModal({
                           value={newSubManagerName}
                           onChange={(e) => setNewSubManagerName(e.target.value)}
                           placeholder="任命するニックネームを入力"
-                          className="kn-input flex-1 min-w-0 px-3 py-2 text-[12.5px]"
+                          className="kn-input flex-1 min-w-0 px-3 py-2 text-[13px]"
                         />
                         <button
                           type="button"
@@ -797,7 +797,7 @@ export function MiniBoardManagerModal({
                           value={newManagerTargetName}
                           onChange={(e) => setNewManagerTargetName(e.target.value)}
                           placeholder="後任の主マネニックネーム"
-                          className="kn-input flex-1 min-w-0 px-3 py-2 text-[12.5px]"
+                          className="kn-input flex-1 min-w-0 px-3 py-2 text-[13px]"
                         />
                         <button
                           type="button"

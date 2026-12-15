@@ -178,11 +178,6 @@ async function resolveVerifiedRecipients(params: {
         title: groupTitle,
         body: `${senderName}さんが参加しました`,
         data: { type: 'group_join', targetTab: '4', groupId },
-        inAppDraft: {
-          kind: 'match',
-          targetTab: 4,
-          sourceRefPrefix: `group:${groupId}:join:${senderId}`,
-        },
       };
     }
     if (eventType === 'group_event') {
@@ -195,11 +190,6 @@ async function resolveVerifiedRecipients(params: {
         title: groupTitle,
         body: preview ? `${senderName} · ${preview}` : `${senderName}さんが新しい予定を追加しました`,
         data: { type: 'group_event', targetTab: '4', groupId },
-        inAppDraft: {
-          kind: 'match',
-          targetTab: 4,
-          sourceRefPrefix: `group:${groupId}:event:${Date.now()}`,
-        },
       };
     }
     return {
@@ -421,11 +411,6 @@ async function resolveVerifiedRecipients(params: {
       title: senderName,
       body: preview ? `リクエスト: ${preview}` : 'トークリクエストを送信しました',
       data: { type: 'talk_request', targetTab: '4', profileId: senderId },
-      inAppDraft: {
-        kind: 'match',
-        targetTab: 4,
-        sourceRefPrefix: `talk_req:${senderId}:${targetUserId}:${Date.now()}`,
-      },
     };
   }
 
@@ -462,11 +447,6 @@ async function resolveVerifiedRecipients(params: {
       targetTab: '4',
       profileId: senderId,
       ...(thread?.id ? { threadId: String(thread.id) } : {}),
-    },
-    inAppDraft: {
-      kind: 'match',
-      targetTab: 4,
-      sourceRefPrefix: `koma_match:${senderId}:${targetUserId}:${Date.now()}`,
     },
   };
 }

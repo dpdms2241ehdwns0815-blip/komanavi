@@ -33,6 +33,12 @@ import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
 import { getDefaultCapForUniversity, getSemesterCapForStudent, getUniversityMeta } from '@/data/universities';
 import { resolveCampusForFaculty } from '@/data/universityFaculties';
 import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
+import {
+  formatFacultyBadgeLabel,
+  isStudentFacultyFilterable,
+  matchesStudentFaculty,
+  resolveCourseFacultyName,
+} from '@/lib/catalog/courseSearchEngine';
 import { courseMatchesSearchQuery, inferCourseMaxAbsences } from '@/lib/textNormalize';
 import {
   buildCourseAiCacheKey,
@@ -324,7 +330,7 @@ function TimetableRoomMarquee({ room }: { room: string }) {
     <AutoMarqueeText
       text={room}
       overflowThresholdPx={2}
-      className="w-full text-left text-[10px] kn-course-room tracking-tight font-medium leading-tight"
+      className="w-full text-left text-[11px] kn-course-room tracking-tight font-medium leading-tight"
     />
   );
 }
@@ -417,8 +423,12 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   >({});
   const [gradeTab, setGradeTab] = useState<'goal' | 'actual'>('goal');
   const [profProfileName, setProfProfileName] = useState<string | null>(null);
+  const studentFaculty = isStudentFacultyFilterable(props.faculty) ? (props.faculty ?? '').trim() : '';
   const [addSlot, setAddSlot] = useState<{ day: number; period: number } | null>(null);
   const [addSlotQuery, setAddSlotQuery] = useState('');
+  const [addSlotFacultyScope, setAddSlotFacultyScope] = useState<'my_faculty' | 'all'>(() =>
+    studentFaculty ? 'my_faculty' : 'all'
+  );
   const [addMode, setAddMode] = useState<'syllabus' | 'manual'>('syllabus');
   const [summaryLang, setSummaryLang] = useState<'jp' | 'en'>('jp');
   const [examTipsShowAll, setExamTipsShowAll] = useState(false);
@@ -921,7 +931,8 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   useEffect(() => {
     setAddSlotQuery('');
     setNewSpanPeriods(1);
-  }, [addSlot]);
+    setAddSlotFacultyScope(studentFaculty ? 'my_faculty' : 'all');
+  }, [addSlot, studentFaculty]);
 
   const ritsumeiMockCodeSet = useMemo(
     () => new Set(RITSUMEI_SYLLABUS.map((s) => s.courseCode)),
@@ -942,6 +953,8 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   const addSlotCandidates = useMemo(() => {
     if (!addSlot) return [];
     type CandidateItem = SyllabusCourseEntry & {
+      facultyName?: string;
+      category?: string;
       overallRating: number;
       easinessRating: number;
       reviewCount: number;
@@ -954,6 +967,8 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         day: c.day,
         period: c.period,
         campus: (c.campus || c.campusName || '').replace(/キャンパス$/, ''),
+        facultyName: resolveCourseFacultyName(c),
+        category: c.category,
         title: c.title,
         room: cleanRoomLabel(c.room) || '未定',
         professor: c.professor,
@@ -972,6 +987,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
       if (byCode.has(s.courseCode)) continue;
       byCode.set(s.courseCode, {
         ...s,
+        facultyName: resolveCourseFacultyName(s),
         overallRating: IS_DEMO_SEED_ENABLED ? 4.2 : 0,
         easinessRating: IS_DEMO_SEED_ENABLED ? 4.0 : 0,
         reviewCount: IS_DEMO_SEED_ENABLED && s.sampleReview ? 1 : 0,
@@ -979,15 +995,24 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     }
 
     const all = Array.from(byCode.values());
+    const facultyFiltered =
+      addSlotFacultyScope === 'my_faculty' && studentFaculty
+        ? all.filter((item) => matchesStudentFaculty(item.facultyName, item.category, studentFaculty))
+        : all;
+    const pool =
+      addSlotFacultyScope === 'my_faculty' && studentFaculty && facultyFiltered.length === 0 && !addSlotQuery.trim()
+        ? all
+        : facultyFiltered;
+
     const q = addSlotQuery.trim();
     const matched = q
-      ? all.filter((item) =>
+      ? pool.filter((item) =>
           courseMatchesSearchQuery(
-            [item.title, item.professor, item.courseCode, item.room, item.campus, ...item.tags],
+            [item.title, item.professor, item.courseCode, item.room, item.campus, item.facultyName ?? '', ...item.tags],
             q
           )
         )
-      : all;
+      : pool;
 
     matched.sort((a, b) => {
       const aExact = a.day === addSlot.day && a.period === addSlot.period ? 1 : 0;
@@ -997,7 +1022,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     });
 
     return q ? matched.slice(0, 30) : matched.slice(0, 12);
-  }, [addSlot, addSlotQuery, props.courseCatalog, props.uni, syllabusList]);
+  }, [addSlot, addSlotFacultyScope, addSlotQuery, props.courseCatalog, props.uni, studentFaculty, syllabusList]);
 
   useEffect(() => {
     prewarmViralCardAssets();
@@ -1212,9 +1237,11 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     const ok = sharePreviewUrl
       ? saveDataUrlPngSync(sharePreviewUrl, filename)
       : shareCanvasEl
-        ? saveCanvasAsPngSync(shareCanvasEl, filename)
+        ? saveCanvasAsPngSync(shareCanvasEl, filename).ok
         : false;
-    if (!ok) {
+    if (ok) {
+      props.onToast?.('画像を保存しました');
+    } else {
       props.onToast?.('画像を長押しして「画像を保存」をお試しください');
     }
   };
@@ -1628,7 +1655,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
               }`}
             >
               {liveTimetableStatus.mode === 'in_progress' && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[#029359] animate-pulse" aria-hidden="true" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#029359] kn-live-breathe" aria-hidden="true" />
               )}
               <span>{liveTimetableStatus.badgeText}</span>
             </span>
@@ -1724,7 +1751,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   }`}
                 >
                   <span className={`font-num text-[11px] leading-none font-bold ${isCurrentPeriod ? 'text-[#059669]' : 'text-[var(--kn-text-primary)]'}`}>{per.num}</span>
-                  <span className={`font-num text-[9.5px] leading-none tracking-[-0.04em] whitespace-nowrap mt-1 ${isCurrentPeriod ? 'text-[#059669]' : 'text-[var(--kn-text-secondary)]'}`}>
+                  <span className={`font-num text-[11px] leading-none tracking-[-0.04em] whitespace-nowrap mt-1 ${isCurrentPeriod ? 'text-[#059669]' : 'text-[var(--kn-text-secondary)]'}`}>
                     {per.time}
                   </span>
                 </div>
@@ -1843,7 +1870,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                       } ${isHoverTarget ? 'scale-[1.04] z-10' : ''} ${isBounceTarget ? 'tt-drop-pop' : ''}`}
                     >
                       <div
-                        className={`${tone} rounded-[10px] border-0 shadow-none relative flex h-full w-full min-w-0 flex-col items-stretch gap-0.5 px-1.5 py-1.5 text-left kn-press transition-opacity duration-150 ${
+                        className={`${tone} rounded-[12px] border-0 shadow-none relative flex h-full w-full min-w-0 flex-col items-stretch gap-0.5 px-1.5 py-1.5 text-left kn-press transition-opacity duration-150 ${
                           c.status === 'cancelled'
                             ? 'opacity-65 ring-1 ring-[#F04452]/60'
                             : c.status === 'makeup'
@@ -1864,7 +1891,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                               />
                             )}
                             {upcomingTaskCount > 0 && (
-                              <span className="font-num text-[10px] leading-none px-1 py-[1.5px] rounded bg-[#191F28] text-[#FFFFFF]">
+                              <span className="font-num text-[11px] leading-none px-1 py-[1.5px] rounded bg-[#191F28] text-[#FFFFFF]">
                                 {upcomingTaskCount > 9 ? '9+' : upcomingTaskCount}
                               </span>
                             )}
@@ -1872,7 +1899,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                         )}
                         <div className={`space-y-0.5 ${attEval.status !== 'safe' || upcomingTaskCount > 0 ? 'pt-2' : ''}`}>
                           {rowSpan > 1 && (
-                            <div className="font-num text-[10px] font-bold kn-course-room leading-none text-left">
+                            <div className="font-num text-[11px] font-bold kn-course-room leading-none text-left">
                               {formatCoursePeriodLabel(c)}
                             </div>
                           )}
@@ -1946,7 +1973,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
               const dragTone = courseTone(resolveCourseColorIdx(ttDragState.course));
               return (
                 <div
-                  className={`fixed pointer-events-none z-50 rounded-[10px] border-0 px-1.5 py-1.5 flex flex-col justify-between transition-transform duration-100 ${
+                  className={`fixed pointer-events-none z-50 rounded-[12px] border-0 px-1.5 py-1.5 flex flex-col justify-between transition-transform duration-100 ${
                     ttDragState.overTrash
                       ? 'scale-90 opacity-85 ring-2 ring-[#F04452]'
                       : `crayon-timetable-cell scale-[1.08] rotate-[1.5deg] ${dragTone}`
@@ -1964,7 +1991,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   <div className={`text-[11px] font-semibold leading-[1.3] tracking-[-0.02em] line-clamp-2 ${ttDragState.overTrash ? '' : 'kn-course-title text-[#191F28]'}`}>
                     {formatCourseNameForDisplay(ttDragState.course.name)}
                   </div>
-                  <div className={`text-[10px] font-medium truncate ${ttDragState.overTrash ? '' : 'kn-course-room'}`}>
+                  <div className={`text-[11px] font-medium truncate ${ttDragState.overTrash ? '' : 'kn-course-room'}`}>
                     {ttDragState.overTrash
                       ? '離して削除'
                       : ttDragState.hoverDay !== null && ttDragState.hoverPeriod !== null
@@ -2264,7 +2291,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                       }`}
                     >
                       <div className="font-num text-[12px] font-bold">{g.label}</div>
-                      <div className={`font-num text-[10px] ${active ? 'opacity-80' : 'text-[var(--kn-text-secondary)]'}`}>
+                      <div className={`font-num text-[11px] ${active ? 'opacity-80' : 'text-[var(--kn-text-secondary)]'}`}>
                         {g.pts === null ? '除外' : g.pts.toFixed(1)}
                       </div>
                     </button>
@@ -2875,7 +2902,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
       {addSlot && (
         <ModalPortal>
           <div ref={addSlotSheet.overlayRef} className={getExpandableSheetOverlayClass(addSlotSheet.isFullscreen, 'z-40')}>
-          <div onClick={() => setAddSlot(null)} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+          <div onClick={() => setAddSlot(null)} className="absolute inset-0 kn-overlay-scrim anim-fade" />
           <div
             ref={addSlotSheet.sheetRef}
             {...addSlotSheet.bodyHandlers}
@@ -2964,23 +2991,61 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   )}
                 </div>
 
+                {studentFaculty && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setAddSlotFacultyScope('my_faculty')}
+                      className={`px-3 py-1 kn-control text-[11px] font-bold transition-colors smooth-tap ${
+                        addSlotFacultyScope === 'my_faculty'
+                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                      }`}
+                    >
+                      {studentFaculty}・共通
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAddSlotFacultyScope('all')}
+                      className={`px-3 py-1 kn-control text-[11px] font-semibold transition-colors smooth-tap ${
+                        addSlotFacultyScope === 'all'
+                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                      }`}
+                    >
+                      全学部
+                    </button>
+                  </div>
+                )}
+
                 {addSlotCandidates.length === 0 ? (
                   <EmptyStateCard
-                    icon="search"
+                    emoji="🔍"
                     title="一致する講義がありません"
                     action={
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (addSlotQuery.trim()) setNewName(addSlotQuery.trim());
-                          setAddMode('manual');
-                        }}
-                        className="kn-btn-primary px-4 py-2 text-[12px] font-bold smooth-tap"
-                      >
-                        {addSlotQuery.trim()
-                          ? `「${addSlotQuery.trim()}」を手入力で1秒登録 ›`
-                          : 'このコマを手入力で1秒登録 ›'}
-                      </button>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        {addSlotFacultyScope === 'my_faculty' && studentFaculty && (
+                          <button
+                            type="button"
+                            onClick={() => setAddSlotFacultyScope('all')}
+                            className="kn-btn-primary px-4 py-2 text-[12px] font-bold smooth-tap"
+                          >
+                            全学部の講義から探す ›
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (addSlotQuery.trim()) setNewName(addSlotQuery.trim());
+                            setAddMode('manual');
+                          }}
+                          className={`${addSlotFacultyScope === 'my_faculty' && studentFaculty ? 'px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold' : 'kn-btn-primary px-4 py-2 text-[12px] font-bold'} smooth-tap`}
+                        >
+                          {addSlotQuery.trim()
+                            ? `「${addSlotQuery.trim()}」を手入力で1秒登録 ›`
+                            : 'このコマを手入力で1秒登録 ›'}
+                        </button>
+                      </div>
                     }
                   />
                 ) : (
@@ -2995,13 +3060,14 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                           if (addSlotQuery.trim()) setNewName(addSlotQuery.trim());
                           setAddMode('manual');
                         }}
-                        className="text-[11.5px] font-bold text-[var(--kn-text-primary)] underline shrink-0 smooth-tap"
+                        className="text-[12px] font-bold text-[var(--kn-text-primary)] underline shrink-0 smooth-tap"
                       >
                         手入力で1秒登録 ›
                       </button>
                     </div>
                   {addSlotCandidates.map((item) => {
                     const isExactSlot = item.day === addSlot.day && item.period === addSlot.period;
+                    const facultyBadge = formatFacultyBadgeLabel(item.facultyName, studentFaculty);
                     const roomOnly = cleanRoomLabel(item.room);
                     const evalText = item.evalBreakdown && item.evalBreakdown !== '公開シラバス準拠' ? item.evalBreakdown : '';
                     const cleanMeta = [roomOnly, item.professor, evalText].filter(Boolean).join(' · ');
@@ -3018,7 +3084,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span className={`${isExactSlot ? 'crayon-yellow-badge' : 'crayon-neutral-badge'} font-num px-2 py-0.5 kn-tag`}>
-                                {item.campus ? `${item.campus.replace(/キャンパス$/, '')} · ` : ''}{isExactSlot ? '同時限開講' : `${DAYS[item.day] ?? '月'}${item.period}候補`}
+                                {facultyBadge ? `${facultyBadge} · ` : ''}{item.campus ? `${item.campus.replace(/キャンパス$/, '')} · ` : ''}{isExactSlot ? `${DAYS[item.day] ?? '月'}${item.period}` : `${DAYS[item.day] ?? '月'}${item.period}候補`}
                               </span>
                               {item.overallRating > 0 ? (
                                 <>
@@ -3172,7 +3238,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                           type="button"
                           disabled={disabled}
                           onClick={() => setNewSpanPeriods(spanOpt)}
-                          className={`py-2 px-2 rounded-[var(--kn-radius-sm)] font-num text-[11.5px] font-bold border transition-colors smooth-tap disabled:opacity-40 ${
+                          className={`py-2 px-2 rounded-[var(--kn-radius-sm)] font-num text-[12px] font-bold border transition-colors smooth-tap disabled:opacity-40 ${
                             newSpanPeriods === spanOpt
                               ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] border-[var(--kn-brand)]'
                               : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] border-[var(--kn-border-subtle)] hover:text-[var(--kn-text-primary)]'

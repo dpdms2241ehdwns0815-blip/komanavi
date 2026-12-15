@@ -42,6 +42,8 @@ export function parseRelativeOrClockTimestamp(label: string | undefined, refNowM
 
 export interface SortableMessageLike {
   id?: string;
+  from?: string;
+  sysKind?: string;
   time?: string;
   createdAtIso?: string | null;
 }
@@ -116,6 +118,12 @@ export function sortThreadsPinnedFirstNewest<T extends SortableThreadLike>(
     .map((entry) => entry.thread);
 }
 
+function getTieBreakSystemRank(m: SortableMessageLike): number {
+  if (m.from !== 'system') return 1;
+  if (m.sysKind === 'create' || m.sysKind === 'invite' || m.sysKind === 'join') return 0;
+  return 1;
+}
+
 /** Sorts messages in real-time ascending chronological order (oldest -> newest) while preserving stable ties. */
 export function sortMessagesChronologically<T extends SortableMessageLike>(
   messages: readonly T[],
@@ -128,13 +136,12 @@ export function sortMessagesChronologically<T extends SortableMessageLike>(
       idx,
       hasIso: Boolean(m.createdAtIso && Number.isFinite(Date.parse(m.createdAtIso))),
       ts: getChatMessageTimestampMs(m, refNowMs),
+      sysRank: getTieBreakSystemRank(m),
     }))
     .sort((a, b) => {
       if (a.ts > 0 && b.ts > 0 && a.ts !== b.ts) return a.ts - b.ts;
       if (a.hasIso !== b.hasIso) return a.hasIso ? -1 : 1;
-      if (a.m.id && b.m.id && a.m.id !== b.m.id && a.ts === b.ts && a.ts > 0) {
-        return a.idx - b.idx;
-      }
+      if (a.sysRank !== b.sysRank) return a.sysRank - b.sysRank;
       return a.idx - b.idx;
     })
     .map((entry) => entry.m);

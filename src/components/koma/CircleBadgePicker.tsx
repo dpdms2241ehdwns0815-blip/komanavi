@@ -31,10 +31,10 @@ export function CircleBadgePicker({
   return (
     <div className="p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0 flex items-center gap-2">
-          <span className="text-[14px] font-medium text-ink-primary">{title}</span>
+        <div className="min-w-0 flex-1 flex items-center gap-2 flex-wrap">
+          <span className="text-[14px] font-medium text-ink-primary whitespace-nowrap">{title}</span>
           {enabled && (
-            <span className={`kn-tag px-2.5 py-0.5 truncate ${getCircleBadgeClass(tone)}`}>{previewLabel}</span>
+            <span className={`kn-tag px-2.5 py-0.5 shrink-0 whitespace-nowrap ${getCircleBadgeClass(tone)}`}>{previewLabel}</span>
           )}
         </div>
         <button

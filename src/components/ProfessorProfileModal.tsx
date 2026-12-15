@@ -202,19 +202,19 @@ function FiveAxisPentagonRadar({ scores }: { scores: ProfAxisScores }) {
         const [x, y] = pt(i, Math.max(0.18, Math.min(1, val / 5)));
         return <circle key={i} cx={x} cy={y} r="3.2" fill="var(--kn-text-primary)" />;
       })}
-      <text x={cx} y={24} textAnchor="middle" className="fill-[var(--kn-text-primary)] text-[10.5px] font-bold">
+      <text x={cx} y={24} textAnchor="middle" className="fill-[var(--kn-text-primary)] text-[11px] font-bold">
         伝達力 {scores.clarity.toFixed(1)}
       </text>
-      <text x={cx + maxR + 10} y={76} textAnchor="start" className="fill-[var(--kn-text-primary)] text-[10.5px] font-bold">
+      <text x={cx + maxR + 10} y={76} textAnchor="start" className="fill-[var(--kn-text-primary)] text-[11px] font-bold">
         質問 {scores.responsiveness.toFixed(1)}
       </text>
-      <text x={cx + 38} y={160} textAnchor="start" className="fill-[var(--kn-text-primary)] text-[10.5px] font-bold">
+      <text x={cx + 38} y={160} textAnchor="start" className="fill-[var(--kn-text-primary)] text-[11px] font-bold">
         対策 {scores.examPrep.toFixed(1)}
       </text>
-      <text x={cx - 38} y={160} textAnchor="end" className="fill-[var(--kn-text-primary)] text-[10.5px] font-bold">
+      <text x={cx - 38} y={160} textAnchor="end" className="fill-[var(--kn-text-primary)] text-[11px] font-bold">
         公平 {scores.fairness.toFixed(1)}
       </text>
-      <text x={cx - maxR - 10} y={76} textAnchor="end" className="fill-[var(--kn-text-primary)] text-[10.5px] font-bold">
+      <text x={cx - maxR - 10} y={76} textAnchor="end" className="fill-[var(--kn-text-primary)] text-[11px] font-bold">
         指導 {scores.mentoring.toFixed(1)}
       </text>
     </svg>
@@ -422,7 +422,7 @@ export function ProfessorProfileModal({
   return (
     <ModalPortal>
       <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-50')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
@@ -473,7 +473,7 @@ export function ProfessorProfileModal({
             {!summary ? (
               <EmptyStateCard
                 borderless
-                icon="gradCap"
+                emoji="🎓"
                 title="公開講義データがまだありません"
                 description="シラバス・講義評価が登録されると自動で集計されます"
               />

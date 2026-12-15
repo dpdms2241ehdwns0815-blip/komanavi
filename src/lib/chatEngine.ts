@@ -26,6 +26,7 @@ export interface EngineChatMessageLike {
   msgType?: string;
   mediaType?: string;
   mediaUrl?: string;
+  mediaUrls?: string[];
   fileName?: string;
 }
 
@@ -173,7 +174,9 @@ export function reconcileOptimisticChatMessages<T extends EngineChatMessageLike>
     const duplicateInRemote = ordered.some((r) => {
       if (r.from !== local.from) return false;
       if ((r.text || '').trim() !== (local.text || '').trim()) return false;
-      if ((r.mediaUrl || '') !== (local.mediaUrl || '')) return false;
+      const rKey = (r.mediaUrls && r.mediaUrls.length >= 2 ? r.mediaUrls.join('|') : r.mediaUrl || '');
+      const lKey = (local.mediaUrls && local.mediaUrls.length >= 2 ? local.mediaUrls.join('|') : local.mediaUrl || '');
+      if (rKey !== lKey) return false;
       const rTs = getChatMessageTimestampMs(r, refNowMs);
       if (rTs > 0 && localTs > 0) {
         return Math.abs(rTs - localTs) <= 30_000;

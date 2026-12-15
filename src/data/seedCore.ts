@@ -169,7 +169,12 @@ export function filterOutDemoFriendNotes(notes: FriendNote[]): FriendNote[] {
 }
 
 export function filterOutDemoDmThreads(threads: DmThread[]): DmThread[] {
-  return threads.filter((t) => !DEMO_DM_THREAD_IDS.has(t.id) && !t.id.startsWith('qa_pulse_'));
+  return threads.filter(
+    (t) =>
+      !DEMO_DM_THREAD_IDS.has(t.id) &&
+      !t.id.startsWith('qa_pulse_') &&
+      !t.id.startsWith('dm_ai_')
+  );
 }
 
 export function filterOutDemoKomaProfiles(profiles: KomaProfile[]): KomaProfile[] {

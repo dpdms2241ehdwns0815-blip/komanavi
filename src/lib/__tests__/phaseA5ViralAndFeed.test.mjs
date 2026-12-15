@@ -536,4 +536,10 @@ test('Talk request inbox & join system notices deduplicate and skip purpose tags
     deduped.filter((m) => m.text === 'さくらさんとのトークに参加しました。').length,
     1
   );
+
+  const boardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  assert.match(boardSrc, /\{!activePost\.isMine && \(\s*<button[\s\S]*?通報する/);
+  assert.match(boardSrc, /\.\.\.\(!p\.isMine\s*\?\s*\[[\s\S]*?key: 'report'/);
+  assert.match(pageSrc, /onReportPost=\{\(id\) => \{\s*const previousPost = posts\.find\(\(post\) => post\.id === id\);\s*if \(previousPost\?\.isMine\) return;/);
 });

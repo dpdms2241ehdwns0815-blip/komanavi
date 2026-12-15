@@ -102,6 +102,7 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         applySystemBarsTheme(currentDarkTheme, currentTopColorHex, currentBottomColorHex);
         TimetableWidgetProvider.updateAllWidgets(this);
+        WeeklyTimetableWidgetProvider.updateAllWidgets(this);
     }
 
     @Override

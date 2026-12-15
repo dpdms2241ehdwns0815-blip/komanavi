@@ -166,6 +166,12 @@ test('Guest tutorial curation, pastel badges, matte-black CTAs, and post-tutoria
     false,
     'guest tutorial must not include member-only DM composer step'
   );
+  const guestPastExamStep = GUEST_TUTORIAL_STEP_META.find((step) => step.id === 'past_exam_ai');
+  assert.equal(
+    guestPastExamStep?.keepOverlayOnAdvance,
+    false,
+    'guest past_exam_ai must close the course sheet before advancing to home_board_sort'
+  );
 
   const tutorialSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
   assert.ok(tutorialSrc.includes('crayon-yellow-badge'), 'matches app board crayon-yellow-badge style');

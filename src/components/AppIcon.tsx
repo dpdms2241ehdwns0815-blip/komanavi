@@ -177,8 +177,8 @@ export function AppIcon({
     case 'boardM':
       return (
         <svg {...common}>
-          <rect x="3" y="3" width="18" height="18" rx="5" />
-          <path d="M7.5 16V8l4.5 5 4.5-5v8" />
+          <rect x="4" y="4" width="16" height="16" rx="4.5" />
+          <path d="M8.5 9.5h7m-7 3.5h5" />
         </svg>
       );
     case 'boardO':

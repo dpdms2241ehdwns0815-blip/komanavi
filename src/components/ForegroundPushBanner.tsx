@@ -87,11 +87,11 @@ export function ForegroundPushBanner({
           <AppIcon name={badge.icon} className="w-4 h-4" />
         </div>
         <div className="flex-1 min-w-0">
-          <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] truncate">
+          <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">
             {banner.title || 'コマナビ'}
           </div>
           {banner.body && (
-            <div className="text-[11.5px] text-[var(--kn-text-secondary)] truncate mt-0.5">
+            <div className="text-[12px] text-[var(--kn-text-secondary)] truncate mt-0.5">
               {banner.body}
             </div>
           )}

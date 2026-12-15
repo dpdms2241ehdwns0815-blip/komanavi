@@ -78,7 +78,7 @@ export function CampusFollowListSheet({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={sheet.isFullscreen ? 'fixed inset-0 z-[75] flex flex-col' : 'fixed inset-0 z-[75] flex items-end justify-center'}>
-        <div onClick={onClose} className="absolute inset-0 bg-black/35 anim-fade" />
+        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
@@ -118,7 +118,7 @@ export function CampusFollowListSheet({
                   type="button"
                   aria-pressed={kind === tab.id}
                   onClick={() => setKind(tab.id)}
-                  className={`py-1.5 rounded-xl text-[12.5px] font-bold transition-colors smooth-tap ${
+                  className={`py-1.5 rounded-xl text-[13px] font-bold transition-colors smooth-tap ${
                     kind === tab.id
                       ? 'bg-[#FFFFFF] text-[var(--kn-text-primary)] shadow-sm'
                       : 'text-[var(--kn-text-secondary)]'
@@ -132,15 +132,15 @@ export function CampusFollowListSheet({
 
           <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-3 space-y-2 bg-[#FFFFFF]">
             {loading ? (
-              <div className="py-10 text-center text-[12.5px] text-[var(--kn-text-muted)]">
+              <div className="py-10 text-center text-[13px] text-[var(--kn-text-muted)]">
                 読み込み中...
               </div>
             ) : items.length === 0 ? (
               <div className="py-12 text-center space-y-1">
-                <div className="text-[13.5px] font-bold text-[var(--kn-text-primary)]">
+                <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">
                   {kind === 'following' ? 'フォロー中のユーザーはいません' : 'フォロワーはまだいません'}
                 </div>
-                <p className="text-[11.5px] text-[var(--kn-text-muted)]">
+                <p className="text-[12px] text-[var(--kn-text-muted)]">
                   {kind === 'following'
                     ? 'キャンパスフィードから気になる学生をフォローできます'
                     : '投稿やプロフィールを通じて同じ大学の学生とつながれます'}
@@ -165,7 +165,7 @@ export function CampusFollowListSheet({
                     <div className="flex items-center gap-2.5 min-w-0">
                       <UserAvatar doodleIdx={displayDoodle} customPhotoUrl={displayAvatar} sizeClass="w-10 h-10 shrink-0" />
                       <div className="min-w-0">
-                        <div className="text-[13.5px] font-bold text-[var(--kn-text-primary)] truncate">
+                        <div className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">
                           {displayName}
                         </div>
                         {meta && (
@@ -179,7 +179,7 @@ export function CampusFollowListSheet({
                       <button
                         type="button"
                         onClick={() => void onToggleFollow(person.id)}
-                        className={`px-3 py-1.5 kn-control text-[11.5px] font-bold shrink-0 transition-colors smooth-tap ${
+                        className={`px-3 py-1.5 kn-control text-[12px] font-bold shrink-0 transition-colors smooth-tap ${
                           isFollowing
                             ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                             : 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'

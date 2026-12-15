@@ -3,9 +3,12 @@
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
   getCachedPrivateChatMediaUrlSync,
+  getCachedSupabaseChatMediaUrlDisk,
   R2_CHAT_KEY_PREFIX,
   resolvePrivateChatMediaUrl,
   seedPrivateChatMediaCache,
+  seedSupabaseChatMediaCache,
+  SUPABASE_CHAT_KEY_PREFIX,
   uploadImageHybrid,
 } from '@/lib/media/mediaUploadClient';
 import type { MediaQualityMode } from '@/lib/media/imageProcessor';
@@ -266,6 +269,13 @@ export async function uploadChatMediaFile(params: {
     if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
       rememberSupabaseLocalBlobUrl(storagePath, URL.createObjectURL(payloadBlob));
     }
+    if (payloadMime.startsWith('image/')) {
+      void seedSupabaseChatMediaCache({
+        storagePath,
+        userId: params.userId,
+        blob: payloadBlob,
+      });
+    }
     const { data: signed } = await supabase.storage
       .from('chat-media')
       .createSignedUrl(storagePath, 3600);
@@ -417,12 +427,16 @@ export function getChatMediaCachedUrlSync(
   ) {
     return getCachedPrivateChatMediaUrlSync(pathOrUrl, options);
   }
-  return supabaseLocalBlobCache.get(pathOrUrl) ?? getCachedSupabaseSignedUrlSync(pathOrUrl);
+  return (
+    supabaseLocalBlobCache.get(pathOrUrl) ??
+    getCachedPrivateChatMediaUrlSync(`${SUPABASE_CHAT_KEY_PREFIX}${pathOrUrl}`) ??
+    getCachedSupabaseSignedUrlSync(pathOrUrl)
+  );
 }
 
 export async function getChatMediaSignedUrl(
   pathOrUrl: string,
-  options?: { preferThumb?: boolean; onProgress?: (pct: number) => void }
+  options?: { preferThumb?: boolean; userId?: string | null; onProgress?: (pct: number) => void }
 ): Promise<string> {
   if (!pathOrUrl) return '';
   if (pathOrUrl.startsWith('blob:') || pathOrUrl.startsWith('data:') || pathOrUrl.startsWith('http')) {
@@ -433,31 +447,69 @@ export async function getChatMediaSignedUrl(
     const proxied = await resolvePrivateChatMediaUrl(pathOrUrl, options);
     if (proxied) return proxied;
   }
-  const localBlob = supabaseLocalBlobCache.get(pathOrUrl);
+  const localBlob =
+    supabaseLocalBlobCache.get(pathOrUrl) ??
+    getCachedPrivateChatMediaUrlSync(`${SUPABASE_CHAT_KEY_PREFIX}${pathOrUrl}`);
   if (localBlob) {
     options?.onProgress?.(100);
     return localBlob;
   }
-  const cachedSigned = getCachedSupabaseSignedUrlSync(pathOrUrl);
-  if (cachedSigned) {
-    options?.onProgress?.(100);
-    return cachedSigned;
-  }
-  if (!isSupabaseConfigured || !supabase) return pathOrUrl;
   const inflight = supabaseSignedInFlight.get(pathOrUrl);
   if (inflight) return inflight;
 
   const client = supabase;
   const task = (async (): Promise<string> => {
     try {
-      options?.onProgress?.(35);
-      const { data } = await client.storage.from('chat-media').createSignedUrl(pathOrUrl, 3600);
-      options?.onProgress?.(100);
-      if (data?.signedUrl) {
-        rememberSupabaseSignedUrl(pathOrUrl, data.signedUrl);
-        return data.signedUrl;
+      const diskUrl = await getCachedSupabaseChatMediaUrlDisk(pathOrUrl, options?.userId);
+      if (diskUrl) {
+        rememberSupabaseLocalBlobUrl(pathOrUrl, diskUrl);
+        options?.onProgress?.(100);
+        return diskUrl;
       }
-      return pathOrUrl;
+      if (!isSupabaseConfigured || !client) return pathOrUrl;
+
+      let signedUrl = getCachedSupabaseSignedUrlSync(pathOrUrl);
+      if (!signedUrl) {
+        options?.onProgress?.(25);
+        const { data } = await client.storage.from('chat-media').createSignedUrl(pathOrUrl, 3600);
+        signedUrl = data?.signedUrl ?? null;
+        if (signedUrl) {
+          rememberSupabaseSignedUrl(pathOrUrl, signedUrl);
+        }
+      }
+      if (!signedUrl) return pathOrUrl;
+
+      if (typeof fetch === 'function') {
+        try {
+          options?.onProgress?.(45);
+          const resp = await fetch(signedUrl, { method: 'GET' });
+          if (resp.ok) {
+            const ctype = (resp.headers?.get?.('content-type') || '').toLowerCase();
+            if (!ctype || ctype.startsWith('image/') || ctype.includes('octet-stream')) {
+              const blob = await resp.blob();
+              if (
+                blob instanceof Blob &&
+                blob.size > 0 &&
+                (blob.type.startsWith('image/') || /\.(webp|jpe?g|png|avif)$/i.test(pathOrUrl))
+              ) {
+                const seededUrl = await seedSupabaseChatMediaCache({
+                  storagePath: pathOrUrl,
+                  userId: options?.userId,
+                  blob,
+                });
+                const resolvedLocal = seededUrl || URL.createObjectURL(blob);
+                rememberSupabaseLocalBlobUrl(pathOrUrl, resolvedLocal);
+                options?.onProgress?.(100);
+                return resolvedLocal;
+              }
+            }
+          }
+        } catch {
+          // Fall back cleanly to signed URL
+        }
+      }
+      options?.onProgress?.(100);
+      return signedUrl;
     } catch {
       return pathOrUrl;
     }
