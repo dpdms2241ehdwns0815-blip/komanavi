@@ -116,3 +116,49 @@ test('No Tailwind v3 var(--kn-*)/NN opacity syntax introduced in modified files'
     assert.doesNotMatch(src, /var\(--kn-[^)]+\)\/\d+/, `Forbidden var(--kn-*)/NN in ${rel}`);
   }
 });
+
+test('Anonymous Flea DM hardening prevents de-anonymizing seller across SQL RPC and workspace hydration', () => {
+  const anonSql = read('supabase/migrations/20261216030000_flea_dm_anon_privacy_fix.sql');
+  const serviceSrc = read('src/lib/komanaviService.ts');
+
+  assert.match(anonSql, /add column if not exists flea_post_id uuid/i);
+  assert.match(anonSql, /add column if not exists is_anonymous_peer boolean/i);
+  assert.match(anonSql, /v_out_seller_id := null;/i);
+  assert.match(anonSql, /r\.flea_post_id = v_post\.id/i);
+  assert.match(anonSql, /coalesce\(r\.is_anonymous_peer, false\) = false/i);
+
+  assert.match(serviceSrc, /is_anonymous_peer/);
+  assert.match(serviceSrc, /anonymousPeerRoomIds/);
+  assert.match(serviceSrc, /anon_peer_/);
+});
+
+test('Legal documents, iOS manifests, and public static legal routes reflect 30d TTL, 50-user unlock, 3+ rule, and anon Flea DM', () => {
+  const legalSrc = read('src/data/legalDocuments.ts');
+  const infoPlist = read('ios/App/App/Info.plist');
+  const privacyManifest = read('ios/App/App/PrivacyInfo.xcprivacy');
+  const privacyPage = read('src/app/privacy/page.tsx');
+  const termsPage = read('src/app/terms/page.tsx');
+  const deleteAccountPage = read('src/app/delete-account/page.tsx');
+
+  // Legal docs
+  assert.match(legalSrc, /送信から30日経過後にサーバーおよびR2ストレージから自動破棄/);
+  assert.match(legalSrc, /基準50名等/);
+  assert.match(legalSrc, /全グループ定員3名以上（2名募集不可）/);
+  assert.match(legalSrc, /出品者にメッセージする/);
+  assert.match(legalSrc, /フリマ出品者/);
+
+  // iOS Info.plist & PrivacyInfo.xcprivacy
+  assert.match(infoPlist, /掲示板・フィード・トークへの画像添付/);
+  assert.match(infoPlist, /アプリ内プレビュー/);
+  assert.match(infoPlist, /トーク・掲示板・フィードの画像を端末の写真ライブラリへ保存/);
+  assert.doesNotMatch(privacyManifest, /NSPrivacyCollectedDataTypePurchaseHistory/);
+
+  // Public static legal routes for Store submission (no var(--kn-*)/NN)
+  for (const pageSrc of [privacyPage, termsPage, deleteAccountPage]) {
+    assert.doesNotMatch(pageSrc, /var\(--kn-[^)]+\)\/\d+/);
+    assert.match(pageSrc, /support@komanavi\.app/);
+  }
+  assert.match(privacyPage, /LEGAL_DOCUMENTS\.privacy/);
+  assert.match(termsPage, /LEGAL_DOCUMENTS\.terms/);
+  assert.match(deleteAccountPage, /アカウント・データ削除のご案内/);
+});

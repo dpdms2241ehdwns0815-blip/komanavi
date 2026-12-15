@@ -1360,7 +1360,7 @@ export async function fetchRemoteWorkspace(
       .eq('semester', getCurrentSemester()),
     supabase
       .from('chat_rooms')
-      .select('id, room_type, title, circle_badge, created_at')
+      .select('id, room_type, title, circle_badge, created_at, is_anonymous_peer')
       .eq('university_id', uniId)
       .order('created_at', { ascending: false })
       .limit(20),
@@ -1561,7 +1561,33 @@ export async function fetchRemoteWorkspace(
     plans.C = collapseConsecutiveTimetableCourses(plans.C);
   }
 
-  const roomsData = roomsRes.data ?? [];
+  let resolvedRoomsData = (roomsRes.data ?? []) as Array<{
+    id: string;
+    room_type: string;
+    title: string | null;
+    circle_badge: string | null;
+    created_at: string;
+    is_anonymous_peer?: boolean | null;
+  }>;
+  if (roomsRes.error && isMissingColumnPostgrestError(roomsRes.error)) {
+    const fallbackRoomsRes = await supabase
+      .from('chat_rooms')
+      .select('id, room_type, title, circle_badge, created_at')
+      .eq('university_id', uniId)
+      .order('created_at', { ascending: false })
+      .limit(20);
+    resolvedRoomsData = (fallbackRoomsRes.data ?? []) as typeof resolvedRoomsData;
+  }
+  const roomsData = resolvedRoomsData;
+  const anonymousPeerRoomIds = new Set(
+    roomsData
+      .filter(
+        (r) =>
+          Boolean(r.is_anonymous_peer) ||
+          (r.room_type === 'dm' && typeof r.title === 'string' && r.title.startsWith('フリマ: '))
+      )
+      .map((r) => r.id)
+  );
   const roomIds = roomsData.map((r) => r.id);
   const [msgsRes, roomMembersRes] =
     roomIds.length > 0
@@ -1584,6 +1610,7 @@ export async function fetchRemoteWorkspace(
   const memberUserIds = Array.from(
     new Set(
       (roomMembersRes.data ?? [])
+        .filter((m) => !(anonymousPeerRoomIds.has(m.room_id) && m.user_id !== userId))
         .map((m) => m.user_id)
         .filter((id): id is string => Boolean(id && /^[0-9a-f-]{36}$/i.test(id)))
     )
@@ -1597,8 +1624,9 @@ export async function fetchRemoteWorkspace(
   const myLastReadAtByRoom = new Map<string, number>();
   const peerLastReadAtByRoom = new Map<string, number>();
   for (const row of roomMembersRes.data ?? []) {
-    const prof = memberProfileMap.get(row.user_id);
-    const displayName = prof?.nickname || 'キャンパスメンバー';
+    const isAnonPeerRow = anonymousPeerRoomIds.has(row.room_id) && row.user_id !== userId;
+    const prof = isAnonPeerRow ? undefined : memberProfileMap.get(row.user_id);
+    const displayName = isAnonPeerRow ? 'フリマ出品者' : (prof?.nickname || 'キャンパスメンバー');
     const isMgr = row.role === 'owner' || row.role === 'admin';
     const rawReadIso = typeof (row as { last_read_at?: string | null }).last_read_at === 'string'
       ? (row as { last_read_at?: string | null }).last_read_at
@@ -1613,15 +1641,15 @@ export async function fetchRemoteWorkspace(
     }
     const list = membersByRoom.get(row.room_id) ?? [];
     list.push({
-      id: row.user_id,
+      id: isAnonPeerRow ? `anon_peer_${row.room_id}` : row.user_id,
       name: displayName,
-      avatarUrl: prof?.custom_photo_key ?? null,
-      sub: isMgr ? 'マネージャー' : 'メンバー',
-      doodleIdx: Math.max(0, Math.min(34, (prof?.doodle_no ?? 1) - 1)),
+      avatarUrl: isAnonPeerRow ? null : (prof?.custom_photo_key ?? null),
+      sub: isAnonPeerRow ? 'フリマ取引' : isMgr ? 'マネージャー' : 'メンバー',
+      doodleIdx: isAnonPeerRow ? 0 : Math.max(0, Math.min(34, (prof?.doodle_no ?? 1) - 1)),
       role: isMgr ? 'manager' : 'member',
     });
     membersByRoom.set(row.room_id, list);
-    if (isMgr) {
+    if (isMgr && !isAnonPeerRow) {
       const mgrs = managersByRoom.get(row.room_id) ?? [];
       if (!mgrs.includes(displayName)) mgrs.push(displayName);
       managersByRoom.set(row.room_id, mgrs);
@@ -1676,7 +1704,11 @@ export async function fetchRemoteWorkspace(
       const lastMsgIso = msgs.length > 0 ? msgs[msgs.length - 1].createdAtIso ?? r.created_at : r.created_at;
       const roomMembers = membersByRoom.get(r.id);
       const managerNames = managersByRoom.get(r.id);
-      const directPeer = cat === '友だち' ? roomMembers?.find((member) => member.id !== userId) : undefined;
+      const isAnonFleaRoom = anonymousPeerRoomIds.has(r.id);
+      const directPeer =
+        cat === '友だち' && !isAnonFleaRoom
+          ? roomMembers?.find((member) => member.id !== userId)
+          : undefined;
       const myReadAtMs = myLastReadAtByRoom.get(r.id) ?? 0;
       const peerReadAtMs = peerLastReadAtByRoom.get(r.id) ?? 0;
       let latestIncomingMs = 0;
@@ -1687,17 +1719,21 @@ export async function fetchRemoteWorkspace(
       }
       return {
         id: r.id,
-        ...(directPeer?.id ? { profileId: directPeer.id } : {}),
+        ...(!isAnonFleaRoom && directPeer?.id ? { profileId: directPeer.id } : {}),
         category: cat,
-        name: directPeer?.name ?? r.title ?? 'キャンパスチャット',
-        avatarUrl: directPeer?.avatarUrl ?? null,
+        name: isAnonFleaRoom
+          ? (r.title || 'フリマ出品者')
+          : (directPeer?.name ?? r.title ?? 'キャンパスチャット'),
+        avatarUrl: isAnonFleaRoom ? null : (directPeer?.avatarUrl ?? null),
         sub:
-          circleBadge?.label ??
-          (cat === 'サークル'
-            ? roomMembers && roomMembers.length > 0
-              ? `メンバー: ${roomMembers.map((m) => m.name).join('・')}`
-              : 'グループチャット'
-            : cat),
+          isAnonFleaRoom
+            ? 'フリマ取引'
+            : circleBadge?.label ??
+              (cat === 'サークル'
+                ? roomMembers && roomMembers.length > 0
+                  ? `メンバー: ${roomMembers.map((m) => m.name).join('・')}`
+                  : 'グループチャット'
+                : cat),
         doodleIdx: directPeer?.doodleIdx ?? (idx * 5) % 35,
         unread: Boolean(latestIncomingMs > 0 && latestIncomingMs > myReadAtMs),
         ...(peerReadAtMs > 0 ? { peerLastReadAtMs: peerReadAtMs } : {}),

@@ -29,11 +29,11 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>音声自己紹介・音声メッセージの録音にマイクを利用します。</string>
 	<key>NSCameraUsageDescription</key>
-	<string>時間割スクリーンショットや講義ノートのAI読取、プロフィール写真の撮影のためにカメラを利用します。</string>
+	<string>時間割・講義ノートのAI読取、プロフィール写真撮影、掲示板・フィード・トークへの画像添付のためにカメラを利用します。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>時間割スクリーンショットや講義ノート画像の読込、プロフィール画像選択のために写真ライブラリへアクセスします。</string>
+	<string>時間割・講義ノート画像の読込、プロフィール画像設定、掲示板・フィード・トークでの画像選択・アプリ内プレビューのために写真ライブラリへアクセスします。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>時間割シェア画像を端末の写真ライブラリへ保存するために利用します。</string>
+	<string>時間割シェア画像やトーク・掲示板・フィードの画像を端末の写真ライブラリへ保存するために利用します。</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>履修時間割や期末試験日程を端末の標準カレンダーへ連携するために利用します。</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

@@ -3078,6 +3078,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         placeholder="手渡しスポット名を入力"
                         className="kn-input w-full px-3 py-2 text-[13px] font-semibold"
                       />
+                      {composeAnon && (
+                        <p className="text-[11px] text-[var(--kn-text-secondary)]">
+                          匿名出品時は「フリマ出品者」として取引トークできます
+                        </p>
+                      )}
                     </div>
                   )}
                   <div
