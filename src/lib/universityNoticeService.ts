@@ -284,7 +284,7 @@ export function preserveMandatoryOfficialThread(params: {
 }
 
 export function buildOfficialNoticeWelcomeText(uni: UniversityName): string {
-  return `${uni}の休講・補講・教室変更・履修日程を配信します（受信専用）。`;
+  return `【配信専用・ご案内】\nご登録ありがとうございます！ここは「${uni}」の休講・補講・教室変更・履修日程などの学事情報を自動でお届けする公式情報チャンネルです。\n\n・新しい通知に「時間割に反映 ›」が表示されたら、1タップで時間割へ反映できます。\n・トーク一覧を長押しすると通知オフ（ミュート）にできます。\n・大学公式アカウントが参加すると自動で公式認証へ切り替わります（受信専用のため返信はできません）。`;
 }
 
 /**
@@ -301,7 +301,7 @@ export function ensureMandatoryUniversityNoticeThread(
   const titleName = `${uni} 教務・学事通知`;
   const subText = officialVerified
     ? `${uni} 公式認証アカウント · 大学教務課直接配信`
-    : '学事情報（受信専用）';
+    : '大学公開サイト・学事情報の自動要約（受信専用）';
   const welcomeIso = options?.installAnchorIso || getOrInitAppInstallAnchorIso();
   const welcomeTime = formatChatBubbleTime(welcomeIso, 'たった今');
   const welcomeText = buildOfficialNoticeWelcomeText(uni);

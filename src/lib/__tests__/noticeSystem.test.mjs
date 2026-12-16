@@ -284,7 +284,7 @@ test('6. official notice thread contains only its welcome message and database-b
   assert.equal(dm5.messages.some((m) => m.id === 'uni_official_upgrade_old'), false);
   assert.equal(dm5.messages.some((m) => /春学期の履修登録確認|憲法Ⅰ/.test(m.text)), false);
   assert.equal(dm5.messages.filter((m) => m.id?.startsWith('uni_notice_init_')).length, 1);
-  assert.equal(dm5.messages[0].text.includes('受信専用'), true);
+  assert.equal(dm5.messages[0].text.startsWith('【配信専用・ご案内】'), true);
   assert.equal(INITIAL_DM_THREADS.some((thread) => thread.id === 'dm5'), false);
   assert.equal(INITIAL_DM_THREADS.some((thread) => thread.messages.some((message) => /春学期の履修登録確認|憲法Ⅰ/.test(message.text))), false);
 

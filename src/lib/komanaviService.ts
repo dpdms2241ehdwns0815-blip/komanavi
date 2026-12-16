@@ -2019,6 +2019,7 @@ export async function createRemotePost(params: {
   fleaStatus?: FleaPostStatus | '手渡し完了';
   fleaSpot?: string;
   fleaSpotCoords?: { lat: number; lng: number } | null;
+  fleaPrice?: number | null;
 }): Promise<{ id: string } | null> {
   if (!isSupabaseConfigured || !supabase) return null;
   const basePayload = {
@@ -2034,8 +2035,10 @@ export async function createRemotePost(params: {
   const normCoords = params.fleaSpotCoords
     ? normalizeWorldCoordinates(params.fleaSpotCoords.lat, params.fleaSpotCoords.lng)
     : null;
-  const hasFleaSpot = Boolean(params.fleaSpot?.trim() || normCoords);
-  const fleaSpotLabel = (params.fleaSpot ?? '').trim() || (normCoords ? 'マップ指定の手渡し場所' : '');
+  const hasFleaPrice = typeof params.fleaPrice === 'number' && Number.isFinite(params.fleaPrice) && params.fleaPrice >= 0;
+  const normPrice = hasFleaPrice ? Math.floor(params.fleaPrice as number) : null;
+  const hasFleaSpot = Boolean(params.fleaSpot?.trim() || normCoords || hasFleaPrice);
+  const fleaSpotLabel = (params.fleaSpot ?? '').trim() || (normCoords ? 'マップ指定の手渡し場所' : '正門前');
 
   const fullPayload = {
     ...basePayload,
@@ -2050,6 +2053,7 @@ export async function createRemotePost(params: {
           flea_status: params.fleaStatus ?? '募集中',
           flea_spot: fleaSpotLabel,
           ...(normCoords ? { flea_lat: normCoords.lat, flea_lng: normCoords.lng } : {}),
+          ...(normPrice !== null ? { flea_price: normPrice } : {}),
         }
       : {}),
   };
@@ -2060,8 +2064,8 @@ export async function createRemotePost(params: {
     .select('id')
     .single();
 
-  // Graceful fallback if DB migration for `flea_lat`/`flea_lng` or `images`/`embed_url` has not yet been applied
-  if (error && (error.code === '42703' || error.code === 'PGRST204' || /flea_lat|flea_lng|images|embed_url/i.test(error.message ?? ''))) {
+  // Graceful fallback if DB migration for `flea_price`/`flea_lat`/`flea_lng` or `images`/`embed_url` has not yet been applied
+  if (error && (error.code === '42703' || error.code === 'PGRST204' || /flea_price|flea_lat|flea_lng|images|embed_url/i.test(error.message ?? ''))) {
     const missingMediaCols = /images|embed_url/i.test(error.message ?? '');
     if (missingMediaCols && hasMedia) return null;
     const encodedSpotPayload = {
@@ -2075,7 +2079,7 @@ export async function createRemotePost(params: {
       ...(hasFleaSpot
         ? {
             flea_status: params.fleaStatus ?? '募集中',
-            flea_spot: encodeFleaSpotFallback(fleaSpotLabel, normCoords),
+            flea_spot: encodeFleaSpotFallback(fleaSpotLabel, normCoords, normPrice),
           }
         : {}),
     };

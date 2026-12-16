@@ -248,6 +248,7 @@ export interface PostItem {
   courseTag?: string;
   fleaSpot?: string;
   fleaSpotCoords?: { lat: number; lng: number } | null;
+  fleaPrice?: number | null;
   comments: PostComment[];
   commentCount?: number;
   guestPreviewOnly?: boolean;

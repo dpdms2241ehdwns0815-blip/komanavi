@@ -26,6 +26,7 @@ import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { loadDmThreadPrefs, saveDmThreadPrefs, type DmThreadPrefs, type RoomReadWatermark } from '@/lib/unreadState';
 import { getLatestThreadMessage, sortThreadsPinnedFirstNewest } from '@/lib/threadSort';
+import { findGlobalMessageSearchHits, normalizeChatSearchText } from '@/lib/chatEngine';
 import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
@@ -172,6 +173,8 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   };
 
   const [threadFilter, setThreadFilter] = useState<'all' | 'unread'>('all');
+  const [inboxSearchQuery, setInboxSearchQuery] = useState('');
+  const [pendingJumpMsg, setPendingJumpMsg] = useState<{ threadId: string; msgId: string; query: string } | null>(null);
   const [filterAnimClass, setFilterAnimClass] = useState<'koma-subtab-enter-right' | 'koma-subtab-enter-left' | ''>('');
   const selectThreadFilter = (next: 'all' | 'unread') => {
     if (next === threadFilter) return;
@@ -189,6 +192,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
     selectThreadFilter(threadFilter === 'all' ? 'unread' : 'all');
   };
   const handleSurfaceTapToToggle = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (inboxSearchQuery.trim()) return;
     if (
       e.target instanceof Element &&
       e.target.closest('button, a, input, textarea, select, [role="button"], [data-thread-row], [data-no-filter-toggle]')
@@ -345,19 +349,58 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   const blockedSet = React.useMemo(() => new Set(props.blockedAuthors ?? []), [props.blockedAuthors]);
   const hasReadableUnread = (thread: DmThread) =>
     thread.unread && !threadPrefs.muted.includes(thread.id) && thread.id !== props.activeThreadId;
-  const allThreads = sortThreadsPinnedFirstNewest(
-    props.dmThreads.filter(
-      (t) =>
-        (t.category === '公式・通知' || !locallyDeletedIds.includes(t.id)) &&
-        (t.category !== '友だち' ||
-          (!blockedSet.has(t.profileId ?? '') &&
-            !t.members?.some((m) => m.id !== props.userId && blockedSet.has(m.id))))
-    ),
-    threadPrefs.pinned,
-    chatNowMs
+  const allThreads = React.useMemo(
+    () =>
+      sortThreadsPinnedFirstNewest(
+        props.dmThreads.filter(
+          (t) =>
+            (t.category === '公式・通知' || !locallyDeletedIds.includes(t.id)) &&
+            (t.category !== '友だち' ||
+              (!blockedSet.has(t.profileId ?? '') &&
+                !t.members?.some((m) => m.id !== props.userId && blockedSet.has(m.id))))
+        ),
+        threadPrefs.pinned,
+        chatNowMs
+      ),
+    [props.dmThreads, locallyDeletedIds, blockedSet, props.userId, threadPrefs.pinned, chatNowMs]
   );
-  const unreadThreads = allThreads.filter(hasReadableUnread);
-  const filtered = threadFilter === 'unread' ? unreadThreads : allThreads;
+  const unreadThreads = React.useMemo(
+    () =>
+      allThreads.filter(
+        (thread) =>
+          thread.unread &&
+          !threadPrefs.muted.includes(thread.id) &&
+          thread.id !== props.activeThreadId
+      ),
+    [allThreads, threadPrefs.muted, props.activeThreadId]
+  );
+  const scopedThreads = threadFilter === 'unread' ? unreadThreads : allThreads;
+  const normalizedInboxSearch = normalizeChatSearchText(inboxSearchQuery);
+  const filtered = React.useMemo(() => {
+    if (!normalizedInboxSearch) return scopedThreads;
+    return scopedThreads.filter((t) => {
+      const displayName =
+        t.category === '公式・通知'
+          ? `${props.uni} 学事お知らせ`
+          : t.peerWithdrawn
+            ? '退会済みユーザー'
+            : t.name;
+      const memberNames = (t.members ?? []).map((m) => m.name).join(' ');
+      const hay = normalizeChatSearchText(`${displayName} ${t.sub ?? ''} ${memberNames}`);
+      return hay.includes(normalizedInboxSearch);
+    });
+  }, [scopedThreads, normalizedInboxSearch, props.uni]);
+  const globalMessageHits = React.useMemo(
+    () =>
+      normalizedInboxSearch
+        ? findGlobalMessageSearchHits(scopedThreads, inboxSearchQuery, {
+            refNowMs: chatNowMs,
+            limit: 50,
+          })
+        : [],
+    [scopedThreads, normalizedInboxSearch, inboxSearchQuery, chatNowMs]
+  );
+  const threadListResetKey = `${threadFilter}::${normalizedInboxSearch}`;
   const {
     visibleItems: progressiveThreads,
     hasMore: hasMoreThreads,
@@ -366,7 +409,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
     initialCount: 30,
     step: 25,
     direction: 'forward',
-    resetKey: threadFilter,
+    resetKey: threadListResetKey,
   });
   const {
     listWrapperRef: threadsWrapperRef,
@@ -378,7 +421,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   } = useVirtualListWindow(progressiveThreads, {
     estimatedHeight: 72,
     minItemsToVirtualize: 35,
-    resetKey: threadFilter,
+    resetKey: threadListResetKey,
     getItemKey: (t) => t.id,
   });
   const activeThread = props.activeThreadId
@@ -534,8 +577,31 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         ref={msgScrollRef}
         className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar pb-16"
       >
+        <div data-no-filter-toggle="true" className="px-4 pt-2.5 pb-1" onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-center gap-2 h-10 px-3 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)]">
+            <AppIcon name="search" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] shrink-0" />
+            <input
+              type="text"
+              value={inboxSearchQuery}
+              onChange={(e) => setInboxSearchQuery(e.target.value)}
+              placeholder="トーク・メッセージを検索"
+              aria-label="トーク・メッセージを検索"
+              className="flex-1 min-w-0 bg-transparent text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
+            />
+            {inboxSearchQuery && (
+              <button
+                type="button"
+                aria-label="検索をクリア"
+                onClick={() => setInboxSearchQuery('')}
+                className="w-6 h-6 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
+              >
+                <AppIcon name="close" className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        </div>
         <div
-          className="flex items-center gap-2 px-4 pt-2.5 pb-2"
+          className="flex items-center gap-2 px-4 pt-1.5 pb-2"
           role="group"
           aria-label="トークの絞り込み"
         >
@@ -561,10 +627,17 @@ function MessagesChapterInner(props: MessagesChapterProps) {
           ))}
         </div>
       <div key={threadFilter} data-community-panel className={`overflow-hidden ${filterAnimClass}`}>
-        <div className="px-4">
-          <ChatInvitationInbox onAccepted={() => { void props.onRefresh?.(); }} />
-        </div>
-        {filtered.length === 0 ? (
+        {!normalizedInboxSearch && (
+          <div className="px-4">
+            <ChatInvitationInbox onAccepted={() => { void props.onRefresh?.(); }} />
+          </div>
+        )}
+        {normalizedInboxSearch && filtered.length > 0 && (
+          <div className="px-4 pt-1 pb-1 text-[11px] font-bold text-[var(--kn-text-muted)]">
+            トーク ({filtered.length}件)
+          </div>
+        )}
+        {filtered.length === 0 && globalMessageHits.length === 0 ? (
           props.isLoadingThreads || msgPull.refreshing ? (
             showThreadsSkeleton ? <SkeletonLoader variant="messagesRows" /> : null
           ) : (
@@ -572,11 +645,19 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               <EmptyStateCard
                 borderless
                 emoji="💬"
-                title={threadFilter === 'unread' ? '未読のトークはありません' : 'メッセージはありません'}
+                title={
+                  normalizedInboxSearch
+                    ? '一致するトーク・メッセージはありません'
+                    : threadFilter === 'unread'
+                      ? '未読のトークはありません'
+                      : 'メッセージはありません'
+                }
               />
             </div>
           )
         ) : (
+        <>
+        {filtered.length > 0 && (
         <div
           ref={threadsWrapperRef}
           className="kn-inbox-list"
@@ -641,6 +722,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   threadLongPressedRef.current = false;
                   return;
                 }
+                setPendingJumpMsg(null);
                 props.onOpenThread(th.id);
               }}
               className={`kn-inbox-row px-4 py-3.5 cursor-pointer transition-colors select-none kn-press active:bg-[var(--kn-surface-subtle)] [@media(hover:hover)and(pointer:fine)]:hover:bg-[var(--kn-surface-subtle)] ${
@@ -774,6 +856,71 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         })}
         {hasMoreThreads && <div ref={threadsSentinelRef} className="h-6" aria-hidden="true" />}
         </div>
+        )}
+        {normalizedInboxSearch && globalMessageHits.length > 0 && (
+          <div data-no-filter-toggle="true" className="pt-2">
+            <div className="px-4 py-1 text-[11px] font-bold text-[var(--kn-text-muted)]">
+              メッセージ ({globalMessageHits.length}件)
+            </div>
+            <div className="kn-inbox-list">
+              {globalMessageHits.map((hit) => {
+                const th = hit.thread;
+                const isUniOfficial = th.category === '公式・通知';
+                const isWithdrawnPeer = !isUniOfficial && Boolean(th.peerWithdrawn);
+                const roomName = isUniOfficial
+                  ? `${props.uni} 学事お知らせ`
+                  : isWithdrawnPeer
+                    ? '退会済みユーザー'
+                    : th.name;
+                return (
+                  <button
+                    key={`${th.id}:${hit.messageId}`}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPendingJumpMsg({
+                        threadId: th.id,
+                        msgId: hit.messageId,
+                        query: inboxSearchQuery.trim(),
+                      });
+                      props.onOpenThread(th.id);
+                    }}
+                    className="kn-inbox-row w-full text-left px-4 py-3 flex items-center gap-3 bg-[var(--kn-surface)] [@media(hover:hover)and(pointer:fine)]:hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
+                  >
+                    {isUniOfficial ? (
+                      <div
+                        className="w-10 h-10 rounded-full bg-[var(--kn-surface-subtle)] flex items-center justify-center shrink-0"
+                        aria-hidden="true"
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-full"
+                          style={{ backgroundColor: getUniversitySchoolColor(props.uni) }}
+                        />
+                      </div>
+                    ) : (
+                      <UserAvatar doodleIdx={th.doodleIdx} customPhotoUrl={th.avatarUrl} sizeClass="w-10 h-10 shrink-0" />
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <span className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">
+                          {roomName}
+                        </span>
+                        <span className="font-num text-[11px] text-[var(--kn-text-muted)] shrink-0">
+                          {formatNoticeRelativeDate(hit.createdAtIso ?? hit.time, { now: chatNowMs })}
+                        </span>
+                      </div>
+                      <p className="text-[12px] text-[var(--kn-text-secondary)] line-clamp-2 break-words mt-0.5">
+                        {hit.senderName ? <span className="font-semibold text-[var(--kn-text-primary)]">{hit.senderName}: </span> : null}
+                        {hit.text}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        </>
         )}
       </div>
       </div>
@@ -926,10 +1073,17 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     if (activeThread) {
                       props.onMarkThreadRead?.(activeThread.id);
                     }
+                    setPendingJumpMsg(null);
                     setDraftThread(null);
                     setPartnerProfileOpen(false);
                     props.onOpenThread(null);
                   }}
+                  initialJumpMessageId={
+                    pendingJumpMsg?.threadId === currentView.id ? pendingJumpMsg.msgId : null
+                  }
+                  initialSearchQuery={
+                    pendingJumpMsg?.threadId === currentView.id ? pendingJumpMsg.query : null
+                  }
                   onMarkThreadRead={isDraft ? undefined : props.onMarkThreadRead}
                   onOpenPartnerProfile={
                     !isDraft && currentView.category !== '公式・通知' && !currentView.peerWithdrawn

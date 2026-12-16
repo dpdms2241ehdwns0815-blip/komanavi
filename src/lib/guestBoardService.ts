@@ -75,7 +75,8 @@ export async function fetchGuestBoardList(
         ? parseFleaSpotValue(
             typeof row.flea_spot === 'string' ? row.flea_spot : null,
             typeof row.flea_lat === 'number' ? row.flea_lat : null,
-            typeof row.flea_lng === 'number' ? row.flea_lng : null
+            typeof row.flea_lng === 'number' ? row.flea_lng : null,
+            typeof row.flea_price === 'number' ? row.flea_price : null
           )
         : null;
       return {
@@ -97,6 +98,7 @@ export async function fetchGuestBoardList(
               fleaStatus: normalizeFleaPostStatus(typeof row.flea_status === 'string' ? row.flea_status : null),
               fleaSpot: parsedSpot?.label ?? '正門前',
               ...(parsedSpot?.coords ? { fleaSpotCoords: parsedSpot.coords } : {}),
+              ...(parsedSpot?.price !== undefined && parsedSpot?.price !== null ? { fleaPrice: parsedSpot.price } : {}),
             }
           : {}),
         likes: Math.max(0, Number(row.likes_count ?? 0) || 0),
@@ -229,7 +231,8 @@ export async function fetchGuestPostDetail(
       ? parseFleaSpotValue(
           typeof p.flea_spot === 'string' ? p.flea_spot : null,
           typeof p.flea_lat === 'number' ? p.flea_lat : null,
-          typeof p.flea_lng === 'number' ? p.flea_lng : null
+          typeof p.flea_lng === 'number' ? p.flea_lng : null,
+          typeof p.flea_price === 'number' ? p.flea_price : null
         )
       : null;
 
@@ -252,6 +255,7 @@ export async function fetchGuestPostDetail(
             fleaStatus: normalizeFleaPostStatus(typeof p.flea_status === 'string' ? p.flea_status : null),
             fleaSpot: parsedSpot?.label ?? '正門前',
             ...(parsedSpot?.coords ? { fleaSpotCoords: parsedSpot.coords } : {}),
+            ...(parsedSpot?.price !== undefined && parsedSpot?.price !== null ? { fleaPrice: parsedSpot.price } : {}),
           }
         : {}),
       likes: Math.max(0, Number(p.likes_count ?? 0) || 0),

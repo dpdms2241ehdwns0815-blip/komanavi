@@ -23,6 +23,7 @@ export interface MaskedPostRowInput {
   flea_spot?: string | null;
   flea_lat?: number | null;
   flea_lng?: number | null;
+  flea_price?: number | null;
   like_count?: number | null;
   report_count?: number | null;
   is_blinded?: boolean | null;
@@ -176,10 +177,11 @@ export function mapMaskedPostRow(params: {
     boardName === 'フリマ・譲ります' ||
     Boolean(row.flea_spot) ||
     typeof row.flea_lat === 'number' ||
-    typeof row.flea_lng === 'number';
+    typeof row.flea_lng === 'number' ||
+    typeof row.flea_price === 'number';
   const validFleaStatus = hasFleaFields ? normalizeFleaPostStatus(row.flea_status) : undefined;
   const parsedFlea = hasFleaFields
-    ? parseFleaSpotValue(row.flea_spot, row.flea_lat, row.flea_lng)
+    ? parseFleaSpotValue(row.flea_spot, row.flea_lat, row.flea_lng, row.flea_price)
     : null;
 
   return {
@@ -203,6 +205,7 @@ export function mapMaskedPostRow(params: {
           fleaStatus: validFleaStatus ?? '募集中',
           fleaSpot: parsedFlea?.label ?? '正門前',
           ...(parsedFlea?.coords ? { fleaSpotCoords: parsedFlea.coords } : {}),
+          ...(parsedFlea?.price !== undefined && parsedFlea?.price !== null ? { fleaPrice: parsedFlea.price } : {}),
         }
       : {}),
     likes: row.like_count ?? 0,

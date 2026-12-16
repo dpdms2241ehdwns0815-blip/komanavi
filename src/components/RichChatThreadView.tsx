@@ -160,6 +160,26 @@ function getReplyPreviewText(target?: UnifiedChatMessage | null): string | undef
   return undefined;
 }
 
+function renderHighlightedChatText(text: string, query: string): React.ReactNode {
+  const cleanQuery = query.trim();
+  if (!cleanQuery || !text) return text;
+  const escaped = cleanQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (!escaped) return text;
+  const re = new RegExp(`(${escaped})`, 'gi');
+  const parts = text.split(re);
+  if (parts.length <= 1) return text;
+  const targetLower = cleanQuery.toLowerCase();
+  return parts.map((segment, idx) =>
+    segment.toLowerCase() === targetLower ? (
+      <mark key={idx} className="rounded px-0.5 bg-[#FFE066] text-[#191F28] font-semibold">
+        {segment}
+      </mark>
+    ) : (
+      <React.Fragment key={idx}>{segment}</React.Fragment>
+    )
+  );
+}
+
 interface RichChatThreadViewProps {
   threadId: string;
   userId?: string | null;
@@ -210,6 +230,8 @@ interface RichChatThreadViewProps {
   blockedUserIds?: string[];
   universityId?: string;
   onBlockUser?: (userId: string, name: string) => Promise<void> | void;
+  initialJumpMessageId?: string | null;
+  initialSearchQuery?: string | null;
 }
 
 const QUICK_REACTIONS = ['❤️', '👍', '😂', '😮', '😢', '🙏', '🔥'] as const;
@@ -540,9 +562,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const [replyTarget, setReplyTarget] = useState<UnifiedChatMessage | null>(null);
   const [contextMenuMsgId, setContextMenuMsgId] = useState<string | null>(null);
   const [locallyBlockedIds, setLocallyBlockedIds] = useState<string[]>([]);
-  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
-  const [chatSearchOpen, setChatSearchOpen] = useState(false);
-  const [chatSearchQuery, setChatSearchQuery] = useState('');
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(props.initialJumpMessageId ?? null);
+  const [chatSearchOpen, setChatSearchOpen] = useState(Boolean(props.initialSearchQuery));
+  const [chatSearchQuery, setChatSearchQuery] = useState(props.initialSearchQuery ?? '');
 
   // Slide-over chat menu drawer (hamburger button + left/right 120fps swipe)
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -668,10 +690,14 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   useSystemBarOverride(Boolean(viewer), { topColor: '#000000', bottomColor: '#000000', dark: true });
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  const isNearBottomRef = useRef(true);
-  const [isNearBottom, setIsNearBottom] = useState(true);
+  const isNearBottomRef = useRef(!props.initialJumpMessageId);
+  const [isNearBottom, setIsNearBottom] = useState(!props.initialJumpMessageId);
   const [scrolledNewCount, setScrolledNewCount] = useState(0);
-  const userScrolledUpRef = useRef(false);
+  const userScrolledUpRef = useRef(Boolean(props.initialJumpMessageId));
+  const entryPinToBottomRef = useRef(!props.initialJumpMessageId);
+  const userTouchActiveRef = useRef(false);
+  const touchStartYRef = useRef<number | null>(null);
+  const lastUserScrollGestureAtRef = useRef(0);
   const programmaticScrollBottomUntilRef = useRef(0);
   const prevThreadScrollKeyRef = useRef<string>('');
   const prevTailMsgIdRef = useRef<string | null>(null);
@@ -686,7 +712,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const scrollThreadToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
     const scroller = scrollContainerRef.current;
     if (!scroller) return;
-    programmaticScrollBottomUntilRef.current = Date.now() + (behavior === 'smooth' ? 750 : 120);
+    programmaticScrollBottomUntilRef.current = Date.now() + (behavior === 'smooth' ? 750 : 280);
     if (behavior === 'smooth') {
       scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
     } else {
@@ -694,6 +720,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     }
     isNearBottomRef.current = true;
     userScrolledUpRef.current = false;
+    entryPinToBottomRef.current = true;
     setIsNearBottom(true);
     setScrolledNewCount(0);
   }, []);
@@ -984,7 +1011,11 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     };
   }, []);
 
-  const pendingScrollMsgRef = useRef<{ id: string; highlight: boolean } | null>(null);
+  const pendingScrollMsgRef = useRef<{ id: string; highlight: boolean } | null>(
+    props.initialJumpMessageId ? { id: props.initialJumpMessageId, highlight: true } : null
+  );
+  const ensureVisibleMessageCountRef = useRef<(count: number) => void>(() => {});
+  const visibleMessagesRef = useRef<UnifiedChatMessage[]>([]);
   const highlightTimerRef = useRef<number | null>(null);
 
   const triggerMessageHighlight = useCallback((id: string) => {
@@ -1000,7 +1031,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
   }, []);
 
-  const scrollToMessage = (id: string, highlight = true) => {
+  const scrollToMessage = useCallback((id: string, highlight = true) => {
+    entryPinToBottomRef.current = false;
+    userScrolledUpRef.current = true;
     const el = msgRefs.current[id];
     if (el) {
       pendingScrollMsgRef.current = null;
@@ -1008,18 +1041,19 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       if (highlight) triggerMessageHighlight(id);
       return true;
     }
-    const targetIdx = visibleMessages.findIndex((msg) => msg.id === id);
+    const list = visibleMessagesRef.current;
+    const targetIdx = list.findIndex((msg) => msg.id === id);
     if (targetIdx < 0) return false;
     pendingScrollMsgRef.current = { id, highlight };
-    const neededCount = visibleMessages.length - targetIdx + 10;
-    ensureVisibleMessageCount(neededCount);
+    const neededCount = list.length - targetIdx + 10;
+    ensureVisibleMessageCountRef.current(neededCount);
     const scroller = scrollContainerRef.current;
-    if (scroller && visibleMessages.length > 0) {
-      const ratio = targetIdx / Math.max(1, visibleMessages.length - 1);
+    if (scroller && list.length > 0) {
+      const ratio = targetIdx / Math.max(1, list.length - 1);
       scroller.scrollTop = Math.max(0, Math.round(ratio * Math.max(0, scroller.scrollHeight - scroller.clientHeight)));
     }
     return true;
-  };
+  }, [triggerMessageHighlight]);
 
   const handleJumpToPinnedNotice = () => {
     if (!pinnedNoticeText) return;
@@ -1795,6 +1829,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       (!message.senderId || !blockedUserSet.has(message.senderId)) &&
       !pendingUploadingMsgIds.has(message.id)
   );
+  visibleMessagesRef.current = visibleMessages;
   const progressiveInitialCount = chatSearchQuery.trim() && searchMatchIds.length > 0 ? Math.max(80, localMessages.length) : 50;
 
   const {
@@ -1809,6 +1844,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     direction: 'reverse',
     resetKey: `${props.threadId}::${chatSearchQuery.trim() ? 'search' : 'live'}`,
   });
+  ensureVisibleMessageCountRef.current = ensureVisibleMessageCount;
 
   const clusterFlags = React.useMemo(
     () => computeMessageClusters(progressiveMessages, { refNowMs: chatNowMs }),
@@ -1819,23 +1855,40 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     [progressiveMessages]
   );
 
+  const initialJumpHandledRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!chatSearchQuery.trim() || searchMatchIds.length === 0) {
+    if (!props.initialJumpMessageId) return;
+    if (initialJumpHandledRef.current === props.initialJumpMessageId) return;
+    initialJumpHandledRef.current = props.initialJumpMessageId;
+    if (props.initialSearchQuery) {
+      setChatSearchOpen(true);
+      setChatSearchQuery(props.initialSearchQuery);
+    }
+    scrollToMessage(props.initialJumpMessageId, true);
+  }, [props.initialJumpMessageId, props.initialSearchQuery, scrollToMessage]);
+
+  const prevSearchJumpKeyRef = useRef<string>('');
+  useEffect(() => {
+    const trimmed = chatSearchQuery.trim();
+    if (!trimmed || searchMatchIds.length === 0) {
+      prevSearchJumpKeyRef.current = '';
       setActiveSearchIdx(0);
       return;
     }
-    const lastIdx = searchMatchIds.length - 1;
-    setActiveSearchIdx(lastIdx);
-    const targetId = searchMatchIds[lastIdx];
+    const jumpKey = `${trimmed}::${props.initialJumpMessageId ?? ''}`;
+    if (prevSearchJumpKeyRef.current === jumpKey) return;
+    prevSearchJumpKeyRef.current = jumpKey;
+    const preferredIdx = props.initialJumpMessageId
+      ? searchMatchIds.indexOf(props.initialJumpMessageId)
+      : -1;
+    const targetIdx = preferredIdx >= 0 ? preferredIdx : searchMatchIds.length - 1;
+    setActiveSearchIdx(targetIdx);
+    const targetId = searchMatchIds[targetIdx];
     const raf = window.requestAnimationFrame(() => {
-      const el = msgRefs.current[targetId];
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        setHighlightedMsgId(targetId);
-      }
+      scrollToMessage(targetId, true);
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [chatSearchQuery, searchMatchIds]);
+  }, [chatSearchQuery, searchMatchIds, props.initialJumpMessageId, scrollToMessage]);
 
   const jumpSearchMatch = (delta: number) => {
     if (searchMatchIds.length === 0) return;
@@ -1859,34 +1912,78 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     getItemKey: (m) => m.id,
   });
 
-  // Re-pin bottom automatically when late-decoding images or uploading bubbles change content height while user is anchored at bottom.
+  const repinBottomIfPinned = useCallback(() => {
+    const scroller = scrollContainerRef.current;
+    if (!scroller) return;
+    if (
+      prependAnchorRef.current ||
+      pendingScrollMsgRef.current ||
+      userScrolledUpRef.current ||
+      userTouchActiveRef.current ||
+      chatSearchQuery.trim() ||
+      (!entryPinToBottomRef.current && !isNearBottomRef.current)
+    ) {
+      return;
+    }
+    if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 1) {
+      programmaticScrollBottomUntilRef.current = Date.now() + 220;
+      scroller.scrollTop = scroller.scrollHeight;
+      isNearBottomRef.current = true;
+      setIsNearBottom(true);
+      setScrolledNewCount(0);
+    }
+  }, [chatSearchQuery]);
+
+  // Re-pin bottom automatically when late-decoding images, R2 URLs, or container resize change scrollHeight while pinned at bottom.
   useEffect(() => {
     const wrapper = chatListWrapperRef.current;
     const scroller = scrollContainerRef.current;
     if (!wrapper || !scroller || typeof ResizeObserver === 'undefined') return;
-    let prevH = wrapper.getBoundingClientRect().height;
+    let prevWrapperH = wrapper.getBoundingClientRect().height;
+    let prevScrollerH = scroller.getBoundingClientRect().height;
     let raf = 0;
-    const ro = new ResizeObserver((entries) => {
-      const nextH = entries[0]?.contentRect.height ?? prevH;
-      const grew = Math.abs(nextH - prevH) > 2;
-      prevH = nextH;
-      if (!grew) return;
-      if (prependAnchorRef.current || userScrolledUpRef.current || !isNearBottomRef.current || chatSearchQuery.trim()) return;
+    const scheduleRepin = () => {
+      if (prependAnchorRef.current || pendingScrollMsgRef.current || userScrolledUpRef.current || chatSearchQuery.trim()) return;
+      if (!entryPinToBottomRef.current && !isNearBottomRef.current) return;
       if (raf) cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         raf = 0;
-        if (!prependAnchorRef.current && !userScrolledUpRef.current && isNearBottomRef.current) {
-          programmaticScrollBottomUntilRef.current = Date.now() + 120;
-          scroller.scrollTop = scroller.scrollHeight;
-        }
+        repinBottomIfPinned();
       });
+    };
+    const ro = new ResizeObserver((entries) => {
+      let changed = false;
+      for (const entry of entries) {
+        if (entry.target === wrapper) {
+          const nextH = entry.contentRect.height;
+          if (Math.abs(nextH - prevWrapperH) > 1) {
+            prevWrapperH = nextH;
+            changed = true;
+          }
+        } else if (entry.target === scroller) {
+          const nextH = entry.contentRect.height;
+          if (Math.abs(nextH - prevScrollerH) > 1) {
+            prevScrollerH = nextH;
+            changed = true;
+          }
+        }
+      }
+      if (changed) scheduleRepin();
     });
     ro.observe(wrapper);
+    ro.observe(scroller);
     return () => {
       if (raf) cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, [chatListWrapperRef, chatSearchQuery, props.threadId]);
+  }, [chatListWrapperRef, chatSearchQuery, props.threadId, repinBottomIfPinned]);
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => {
+      repinBottomIfPinned();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [resolvedMediaMap, repinBottomIfPinned]);
 
   useEffect(() => {
     const pending = pendingScrollMsgRef.current;
@@ -1935,24 +2032,30 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     prevTailMsgIdRef.current = tailMessageId;
 
     if (threadChanged) {
-      if (chatSearchQuery.trim()) return;
+      if (chatSearchQuery.trim() || pendingScrollMsgRef.current) return;
       userScrolledUpRef.current = false;
       isNearBottomRef.current = true;
+      entryPinToBottomRef.current = true;
       scrollThreadToBottom('auto');
       let raf2 = 0;
+      const pinIfStillEntered = () => {
+        if (!userScrolledUpRef.current && entryPinToBottomRef.current && !pendingScrollMsgRef.current) {
+          scrollThreadToBottom('auto');
+        }
+      };
       const raf1 = window.requestAnimationFrame(() => {
-        if (!userScrolledUpRef.current) scrollThreadToBottom('auto');
-        raf2 = window.requestAnimationFrame(() => {
-          if (!userScrolledUpRef.current) scrollThreadToBottom('auto');
-        });
+        pinIfStillEntered();
+        raf2 = window.requestAnimationFrame(pinIfStillEntered);
       });
-      const settleTimer = window.setTimeout(() => {
-        if (!userScrolledUpRef.current) scrollThreadToBottom('auto');
-      }, 120);
+      const settleTimer1 = window.setTimeout(pinIfStillEntered, 90);
+      const settleTimer2 = window.setTimeout(pinIfStillEntered, 240);
+      const settleTimer3 = window.setTimeout(pinIfStillEntered, 480);
       return () => {
         window.cancelAnimationFrame(raf1);
         if (raf2) window.cancelAnimationFrame(raf2);
-        window.clearTimeout(settleTimer);
+        window.clearTimeout(settleTimer1);
+        window.clearTimeout(settleTimer2);
+        window.clearTimeout(settleTimer3);
       };
     }
 
@@ -2252,15 +2355,25 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       </header>
 
       {chatSearchOpen && (
-        <div className="px-4 py-2 border-b border-black/[0.06] bg-[#FFFFFF]/75 flex items-center gap-2 shrink-0 anim-fade">
+        <div className="px-3.5 py-2 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] flex items-center gap-2 shrink-0 anim-fade">
           <AppIcon name="search" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] shrink-0" />
           <input
             type="text"
             autoFocus
             value={chatSearchQuery}
             onChange={(e) => setChatSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && searchMatchIds.length > 0) {
+                e.preventDefault();
+                jumpSearchMatch(e.shiftKey ? 1 : -1);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setChatSearchOpen(false);
+                setChatSearchQuery('');
+              }
+            }}
             placeholder="トーク内のメッセージを検索..."
-            className="flex-1 bg-transparent text-[12px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
+            className="flex-1 min-w-0 bg-transparent text-[13px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
           />
           {chatSearchQuery && (
             <div className="flex items-center gap-1 shrink-0">
@@ -2273,7 +2386,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     type="button"
                     aria-label="前の検索結果"
                     onClick={() => jumpSearchMatch(-1)}
-                    className="w-6 h-6 rounded-full bg-surface-subtle text-ink-primary text-[11px] font-bold flex items-center justify-center"
+                    className="w-6 h-6 rounded-full bg-surface-subtle hover:bg-[var(--kn-surface-hover)] text-ink-primary text-[11px] font-bold flex items-center justify-center transition-colors smooth-tap"
                   >
                     ↑
                   </button>
@@ -2281,7 +2394,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     type="button"
                     aria-label="次の検索結果"
                     onClick={() => jumpSearchMatch(1)}
-                    className="w-6 h-6 rounded-full bg-surface-subtle text-ink-primary text-[11px] font-bold flex items-center justify-center"
+                    className="w-6 h-6 rounded-full bg-surface-subtle hover:bg-[var(--kn-surface-hover)] text-ink-primary text-[11px] font-bold flex items-center justify-center transition-colors smooth-tap"
                   >
                     ↓
                   </button>
@@ -2289,15 +2402,26 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               )}
             </div>
           )}
-          {chatSearchQuery && (
+          {chatSearchQuery ? (
             <button
               type="button"
               onClick={() => setChatSearchQuery('')}
-              className="text-[11px] font-bold text-[var(--kn-text-muted)]"
+              className="text-[11px] font-bold text-[var(--kn-text-secondary)] hover:text-ink-primary shrink-0 px-1.5 py-0.5 rounded-lg bg-[var(--kn-surface-subtle)] smooth-tap"
             >
               クリア
             </button>
-          )}
+          ) : null}
+          <button
+            type="button"
+            aria-label="検索を閉じる"
+            onClick={() => {
+              setChatSearchOpen(false);
+              setChatSearchQuery('');
+            }}
+            className="w-6 h-6 rounded-full text-[var(--kn-text-muted)] hover:text-ink-primary hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+          >
+            <AppIcon name="close" className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
@@ -2335,30 +2459,74 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         <ChatFloatingDatePill label={floatingDateLabel} visible={floatingDateVisible} />
         <div
           ref={scrollContainerRef}
-          onTouchStart={() => {
+          onTouchStart={(e) => {
+            userTouchActiveRef.current = true;
+            touchStartYRef.current = e.touches[0]?.clientY ?? null;
             programmaticScrollBottomUntilRef.current = 0;
+            lastUserScrollGestureAtRef.current = Date.now();
           }}
-          onWheel={() => {
+          onTouchEnd={() => {
+            userTouchActiveRef.current = false;
+            touchStartYRef.current = null;
+            lastUserScrollGestureAtRef.current = Date.now();
+          }}
+          onTouchCancel={() => {
+            userTouchActiveRef.current = false;
+            touchStartYRef.current = null;
+          }}
+          onPointerDown={() => {
+            lastUserScrollGestureAtRef.current = Date.now();
+          }}
+          onWheel={(e) => {
             programmaticScrollBottomUntilRef.current = 0;
+            lastUserScrollGestureAtRef.current = Date.now();
+            if (e.deltaY < 0) {
+              entryPinToBottomRef.current = false;
+              userScrolledUpRef.current = true;
+            }
+          }}
+          onLoadCapture={() => {
+            repinBottomIfPinned();
+            window.requestAnimationFrame(repinBottomIfPinned);
+          }}
+          onLoadedMetadataCapture={() => {
+            repinBottomIfPinned();
+            window.requestAnimationFrame(repinBottomIfPinned);
+          }}
+          onErrorCapture={() => {
+            repinBottomIfPinned();
           }}
           onScroll={(e) => {
             const el = e.currentTarget;
             const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-            const nearBottom = distanceFromBottom <= 160;
+            const nearBottom = distanceFromBottom <= 80;
+            const userInitiatedScroll =
+              (userTouchActiveRef.current || Date.now() - lastUserScrollGestureAtRef.current < 1500) &&
+              Date.now() >= programmaticScrollBottomUntilRef.current;
             if (nearBottom) {
               programmaticScrollBottomUntilRef.current = 0;
               isNearBottomRef.current = true;
               userScrolledUpRef.current = false;
               if (!isNearBottom) setIsNearBottom(true);
               if (scrolledNewCount !== 0) setScrolledNewCount(0);
-            } else if (Date.now() >= programmaticScrollBottomUntilRef.current) {
+            } else if (userInitiatedScroll && distanceFromBottom > 120) {
               isNearBottomRef.current = false;
               userScrolledUpRef.current = true;
+              entryPinToBottomRef.current = false;
               if (isNearBottom) setIsNearBottom(false);
             }
             handleChatScroll();
           }}
-          onTouchMove={handleChatTouchMove}
+          onTouchMove={(e) => {
+            lastUserScrollGestureAtRef.current = Date.now();
+            const curY = e.touches[0]?.clientY;
+            if (touchStartYRef.current !== null && curY !== undefined && curY - touchStartYRef.current > 10) {
+              entryPinToBottomRef.current = false;
+              userScrolledUpRef.current = true;
+              programmaticScrollBottomUntilRef.current = 0;
+            }
+            handleChatTouchMove();
+          }}
           onClick={() => setContextMenuMsgId(null)}
           className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-1.5 bg-transparent"
         >
@@ -2367,6 +2535,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             <button
               type="button"
               onClick={() => {
+                entryPinToBottomRef.current = false;
+                userScrolledUpRef.current = true;
                 const el = scrollContainerRef.current;
                 if (el) {
                   prependAnchorRef.current = {
@@ -2428,6 +2598,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           const isMe = m.from === 'me';
           const rxEntries = Object.entries(m.reactions ?? {}).filter(([, c]) => c > 0);
           const isSearchMatch = Boolean(chatSearchQuery.trim() && searchMatchSet.has(m.id));
+          const isCurrentSearchMatch = Boolean(
+            isSearchMatch && searchMatchIds[activeSearchIdx] === m.id
+          );
           const isHighlighted = highlightedMsgId === m.id || isSearchMatch;
           const incomingLabel = m.actorName || m.senderName;
 
@@ -2442,8 +2615,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               className={`relative flex flex-col ${isMe ? 'items-end' : 'items-start'} ${
                 absIdx === 0 ? '' : cluster.isClusterStart ? 'mt-2.5' : 'mt-1'
               } transition-colors rounded-xl ${
-                highlightedMsgId === m.id
-                  ? 'bg-[#FFEFBF]/70 p-1'
+                highlightedMsgId === m.id || isCurrentSearchMatch
+                  ? 'bg-[#FFEFBF]/75 p-1'
                   : isHighlighted
                     ? 'bg-[#FFF9E7]/55 p-1'
                     : ''
@@ -2876,7 +3049,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                               {part}
                             </a>
                           ) : (
-                            <React.Fragment key={pIdx}>{part}</React.Fragment>
+                            <React.Fragment key={pIdx}>
+                              {renderHighlightedChatText(part, chatSearchQuery)}
+                            </React.Fragment>
                           )
                         )}
                       </div>

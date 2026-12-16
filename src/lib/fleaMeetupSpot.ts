@@ -6,6 +6,35 @@ export interface FleaSpotCoords {
 export interface FleaSpotSelection {
   label: string;
   coords: FleaSpotCoords | null;
+  price?: number | null;
+}
+
+export const FLEA_MAX_PRICE_YEN = 999_999;
+
+export function normalizeFleaPrice(raw?: number | string | null): number | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw < 0) return null;
+    return Math.min(FLEA_MAX_PRICE_YEN, Math.floor(raw));
+  }
+  const normalized = raw
+    .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/[,，、\s¥￥円]/g, '')
+    .trim();
+  if (!normalized || !/^\d+$/.test(normalized)) return null;
+  const parsed = Number.parseInt(normalized, 10);
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  return Math.min(FLEA_MAX_PRICE_YEN, parsed);
+}
+
+export function formatFleaPriceLabel(
+  price?: number | null,
+  options?: { detail?: boolean }
+): string | null {
+  const norm = normalizeFleaPrice(price);
+  if (norm === null) return null;
+  if (norm === 0) return options?.detail ? '無料（¥0）' : '無料';
+  return `¥${norm.toLocaleString('ja-JP')}`;
 }
 
 export interface CampusCenterCandidate {
@@ -46,32 +75,46 @@ export function formatCoordsSummary(coords: FleaSpotCoords | null | undefined): 
 }
 
 /**
- * Serializes spot label + coordinates into an encoded fallback string when DB numeric columns
- * (`flea_lat`, `flea_lng`) are not yet available.
+ * Serializes spot label + coordinates (+ optional price) into an encoded fallback string when DB numeric columns
+ * (`flea_lat`, `flea_lng`, `flea_price`) are not yet available.
  */
-export function encodeFleaSpotFallback(label: string, coords?: FleaSpotCoords | null): string {
+export function encodeFleaSpotFallback(
+  label: string,
+  coords?: FleaSpotCoords | null,
+  price?: number | null
+): string {
   const cleanLabel = label.trim().replace(/[|\[\]]/g, ' ').trim() || 'マップ指定の場所';
-  if (coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lng)) {
-    const norm = normalizeWorldCoordinates(coords.lat, coords.lng);
-    if (norm) {
-      return `${ENCODED_SPOT_PREFIX}${cleanLabel}|${norm.lat.toFixed(6)}|${norm.lng.toFixed(6)}]`;
-    }
+  const norm =
+    coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lng)
+      ? normalizeWorldCoordinates(coords.lat, coords.lng)
+      : null;
+  const normPrice = normalizeFleaPrice(price);
+  if (norm && normPrice !== null) {
+    return `${ENCODED_SPOT_PREFIX}${cleanLabel}|${norm.lat.toFixed(6)}|${norm.lng.toFixed(6)}|p=${normPrice}]`;
+  }
+  if (norm) {
+    return `${ENCODED_SPOT_PREFIX}${cleanLabel}|${norm.lat.toFixed(6)}|${norm.lng.toFixed(6)}]`;
+  }
+  if (normPrice !== null) {
+    return `${ENCODED_SPOT_PREFIX}${cleanLabel}|||p=${normPrice}]`;
   }
   return cleanLabel;
 }
 
 /**
- * Parses a Flea spot from either dedicated DB columns (`flea_lat`, `flea_lng`),
- * an encoded fallback string (`[FLEA_SPOT|label|lat|lng]`), or legacy plain text (`正門前`).
+ * Parses a Flea spot from either dedicated DB columns (`flea_lat`, `flea_lng`, `flea_price`),
+ * an encoded fallback string (`[FLEA_SPOT|label|lat|lng|p=1500]`), or legacy plain text (`正門前`).
  */
 export function parseFleaSpotValue(
   rawSpot?: string | null,
   rawLat?: number | null,
-  rawLng?: number | null
+  rawLng?: number | null,
+  rawPrice?: number | null
 ): FleaSpotSelection {
   const raw = (rawSpot ?? '').trim();
   let label = raw;
   let coords: FleaSpotCoords | null = null;
+  let price: number | null = normalizeFleaPrice(rawPrice);
 
   if (typeof rawLat === 'number' && typeof rawLng === 'number') {
     coords = normalizeWorldCoordinates(rawLat, rawLng);
@@ -81,14 +124,25 @@ export function parseFleaSpotValue(
     const parts = raw.slice(ENCODED_SPOT_PREFIX.length, -1).split('|');
     const parsedLabel = (parts[0] ?? '').trim();
     if (parsedLabel) label = parsedLabel;
-    if (!coords && parts[1] !== undefined && parts[2] !== undefined) {
+    if (!coords && parts[1] && parts[2]) {
       coords = normalizeWorldCoordinates(Number(parts[1]), Number(parts[2]));
+    }
+    if (price === null) {
+      for (let i = 3; i < parts.length; i += 1) {
+        const token = (parts[i] ?? '').trim();
+        const match = /^p=(\d+)$/.exec(token);
+        if (match) {
+          price = normalizeFleaPrice(match[1]);
+          break;
+        }
+      }
     }
   }
 
   return {
     label: label || '正門前',
     coords,
+    price,
   };
 }
 

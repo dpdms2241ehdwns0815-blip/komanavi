@@ -94,6 +94,8 @@ import {
 } from '@/components/map/KomaNaviSpotMapModals';
 import {
   formatCoordsSummary,
+  formatFleaPriceLabel,
+  normalizeFleaPrice,
   parseFleaSpotValue,
   resolveDefaultMapCenterFromCampuses,
   type FleaSpotCoords,
@@ -255,6 +257,7 @@ interface HomeBoardChapterProps {
       images?: BoardPostImage[];
       embedUrl?: string | null;
       courseTag?: string;
+      fleaPrice?: number | null;
     },
     fleaSpotCoords?: { lat: number; lng: number } | null
   ) => Promise<boolean>;
@@ -442,9 +445,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const [composeCourseTag, setComposeCourseTag] = useState<string>('');
   const [composeFleaSpot, setComposeFleaSpot] = useState<string>(FLEA_MEETUP_SPOTS[0]);
   const [composeFleaCoords, setComposeFleaCoords] = useState<FleaSpotCoords | null>(null);
+  const [composeFleaPriceInput, setComposeFleaPriceInput] = useState<string>('');
   const [fleaPickerOpen, setFleaPickerOpen] = useState(false);
   const [viewingFleaSpot, setViewingFleaSpot] = useState<{ label: string; coords: FleaSpotCoords | null } | null>(null);
   const fleaPresetDrag = useHorizontalDragScroll();
+  const fleaPricePresetDrag = useHorizontalDragScroll();
   const propMapLat = props.mapCenter?.[0];
   const propMapLng = props.mapCenter?.[1];
   const defaultMapCenter = useMemo<[number, number]>(
@@ -765,17 +770,20 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     try {
       const cleanCourseTag = sanitizeCourseTagLabel(composeCourseTag);
       const effectiveAnon = props.isGuest ? true : composeAnon;
+      const parsedFleaPrice =
+        composeBoard === 'フリマ・譲ります' ? normalizeFleaPrice(composeFleaPriceInput) : null;
       const published = await props.onCreatePost(
         composeBoard,
         effectiveAnon,
         composeTitle.trim(),
         composeBody.trim(),
         composeBoard === 'フリマ・譲ります' ? (composeFleaSpot.trim() || '正門前') : undefined,
-        readyImages.length > 0 || finalEmbedUrl || cleanCourseTag
+        readyImages.length > 0 || finalEmbedUrl || cleanCourseTag || parsedFleaPrice !== null
           ? {
               ...(readyImages.length > 0 ? { images: readyImages } : {}),
               ...(finalEmbedUrl ? { embedUrl: finalEmbedUrl } : {}),
               ...(cleanCourseTag ? { courseTag: cleanCourseTag } : {}),
+              ...(parsedFleaPrice !== null ? { fleaPrice: parsedFleaPrice } : {}),
             }
           : undefined,
         composeBoard === 'フリマ・譲ります' ? composeFleaCoords : undefined
@@ -815,6 +823,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       setComposeCourseTag('');
       setComposeFleaSpot(FLEA_MEETUP_SPOTS[0]);
       setComposeFleaCoords(null);
+      setComposeFleaPriceInput('');
 
       setShowCompose(false);
     } catch {
@@ -1661,8 +1670,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 const parsedSpot = parseFleaSpotValue(
                   p.fleaSpot,
                   p.fleaSpotCoords?.lat,
-                  p.fleaSpotCoords?.lng
+                  p.fleaSpotCoords?.lng,
+                  p.fleaPrice
                 );
+                const priceLabel = formatFleaPriceLabel(p.fleaPrice ?? parsedSpot.price);
                 return (
                   <>
                     {p.isMine && FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket ? (
@@ -1694,6 +1705,17 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         }`}
                       >
                         {displayFleaStatus}
+                      </span>
+                    )}
+                    {priceLabel && (
+                      <span
+                        className={`font-num px-2 py-0.5 rounded-[var(--kn-radius-xs)] text-[11px] font-bold shrink-0 ${
+                          (p.fleaPrice ?? parsedSpot.price) === 0
+                            ? 'bg-[#E5F7F0] text-[#027648]'
+                            : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
+                        }`}
+                      >
+                        {priceLabel}
                       </span>
                     )}
                     <button
@@ -3463,7 +3485,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       <AppIcon name="close" className="w-5 h-5" />
                     </button>
                     <div className="min-w-0">
-                    <h3 className="kn-title truncate">掲示板に投稿</h3>
+                    <h3 className="kn-title truncate">
+                      {composeBoard === 'フリマ・譲ります' ? 'フリマに出品' : '掲示板に投稿'}
+                    </h3>
                     <p className="kn-meta truncate mt-0.5">{composeBoard}</p>
                     </div>
                   </div>
@@ -3474,13 +3498,19 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     onClick={() => void handlePublishComposePost()}
                     className="px-2 py-2 text-[14px] font-bold text-[var(--kn-brand)] disabled:opacity-40 smooth-tap"
                   >
-                    {composeSubmitting ? '投稿中…' : '投稿する'}
+                    {composeSubmitting
+                      ? composeBoard === 'フリマ・譲ります'
+                        ? '出品中…'
+                        : '投稿中…'
+                      : composeBoard === 'フリマ・譲ります'
+                        ? '出品する'
+                        : '投稿する'}
                   </button>
                 </div>
               </div>
               <div
                 ref={composeSheet.scrollRef}
-                className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-5 pb-4 flex flex-col gap-4"
+                className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-4 pb-6 flex flex-col gap-3.5"
               >
                 <div className="flex flex-col gap-3.5">
                   {!props.isGuest && (
@@ -3499,7 +3529,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   {myCourseTagOptions.length > 0 && (
                     <div className="space-y-1.5 shrink-0">
                       <span className="block text-[12px] font-bold text-[var(--kn-text-secondary)]">
-                        時間割の講義タグ
+                        {composeBoard === 'フリマ・譲ります' ? '関連する講義（任意）' : '時間割の講義タグ'}
                       </span>
                       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                         <button
@@ -3535,7 +3565,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   )}
                   <div
                     className={`kn-writing-area overflow-hidden divide-y divide-[var(--kn-border-subtle)] focus-within:border-[var(--kn-border-focus)] focus-within:bg-[var(--kn-surface)] transition flex flex-col ${
-                      composeSheet.isFullscreen ? 'flex-1 min-h-[240px]' : ''
+                      composeBoard === 'フリマ・譲ります'
+                        ? '!rounded-[18px] px-4 shadow-[var(--kn-shadow-xs)]'
+                        : composeSheet.isFullscreen
+                          ? 'flex-1 min-h-[240px]'
+                          : ''
                     }`}
                   >
                     <input
@@ -3544,13 +3578,17 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       aria-label="タイトル"
                       value={composeTitle}
                       onChange={(e) => setComposeTitle(e.target.value)}
-                      placeholder="タイトルを入力"
+                      placeholder={
+                        composeBoard === 'フリマ・譲ります'
+                          ? '商品名・タイトルを入力'
+                          : 'タイトルを入力'
+                      }
                       className={`w-full bg-transparent font-bold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none shrink-0 ${
                         composeSheet.isFullscreen ? 'px-4 py-4 text-[17px]' : 'px-4 py-3.5 text-[15px]'
                       }`}
                     />
                     <textarea
-                      rows={composeSheet.isFullscreen ? 10 : 4}
+                      rows={composeBoard === 'フリマ・譲ります' ? 4 : composeSheet.isFullscreen ? 10 : 4}
                       aria-label="本文"
                       value={composeBody}
                       onPaste={() => {
@@ -3565,83 +3603,183 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       onBlur={() => {
                         setComposeBodyIncludeTrailing(true);
                       }}
-                      placeholder="本文を入力"
+                      placeholder={
+                        composeBoard === 'フリマ・譲ります'
+                          ? '状態・使用感・受け渡し希望日時など'
+                          : '本文を入力'
+                      }
                       className={`w-full bg-transparent text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] leading-[1.68] focus:outline-none resize-none ${
-                        composeSheet.isFullscreen ? 'flex-1 min-h-[180px] px-4 py-4 text-[14px]' : 'px-4 py-3 text-[14px]'
+                        composeBoard === 'フリマ・譲ります'
+                          ? 'min-h-[112px] py-3 text-[14px]'
+                          : composeSheet.isFullscreen
+                            ? 'flex-1 min-h-[180px] px-4 py-4 text-[14px]'
+                            : 'px-4 py-3 text-[14px]'
                       }`}
                     />
-                    {composeBoard === 'フリマ・譲ります' && (
-                      <div className="pt-3.5 pb-1 space-y-2.5 shrink-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[12px] font-bold text-[var(--kn-text-primary)] inline-flex items-center gap-1.5">
-                            <AppIcon name="pinOutline" className="w-3.5 h-3.5 shrink-0" />
-                            <span>手渡しスポット</span>
-                          </span>
-                          {composeFleaCoords && (
-                            <span className="font-num text-[11px] text-[var(--kn-text-secondary)]">
-                              {formatCoordsSummary(composeFleaCoords)}
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setFleaPickerOpen(true)}
-                            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
-                          >
-                            <AppIcon name="map" className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">
-                              {composeFleaCoords ? 'コマナビマップで場所を変更' : 'コマナビマップで場所を指定'}
-                            </span>
-                          </button>
-                          {composeFleaCoords && (
-                            <button
-                              type="button"
-                              onClick={() => setComposeFleaCoords(null)}
-                              className="px-2.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 smooth-tap"
-                            >
-                              ピン解除
-                            </button>
-                          )}
-                        </div>
-
-                        <div
-                          {...fleaPresetDrag.handlers}
-                          className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 cursor-grab active:cursor-grabbing select-none"
-                        >
-                          {FLEA_MEETUP_SPOTS.map((spot) => (
-                            <button
-                              key={spot}
-                              type="button"
-                              onClick={() => {
-                                setComposeFleaSpot(spot);
-                                setComposeFleaCoords(null);
-                              }}
-                              className={`px-2.5 py-1 kn-control text-[11px] font-semibold border shrink-0 transition smooth-tap ${
-                                !composeFleaCoords && composeFleaSpot === spot
-                                  ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                                  : 'bg-[var(--kn-surface-subtle)] border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] hover:border-[var(--kn-border-strong)]'
-                              }`}
-                            >
-                              {spot}
-                            </button>
-                          ))}
-                        </div>
-
-                        <input
-                          type="text"
-                          maxLength={48}
-                          value={composeFleaSpot}
-                          onChange={(e) => setComposeFleaSpot(e.target.value)}
-                          placeholder="手渡しスポット名を入力"
-                          className="kn-input w-full !px-3 py-2 text-[13px] font-semibold"
-                        />
-                      </div>
-                    )}
                   </div>
 
                   <div className="kn-count">タイトル {composeTitle.length}/48　本文 {composeBody.length}文字</div>
+
+                  {composeBoard === 'フリマ・譲ります' && (() => {
+                    const currentPrice = normalizeFleaPrice(composeFleaPriceInput);
+                    const isFreeSelected = currentPrice === 0;
+                    const pricePresets = [500, 1000, 1500, 2000, 3000] as const;
+                    return (
+                      <div className="rounded-[18px] bg-[var(--kn-surface)] p-4 shadow-[var(--kn-shadow-xs)] space-y-4 shrink-0">
+                        {/* Price Input Section */}
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <label
+                              htmlFor="flea-compose-price"
+                              className="text-[12px] font-bold text-[var(--kn-text-primary)]"
+                            >
+                              価格
+                            </label>
+                            <button
+                              type="button"
+                              aria-pressed={isFreeSelected}
+                              onClick={() => setComposeFleaPriceInput(isFreeSelected ? '' : '0')}
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors smooth-tap ${
+                                isFreeSelected
+                                  ? 'bg-[#191F28] text-white'
+                                  : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                              }`}
+                            >
+                              無料（¥0）
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-2 rounded-xl bg-[var(--kn-surface-subtle)] border border-transparent focus-within:bg-[var(--kn-surface)] focus-within:border-[var(--kn-border-focus)] px-3.5 py-2.5 transition-colors">
+                            <span className="font-num text-[16px] font-bold text-[var(--kn-text-primary)] shrink-0">
+                              ¥
+                            </span>
+                            <input
+                              id="flea-compose-price"
+                              type="text"
+                              inputMode="numeric"
+                              aria-label="価格"
+                              value={composeFleaPriceInput}
+                              onChange={(e) => {
+                                const digits = e.target.value
+                                  .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+                                  .replace(/[^\d]/g, '')
+                                  .slice(0, 6);
+                                if (!digits) {
+                                  setComposeFleaPriceInput('');
+                                  return;
+                                }
+                                const num = Math.min(999_999, Number.parseInt(digits, 10));
+                                setComposeFleaPriceInput(String(num));
+                              }}
+                              placeholder="金額を入力（任意）"
+                              className="min-w-0 flex-1 bg-transparent font-num text-[16px] font-bold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] placeholder:font-normal placeholder:text-[14px] focus:outline-none"
+                            />
+                            {composeFleaPriceInput !== '' && (
+                              <button
+                                type="button"
+                                aria-label="価格をクリア"
+                                onClick={() => setComposeFleaPriceInput('')}
+                                className="w-6 h-6 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 smooth-tap"
+                              >
+                                <AppIcon name="close" className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+
+                          <div
+                            {...fleaPricePresetDrag.handlers}
+                            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 cursor-grab active:cursor-grabbing select-none"
+                          >
+                            {pricePresets.map((amount) => {
+                              const active = currentPrice === amount;
+                              return (
+                                <button
+                                  key={amount}
+                                  type="button"
+                                  onClick={() => setComposeFleaPriceInput(active ? '' : String(amount))}
+                                  className={`font-num px-2.5 py-1 kn-control text-[11px] font-semibold border shrink-0 transition-colors smooth-tap ${
+                                    active
+                                      ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                                      : 'bg-[var(--kn-surface-subtle)] border-transparent text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                                  }`}
+                                >
+                                  ¥{amount.toLocaleString('ja-JP')}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Handover Spot Section */}
+                        <div className="pt-3.5 border-t border-[var(--kn-border-subtle)] space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[12px] font-bold text-[var(--kn-text-primary)] inline-flex items-center gap-1.5">
+                              <AppIcon name="pinOutline" className="w-3.5 h-3.5 shrink-0" />
+                              <span>手渡し場所</span>
+                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {composeFleaCoords && (
+                                <button
+                                  type="button"
+                                  onClick={() => setComposeFleaCoords(null)}
+                                  className="px-2 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
+                                >
+                                  解除
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setFleaPickerOpen(true)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#E8F3FF] text-[#2563EB] text-[11px] font-bold smooth-tap"
+                              >
+                                <AppIcon name="map" className="w-3 h-3 shrink-0" />
+                                <span>{composeFleaCoords ? '地図を変更' : '地図で指定'}</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          <div
+                            {...fleaPresetDrag.handlers}
+                            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 cursor-grab active:cursor-grabbing select-none"
+                          >
+                            {FLEA_MEETUP_SPOTS.map((spot) => (
+                              <button
+                                key={spot}
+                                type="button"
+                                onClick={() => {
+                                  setComposeFleaSpot(spot);
+                                  setComposeFleaCoords(null);
+                                }}
+                                className={`px-2.5 py-1 kn-control text-[11px] font-semibold border shrink-0 transition-colors smooth-tap ${
+                                  !composeFleaCoords && composeFleaSpot === spot
+                                    ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                                    : 'bg-[var(--kn-surface-subtle)] border-transparent text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                                }`}
+                              >
+                                {spot}
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="space-y-1">
+                            <input
+                              type="text"
+                              maxLength={48}
+                              value={composeFleaSpot}
+                              onChange={(e) => setComposeFleaSpot(e.target.value)}
+                              placeholder="手渡し場所を入力（例: 正門前・図書館1F）"
+                              className="w-full rounded-xl bg-[var(--kn-surface-subtle)] border border-transparent focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] placeholder:font-normal focus:outline-none transition-colors"
+                            />
+                            {composeFleaCoords && (
+                              <div className="px-1 font-num text-[11px] text-[var(--kn-text-muted)]">
+                                ピン指定済 · {formatCoordsSummary(composeFleaCoords)}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <input
                     ref={composeImageInputRef}
                     type="file"
@@ -3750,10 +3888,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                               </div>
                             ))}
                           </div>
-
-                          <p className="text-[11px] text-[var(--kn-text-muted)]">
-                            画像は最大4枚まで・動画は下のリンクアイコンから共有
-                          </p>
                         </div>
                       )}
 
@@ -4027,6 +4161,27 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   <h2 className="mt-4 text-[19px] font-bold leading-[1.38] tracking-[-0.015em] text-[var(--kn-text-primary)] break-words">
                     {activePost.title}
                   </h2>
+
+                  {activePost.board === 'フリマ・譲ります' && (() => {
+                    const detailMeta = parseFleaSpotValue(
+                      activePost.fleaSpot,
+                      activePost.fleaSpotCoords?.lat,
+                      activePost.fleaSpotCoords?.lng,
+                      activePost.fleaPrice
+                    );
+                    const detailPrice = activePost.fleaPrice ?? detailMeta.price;
+                    const priceText = formatFleaPriceLabel(detailPrice, { detail: true });
+                    if (!priceText) return null;
+                    return (
+                      <div
+                        className={`mt-2 font-num text-[20px] font-extrabold tracking-[-0.02em] ${
+                          detailPrice === 0 ? 'text-[#027648]' : 'text-[var(--kn-text-primary)]'
+                        }`}
+                      >
+                        {priceText}
+                      </div>
+                    );
+                  })()}
 
                   <p className="mt-2.5 text-[15px] leading-[1.72] text-[var(--kn-text-primary)] whitespace-pre-line break-words">
                     {activePost.body}

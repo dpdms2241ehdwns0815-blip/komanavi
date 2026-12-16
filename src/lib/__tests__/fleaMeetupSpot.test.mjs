@@ -8,7 +8,9 @@ import {
   buildExternalMapUrl,
   encodeFleaSpotFallback,
   formatCoordsSummary,
+  formatFleaPriceLabel,
   formatWorldwideDistanceLabel,
+  normalizeFleaPrice,
   normalizeWorldCoordinates,
   parseFleaSpotValue,
   resolveDefaultMapCenterFromCampuses,
@@ -73,6 +75,37 @@ test('encodeFleaSpotFallback and parseFleaSpotValue preserve worldwide coordinat
   assert.equal(parsedLegacy.coords, null);
 
   assert.equal(formatCoordsSummary(parsedFromColumns.coords), '40.75800, -73.98550');
+});
+
+test('normalizeFleaPrice, formatFleaPriceLabel, and flea spot fallback preserve price with or without coordinates', () => {
+  assert.equal(normalizeFleaPrice(''), null);
+  assert.equal(normalizeFleaPrice('０'), 0);
+  assert.equal(normalizeFleaPrice('¥1,500'), 1500);
+  assert.equal(normalizeFleaPrice('１２００円'), 1200);
+  assert.equal(normalizeFleaPrice(2500000), 999999);
+  assert.equal(formatFleaPriceLabel(0), '無料');
+  assert.equal(formatFleaPriceLabel(0, { detail: true }), '無料（¥0）');
+  assert.equal(formatFleaPriceLabel(1500), '¥1,500');
+  assert.equal(formatFleaPriceLabel(null), null);
+
+  const encodedNoCoords = encodeFleaSpotFallback('正門前', null, 1000);
+  assert.equal(encodedNoCoords, '[FLEA_SPOT|正門前|||p=1000]');
+  assert.deepEqual(parseFleaSpotValue(encodedNoCoords), {
+    label: '正門前',
+    coords: null,
+    price: 1000,
+  });
+
+  const encodedWithCoordsAndFree = encodeFleaSpotFallback('図書館1F', { lat: 35.0324, lng: 135.7243 }, 0);
+  assert.equal(encodedWithCoordsAndFree, '[FLEA_SPOT|図書館1F|35.032400|135.724300|p=0]');
+  assert.deepEqual(parseFleaSpotValue(encodedWithCoordsAndFree), {
+    label: '図書館1F',
+    coords: { lat: 35.0324, lng: 135.7243 },
+    price: 0,
+  });
+
+  // Explicit DB column price overrides fallback
+  assert.equal(parseFleaSpotValue('正門前', null, null, 2000).price, 2000);
 });
 
 test('resolveDefaultMapCenterFromCampuses selects explicit, assigned, first campus, or global fallback', () => {

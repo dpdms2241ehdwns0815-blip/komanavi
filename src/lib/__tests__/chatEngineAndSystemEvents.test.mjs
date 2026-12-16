@@ -198,3 +198,45 @@ test('Meetup picker follows the Japan calendar through New Year and leap day', a
   assert.equal(meetupDate(new Date('2028-02-28T15:00:00Z')).day, '29');
   assert.equal(calendarRange('2月', '29', new Date('2028-02-28T15:00:00Z')).max, '2029-02-28');
 });
+
+test('chat message search normalizes NFKC width/case across rooms and preserves bottom-pin on image load', async () => {
+  const { findChatSearchMatchIds, findGlobalMessageSearchHits } = await import('../chatEngine.ts');
+  const baseMs = Date.UTC(2026, 11, 16, 10, 0, 0);
+  const threads = [
+    {
+      id: 'dm-1',
+      messages: [
+        { id: 'sys-1', from: 'system', text: 'トークを開始しましたレポート', createdAtIso: new Date(baseMs).toISOString() },
+        { id: 'a-1', from: 'them', senderName: 'さくら', text: '来週のレポート提出いつまで？', createdAtIso: new Date(baseMs + 60_000).toISOString() },
+      ],
+    },
+    {
+      id: 'dm-2',
+      messages: [
+        { id: 'b-1', from: 'me', text: 'Ａ棟前で待ち合わせしよう', locationLabel: '以学館前', createdAtIso: new Date(baseMs + 120_000).toISOString() },
+        { id: 'b-2', from: 'them', senderName: 'れん', text: 'ﾚﾎﾟｰﾄ課題の資料送ったよ', fileName: 'report.pdf', createdAtIso: new Date(baseMs + 180_000).toISOString() },
+      ],
+    },
+  ];
+
+  // NFKC full-width/half-width matching & non-text location matching
+  assert.deepEqual(findChatSearchMatchIds(threads[0].messages, 'ﾚﾎﾟｰﾄ'), ['sys-1', 'a-1']);
+  assert.deepEqual(findChatSearchMatchIds(threads[1].messages, '以学館'), ['b-1']);
+
+  // Global cross-thread hits exclude system messages and sort newest-first
+  const hits = findGlobalMessageSearchHits(threads, 'レポート', { refNowMs: baseMs + 200_000 });
+  assert.deepEqual(
+    hits.map((h) => `${h.thread.id}:${h.messageId}`),
+    ['dm-2:b-2', 'dm-1:a-1']
+  );
+
+  // Contracts: image/video load capture & user-gesture-gated bottom pinning + MessagesChapter jump wiring
+  const richSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
+  assert.ok(richSrc.includes('entryPinToBottomRef'));
+  assert.ok(richSrc.includes('lastUserScrollGestureAtRef'));
+  assert.ok(richSrc.includes('onLoadCapture={() => {'));
+  assert.ok(richSrc.includes('repinBottomIfPinned'));
+  assert.ok(richSrc.includes('renderHighlightedChatText'));
+  assert.ok(msgSrc.includes('findGlobalMessageSearchHits') && msgSrc.includes('initialJumpMessageId={'));
+});

@@ -20,7 +20,7 @@ export interface RecentGalleryThumb {
 }
 
 interface TelegramAttachSheetHeaderProps {
-  activeTab: 'gallery' | 'file' | 'location';
+  activeTab: 'gallery' | 'file' | 'location' | 'article';
   selectedCount: number;
   isFullscreen: boolean;
   grabberProps: React.ButtonHTMLAttributes<HTMLButtonElement> & { 'data-sheet-grabber'?: string };
@@ -28,6 +28,7 @@ interface TelegramAttachSheetHeaderProps {
   headerHandlers: React.HTMLAttributes<HTMLDivElement>;
   onOpenAlbum: () => void;
   onClose: () => void;
+  articleTitle?: string;
 }
 
 /**
@@ -45,6 +46,7 @@ export function TelegramAttachSheetHeader({
   headerHandlers,
   onOpenAlbum,
   onClose,
+  articleTitle = 'メモ・URLを添付',
 }: TelegramAttachSheetHeaderProps) {
   if (activeTab === 'gallery') {
     return (
@@ -88,7 +90,8 @@ export function TelegramAttachSheetHeader({
     );
   }
 
-  if (activeTab === 'file') {
+  if (activeTab === 'file' || activeTab === 'article') {
+    const titleText = activeTab === 'article' ? articleTitle : 'ファイルを選択';
     return (
       <div
         ref={headerDragZoneRef}
@@ -116,7 +119,7 @@ export function TelegramAttachSheetHeader({
               </button>
             )}
             <h4 className="text-[15px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate min-w-0">
-              ファイルを選択
+              {titleText}
             </h4>
           </div>
           <button
@@ -193,32 +196,42 @@ export function TelegramAttachSheetHeader({
   );
 }
 
-interface TelegramAttachBottomDockProps {
-  activeTab: 'gallery' | 'file' | 'location';
-  onSelectTab: (tab: 'gallery' | 'file' | 'location') => void;
-  onOpenAlbum: () => void;
+export interface TelegramAttachDockTab<T extends string = string> {
+  id: T;
+  label: string;
+  icon: 'image' | 'folder' | 'pinOutline' | 'note';
 }
 
+interface TelegramAttachBottomDockProps<T extends string = 'gallery' | 'file' | 'location'> {
+  activeTab: T;
+  onSelectTab: (tab: T) => void;
+  onOpenAlbum: () => void;
+  tabs?: ReadonlyArray<TelegramAttachDockTab<T>>;
+}
+
+const DEFAULT_DOCK_TABS: ReadonlyArray<TelegramAttachDockTab<'gallery' | 'file' | 'location'>> = [
+  { id: 'gallery', label: 'ギャラリー', icon: 'image' },
+  { id: 'file', label: 'ファイル', icon: 'folder' },
+  { id: 'location', label: '位置', icon: 'pinOutline' },
+];
+
 /**
- * Floating white capsule 3-tab dock across Gallery / File / Location tabs.
+ * Floating white capsule 3-tab dock across Gallery / File / Location (or Article) tabs.
  */
-export function TelegramAttachBottomDock({
+export function TelegramAttachBottomDock<T extends string = 'gallery' | 'file' | 'location'>({
   activeTab,
   onSelectTab,
   onOpenAlbum,
-}: TelegramAttachBottomDockProps) {
-  const tabs = [
-    { id: 'gallery', label: 'ギャラリー', icon: 'image' },
-    { id: 'file', label: 'ファイル', icon: 'folder' },
-    { id: 'location', label: '位置', icon: 'pinOutline' },
-  ] as const;
+  tabs,
+}: TelegramAttachBottomDockProps<T>) {
+  const resolvedTabs = (tabs ?? DEFAULT_DOCK_TABS) as ReadonlyArray<TelegramAttachDockTab<T>>;
 
   return (
     <div
       data-attach-dock
       className="absolute left-1/2 -translate-x-1/2 bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] z-[430] w-[min(calc(100%-24px),320px)] px-1.5 py-1 rounded-full bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[0_4px_18px_rgba(25,31,40,0.12)] grid grid-cols-3 gap-1"
     >
-      {tabs.map((tab) => {
+      {resolvedTabs.map((tab) => {
         const active = activeTab === tab.id;
         return (
           <button
@@ -260,15 +273,17 @@ interface TelegramGalleryPanelProps {
   onRemoveStagedPhoto: (id: string) => void;
   onToggleDevicePhoto: (photo: DeviceGalleryPhotoItem) => void;
   recentImages?: RecentGalleryThumb[];
-  qualityMode: MediaQualityMode;
-  onChangeQualityMode: (mode: MediaQualityMode) => void;
+  qualityMode?: MediaQualityMode;
+  onChangeQualityMode?: (mode: MediaQualityMode) => void;
   groupPhotos?: boolean;
   onChangeGroupPhotos?: (next: boolean) => void;
-  caption: string;
-  onChangeCaption: (val: string) => void;
+  caption?: string;
+  onChangeCaption?: (val: string) => void;
   uploading: boolean;
   uploadError: string | null;
   onSend: () => void;
+  showChatControls?: boolean;
+  sendSummaryLabel?: string;
 }
 
 /**
@@ -288,15 +303,17 @@ export function TelegramGalleryPanel({
   onRemoveStagedPhoto,
   onToggleDevicePhoto,
   recentImages = [],
-  qualityMode,
+  qualityMode = 'standard',
   onChangeQualityMode,
   groupPhotos = true,
   onChangeGroupPhotos,
-  caption,
+  caption = '',
   onChangeCaption,
   uploading,
   uploadError,
   onSend,
+  showChatControls = true,
+  sendSummaryLabel,
 }: TelegramGalleryPanelProps) {
   const customStaged = stagedPhotos.filter((item) => !item.id.startsWith('dev_'));
   const showEmptyHint =
@@ -484,18 +501,20 @@ export function TelegramGalleryPanel({
             </div>
           )}
           <div className="px-3 py-2 flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => onChangeQualityMode(qualityMode === 'standard' ? 'hd' : 'standard')}
-              className={`shrink-0 h-9 px-2.5 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
-                qualityMode === 'hd'
-                  ? 'bg-[#2563EB] text-white font-bold'
-                  : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
-              }`}
-            >
-              {qualityMode === 'hd' ? '高画質' : '標準'}
-            </button>
-            {stagedPhotos.length >= 2 && onChangeGroupPhotos && (
+            {showChatControls && onChangeQualityMode && (
+              <button
+                type="button"
+                onClick={() => onChangeQualityMode(qualityMode === 'standard' ? 'hd' : 'standard')}
+                className={`shrink-0 h-9 px-2.5 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
+                  qualityMode === 'hd'
+                    ? 'bg-[#2563EB] text-white font-bold'
+                    : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
+                }`}
+              >
+                {qualityMode === 'hd' ? '高画質' : '標準'}
+              </button>
+            )}
+            {showChatControls && stagedPhotos.length >= 2 && onChangeGroupPhotos && (
               <button
                 type="button"
                 aria-pressed={groupPhotos}
@@ -509,13 +528,19 @@ export function TelegramGalleryPanel({
                 まとめて
               </button>
             )}
-            <input
-              type="text"
-              value={caption}
-              onChange={(e) => onChangeCaption(e.target.value)}
-              placeholder="キャプションを追加..."
-              className="flex-1 min-w-0 h-9 rounded-full bg-[var(--kn-surface-subtle)] px-3 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
-            />
+            {showChatControls && onChangeCaption ? (
+              <input
+                type="text"
+                value={caption}
+                onChange={(e) => onChangeCaption(e.target.value)}
+                placeholder="キャプションを追加..."
+                className="flex-1 min-w-0 h-9 rounded-full bg-[var(--kn-surface-subtle)] px-3 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
+              />
+            ) : (
+              <div className="flex-1 min-w-0 px-1 text-[13px] font-semibold text-[var(--kn-text-primary)] truncate">
+                {sendSummaryLabel ?? `${stagedPhotos.length}枚を選択中`}
+              </div>
+            )}
             <button
               type="button"
               disabled={uploading}

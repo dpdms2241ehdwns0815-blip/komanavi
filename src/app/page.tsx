@@ -4934,6 +4934,10 @@ function KomaNaviAppPageInner() {
                     const isFleaBoard = board === 'フリマ・譲ります';
                     const resolvedFleaSpot = isFleaBoard ? (fleaSpot?.trim() || '正門前') : undefined;
                     const resolvedFleaCoords = isFleaBoard ? (fleaSpotCoords ?? null) : null;
+                    const resolvedFleaPrice =
+                      isFleaBoard && typeof media?.fleaPrice === 'number' && Number.isFinite(media.fleaPrice) && media.fleaPrice >= 0
+                        ? Math.floor(media.fleaPrice)
+                        : null;
                     const effectiveAnon = !sessionUserId && isGuest ? true : anon;
                     if (!sessionUserId && isGuest) {
                       if (isFleaBoard) {
@@ -5021,6 +5025,7 @@ function KomaNaviAppPageInner() {
                               fleaStatus: '募集中' as const,
                               fleaSpot: resolvedFleaSpot ?? '正門前',
                               ...(resolvedFleaCoords ? { fleaSpotCoords: resolvedFleaCoords } : {}),
+                              ...(resolvedFleaPrice !== null ? { fleaPrice: resolvedFleaPrice } : {}),
                             }
                           : {}),
                         comments: [],
@@ -5044,6 +5049,7 @@ function KomaNaviAppPageInner() {
                               fleaStatus: '募集中' as const,
                               fleaSpot: resolvedFleaSpot ?? '正門前',
                               fleaSpotCoords: resolvedFleaCoords,
+                              fleaPrice: resolvedFleaPrice,
                             }
                           : {}),
                       })

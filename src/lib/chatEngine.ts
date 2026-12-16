@@ -28,6 +28,8 @@ export interface EngineChatMessageLike {
   mediaUrl?: string;
   mediaUrls?: string[];
   fileName?: string;
+  locationLabel?: string;
+  replyPreview?: string;
 }
 
 export interface MessageClusterFlags {
@@ -267,6 +269,11 @@ export function findFirstUnreadMessageId<T extends EngineChatMessageLike & { id:
   return null;
 }
 
+/** Normalizes Japanese/width/case text for reliable message search across full/half-width inputs. */
+export function normalizeChatSearchText(raw: string): string {
+  return raw.trim().normalize('NFKC').toLowerCase();
+}
+
 /**
  * Indexes matching message IDs in chronological order for context-preserving in-chat search.
  */
@@ -274,14 +281,69 @@ export function findChatSearchMatchIds<T extends EngineChatMessageLike & { id: s
   messages: readonly T[],
   query: string
 ): string[] {
-  const q = query.trim().toLowerCase();
+  const q = normalizeChatSearchText(query);
   if (!q) return [];
   const matches: string[] = [];
   for (const m of messages) {
-    const hay = `${m.text ?? ''} ${m.fileName ?? ''} ${m.senderName ?? ''}`.toLowerCase();
+    const hay = normalizeChatSearchText(
+      `${m.text ?? ''} ${m.fileName ?? ''} ${m.senderName ?? ''} ${m.locationLabel ?? ''} ${m.replyPreview ?? ''}`
+    );
     if (hay.includes(q)) {
       matches.push(m.id);
     }
   }
   return matches;
+}
+
+export interface GlobalChatMessageHit<TThread> {
+  thread: TThread;
+  messageId: string;
+  senderName?: string;
+  text: string;
+  createdAtIso?: string | null;
+  time?: string;
+  timestampMs: number;
+}
+
+/**
+ * Searches across all non-deleted threads and returns matching messages ordered newest-first.
+ */
+export function findGlobalMessageSearchHits<
+  TThread extends { id: string; messages: readonly EngineChatMessageLike[] }
+>(
+  threads: readonly TThread[],
+  query: string,
+  options?: { refNowMs?: number; limit?: number }
+): GlobalChatMessageHit<TThread>[] {
+  const q = normalizeChatSearchText(query);
+  if (!q) return [];
+  const refNowMs = options?.refNowMs ?? Date.now();
+  const limit = options?.limit ?? 60;
+  const hits: GlobalChatMessageHit<TThread>[] = [];
+
+  for (const thread of threads) {
+    const msgs = thread.messages ?? [];
+    for (let i = msgs.length - 1; i >= 0; i -= 1) {
+      const m = msgs[i];
+      if (!m || !m.id || m.from === 'system') continue;
+      const snippet = (m.text || m.fileName || m.locationLabel || '').trim();
+      if (!snippet) continue;
+      const hay = normalizeChatSearchText(
+        `${m.text ?? ''} ${m.fileName ?? ''} ${m.senderName ?? ''} ${m.locationLabel ?? ''}`
+      );
+      if (!hay.includes(q)) continue;
+      hits.push({
+        thread,
+        messageId: m.id,
+        senderName: m.actorName || m.senderName,
+        text: snippet,
+        createdAtIso: m.createdAtIso,
+        time: m.time,
+        timestampMs: getChatMessageTimestampMs(m, refNowMs),
+      });
+    }
+  }
+
+  hits.sort((a, b) => b.timestampMs - a.timestampMs);
+  return hits.slice(0, limit);
 }
