@@ -1,0 +1,97 @@
+name: Monthly Bus Schedule Sync & Link Audit
+
+on:
+  schedule:
+    # Monthly check on the 1st at 09:00 JST (00:00 UTC)
+    - cron: '0 0 1 * *'
+    # Pre-semester check on March 15 and September 15 at 09:00 JST
+    - cron: '0 0 15 3,9 *'
+  workflow_dispatch:
+    inputs:
+      check_links:
+        description: Audit all 55-university bus/shuttle official URLs
+        type: boolean
+        default: true
+      upload_r2:
+        description: Upload catalog/shuttle_schedules_v1.json to R2 if secrets are configured
+        type: boolean
+        default: true
+
+concurrency:
+  group: monthly-bus-schedule-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  sync-bus-schedules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run bus schedule extractor, URL monitor, and optional R2 publish
+        id: sync
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_CATALOG: ${{ secrets.R2_BUCKET_CATALOG || 'komanavi-catalog' }}
+        run: |
+          ARGS=""
+          if [ "${{ github.event_name != 'workflow_dispatch' || inputs.check_links }}" = "true" ]; then
+            ARGS="$ARGS --check-links"
+          fi
+          if [ "${{ github.event_name != 'workflow_dispatch' || inputs.upload_r2 }}" = "true" ]; then
+            ARGS="$ARGS --upload-r2"
+          fi
+          node scripts/sync-bus-schedules.mjs $ARGS --report-path=/tmp/bus_schedule_sync_report.md
+          if [ -f /tmp/bus_schedule_sync_report.md ]; then
+            cat /tmp/bus_schedule_sync_report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Create Pull Request for detected schedule or link updates
+        uses: peter-evans/create-pull-request@v7
+        with:
+          commit-message: 'chore(bus): monthly official timetable & link sync'
+          branch: bot/monthly-bus-schedule-sync
+          delete-branch: true
+          title: 'chore(bus): 月次バス・シャトル時刻表および公式URL点検'
+          body-path: /tmp/bus_schedule_sync_report.md
+          add-paths: |
+            data/bus_schedules_v1.json
+            data/bus_schedule_monitor_state.json
+          labels: automated,bus-schedules
+
+      - name: Alert owner if HTML parsing or official URL checks failed
+        if: >-
+          failure() ||
+          steps.sync.outputs.parse_failures != '0' ||
+          steps.sync.outputs.broken_urls != '0'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          SUPPORT_FROM_EMAIL: ${{ secrets.SUPPORT_FROM_EMAIL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          node scripts/notify-crawl-failure.mjs \
+            --workflow-name="${{ github.workflow }}" \
+            --run-id="${{ github.run_id }}" \
+            --run-url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --conclusion="${{ job.status == 'failure' && 'failure' || 'soft_failure' }}" \
+            --dedupe-id="${{ github.run_id }}" \
+            --summary-file=/tmp/bus_schedule_sync_report.md

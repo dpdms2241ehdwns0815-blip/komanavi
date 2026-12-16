@@ -47,9 +47,30 @@ const {
 } = await import('../../../supabase/functions/_shared/pushCopyFormat.ts');
 const { resolveHomeNoticeDeepLinkForPush } = await import('../pushNavigation.ts');
 const {
+  applyRemoteShuttleOverrides,
+  clearRemoteShuttleOverrides,
   getNextShuttleDeparturesForUniversity,
   getShuttleRoutesForUniversity,
+  getShuttleScheduleRevision,
 } = await import('../campusShuttleTimetable.ts');
+const {
+  BUS_NOTIF_ID_MIN,
+  BUS_NOTIF_ID_RANGE,
+  computeBusDepartureNotificationId,
+  computeBusDepartureTimingJst,
+  formatBusReminderNotificationCopy,
+} = await import('../busDepartureReminders.ts');
+const {
+  collectCuratedBusUrls,
+  parseKyotoCityBusHyperdiaHtml,
+} = await import('../../../scripts/sync-bus-schedules.mjs');
+const {
+  extractNotifiedRunIds,
+  findUnnotifiedFailedRuns,
+  formatCrawlFailureAlert,
+  sendProtonOrEmailAlert,
+  sendTelegramAlert,
+} = await import('../../../scripts/notify-crawl-failure.mjs');
 const {
   aggregateLocalCourseCancelSummaries,
   formatCourseReportLabel,
@@ -401,4 +422,360 @@ test('5. Push copy formatters polish titles/bodies and filter out administrative
   const hookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useLiveNoticeAlerts.ts'), 'utf8');
   assert.ok(hookSrc.includes('shouldDispatchConveniencePush'));
   assert.ok(hookSrc.includes('isRealTransitDisruption'));
+});
+
+test('6. All 55 supported universities have real campus shuttle/bus routes and HomeBoard bus shortcut never falls back to rail transit', async () => {
+  const { UNIVERSITIES } = await import('../../data/universities.ts');
+  assert.equal(UNIVERSITIES.length, 55);
+
+  for (const uni of UNIVERSITIES) {
+    const routes = getShuttleRoutesForUniversity(uni.id);
+    assert.ok(routes.length >= 1, `${uni.id} (${uni.name}) must have at least 1 curated bus/shuttle route`);
+    assert.equal(
+      routes[0].id.endsWith('_access_default'),
+      false,
+      `${uni.id} (${uni.name}) must not fall back to generic _access_default`
+    );
+    for (const camp of uni.campuses) {
+      const sorted = getShuttleRoutesForUniversity(uni.id, camp.name);
+      const hasCampusMatch = sorted[0]?.campusTags.some(
+        (t) => camp.name.includes(t) || t.includes(camp.name)
+      );
+      assert.equal(
+        hasCampusMatch,
+        true,
+        `${uni.id}:${camp.name} must match primary route campusTags`
+      );
+    }
+  }
+
+  // Bidirectional returnTrip & arrival clock computation work cleanly
+  const sampleWed0800JstMs = Date.UTC(2026, 11, 16, -1, 0, 0); // 2026-12-16 08:00 JST
+
+  // Every bus/shuttle route across all 55 universities must provide outbound & inbound weekday schedules
+  for (const uni of UNIVERSITIES) {
+    const outboundStates = getNextShuttleDeparturesForUniversity({
+      uniOrId: uni.id,
+      direction: 'outbound',
+      nowMs: sampleWed0800JstMs,
+    });
+    const inboundStates = getNextShuttleDeparturesForUniversity({
+      uniOrId: uni.id,
+      direction: 'inbound',
+      nowMs: sampleWed0800JstMs,
+    });
+    for (let i = 0; i < outboundStates.length; i += 1) {
+      const outSt = outboundStates[i];
+      const inSt = inboundStates[i];
+      if (outSt.route.routeKind === 'station_walk') continue;
+      assert.ok(
+        outSt.effectiveWeekdayTimes.length > 0,
+        `${uni.id}:${outSt.route.id} outbound weekdayTimes must not be empty`
+      );
+      assert.ok(
+        inSt && inSt.effectiveWeekdayTimes.length > 0,
+        `${uni.id}:${outSt.route.id} inbound weekdayTimes must not be empty`
+      );
+    }
+  }
+  const meijoOut = getNextShuttleDeparturesForUniversity({
+    uniOrId: 'meijo',
+    campusName: '天白',
+    direction: 'outbound',
+    nowMs: sampleWed0800JstMs,
+  });
+  assert.equal(meijoOut[0].nextDepartures[0].timeStr, '08:20');
+  assert.equal(meijoOut[0].nextDepartures[0].arrivalTimeStr, '09:00');
+  const meijoIn = getNextShuttleDeparturesForUniversity({
+    uniOrId: 'meijo',
+    campusName: '天白',
+    direction: 'inbound',
+    nowMs: sampleWed0800JstMs,
+  });
+  assert.equal(meijoIn[0].nextDepartures[0].timeStr, '10:55');
+  assert.equal(meijoIn[0].nextDepartures[0].arrivalTimeStr, '11:35');
+  assert.ok(meijoIn[0].effectiveOrigin.includes('ナゴヤドーム前'));
+
+  const kansaiSakaiIn = getNextShuttleDeparturesForUniversity({
+    uniOrId: 'kansai',
+    campusName: '堺',
+    direction: 'inbound',
+    nowMs: sampleWed0800JstMs,
+  });
+  assert.equal(kansaiSakaiIn[0].nextDepartures[0].timeStr, '19:30');
+
+  // Ritsumeikan KIC<->BKC and Kyoto intercampus return schedules show real inbound departures
+  const ritsIn = getNextShuttleDeparturesForUniversity({
+    uniOrId: '立命館大学',
+    campusName: '衣笠',
+    direction: 'inbound',
+    nowMs: sampleWed0800JstMs,
+  });
+  const ritsShuttleIn = ritsIn.find((r) => r.route.id === 'rits_kic_bkc_shuttle');
+  assert.ok(ritsShuttleIn && ritsShuttleIn.nextDepartures.length > 0);
+  assert.equal(ritsShuttleIn.nextDepartures[0].timeStr, '15:00');
+  assert.equal(ritsShuttleIn.nextDepartures[0].arrivalTimeStr, '15:55');
+
+  // Tokyo Univ headway routes & Kyoto Sangyo official Kyoto City Bus Kita-3 schedules
+  const utokyoHongoOut = getNextShuttleDeparturesForUniversity({
+    uniOrId: '東京大学',
+    campusName: '本郷',
+    direction: 'outbound',
+    nowMs: sampleWed0800JstMs,
+  });
+  assert.equal(utokyoHongoOut[0].route.id, 'utokyo_hongo_toei');
+  assert.ok(utokyoHongoOut[0].route.routeName.includes('上01・茶07'));
+  assert.equal(utokyoHongoOut[0].route.scheduleAccuracy, 'estimated');
+  assert.ok(utokyoHongoOut[0].nextDepartures.length > 0);
+  assert.ok(utokyoHongoOut[0].nextDepartures[0].arrivalTimeStr.length === 5);
+
+  const ksuOut = getNextShuttleDeparturesForUniversity({
+    uniOrId: '京都産業大学',
+    campusName: '神山',
+    direction: 'outbound',
+    nowMs: sampleWed0800JstMs,
+  });
+  assert.equal(ksuOut[0].route.id, 'kyotosangyo_kitaoji_kita3');
+  assert.equal(ksuOut[0].route.scheduleAccuracy, 'official');
+  assert.equal(ksuOut[0].effectiveWeekdayTimes.length, 81);
+  assert.equal(ksuOut[0].nextDepartures[0].timeStr, '08:02');
+  assert.equal(ksuOut[0].nextDepartures[0].arrivalTimeStr, '08:22');
+  const ksuIn = getNextShuttleDeparturesForUniversity({
+    uniOrId: '京都産業大学',
+    campusName: '神山',
+    direction: 'inbound',
+    nowMs: sampleWed0800JstMs,
+  });
+  assert.equal(ksuIn[0].effectiveWeekdayTimes.length, 81);
+  assert.equal(ksuIn[0].nextDepartures[0].timeStr, '08:02');
+
+  const hokudaiIn = getNextShuttleDeparturesForUniversity({
+    uniOrId: 'hokudai',
+    campusName: '函館',
+    direction: 'inbound',
+    nowMs: sampleWed0800JstMs,
+  });
+  const intercityIn = hokudaiIn.find((r) => r.route.id === 'hokudai_intercity_hakodate');
+  assert.ok(intercityIn && intercityIn.route.scheduleAccuracy === 'official');
+  assert.equal(intercityIn.nextDepartures[0].timeStr, '08:58');
+
+  const utokyoKashiwa = getShuttleRoutesForUniversity('東京大学', '柏');
+  assert.equal(utokyoKashiwa[0].id, 'utokyo_kashiwa_shuttle');
+
+  // HomeBoardChapter bus shortcut must not fall back to rail transit notice
+  const homeBoardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.equal(
+    /shuttleNotice\s*=\s*findShortcutNotice\([\s\S]{0,120}\?\?\s*props\.notices\.find/.test(homeBoardSrc),
+    false,
+    'shuttleNotice must not fall back to rail category === transit'
+  );
+
+  // Tailwind CSS safety check on modified ShuttleTimetablePanel.tsx
+  const shuttlePanelSrc = fs.readFileSync(path.join(repoRoot, 'src/components/ShuttleTimetablePanel.tsx'), 'utf8');
+  assert.equal(/var\(--kn-[^)]+\)\//.test(shuttlePanelSrc), false);
+});
+
+test('7. Remote shuttle schedule overrides, monthly HTML parser, and bus departure reminders behave accurately', () => {
+  // 1) Remote override applies cleanly & restores baseline on clear
+  const revBefore = getShuttleScheduleRevision();
+  const applied = applyRemoteShuttleOverrides({
+    schemaVersion: 1,
+    updatedAt: '2026-12-16T00:00:00.000Z',
+    routes: {
+      utokyo_hongo_toei: {
+        scheduleAccuracy: 'official',
+        weekdayTimes: ['08:05', '08:25'],
+        returnTrip: {
+          weekdayTimes: ['17:10', '18:20'],
+        },
+      },
+    },
+  });
+  assert.equal(applied, 1);
+  assert.equal(getShuttleScheduleRevision(), revBefore + 1);
+  const wed0800JstMs = Date.UTC(2026, 11, 16, -1, 0, 0);
+  const overridden = getNextShuttleDeparturesForUniversity({
+    uniOrId: 'utokyo',
+    campusName: '本郷',
+    direction: 'outbound',
+    nowMs: wed0800JstMs,
+  });
+  assert.equal(overridden[0].route.scheduleAccuracy, 'official');
+  assert.deepEqual(overridden[0].effectiveWeekdayTimes, ['08:05', '08:25']);
+  assert.equal(overridden[0].nextDepartures[0].timeStr, '08:05');
+
+  clearRemoteShuttleOverrides();
+  const restored = getShuttleRoutesForUniversity('utokyo', '本郷');
+  assert.equal(restored[0].scheduleAccuracy, 'estimated');
+  assert.ok(restored[0].weekdayTimes.length > 2);
+
+  // 2) Bus departure notification IDs stay isolated inside [10_000, 18_999]
+  for (const dep of ['07:55', '08:20', '12:15', '18:30']) {
+    const id = computeBusDepartureNotificationId('kyotosangyo_kitaoji_kita3', 'outbound', dep);
+    assert.ok(id >= BUS_NOTIF_ID_MIN && id < BUS_NOTIF_ID_MIN + BUS_NOTIF_ID_RANGE);
+  }
+
+  // 3) JST trigger timing handles valid, too_soon, and passed departures
+  const timingOk = computeBusDepartureTimingJst({
+    depTimeStr: '08:20',
+    leadMinutes: 10,
+    nowMs: wed0800JstMs,
+  });
+  assert.equal('error' in timingOk, false);
+  if (!('error' in timingOk)) {
+    assert.equal(timingOk.depAtMs - timingOk.triggerAtMs, 10 * 60_000);
+    assert.equal(new Date(timingOk.triggerAtMs + 9 * 3600_000).toISOString().slice(11, 16), '08:10');
+  }
+  const timingTooSoon = computeBusDepartureTimingJst({
+    depTimeStr: '08:12',
+    leadMinutes: 15,
+    nowMs: wed0800JstMs,
+  });
+  assert.deepEqual(timingTooSoon, { error: 'too_soon' });
+  const timingPassed = computeBusDepartureTimingJst({
+    depTimeStr: '07:55',
+    leadMinutes: 5,
+    nowMs: wed0800JstMs,
+  });
+  assert.deepEqual(timingPassed, { error: 'passed' });
+
+  // 4) Notification copy clearly separates official vs estimated schedules
+  const estCopy = formatBusReminderNotificationCopy({
+    routeName: '上野・御茶ノ水 ⇔ 東大構内（都営バス 上01・茶07）',
+    origin: '上野公園山下',
+    destination: '東大構内',
+    depTimeStr: '08:20',
+    arrivalTimeStr: '08:32',
+    leadMinutes: 5,
+    scheduleAccuracy: 'estimated',
+  });
+  assert.ok(estCopy.title.includes('5分前目安'));
+  assert.ok(estCopy.body.includes('08:20頃発'));
+
+  const offCopy = formatBusReminderNotificationCopy({
+    routeName: '北大路BT ⇔ 京都産大前（北3号系統）',
+    origin: '北大路BT',
+    destination: '京都産大前',
+    depTimeStr: '08:02',
+    arrivalTimeStr: '08:22',
+    leadMinutes: 5,
+    scheduleAccuracy: 'official',
+  });
+  assert.equal(offCopy.title, '🚌 まもなく発車（5分前）');
+  assert.ok(offCopy.body.includes('08:02発（08:22頃着）'));
+
+  // 5) Kyoto Hyperdia HTML parser keeps minutes matching hour digits (8:08, 10:10) & strips prefix
+  const parsedSample = parseKyotoCityBusHyperdiaHtml(`
+    <table>
+      <tr><td>平日8時台 2 8 (15)</td><td>8</td><td>土曜日8時台 10 30</td><td>8</td><td>休日8時台 10 50</td></tr>
+      <tr><td>平日10時台 (0) 10 30</td><td>10</td><td>土曜日10時台 10 40</td><td>10</td><td>休日10時台 10</td></tr>
+    </table>
+  `);
+  assert.deepEqual(parsedSample.weekdayTimes, ['08:02', '08:08', '08:15', '10:00', '10:10', '10:30']);
+  assert.deepEqual(parsedSample.saturdayTimes, ['08:10', '08:30', '10:10', '10:40']);
+  assert.deepEqual(parsedSample.holidayTimes, ['08:10', '08:50', '10:10']);
+
+  // 6) URL collector gathers curated links across all 55 universities
+  const curatedUrls = collectCuratedBusUrls(repoRoot);
+  assert.ok(curatedUrls.length >= 60);
+  assert.equal(curatedUrls.includes('https://www.kantobus.co.jp/navi/'), false);
+});
+
+test('8. Repo-wide crawler failure notifier covers all workflows and dispatches Telegram / Proton Mail alerts safely', async () => {
+  // 1) Deduplication extracts previous run markers & ignores watchdog itself
+  const notifiedIds = extractNotifiedRunIds('log <!-- notified-run:1001 --> and <!-- notified-run:1002:soft_failure -->');
+  assert.equal(notifiedIds.has('1001'), true);
+  assert.equal(notifiedIds.has('1002:soft_failure'), true);
+
+  const nowMs = Date.UTC(2026, 11, 16, 18, 0, 0);
+  const recentIso = new Date(nowMs - 3600_000).toISOString();
+  const staleIso = new Date(nowMs - 40 * 3600_000).toISOString();
+  const missed = findUnnotifiedFailedRuns({
+    nowMs,
+    notifiedRunIds: notifiedIds,
+    runs: [
+      { id: 1001, path: '.github/workflows/transit_notice_sync.yml', conclusion: 'failure', updated_at: recentIso },
+      { id: 1003, path: '.github/workflows/crawl_failure_alert_watchdog.yml', conclusion: 'failure', updated_at: recentIso },
+      { id: 1004, path: '.github/workflows/future_new_crawler.yml', conclusion: 'success', updated_at: recentIso },
+      { id: 1005, path: '.github/workflows/future_new_crawler.yml', conclusion: 'failure', updated_at: staleIso },
+      { id: 1006, path: '.github/workflows/future_new_crawler.yml', conclusion: 'failure', updated_at: recentIso, name: 'Future Crawler' },
+      { id: 1007, path: '.github/workflows/another.yml', conclusion: 'timed_out', updated_at: recentIso, name: 'Another Sync' },
+    ],
+  });
+  assert.deepEqual(
+    missed.map((r) => r.id),
+    [1006, 1007]
+  );
+
+  // 2) Alert formatting contains workflow, JST timestamp, failed steps, and link
+  const formatted = formatCrawlFailureAlert({
+    repo: 'owner/komanavi',
+    workflowName: 'Monthly Bus Schedule Sync & Link Audit',
+    runId: '9988',
+    runUrl: 'https://github.com/owner/komanavi/actions/runs/9988',
+    conclusion: 'failure',
+    failedSteps: ['sync-bus-schedules (Run extractor)'],
+    occurredAtIso: '2026-12-16T17:00:00.000Z',
+  });
+  assert.ok(formatted.subject.includes('Monthly Bus Schedule Sync & Link Audit'));
+  assert.ok(formatted.text.includes('2026-12-17 02:00 JST'));
+  assert.ok(formatted.text.includes('sync-bus-schedules (Run extractor)'));
+  assert.ok(formatted.text.includes('https://github.com/owner/komanavi/actions/runs/9988'));
+
+  // 3) Mocked Telegram + Proton Mail (Resend & Supabase fallback) dispatch cleanly
+  const originalFetch = globalThis.fetch;
+  const recordedCalls = [];
+  globalThis.fetch = async (url, init) => {
+    recordedCalls.push({ url: String(url), method: init?.method, body: init?.body, headers: init?.headers });
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+  try {
+    const tgRes = await sendTelegramAlert(formatted.text, {
+      TELEGRAM_BOT_TOKEN: '123:abc',
+      TELEGRAM_CHAT_ID: '111, 222',
+    });
+    assert.equal(tgRes.sent, true);
+    assert.equal(recordedCalls.filter((c) => c.url.includes('api.telegram.org/bot123:abc/sendMessage')).length, 2);
+
+    const resendRes = await sendProtonOrEmailAlert(formatted, {
+      RESEND_API_KEY: 're_test_key',
+    });
+    assert.equal(resendRes.sent, true);
+    assert.equal(resendRes.channel, 'resend_proton');
+    const resendCall = recordedCalls.find((c) => c.url === 'https://api.resend.com/emails');
+    assert.ok(resendCall);
+    assert.ok(String(resendCall.body).includes('wootama0@protonmail.ch'));
+
+    const edgeRes = await sendProtonOrEmailAlert(formatted, {
+      SUPABASE_URL: 'https://example.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: 'srv_key',
+    });
+    assert.equal(edgeRes.sent, true);
+    assert.equal(edgeRes.channel, 'supabase_support_email_proton');
+    const edgeCall = recordedCalls.find((c) =>
+      c.url === 'https://example.supabase.co/functions/v1/send-support-ticket-email'
+    );
+    assert.ok(edgeCall);
+    assert.equal(edgeCall.headers.Authorization, 'Bearer srv_key');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  // 4) Guard: Every existing workflow file must be listed in crawl_failure_alert_watchdog.yml + sweep enabled
+  const workflowDir = path.join(repoRoot, '.github/workflows');
+  const watchdogFile = 'crawl_failure_alert_watchdog.yml';
+  const watchdogSrc = fs.readFileSync(path.join(workflowDir, watchdogFile), 'utf8');
+  assert.ok(watchdogSrc.includes('--sweep'), 'watchdog must run --sweep to monitor future workflows');
+  for (const file of fs.readdirSync(workflowDir)) {
+    if (!file.endsWith('.yml') && !file.endsWith('.yaml')) continue;
+    if (file === watchdogFile) continue;
+    const raw = fs.readFileSync(path.join(workflowDir, file), 'utf8');
+    const nameMatch = raw.match(/^name:\s*(.+)$/m);
+    assert.ok(nameMatch?.[1], `${file} must declare a workflow name`);
+    const wfName = nameMatch[1].trim().replace(/^['"]|['"]$/g, '');
+    assert.ok(
+      watchdogSrc.includes(wfName),
+      `Workflow "${wfName}" (${file}) must be registered in ${watchdogFile} for instant 0s alerts`
+    );
+  }
 });

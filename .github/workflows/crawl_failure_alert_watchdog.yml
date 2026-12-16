@@ -1,0 +1,63 @@
+name: Crawler & Workflow Failure Alert Watchdog
+
+on:
+  workflow_run:
+    workflows:
+      - KomaNavi v2 55-University Factory
+      - Monthly Bus Schedule Sync & Link Audit
+      - KomaNavi Daily Cancel Notice Sync
+      - KomaNavi Transit Notice Sync
+      - KomaNavi Campus Convenience Sync
+      - Keep Dev Supabase Alive
+    types:
+      - completed
+  schedule:
+    # Fallback sweep every 2 hours so any newly added future workflow is auto-monitored too
+    - cron: '0 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+jobs:
+  notify-on-failure:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      github.event.workflow_run.conclusion == 'failure' ||
+      github.event.workflow_run.conclusion == 'timed_out' ||
+      github.event.workflow_run.conclusion == 'startup_failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Dispatch Telegram, Proton Mail & GitHub Issue failure alert
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          SUPPORT_FROM_EMAIL: ${{ secrets.SUPPORT_FROM_EMAIL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            node scripts/notify-crawl-failure.mjs \
+              --workflow-name="${{ github.event.workflow_run.name }}" \
+              --run-id="${{ github.event.workflow_run.id }}" \
+              --run-url="${{ github.event.workflow_run.html_url }}" \
+              --conclusion="${{ github.event.workflow_run.conclusion }}" \
+              --dedupe-id="${{ github.event.workflow_run.id }}"
+          else
+            node scripts/notify-crawl-failure.mjs --sweep
+          fi
