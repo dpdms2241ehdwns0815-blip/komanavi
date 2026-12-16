@@ -38,9 +38,22 @@ function getPushBannerIcon(type: string): {
     type === 'cancel_notice' ||
     type === 'first_period' ||
     type === 'attendance_warning' ||
-    type === 'task_reminder'
+    type === 'task_reminder' ||
+    type === 'calendar_notice'
   ) {
     return { icon: 'calendar', bg: 'bg-[#FFF9E7]', fg: 'text-[#E45600]' };
+  }
+  if (type === 'cafeteria_notice') {
+    return { icon: 'utensils', bg: 'bg-[#FFF7ED]', fg: 'text-[#EA580C]' };
+  }
+  if (type === 'shuttle_notice') {
+    return { icon: 'clock', bg: 'bg-[#EFF6FF]', fg: 'text-[#2563EB]' };
+  }
+  if (type === 'transit_notice') {
+    return { icon: 'alert', bg: 'bg-[#FEF2F2]', fg: 'text-[#DC2626]' };
+  }
+  if (type === 'academic_notice' || type === 'campus_life_notice') {
+    return { icon: 'school', bg: 'bg-[#EFF6FF]', fg: 'text-[#1D4ED8]' };
   }
   return { icon: 'bell', bg: 'bg-surface-subtle', fg: 'text-ink-primary' };
 }

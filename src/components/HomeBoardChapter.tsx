@@ -2,6 +2,15 @@
 
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { TossActionPopup } from '@/components/TossActionPopup';
+import { CafeteriaNoticeInteractivePanel } from '@/components/CafeteriaNoticeInteractivePanel';
+import { ShuttleTimetablePanel } from '@/components/ShuttleTimetablePanel';
+import { getNextShuttleDeparturesForUniversity } from '@/lib/campusShuttleTimetable';
+import type { HomeNoticeDeepLinkTarget } from '@/lib/pushNavigation';
+import {
+  DEFAULT_CAFETERIA_USER_PREFS,
+  normalizeCafeteriaNoticePayload,
+  type CafeteriaUserPrefs,
+} from '@/lib/cafeteriaPayload';
 import { useDraftText } from '@/hooks/useDraftText';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -18,7 +27,7 @@ import {
   getEffectivePostViews,
   selectPopularComments,
 } from '@/data/constants';
-import { getUniversityMeta } from '@/data/universities';
+import { getUniversityMeta, normalizeUniversityCatalogId } from '@/data/universities';
 import {
   GUEST_BOARD_MAX_IMAGES,
   fetchGuestPostDetail,
@@ -256,6 +265,8 @@ interface HomeBoardChapterProps {
   onOpenNotifications?: () => void;
   externalOpenPostId?: string | null;
   onClearExternalOpenPostId?: () => void;
+  externalOpenNoticeTarget?: (HomeNoticeDeepLinkTarget & { token: string }) | null;
+  onClearExternalOpenNoticeTarget?: () => void;
   onApplyNoticeCourseStatus?: (notice: NoticeItem) => void;
   assignedCampus?: string;
   mapCenter?: [number, number];
@@ -265,6 +276,8 @@ interface HomeBoardChapterProps {
   onToggleFavoriteLine?: (line: string) => void;
   onAddCustomTransitFavorite?: (kind: 'station' | 'line', value: string) => void;
   onRefreshTransit?: () => Promise<void> | void;
+  cafeteriaPrefs?: CafeteriaUserPrefs;
+  onChangeCafeteriaPrefs?: (next: CafeteriaUserPrefs) => void;
   onRefresh?: () => Promise<void> | void;
   onToast: (msg: string) => void;
   isGuest?: boolean;
@@ -814,7 +827,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   }, [composeBoard, props.userId, setComposeTitle, setComposeBody]);
 
   const [detailPostId, setDetailPostId] = useState<string | null>(null);
-  const { externalOpenPostId, onClearExternalOpenPostId } = props;
+  const { externalOpenPostId, onClearExternalOpenPostId, externalOpenNoticeTarget, onClearExternalOpenNoticeTarget } = props;
 
   useEffect(() => {
     if (!externalOpenPostId) return;
@@ -823,6 +836,81 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     setDetailPostId(externalOpenPostId);
     onClearExternalOpenPostId?.();
   }, [externalOpenPostId, onClearExternalOpenPostId]);
+
+  useEffect(() => {
+    if (!externalOpenNoticeTarget) return;
+    setShowCompose(false);
+    setDetailPostId(null);
+    setSearchOpen(false);
+    const targetKind = externalOpenNoticeTarget.noticeKind;
+    const targetLine = (externalOpenNoticeTarget.lineName ?? '').trim();
+    const targetTitle = (externalOpenNoticeTarget.title ?? '').trim();
+    const pool = props.notices;
+    const matched =
+      (targetLine
+        ? pool.find(
+            (n) =>
+              (n.category === 'transit' || n.tag.includes('交通')) &&
+              (n.title.includes(targetLine) || n.detail.includes(targetLine))
+          )
+        : undefined) ??
+      (targetTitle
+        ? pool.find((n) => n.title === targetTitle || n.title.includes(targetTitle) || targetTitle.includes(n.title))
+        : undefined) ??
+      (targetKind ? pool.find((n) => n.noticeKind === targetKind) : undefined) ??
+      (targetKind === 'transit' ? pool.find((n) => n.category === 'transit') : undefined) ??
+      (targetKind === 'shuttle'
+        ? pool.find((n) => /シャトル|連絡バス|学内バス/.test(`${n.title} ${n.tag}`))
+        : undefined) ??
+      (targetKind === 'cafeteria'
+        ? pool.find((n) => n.tag === '学食' || /学食|食堂/.test(n.title))
+        : undefined) ??
+      (targetKind === 'academic_calendar'
+        ? pool.find((n) => /学年暦|学事予定/.test(`${n.tag} ${n.title}`))
+        : undefined) ??
+      (targetKind === 'campus_life'
+        ? pool.find((n) => /図書館|開館|学生生活/.test(`${n.tag} ${n.title}`))
+        : undefined) ??
+      (externalOpenNoticeTarget.category
+        ? pool.find((n) => n.category === externalOpenNoticeTarget.category)
+        : undefined);
+
+    if (matched) {
+      setAllNoticesOpen(false);
+      setActiveNotice(matched);
+    } else if (targetTitle || targetKind === 'shuttle' || targetKind === 'cafeteria') {
+      const synthesizedTag =
+        targetKind === 'cafeteria'
+          ? '学食'
+          : targetKind === 'shuttle'
+            ? 'シャトルバス'
+            : targetKind === 'academic_calendar'
+              ? '学年暦'
+              : targetKind === 'campus_life'
+                ? '学生生活'
+                : targetKind === 'transit'
+                  ? '重要 · 交通'
+                  : '大学公式';
+      setAllNoticesOpen(false);
+      setActiveNotice({
+        id: `push_notice_${Date.now()}`,
+        important: targetKind === 'transit' || targetKind === 'shuttle',
+        category: targetKind === 'transit' ? 'transit' : 'university',
+        noticeKind: targetKind && targetKind !== 'transit' ? targetKind : undefined,
+        tag: synthesizedTag,
+        title: targetTitle || (targetKind === 'shuttle' ? 'シャトルバス運行情報・時刻表' : '大学お知らせ'),
+        time: '通知',
+        detail:
+          (externalOpenNoticeTarget.body ?? '').trim() ||
+          '最新のキャンパス案内・時刻情報をご確認ください。',
+      });
+    } else {
+      setActiveNotice(null);
+      setNoticeFilterTab(targetKind === 'transit' ? 'shuttle_transit' : 'all');
+      setAllNoticesOpen(true);
+    }
+    onClearExternalOpenNoticeTarget?.();
+  }, [externalOpenNoticeTarget, props.notices, onClearExternalOpenNoticeTarget]);
   const [commentInput, setCommentInput] = useState('');
   const commentInputRef = useRef<HTMLInputElement | null>(null);
   const [replyToLabel, setReplyToLabel] = useState<string | null>(null);
@@ -1301,32 +1389,31 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   };
 
   const openPostWithGuestMetering = async (p: PostItem) => {
+    setReplyToLabel(null);
+    setMyCommentsOnly(false);
+
     if (!props.isGuest) {
-      setReplyToLabel(null);
-      setMyCommentsOnly(false);
       props.onOpenPostView?.(p.id);
       setDetailPostId(p.id);
       return;
     }
 
-    if (p.guestPreviewOnly === false) {
-      setReplyToLabel(null);
-      setMyCommentsOnly(false);
-      setDetailPostId(p.id);
+    // Open immediately so QA demo posts (non-UUID / guestPreviewOnly undefined),
+    // local posts, and guest board posts (whose body/media are already loaded) never stall or fail to open.
+    setDetailPostId(p.id);
+
+    const isUuidPost = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.id);
+    if (p.guestPreviewOnly !== true || !isUuidPost) {
       return;
     }
 
-    const uniId = getUniversityMeta(props.uni).id;
+    const uniId = normalizeUniversityCatalogId(props.uni);
     const res = await fetchGuestPostDetail(p.id, uniId);
     if (!res.ok) {
-      props.onToast(res.error ?? '投稿の詳細を開けませんでした');
       return;
     }
 
     props.onMergeGuestPostDetail?.(res.post);
-    setReplyToLabel(null);
-    setMyCommentsOnly(false);
-    setDetailPostId(p.id);
   };
 
   const openBoardRoom = (boardName: string) => {
@@ -2131,6 +2218,23 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           .map((n) => {
           const fallbackRight = formatNoticeRelativeDate(n.publishedAtIso || n.time, { now: liveNowMs });
           const card = formatHomeNoticeSummaryCard(n, fallbackRight);
+          const isShuttleCard =
+            n.noticeKind === 'shuttle' || (!n.tag.includes('交通') && /シャトル|連絡バス|学内バス/.test(`${n.tag} ${n.title}`));
+          const nextShuttleDep = isShuttleCard
+            ? getNextShuttleDeparturesForUniversity({
+                uniOrId: props.uni,
+                campusName: props.assignedCampus,
+                nowMs: liveNowMs,
+                limit: 1,
+              })[0]
+            : undefined;
+          const liveShuttleSub =
+            nextShuttleDep && !nextShuttleDep.isServiceEnded && nextShuttleDep.nextDepartures[0]
+              ? `次の発車目安 ${nextShuttleDep.nextDepartures[0].timeStr}（あと${nextShuttleDep.nextDepartures[0].waitMinutes}分）`
+              : nextShuttleDep?.isServiceEnded
+                ? '本日の運行目安は終了'
+                : null;
+          const cardSubtitleLines = liveShuttleSub ? [liveShuttleSub] : card.subtitleLines;
           const tagColorClass = isUrgentNoticeTag(n)
             ? 'text-[var(--kn-status-danger)]'
             : 'text-[var(--kn-brand)]';
@@ -2163,16 +2267,16 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     </span>
                   ))}
                 </div>
-                {card.subtitleLines.length > 0 && (
+                {cardSubtitleLines.length > 0 && (
                   <p
                     className={`mt-1.5 text-[12px] text-[var(--kn-text-secondary)] leading-[1.4] [word-break:normal] [overflow-wrap:break-word] ${
                       card.isSummaryLayout ? '' : 'line-clamp-2'
                     }`}
                   >
-                    {card.subtitleLines.map((line, i) => (
+                    {cardSubtitleLines.map((line, i) => (
                       <span
                         key={i}
-                        className={card.subtitleLines.length === 1 && card.isSummaryLayout ? 'block truncate' : 'block'}
+                        className={cardSubtitleLines.length === 1 && (card.isSummaryLayout || Boolean(liveShuttleSub)) ? 'block truncate' : 'block'}
                       >
                         {line}
                       </span>
@@ -2863,10 +2967,33 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               <div ref={noticeSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 safe-sheet-pb space-y-4">
                 {(() => {
                   const enriched = currentNotice.sourceUrl ? enrichedNoticeMap[currentNotice.sourceUrl] : undefined;
-                  const fullTitle = enriched?.title || currentNotice.title;
+                  const isCafeteriaNotice =
+                    currentNotice.noticeKind === 'cafeteria' || currentNotice.tag === '学食';
+                  const isShuttleNotice =
+                    currentNotice.noticeKind === 'shuttle' ||
+                    (!currentNotice.tag.includes('交通') &&
+                      (currentNotice.tag.includes('バス') || /シャトル|連絡バス|学内バス/.test(currentNotice.title)));
+                  const fullTitleRaw = enriched?.title || currentNotice.title;
+                  const fullTitle = isCafeteriaNotice
+                    ? fullTitleRaw.replace(/^【(?:学食|生協食堂)】\s*/, '').trim() || fullTitleRaw
+                    : isShuttleNotice
+                      ? fullTitleRaw
+                          .replace(/^【(?:シャトルバス|連絡バス|学内バス)】\s*/, '')
+                          .replace(/（(?:平日|土曜|日曜・祝日|休日)ダイヤ）/g, '')
+                          .trim() || fullTitleRaw
+                      : fullTitleRaw;
                   const rawDetail = (enriched?.detail || currentNotice.detail || '').replace(/\s+/g, ' ').trim();
+                  const isGenericCafeteriaFallback =
+                    isCafeteriaNotice && /公式生協ページで確認できます/.test(rawDetail);
+                  const hasStructuredCafeteriaMenus =
+                    isCafeteriaNotice &&
+                    Boolean(
+                      normalizeCafeteriaNoticePayload(currentNotice.metadata)?.halls.some(
+                        (h) => h.items.length > 0
+                      )
+                    );
                   const isConvenienceNotice =
-                    currentNotice.noticeKind === 'cafeteria' ||
+                    isCafeteriaNotice ||
                     currentNotice.noticeKind === 'academic_calendar' ||
                     currentNotice.noticeKind === 'shuttle' ||
                     currentNotice.noticeKind === 'campus_life';
@@ -2876,13 +3003,23 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       currentNotice.tag.includes('大学') ||
                       currentNotice.tag === '重要');
                   const hasDistinctBody = rawDetail.length > 0 && rawDetail !== fullTitle.trim();
-                  const excerptDetail = isUniversityOrAcademic
-                    ? hasDistinctBody
-                      ? rawDetail.length > 100
-                        ? `${rawDetail.slice(0, 100)}…`
-                        : rawDetail
-                      : ''
-                    : (enriched?.detail || currentNotice.detail || '');
+                  const rawFullDetail = enriched?.detail || currentNotice.detail || '';
+                  const cleanedShuttleDetail = isShuttleNotice
+                    ? rawFullDetail
+                        .split(/\r?\n/)
+                        .filter((line) => !/^本日の運行区分目安\s*[:：]/.test(line.trim()))
+                        .join('\n')
+                        .trim()
+                    : rawFullDetail;
+                  const excerptDetail = hasStructuredCafeteriaMenus || isGenericCafeteriaFallback
+                    ? ''
+                    : isUniversityOrAcademic
+                      ? hasDistinctBody
+                        ? rawDetail.length > 100
+                          ? `${rawDetail.slice(0, 100)}…`
+                          : rawDetail
+                        : ''
+                      : cleanedShuttleDetail;
                   const isLoadingDetail = Boolean(
                     currentNotice.sourceUrl && noticeDetailLoadingUrl === currentNotice.sourceUrl
                   );
@@ -2899,6 +3036,29 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     </div>
                   );
                 })()}
+
+                {(currentNotice.noticeKind === 'cafeteria' || currentNotice.tag === '学食') && (
+                  <CafeteriaNoticeInteractivePanel
+                    uni={props.uni}
+                    userId={props.userId}
+                    assignedCampus={props.assignedCampus}
+                    isGuest={props.isGuest}
+                    notice={currentNotice}
+                    cafeteriaPrefs={props.cafeteriaPrefs ?? DEFAULT_CAFETERIA_USER_PREFS}
+                    onChangeCafeteriaPrefs={props.onChangeCafeteriaPrefs}
+                    onRequireAuthGate={props.onRequireAuthGate}
+                    onToast={props.onToast}
+                  />
+                )}
+
+                {(currentNotice.noticeKind === 'shuttle' ||
+                  currentNotice.tag.includes('バス') ||
+                  /シャトル|連絡バス|学内バス/.test(currentNotice.title)) && (
+                  <ShuttleTimetablePanel
+                    uni={props.uni}
+                    campusName={props.assignedCampus}
+                  />
+                )}
 
                 {(currentNotice.category === 'transit' || currentNotice.tag.includes('交通')) && (
                   (() => {
@@ -3879,7 +4039,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     >
                       <AppIcon name="messageOutline" className="w-4 h-4 shrink-0 text-[var(--kn-text-secondary)]" />
                       <span>
-                        コメント{activePost.comments.length > 0 ? <span className="font-num ml-1">{activePost.comments.length}</span> : null}
+                        コメント{(activePost.comments ?? []).length > 0 ? <span className="font-num ml-1">{(activePost.comments ?? []).length}</span> : null}
                       </span>
                     </button>
                   </div>
@@ -3890,7 +4050,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
                 {/* Comments: Upvote/Downvote, Top 4 Popular Comments Pinned, 30 Comments/Page Pagination */}
                 {(() => {
-                  const unblockedComments = activePost.comments.filter((c) => {
+                  const unblockedComments = (activePost.comments ?? []).filter((c) => {
                     if (!c.isMine && !c.anonNum && c.author && c.author !== '匿名' && blockedSet.has(c.author)) {
                       return false;
                     }

@@ -8,6 +8,11 @@ import { logStructured } from '../_shared/structuredLog.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
 import { insertFreshInAppNotificationsAndDispatchPush } from '../_shared/pushDispatch.ts';
 import {
+  formatTransitPushCopy,
+  isRealTransitDisruption,
+} from '../_shared/pushCopyFormat.ts';
+import { expandTransitKeywordsWithStations } from '../_shared/transitStationLines.ts';
+import {
   BASE_CORS_HEADERS,
   getJstDateString,
   isSafeTransitUrl,
@@ -165,10 +170,11 @@ function normalizeTransitMatchText(input: string): string {
 
 function doesTransitMatchFavorites(lineName: string, detail: string, keywords: string[]): boolean {
   if (keywords.length === 0) return false;
+  const expanded = expandTransitKeywordsWithStations(keywords);
   const normLine = normalizeTransitMatchText(lineName);
   const normDetail = detail.normalize('NFKC').replace(/[\s・\-]/g, '').toLowerCase();
   const rawDetailLower = detail.normalize('NFKC').toLowerCase();
-  return keywords.some((kw) => {
+  return expanded.some((kw) => {
     const clean = kw.trim();
     if (!clean) return false;
     const normKw = normalizeTransitMatchText(clean);
@@ -205,7 +211,7 @@ Deno.serve(async (req: Request) => {
       const rows = parseYahooAreaHtml(html);
       const seen = new Set<string>();
       const troubles = rows.filter((r) => {
-        if (r.status.includes('平常運転') || r.status.includes('情報はありません')) return false;
+        if (!isRealTransitDisruption(r.status, r.detail)) return false;
         if (seen.has(r.lineName)) return false;
         seen.add(r.lineName);
         return true;
@@ -290,7 +296,7 @@ Deno.serve(async (req: Request) => {
 
       const seenLines = new Set<string>();
       const troubleRows = areaRows.filter((r) => {
-        if (r.status.includes('平常運転') || r.status.includes('情報はありません')) return false;
+        if (!isRealTransitDisruption(r.status, r.detail)) return false;
         if (seenLines.has(r.lineName)) return false;
         seenLines.add(r.lineName);
         return true;
@@ -382,13 +388,24 @@ Deno.serve(async (req: Request) => {
                 }
               }
               const lineKey = alert.lineName.normalize('NFKC').trim().replace(/\s+/g, '');
+              const copy = formatTransitPushCopy({
+                lineName: alert.lineName,
+                status: alert.status,
+                detail: alert.detail || '',
+                stationFallback: `${profile.stationLabel}周辺`,
+                clock: clockLabel,
+              });
               return matchedUsers.map((uid) => ({
                 user_id: uid,
                 kind: 'system',
-                title: `${alert.lineName} · ${alert.status}`,
-                body: (alert.detail || `${profile.stationLabel}周辺`).slice(0, 80),
+                title: copy.title,
+                body: copy.body,
                 target_tab: 0,
                 source_ref: `transit_notice_${todayJst}_${lineKey}`,
+                extra_data: {
+                  noticeKind: 'transit',
+                  lineName: alert.lineName,
+                },
               }));
             });
             if (notifRows.length > 0) {

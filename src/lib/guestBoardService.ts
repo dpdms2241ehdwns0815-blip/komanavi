@@ -133,11 +133,13 @@ export type FetchGuestPostDetailResult =
       error?: string;
     };
 
+const GUEST_POST_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function fetchGuestPostDetail(
   postId: string,
   universityId: string
 ): Promise<FetchGuestPostDetailResult> {
-  if (!isSupabaseConfigured || !supabase || !postId || !universityId) {
+  if (!isSupabaseConfigured || !supabase || !postId || !universityId || !GUEST_POST_UUID_RE.test(postId)) {
     return { ok: false, limitReached: false, error: '投稿を取得できませんでした。' };
   }
   try {

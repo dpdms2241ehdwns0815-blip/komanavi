@@ -7,6 +7,8 @@ export interface InAppNotificationDraft {
   body: string;
   target_tab: number;
   source_ref: string;
+  /** Optional metadata forwarded to push `data` payload (not stored as DB column). */
+  extra_data?: Record<string, string>;
 }
 
 export type NoticePushKind =
@@ -89,23 +91,32 @@ export async function insertFreshInAppNotificationsAndDispatchPush(params: {
     return { insertedCount: 0, pushAttempted: 0, pushSent: 0 };
   }
 
-  // 3. Insert fresh notifications with race-safe duplicate fallback
-  const insertedRows: InAppNotificationDraft[] = [];
+  // 3. Insert fresh notifications with race-safe duplicate fallback (strip extra_data before DB insert)
+  const dbRowFromDraft = (d: InAppNotificationDraft) => ({
+    user_id: d.user_id,
+    kind: d.kind,
+    title: d.title,
+    body: d.body,
+    target_tab: d.target_tab,
+    source_ref: d.source_ref,
+  });
+  const insertedDrafts: InAppNotificationDraft[] = [];
   for (const chunk of chunkArray(freshRows, 200)) {
-    const { error: insertErr } = await admin.from('in_app_notifications').insert(chunk);
+    const dbChunk = chunk.map(dbRowFromDraft);
+    const { error: insertErr } = await admin.from('in_app_notifications').insert(dbChunk);
     if (!insertErr) {
-      insertedRows.push(...chunk);
+      insertedDrafts.push(...chunk);
       continue;
     }
     if (insertErr.code === '23505') {
       for (const single of chunk) {
-        const { error: singleErr } = await admin.from('in_app_notifications').insert(single);
-        if (!singleErr) insertedRows.push(single);
+        const { error: singleErr } = await admin.from('in_app_notifications').insert(dbRowFromDraft(single));
+        if (!singleErr) insertedDrafts.push(single);
       }
     }
   }
 
-  if (insertedRows.length === 0) {
+  if (insertedDrafts.length === 0) {
     return { insertedCount: 0, pushAttempted: 0, pushSent: 0 };
   }
 
@@ -114,10 +125,10 @@ export async function insertFreshInAppNotificationsAndDispatchPush(params: {
   const cleanServiceRole = serviceRoleKey.trim();
   const cleanCronSecret = internalCronSecret.trim();
   if (!cleanBaseUrl || (!cleanServiceRole && !cleanCronSecret)) {
-    return { insertedCount: insertedRows.length, pushAttempted: 0, pushSent: 0 };
+    return { insertedCount: insertedDrafts.length, pushAttempted: 0, pushSent: 0 };
   }
 
-  const insertedUserIds = Array.from(new Set(insertedRows.map((r) => r.user_id)));
+  const insertedUserIds = Array.from(new Set(insertedDrafts.map((r) => r.user_id)));
   const tokenUsers = new Set<string>();
   for (const userChunk of chunkArray(insertedUserIds, 100)) {
     const { data: tokenRows } = await admin
@@ -129,9 +140,9 @@ export async function insertFreshInAppNotificationsAndDispatchPush(params: {
     }
   }
 
-  const pushTargets = insertedRows.filter((r) => tokenUsers.has(r.user_id));
+  const pushTargets = insertedDrafts.filter((r) => tokenUsers.has(r.user_id));
   if (pushTargets.length === 0) {
-    return { insertedCount: insertedRows.length, pushAttempted: 0, pushSent: 0 };
+    return { insertedCount: insertedDrafts.length, pushAttempted: 0, pushSent: 0 };
   }
 
   // 5. Invoke send-push-notification Edge Function in bounded batches
@@ -159,6 +170,8 @@ export async function insertFreshInAppNotificationsAndDispatchPush(params: {
             data: {
               type: pushKind,
               targetTab: target.target_tab,
+              sourceRef: target.source_ref,
+              ...(target.extra_data ?? {}),
             },
           }),
         });
@@ -173,7 +186,7 @@ export async function insertFreshInAppNotificationsAndDispatchPush(params: {
   }
 
   return {
-    insertedCount: insertedRows.length,
+    insertedCount: insertedDrafts.length,
     pushAttempted,
     pushSent,
   };

@@ -63,3 +63,16 @@ test('HomeBoardChapter locks guests to anonymous standard-only (max 2 images) wh
     assert.doesNotMatch(src, /var\(--kn-[^)]+\)\/\d+/);
   }
 });
+
+test('Guest post detail opens immediately for QA demo/local posts and hydrates remote UUID posts asynchronously', () => {
+  const boardSrc = read('src/components/HomeBoardChapter.tsx');
+  const serviceSrc = read('src/lib/guestBoardService.ts');
+
+  const openFnStart = boardSrc.indexOf('const openPostWithGuestMetering');
+  const openFnEnd = boardSrc.indexOf('const openBoardRoom', openFnStart);
+  const openFn = boardSrc.slice(openFnStart, openFnEnd);
+
+  assert.match(openFn, /setDetailPostId\(p\.id\);[\s\S]*if \(p\.guestPreviewOnly !== true \|\| !isUuidPost\)/);
+  assert.match(openFn, /normalizeUniversityCatalogId\(props\.uni\)/);
+  assert.match(serviceSrc, /GUEST_POST_UUID_RE\.test\(postId\)/);
+});

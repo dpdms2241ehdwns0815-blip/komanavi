@@ -168,6 +168,10 @@ function sanitizePushData(kind: PushKind, raw?: Record<string, unknown>): Record
     'profileId',
     'courseKey',
     'taskId',
+    'sourceRef',
+    'noticeKind',
+    'courseName',
+    'lineName',
   ]);
   for (const [k, v] of Object.entries(raw)) {
     if (!allowedKeys.has(k) || v === null || v === undefined) continue;
@@ -187,6 +191,16 @@ function buildAndroidCollapseTag(kind: PushKind, data: Record<string, string>): 
   if ((kind === 'post_comment' || kind === 'post_like') && data.postId) return `post:${data.postId}`;
   if (kind === 'feed_comment' && data.postId) return `feed:${data.postId}`;
   if (kind === 'talk_request' && data.profileId) return `req:${data.profileId}`;
+  if (kind === 'transit_notice' && data.lineName) return `transit:${data.lineName}`;
+  if (kind === 'cancel_notice' && data.courseName) return `cancel:${data.courseName}`;
+  if (
+    kind === 'cafeteria_notice' ||
+    kind === 'shuttle_notice' ||
+    kind === 'calendar_notice' ||
+    kind === 'campus_life_notice'
+  ) {
+    return `conv:${kind}`;
+  }
   return undefined;
 }
 

@@ -57,6 +57,14 @@ import { AppIcon } from '@/components/AppIcon';
 import { getUniversityId } from '@/lib/komanaviService';
 import { getClassHours } from '@/data/classHours';
 import { resolveLiveTimetableStatus } from '@/lib/timetableLiveStatus';
+import {
+  fetchCourseCancelCrowdSummaries,
+  formatCourseReportLabel,
+  normalizeCourseCrowdTitle,
+  submitCourseCancelReport,
+  type CourseCancelCrowdSummaryRow,
+  type CourseCancelReportType,
+} from '@/lib/courseCancelReportService';
 import { findCampusTravelConflicts } from '@/lib/timetableMatcherCore';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { buildGoogleCalendarCourseUrl, isNativeRuntime } from '@/lib/native';
@@ -207,6 +215,8 @@ interface TimetableChapterProps {
   customPhotoUrl?: string | null;
   showDelayedTip?: boolean;
   onDismissTip?: () => void;
+  externalOpenCourseTarget?: { courseName?: string; token: string } | null;
+  onClearExternalOpenCourseTarget?: () => void;
   onSelectPlan: (p: PlanCode) => void;
   onImportCourses: (
     courses: Omit<TimetableCourse, 'id'>[],
@@ -927,6 +937,78 @@ function TimetableChapterInner(props: TimetableChapterProps) {
           : ''
       }${cleanRoomLabel(nextHudCourse.room) ? ` · ${cleanRoomLabel(nextHudCourse.room)}` : ''}`
     : '';
+
+  const [courseCrowdSummaries, setCourseCrowdSummaries] = useState<CourseCancelCrowdSummaryRow[]>([]);
+  const [crowdReportDetail, setCrowdReportDetail] = useState('');
+  const [crowdReportSubmitting, setCrowdReportSubmitting] = useState(false);
+
+  const refreshCourseCrowdSummaries = useCallback(async () => {
+    const rows = await fetchCourseCancelCrowdSummaries(props.uni);
+    setCourseCrowdSummaries(rows);
+  }, [props.uni]);
+
+  useEffect(() => {
+    void refreshCourseCrowdSummaries();
+  }, [refreshCourseCrowdSummaries]);
+
+  const { externalOpenCourseTarget, onClearExternalOpenCourseTarget } = props;
+  useEffect(() => {
+    if (!externalOpenCourseTarget) return;
+    const rawName = (externalOpenCourseTarget.courseName ?? '').trim();
+    const normTarget = normalizeCourseCrowdTitle(rawName);
+    const matched =
+      (rawName
+        ? courses.find((c) => c.name === rawName) ??
+          courses.find((c) => {
+            const normCourse = normalizeCourseCrowdTitle(c.name);
+            return (
+              normTarget.length >= 2 &&
+              (normCourse.includes(normTarget) || normTarget.includes(normCourse))
+            );
+          })
+        : null) ??
+      nextHudCourse ??
+      courses[0] ??
+      null;
+    if (matched) {
+      setToolsMenuOpen(false);
+      setImportOpen(false);
+      setAddSlot(null);
+      setArchiveOpen(false);
+      setShareOpen(false);
+      setGpaModalOpen(false);
+      setDetailCourseId(matched.id);
+    }
+    onClearExternalOpenCourseTarget?.();
+  }, [externalOpenCourseTarget, courses, nextHudCourse, onClearExternalOpenCourseTarget]);
+
+  const handleSubmitCourseCrowdReport = useCallback(
+    async (reportType: CourseCancelReportType) => {
+      if (!activeCourse || crowdReportSubmitting) return;
+      setCrowdReportSubmitting(true);
+      try {
+        const res = await submitCourseCancelReport({
+          uniOrId: props.uni,
+          userId: props.userId,
+          courseTitle: activeCourse.name,
+          dayOfWeek: activeCourse.day,
+          period: activeCourse.period,
+          reportType,
+          detail: crowdReportDetail,
+        });
+        if (!res.ok) {
+          props.onToast?.(res.error || '報告を送信できませんでした');
+          return;
+        }
+        setCrowdReportDetail('');
+        await refreshCourseCrowdSummaries();
+        props.onToast?.(`${formatCourseReportLabel(reportType)}として共有しました（他の学生にも表示されます）`);
+      } finally {
+        setCrowdReportSubmitting(false);
+      }
+    },
+    [activeCourse, crowdReportDetail, crowdReportSubmitting, props, refreshCourseCrowdSummaries]
+  );
 
   useEffect(() => {
     setAddSlotQuery('');
@@ -2386,6 +2468,92 @@ function TimetableChapterInner(props: TimetableChapterProps) {
               onDeleteTask={deleteTask}
               onToast={props.onToast}
             />
+
+            <div className="kn-card-subtle p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-bold text-[var(--kn-text-primary)]">
+                  休講・教室変更を共有（今日の学生報告）
+                </span>
+                <span className="text-[11px] font-semibold text-[var(--kn-text-muted)] shrink-0">
+                  {DAYS[activeCourse.day] ?? '月'}曜{formatCoursePeriodLabel(activeCourse)}
+                </span>
+              </div>
+              {(() => {
+                const normActive = normalizeCourseCrowdTitle(activeCourse.name);
+                const matchedCrowd = courseCrowdSummaries.filter((row) => {
+                  const sameSlot = row.dayOfWeek === activeCourse.day && row.period === activeCourse.period;
+                  const normRow = normalizeCourseCrowdTitle(row.courseTitle);
+                  const sameTitle =
+                    normRow.length >= 2 &&
+                    normActive.length >= 2 &&
+                    (normRow.includes(normActive) || normActive.includes(normRow));
+                  return sameSlot || sameTitle;
+                });
+                if (matchedCrowd.length === 0) {
+                  return (
+                    <p className="text-[11px] text-[var(--kn-text-muted)] leading-relaxed">
+                      まだ同じ講義の報告はありません。掲示板の休講情報や急な教室変更を他の履修者に共有できます。
+                    </p>
+                  );
+                }
+                return (
+                  <div className="space-y-1.5">
+                    {matchedCrowd.slice(0, 3).map((row) => (
+                      <div
+                        key={`${row.dayOfWeek}-${row.period}-${row.courseTitle}-${row.reportType}`}
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)]"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EFF6FF] text-[#2563EB]">
+                              {formatCourseReportLabel(row.reportType)}
+                            </span>
+                            <span className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">
+                              {row.courseTitle}
+                            </span>
+                          </div>
+                          {row.latestDetail && (
+                            <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 break-words">
+                              {row.latestDetail}
+                            </p>
+                          )}
+                        </div>
+                        <span className="font-num text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0">
+                          {row.reportCount}名報告
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+              <input
+                type="text"
+                value={crowdReportDetail}
+                onChange={(e) => setCrowdReportDetail(e.target.value)}
+                maxLength={80}
+                placeholder="補足メモ（任意：変更後の教室名や掲示場所など）"
+                className="w-full h-9 px-3 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)]"
+              />
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { type: 'cancelled', label: '休講を報告' },
+                    { type: 'makeup', label: '補講を報告' },
+                    { type: 'room_change', label: '教室変更' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.type}
+                    type="button"
+                    disabled={crowdReportSubmitting}
+                    onClick={() => void handleSubmitCourseCrowdReport(item.type)}
+                    className="h-9 px-2 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] active:scale-[0.98] disabled:opacity-50"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div className="kn-card-subtle p-4">
               <div className="flex items-center justify-between gap-2 mb-2.5">

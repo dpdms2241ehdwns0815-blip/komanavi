@@ -265,8 +265,15 @@ import {
   resolveNativePushPermissionGranted,
   setAcademicNoticePushPreference,
   setConveniencePushPreferences,
+  syncCafeteriaPrefsToPushTokens,
   syncPushPreferences,
 } from '@/lib/liveLocationAndPush';
+import {
+  DEFAULT_CAFETERIA_USER_PREFS,
+  normalizeCafeteriaUserPrefs,
+  type CafeteriaUserPrefs,
+} from '@/lib/cafeteriaPayload';
+import { saveLocalCafeteriaUserPrefs } from '@/lib/cafeteriaCrowdService';
 import {
   isNativeTimedLocationSupported,
   stopTimedLocationShare,
@@ -274,8 +281,10 @@ import {
 import {
   consumePendingPushNavigation,
   parsePushNavigatePayload,
+  resolveHomeNoticeDeepLinkForPush,
   resolveTargetChapterForPush,
   setActiveForegroundChatRoom,
+  type HomeNoticeDeepLinkTarget,
   type PushNavigatePayload,
 } from '@/lib/pushNavigation';
 import { ForegroundPushBanner } from '@/components/ForegroundPushBanner';
@@ -392,6 +401,7 @@ function KomaNaviAppPageInner() {
     firstPeriodReminder, setFirstPeriodReminder,
     academicNoticePush, setAcademicNoticePush,
     conveniencePushPrefs, setConveniencePushPrefs,
+    cafeteriaPrefs, setCafeteriaPrefs,
     officialAccountVerified, setOfficialAccountVerified,
     userStrikes, setUserStrikes,
     exp, setExp,
@@ -457,6 +467,8 @@ function KomaNaviAppPageInner() {
   const [showTutorial, setShowTutorial] = useState(false);
   const [scheduleNoticeDraft, setScheduleNoticeDraft] = useState<ScheduleNoticeDraft | null>(null);
   const [pendingMiniSlug, setPendingMiniSlug] = useState<string | null>(null);
+  const [pendingHomeNoticeTarget, setPendingHomeNoticeTarget] = useState<(HomeNoticeDeepLinkTarget & { token: string }) | null>(null);
+  const [pendingTimetableCourseTarget, setPendingTimetableCourseTarget] = useState<{ courseName?: string; token: string } | null>(null);
   const [tutorialSeen, setTutorialSeen] = useState(false);
   const [tutorialLiveActive, setTutorialLiveActive] = useState(false);
   const [tutorialIntroPending, setTutorialIntroPending] = useState<'signup' | 'manual' | null>(null);
@@ -1152,11 +1164,16 @@ function KomaNaviAppPageInner() {
       const nextConveniencePush = normalizeConveniencePushPrefs(
         remoteAppPrefs?.convenienceNoticePush ?? localMemberPrefs?.convenienceNoticePush
       );
+      const nextCafeteriaPrefs = normalizeCafeteriaUserPrefs(
+        remoteAppPrefs?.cafeteriaPrefs ?? localMemberPrefs?.cafeteriaPrefs
+      );
       setFirstPeriodReminder(nextFirstPeriod);
       setAcademicNoticePush(nextAcademicPush);
       setAcademicNoticePushPreference(nextAcademicPush);
       setConveniencePushPrefs(nextConveniencePush);
       setConveniencePushPreferences(nextConveniencePush);
+      setCafeteriaPrefs(nextCafeteriaPrefs);
+      saveLocalCafeteriaUserPrefs(uid, nextCafeteriaPrefs);
       hydrateRemoteTransitFavoritesRef.current(
         remote.profile.favoriteStations,
         remote.profile.favoriteLines
@@ -1436,6 +1453,7 @@ function KomaNaviAppPageInner() {
     email,
     setAcademicNoticePush,
     setConveniencePushPrefs,
+    setCafeteriaPrefs,
     setAccountRoleMode,
     setActivePlan,
     setBoardDirectory,
@@ -1561,6 +1579,9 @@ function KomaNaviAppPageInner() {
         const restoredConv = normalizeConveniencePushPrefs(saved.convenienceNoticePush);
         setConveniencePushPrefs(restoredConv);
         setConveniencePushPreferences(restoredConv);
+      }
+      if (saved.cafeteriaPrefs) {
+        setCafeteriaPrefs(normalizeCafeteriaUserPrefs(saved.cafeteriaPrefs));
       }
       if (saved.mapRadiusMeters === 500 || saved.mapRadiusMeters === 1000 || saved.mapRadiusMeters === 1500) {
         setMapRadiusMeters(saved.mapRadiusMeters);
@@ -1935,6 +1956,7 @@ function KomaNaviAppPageInner() {
     hydrateByokFromCache,
     setAcademicNoticePush,
     setConveniencePushPrefs,
+    setCafeteriaPrefs,
     setAccountRoleMode,
     setActivePlan,
     setBlockedAuthors,
@@ -2091,6 +2113,7 @@ function KomaNaviAppPageInner() {
       firstPeriodReminder,
       academicNoticePush,
       convenienceNoticePush: conveniencePushPrefs,
+      cafeteriaPrefs,
       themeMode,
       accountRoleMode,
       activePlan,
@@ -2108,6 +2131,7 @@ function KomaNaviAppPageInner() {
       firstPeriodReminder,
       academicNoticePush,
       conveniencePushPrefs,
+      cafeteriaPrefs,
       themeMode,
       accountRoleMode,
       activePlan,
@@ -2771,6 +2795,7 @@ function KomaNaviAppPageInner() {
         firstPeriodReminder,
         academicNoticePush,
         convenienceNoticePush: conveniencePushPrefs,
+        cafeteriaPrefs,
         mapRadiusMeters,
         fontId,
         themeMode,
@@ -2844,6 +2869,7 @@ function KomaNaviAppPageInner() {
     firstPeriodReminder,
     academicNoticePush,
     conveniencePushPrefs,
+    cafeteriaPrefs,
     mapRadiusMeters,
     fontId,
     themeMode,
@@ -3086,6 +3112,34 @@ function KomaNaviAppPageInner() {
         setActiveDmId(null);
         setFocusMyPageSection('support');
         setShowMyPage(true);
+        return;
+      }
+
+      if (
+        eventKind === 'cancel_notice' ||
+        eventKind === 'first_period' ||
+        (eventKind === 'schedule' && targetTab === 1)
+      ) {
+        setActiveDmId(null);
+        const derivedCourseName =
+          payload.courseName?.trim() ||
+          (eventKind === 'cancel_notice' && payload.title?.includes('·')
+            ? payload.title.split('·').slice(1).join('·').trim()
+            : '');
+        setPendingTimetableCourseTarget({
+          courseName: derivedCourseName || undefined,
+          token: String(Date.now()),
+        });
+        return;
+      }
+
+      const homeNoticeTarget = resolveHomeNoticeDeepLinkForPush(payload);
+      if (homeNoticeTarget) {
+        setActiveDmId(null);
+        setPendingHomeNoticeTarget({
+          ...homeNoticeTarget,
+          token: String(Date.now()),
+        });
         return;
       }
 
@@ -4235,6 +4289,8 @@ function KomaNaviAppPageInner() {
                   onOpenNotifications={() => setShowNotificationInbox(true)}
                   externalOpenPostId={pendingBoardPostId}
                   onClearExternalOpenPostId={() => setPendingBoardPostId(null)}
+                  externalOpenNoticeTarget={pendingHomeNoticeTarget}
+                  onClearExternalOpenNoticeTarget={() => setPendingHomeNoticeTarget(null)}
                   externalOpenMiniSlug={pendingMiniSlug}
                   onClearExternalOpenMiniSlug={() => setPendingMiniSlug(null)}
                   onApplyNoticeCourseStatus={(notice) => {
@@ -4257,6 +4313,24 @@ function KomaNaviAppPageInner() {
                   onToggleFavoriteLine={handleToggleFavoriteLine}
                   onAddCustomTransitFavorite={handleAddCustomTransitFavorite}
                   onRefreshTransit={refreshLiveTransit}
+                  cafeteriaPrefs={cafeteriaPrefs}
+                  onChangeCafeteriaPrefs={(nextPrefs: CafeteriaUserPrefs) => {
+                    const normalized = normalizeCafeteriaUserPrefs(nextPrefs);
+                    setCafeteriaPrefs(normalized);
+                    saveLocalCafeteriaUserPrefs(offlineQueueScope, normalized);
+                    if (sessionUserId && !isGuest) {
+                      const nextAppPrefs: RemoteUserAppPrefs = {
+                        ...currentUserPrefsSnapshot,
+                        cafeteriaPrefs: normalized,
+                      };
+                      saveMemberUserPrefs(sessionUserId, nextAppPrefs);
+                      void updateRemoteUserSettings(sessionUserId, { app_prefs: nextAppPrefs });
+                      void syncCafeteriaPrefsToPushTokens({
+                        userId: sessionUserId,
+                        cafeteriaPrefs: normalized,
+                      });
+                    }
+                  }}
                   onOpenLegalReport={(target) => setLegalCenterState({ tab: 'copyright', reportTarget: target })}
                   onMessageFleaSeller={async (post) => {
                     if (isGuest) {
@@ -5187,6 +5261,8 @@ function KomaNaviAppPageInner() {
                       setDismissedTips((prev) => [...prev, 'timetable_modal_v1']);
                     }
                   }}
+                  externalOpenCourseTarget={pendingTimetableCourseTarget}
+                  onClearExternalOpenCourseTarget={() => setPendingTimetableCourseTarget(null)}
                   onUpdateCourseTips={handleUpdateCourseTips}
                   onNavigateToAiSettings={() => {
                     setFocusMyPageSection('byok');
@@ -7858,6 +7934,7 @@ function KomaNaviAppPageInner() {
             setAcademicNoticePushPreference(true);
             setConveniencePushPrefs({ ...DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS });
             setConveniencePushPreferences(DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS);
+            setCafeteriaPrefs({ ...DEFAULT_CAFETERIA_USER_PREFS });
             setKomaGenderSelf('非公開');
             setKomaPurposeBadge('学内交流');
             setMyPrivateCustomCards([]);
@@ -8136,6 +8213,39 @@ function KomaNaviAppPageInner() {
                 markDmThreadRead(matchedThread.id);
                 setActiveDmId(matchedThread.id);
               }
+              return;
+            }
+            if (item.kind === 'cancel') {
+              const derivedCourse = item.title.includes('·')
+                ? item.title.split('·').slice(1).join('·').trim()
+                : item.title.trim();
+              switchChapter(1);
+              setPendingTimetableCourseTarget({
+                courseName: derivedCourse || undefined,
+                token: String(Date.now()),
+              });
+              return;
+            }
+            const inboxNoticeTarget = resolveHomeNoticeDeepLinkForPush({
+              sourceRef: item.sourceRef ?? undefined,
+              title: item.title,
+              body: item.body,
+              kind:
+                item.kind === 'system' && item.targetTab === 0
+                  ? item.sourceRef?.startsWith('transit_') ||
+                    /遅延|見合わせ|ダイヤ乱れ|運休|運行/.test(`${item.title} ${item.body}`)
+                    ? 'transit_notice'
+                    : item.sourceRef?.startsWith('univ_notice_')
+                      ? 'academic_notice'
+                      : ''
+                  : '',
+            });
+            if (inboxNoticeTarget) {
+              switchChapter(0);
+              setPendingHomeNoticeTarget({
+                ...inboxNoticeTarget,
+                token: String(Date.now()),
+              });
               return;
             }
             if (typeof item.targetTab === 'number') {

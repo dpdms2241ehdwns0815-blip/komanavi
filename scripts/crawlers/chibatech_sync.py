@@ -22,7 +22,7 @@ if CRAWLERS_DIR not in sys.path:
     sys.path.insert(0, CRAWLERS_DIR)
 
 import _base_sync as base  # noqa: E402
-from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, is_allowed_academic_url  # noqa: E402
+from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, install_playwright_route_guard, is_allowed_academic_url  # noqa: E402
 
 UNIV_ID = "chibatech"
 ENGINE_NAME = "unipa_guest"
@@ -129,12 +129,7 @@ def crawl_courses(
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
-            context.route(
-                "**/*",
-                lambda r: r.abort()
-                if (r.request.resource_type in BLOCKED_RESOURCE_TYPES or (r.request.is_navigation_request() and not is_allowed_academic_url(r.request.url)))
-                else r.continue_(),
-            )
+            install_playwright_route_guard(context)
             page = context.new_page()
             page.set_default_timeout(25000)
             resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=40000)
@@ -164,24 +159,29 @@ def crawl_courses(
                         page.locator("[id='funcForm:search']").wait_for(timeout=30000)
                     cb_prefix = "funcForm:yobiList:" if slot_kind == "yobi" else "funcForm:jugyoKbnList:"
                     page.evaluate(
-                        f"""([yr, cbId]) => {{
+                        """([yr, cbId]) => {
                             const inp = document.getElementById('funcForm:kaikoNendo_input');
                             if (inp) inp.value = yr;
+                            // Do NOT dispatch synthetic 'change' event on PrimeFaces kaikoGakki select:
+                            // it triggers a cascading AJAX POST + ui-blockui overlay that races funcForm:search on high-latency links.
                             const gk = document.getElementById('funcForm:kaikoGakki_input');
-                            if (gk) {{
-                                gk.value = '';
-                                gk.dispatchEvent(new Event('change', {{ bubbles: true }}));
-                            }}
+                            if (gk) gk.value = '';
                             const cb = document.getElementById(cbId);
-                            if (cb) {{
+                            if (cb) {
                                 const box = cb.closest('.ui-chkbox')?.querySelector('.ui-chkbox-box');
                                 if (box) box.click(); else cb.click();
-                            }}
-                        }}""",
+                            }
+                        }""",
                         [str(year), f"{cb_prefix}{slot_val}"],
                     )
-                    with page.expect_response(_is_unipa_post, timeout=30000):
+                    with page.expect_response(_is_unipa_post, timeout=45000):
                         page.locator("[id='funcForm:search']").click()
+                    try:
+                        page.locator(
+                            "a[id$=':jugyoKmkName'], .ui-paginator-current:visible, .ui-messages-warn:visible, .ui-messages-error:visible"
+                        ).first.wait_for(timeout=15000)
+                    except PlaywrightTimeoutError:
+                        pass
                     page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()", timeout=25000)
                 except (PlaywrightTimeoutError, PlaywrightError):
                     continue

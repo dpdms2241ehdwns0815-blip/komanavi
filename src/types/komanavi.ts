@@ -190,6 +190,7 @@ export interface NoticeItem {
   publishedAtIso?: string | null;
   matchedCourseId?: string | null;
   noticeAction?: 'cancelled' | 'makeup' | 'room_change' | null;
+  metadata?: Record<string, unknown> | null;
 }
 
 export interface PostComment {

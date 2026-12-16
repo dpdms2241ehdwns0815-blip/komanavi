@@ -8,6 +8,15 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
 import { isAcademicNoticePushWorthy } from '../_shared/academicNoticeFilter.ts';
 import {
+  extractAcademicCalendarDdayAlert,
+  shouldDispatchConveniencePush,
+  type AcademicCalendarDdayAlert,
+} from '../_shared/convenienceAlertPolicy.ts';
+import {
+  formatCafeteriaDefaultBody,
+  truncatePushCopy,
+} from '../_shared/pushCopyFormat.ts';
+import {
   insertFreshInAppNotificationsAndDispatchPush,
   type NoticePushKind,
 } from '../_shared/pushDispatch.ts';
@@ -42,6 +51,24 @@ interface UniversityConvenienceTarget {
   libraryUrl?: string;
 }
 
+interface CafeteriaMenuItem {
+  id?: string;
+  name: string;
+  price?: string;
+  kcal?: number | null;
+  allergens?: string[];
+  detailUrl?: string;
+}
+
+interface CafeteriaHallSnapshot {
+  hallId: string;
+  name: string;
+  campus?: string;
+  hours?: string;
+  sourceUrl?: string;
+  items: CafeteriaMenuItem[];
+}
+
 interface ParsedConvenienceNotice {
   prefixKey: '【学食】' | '【学年暦】' | '【シャトルバス】' | '【図書館】' | '【学生生活】';
   title: string;
@@ -50,6 +77,120 @@ interface ParsedConvenienceNotice {
   isImportant: boolean;
   expiresAtIso: string;
   campusCode: string;
+  calendarLines?: string[];
+  metadata?: Record<string, unknown> | null;
+}
+
+const WEST2_ALLERGEN_ICON_MAP: Record<string, string> = {
+  egg: '卵',
+  milk: '乳',
+  dairy: '乳',
+  wheat: '小麦',
+  soba: 'そば',
+  buckwheat: 'そば',
+  peanut: '落花生',
+  peanuts: '落花生',
+  shrimp: 'えび',
+  prawn: 'えび',
+  crab: 'かに',
+  walnut: 'くるみ',
+  soybean: '大豆',
+  soy: '大豆',
+  chicken: '鶏肉',
+  pork: '豚肉',
+  beef: '牛肉',
+  sesame: 'ごま',
+  salmon: 'さけ',
+  mackerel: 'さば',
+  squid: 'いか',
+  roe: 'いくら',
+  ikura: 'いくら',
+  abalone: 'あわび',
+  orange: 'オレンジ',
+  kiwi: 'キウイ',
+  peach: 'もも',
+  apple: 'りんご',
+  banana: 'バナナ',
+  yam: 'やまいも',
+  gelatin: 'ゼラチン',
+  almond: 'アーモンド',
+  cashew: 'カシューナッツ',
+  matsutake: 'まつたけ',
+};
+
+const HALL_CAMPUS_HINT_RULES: Record<string, Array<{ re: RegExp; campus: string }>> = {
+  ritsumei: [
+    { re: /ユニオン|リンク|BKC|びわこ/i, campus: 'BKC' },
+    { re: /以学館|諒友館|存心館|衣笠/i, campus: '衣笠' },
+    { re: /OIC|いばらき/i, campus: 'OIC' },
+  ],
+  doshisha: [
+    { re: /今出川|良心館|明徳/i, campus: '今出川' },
+    { re: /京田辺|紫苑館|ローム/i, campus: '京田辺' },
+  ],
+  kyoto: [
+    { re: /桂/i, campus: '桂' },
+    { re: /宇治/i, campus: '宇治' },
+    { re: /中央|北部|吉田|ルネ|カンフォーラ/i, campus: '吉田' },
+  ],
+  osaka: [
+    { re: /豊中/i, campus: '豊中' },
+    { re: /吹田/i, campus: '吹田' },
+    { re: /箕面/i, campus: '箕面' },
+  ],
+  kobe: [
+    { re: /鶴甲|LANS|ベルボックス/i, campus: '鶴甲' },
+    { re: /六甲台|アカデミア/i, campus: '六甲台' },
+    { re: /深江|海事/i, campus: '深江' },
+  ],
+  ryukoku: [
+    { re: /瀬田/i, campus: '瀬田' },
+    { re: /深草/i, campus: '深草' },
+    { re: /大宮/i, campus: '大宮' },
+  ],
+  utokyo: [
+    { re: /駒場/i, campus: '駒場' },
+    { re: /柏/i, campus: '柏' },
+    { re: /本郷|中央|銀杏|メトロ|農学部|二食/i, campus: '本郷' },
+  ],
+  waseda: [
+    { re: /所沢/i, campus: '所沢' },
+    { re: /理工|西早稲田/i, campus: '西早稲田' },
+    { re: /戸山/i, campus: '戸山' },
+    { re: /大隈|早稲田/i, campus: '早稲田' },
+  ],
+  hokudai: [
+    { re: /北部/i, campus: '北部' },
+    { re: /中央|クラーク|エンレイソウ|百年/i, campus: '札幌' },
+  ],
+  kanazawa: [
+    { re: /宝町|鶴間/i, campus: '宝町・鶴間' },
+    { re: /角間/i, campus: '角間' },
+  ],
+  niigata: [
+    { re: /旭町/i, campus: '旭町' },
+    { re: /五十嵐/i, campus: '五十嵐' },
+  ],
+  kumamoto: [
+    { re: /本荘|大江/i, campus: '本荘' },
+    { re: /黒髪|北地区|南地区|FORICO/i, campus: '黒髪' },
+  ],
+  kagoshima: [
+    { re: /桜ヶ丘/i, campus: '桜ヶ丘' },
+    { re: /下荒田/i, campus: '下荒田' },
+    { re: /郡元|中央|教育/i, campus: '郡元' },
+  ],
+};
+
+function resolveHallCampusLabel(universityId: string, hallName: string): string | undefined {
+  for (const rule of HALL_CAMPUS_HINT_RULES[universityId] ?? []) {
+    if (rule.re.test(hallName)) return rule.campus;
+  }
+  return undefined;
+}
+
+function normalizeMatchText(input: string): string {
+  return input.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, '');
 }
 
 const DEFAULT_TARGETS: UniversityConvenienceTarget[] = [
@@ -551,28 +692,89 @@ async function fetchTextSafe(url: string, timeoutMs = 6500): Promise<{ text: str
   }
 }
 
+/** Parses `https://west2-univ.jp/sp/detail.php?t=<shopId>&c=<itemId>` for kcal & allergens. */
+export function parseWest2DetailHtml(html: string): { kcal: number | null; allergens?: string[] } {
+  const kcalMatch = html.match(
+    /<strong>\s*エネルギー\s*<\/strong>[\s\S]{0,240}?<span[^>]*class=["'][^"']*price[^"']*["'][^>]*>([\s\S]*?)<\/span>/i
+  );
+  const kcalText = decodeHtmlText(kcalMatch?.[1] ?? '');
+  const kcalNumMatch = kcalText.match(/(\d+)\s*kcal/i);
+  const kcal = kcalNumMatch ? Number(kcalNumMatch[1]) : null;
+
+  const hasAllergySection = /class=["'][^"']*allergy[^"']*["']|アレルギー物質/i.test(html);
+  const iconListRaw = html.match(/<ul[^>]*class=["'][^"']*icon-list[^"']*["'][^>]*>([\s\S]*?)<\/ul>/i)?.[1] ?? '';
+  if (!hasAllergySection && !iconListRaw) {
+    return { kcal };
+  }
+  const allergens: string[] = [];
+  for (const m of iconListRaw.matchAll(/<li[^>]*class=["'][^"']*icon_([a-z0-9_]+)[^"']*["']/gi)) {
+    const mapped = WEST2_ALLERGEN_ICON_MAP[String(m[1] ?? '').toLowerCase()];
+    if (mapped && !allergens.includes(mapped)) {
+      allergens.push(mapped);
+    }
+  }
+  return { kcal, allergens };
+}
+
+/** Parses `https://comenu.jp/<slug>/<shopId>/menu/<itemId>` for kcal & allergens. */
+export function parseCoMenuDetailHtml(html: string): { kcal: number | null; allergens?: string[] } {
+  const clean = html
+    .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[\s\S]*?<\/style>/gi, ' ');
+  const kcalMatch = clean.match(/<dt[^>]*>\s*エネルギー\s*<\/dt>\s*<dd[^>]*>([\s\S]*?)<\/dd>/i);
+  const kcalNumMatch = decodeHtmlText(kcalMatch?.[1] ?? '').match(/(\d+)\s*kcal/i);
+  const kcal = kcalNumMatch ? Number(kcalNumMatch[1]) : null;
+
+  const allergyBlock = clean.match(/<h3[^>]*>\s*アレルギー情報\s*<\/h3>([\s\S]{0,3000})/i)?.[1] ?? '';
+  if (!allergyBlock) {
+    return { kcal };
+  }
+  const ulRaw = allergyBlock.match(/<ul[^>]*>([\s\S]*?)<\/ul>/i)?.[1] ?? '';
+  const allergens: string[] = [];
+  for (const img of ulRaw.matchAll(/<img\b[^>]+>/gi)) {
+    const tag = img[0] ?? '';
+    const alt = decodeHtmlText(tag.match(/\balt=["']([^"']+)["']/i)?.[1] ?? '');
+    const iconKey = tag.match(/allergy\/icon\/([a-z0-9_]+)\.png/i)?.[1]?.toLowerCase() ?? '';
+    const label = alt || WEST2_ALLERGEN_ICON_MAP[iconKey] || '';
+    if (label && !allergens.includes(label)) {
+      allergens.push(label);
+    }
+  }
+  return { kcal, allergens };
+}
+
 /** Parses `https://west2-univ.jp/sp/index.php?t=<shopId>` SSR HTML into cafeteria notice. */
 export function parseWest2CafeteriaHtml(
   html: string,
   sourceUrl: string,
   fallbackLabel: string
-): { hallName: string; hours: string; items: Array<{ name: string; price: string }> } | null {
+): { hallName: string; hours: string; items: CafeteriaMenuItem[] } | null {
   const h1Raw = html.match(/<h1[^>]*id=["']title["'][^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? '';
   const titleRaw = html.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ?? '';
   const hallName = decodeHtmlText(h1Raw) || decodeHtmlText(titleRaw) || fallbackLabel;
   const storeInfoRaw = html.match(/<div[^>]*id=["']storeInfo["'][^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? '';
   const hours = decodeHtmlText(storeInfoRaw);
 
-  const items: Array<{ name: string; price: string }> = [];
-  const itemMatches = [...html.matchAll(/<li>\s*<a[^>]+href=["']detail\.php\?[^"']+["'][^>]*>([\s\S]*?)<\/a>\s*<\/li>/gi)];
+  const items: CafeteriaMenuItem[] = [];
+  const itemMatches = [
+    ...html.matchAll(/<li>\s*<a[^>]+href=["'](detail\.php\?[^"']+)["'][^>]*>([\s\S]*?)<\/a>\s*<\/li>/gi),
+  ];
   for (const m of itemMatches) {
-    const block = m[1] ?? '';
+    const relHref = (m[1] ?? '').trim();
+    const block = m[2] ?? '';
     const name = decodeHtmlText(block.match(/<h3[^>]*>([\s\S]*?)<\/h3>/i)?.[1] ?? '');
     const price = decodeHtmlText(block.match(/<span[^>]*class=["'][^"']*price[^"']*["'][^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? '');
     if (name && !items.some((it) => it.name === name)) {
-      items.push({ name, price });
+      const codeMatch = relHref.match(/[?&]c=([a-zA-Z0-9_-]+)/);
+      const detailUrl = resolveSafeUrl(relHref, sourceUrl) ?? undefined;
+      items.push({
+        ...(codeMatch?.[1] ? { id: codeMatch[1] } : {}),
+        name,
+        ...(price ? { price } : {}),
+        ...(detailUrl ? { detailUrl } : {}),
+      });
     }
-    if (items.length >= 6) break;
+    if (items.length >= 10) break;
   }
 
   if (!hours && items.length === 0) return null;
@@ -582,8 +784,9 @@ export function parseWest2CafeteriaHtml(
 /** Parses `https://comenu.jp/<slug>/<shopId>/menu` SSR HTML into cafeteria menu items. */
 export function parseCoMenuHtml(
   html: string,
-  fallbackLabel: string
-): { hallName: string; items: Array<{ name: string; price: string }> } | null {
+  fallbackLabel: string,
+  baseUrl = 'https://comenu.jp'
+): { hallName: string; items: CafeteriaMenuItem[] } | null {
   const rawTitle = decodeHtmlText(html.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ?? '');
   const hallName =
     rawTitle
@@ -591,22 +794,75 @@ export function parseCoMenuHtml(
       .replace(/\s*\|\s*CoMenu\+?$/i, '')
       .trim() || fallbackLabel;
 
-  const cards = [...html.matchAll(/<a[^>]+href=["']\/[^"'\/]+\/\d+\/menu\/\d+["'][^>]*>([\s\S]*?)<\/a>/gi)];
-  const items: Array<{ name: string; price: string }> = [];
+  const cards = [
+    ...html.matchAll(/<a[^>]+href=["'](\/[^"'\/]+\/\d+\/menu\/(\d+))["'][^>]*>([\s\S]*?)<\/a>/gi),
+  ];
+  const items: CafeteriaMenuItem[] = [];
   for (const card of cards) {
-    const block = card[1] ?? '';
+    const relPath = (card[1] ?? '').trim();
+    const itemId = (card[2] ?? '').trim();
+    const block = card[3] ?? '';
     const alt = decodeHtmlText(block.match(/alt=["']([^"']+)["']/i)?.[1] ?? '');
     const cardText = decodeHtmlText(block);
     const priceMatch = cardText.match(/[¥￥]\s*([0-9,]+)/);
     const price = priceMatch ? `¥${priceMatch[1]}` : '';
     const name = alt || cardText.replace(/[¥￥]\s*[0-9,]+.*$/, '').trim();
     if (name && !items.some((it) => it.name === name)) {
-      items.push({ name, price });
+      const detailUrl = resolveSafeUrl(relPath, baseUrl) ?? undefined;
+      items.push({
+        ...(itemId ? { id: itemId } : {}),
+        name,
+        ...(price ? { price } : {}),
+        ...(detailUrl ? { detailUrl } : {}),
+      });
     }
-    if (items.length >= 6) break;
+    if (items.length >= 10) break;
   }
   if (items.length === 0) return null;
   return { hallName, items };
+}
+
+async function enrichMenuItemsWithDetail<T extends { id?: string; detailUrl?: string; kcal?: number | null; allergens?: string[] }>(
+  halls: Array<{ items: T[] }>,
+  parser: (html: string) => { kcal: number | null; allergens?: string[] },
+  maxFetches = 18
+): Promise<void> {
+  const uniqueUrls = new Map<string, string>();
+  for (const hall of halls) {
+    for (const item of hall.items) {
+      if (!item.detailUrl) continue;
+      const dedupKey = item.id || item.detailUrl;
+      if (!uniqueUrls.has(dedupKey)) {
+        uniqueUrls.set(dedupKey, item.detailUrl);
+      }
+      if (uniqueUrls.size >= maxFetches) break;
+    }
+    if (uniqueUrls.size >= maxFetches) break;
+  }
+
+  const entries = Array.from(uniqueUrls.entries());
+  const detailMap = new Map<string, { kcal: number | null; allergens?: string[] }>();
+  for (let i = 0; i < entries.length; i += 6) {
+    const chunk = entries.slice(i, i + 6);
+    await Promise.all(
+      chunk.map(async ([dedupKey, detailUrl]) => {
+        const page = await fetchTextSafe(detailUrl, 4500);
+        if (!page) return;
+        detailMap.set(dedupKey, parser(page.text));
+      })
+    );
+  }
+
+  for (const hall of halls) {
+    for (const item of hall.items) {
+      const dedupKey = item.id || item.detailUrl;
+      if (!dedupKey) continue;
+      const parsed = detailMap.get(dedupKey);
+      if (!parsed) continue;
+      if (parsed.kcal !== null) item.kcal = parsed.kcal;
+      if (Array.isArray(parsed.allergens)) item.allergens = parsed.allergens;
+    }
+  }
 }
 
 async function crawlCafeteriaNotice(
@@ -616,105 +872,216 @@ async function crawlCafeteriaNotice(
   if (!caf) return null;
 
   if (caf.engine === 'west2') {
-    let shopUrl = caf.defaultShopId
-      ? `https://west2-univ.jp/sp/index.php?t=${encodeURIComponent(caf.defaultShopId)}`
-      : null;
-    let shopListSummary = '';
-
     const indexPage = await fetchTextSafe(caf.url, 6000);
+    const shopEntries: Array<{ hallId: string; shortName: string; fallbackHours: string; url: string }> = [];
+    const seenIds = new Set<string>();
+
     if (indexPage) {
       const shopMatches = [
         ...indexPage.text.matchAll(/href=["']((?:index|menu)\.php\?t=(\d+))["'][^>]*>([\s\S]*?)<\/a>/gi),
       ];
-      if (!shopUrl && shopMatches[0]?.[2]) {
-        shopUrl = `https://west2-univ.jp/sp/index.php?t=${shopMatches[0][2]}`;
-      }
-      const hallNames = Array.from(
-        new Set(
-          shopMatches
-            .slice(0, 4)
-            .map((m) => decodeHtmlText(m[3] ?? '').split(/\s+/)[0])
-            .filter(Boolean)
-        )
-      );
-      if (hallNames.length > 0) {
-        shopListSummary = `対象食堂: ${hallNames.join(' / ')}`;
+      for (const m of shopMatches) {
+        const hallId = String(m[2] ?? '').trim();
+        if (!hallId || seenIds.has(hallId)) continue;
+        seenIds.add(hallId);
+        const inner = m[3] ?? '';
+        const shortName = decodeHtmlText(inner.replace(/<span\b[\s\S]*?<\/span>/gi, ' ').replace(/<img[^>]*>/gi, ''));
+        const fallbackHours = decodeHtmlText(inner.match(/<span[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? '');
+        const resolved = resolveSafeUrl(`index.php?t=${encodeURIComponent(hallId)}`, indexPage.finalUrl)
+          ?? `https://west2-univ.jp/sp/index.php?t=${encodeURIComponent(hallId)}`;
+        shopEntries.push({
+          hallId,
+          shortName: shortName || caf.label,
+          fallbackHours,
+          url: resolved,
+        });
       }
     }
 
-    if (shopUrl) {
-      const shopPage = await fetchTextSafe(shopUrl, 6000);
-      if (shopPage) {
-        const parsed = parseWest2CafeteriaHtml(shopPage.text, shopPage.finalUrl, caf.label);
-        if (parsed) {
-          const lines: string[] = [];
-          if (parsed.hours) lines.push(`営業時間: ${parsed.hours}`);
-          if (parsed.items.length > 0) {
-            lines.push(
-              `本日のおすすめ:\n${parsed.items
-                .map((it) => `・${it.name}${it.price ? `（${it.price}）` : ''}`)
-                .join('\n')}`
-            );
+    if (caf.defaultShopId && !seenIds.has(caf.defaultShopId)) {
+      shopEntries.unshift({
+        hallId: caf.defaultShopId,
+        shortName: caf.label,
+        fallbackHours: '',
+        url: `https://west2-univ.jp/sp/index.php?t=${encodeURIComponent(caf.defaultShopId)}`,
+      });
+    }
+
+    const collegeEntries = shopEntries.filter((s) => !/中高/.test(s.shortName));
+    const prioritized = (collegeEntries.length > 0 ? collegeEntries : shopEntries).slice(0, 8);
+    if (caf.defaultShopId) {
+      prioritized.sort((a, b) => (a.hallId === caf.defaultShopId ? -1 : b.hallId === caf.defaultShopId ? 1 : 0));
+    }
+
+    if (prioritized.length > 0) {
+      const hallPages = await Promise.all(
+        prioritized.map(async (entry) => ({
+          entry,
+          page: await fetchTextSafe(entry.url, 5000),
+        }))
+      );
+
+      const halls: CafeteriaHallSnapshot[] = [];
+      for (const { entry, page } of hallPages) {
+        if (page) {
+          const parsed = parseWest2CafeteriaHtml(page.text, page.finalUrl, entry.shortName);
+          if (parsed) {
+            const name = entry.shortName !== caf.label ? entry.shortName : parsed.hallName;
+            const campus = resolveHallCampusLabel(target.universityId, name);
+            halls.push({
+              hallId: entry.hallId,
+              name,
+              ...(campus ? { campus } : {}),
+              ...(parsed.hours || entry.fallbackHours ? { hours: parsed.hours || entry.fallbackHours } : {}),
+              sourceUrl: page.finalUrl,
+              items: parsed.items,
+            });
+            continue;
           }
-          if (shopListSummary) lines.push(shopListSummary);
-          return {
-            prefixKey: '【学食】',
-            title: `【学食】${parsed.hallName}`,
-            body: lines.join('\n\n'),
-            sourceUrl: shopPage.finalUrl,
-            isImportant: false,
-            expiresAtIso: getJstEndOfDayIso(0),
-            campusCode: 'cafeteria',
-          };
         }
+        if (entry.fallbackHours) {
+          const campus = resolveHallCampusLabel(target.universityId, entry.shortName);
+          halls.push({
+            hallId: entry.hallId,
+            name: entry.shortName,
+            ...(campus ? { campus } : {}),
+            hours: entry.fallbackHours,
+            sourceUrl: entry.url,
+            items: [],
+          });
+        }
+      }
+
+      if (halls.length > 0) {
+        await enrichMenuItemsWithDetail(halls, parseWest2DetailHtml, 18);
+        const primary = halls.find((h) => h.items.length > 0) ?? halls[0];
+        const lines: string[] = [];
+        if (primary.hours) lines.push(`営業時間（${primary.name}）: ${primary.hours}`);
+        if (primary.items.length > 0) {
+          lines.push(
+            `本日のおすすめ:\n${primary.items
+              .slice(0, 6)
+              .map((it) => {
+                const kcalPart = typeof it.kcal === 'number' ? `・${it.kcal}kcal` : '';
+                return `・${it.name}${it.price ? `（${it.price}${kcalPart}）` : kcalPart ? `（${kcalPart.slice(1)}）` : ''}`;
+              })
+              .join('\n')}`
+          );
+        }
+        if (halls.length > 1) {
+          lines.push(`対応食堂 (${halls.length}店舗): ${halls.map((h) => h.name).join(' / ')}`);
+        }
+        return {
+          prefixKey: '【学食】',
+          title: halls.length > 1 ? `【学食】${caf.label}（${halls.length}店舗）` : `【学食】${primary.name}`,
+          body: lines.join('\n\n') || `${caf.label}の営業時間・メニューを確認できます。`,
+          sourceUrl: caf.url,
+          isImportant: false,
+          expiresAtIso: getJstEndOfDayIso(0),
+          campusCode: 'cafeteria',
+          metadata: {
+            version: 2,
+            engine: 'west2',
+            halls,
+            syncedAtIso: new Date().toISOString(),
+          },
+        };
       }
     }
   }
 
   if (caf.engine === 'comenu' && caf.comenuSlug) {
-    let shopId = caf.defaultShopId ?? '';
-    let hallNames: string[] = [];
     const listPage = await fetchTextSafe(caf.url, 6000);
+    const shopEntries: Array<{ hallId: string; shortName: string }> = [];
+    const seenIds = new Set<string>();
+
     if (listPage) {
       const links = [
         ...listPage.text.matchAll(
           new RegExp(`href=["']/${caf.comenuSlug}/(\\d+)["'][^>]*>([\\s\\S]*?)<\\/a>`, 'gi')
         ),
       ];
-      if (!shopId && links[0]?.[1]) shopId = links[0][1];
-      hallNames = Array.from(
-        new Set(
-          links
-            .map((m) => decodeHtmlText(m[2] ?? '').replace(/\s*営業時間.*$/, '').trim())
-            .filter((s) => s.length >= 3 && s.length <= 40)
-        )
-      ).slice(0, 4);
+      for (const m of links) {
+        const hallId = String(m[1] ?? '').trim();
+        if (!hallId || seenIds.has(hallId)) continue;
+        seenIds.add(hallId);
+        const shortName = decodeHtmlText(m[2] ?? '').replace(/\s*営業時間.*$/, '').trim();
+        shopEntries.push({
+          hallId,
+          shortName: shortName.length >= 2 && shortName.length <= 45 ? shortName : caf.label,
+        });
+      }
     }
 
-    if (shopId) {
-      const menuUrl = `https://comenu.jp/${caf.comenuSlug}/${shopId}/menu`;
-      const menuPage = await fetchTextSafe(menuUrl, 6500);
-      if (menuPage) {
-        const parsed = parseCoMenuHtml(menuPage.text, caf.label);
-        if (parsed) {
-          const lines: string[] = [
-            `本日の提供メニュー（一部）:\n${parsed.items
-              .map((it) => `・${it.name}${it.price ? `（${it.price}）` : ''}`)
-              .join('\n')}`,
-          ];
-          if (hallNames.length > 0) {
-            lines.push(`生協食堂一覧: ${hallNames.join(' / ')}`);
-          }
+    if (caf.defaultShopId && !seenIds.has(caf.defaultShopId)) {
+      shopEntries.unshift({ hallId: caf.defaultShopId, shortName: caf.label });
+    }
+    if (caf.defaultShopId) {
+      shopEntries.sort((a, b) => (a.hallId === caf.defaultShopId ? -1 : b.hallId === caf.defaultShopId ? 1 : 0));
+    }
+
+    const prioritized = shopEntries.slice(0, 8);
+    if (prioritized.length > 0) {
+      const menuPages = await Promise.all(
+        prioritized.map(async (entry) => {
+          const menuUrl = `https://comenu.jp/${caf.comenuSlug}/${entry.hallId}/menu`;
           return {
-            prefixKey: '【学食】',
-            title: `【学食】${parsed.hallName}`,
-            body: lines.join('\n\n'),
-            sourceUrl: menuUrl,
-            isImportant: false,
-            expiresAtIso: getJstEndOfDayIso(0),
-            campusCode: 'cafeteria',
+            entry,
+            menuUrl,
+            page: await fetchTextSafe(menuUrl, 5500),
           };
+        })
+      );
+
+      const halls: CafeteriaHallSnapshot[] = [];
+      for (const { entry, menuUrl, page } of menuPages) {
+        if (!page) continue;
+        const parsed = parseCoMenuHtml(page.text, entry.shortName, 'https://comenu.jp');
+        if (!parsed) continue;
+        const displayName =
+          entry.shortName !== caf.label && entry.shortName.length <= parsed.hallName.length
+            ? entry.shortName
+            : parsed.hallName;
+        const campus = resolveHallCampusLabel(target.universityId, `${displayName} ${parsed.hallName}`);
+        halls.push({
+          hallId: entry.hallId,
+          name: displayName,
+          ...(campus ? { campus } : {}),
+          sourceUrl: menuUrl,
+          items: parsed.items,
+        });
+      }
+
+      if (halls.length > 0) {
+        await enrichMenuItemsWithDetail(halls, parseCoMenuDetailHtml, 18);
+        const primary = halls.find((h) => h.items.length > 0) ?? halls[0];
+        const lines: string[] = [
+          `本日の提供メニュー（${primary.name}）:\n${primary.items
+            .slice(0, 6)
+            .map((it) => {
+              const kcalPart = typeof it.kcal === 'number' ? `・${it.kcal}kcal` : '';
+              return `・${it.name}${it.price ? `（${it.price}${kcalPart}）` : kcalPart ? `（${kcalPart.slice(1)}）` : ''}`;
+            })
+            .join('\n')}`,
+        ];
+        if (halls.length > 1) {
+          lines.push(`対象食堂 (${halls.length}店舗): ${halls.map((h) => h.name).join(' / ')}`);
         }
+        return {
+          prefixKey: '【学食】',
+          title: halls.length > 1 ? `【学食】${caf.label}（${halls.length}店舗）` : `【学食】${primary.name}`,
+          body: lines.join('\n\n'),
+          sourceUrl: caf.url,
+          isImportant: false,
+          expiresAtIso: getJstEndOfDayIso(0),
+          campusCode: 'cafeteria',
+          metadata: {
+            version: 2,
+            engine: 'comenu',
+            halls,
+            syncedAtIso: new Date().toISOString(),
+          },
+        };
       }
     }
   }
@@ -725,6 +1092,11 @@ async function crawlCafeteriaNotice(
       const cleanHtml = coopPage.text
         .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
         .replace(/<style\b[\s\S]*?<\/style>/gi, ' ');
+      const plainText = decodeHtmlText(cleanHtml);
+      const hoursMatch = plainText.match(
+        /(?:食堂|カフェ|ショップ|営業)[^。]{0,24}?(\d{1,2}:\d{2}\s*[〜~\-]\s*\d{1,2}:\d{2})/
+      );
+      const parsedHours = hoursMatch?.[1]?.replace(/\s+/g, '') ?? '';
       const anchors = [...cleanHtml.matchAll(/<a\b[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
       const highlights: string[] = [];
       for (const a of anchors) {
@@ -739,17 +1111,35 @@ async function crawlCafeteriaNotice(
         }
         if (highlights.length >= 4) break;
       }
+      const bodyParts: string[] = [];
+      if (parsedHours) bodyParts.push(`営業時間目安: ${parsedHours}`);
+      if (highlights.length > 0) {
+        bodyParts.push(`生協食堂の最新案内:\n${highlights.map((h) => `・${h}`).join('\n')}`);
+      } else {
+        bodyParts.push(`${target.shortName}大学生協の食堂営業時間・日替わりメニューは公式サイトで確認できます。`);
+      }
       return {
         prefixKey: '【学食】',
         title: `【学食】${caf.label}`,
-        body:
-          highlights.length > 0
-            ? `生協食堂の最新案内:\n${highlights.map((h) => `・${h}`).join('\n')}`
-            : `${target.shortName}大学生協の食堂営業時間・日替わりメニューは公式サイトで確認できます。`,
+        body: bodyParts.join('\n\n'),
         sourceUrl: coopPage.finalUrl,
         isImportant: false,
         expiresAtIso: getJstEndOfDayIso(0),
         campusCode: 'cafeteria',
+        metadata: {
+          version: 2,
+          engine: 'coop_page',
+          halls: [
+            {
+              hallId: 'main',
+              name: caf.label,
+              ...(parsedHours ? { hours: parsedHours } : {}),
+              sourceUrl: coopPage.finalUrl,
+              items: [],
+            },
+          ],
+          syncedAtIso: new Date().toISOString(),
+        },
       };
     }
   }
@@ -823,6 +1213,7 @@ function extractCalendarNotice(
     isImportant: firstImportant,
     expiresAtIso: getJstEndOfDayIso(14),
     campusCode: 'academic_calendar',
+    calendarLines: lines,
   };
 }
 
@@ -923,6 +1314,84 @@ function extractLibraryOrLifeNotices(
     expiresAtIso: getJstEndOfDayIso(7),
     campusCode: 'campus_life',
   };
+}
+
+export function buildPersonalCafeteriaPushDraft(params: {
+  todayJst: string;
+  universityId: string;
+  defaultTitle: string;
+  defaultBody: string;
+  defaultSourceRef: string;
+  halls: CafeteriaHallSnapshot[];
+  rawCafeteriaPrefs: unknown;
+}): { title: string; body: string; sourceRef: string } {
+  const { todayJst, universityId, defaultTitle, defaultBody, defaultSourceRef, halls, rawCafeteriaPrefs } = params;
+  if (!rawCafeteriaPrefs || typeof rawCafeteriaPrefs !== 'object' || halls.length === 0) {
+    return { title: defaultTitle, body: defaultBody, sourceRef: defaultSourceRef };
+  }
+  const obj = rawCafeteriaPrefs as Record<string, unknown>;
+  const hallIds = Array.isArray(obj.hallIds)
+    ? obj.hallIds.map((x) => String(x || '').trim()).filter(Boolean)
+    : [];
+  const favoriteKeywords = Array.isArray(obj.favoriteKeywords)
+    ? obj.favoriteKeywords
+        .map((x) => String(x || '').trim())
+        .filter(Boolean)
+        .map((raw) => ({ raw, norm: normalizeMatchText(raw) }))
+        .filter((k) => k.norm.length > 0)
+    : [];
+
+  const matchedHalls = hallIds.length > 0 ? halls.filter((h) => hallIds.includes(h.hallId)) : halls;
+  const effectiveHalls = matchedHalls.length > 0 ? matchedHalls : halls;
+
+  if (favoriteKeywords.length > 0) {
+    const hits: Array<{ hallName: string; campus?: string; itemName: string; price?: string }> = [];
+    const seen = new Set<string>();
+    for (const hall of effectiveHalls) {
+      for (const dish of hall.items) {
+        const normDish = normalizeMatchText(dish.name);
+        if (!favoriteKeywords.some((k) => normDish.includes(k.norm))) continue;
+        const dedupKey = `${hall.hallId}:${normDish}`;
+        if (seen.has(dedupKey)) continue;
+        seen.add(dedupKey);
+        hits.push({ hallName: hall.name, campus: hall.campus, itemName: dish.name, price: dish.price });
+      }
+    }
+    if (hits.length > 0) {
+      const first = hits[0];
+      const campusTag = first.campus ? `(${first.campus})` : '';
+      const extraCount = hits.length > 1 ? `ほか${hits.length - 1}品が` : 'が';
+      const body = `「${first.itemName}」${first.price ? `(${first.price})` : ''}（${first.hallName}${campusTag}）${extraCount}本日提供中です`.slice(0, 120);
+      const favSig = hits.map((h) => h.itemName).join('|').slice(0, 48);
+      return {
+        title: '❤️ 推し学食メニューが登場！',
+        body,
+        sourceRef: `conv_caf_fav_${todayJst}_${universityId}_${Array.from(favSig).reduce((acc, c) => ((acc * 31 + c.charCodeAt(0)) >>> 0), 7).toString(36)}`,
+      };
+    }
+  }
+
+  if (hallIds.length > 0 && matchedHalls.length > 0) {
+    const primary = matchedHalls[0];
+    const campusLabel = primary.campus ? `[${primary.campus}] ` : '';
+    const menuPreview = primary.items
+      .slice(0, 3)
+      .map((it) => `${it.name}${it.price ? `(${it.price})` : ''}`)
+      .join(' / ');
+    const customBody = `${campusLabel}${primary.name}${primary.hours ? `（${primary.hours}）` : ''}${menuPreview ? `: ${menuPreview}` : ''}`
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 120);
+    if (customBody) {
+      return {
+        title: `🍽️ ${primary.name}の本日メニュー`,
+        body: customBody,
+        sourceRef: defaultSourceRef,
+      };
+    }
+  }
+
+  return { title: defaultTitle, body: defaultBody, sourceRef: defaultSourceRef };
 }
 
 Deno.serve(async (req: Request) => {
@@ -1080,39 +1549,59 @@ Deno.serve(async (req: Request) => {
 
       const resolveConveniencePushMeta = async (
         item: ParsedConvenienceNotice
-      ): Promise<{ pushKind: NoticePushKind; prefKey: string; pushTitle: string; sourceRef: string }> => {
+      ): Promise<{
+        pushKind: NoticePushKind;
+        noticeKind: string;
+        prefKey: string;
+        pushTitle: string;
+        pushBodyOverride?: string;
+        sourceRef: string;
+        ddayAlert: AcademicCalendarDdayAlert | null;
+      }> => {
         const cleanTitle = sanitizeDbText(item.title).slice(0, 120);
         const cleanBody = sanitizeDbText(item.body).slice(0, 300);
         const contentHash = (await sha256Hex(`${cleanTitle}\n${cleanBody}`)).slice(0, 16);
         if (item.prefixKey === '【学食】') {
           return {
             pushKind: 'cafeteria_notice',
+            noticeKind: 'cafeteria',
             prefKey: 'cafeteria',
-            pushTitle: '🍽️ 本日の学食・食堂情報',
+            pushTitle: '🍽️ 今日の学食メニュー',
             sourceRef: `conv_caf_${todayJst}_${target.universityId}`,
+            ddayAlert: null,
           };
         }
         if (item.prefixKey === '【学年暦】') {
+          const ddayAlert = extractAcademicCalendarDdayAlert(item.calendarLines ?? item.body.split('\n'));
           return {
             pushKind: 'calendar_notice',
+            noticeKind: 'academic_calendar',
             prefKey: 'academicCalendar',
-            pushTitle: '📅 学年暦・学事予定',
-            sourceRef: `conv_cal_${target.universityId}_${contentHash}`,
+            pushTitle: ddayAlert ? ddayAlert.pushTitle : '📅 学事予定のお知らせ',
+            ...(ddayAlert ? { pushBodyOverride: ddayAlert.summaryLine } : {}),
+            sourceRef: ddayAlert
+              ? `conv_cal_${target.universityId}_${ddayAlert.sourceRefKey}`
+              : `conv_cal_${target.universityId}_${contentHash}`,
+            ddayAlert,
           };
         }
         if (item.prefixKey === '【シャトルバス】') {
           return {
             pushKind: 'shuttle_notice',
+            noticeKind: 'shuttle',
             prefKey: 'shuttle',
-            pushTitle: item.isImportant ? '🚌 シャトルバス臨時・運休情報' : '🚌 シャトルバス運行案内',
+            pushTitle: item.isImportant ? '🚌 シャトルバス臨時・運休情報' : '🚌 シャトルバス運行情報',
             sourceRef: `conv_shu_${todayJst}_${target.universityId}_${item.isImportant ? contentHash : 'daily'}`,
+            ddayAlert: null,
           };
         }
         return {
           pushKind: 'campus_life_notice',
+          noticeKind: 'campus_life',
           prefKey: 'campusLife',
-          pushTitle: item.prefixKey === '【図書館】' ? '📚 図書館 開館・利用案内' : '🏫 学生生活・学内案内',
+          pushTitle: item.prefixKey === '【図書館】' ? '📚 図書館のお知らせ' : '🏫 キャンパス重要案内',
           sourceRef: `conv_life_${target.universityId}_${contentHash}`,
+          ddayAlert: null,
         };
       };
 
@@ -1127,7 +1616,7 @@ Deno.serve(async (req: Request) => {
 
         const cleanTitle = sanitizeDbText(item.title).slice(0, 220);
         const cleanBody = sanitizeDbText(item.body).slice(0, 2000);
-        const { error } = await admin.from('university_notices').insert({
+        const baseNoticeRow = {
           university_id: target.universityId,
           category: 'university',
           is_important: item.isImportant,
@@ -1136,7 +1625,15 @@ Deno.serve(async (req: Request) => {
           source_url: sanitizeDbText(item.sourceUrl),
           campus_code: item.campusCode,
           expires_at: item.expiresAtIso,
+        };
+        let { error } = await admin.from('university_notices').insert({
+          ...baseNoticeRow,
+          ...(item.metadata ? { metadata: item.metadata } : {}),
         });
+        if (error && /metadata/i.test(String(error.message || ''))) {
+          const retry = await admin.from('university_notices').insert(baseNoticeRow);
+          error = retry.error;
+        }
 
         if (error) {
           errorsCount += 1;
@@ -1149,7 +1646,32 @@ Deno.serve(async (req: Request) => {
 
           if (uniUsers.length > 0 && Date.now() - startedAt < DEADLINE_MS) {
             const meta = await resolveConveniencePushMeta(item);
-            const pushBody = (cleanBody.replace(/\s+/g, ' ').trim() || cleanTitle).slice(0, 120);
+            const pushPolicy = shouldDispatchConveniencePush({
+              prefixKey: item.prefixKey,
+              title: cleanTitle,
+              body: cleanBody,
+              isImportant: item.isImportant,
+              hasDdayCalendarAlert: Boolean(meta.ddayAlert),
+            });
+            if (!pushPolicy.shouldPush) {
+              continue;
+            }
+            const cafeteriaHalls =
+              item.prefixKey === '【学食】' &&
+              item.metadata &&
+              Array.isArray((item.metadata as { halls?: unknown }).halls)
+                ? ((item.metadata as { halls: CafeteriaHallSnapshot[] }).halls)
+                : [];
+            const pushBody =
+              item.prefixKey === '【学食】'
+                ? formatCafeteriaDefaultBody(
+                    cafeteriaHalls,
+                    meta.pushBodyOverride || cleanBody || cleanTitle
+                  )
+                : truncatePushCopy(
+                    meta.pushBodyOverride || cleanBody || cleanTitle,
+                    90
+                  );
             const notifRows = uniUsers
               .filter((u) => {
                 if (!u.pushEnabled) return false;
@@ -1163,14 +1685,37 @@ Deno.serve(async (req: Request) => {
                 }
                 return convPrefs[meta.prefKey] !== false;
               })
-              .map((u) => ({
-                user_id: u.id,
-                kind: 'system',
-                title: meta.pushTitle,
-                body: pushBody,
-                target_tab: 0,
-                source_ref: meta.sourceRef,
-              }));
+              .map((u) => {
+                if (item.prefixKey === '【学食】' && cafeteriaHalls.length > 0) {
+                  const personal = buildPersonalCafeteriaPushDraft({
+                    todayJst,
+                    universityId: target.universityId,
+                    defaultTitle: meta.pushTitle,
+                    defaultBody: pushBody,
+                    defaultSourceRef: meta.sourceRef,
+                    halls: cafeteriaHalls,
+                    rawCafeteriaPrefs: u.appPrefs?.cafeteriaPrefs,
+                  });
+                  return {
+                    user_id: u.id,
+                    kind: 'system',
+                    title: personal.title,
+                    body: personal.body,
+                    target_tab: 0,
+                    source_ref: personal.sourceRef,
+                    extra_data: { noticeKind: meta.noticeKind },
+                  };
+                }
+                return {
+                  user_id: u.id,
+                  kind: 'system',
+                  title: meta.pushTitle,
+                  body: pushBody,
+                  target_tab: 0,
+                  source_ref: meta.sourceRef,
+                  extra_data: { noticeKind: meta.noticeKind },
+                };
+              });
 
             if (notifRows.length > 0) {
               const dispatchResult = await insertFreshInAppNotificationsAndDispatchPush({

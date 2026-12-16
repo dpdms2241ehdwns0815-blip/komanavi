@@ -7,7 +7,16 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
 import { isAcademicNoticePushWorthy } from '../_shared/academicNoticeFilter.ts';
+import {
+  buildCancelNoticeSourceRef,
+  doesCancelNoticeMatchCourse,
+  extractNoticeScheduleHints,
+} from '../_shared/cancelNoticeMatch.ts';
 import { insertFreshInAppNotificationsAndDispatchPush } from '../_shared/pushDispatch.ts';
+import {
+  formatAcademicPushCopy,
+  truncatePushCopy,
+} from '../_shared/pushCopyFormat.ts';
 import {
   BASE_CORS_HEADERS,
   getJstDateString,
@@ -673,7 +682,13 @@ Deno.serve(async (req: Request) => {
       // Preload university's enrolled timetable items (for course notices) and university user IDs (for important academic notices)
       const hasCourseScheduleNotice = matches.some((m) => m.noticeType !== 'academic');
       const hasAcademicHighlight = matches.some((m) => m.isOfficialHighlight);
-      let uniTimetableItems: Array<{ userId: string; courseName: string }> = [];
+      let uniTimetableItems: Array<{
+        userId: string;
+        courseName: string;
+        dayOfWeek: number | null;
+        period: number | null;
+        instructor: string | null;
+      }> = [];
       let uniEnrolledUserIds: string[] = [];
       const jstNow = new Date(Date.now() + 9 * 3600_000);
       const jstYear = jstNow.getUTCFullYear();
@@ -705,14 +720,28 @@ Deno.serve(async (req: Request) => {
           for (let itemOffset = 0; itemOffset < 20_000; itemOffset += ITEM_PAGE) {
             const { data: itemRows, error: itemErr } = await admin
               .from('timetable_items')
-              .select('plan_id, custom_title')
+              .select('plan_id, custom_title, day_of_week, period, custom_prof')
               .in('plan_id', planBatch)
               .range(itemOffset, itemOffset + ITEM_PAGE - 1);
             if (itemErr || !itemRows || itemRows.length === 0) break;
-            for (const it of itemRows as Array<{ plan_id: string; custom_title: string }>) {
+            for (const it of itemRows as Array<{
+              plan_id: string;
+              custom_title: string;
+              day_of_week?: number | null;
+              period?: number | null;
+              custom_prof?: string | null;
+            }>) {
               const userId = planOwner.get(String(it.plan_id)) ?? '';
               const courseName = String(it.custom_title ?? '').trim();
-              if (userId && courseName) uniTimetableItems.push({ userId, courseName });
+              if (userId && courseName) {
+                uniTimetableItems.push({
+                  userId,
+                  courseName,
+                  dayOfWeek: typeof it.day_of_week === 'number' ? it.day_of_week : null,
+                  period: typeof it.period === 'number' ? it.period : null,
+                  instructor: typeof it.custom_prof === 'string' ? it.custom_prof : null,
+                });
+              }
             }
             if (itemRows.length < ITEM_PAGE) break;
           }
@@ -759,6 +788,9 @@ Deno.serve(async (req: Request) => {
           link: sanitizeDbText(rawItem.link),
         };
 
+        const hints = extractNoticeScheduleHints(`${item.title} ${item.detail}`);
+        const noticePeriod = hints.period ?? 0;
+
         // Remove stale truncated copies for the same source_url if full title is now resolved
         if (item.link && item.title && !/[…\.]{1,3}$/.test(item.title)) {
           await admin
@@ -783,7 +815,7 @@ Deno.serve(async (req: Request) => {
               course_title: item.title,
               notice_type: item.noticeType,
               target_date: today,
-              period: 0,
+              period: noticePeriod,
               detail: item.detail,
               source_url: item.link,
             },
@@ -798,10 +830,18 @@ Deno.serve(async (req: Request) => {
         } else {
           upsertedCancelNotices += 1;
           if (item.noticeType !== 'academic' && upsertedRow?.id && uniTimetableItems.length > 0) {
-            const normNotice = normalizeCourseCore(item.title);
             const notifiedUsers = new Set<string>();
             const actionLabel =
               item.noticeType === 'cancelled' ? '休講' : item.noticeType === 'makeup' ? '補講' : '教室変更';
+            const stableSourceRef = buildCancelNoticeSourceRef({
+              universityId: feed.universityId,
+              targetDate: today,
+              link: item.link,
+              feedUrl: feed.url,
+              fallbackUrl: feed.fallbackUrl,
+              title: item.title,
+              fallbackId: String(upsertedRow.id),
+            });
             const notifRows: Array<{
               user_id: string;
               kind: string;
@@ -809,20 +849,29 @@ Deno.serve(async (req: Request) => {
               body: string;
               target_tab: number;
               source_ref: string;
+              extra_data: Record<string, string>;
             }> = [];
 
             for (const row of uniTimetableItems) {
               if (notifiedUsers.has(row.userId)) continue;
-              const core = normalizeCourseCore(row.courseName);
-              if (item.title.includes(row.courseName) || (core.length >= 2 && normNotice.includes(core))) {
+              if (doesCancelNoticeMatchCourse(item.title, item.detail, row)) {
                 notifiedUsers.add(row.userId);
+                const iconPrefix = item.noticeType === 'room_change' ? '🏫' : '🎓';
+                const cleanBody = truncatePushCopy(
+                  item.detail && item.detail !== item.title ? item.detail : item.title,
+                  84
+                );
                 notifRows.push({
                   user_id: row.userId,
                   kind: 'cancel',
-                  title: `${actionLabel} · ${row.courseName}`,
-                  body: item.title.slice(0, 80),
+                  title: `${iconPrefix} ${actionLabel} · ${row.courseName}`,
+                  body: cleanBody,
                   target_tab: 1,
-                  source_ref: `cancel_notice_${upsertedRow.id}`,
+                  source_ref: stableSourceRef,
+                  extra_data: {
+                    noticeKind: 'cancel',
+                    courseName: row.courseName.slice(0, 80),
+                  },
                 });
               }
             }
@@ -861,13 +910,17 @@ Deno.serve(async (req: Request) => {
             if (isImportant && uniEnrolledUserIds.length > 0) {
               const cleanRefKey = item.title.normalize('NFKC').replace(/\s+/g, '').slice(0, 48);
               const cleanUniId = feed.universityId.trim().toLowerCase();
+              const academicCopy = formatAcademicPushCopy(item.title, item.detail);
               const academicRows = uniEnrolledUserIds.map((uid) => ({
                 user_id: uid,
                 kind: 'system',
-                title: '大学のお知らせ',
-                body: item.title.slice(0, 80),
+                title: academicCopy.title,
+                body: academicCopy.body,
                 target_tab: 0,
                 source_ref: `academic_${today}_${cleanUniId}_${cleanRefKey}`,
+                extra_data: {
+                  noticeKind: 'university',
+                },
               }));
               const dispatchResult = await insertFreshInAppNotificationsAndDispatchPush({
                 admin,

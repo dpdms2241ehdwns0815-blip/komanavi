@@ -9,9 +9,12 @@ export interface PushNavigatePayload {
   ticketId?: string;
   profileId?: string;
   courseKey?: string;
+  courseName?: string;
   taskId?: string;
   status?: string;
   sourceRef?: string;
+  noticeKind?: string;
+  lineName?: string;
   title?: string;
   body?: string;
 }
@@ -134,12 +137,55 @@ export function parsePushNavigatePayload(
     ticketId: readOptionalString(raw, 'ticketId'),
     profileId: readOptionalString(raw, 'profileId'),
     courseKey: readOptionalString(raw, 'courseKey'),
+    courseName: readOptionalString(raw, 'courseName'),
     taskId: readOptionalString(raw, 'taskId'),
     status: readOptionalString(raw, 'status'),
     sourceRef: readOptionalString(raw, 'sourceRef'),
+    noticeKind: readOptionalString(raw, 'noticeKind'),
+    lineName: readOptionalString(raw, 'lineName'),
     title: resolvedTitle ? clipText(resolvedTitle, 56) : undefined,
     body: resolvedBody ? clipText(resolvedBody, 120) : undefined,
   };
+}
+
+export interface HomeNoticeDeepLinkTarget {
+  noticeKind?: 'cafeteria' | 'academic_calendar' | 'shuttle' | 'campus_life' | 'transit' | 'university';
+  category?: 'university' | 'transit' | 'course';
+  title?: string;
+  body?: string;
+  lineName?: string;
+}
+
+/** Extracts a direct notice-modal deep link target for convenience/transit/academic pushes & inbox items. */
+export function resolveHomeNoticeDeepLinkForPush(
+  payload: Partial<Pick<PushNavigatePayload, 'kind' | 'type' | 'noticeKind' | 'lineName' | 'title' | 'body' | 'sourceRef'>>
+): HomeNoticeDeepLinkTarget | null {
+  const eventKind = payload.type || payload.kind;
+  if (eventKind === 'cafeteria_notice' || payload.noticeKind === 'cafeteria' || payload.sourceRef?.startsWith('conv_caf_')) {
+    return { noticeKind: 'cafeteria', category: 'university', title: payload.title, body: payload.body };
+  }
+  if (eventKind === 'calendar_notice' || payload.noticeKind === 'academic_calendar' || payload.sourceRef?.startsWith('conv_cal_')) {
+    return { noticeKind: 'academic_calendar', category: 'university', title: payload.title, body: payload.body };
+  }
+  if (eventKind === 'shuttle_notice' || payload.noticeKind === 'shuttle' || payload.sourceRef?.startsWith('conv_shu_')) {
+    return { noticeKind: 'shuttle', category: 'university', title: payload.title, body: payload.body };
+  }
+  if (eventKind === 'campus_life_notice' || payload.noticeKind === 'campus_life' || payload.sourceRef?.startsWith('conv_life_')) {
+    return { noticeKind: 'campus_life', category: 'university', title: payload.title, body: payload.body };
+  }
+  if (eventKind === 'transit_notice' || payload.noticeKind === 'transit' || payload.sourceRef?.startsWith('transit_notice_')) {
+    return {
+      noticeKind: 'transit',
+      category: 'transit',
+      lineName: payload.lineName,
+      title: payload.title,
+      body: payload.body,
+    };
+  }
+  if (eventKind === 'academic_notice' || payload.noticeKind === 'university' || payload.sourceRef?.startsWith('academic_')) {
+    return { noticeKind: 'university', category: 'university', title: payload.title, body: payload.body };
+  }
+  return null;
 }
 
 /** Resolves the target chapter index (0..4) for any push event type cleanly. */

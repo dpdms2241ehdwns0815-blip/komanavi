@@ -20,6 +20,10 @@ import {
   normalizeConveniencePushPrefs,
   type CampusConveniencePushPrefs,
 } from '@/types/komanavi';
+import {
+  normalizeCafeteriaUserPrefs,
+  type CafeteriaUserPrefs,
+} from '@/lib/cafeteriaPayload';
 
 export interface LiveLocationPingRow {
   user_id: string;
@@ -150,7 +154,7 @@ function isMissingConveniencePushColumn(err: { code?: string; message?: string }
   const msg = String(err.message || '');
   return (
     (code === '42703' || code === 'PGRST204' || /column .* does not exist/i.test(msg)) &&
-    /convenience_push_prefs/i.test(msg)
+    /(?:convenience_push_prefs|cafeteria_prefs)/i.test(msg)
   );
 }
 
@@ -217,9 +221,12 @@ function buildLocalNotificationExtra(payload: PushNavigatePayload): Record<strin
   if (payload.ticketId) extra.ticketId = payload.ticketId;
   if (payload.profileId) extra.profileId = payload.profileId;
   if (payload.courseKey) extra.courseKey = payload.courseKey;
+  if (payload.courseName) extra.courseName = payload.courseName;
   if (payload.taskId) extra.taskId = payload.taskId;
   if (payload.status) extra.status = payload.status;
   if (payload.sourceRef) extra.sourceRef = payload.sourceRef;
+  if (payload.noticeKind) extra.noticeKind = payload.noticeKind;
+  if (payload.lineName) extra.lineName = payload.lineName;
   return extra;
 }
 
@@ -229,6 +236,7 @@ function buildPushSignature(config: ActivePushConfig): string {
 }
 
 const latestTransitFavoritesByUser = new Map<string, { stations: string[]; lines: string[] }>();
+const latestCafeteriaPrefsByUser = new Map<string, CafeteriaUserPrefs>();
 
 function readCachedTransitFavoritesForUser(userId: string): { stations: string[]; lines: string[] } | null {
   const mem = latestTransitFavoritesByUser.get(userId);
@@ -263,6 +271,7 @@ async function persistNativePushTokenRow(
     const { data: sess } = await supabase.auth.getSession();
     if (!sess.session || sess.session.user.id !== config.userId) return false;
     const favs = readCachedTransitFavoritesForUser(config.userId);
+    const cafPrefs = latestCafeteriaPrefsByUser.get(config.userId);
     const baseRow = {
       user_id: config.userId,
       platform,
@@ -281,6 +290,7 @@ async function persistNativePushTokenRow(
         {
           ...baseRow,
           convenience_push_prefs: config.conveniencePushPrefs,
+          ...(cafPrefs ? { cafeteria_prefs: { hallIds: cafPrefs.hallIds, favoriteKeywords: cafPrefs.favoriteKeywords } } : {}),
         },
         { onConflict: 'user_id,platform' }
       );
@@ -672,6 +682,33 @@ export async function syncTransitFavoritesToPushTokens(params: {
     }
   } catch {
     // Non-blocking best-effort sync; persistNativePushTokenRow will replay latestTransitFavoritesByUser on registration
+  }
+}
+
+/** Syncs user's selected dining halls & favorite menu keywords to `push_tokens`. */
+export async function syncCafeteriaPrefsToPushTokens(params: {
+  userId: string;
+  cafeteriaPrefs: CafeteriaUserPrefs;
+}): Promise<void> {
+  if (!UUID_RE.test(params.userId)) return;
+  const normalized = normalizeCafeteriaUserPrefs(params.cafeteriaPrefs);
+  latestCafeteriaPrefsByUser.set(params.userId, normalized);
+  if (!isSupabaseConfigured || !supabase) return;
+  try {
+    const { data: sess } = await supabase.auth.getSession();
+    if (!sess.session || sess.session.user.id !== params.userId) return;
+    await supabase
+      .from('push_tokens')
+      .update({
+        cafeteria_prefs: {
+          hallIds: normalized.hallIds,
+          favoriteKeywords: normalized.favoriteKeywords,
+        },
+        updated_at: new Date().toISOString(),
+      })
+      .eq('user_id', params.userId);
+  } catch {
+    // Non-blocking best-effort sync
   }
 }
 

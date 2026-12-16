@@ -6,6 +6,10 @@ import {
   type CampusConveniencePushPrefs,
   type UniversityName,
 } from '@/types/komanavi';
+import {
+  DEFAULT_CAFETERIA_USER_PREFS,
+  type CafeteriaUserPrefs,
+} from '@/lib/cafeteriaPayload';
 import { createExternalStore, createFieldSetter, useStoreSnapshot } from './createExternalStore';
 
 export interface UserAccountState extends Record<string, unknown> {
@@ -26,6 +30,7 @@ export interface UserAccountState extends Record<string, unknown> {
   firstPeriodReminder: boolean;
   academicNoticePush: boolean;
   conveniencePushPrefs: CampusConveniencePushPrefs;
+  cafeteriaPrefs: CafeteriaUserPrefs;
   officialAccountVerified: boolean;
   userStrikes: number;
   exp: number;
@@ -54,6 +59,7 @@ export const userAccountStore = createExternalStore<UserAccountState>({
   firstPeriodReminder: true,
   academicNoticePush: true,
   conveniencePushPrefs: { ...DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS },
+  cafeteriaPrefs: { ...DEFAULT_CAFETERIA_USER_PREFS },
   officialAccountVerified: false,
   userStrikes: 0,
   exp: IS_DEMO_SEED_ENABLED ? 650 : 0,
@@ -82,6 +88,7 @@ const userAccountActions = {
   setFirstPeriodReminder: createFieldSetter(userAccountStore, 'firstPeriodReminder'),
   setAcademicNoticePush: createFieldSetter(userAccountStore, 'academicNoticePush'),
   setConveniencePushPrefs: createFieldSetter(userAccountStore, 'conveniencePushPrefs'),
+  setCafeteriaPrefs: createFieldSetter(userAccountStore, 'cafeteriaPrefs'),
   setOfficialAccountVerified: createFieldSetter(userAccountStore, 'officialAccountVerified'),
   setUserStrikes: createFieldSetter(userAccountStore, 'userStrikes'),
   setExp: createFieldSetter(userAccountStore, 'exp'),

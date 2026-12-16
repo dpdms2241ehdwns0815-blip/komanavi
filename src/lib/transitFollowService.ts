@@ -1,4 +1,5 @@
 import { getUniversityMeta } from '@/data/universities';
+import { expandTransitKeywordsWithStations } from '@/lib/transitStationLines';
 import type { NoticeItem, UniversityName } from '@/types/komanavi';
 
 export interface TransitFollowPrefs {
@@ -87,10 +88,11 @@ function normalizeLineForMatch(lineName: string): string {
 }
 
 export function doesTransitMatchKeywordList(lineName: string, detail: string, keywords: string[]): boolean {
+  const expandedKeywords = expandTransitKeywordsWithStations(keywords);
   const normLine = normalizeLineForMatch(lineName);
   const normDetail = detail.normalize('NFKC').replace(/[\s・\-]/g, '').toLowerCase();
   const rawDetailLower = detail.normalize('NFKC').toLowerCase();
-  return keywords.some((kw) => {
+  return expandedKeywords.some((kw) => {
     const clean = kw.trim();
     if (!clean) return false;
     const normKw = normalizeLineForMatch(clean);

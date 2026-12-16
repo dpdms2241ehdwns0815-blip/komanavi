@@ -5,6 +5,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IS_DEMO_SEED_ENABLED, shouldPreserveQaDemoData } from '@/data/seedCore';
 import { isAcademicNoticePushWorthy } from '@/lib/academicNoticeFilter';
 import {
+  extractAcademicCalendarDdayAlert,
+  shouldDispatchConveniencePush,
+} from '@/lib/convenienceAlertPolicy';
+import {
+  formatAcademicPushCopy,
+  formatTransitPushCopy,
+  isRealTransitDisruption,
+  truncatePushCopy,
+} from '@/lib/pushCopyFormat';
+import {
   getUniversityId,
   insertInAppNotification,
   subscribeInAppNotifications,
@@ -681,11 +691,12 @@ export function useLiveNoticeAlerts({
         if (installAnchorIso && !isNoticeAtOrAfterAnchor(row.created_at || row.target_date, installAnchorIso)) {
           continue;
         }
+        const academicCopy = formatAcademicPushCopy(row.course_title, row.detail);
         recordNoticeAlert({
           sourceRef: buildAcademicNotificationSourceRef(resolveDayKey(dateSource), uniId, row.course_title),
           inAppKind: 'system',
-          title: '大学のお知らせ',
-          body: (row.detail?.trim() || row.course_title).slice(0, 120),
+          title: academicCopy.title,
+          body: academicCopy.body,
           time: displayTime,
           createdAtIso: dateSource,
           targetTab: 0,
@@ -698,11 +709,12 @@ export function useLiveNoticeAlerts({
       if (!matched) continue;
       const actionLabel =
         row.notice_type === 'cancelled' ? '休講' : row.notice_type === 'makeup' ? '補講' : '教室変更';
+      const cancelIcon = row.notice_type === 'room_change' ? '🏫' : '🎓';
       recordNoticeAlert({
         sourceRef: buildCancelNotificationSourceRef(row.id),
         inAppKind: 'cancel',
-        title: `${actionLabel} · ${matched.name}`,
-        body: (row.detail?.trim() || `${row.target_date} ${row.course_title}`).slice(0, 120),
+        title: `${cancelIcon} ${actionLabel} · ${matched.name}`,
+        body: truncatePushCopy(row.detail?.trim() || `${row.target_date} ${row.course_title}`, 90),
         time: displayTime,
         createdAtIso: dateSource,
         targetTab: 1,
@@ -714,7 +726,10 @@ export function useLiveNoticeAlerts({
     const watchFavKeywords = [...favoriteLines, ...favoriteStations].filter(Boolean);
     const inCommuteHours = isCommuteWindowJst();
     for (const n of notices) {
-      const isTransitAlert = n.category === 'transit' && n.important;
+      const isTransitAlert =
+        n.category === 'transit' &&
+        n.important &&
+        isRealTransitDisruption(n.title, n.detail);
       const isAcademicAlert =
         n.category === 'university' && isImportantAcademicNotice(n.title, n.detail);
       const isConvenienceRealtimeAlert =
@@ -750,6 +765,31 @@ export function useLiveNoticeAlerts({
           realtimeNoticeRowIdsRef.current.delete(`uni_${n.id}`);
           continue;
         }
+        const convPrefixKey =
+          n.noticeKind === 'cafeteria'
+            ? ('【学食】' as const)
+            : n.noticeKind === 'academic_calendar'
+              ? ('【学年暦】' as const)
+              : n.noticeKind === 'shuttle'
+                ? ('【シャトルバス】' as const)
+                : n.title.startsWith('【図書館】')
+                  ? ('【図書館】' as const)
+                  : ('【学生生活】' as const);
+        const ddayAlert =
+          convPrefixKey === '【学年暦】'
+            ? extractAcademicCalendarDdayAlert(n.detail.split('\n'))
+            : null;
+        const policyDecision = shouldDispatchConveniencePush({
+          prefixKey: convPrefixKey,
+          title: n.title,
+          body: n.detail,
+          isImportant: n.important,
+          hasDdayCalendarAlert: Boolean(ddayAlert),
+        });
+        if (!policyDecision.shouldPush) {
+          realtimeNoticeRowIdsRef.current.delete(`uni_${n.id}`);
+          continue;
+        }
         const convNativeKind =
           n.noticeKind === 'cafeteria'
             ? ('cafeteria_notice' as const)
@@ -758,14 +798,28 @@ export function useLiveNoticeAlerts({
               : n.noticeKind === 'shuttle'
                 ? ('shuttle_notice' as const)
                 : ('campus_life_notice' as const);
+        const cleanConvTitle =
+          convPrefixKey === '【学食】'
+            ? '🍽️ 今日の学食メニュー'
+            : convPrefixKey === '【学年暦】'
+              ? ddayAlert?.pushTitle ?? '📅 学事予定のお知らせ'
+              : convPrefixKey === '【シャトルバス】'
+                ? '🚌 シャトルバス臨時・運休情報'
+                : convPrefixKey === '【図書館】'
+                  ? '📚 図書館のお知らせ'
+                  : '🏫 キャンパス重要案内';
+        const cleanConvBody = truncatePushCopy(
+          ddayAlert?.summaryLine || n.detail || n.title,
+          90
+        );
         const dateSource = n.publishedAtIso ?? null;
         const displayTime = formatNoticeRelativeDate(dateSource || n.time);
         const dayKey = resolveDayKey(dateSource);
         recordNoticeAlert({
           sourceRef: buildAcademicNotificationSourceRef(dayKey, uniId, n.title),
           inAppKind: 'system',
-          title: n.title.slice(0, 60),
-          body: (n.detail || n.title).slice(0, 120),
+          title: cleanConvTitle,
+          body: cleanConvBody,
           time: displayTime,
           createdAtIso: dateSource,
           targetTab: 0,
@@ -778,13 +832,21 @@ export function useLiveNoticeAlerts({
       const dateSource = n.publishedAtIso ?? null;
       const displayTime = formatNoticeRelativeDate(dateSource || n.time);
       const dayKey = resolveDayKey(dateSource);
+      const transitCopy = isTransitAlert
+        ? formatTransitPushCopy({
+            lineName: n.title.split(/[：:・]/)[0] || n.title,
+            status: n.title.includes('運転見合わせ') ? '運転見合わせ' : '運行情報',
+            detail: n.detail,
+          })
+        : null;
+      const academicCopy = !isTransitAlert ? formatAcademicPushCopy(n.title, n.detail) : null;
       recordNoticeAlert(
         isTransitAlert
           ? {
               sourceRef: buildTransitNotificationSourceRef(dayKey, n.title),
               inAppKind: 'system',
-              title: n.title,
-              body: n.detail,
+              title: transitCopy?.title || n.title,
+              body: transitCopy?.body || truncatePushCopy(n.detail, 90),
               time: displayTime,
               createdAtIso: dateSource,
               targetTab: 0,
@@ -793,8 +855,8 @@ export function useLiveNoticeAlerts({
           : {
               sourceRef: buildAcademicNotificationSourceRef(dayKey, uniId, n.title),
               inAppKind: 'system',
-              title: '大学のお知らせ',
-              body: (n.detail || n.title).slice(0, 120),
+              title: academicCopy?.title || '📢 大学からの重要なお知らせ',
+              body: academicCopy?.body || truncatePushCopy(n.title, 84),
               time: displayTime,
               createdAtIso: dateSource,
               targetTab: 0,

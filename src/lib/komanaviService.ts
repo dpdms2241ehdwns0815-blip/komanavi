@@ -22,6 +22,7 @@ import { OFFICIAL_BOARDS, TT_COLORS } from '@/data/constants';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { dispatchSocialPushEvent, unregisterNativePushToken } from '@/lib/liveLocationAndPush';
 import { clearPublicImageCache } from '@/lib/media/publicImageCache';
+import type { CafeteriaUserPrefs } from '@/lib/cafeteriaPayload';
 import { formatSocialChatPushPreview } from '@/lib/pushNavigation';
 import { classifyQualityTier } from '@/lib/aiModelPolicy';
 import { getCurrentSemester } from '@/config/appMode';
@@ -107,6 +108,7 @@ export interface PersistedAppState {
   firstPeriodReminder?: boolean;
   academicNoticePush?: boolean;
   convenienceNoticePush?: CampusConveniencePushPrefs;
+  cafeteriaPrefs?: CafeteriaUserPrefs;
   mapRadiusMeters?: MapRadiusMeters;
   fontId: FontPresetId;
   themeMode?: ThemeMode;
@@ -157,6 +159,7 @@ export interface RemoteUserAppPrefs {
   firstPeriodReminder?: boolean;
   academicNoticePush?: boolean;
   convenienceNoticePush?: CampusConveniencePushPrefs;
+  cafeteriaPrefs?: CafeteriaUserPrefs;
   themeMode?: ThemeMode;
   fontId?: FontPresetId;
   accountRoleMode?: AccountRoleMode;
@@ -1357,7 +1360,7 @@ export async function fetchRemoteWorkspace(
     supabase.from('board_favorites').select('board_id, is_favorite, last_visited_at').eq('user_id', userId),
     supabase
       .from('university_notices')
-      .select('id, category, is_important, title, body, published_at, course_id, course_title, source_url, campus_code, expires_at')
+      .select('id, category, is_important, title, body, published_at, course_id, course_title, source_url, campus_code, expires_at, metadata')
       .eq('university_id', uniId)
       .order('published_at', { ascending: false })
       .limit(20),
@@ -1434,7 +1437,19 @@ export async function fetchRemoteWorkspace(
     }
   }
 
-  const notices: NoticeItem[] = (noticesRes.data ?? []).map((n) => {
+  const resolvedNoticeRows =
+    noticesRes.error && isMissingColumnPostgrestError(noticesRes.error)
+      ? (
+          await supabase
+            .from('university_notices')
+            .select('id, category, is_important, title, body, published_at, course_id, course_title, source_url, campus_code, expires_at')
+            .eq('university_id', uniId)
+            .order('published_at', { ascending: false })
+            .limit(20)
+        ).data ?? []
+      : noticesRes.data ?? [];
+
+  const notices: NoticeItem[] = resolvedNoticeRows.map((n) => {
     const rawCat = String(n.category ?? 'university');
     const category: NoticeItem['category'] =
       rawCat === 'transit' || rawCat === 'university' || rawCat === 'course' || rawCat === 'circle'
@@ -1456,6 +1471,7 @@ export async function fetchRemoteWorkspace(
       courseTitle: (n as { course_title?: string | null }).course_title ?? null,
       sourceUrl: (n as { source_url?: string | null }).source_url ?? null,
       publishedAtIso: n.published_at ?? null,
+      metadata: (n as { metadata?: Record<string, unknown> | null }).metadata ?? null,
     };
   });
 
