@@ -79,13 +79,13 @@ class TestCloud2TrackV10(unittest.TestCase):
         self.assertEqual(permanently_excluded_ids(), excluded)
         self.assertTrue(excluded.isdisjoint(set(schools) | {u["db_id"] for u in schools.values()}))
         overseas = [u for u in schools.values() if u["track"] == "track_a_overseas"]
-        self.assertEqual(len(overseas), 50)
+        self.assertEqual(len(overseas), 48)
         self.assertEqual(master["summary"]["track_a_overseas"], len(overseas))
         self.assertIn("kyushu", {u["id"] for u in overseas})
         self.assertEqual([u["id"] for u in schools.values() if u["track"] == "tier0_csv"], ["tsukuba"])
         self.assertEqual({u["id"] for u in schools.values() if u["track"] == "track_b_jp_ip"},
-                         {"waseda", "tus", "toyo", "kumamoto"})
-        self.assertEqual(master["summary"]["track_b_jp_ip"], 4)
+                         {"waseda", "tus", "toyo", "kumamoto", "ynu", "ocha"})
+        self.assertEqual(master["summary"]["track_b_jp_ip"], 6)
         shards = [kl.partition_universities_lpt(overseas, i, 10) for i in range(10)]
         self.assertEqual(sum(map(len, shards)), len(overseas))
         self.assertCountEqual([u["id"] for shard in shards for u in shard], [u["id"] for u in overseas])
@@ -102,7 +102,7 @@ class TestCloud2TrackV10(unittest.TestCase):
                            "auto_relay_partial"):
             self.assertIn(f"  {identifier}:", wf)
         self.assertIn(f"shard: {list(range(10))}", wf)
-        self.assertIn("Blank selects all 50.", wf)
+        self.assertIn("Blank selects all 48.", wf)
         self.assertIn("KOMANAVI_R2_DIRECT: '1'", wf)
         self.assertIn("KOMANAVI_BLOCK_SUPABASE_COURSES_WRITE: '1'", wf)
         self.assertIn("--shard-total 10 --delay 0.5 --max-runtime-minutes 240", wf)
@@ -173,7 +173,7 @@ class TestCloud2TrackV10(unittest.TestCase):
         self.assertIn("relay_depth` 1 → 2/4", dash)
         self.assertIsNotNone(Path(kl.SCRIPT_DIR))
 
-        # Verify 51-school R2 summary table + Faculty Quality Gate warning
+        # Verify R2 summary table (49 automated + published Track B ynu/ocha = 51) + Faculty Quality Gate warning
         summary_tbl = render_r2_catalog_summary_table(
             "2026",
             {"kyushu": {"status": "HEALTHY"}, "kwangaku": {"status": "HEALTHY"}},
@@ -182,13 +182,15 @@ class TestCloud2TrackV10(unittest.TestCase):
                     "kyushu": {"count": 8868, "faculty_fill_ratio": 1.0},
                     "kwangaku": {"count": 15757, "faculty_fill_ratio": 1.0},
                     "utokyo": {"count": 15169, "faculty_fill_ratio": 0.65},
+                    "ynu": {"count": 4443, "faculty_fill_ratio": 1.0},
+                    "ocha": {"count": 1540, "faculty_fill_ratio": 1.0},
                 }
             },
             set(),
             "skipped",
         )
         self.assertIn("| 대학 ID | 카탈로그 건수 | 학부율(%) | 상태 | 비고 |", summary_tbl)
-        self.assertIn("Track A + Tier 0: 51개교", summary_tbl)
+        self.assertIn("R2 Public Catalog Summary (51개교)", summary_tbl)
         self.assertIn("`kyushu`", summary_tbl)
         self.assertIn("8,868", summary_tbl)
         self.assertIn("100.0%", summary_tbl)

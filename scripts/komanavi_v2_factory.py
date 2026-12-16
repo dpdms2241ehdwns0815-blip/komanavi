@@ -234,14 +234,22 @@ def render_r2_catalog_summary_table(
     targets: set[str],
     track_b_result: str,
 ) -> str:
-    """Render 51-school automated R2 catalog table (`대학 ID | 카탈로그 건수 | 학부율(%) | 상태 | 비고`) + totals."""
+    """Render R2 catalog summary table (`대학 ID | 카탈로그 건수 | 학부율(%) | 상태 | 비고`) + totals across published & automated schools."""
     schools = registered_universities()
     univs_meta = manifest.get("universities") if isinstance(manifest.get("universities"), dict) else {}
-    auto_schools = [s for s in schools if s["track"] in ("track_a_overseas", "tier0_csv")]
-    jp_only_schools = [s for s in schools if s["track"] == "track_b_jp_ip"]
+    listed_schools = [
+        s for s in schools
+        if s["track"] in ("track_a_overseas", "tier0_csv")
+        or int((univs_meta.get(s["db_id"]) or {}).get("count") or 0) > 0
+    ]
+    unpub_jp_schools = [
+        s for s in schools
+        if s["track"] == "track_b_jp_ip"
+        and int((univs_meta.get(s["db_id"]) or {}).get("count") or 0) <= 0
+    ]
 
     lines = [
-        f"## KomaNavi {year} R2 Public Catalog Summary (Track A + Tier 0: {len(auto_schools)}개교)",
+        f"## KomaNavi {year} R2 Public Catalog Summary ({len(listed_schools)}개교)",
         "",
         "| 대학 ID | 카탈로그 건수 | 학부율(%) | 상태 | 비고 |",
         "|---|---:|---:|---|---|",
@@ -252,7 +260,7 @@ def render_r2_catalog_summary_table(
     fac_ratios: list[float] = []
     regression_warnings: list[str] = []
 
-    for school in auto_schools:
+    for school in listed_schools:
         uid = str(school["id"])
         db_uid = str(school["db_id"])
         meta = univs_meta.get(db_uid) if isinstance(univs_meta.get(db_uid), dict) else {}
@@ -270,6 +278,8 @@ def render_r2_catalog_summary_table(
         if not status:
             if school["track"] == "track_a_overseas" and targets and uid not in targets:
                 status = "NOT_SELECTED"
+            elif school["track"] == "track_b_jp_ip" and track_b_result == "skipped":
+                status = "R2_CACHED_TRACK_B"
             else:
                 status = "PUBLISHED" if cnt > 0 else "NO_SHARD_REPORT"
 
@@ -278,6 +288,8 @@ def render_r2_catalog_summary_table(
             notes.append(f"db_id=`{db_uid}`")
         if school["track"] == "tier0_csv":
             notes.append("Tier 0 KdB CSV")
+        elif school["track"] == "track_b_jp_ip":
+            notes.append("Track B (JP IP)")
         if cur.get("reason"):
             notes.append(str(cur["reason"])[:60])
         if ratio is not None and cnt > 0 and ratio < 0.80:
@@ -292,7 +304,7 @@ def render_r2_catalog_summary_table(
 
     avg_fac_str = f"{(sum(fac_ratios) / len(fac_ratios)):.1%}" if fac_ratios else "—"
     lines.append(
-        f"| **합계 ({published_univs}/{len(auto_schools)}개교 발행)** | **{total_courses:,}** | **{avg_fac_str}** | **R2-First** | Track B 보류 {len(jp_only_schools)}개교: `{', '.join(s['id'] for s in jp_only_schools)}` (`{track_b_result}`) |"
+        f"| **합계 ({published_univs}/{len(listed_schools)}개교 발행)** | **{total_courses:,}** | **{avg_fac_str}** | **R2-First** | 미발행 Track B {len(unpub_jp_schools)}개교: `{', '.join(s['id'] for s in unpub_jp_schools)}` (`{track_b_result}`) |"
     )
 
     if regression_warnings:

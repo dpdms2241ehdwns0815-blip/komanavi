@@ -1796,15 +1796,15 @@ def run_self_test() -> None:
         assert os.path.basename(command[2]) == "public_catalog_sync.py"
         assert command[command.index("--univ") + 1] == school["id"] and "--dry-run" in command
 
-    # Test 7: Track A includes 50 overseas universities (including kyushu); Track B is 4 JP-IP only.
+    # Test 7: Track A includes 48 overseas universities (including kyushu); Track B is 6 JP-IP only.
     tr_over = run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="overseas")
     overseas = {u["id"] for u in univs if u["track"] == "track_a_overseas"}
     pending = {u["id"] for u in univs if u["engine"] == PENDING_ENGINE}
-    assert len(overseas) == 50 and "kyushu" in overseas and set(tr_over["completed"]) == overseas - pending
+    assert len(overseas) == 48 and "kyushu" in overseas and set(tr_over["completed"]) == overseas - pending
     assert set(tr_over["crawler_setup_pending"]) == pending and tr_over["failed"] == []
     with _patch.object(sys.modules[__name__], "blocked_university_ids", return_value=frozenset()):
         tr_jp = run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="jp_only")
-    assert set(tr_jp["completed"]) == {"waseda", "tus", "toyo", "kumamoto"}
+    assert set(tr_jp["completed"]) == {"waseda", "tus", "toyo", "kumamoto", "ynu", "ocha"}
 
     # Test 8: ritsumeikan routing to ritsumeikan_sync.py (live & dry-run) + --workers + R2 Pre-Flight skip
     rits_u = next(u for u in univs if u["id"] == "ritsumeikan")
