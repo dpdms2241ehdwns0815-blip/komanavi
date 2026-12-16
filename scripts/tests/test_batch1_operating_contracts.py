@@ -1,13 +1,24 @@
 """Offline operating-policy regression tests; no remote writes or credentials."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "crawlers"))
 from komanavi_v2_factory import factory_academic_year, prepare
 from lib.crawl_denylist import blocked_university_ids
-from lib.r2_direct_store import publish_r2_university_catalog
+from lib.r2_direct_store import (
+    JST,
+    R2Config,
+    R2SigV4Client,
+    compute_faculty_fill_ratio,
+    course_to_catalog_record,
+    publish_r2_university_catalog,
+)
 
 
 class OperatingContracts(unittest.TestCase):
@@ -24,6 +35,96 @@ class OperatingContracts(unittest.TestCase):
             with self.subTest(university=university):
                 with self.assertRaisesRegex(ValueError, 'PERMANENTLY_EXCLUDED_UNIVERSITY'):
                     publish_r2_university_catalog(university, 2027)
+
+    def test_kwangaku_faculty_normalization_and_english_fallback(self):
+        import _base_sync as base
+        import kwansei_sync as kw
+
+        cases = [
+            ("22 文学部／School of Humanities", "文学部"),
+            ("32 教育学部／School of Education", "教育学部"),
+            ("34 国際学部/International Studies／School of International Studie", "国際学部"),
+            ("97 経営戦略研究科/IBA／Institute of Business and Accounting", "経営戦略研究科"),
+            ("46 国際教育・協力センター（CIEC\u3000JEASP）／Center for International Educatio", "国際教育・協力センター（CIEC JEASP）"),
+            ("64 法学研究科前期／Graduate School of Law and Politics Master's Cour", "法学研究科前期"),
+            ("School of International Studies", "School of International Studies"),
+            ("／School of Humanities", "／School of Humanities"),
+            ("GBP", "GBP"),
+            ("", None),
+        ]
+        for raw, expected in cases:
+            with self.subTest(raw=raw):
+                self.assertEqual(kw.normalize_kwansei_faculty(raw), expected)
+
+        # Verify pipeline normalization cleans kwangaku faculty automatically during chunk flush
+        norm = base.normalize_and_tag_courses(
+            "kwansei",
+            "2026",
+            [{
+                "course_code": "22001001",
+                "title": "日本文学概論",
+                "faculty_name": "22 文学部／School of Humanities",
+                "raw_syllabus_text": "授業概要：テスト" * 20,
+            }],
+        )
+        self.assertEqual(len(norm), 1)
+        self.assertEqual(norm[0]["faculty_name"], "文学部")
+
+    def test_faculty_quality_regression_blocks_clobber(self):
+        import urllib.parse
+
+        stored = {}
+
+        def fake_transport(method, url, _hdrs, body, _t):
+            parsed = urllib.parse.urlparse(url)
+            bkt, key = parsed.path.lstrip("/").split("/", 1)
+            m = method.upper()
+            if m == "PUT":
+                stored[(bkt, key)] = body
+                return 200, {"ETag": '"ok"'}, b""
+            if m == "GET":
+                if (bkt, key) in stored:
+                    return 200, {}, stored[(bkt, key)]
+                return 404, {}, b"NotFound"
+            return 200, {}, b""
+
+        r2 = R2SigV4Client(R2Config("acc", "ak", "sk"), transport_fn=fake_transport)
+        t0 = datetime(2026, 12, 16, 12, 0, tzinfo=JST)
+        good_idx = {
+            f"C{i:03d}": {"record": course_to_catalog_record({"course_code": f"C{i:03d}", "title": f"講義{i}", "faculty_name": "法学部"}, "kwangaku", "2026")}
+            for i in range(20)
+        }
+        bad_idx = {
+            f"C{i:03d}": {"record": course_to_catalog_record({"course_code": f"C{i:03d}", "title": f"講義{i}", "faculty_name": "法学部" if i < 10 else ""}, "kwangaku", "2026")}
+            for i in range(20)
+        }
+        self.assertEqual(compute_faculty_fill_ratio([v["record"] for v in good_idx.values()]), (20, 1.0))
+        self.assertEqual(compute_faculty_fill_ratio([v["record"] for v in bad_idx.values()]), (10, 0.5))
+
+        with tempfile.TemporaryDirectory() as td:
+            lk = Path(td) / "manifest.lock"
+            p1 = publish_r2_university_catalog("kwangaku", "2026", index_map=good_idx, r2_client=r2, lock_path=lk, now_jst=t0, prune_superseded=False)
+            self.assertTrue(p1["uploaded"])
+            self.assertEqual(p1["faculty_fill_ratio"], 1.0)
+            p2 = publish_r2_university_catalog("kwangaku", "2026", index_map=bad_idx, r2_client=r2, lock_path=lk, now_jst=t0 + timedelta(minutes=5), prune_superseded=False)
+            self.assertFalse(p2["uploaded"])
+            self.assertTrue(p2["blocked_no_clobber"])
+            self.assertEqual(p2["reason"], "faculty_quality_regression")
+            self.assertEqual(p2["count"], 20)
+
+    def test_r2_first_guard_blocks_supabase_courses_write_in_ci(self):
+        import _base_sync as base
+        import komanavi_launcher as kl
+
+        with patch.dict(os.environ, {"KOMANAVI_R2_DIRECT": "0", "KOMANAVI_BLOCK_SUPABASE_COURSES_WRITE": "1"}, clear=False):
+            with self.assertRaisesRegex(RuntimeError, "R2_FIRST_GUARD"):
+                base.run_crawler_pipeline(
+                    univ_id="utokyo", engine_name="mock", grade="A", year="2026", mode="full",
+                    skip_existing=False, max_faculties=0, max_pages=0, max_details=0,
+                    delay=0, dry_run=False, crawl_fn=lambda **_: ([], {}),
+                )
+            with self.assertRaisesRegex(RuntimeError, "R2_FIRST_GUARD"):
+                kl.run_distributed_crawl(dry_run=False, r2_direct=False, univs_filter=["utokyo"])
 
 
 if __name__ == '__main__':

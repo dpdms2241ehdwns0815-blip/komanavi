@@ -79,10 +79,13 @@ class TestCloud2TrackV10(unittest.TestCase):
         self.assertEqual(permanently_excluded_ids(), excluded)
         self.assertTrue(excluded.isdisjoint(set(schools) | {u["db_id"] for u in schools.values()}))
         overseas = [u for u in schools.values() if u["track"] == "track_a_overseas"]
+        self.assertEqual(len(overseas), 50)
         self.assertEqual(master["summary"]["track_a_overseas"], len(overseas))
+        self.assertIn("kyushu", {u["id"] for u in overseas})
         self.assertEqual([u["id"] for u in schools.values() if u["track"] == "tier0_csv"], ["tsukuba"])
         self.assertEqual({u["id"] for u in schools.values() if u["track"] == "track_b_jp_ip"},
-                         {"kyushu", "waseda", "tus", "toyo", "kumamoto", "ocha", "ynu"})
+                         {"waseda", "tus", "toyo", "kumamoto"})
+        self.assertEqual(master["summary"]["track_b_jp_ip"], 4)
         shards = [kl.partition_universities_lpt(overseas, i, 10) for i in range(10)]
         self.assertEqual(sum(map(len, shards)), len(overseas))
         self.assertCountEqual([u["id"] for shard in shards for u in shard], [u["id"] for u in overseas])
@@ -99,11 +102,15 @@ class TestCloud2TrackV10(unittest.TestCase):
                            "auto_relay_partial"):
             self.assertIn(f"  {identifier}:", wf)
         self.assertIn(f"shard: {list(range(10))}", wf)
+        self.assertIn("Blank selects all 50.", wf)
+        self.assertIn("KOMANAVI_R2_DIRECT: '1'", wf)
+        self.assertIn("KOMANAVI_BLOCK_SUPABASE_COURSES_WRITE: '1'", wf)
         self.assertIn("--shard-total 10 --delay 0.5 --max-runtime-minutes 240", wf)
         self.assertIn("options: [incremental, full, smoke_dry_run]", wf)
         self.assertIn("cache: 'pip'", wf)
         self.assertIn("steps.shard_check.outputs.needs_playwright == 'true'", wf)
         self.assertIn("timeout-minutes: 270", wf)
+        self.assertIn("timeout-minutes: 210", wf)
         self.assertIn("timeout-minutes: 30", wf)
         self.assertIn("default: '5400'", wf)
         self.assertIn("relay_depth:", wf)
@@ -115,19 +122,16 @@ class TestCloud2TrackV10(unittest.TestCase):
         self.assertNotIn("30 0 9 12 *", wf)
         self.assertIn("FACTORY_YEAR: ${{ inputs.academic_year }}", wf)
         self.assertNotIn("self-hosted", wf)
+        self.assertIn("python -m playwright install-deps chromium", wf)
 
-        old_wf = (repo / ".github" / "workflows" / "v12_autonomous_ops.yml").read_text(encoding="utf-8")
-        self.assertNotIn("schedule:", old_wf)
-        self.assertIn("uses: ./.github/workflows/komanavi_v2_55univ_factory.yml", old_wf)
-
-        legacy_wf = (repo / ".github" / "workflows" / "weekly_syllabus_sync.yml").read_text(encoding="utf-8")
-        self.assertNotIn("schedule:", legacy_wf)
-        self.assertIn("workflow_dispatch:", legacy_wf)
+        # Legacy/duplicate crawler workflows must remain absent so schedules never collide
+        for removed in ("v12_autonomous_ops.yml", "weekly_syllabus_sync.yml", "faculty_backfill_12univ.yml"):
+            self.assertFalse((repo / ".github" / "workflows" / removed).exists(), f"Legacy workflow should be removed: {removed}")
 
     def test_dispatch_inputs_and_proxy_gating(self) -> None:
         from pathlib import Path
         import komanavi_launcher as kl
-        from komanavi_v2_factory import dashboard_summary, prepare, shard_check
+        from komanavi_v2_factory import dashboard_summary, prepare, render_r2_catalog_summary_table, shard_check
 
         manual = {"FACTORY_HAS_R2": "true", "GITHUB_EVENT_NAME": "workflow_dispatch"}
         cfg = prepare(manual)
@@ -168,6 +172,28 @@ class TestCloud2TrackV10(unittest.TestCase):
         self.assertIn("1,800건", dash)
         self.assertIn("relay_depth` 1 → 2/4", dash)
         self.assertIsNotNone(Path(kl.SCRIPT_DIR))
+
+        # Verify 51-school R2 summary table + Faculty Quality Gate warning
+        summary_tbl = render_r2_catalog_summary_table(
+            "2026",
+            {"kyushu": {"status": "HEALTHY"}, "kwangaku": {"status": "HEALTHY"}},
+            {
+                "universities": {
+                    "kyushu": {"count": 8868, "faculty_fill_ratio": 1.0},
+                    "kwangaku": {"count": 15757, "faculty_fill_ratio": 1.0},
+                    "utokyo": {"count": 15169, "faculty_fill_ratio": 0.65},
+                }
+            },
+            set(),
+            "skipped",
+        )
+        self.assertIn("| 대학 ID | 카탈로그 건수 | 학부율(%) | 상태 | 비고 |", summary_tbl)
+        self.assertIn("Track A + Tier 0: 51개교", summary_tbl)
+        self.assertIn("`kyushu`", summary_tbl)
+        self.assertIn("8,868", summary_tbl)
+        self.assertIn("100.0%", summary_tbl)
+        self.assertIn("Faculty Quality Gate 경고", summary_tbl)
+        self.assertIn("`utokyo` (65.0%)", summary_tbl)
 
     def test_proxy_bandwidth_guard_blocks_images_fonts_and_css(self) -> None:
         from types import SimpleNamespace

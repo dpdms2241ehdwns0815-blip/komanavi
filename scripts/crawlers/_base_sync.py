@@ -639,6 +639,22 @@ def enrich_courses_http(
     return enriched
 
 
+def normalize_bilingual_faculty_name(raw: Optional[str]) -> Optional[str]:
+    """Strip leading numeric department codes (`22 `) and trailing English bilingual labels (`／School of ...`).
+    Preserves the original text when the Japanese portion would otherwise be empty (e.g. English-only programs).
+    """
+    orig = re.sub(r"\s+", " ", str(raw or "")).strip()
+    if not orig:
+        return None
+    # Strip leading numeric code (e.g. `22 文学部` or `22文学部`) while sparing names like `21世紀...`
+    no_code = re.sub(r"^\d+\s*(?=[^\d世紀年])", "", orig).strip()
+    # Strip trailing slash-delimited English translation (e.g. `/International Studies／School of ...` or `／School of ...`)
+    jp_only = re.sub(r"\s*[／/]\s*[A-Za-z].*$", "", no_code).strip()
+    if jp_only:
+        return jp_only
+    return orig
+
+
 def normalize_and_tag_courses(univ_id: str, year: str, courses: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Apply v8 normalization, cancelled-course filtering, PII masking, and v10 Rakutan tagging."""
     normalized: Dict[str, Dict[str, Any]] = {}
@@ -654,6 +670,9 @@ def normalize_and_tag_courses(univ_id: str, year: str, courses: List[Dict[str, A
         c["course_code"] = code
         c["title"] = title[:180]
         c["semester"] = normalize_semester(str(c.get("semester") or "春学期"))
+
+        if univ_id in ("kwansei", "kwangaku") and c.get("faculty_name"):
+            c["faculty_name"] = normalize_bilingual_faculty_name(c.get("faculty_name"))
 
         prof_raw = str(c.get("professor_name") or "").strip()
         prof_norm = v8.normalize_professor_name_jp(prof_raw)
@@ -770,6 +789,17 @@ def run_crawler_pipeline(
     if workers is not None and int(workers) > 0:
         _CLI_DETAIL_WORKERS = int(workers)
     r2_direct = (os.environ.get("KOMANAVI_R2_DIRECT") == "1") and (not dry_run)
+    if (
+        not dry_run
+        and not r2_direct
+        and (
+            os.environ.get("KOMANAVI_BLOCK_SUPABASE_COURSES_WRITE", "").strip() == "1"
+            or os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
+        )
+    ):
+        raise RuntimeError(
+            "R2_FIRST_GUARD: Supabase public.courses writes are disabled in CI/R2-First mode; pass --r2-direct (KOMANAVI_R2_DIRECT=1)."
+        )
 
     existing_codes: Set[str] = set()
     existing_hashes: Dict[str, str] = {}

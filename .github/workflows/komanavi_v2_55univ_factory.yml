@@ -18,7 +18,7 @@ on:
         options: [incremental, full, smoke_dry_run]
         default: incremental
       target_univs:
-        description: Optional comma-separated Track A IDs. Blank selects all 47.
+        description: Optional comma-separated Track A IDs. Blank selects all 50.
         type: string
         default: ''
       track_b_mode:
@@ -77,6 +77,8 @@ defaults:
 env:
   PYTHONIOENCODING: utf-8
   PYTHONUNBUFFERED: '1'
+  KOMANAVI_R2_DIRECT: '1'
+  KOMANAVI_BLOCK_SUPABASE_COURSES_WRITE: '1'
   R2_BUCKET_RAW: ${{ secrets.R2_BUCKET_RAW || 'komanavi-raw-syllabi' }}
   R2_BUCKET_CATALOG: ${{ secrets.R2_BUCKET_CATALOG || 'komanavi-catalog' }}
 
@@ -229,7 +231,8 @@ jobs:
         if: steps.snapshot.outputs.import_required == 'true'
         run: |
           python -m pip install playwright
-          playwright install chromium
+          python -m playwright install chromium
+          python -m playwright install-deps chromium
       - name: Import Tsukuba's official KdB CSV
         if: steps.snapshot.outputs.import_required == 'true'
         env:
@@ -267,7 +270,7 @@ jobs:
     needs: prepare
     if: github.event_name == 'workflow_dispatch' && needs.prepare.outputs.crawl_mode != 'smoke_dry_run' && needs.prepare.outputs.run_track_b_proxy == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 170
+    timeout-minutes: 210
     steps:
       - uses: actions/checkout@v7
         with:

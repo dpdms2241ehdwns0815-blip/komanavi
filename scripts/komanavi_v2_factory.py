@@ -227,6 +227,82 @@ def collect_artifacts(
     return results, payload
 
 
+def render_r2_catalog_summary_table(
+    year: str,
+    results: dict,
+    manifest: dict,
+    targets: set[str],
+    track_b_result: str,
+) -> str:
+    """Render 51-school automated R2 catalog table (`대학 ID | 카탈로그 건수 | 학부율(%) | 상태 | 비고`) + totals."""
+    schools = registered_universities()
+    univs_meta = manifest.get("universities") if isinstance(manifest.get("universities"), dict) else {}
+    auto_schools = [s for s in schools if s["track"] in ("track_a_overseas", "tier0_csv")]
+    jp_only_schools = [s for s in schools if s["track"] == "track_b_jp_ip"]
+
+    lines = [
+        f"## KomaNavi {year} R2 Public Catalog Summary (Track A + Tier 0: {len(auto_schools)}개교)",
+        "",
+        "| 대학 ID | 카탈로그 건수 | 학부율(%) | 상태 | 비고 |",
+        "|---|---:|---:|---|---|",
+    ]
+
+    published_univs = 0
+    total_courses = 0
+    fac_ratios: list[float] = []
+    regression_warnings: list[str] = []
+
+    for school in auto_schools:
+        uid = str(school["id"])
+        db_uid = str(school["db_id"])
+        meta = univs_meta.get(db_uid) if isinstance(univs_meta.get(db_uid), dict) else {}
+        cnt = int(meta.get("count") or 0)
+        raw_ratio = meta.get("faculty_fill_ratio")
+        ratio = float(raw_ratio) if isinstance(raw_ratio, (int, float)) else None
+        if cnt > 0:
+            published_univs += 1
+            total_courses += cnt
+            if ratio is not None:
+                fac_ratios.append(ratio)
+
+        cur = results.get(uid, {}) if isinstance(results.get(uid), dict) else {}
+        status = str(cur.get("status") or "")
+        if not status:
+            if school["track"] == "track_a_overseas" and targets and uid not in targets:
+                status = "NOT_SELECTED"
+            else:
+                status = "PUBLISHED" if cnt > 0 else "NO_SHARD_REPORT"
+
+        notes: list[str] = []
+        if db_uid != uid:
+            notes.append(f"db_id=`{db_uid}`")
+        if school["track"] == "tier0_csv":
+            notes.append("Tier 0 KdB CSV")
+        if cur.get("reason"):
+            notes.append(str(cur["reason"])[:60])
+        if ratio is not None and cnt > 0 and ratio < 0.80:
+            notes.append("⚠️ 학부율 회귀 경고(<80%)")
+            regression_warnings.append(f"`{uid}` ({ratio:.1%})")
+        elif cnt == 0:
+            notes.append("⚠️ R2 미발행")
+
+        cnt_str = f"{cnt:,}" if cnt > 0 else "0"
+        fac_str = f"{ratio:.1%}" if ratio is not None else "—"
+        lines.append(f"| `{uid}` ({school['name']}) | {cnt_str} | {fac_str} | `{status}` | {' · '.join(notes) or '정상'} |")
+
+    avg_fac_str = f"{(sum(fac_ratios) / len(fac_ratios)):.1%}" if fac_ratios else "—"
+    lines.append(
+        f"| **합계 ({published_univs}/{len(auto_schools)}개교 발행)** | **{total_courses:,}** | **{avg_fac_str}** | **R2-First** | Track B 보류 {len(jp_only_schools)}개교: `{', '.join(s['id'] for s in jp_only_schools)}` (`{track_b_result}`) |"
+    )
+
+    if regression_warnings:
+        lines.extend([
+            "",
+            f"> ⚠️ **Faculty Quality Gate 경고:** 학부 채움률 80% 미만 감지 — {', '.join(regression_warnings)}",
+        ])
+    return "\n".join(lines)
+
+
 def coverage_report(year: str, results: dict, public: dict, targets: set[str], track_b_result: str) -> str:
     baseline = read_json(EXPECTED_COUNTS)["universities"]
     schools = registered_universities()
@@ -474,6 +550,7 @@ def consolidate(
     output("maintenance_univs", ",".join(still_waiting_maint))
     output("geo_blocked_univs", ",".join(geo_blocked_univs))
     public: dict = {}
+    manifest: dict = {}
     if not is_smoke:
         try:
             rebuild_r2_manifest_from_entries(year, allowed_db_ids={school["db_id"] for school in schools})
@@ -485,6 +562,7 @@ def consolidate(
                 year, results, {}, payload, partial_univs, targets, track_b_result,
                 relay_depth=relay_depth, shard_telemetry=shard_telemetry, crawl_mode=mode,
             ))
+            summary(render_r2_catalog_summary_table(year, results, {}, targets, track_b_result))
             summary(coverage_report(year, results, {}, targets, track_b_result))
             summary(render_github_step_summary(payload))
             raise RuntimeError(f"R2 manifest consolidation failed ({type(exc).__name__})") from None
@@ -492,6 +570,7 @@ def consolidate(
         year, results, public, payload, partial_univs, targets, track_b_result,
         relay_depth=relay_depth, shard_telemetry=shard_telemetry, crawl_mode=mode,
     ))
+    summary(render_r2_catalog_summary_table(year, results, manifest, targets, track_b_result))
     summary(coverage_report(year, results, public, targets, track_b_result))
     if still_waiting_maint:
         maint_csv = ",".join(still_waiting_maint)
@@ -499,7 +578,7 @@ def consolidate(
             "\n### Post-Maintenance Rerun Notice (09:00~09:30 JST 이후 실행)\n"
             f"- 심야 점검(`00:00~06:00 JST`, 일부 `07:00 JST`)으로 보류된 대학: `{maint_csv}`\n"
             f"- 권장 재실행 (`workflow_dispatch` `target_univs={maint_csv}` 또는 로컬 `>= 09:00 JST`): "
-            f"`python scripts/komanavi_launcher.py --univ {maint_csv} --year {year} --mode incremental`\n"
+            f"`python scripts/komanavi_launcher.py --univ {maint_csv} --year {year} --r2-direct --preflight-skip`\n"
         )
     summary(render_github_step_summary(payload))
 

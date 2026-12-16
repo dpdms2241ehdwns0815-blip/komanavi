@@ -120,16 +120,19 @@ HEAVY_UNIV_WEIGHTS: Dict[str, int] = {
     "tohoku": 2316,
     "chukyo": 2262,
     "kagoshima": 2202,
+    "kyushu": 1800,
     "kobe": 1710,
     "kindai": 1698,
+    "kokugakuin": 1620,
+    "tohokugakuin": 1500,
     "nihon": 1494,
-    "tohokugakuin": 1368,
     "kyotosangyo": 1296,
     "niigata": 1188,
     "kwansei": 1068,
     "hiroshima": 1062,
     "meijigakuin": 1044,
     "komazawa": 972,
+    "konan": 900,
     "doshisha": 852,
     "okayama": 822,
     "aoyama": 780,
@@ -148,8 +151,6 @@ HEAVY_UNIV_WEIGHTS: Dict[str, int] = {
     "shinshu": 462,
     "teikyo": 444,
     "icu": 366,
-    "kokugakuin": 366,
-    "konan": 360,
     "ryukoku": 162,
     "tsukuba": 30,
     "waseda": 290,
@@ -908,6 +909,17 @@ def run_distributed_crawl(
         if r2_direct is not None
         else (os.environ.get("KOMANAVI_R2_DIRECT", "").strip() == "1")
     )
+    if (
+        not dry_run
+        and not eff_r2_direct
+        and (
+            os.environ.get("KOMANAVI_BLOCK_SUPABASE_COURSES_WRITE", "").strip() == "1"
+            or os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
+        )
+    ):
+        raise RuntimeError(
+            "R2_FIRST_GUARD: GitHub Actions / R2-First crawls must run with --r2-direct (zero Supabase public.courses writes)."
+        )
     if eff_r2_direct:
         os.environ["KOMANAVI_R2_DIRECT"] = "1"
         os.environ["KOMANAVI_R2_RAW_ARCHIVE"] = "1"
@@ -1740,20 +1752,20 @@ def run_self_test() -> None:
             dry_run=True,
             cloud_mode=False,
             allow_jp_ip=True,
-            univs_filter=["waseda", "toyo", "kyushu", "tus", "kumamoto"],
+            univs_filter=["waseda", "toyo", "tus", "kumamoto"],
             run_cmd_fn=lambda _cmd: 0,
         )
-    assert set(filtered_geo["completed"]) == {"waseda", "toyo", "kyushu", "tus", "kumamoto"}
-    assert len(filtered_geo["completed"]) == 5
+    assert set(filtered_geo["completed"]) == {"waseda", "toyo", "tus", "kumamoto"}
+    assert len(filtered_geo["completed"]) == 4
 
     with _patch.object(sys.modules[__name__], "blocked_university_ids", return_value=frozenset()):
         cloud_geo = run_distributed_crawl(
             dry_run=True,
             cloud_mode=True,
-            univs_filter=["waseda", "toyo", "kyushu", "tus", "kumamoto", "utokyo"],
+            univs_filter=["waseda", "toyo", "tus", "kumamoto", "kyushu", "utokyo"],
         )
-    assert set(cloud_geo["geo_local_only"]) == {"waseda", "toyo", "kyushu", "tus", "kumamoto"}
-    assert cloud_geo["completed"] == ["utokyo"] and cloud_geo["failed"] == []
+    assert set(cloud_geo["geo_local_only"]) == {"waseda", "toyo", "tus", "kumamoto"}
+    assert set(cloud_geo["completed"]) == {"kyushu", "utokyo"} and cloud_geo["failed"] == []
 
     blocked_targets = [{"id": uid, "name": uid, "grade": "A", "allows_auto_crawl": True}
                        for uid in sorted(permanently_excluded_ids())]
@@ -1784,15 +1796,15 @@ def run_self_test() -> None:
         assert os.path.basename(command[2]) == "public_catalog_sync.py"
         assert command[command.index("--univ") + 1] == school["id"] and "--dry-run" in command
 
-    # Test 7: Track A includes pending setup; Track B is JP-IP only.
+    # Test 7: Track A includes 50 overseas universities (including kyushu); Track B is 4 JP-IP only.
     tr_over = run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="overseas")
     overseas = {u["id"] for u in univs if u["track"] == "track_a_overseas"}
     pending = {u["id"] for u in univs if u["engine"] == PENDING_ENGINE}
-    assert len(overseas) == 49 and set(tr_over["completed"]) == overseas - pending
+    assert len(overseas) == 50 and "kyushu" in overseas and set(tr_over["completed"]) == overseas - pending
     assert set(tr_over["crawler_setup_pending"]) == pending and tr_over["failed"] == []
     with _patch.object(sys.modules[__name__], "blocked_university_ids", return_value=frozenset()):
         tr_jp = run_distributed_crawl(dry_run=True, cloud_mode=True, r2_direct=True, track="jp_only")
-    assert set(tr_jp["completed"]) == {"kyushu", "waseda", "tus", "toyo", "kumamoto"}
+    assert set(tr_jp["completed"]) == {"waseda", "tus", "toyo", "kumamoto"}
 
     # Test 8: ritsumeikan routing to ritsumeikan_sync.py (live & dry-run) + --workers + R2 Pre-Flight skip
     rits_u = next(u for u in univs if u["id"] == "ritsumeikan")

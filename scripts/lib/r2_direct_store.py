@@ -39,7 +39,7 @@ import time
 import re
 import urllib.parse
 import uuid
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 SCRIPT_LIB_DIR = Path(__file__).resolve().parent
 SCRIPTS_DIR = SCRIPT_LIB_DIR.parent
@@ -445,6 +445,23 @@ def save_r2_university_index(
     return idx_key
 
 
+FACULTY_REGRESSION_PREV_THRESHOLD = 0.90
+FACULTY_REGRESSION_NEW_FLOOR = 0.80
+
+
+def compute_faculty_fill_ratio(records: Sequence[Dict[str, Any]]) -> Tuple[int, float]:
+    """Return `(filled_count, ratio_4dp)` for non-empty `faculty` values in a catalog record list."""
+    total = len(records)
+    if total <= 0:
+        return 0, 0.0
+    filled = sum(
+        1
+        for rec in records
+        if isinstance(rec, dict) and bool(str(rec.get("faculty") or rec.get("f") or "").strip())
+    )
+    return filled, round(filled / total, 4)
+
+
 def publish_r2_university_catalog(
     univ_id: str,
     academic_year: Any = 2026,
@@ -460,6 +477,9 @@ def publish_r2_university_catalog(
     enriched_count: Optional[int] = None,
     min_enriched_to_publish: int = 1,
     completion_ratio: Optional[float] = None,
+    min_prev_faculty_ratio: float = FACULTY_REGRESSION_PREV_THRESHOLD,
+    min_new_faculty_ratio: float = FACULTY_REGRESSION_NEW_FLOOR,
+    allow_faculty_regression: bool = False,
 ) -> Dict[str, Any]:
     """
     Build §0-2 catalog JSON bundle for `univ_id` directly from R2 `_index.json.gz`,
@@ -570,6 +590,7 @@ def publish_r2_university_catalog(
 
     ref_now = (now_jst or datetime.now(JST)).astimezone(JST)
     version = ref_now.strftime("%Y%m%d%H%M")
+    fac_filled, fac_ratio = compute_faculty_fill_ratio(records)
     bundle_bytes = _encode_json_utf8(records, separators=(",", ":"))
     bundle_sha = hashlib.sha256(bundle_bytes).hexdigest()
     bundle_key = f"catalog/{yr}/{db_uid}.v{version}-{bundle_sha[:12]}.json"
@@ -586,6 +607,37 @@ def publish_r2_university_catalog(
             *(int(meta.get(field) or 0) for meta in (prev_meta or {}, previous_entry)
               for field in ("count", "high_water_count")),
         )
+        prev_fac_ratios = [
+            float(meta["faculty_fill_ratio"])
+            for meta in (prev_meta or {}, previous_entry)
+            if isinstance(meta.get("faculty_fill_ratio"), (int, float))
+        ]
+        prev_fac_ratio = max(prev_fac_ratios) if prev_fac_ratios else 0.0
+        prev_cnt = int((prev_meta or previous_entry or {}).get("count") or 0)
+
+        if (
+            not allow_faculty_regression
+            and prev_cnt > 0
+            and prev_fac_ratio >= float(min_prev_faculty_ratio)
+            and fac_ratio < float(min_new_faculty_ratio)
+        ):
+            print(
+                f"  [R2-NO-CLOBBER] {db_uid}: blocked publish on FACULTY_QUALITY_REGRESSION "
+                f"(prev_faculty_fill_ratio={prev_fac_ratio:.1%} -> new={fac_ratio:.1%}, preserved existing count={prev_cnt}).",
+                flush=True,
+            )
+            return {
+                "university_id": db_uid,
+                "count": prev_cnt,
+                "file": (prev_meta or previous_entry or {}).get("file"),
+                "faculty_fill_ratio": fac_ratio,
+                "prev_faculty_fill_ratio": prev_fac_ratio,
+                "uploaded": False,
+                "skipped_unchanged": False,
+                "blocked_no_clobber": True,
+                "preserved_existing": True,
+                "reason": "faculty_quality_regression",
+            }
 
         if prev_meta and prev_meta.get("sha256") == bundle_sha and prev_meta.get("file"):
             return {
@@ -593,6 +645,8 @@ def publish_r2_university_catalog(
                 "count": len(records),
                 "file": prev_meta["file"],
                 "sha256": bundle_sha,
+                "faculty_fill_ratio": fac_ratio,
+                "faculty_filled_count": fac_filled,
                 "uploaded": False,
                 "skipped_unchanged": True,
                 "pruned": 0,
@@ -612,6 +666,8 @@ def publish_r2_university_catalog(
             "sha256": bundle_sha,
             "count": len(records),
             "high_water_count": high_water,
+            "faculty_filled_count": fac_filled,
+            "faculty_fill_ratio": fac_ratio,
             "bytes": len(bundle_bytes),
             "file": bundle_key,
         }
@@ -653,7 +709,8 @@ def publish_r2_university_catalog(
                 pass
 
     print(
-        f"  [R2-CATALOG-PUBLISHED] {db_uid}: count={len(records):,} file={bundle_key} pruned_old={pruned}",
+        f"  [R2-CATALOG-PUBLISHED] {db_uid}: count={len(records):,} faculty_fill={fac_ratio:.1%} "
+        f"file={bundle_key} pruned_old={pruned}",
         flush=True,
     )
     return {
@@ -661,6 +718,8 @@ def publish_r2_university_catalog(
         "count": len(records),
         "file": bundle_key,
         "sha256": bundle_sha,
+        "faculty_fill_ratio": fac_ratio,
+        "faculty_filled_count": fac_filled,
         "uploaded": True,
         "skipped_unchanged": False,
         "pruned": pruned,
@@ -950,10 +1009,12 @@ def rebuild_r2_manifest_from_entries(
     r2_client: Optional[R2SigV4Client] = None,
     now_jst: Optional[datetime] = None,
     allowed_db_ids: Optional[set[str]] = None,
+    backfill_missing_faculty_ratios: bool = True,
 ) -> Dict[str, Any]:
     """
     Merge existing `catalog/{year}/manifest.json` with all disjoint `catalog/{year}/_entries/{db_uid}.json`
     objects so parallel GitHub Actions shards + Tokyo runner never lose updates.
+    Also preserves and (when missing) computes `faculty_fill_ratio` for every published university.
     """
     r2 = _get_r2_client(r2_client)
     yr = str(academic_year).strip()
@@ -979,11 +1040,41 @@ def rebuild_r2_manifest_from_entries(
             continue
         entries_read += 1
         cur = merged.get(db_uid) or {}
-        latest = meta if str(meta.get("version") or "") >= str(cur.get("version") or "") else cur
+        latest = dict(meta if str(meta.get("version") or "") >= str(cur.get("version") or "") else cur)
+        if "faculty_fill_ratio" not in latest:
+            other = cur if latest is meta else meta
+            if isinstance(other.get("faculty_fill_ratio"), (int, float)):
+                latest["faculty_fill_ratio"] = other["faculty_fill_ratio"]
+                if "faculty_filled_count" in other:
+                    latest["faculty_filled_count"] = other["faculty_filled_count"]
         merged[db_uid] = {
             **latest,
             "high_water_count": max(int(x.get(field) or 0) for x in (meta, cur) for field in ("count", "high_water_count")),
         }
+
+    if backfill_missing_faculty_ratios:
+        missing = [
+            (uid, meta)
+            for uid, meta in merged.items()
+            if meta.get("file") and not isinstance(meta.get("faculty_fill_ratio"), (int, float))
+        ]
+        if missing:
+            def _probe_ratio(item: Tuple[str, Dict[str, Any]]) -> Tuple[str, Optional[Tuple[int, float]]]:
+                uid, meta = item
+                try:
+                    raw = r2.get_object(bkt_cat, str(meta["file"]))
+                    parsed = json.loads(raw.decode("utf-8") or "[]")
+                    recs = parsed if isinstance(parsed, list) else (parsed.get("c") or parsed.get("courses") or [])
+                    return uid, compute_faculty_fill_ratio(recs)
+                except Exception:
+                    return uid, None
+
+            with ThreadPoolExecutor(max_workers=min(8, len(missing))) as pool:
+                for uid, res in pool.map(_probe_ratio, missing):
+                    if res is not None:
+                        filled, ratio = res
+                        merged[uid]["faculty_filled_count"] = filled
+                        merged[uid]["faculty_fill_ratio"] = ratio
 
     ref_now = (now_jst or datetime.now(JST)).astimezone(JST)
     new_man = {
@@ -1000,14 +1091,18 @@ def rebuild_r2_manifest_from_entries(
         cache_control=CACHE_CONTROL_MANIFEST,
     )
     tot = sum(int(v.get("count") or 0) for v in merged.values())
+    ratios = [float(v["faculty_fill_ratio"]) for v in merged.values() if isinstance(v.get("faculty_fill_ratio"), (int, float))]
+    avg_fac = round(sum(ratios) / len(ratios), 4) if ratios else 0.0
     print(
-        f"[R2-MANIFEST-REBUILT] year={yr} universities={len(merged)} total_courses={tot:,} entries_merged={entries_read}",
+        f"[R2-MANIFEST-REBUILT] year={yr} universities={len(merged)} total_courses={tot:,} "
+        f"avg_faculty_fill={avg_fac:.1%} entries_merged={entries_read}",
         flush=True,
     )
     return {
         "academic_year": int(yr),
         "universities_count": len(merged),
         "total_courses": tot,
+        "avg_faculty_fill_ratio": avg_fac,
         "entries_merged": entries_read,
     }
 
@@ -1194,7 +1289,21 @@ def run_self_test() -> None:
         loaded_plain = load_r2_university_index("ritsumeikan", "2026", r2_client=r2, seed_from_catalog=False)
         assert "RIT-3100" in loaded_plain
 
-    print("[SELF-TEST PASSED] r2_direct_store.py verified (ChunkFlush=OK, Index=OK, Publish=OK, DiffSkip=OK, Prune=OK, Rebuild=OK, Preflight=OK, SurrogateSafe=OK, GzipPlainCompat=OK).")
+        # 10) Faculty Quality Gate (`faculty_fill_ratio` >= 90% -> < 80% blocked by R2-NO-CLOBBER)
+        good_fac_idx = {
+            f"KG-{i:03d}": {"record": course_to_catalog_record({"course_code": f"KG-{i:03d}", "title": f"科目{i}", "faculty_name": "文学部"}, "kwangaku", "2026")}
+            for i in range(10)
+        }
+        pub_good = publish_r2_university_catalog("kwangaku", "2026", index_map=good_fac_idx, r2_client=r2, lock_path=lk, now_jst=t1)
+        assert pub_good["uploaded"] is True and pub_good["faculty_fill_ratio"] == 1.0
+        bad_fac_idx = {
+            f"KG-{i:03d}": {"record": course_to_catalog_record({"course_code": f"KG-{i:03d}", "title": f"科目{i}", "faculty_name": "文学部" if i < 5 else ""}, "kwangaku", "2026")}
+            for i in range(10)
+        }
+        pub_bad = publish_r2_university_catalog("kwangaku", "2026", index_map=bad_fac_idx, r2_client=r2, lock_path=lk, now_jst=t1 + timedelta(minutes=5))
+        assert pub_bad["uploaded"] is False and pub_bad["blocked_no_clobber"] is True and pub_bad["reason"] == "faculty_quality_regression"
+
+    print("[SELF-TEST PASSED] r2_direct_store.py verified (ChunkFlush=OK, Index=OK, Publish=OK, DiffSkip=OK, Prune=OK, Rebuild=OK, Preflight=OK, SurrogateSafe=OK, GzipPlainCompat=OK, FacultyGate=OK).")
 
 
 if __name__ == "__main__":
