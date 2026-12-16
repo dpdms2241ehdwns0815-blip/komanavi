@@ -32,6 +32,7 @@ import { getUniversityMeta, normalizeUniversityCatalogId } from '@/data/universi
 import {
   GUEST_BOARD_MAX_IMAGES,
   fetchGuestPostDetail,
+  isGuestReadableBoardName,
   isGuestWritableBoardName,
 } from '@/lib/guestBoardService';
 import { hapticLight } from '@/lib/haptics';
@@ -165,6 +166,9 @@ function resolveNoticeSpotEmoji(tag?: string | null, title?: string | null): str
 
 function isUrgentNoticeTag(notice: NoticeItem): boolean {
   const text = `${notice.tag ?? ''} ${notice.title ?? ''}`;
+  if (text.includes('履修中') || text.includes('登録中の時間割')) {
+    return false;
+  }
   return Boolean(
     notice.important ||
       text.includes('交通') ||
@@ -172,6 +176,15 @@ function isUrgentNoticeTag(notice: NoticeItem): boolean {
       text.includes('出席注意') ||
       text.includes('運休')
   );
+}
+
+function isDisruptionNotice(notice: NoticeItem): boolean {
+  const tagAndTitle = `${notice.tag ?? ''} ${notice.title ?? ''}`;
+  if (tagAndTitle.includes('履修中') || tagAndTitle.includes('登録中の時間割')) {
+    return false;
+  }
+  const fullText = `${tagAndTitle} ${notice.detail ?? ''}`;
+  return /遅延|運休|見合わせ|運転見合わせ|大幅遅れ|休講|教室変更|出席注意|緊急|臨時休校|台風|警報/.test(fullText);
 }
 
 function matchesHomeNoticeFilterTab(notice: NoticeItem, tab: HomeNoticeFilterTab): boolean {
@@ -1301,6 +1314,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
     const hotBase = props.posts.filter((p) => {
       if (p.hidden || isPostAuthorBlocked(p)) return false;
+      if (props.isGuest && !isGuestReadableBoardName(p.board)) return false;
       const miniMeta = miniMetaMap[p.board];
       if (miniMeta && !canViewMiniBoardInSearch(miniMeta, miniActorId, props.isMasterUser)) return false;
       if (activeCourseTagFilter && p.courseTag !== activeCourseTagFilter) return false;
@@ -1329,7 +1343,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       }
       return (a.createdMinutesAgo ?? 0) - (b.createdMinutesAgo ?? 0);
     });
-  }, [activeCourseTagFilter, isPostAuthorBlocked, hotCategory, miniActorId, miniMetaMap, props.isMasterUser, props.posts, props.uni]);
+  }, [activeCourseTagFilter, isPostAuthorBlocked, hotCategory, miniActorId, miniMetaMap, props.isGuest, props.isMasterUser, props.posts, props.uni]);
 
   const hotTotalPages = Math.max(1, Math.ceil(hotSorted.length / HOT_PAGE_SIZE));
   const clampedHotPage = Math.min(hotPage, hotTotalPages);
@@ -1342,6 +1356,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const bq = boardSearch.trim().toLowerCase();
   const roomPosts = useMemo(() => {
     if (!activeBoardRoom) return [];
+    if (props.isGuest && !isGuestReadableBoardName(activeBoardRoom)) return [];
     const pinnedId = miniMetaMap[activeBoardRoom]?.pinnedNoticePostId;
     const raw = props.posts.filter((p) => {
       if (p.hidden || p.board !== activeBoardRoom || isPostAuthorBlocked(p)) return false;
@@ -1358,7 +1373,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       sorted.sort((a, b) => (a.id === pinnedId ? -1 : b.id === pinnedId ? 1 : 0));
     }
     return sorted;
-  }, [activeBoardRoom, activeCourseTagFilter, isPostAuthorBlocked, boardSort, bq, miniMetaMap, props.posts]);
+  }, [activeBoardRoom, activeCourseTagFilter, isPostAuthorBlocked, boardSort, bq, miniMetaMap, props.isGuest, props.posts]);
   const {
     visibleItems: progressiveRoomPosts,
     hasMore: hasMoreRoomPosts,
@@ -1400,6 +1415,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   };
 
   const openPostWithGuestMetering = async (p: PostItem) => {
+    if (props.isGuest && !isGuestReadableBoardName(p.board)) {
+      requireAuthForGuest(
+        `「${p.board}」の閲覧には、在学生認証が必要です。`,
+        '在学生認証が必要です'
+      );
+      return;
+    }
     setReplyToLabel(null);
     setMyCommentsOnly(false);
 
@@ -1429,7 +1451,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
   const openBoardRoom = (boardName: string) => {
     const dirMeta = props.boardDirectory.find((b) => b.name === boardName);
-    if (props.isGuest && dirMeta?.minor) {
+    if (props.isGuest && (dirMeta?.minor || !isGuestReadableBoardName(boardName))) {
       props.onRequireAuthGate?.(
         `「${boardName}」の閲覧には、在学生認証が必要です。`,
         '在学生認証が必要です'
@@ -2351,9 +2373,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
         const cafeteriaNotice = findShortcutNotice('cafeteria', /学食|食堂/);
         const calendarNotice = findShortcutNotice('academic_calendar', /学年暦|学事予定/);
-        const shuttleNotice =
-          findShortcutNotice('shuttle', /シャトルバス|連絡バス|学内バス/) ??
-          props.notices.find((n) => n.category === 'transit');
+        const shuttleNotice = findShortcutNotice('shuttle', /シャトルバス|連絡バス|学内バス/);
         const libraryNotice = findShortcutNotice('campus_life', /図書館|開館|学生生活|学内案内/);
 
         const openShortcut = (
@@ -2414,7 +2434,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 category: 'university',
                 noticeKind: 'shuttle',
                 campusCode: 'shuttle',
-                tag: 'シャトルバス',
+                tag: convSource.hasDedicatedShuttle ? 'シャトルバス' : '路線バス',
                 title: convSource.shuttleLabel,
                 time: 'アクセス案内',
                 detail: convSource.shuttleSummary,
@@ -2444,10 +2464,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
         return (
           <>
-            <div className="px-4 pt-1 pb-2 flex items-center justify-between gap-2">
+            <div className="px-4 pt-1 pb-2.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-[14px] font-bold text-[var(--kn-text-primary)] tracking-tight">キャンパスお知らせ</span>
-                <span className="font-num text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">
+                <span className="text-[15px] font-extrabold text-[var(--kn-text-primary)] tracking-[-0.02em]">キャンパスお知らせ</span>
+                <span className="font-num text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-[#E8F3FF] text-[#1B64DA] leading-none">
                   {stripNotices.length}
                 </span>
               </div>
@@ -2457,9 +2477,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   setNoticeFilterTab('all');
                   setAllNoticesOpen(true);
                 }}
-                className="text-[12px] font-semibold text-[var(--kn-brand)] hover:opacity-80 px-1.5 py-1 rounded-[var(--kn-radius-xs)] transition-opacity smooth-tap shrink-0"
+                className="inline-flex items-center gap-0.5 text-[12px] font-semibold text-[#3182F6] hover:opacity-80 px-1.5 py-1 rounded-[var(--kn-radius-xs)] transition-opacity smooth-tap shrink-0"
               >
-                すべて見る ›
+                <span>すべて見る</span>
+                <AppIcon name="chevronRight" className="w-3.5 h-3.5" />
               </button>
             </div>
             <div
@@ -2481,7 +2502,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 }
               }}
               style={{ WebkitOverflowScrolling: 'touch' }}
-              className="px-3.5 pb-2 flex items-stretch gap-2.5 overflow-x-auto overscroll-x-contain no-scrollbar touch-pan-x touch-pan-y cursor-grab active:cursor-grabbing"
+              className="px-3.5 pb-2.5 flex items-stretch gap-2.5 overflow-x-auto overscroll-x-contain no-scrollbar touch-pan-x touch-pan-y cursor-grab active:cursor-grabbing"
             >
               {stripNotices.map((n) => {
           const fallbackRight = formatNoticeRelativeDate(n.publishedAtIso || n.time, { now: liveNowMs });
@@ -2504,29 +2525,37 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 : null;
           const cardSubtitleLines = liveShuttleSub ? [liveShuttleSub] : card.subtitleLines;
           const lineBudget = resolveNoticeCardLineBudget(card, 'strip');
-          const tagColorClass = isUrgentNoticeTag(n)
-            ? 'text-[var(--kn-status-danger)]'
-            : 'text-[var(--kn-brand)]';
+          const isAlertNotice = isDisruptionNotice(n);
+          const cleanTag = card.tag.replace(/^[★☆]\s*/, '');
+          const isRedTag = isAlertNotice || cleanTag.includes('交通フォロー') || n.tag.includes('交通');
           return (
             <div
               key={n.id}
               onClick={() => setActiveNotice(n)}
-              className="kn-section-card snap-start w-[276px] sm:w-[308px] shrink-0 px-3 py-2.5 cursor-pointer hover:bg-[var(--kn-surface-hover)] transition-colors kn-press flex flex-col justify-between"
+              className="kn-toss-notice-card snap-start w-[272px] sm:w-[300px] shrink-0 px-4 py-3.5 cursor-pointer transition-transform duration-150 active:scale-[0.985] flex flex-col justify-between"
             >
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-2 min-w-0">
-                  <span className={`inline-flex items-center gap-1 text-[11px] font-bold shrink-0 whitespace-nowrap ${tagColorClass}`}>
-                    <span aria-hidden="true" className="native-emoji text-[12px] leading-none">
-                      {resolveNoticeSpotEmoji(n.tag, n.title)}
-                    </span>
-                    <span>{card.tag}</span>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold tracking-[-0.01em] leading-none shrink-0 whitespace-nowrap ${
+                      isRedTag ? 'bg-[#FFF0F1] text-[#F04452]' : 'bg-[#EDF4FF] text-[#1B64DA]'
+                    }`}
+                  >
+                    {isAlertNotice ? (
+                      <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-[#F04452] shrink-0" />
+                    ) : (
+                      <span aria-hidden="true" className="native-emoji text-[12px] leading-none">
+                        {resolveNoticeSpotEmoji(n.tag, n.title)}
+                      </span>
+                    )}
+                    <span>{cleanTag}</span>
                   </span>
-                  <span className="font-num text-[11px] text-[var(--kn-text-muted)] min-w-0 truncate text-right">
+                  <span className="font-num text-[11px] font-medium text-[#8B95A1] min-w-0 truncate text-right">
                     {card.headerRight}
                   </span>
                 </div>
                 <div
-                  className={`mt-1 text-[13.5px] font-bold text-[var(--kn-text-primary)] leading-[1.32] [word-break:normal] [overflow-wrap:break-word] ${
+                  className={`mt-2.5 text-[14px] font-extrabold tracking-[-0.02em] text-[var(--kn-text-primary)] leading-[1.36] [word-break:normal] [overflow-wrap:break-word] ${
                     card.isSummaryLayout
                       ? ''
                       : lineBudget.titleMaxLines === 1
@@ -2542,7 +2571,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 </div>
                 {cardSubtitleLines.length > 0 && (
                   <p
-                    className={`mt-0.5 text-[11.5px] text-[var(--kn-text-secondary)] leading-[1.35] [word-break:normal] [overflow-wrap:break-word] ${
+                    className={`mt-1 text-[12px] font-medium text-[var(--kn-text-secondary)] leading-[1.4] [word-break:normal] [overflow-wrap:break-word] ${
                       card.isSummaryLayout
                         ? lineBudget.bodyMaxLines === 1
                           ? 'line-clamp-1'
@@ -2563,8 +2592,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   </p>
                 )}
               </div>
-              <div className="mt-1.5 text-[11px] leading-none font-semibold text-[var(--kn-text-secondary)] flex items-center justify-end shrink-0">
-                <span>もっと見る ›</span>
+              <div className="mt-2.5 text-[11.5px] leading-none font-semibold text-[#6B7684] flex items-center justify-end gap-0.5 shrink-0">
+                <span>もっと見る</span>
+                <AppIcon name="chevronRight" className="w-3.5 h-3.5 opacity-75" />
               </div>
             </div>
           );
@@ -2576,7 +2606,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   key={sc.id}
                   type="button"
                   onClick={sc.onClick}
-                  className="kn-section-card py-2 px-1.5 flex items-center justify-center gap-1 text-[11.5px] font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap truncate"
+                  className="rounded-[16px] bg-[var(--kn-surface)] shadow-[0_2px_10px_-4px_rgba(25,31,40,0.06),0_1px_2px_rgba(25,31,40,0.025)] py-2.5 px-1.5 flex items-center justify-center gap-1 text-[11.5px] font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap truncate"
                 >
                   <span aria-hidden="true" className="native-emoji text-[13px] leading-none shrink-0">
                     {sc.emoji}
@@ -4834,6 +4864,14 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                                   <button
                                     type="button"
                                     onClick={() => {
+                                      if (
+                                        requireAuthForGuest(
+                                          'コメントするには在学生認証（.ac.jp）が必要です。',
+                                          '在学生認証が必要です'
+                                        )
+                                      ) {
+                                        return;
+                                      }
                                       setReplyToLabel(c.isOp ? '主' : displayAuthor);
                                       commentInputRef.current?.focus();
                                     }}
@@ -4914,14 +4952,26 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   <input
                     ref={commentInputRef}
                     type="text"
-                    value={commentInput}
-                    onChange={(e) => setCommentInput(e.target.value)}
+                    readOnly={Boolean(props.isGuest)}
+                    value={props.isGuest ? '' : commentInput}
+                    onClick={() => {
+                      if (props.isGuest) {
+                        requireAuthForGuest(
+                          'コメントするには在学生認証（.ac.jp）が必要です。',
+                          '在学生認証が必要です'
+                        );
+                      }
+                    }}
+                    onChange={(e) => {
+                      if (props.isGuest) return;
+                      setCommentInput(e.target.value);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && commentInput.trim()) {
                         if (props.isGuest && !isGuestWritableBoardName(activePost.board)) {
                           props.onRequireAuthGate?.(
-                            `「${activePost.board}」へのコメントには、在学生認証が必要です。`,
-                            'コメントするには在学生認証が必要です'
+                            'コメントするには在学生認証（.ac.jp）が必要です。',
+                            '在学生認証が必要です'
                           );
                           return;
                         }
@@ -4930,17 +4980,25 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         setReplyToLabel(null);
                       }
                     }}
-                    placeholder={activePost.isMine ? '返信を入力' : 'コメントを入力'}
-                    className="flex-1 min-w-0 rounded-full bg-[var(--kn-surface-subtle)] px-4 py-2.5 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-1 focus:ring-[var(--kn-border-strong)]"
+                    placeholder={
+                      props.isGuest
+                        ? 'コメントには在学生認証が必要です'
+                        : activePost.isMine
+                          ? '返信を入力'
+                          : 'コメントを入力'
+                    }
+                    className={`flex-1 min-w-0 rounded-full bg-[var(--kn-surface-subtle)] px-4 py-2.5 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-1 focus:ring-[var(--kn-border-strong)] ${
+                      props.isGuest ? 'cursor-pointer' : ''
+                    }`}
                   />
                   <button
                     type="button"
-                    disabled={!commentInput.trim()}
+                    disabled={!props.isGuest && !commentInput.trim()}
                     onClick={() => {
                       if (props.isGuest && !isGuestWritableBoardName(activePost.board)) {
                         props.onRequireAuthGate?.(
-                          `「${activePost.board}」へのコメントには、在学生認証が必要です。`,
-                          'コメントするには在学生認証が必要です'
+                          'コメントするには在学生認証（.ac.jp）が必要です。',
+                          '在学生認証が必要です'
                         );
                         return;
                       }
@@ -4950,7 +5008,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       setReplyToLabel(null);
                     }}
                     className={`px-4 py-2.5 rounded-full text-[13px] font-bold shrink-0 transition-colors smooth-tap ${
-                      commentInput.trim()
+                      !props.isGuest && commentInput.trim()
                         ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
                         : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)] cursor-default'
                     }`}
