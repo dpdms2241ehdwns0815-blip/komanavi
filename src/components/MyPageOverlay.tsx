@@ -410,9 +410,11 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   const byokSectionRef = useRef<HTMLDivElement | null>(null);
 
   const [cacheClearedNotice, setCacheClearedNotice] = useState(false);
+  const [showPushSettings, setShowPushSettings] = useState(false);
 
   useOverlayLock(confirmLogout, () => setConfirmLogout(false));
   useOverlayLock(confirmDelete, () => setConfirmDelete(false));
+  useOverlayLock(showPushSettings, () => setShowPushSettings(false));
   useOverlayLock(showQrModal, () => {
     setQrCameraOn(false);
     setShowQrModal(false);
@@ -966,103 +968,28 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 {cacheClearedNotice ? '削除済' : '削除'}
               </button>
             </div>
-            <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-              <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">プッシュ通知</div>
-              <SettingsToggleSwitch
-                checked={props.permPush}
-                label="プッシュ通知"
-                onToggle={props.onTogglePush}
-              />
-            </div>
-            {props.onToggleAcademicNoticePush && (
-              <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">大学学事お知らせ通知</div>
-                  <div className="text-[11px] text-[var(--kn-text-secondary)]">休講・教室変更・履修・試験</div>
+            <button
+              type="button"
+              onClick={() => setShowPushSettings(true)}
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
+            >
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">プッシュ通知</div>
+                <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 truncate">
+                  学事・学食・バス・図書館・1限リマインド
                 </div>
-                <SettingsToggleSwitch
-                  checked={props.academicNoticePush !== false}
-                  label="大学学事お知らせ通知"
-                  onToggle={props.onToggleAcademicNoticePush}
-                />
               </div>
-            )}
-            {props.onToggleConveniencePushKind && (
-              <>
-                {(
-                  [
-                    {
-                      kind: 'cafeteria' as const,
-                      emoji: '🍽️',
-                      title: '学食メニュー通知',
-                      desc: '生協食堂の日替わり・営業時間',
-                    },
-                    {
-                      kind: 'academicCalendar' as const,
-                      emoji: '📅',
-                      title: '学年暦・学事日程通知',
-                      desc: '授業開始・定期試験・休業予定',
-                    },
-                    {
-                      kind: 'shuttle' as const,
-                      emoji: '🚌',
-                      title: 'シャトル・連絡バス通知',
-                      desc: '運行区分・臨時ダイヤ・運休',
-                    },
-                    {
-                      kind: 'campusLife' as const,
-                      emoji: '📚',
-                      title: '図書館・生活案内通知',
-                      desc: '開館時間・休館・学内案内',
-                    },
-                  ] as const
-                ).map((item) => {
-                  const convPrefs = props.conveniencePushPrefs ?? DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS;
-                  const checked = convPrefs[item.kind] !== false;
-                  return (
-                    <div key={item.kind} className="px-4 py-3.5 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-[13px] font-semibold text-[var(--kn-text-primary)] flex items-center gap-1.5">
-                          <span aria-hidden="true" className="native-emoji text-[13px] leading-none">{item.emoji}</span>
-                          <span>{item.title}</span>
-                        </div>
-                        <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">{item.desc}</div>
-                      </div>
-                      <SettingsToggleSwitch
-                        checked={checked}
-                        label={item.title}
-                        onToggle={() => props.onToggleConveniencePushKind?.(item.kind)}
-                      />
-                    </div>
-                  );
-                })}
-              </>
-            )}
-            {props.onToggleFirstPeriodReminder && (
-              <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">1限 15分前リマインド</div>
-                <SettingsToggleSwitch
-                  checked={Boolean(props.firstPeriodReminder)}
-                  label="1限 15分前リマインド"
-                  onToggle={props.onToggleFirstPeriodReminder}
-                />
-              </div>
-            )}
-            {IS_DEMO_SEED_ENABLED && props.onToggleAiLiveSim && (
-              <div className="px-4 py-3.5 flex items-center justify-between gap-3 bg-[#FFF9E7]/60">
-                <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--kn-text-primary)]">
-                  <span>AIリアルタイム通知テスト</span>
-                  <span className="px-1.5 py-0.5 kn-tag crayon-yellow-badge">
-                    モック専用
-                  </span>
-                </div>
-                <SettingsToggleSwitch
-                  checked={Boolean(props.aiLiveSimEnabled)}
-                  label="AIリアルタイム通知テスト"
-                  onToggle={props.onToggleAiLiveSim}
-                />
-              </div>
-            )}
+              <span className="flex items-center gap-1.5 shrink-0">
+                <span
+                  className={`text-[12px] font-semibold ${
+                    props.permPush ? 'text-[var(--kn-status-success)]' : 'text-[var(--kn-text-secondary)]'
+                  }`}
+                >
+                  {props.permPush ? 'ON' : 'OFF'}
+                </span>
+                <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+              </span>
+            </button>
             {props.onToggleStorage && (
               <div className="px-4 py-3.5 flex items-center justify-between gap-3">
                 <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">写真・ファイルアクセス</div>
@@ -1829,6 +1756,132 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             >
               運営へ送信する
             </button>
+          </div>
+        </div>
+      )}
+
+      {showPushSettings && (
+        <div className="absolute inset-0 z-50 w-full min-w-0 max-w-full overflow-x-hidden box-border pt-[var(--sat)] bg-[var(--kn-bg)] flex flex-col anim-slide">
+          <AppHeader
+            variant="canvas"
+            title="プッシュ通知"
+            left={
+              <button
+                type="button"
+                onClick={() => setShowPushSettings(false)}
+                aria-label="戻る"
+                className="relative w-[22px] h-[22px] shrink-0 inline-flex items-center justify-center rounded-full text-[var(--kn-text-primary)] before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 smooth-tap"
+              >
+                <AppIcon name="chevronLeft" className="w-4 h-4" />
+              </button>
+            }
+          />
+          <div className="flex-1 w-full min-w-0 max-w-full min-h-0 overflow-x-hidden overflow-y-auto box-border no-scrollbar px-4 pt-1 pb-5 space-y-3.5 safe-sheet-pb">
+            <div className="kn-section-card w-full min-w-0 max-w-full box-border overflow-hidden">
+              <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">プッシュ通知</div>
+                <SettingsToggleSwitch
+                  checked={props.permPush}
+                  label="プッシュ通知"
+                  onToggle={props.onTogglePush}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="px-1 text-[12px] font-bold tracking-wide text-[var(--kn-text-secondary)]">通知の種類</div>
+              <div className="kn-section-card w-full min-w-0 max-w-full box-border divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                {props.onToggleAcademicNoticePush && (
+                  <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">大学学事お知らせ通知</div>
+                      <div className="text-[11px] text-[var(--kn-text-secondary)]">休講・教室変更・履修・試験</div>
+                    </div>
+                    <SettingsToggleSwitch
+                      checked={props.academicNoticePush !== false}
+                      label="大学学事お知らせ通知"
+                      onToggle={props.onToggleAcademicNoticePush}
+                    />
+                  </div>
+                )}
+                {props.onToggleConveniencePushKind && (
+                  <>
+                    {(
+                      [
+                        {
+                          kind: 'cafeteria' as const,
+                          emoji: '🍽️',
+                          title: '学食メニュー通知',
+                          desc: '生協食堂の日替わり・営業時間',
+                        },
+                        {
+                          kind: 'academicCalendar' as const,
+                          emoji: '📅',
+                          title: '学年暦・学事日程通知',
+                          desc: '授業開始・定期試験・休業予定',
+                        },
+                        {
+                          kind: 'shuttle' as const,
+                          emoji: '🚌',
+                          title: 'シャトル・連絡バス通知',
+                          desc: '運行区分・臨時ダイヤ・運休',
+                        },
+                        {
+                          kind: 'campusLife' as const,
+                          emoji: '📚',
+                          title: '図書館・生活案内通知',
+                          desc: '開館時間・休館・学内案内',
+                        },
+                      ] as const
+                    ).map((item) => {
+                      const convPrefs = props.conveniencePushPrefs ?? DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS;
+                      const checked = convPrefs[item.kind] !== false;
+                      return (
+                        <div key={item.kind} className="px-4 py-3.5 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-[13px] font-semibold text-[var(--kn-text-primary)] flex items-center gap-1.5">
+                              <span aria-hidden="true" className="native-emoji text-[13px] leading-none">{item.emoji}</span>
+                              <span>{item.title}</span>
+                            </div>
+                            <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">{item.desc}</div>
+                          </div>
+                          <SettingsToggleSwitch
+                            checked={checked}
+                            label={item.title}
+                            onToggle={() => props.onToggleConveniencePushKind?.(item.kind)}
+                          />
+                        </div>
+                      );
+                    })}
+                  </>
+                )}
+                {props.onToggleFirstPeriodReminder && (
+                  <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                    <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">1限 15分前リマインド</div>
+                    <SettingsToggleSwitch
+                      checked={Boolean(props.firstPeriodReminder)}
+                      label="1限 15分前リマインド"
+                      onToggle={props.onToggleFirstPeriodReminder}
+                    />
+                  </div>
+                )}
+                {IS_DEMO_SEED_ENABLED && props.onToggleAiLiveSim && (
+                  <div className="px-4 py-3.5 flex items-center justify-between gap-3 bg-[#FFF9E7]/60">
+                    <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--kn-text-primary)]">
+                      <span>AIリアルタイム通知テスト</span>
+                      <span className="px-1.5 py-0.5 kn-tag crayon-yellow-badge">
+                        モック専用
+                      </span>
+                    </div>
+                    <SettingsToggleSwitch
+                      checked={Boolean(props.aiLiveSimEnabled)}
+                      label="AIリアルタイム通知テスト"
+                      onToggle={props.onToggleAiLiveSim}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

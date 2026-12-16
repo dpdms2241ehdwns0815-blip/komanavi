@@ -1008,17 +1008,25 @@ export async function runPlanExamPlanner(params: {
     };
   }
 
-  // Try existing Edge Function mode: 'exam_planner' when UUID courseIds exist
+  // Try existing Edge Function mode: 'exam_planner' with R2 courseMetas fallback
   const uuidCourseIds = params.courses
     .map((c) => c.id)
     .filter((id): id is string => Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)));
-  if (isSupabaseConfigured && supabase && uuidCourseIds.length > 0) {
+  const courseMetas = params.courses.slice(0, 20).map((c) => ({
+    id: c.id,
+    title: c.name,
+    credits: c.credits,
+    eval_breakdown: c.evalBreakdown ?? c.examInfo,
+    exam_info: c.examInfo,
+  }));
+  if (isSupabaseConfigured && supabase && (uuidCourseIds.length > 0 || courseMetas.length > 0)) {
     try {
       const guestHeaders = await buildGuestAiHeaders({ client: supabase, requireTurnstile: true });
       const { data, error } = await supabase.functions.invoke('course-ai-tips', {
         body: {
           mode: 'exam_planner',
           courseIds: uuidCourseIds,
+          courseMetas,
           daysLeft,
         },
         ...(Object.keys(guestHeaders).length > 0 ? { headers: guestHeaders } : {}),

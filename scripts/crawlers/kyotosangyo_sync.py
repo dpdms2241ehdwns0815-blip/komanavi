@@ -33,7 +33,12 @@ GRADE = "B"
 ENTRY_URL = "https://syllabus.kyoto-su.ac.jp/syllabus_search/"
 
 
-def parse_kyotosangyo_results_html(html: str, year: str, base_url: str = ENTRY_URL) -> List[Dict[str, Any]]:
+def parse_kyotosangyo_results_html(
+    html: str,
+    year: str,
+    base_url: str = ENTRY_URL,
+    faculty_hint: Optional[str] = None,
+) -> List[Dict[str, Any]]:
     soup = BeautifulSoup(html, "lxml")
     out: Dict[str, Dict[str, Any]] = {}
     for a in soup.find_all("a", href=re.compile(r"/syllabus/html/\d+/|syllabus/html/\d+/", re.I)):
@@ -49,9 +54,15 @@ def parse_kyotosangyo_results_html(html: str, year: str, base_url: str = ENTRY_U
         row_cells = [re.sub(r"\s+", " ", td.get_text(" ", strip=True)).strip() for td in tr.find_all("td")] if tr else []
         row_ctx = " ".join(row_cells) if row_cells else title
         sem_txt = row_cells[0] if len(row_cells) >= 1 else row_ctx
-        sched_txt = row_cells[1] if len(row_cells) >= 2 else row_ctx
-        fac_txt = row_cells[2] if len(row_cells) >= 3 else None
-        prof_txt = row_cells[5] if len(row_cells) >= 6 else None
+        sched_txt = next(
+            (c for c in row_cells if re.search(r"[月火水木金土日]曜|集中", c)),
+            row_cells[1] if len(row_cells) >= 2 else row_ctx,
+        )
+        raw_fac = faculty_hint or (row_cells[2] if len(row_cells) >= 3 else None)
+        # Never store weekday/schedule strings in faculty_name
+        if raw_fac and re.search(r"[月火水木金土日]曜|^[0-9０-９]+限|^集中", raw_fac):
+            raw_fac = None
+        prof_txt = row_cells[5] if len(row_cells) >= 6 and not re.fullmatch(r"[0-9０-９]+年次", row_cells[5]) else None
         day, period = base.parse_day_period(sched_txt)
         out[code] = {
             "university_id": UNIV_ID,
@@ -59,7 +70,7 @@ def parse_kyotosangyo_results_html(html: str, year: str, base_url: str = ENTRY_U
             "semester": base.normalize_semester(sem_txt),
             "course_code": code,
             "title": title,
-            "faculty_name": fac_txt,
+            "faculty_name": raw_fac,
             "campus_name": "神山キャンパス",
             "professor_name": prof_txt,
             "day": day,
@@ -103,14 +114,17 @@ def crawl_courses(
             diag["final_url"] = page.url
             page.wait_for_timeout(800)
 
-            fac_vals: List[str] = page.evaluate(
-                "() => Array.from(document.querySelectorAll(\"select[name='kaikouGakubu'] option\")).map(o => o.value).filter(v => v && v.trim() !== '')"
-            )
-            if not fac_vals:
-                fac_vals = ["001", "004"]
-            cap = max_faculties if max_faculties > 0 else len(fac_vals)
+            fac_opts: List[Tuple[str, str]] = [
+                (str(item["v"]).strip(), str(item["t"]).strip())
+                for item in page.evaluate(
+                    "() => Array.from(document.querySelectorAll(\"select[name='kaikouGakubu'] option\")).map(o => ({v: o.value, t: (o.innerText || '').trim()})).filter(x => x.v && x.v.trim() !== '')"
+                )
+            ]
+            if not fac_opts:
+                fac_opts = [("001", ""), ("004", "")]
+            cap = max_faculties if max_faculties > 0 else len(fac_opts)
 
-            for idx, fac_val in enumerate(fac_vals[:cap]):
+            for idx, (fac_val, fac_lbl) in enumerate(fac_opts[:cap]):
                 if idx > 0:
                     page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=25000)
                     page.wait_for_timeout(500)
@@ -122,7 +136,7 @@ def crawl_courses(
                 page.wait_for_load_state("domcontentloaded")
                 html = page.content()
                 diag.update({"final_url": page.url, "body_snippet": html[:500]})
-                rows = parse_kyotosangyo_results_html(html, year, base_url=page.url)
+                rows = parse_kyotosangyo_results_html(html, year, base_url=page.url, faculty_hint=fac_lbl or None)
                 if rows:
                     diag["pages_crawled"] += 1
                     for r in rows:

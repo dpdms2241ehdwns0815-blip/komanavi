@@ -35,6 +35,29 @@ GRADE = "B"
 ENTRY_URL = "https://spoon.adm.konan-u.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006"
 
 
+_KONAN_CODE_PREFIX_FAC_MAP: Dict[str, str] = {
+    "01": "全学共通", "C1": "全学共通", "Q1": "全学共通",
+    "11": "文学部", "12": "文学部", "13": "文学部", "14": "文学部", "15": "文学部", "19": "文学部",
+    "21": "理工学部", "22": "理工学部", "23": "理工学部", "27": "理工学部", "29": "理工学部",
+    "31": "経済学部",
+    "41": "法学部",
+    "51": "経営学部", "52": "経営学部",
+    "71": "知能情報学部", "J1": "知能情報学部", "J2": "知能情報学部", "J3": "知能情報学部", "J4": "知能情報学部", "J5": "知能情報学部",
+    "81": "マネジメント創造学部",
+    "91": "フロンティアサイエンス学部",
+    "W1": "人文科学研究科", "W2": "人文科学研究科", "WA": "人文科学研究科",
+    "W5": "自然科学研究科", "W6": "自然科学研究科", "W7": "自然科学研究科", "W8": "自然科学研究科",
+    "X5": "自然科学研究科", "X6": "自然科学研究科",
+    "WF": "フロンティアサイエンス研究科",
+    "Z9": "法学研究科",
+}
+
+
+def infer_konan_faculty(course_code: str) -> Optional[str]:
+    p2 = str(course_code or "").strip().upper()[:2]
+    return _KONAN_CODE_PREFIX_FAC_MAP.get(p2)
+
+
 def parse_konan_unipa_row(
     row_text: str,
     link_text: str,
@@ -52,13 +75,14 @@ def parse_konan_unipa_row(
     day, period = base.parse_day_period(norm)
     m_cred = re.search(r"(\d+(?:\.\d+)?)\s*単位", norm)
     credits = float(m_cred.group(1)) if m_cred else 2.0
+    resolved_fac = faculty_name or infer_konan_faculty(code)
     return {
         "university_id": UNIV_ID,
         "academic_year": str(year),
         "semester": base.normalize_semester(norm),
         "course_code": code,
         "title": title,
-        "faculty_name": faculty_name,
+        "faculty_name": resolved_fac,
         "campus_name": "岡本キャンパス",
         "professor_name": None,
         "day": day,

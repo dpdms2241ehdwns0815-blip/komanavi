@@ -136,13 +136,14 @@ def extract_nagoya_course_links(html: str, base_url: str, year: str, fac_hint: O
         tr = a.find_parent("tr")
         ctx = re.sub(r"\s+", " ", tr.get_text(" ", strip=True)).strip() if tr else title
         day, period = base.parse_day_period(ctx)
+        clean_fac = re.sub(r"\s+[A-Za-z][A-Za-z0-9\s&/.,\-()]+$", "", (fac_hint or "").strip()).strip() or fac_hint
         out[code] = {
             "university_id": UNIV_ID,
             "academic_year": str(year),
             "semester": base.normalize_semester(ctx),
             "course_code": code,
             "title": title,
-            "faculty_name": fac_hint,
+            "faculty_name": clean_fac,
             "campus_name": "東山キャンパス",
             "professor_name": None,
             "day": day,

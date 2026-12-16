@@ -84,6 +84,7 @@ def _parse_okayama_rows(html: str, page_url: str, fac_lbl: str, year: str) -> Li
         )
         title = re.sub(r"\s*\([A-Za-z0-9\-]+\)\s*$", "", title).strip() or code
         day, period = base.parse_day_period(joined)
+        clean_fac = re.sub(r"^\([0-9A-Za-z]+\)\s*", "", (fac_lbl or "").strip())[:60]
         rows.append(
             {
                 "university_id": UNIV_ID,
@@ -91,7 +92,7 @@ def _parse_okayama_rows(html: str, page_url: str, fac_lbl: str, year: str) -> Li
                 "semester": base.normalize_semester(joined),
                 "course_code": code,
                 "title": title,
-                "faculty_name": fac_lbl[:60],
+                "faculty_name": clean_fac,
                 "campus_name": "津島キャンパス",
                 "professor_name": None,
                 "day": day,

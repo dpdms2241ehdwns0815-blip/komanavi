@@ -50,19 +50,22 @@ def parse_aoyama_table_html(html: str, year: str) -> Tuple[List[Dict[str, Any]],
         code = (qs.get("FN") or [""])[0].strip() or hashlib.sha1(href.encode("utf-8")).hexdigest()[:10].upper()
         cells = [re.sub(r"\s+", " ", td.get_text(" ", strip=True)).strip() for td in tr.find_all("td")]
         joined = " ".join(c for c in cells if c)
-        day, period = base.parse_day_period(cells[1] if len(cells) > 1 else joined)
-        title = cells[3] if len(cells) > 3 and cells[3] else (cells[2] if len(cells) > 2 else code)
-        prof = cells[4] if len(cells) > 4 else None
-        cr_m = re.search(r"(\d+(?:\.\d+)?)", cells[5] if len(cells) > 5 else "2")
+        # Live `#CPH1_gvw_kensaku` columns: [0]=時限([青山] 月１ （前期）), [1]=科目, [2]=教員名, [3]=単位, [4]=開講学部・学科, [5]=学年クラス, [6]=科目メッセージ
+        sched_cell = cells[0] if len(cells) > 0 else joined
+        day, period = base.parse_day_period(sched_cell if base.parse_day_period(sched_cell) != (None, None) else joined)
+        title = cells[1] if len(cells) > 1 and cells[1] else code
+        prof = cells[2] if len(cells) > 2 and cells[2] else None
+        cr_m = re.search(r"(\d+(?:\.\d+)?)", cells[3] if len(cells) > 3 else "2")
+        fac_cell = cells[4][:60] if len(cells) > 4 and cells[4] else None
         campus = "相模原キャンパス" if "相模原" in joined else ("青山キャンパス" if "青山" in joined else None)
         out.append(
             {
                 "university_id": UNIV_ID,
                 "academic_year": str(year),
-                "semester": base.normalize_semester(cells[2] if len(cells) > 2 else joined),
+                "semester": base.normalize_semester(sched_cell or joined),
                 "course_code": code,
                 "title": title,
-                "faculty_name": cells[6][:60] if len(cells) > 6 and cells[6] else None,
+                "faculty_name": fac_cell,
                 "campus_name": campus,
                 "professor_name": prof,
                 "day": day,

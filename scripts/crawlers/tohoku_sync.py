@@ -33,6 +33,55 @@ BASE_URL = "https://qsl.cds.tohoku.ac.jp/"
 FIND_URL = "https://qsl.cds.tohoku.ac.jp/syllabus/find"
 
 
+_TOHOKU_SHORT_FAC_MAP: Dict[str, str] = {
+    "文": "文学部",
+    "教": "教育学部",
+    "法": "法学部",
+    "経": "経済学部",
+    "理": "理学部",
+    "医": "医学部",
+    "歯": "歯学部",
+    "薬": "薬学部",
+    "工": "工学部",
+    "農": "農学部",
+    "全": "全学教育",
+    "国文": "国際文化研究科",
+    "環境": "環境科学研究科",
+    "生命": "生命科学研究科",
+    "医工": "医工学研究科",
+    "情報": "情報科学研究科",
+}
+_TOHOKU_CODE_PREFIX_FAC_MAP: Dict[str, str] = {
+    "AB": "農学部", "AM": "農学研究科", "AD": "農学研究科",
+    "BD": "生命科学研究科", "BM": "生命科学研究科",
+    "CB": "全学教育", "CD": "全研究科",
+    "DB": "歯学部", "DD": "歯学研究科", "DM": "歯学研究科",
+    "EB": "経済学部", "ED": "経済学研究科", "EM": "経済学研究科",
+    "GD": "環境科学研究科", "GM": "環境科学研究科",
+    "HB": "医学部保健学科",
+    "ID": "情報科学研究科", "IM": "情報科学研究科",
+    "JB": "法学部", "JM": "法学研究科", "JD": "法学研究科",
+    "KD": "国際文化研究科", "KM": "国際文化研究科",
+    "LB": "文学部", "LM": "文学研究科", "LD": "文学研究科",
+    "MB": "医学部", "MD": "医学系研究科", "MM": "医学系研究科", "M0": "医学系研究科", "M4": "医学系研究科",
+    "PB": "教育学部", "PD": "教育学研究科", "PM": "教育学研究科",
+    "SB": "理学部", "SD": "理学研究科", "SM": "理学研究科",
+    "TB": "工学部", "TD": "工学研究科", "TM": "工学研究科",
+    "WD": "医工学研究科", "WM": "医工学研究科",
+    "YB": "薬学部", "YD": "薬学研究科", "YM": "薬学研究科",
+}
+
+
+def normalize_tohoku_faculty(raw_school: Optional[str], course_code: str = "") -> Optional[str]:
+    s = re.sub(r"\s+", " ", str(raw_school or "")).strip()
+    if s:
+        if s in _TOHOKU_SHORT_FAC_MAP:
+            return _TOHOKU_SHORT_FAC_MAP[s]
+        return s[:60]
+    p2 = str(course_code or "").strip().upper()[:2]
+    return _TOHOKU_CODE_PREFIX_FAC_MAP.get(p2)
+
+
 def parse_tohoku_search_html(html: str, year: str) -> List[Dict[str, Any]]:
     soup = BeautifulSoup(html, "lxml")
     out: Dict[str, Dict[str, Any]] = {}
@@ -186,7 +235,7 @@ def crawl_courses(
                             "semester": base.normalize_semester(str(src.get("semester") or "")),
                             "course_code": code,
                             "title": str(src.get("title") or code).strip(),
-                            "faculty_name": str(src.get("school") or "")[:60] or None,
+                            "faculty_name": normalize_tohoku_faculty(src.get("school"), code),
                             "campus_name": "川内キャンパス",
                             "professor_name": str(src.get("teacher") or "")[:60] or None,
                             "day": day,

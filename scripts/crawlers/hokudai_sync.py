@@ -87,6 +87,7 @@ def _parse_hokudai_rows(html: str, page_url: str, fac_lbl: str, year: str) -> Li
         title = re.sub(r"\s*\([A-Za-z0-9\-]+\)\s*$", "", title_raw).strip() or code
         day, period = base.parse_day_period(joined)
         prof = cells[4].strip()[:80] if len(cells) > 4 and cells[4] else None
+        clean_fac = re.sub(r"^\([0-9A-Za-z]+\)\s*", "", (fac_lbl or "").strip())[:60]
         rows.append(
             {
                 "university_id": UNIV_ID,
@@ -94,7 +95,7 @@ def _parse_hokudai_rows(html: str, page_url: str, fac_lbl: str, year: str) -> Li
                 "semester": base.normalize_semester(cells[1] if len(cells) > 1 else joined),
                 "course_code": code,
                 "title": title,
-                "faculty_name": fac_lbl[:60],
+                "faculty_name": clean_fac,
                 "campus_name": "札幌キャンパス",
                 "professor_name": prof,
                 "day": day,

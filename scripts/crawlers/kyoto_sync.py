@@ -31,8 +31,29 @@ ENTRY_URL = "https://www.k.kyoto-u.ac.jp/external/open_syllabus/all"
 FALLBACK_URL = "https://www.z.k.kyoto-u.ac.jp/zenkyo/list"
 
 
+def _extract_kyoto_dept_map(soup: BeautifulSoup) -> Dict[str, str]:
+    """Map KULASIS `departmentNo` -> official `<div class="departmentName">` faculty/graduate school name."""
+    dept_map: Dict[str, str] = {}
+    for name_div in soup.select("div.departmentName"):
+        raw_lbl = re.sub(r"[＋＋+\-−]+$", "", re.sub(r"\s+", " ", name_div.get_text(" ", strip=True))).strip()
+        if not raw_lbl:
+            continue
+        sec = name_div.find_next_sibling("div", class_="departmentSection")
+        if sec is None:
+            continue
+        a = sec.find("a", href=re.compile(r"departmentNo=\d+"))
+        if a is None:
+            continue
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(a["href"]).query)
+        dno = (qs.get("departmentNo") or [""])[0].strip()
+        if dno and dno not in dept_map:
+            dept_map[dno] = raw_lbl
+    return dept_map
+
+
 def parse_kyoto_all_html(html: str, year: str, base_url: str = ENTRY_URL) -> List[Dict[str, Any]]:
     soup = BeautifulSoup(html, "lxml")
+    dept_map = _extract_kyoto_dept_map(soup)
     out: Dict[str, Dict[str, Any]] = {}
     for a in soup.find_all("a", href=re.compile(r"(la_syllabus|department_syllabus|syllabus)\?.*lectureNo=")):
         href = urllib.parse.urljoin(base_url, a["href"])
@@ -47,13 +68,14 @@ def parse_kyoto_all_html(html: str, year: str, base_url: str = ENTRY_URL) -> Lis
             continue
         ctx = re.sub(r"\s+", " ", a.parent.parent.get_text(" ", strip=True)).strip() if a.parent and a.parent.parent else title
         day, period = base.parse_day_period(ctx)
+        resolved_fac = "全学共通" if dept_no.upper() == "LA" else dept_map.get(dept_no)
         out[code] = {
             "university_id": UNIV_ID,
             "academic_year": str(year),
             "semester": base.normalize_semester(ctx),
             "course_code": code,
             "title": title,
-            "faculty_name": "全学共通" if dept_no.upper() == "LA" else None,
+            "faculty_name": resolved_fac,
             "campus_name": "吉田キャンパス",
             "professor_name": None,
             "day": day,

@@ -539,9 +539,23 @@ Deno.serve(async (req: Request) => {
       const courseIds: string[] = Array.isArray(body.courseIds)
         ? body.courseIds.filter((id: unknown) => typeof id === "string" && UUID_RE.test(id)).slice(0, 20)
         : [];
+      const rawCourseMetas: Array<Record<string, unknown>> = Array.isArray(body.courseMetas)
+        ? body.courseMetas
+            .filter((m: unknown): m is Record<string, unknown> => Boolean(m && typeof m === "object"))
+            .slice(0, 20)
+        : [];
+      const normalizedCourseMetas = rawCourseMetas
+        .map((m) => ({
+          id: typeof m.id === "string" ? m.id : "",
+          title: String(m.title ?? m.name ?? "").trim(),
+          credits: Number(m.credits ?? 2) || 2,
+          eval_breakdown: String(m.eval_breakdown ?? m.evalBreakdown ?? "公開シラバス準拠"),
+          exam_info: String(m.exam_info ?? m.examInfo ?? "公開シラバス準拠"),
+        }))
+        .filter((m) => m.title.length > 0);
       const daysLeft = Number(body.daysLeft ?? 3);
-      if (courseIds.length === 0) {
-        return jsonResponse({ ok: false, error: "Valid courseIds are required" }, 400);
+      if (courseIds.length === 0 && normalizedCourseMetas.length === 0) {
+        return jsonResponse({ ok: false, error: "Valid courseIds or courseMetas are required" }, 400);
       }
       if (!hasByokKey) {
         if (!geminiKey) {
@@ -553,13 +567,26 @@ Deno.serve(async (req: Request) => {
         const turnstileBlocked = await enforceGuestTurnstile(caller);
         if (turnstileBlocked) return turnstileBlocked;
       }
-      const { data: courses } = await supabase
-        .from("courses")
-        .select("id, title, credits, eval_breakdown, exam_info")
-        .in("id", courseIds);
+      const dbCourses: Array<Record<string, unknown>> =
+        courseIds.length > 0
+          ? ((
+              await supabase
+                .from("courses")
+                .select("id, title, credits, eval_breakdown, exam_info")
+                .in("id", courseIds)
+            ).data ?? [])
+          : [];
+      const dbIds = new Set(dbCourses.map((c) => String(c.id ?? "")));
+      const mergedCourses: Array<Record<string, unknown>> = [
+        ...dbCourses,
+        ...normalizedCourseMetas.filter((m) => !m.id || !dbIds.has(m.id)),
+      ].slice(0, 20);
+      if (mergedCourses.length === 0) {
+        return jsonResponse({ ok: false, error: "Course metadata not found for exam planner" }, 404);
+      }
       try {
         const aiRes = await callGeminiNeonJSON(
-          buildExamPlannerPromptJP(courses ?? [], daysLeft),
+          buildExamPlannerPromptJP(mergedCourses, daysLeft),
           activeApiKey,
           {
             preferredModels: activeModels,
@@ -791,25 +818,60 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const { data: course, error: courseErr } = await supabase
+    const { data: course } = await supabase
       .from("courses")
       .select(
         "id, university_id, course_code, title, professor_name, campus_name, academic_year, semester, eval_breakdown, exam_info, attendance_policy, syllabus_url, syllabus_storage_path, raw_syllabus_text, universities(name)"
       )
       .eq("id", courseId)
-      .single();
+      .maybeSingle();
 
-    if (courseErr || !course) {
+    let resolvedCourse: Record<string, unknown>;
+    let syllabus: { text: string; source: string };
+    let univName: string;
+
+    if (course) {
+      resolvedCourse = course;
+      syllabus = await resolveFullSyllabusText(supabase, course);
+      univName = (course.universities as { name?: string } | null)?.name ?? course.university_id;
+    } else if (body.courseMeta && typeof body.courseMeta === "object") {
+      const meta = body.courseMeta as {
+        universityName?: string;
+        courseTitle?: string;
+        professor?: string;
+        campus?: string;
+        semester?: string;
+        evalBreakdown?: string;
+        examInfo?: string;
+        attendancePolicy?: string;
+        syllabusUrl?: string;
+      };
+      resolvedCourse = {
+        id: courseId,
+        university_id: typeof body.universityId === "string" ? body.universityId : "unknown",
+        course_code: typeof body.courseCode === "string" ? body.courseCode : "",
+        title: meta.courseTitle ?? "講義",
+        professor_name: meta.professor ?? "担当教員",
+        campus_name: meta.campus ?? "公開シラバス準拠",
+        academic_year: "2026",
+        semester: meta.semester ?? "春学期",
+        eval_breakdown: meta.evalBreakdown ?? "公開シラバス準拠",
+        exam_info: meta.examInfo ?? "公開シラバス準拠",
+        attendance_policy: meta.attendancePolicy ?? "公開シラバス準拠",
+        syllabus_url: meta.syllabusUrl ?? null,
+      };
+      syllabus = await resolveFullSyllabusText(supabase, resolvedCourse);
+      univName = meta.universityName ?? (typeof body.universityId === "string" ? body.universityId : "大学");
+    } else {
+      // Release pending lock row so caller is not blocked for 90s on missing course
+      await supabase.from("course_ai_tips").delete().eq("course_id", courseId).eq("status", "pending");
       return jsonResponse({ ok: false, error: "Course not found" }, 404);
     }
-
-    const syllabus = await resolveFullSyllabusText(supabase, course);
-    const univName = (course.universities as { name?: string } | null)?.name ?? course.university_id;
 
     let aiRes: { data: AiTipsPayloadJP; modelUsed: string; fallbackUsed: boolean };
     try {
       aiRes = await callGeminiNeonJSON<AiTipsPayloadJP>(
-        buildTipsPromptJP(univName, course, syllabus.text, realReviews ?? []),
+        buildTipsPromptJP(univName, resolvedCourse, syllabus.text, realReviews ?? []),
         activeApiKey,
         {
           preferredModels: activeModels,
@@ -817,13 +879,13 @@ Deno.serve(async (req: Request) => {
           fallbackOn404: hasByokKey,
         }
       );
+      validateTipsJP(aiRes.data);
     } catch (err) {
+      await supabase.from("course_ai_tips").delete().eq("course_id", courseId).eq("status", "pending");
       // No Silent Billing Fallback: return BYOK error immediately
       if (hasByokKey) return buildByokErrorResponse(err);
       throw err;
     }
-
-    validateTipsJP(aiRes.data);
 
     const guard = evaluateCacheWriteGuard({
       existingStatus: cached?.status ?? null,

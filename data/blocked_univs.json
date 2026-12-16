@@ -24,17 +24,6 @@
       "dom_snippet": "[FAILED] univ=toyo engine=toyonet_g reason=empty_course_list courses=0 avg_chars=0 status_code=200 final_url=https://g-sys.toyo.ac.jp/syllabus/\n  body[:500]='사이트에 연결할 수 없음\\n\\n연결이 재설정되었습니다.\\n\\n다음 방법을 시도해 보세요.\\n\\n연결 확인\\n프록시 및 방화벽 확인\\nWindows 네트워크 진단 프로그램 실행\\nERR_CONNECTION_RESET\\n새로고침\\n세부정보'\n[SUMMARY_JSON] {\"univ_id\": \"toyo\", \"engine\": \"toyonet_g\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": 200, \"final_url\": \"https://g-sys.toyo.ac.jp/syllabus/\", \"error\": \"empty_course_list\", \"elapsed_sec\": 16.91}\n\n"
     },
     {
-      "univ_id": "kyushu",
-      "status": "blocked_3x",
-      "classification": "EXTERNAL_GEO_OR_NETWORK_TIMEOUT",
-      "http_status": null,
-      "final_url": "",
-      "crawled": 0,
-      "avg_detail_chars": 0,
-      "error": "HTTPSConnectionPool(host='ku-portal.kyushu-u.ac.jp', port=443): Max retries exceeded with url: /campusweb/slbsskgr.do (Caused by ConnectTimeoutError(<HTTPSConnection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1b93f9c7ad0>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)'))",
-      "dom_snippet": "Connection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1b93f9c7ad0>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)')) courses=0 avg_chars=0 status_code=None final_url=\n  body[:500]=''\n[SUMMARY_JSON] {\"univ_id\": \"kyushu\", \"engine\": \"campusmate_do\", \"status\": \"failed\", \"crawled\": 0, \"synced\": 0, \"skipped_unchanged\": 0, \"avg_detail_chars\": 0, \"sample_rakutan_scores\": [], \"sample_tags\": {}, \"http_status\": null, \"final_url\": \"\", \"error\": \"HTTPSConnectionPool(host='ku-portal.kyushu-u.ac.jp', port=443): Max retries exceeded with url: /campusweb/slbsskgr.do (Caused by ConnectTimeoutError(<HTTPSConnection(host='ku-portal.kyushu-u.ac.jp', port=443) at 0x1b93f9c7ad0>, 'Connection to ku-portal.kyushu-u.ac.jp timed out. (connect timeout=25.0)'))\", \"elapsed_sec\": 21.07}\n\n"
-    },
-    {
       "univ_id": "tus",
       "status": "blocked_3x",
       "classification": "EXTERNAL_GEO_OR_NETWORK_TIMEOUT",

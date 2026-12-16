@@ -40,7 +40,11 @@ _RE_REFER_CALL = re.compile(
 )
 
 
-def parse_sophia_list_html(html: str, year: str) -> Tuple[List[Dict[str, Any]], Dict[str, str], Optional[str]]:
+def parse_sophia_list_html(
+    html: str,
+    year: str,
+    faculty_map: Optional[Dict[str, str]] = None,
+) -> Tuple[List[Dict[str, Any]], Dict[str, str], Optional[str]]:
     """Parse CampusSquare search results table rows + ReferForm defaults + next paging link."""
     soup = BeautifulSoup(html, "lxml")
     ref_form = soup.find("form", {"name": "ReferForm"})
@@ -71,6 +75,7 @@ def parse_sophia_list_html(html: str, year: str) -> Tuple[List[Dict[str, Any]], 
         if not code or not title:
             continue
         day, period = base.parse_day_period(sched_txt)
+        resolved_fac = (faculty_map or {}).get(r_jscd) or r_jscd or None
         out.append(
             {
                 "university_id": UNIV_ID,
@@ -78,7 +83,7 @@ def parse_sophia_list_html(html: str, year: str) -> Tuple[List[Dict[str, Any]], 
                 "semester": base.normalize_semester(semester_txt),
                 "course_code": code,
                 "title": title,
-                "faculty_name": r_jscd or None,
+                "faculty_name": resolved_fac,
                 "campus_name": "四谷キャンパス",
                 "professor_name": prof or None,
                 "day": day,
@@ -104,6 +109,33 @@ def parse_sophia_list_html(html: str, year: str) -> Tuple[List[Dict[str, Any]], 
             break
 
     return out, ref_defaults, next_href
+
+
+def _extract_faculty_map(html: str) -> Dict[str, str]:
+    """Extract `jikanwariShozokuCodes` value -> Japanese faculty/department label from `#shozokuDiv`."""
+    soup = BeautifulSoup(html, "lxml")
+    fmap: Dict[str, str] = {}
+    for cb in soup.select("input[name='jikanwariShozokuCodes']"):
+        val = str(cb.get("value") or "").strip()
+        if not val or val in fmap:
+            continue
+        parts: List[str] = []
+        sib = cb.next_sibling
+        while sib is not None:
+            nm = getattr(sib, "name", None)
+            if nm in ("br", "div"):
+                break
+            if nm == "input":
+                if (sib.get("type") or "").lower() != "hidden":
+                    break
+            else:
+                txt = sib.get_text(" ", strip=True) if hasattr(sib, "get_text") else str(sib)
+                parts.append(txt)
+            sib = sib.next_sibling
+        lbl = re.sub(r"\s+", " ", "".join(parts)).strip()
+        if lbl:
+            fmap[val] = lbl
+    return fmap
 
 
 def _extract_faculty_groups(html: str) -> List[str]:
@@ -188,6 +220,7 @@ def crawl_courses(
     if st0 >= 400 or not html0 or "sso.sophia.ac.jp" in fu0:
         return [], diag
 
+    fac_map = _extract_faculty_map(html0)
     fac_codes = _extract_faculty_groups(html0)
     if max_faculties == 1 and fac_codes:
         fac_groups = [fac_codes[:3]]
@@ -216,7 +249,7 @@ def crawl_courses(
         guard = PaginationGuard(max_pages=max_pages)
         grp_count = 0
         while cur_html:
-            rows, r_d, next_href = parse_sophia_list_html(cur_html, year)
+            rows, r_d, next_href = parse_sophia_list_html(cur_html, year, faculty_map=fac_map)
             if r_d:
                 ref_template = r_d
             if not guard.should_continue([r["course_code"] for r in rows]):

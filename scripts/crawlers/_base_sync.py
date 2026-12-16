@@ -138,7 +138,7 @@ _FACULTY_STOP_LABELS = (
     "Subject Code", "Course Code", "Course Number", "Academic Year",
 )
 _FACULTY_UNIT_HINT_RE = re.compile(
-    r"(?:学部|学群|学域|研究科|学類|学院|学環|学科|専攻|全学|共通|教養|課程|センター|教育|科目|前期課程|後期課程)"
+    r"(?:学部|学群|学域|研究科|学類|学院|学環|学科|専攻|全学|共通|教養|課程|講座|センター|教育|科目|前期課程|後期課程)"
 )
 
 
@@ -218,7 +218,46 @@ def extract_faculty_from_detail_text(full_text: str) -> Optional[str]:
                 if merged:
                     return merged
 
-    # 4. Generic labeled key -> value lines (Gakushuin, Rikkyo, Kagoshima, and future portals)
+    # 3b. Chuo horizontal table: headers `授業科目名 / 年度 / 学期 / 開講曜日・時限 / 学部・研究科など / ... / 単位数` followed by values at same offset
+    for idx, ln in enumerate(lines[:50]):
+        if ln == "学部・研究科など":
+            hdr_start = idx
+            while hdr_start > 0 and lines[hdr_start - 1] in ("開講曜日・時限", "学期", "年度", "授業科目名"):
+                hdr_start -= 1
+            hdr_end = idx
+            while hdr_end + 1 < len(lines) and lines[hdr_end + 1] in ("担当教員", "教員カナ氏名", "配当年次", "単位数"):
+                hdr_end += 1
+            offset = idx - hdr_start
+            val_idx = hdr_end + 1 + offset
+            if hdr_end > idx and val_idx < len(lines):
+                cand = _clean_extracted_faculty(lines[val_idx])
+                if cand:
+                    return cand
+
+    # 3c. Senshu syllabus detail (`配 当` line + `職名／担当教員` faculty prefix fallback)
+    if any("専修大学" in ln for ln in lines[:4]):
+        haito_facs: List[str] = []
+        for idx, ln in enumerate(lines[:30]):
+            if re.sub(r"\s+", "", ln) == "配当" and idx + 1 < len(lines):
+                val = lines[idx + 1]
+                for m_fac in re.finditer(r"([^\s・／/、,（）()0-9０-９]+?(?:学部|研究科|課程))", val):
+                    c_fac = _clean_extracted_faculty(m_fac.group(1))
+                    if c_fac:
+                        haito_facs.append(c_fac)
+                break
+        if haito_facs:
+            merged = merge_faculty_names(None, ",".join(haito_facs))
+            if merged:
+                return merged
+        for idx, ln in enumerate(lines[:20]):
+            if ln == "職名／担当教員" and idx + 1 < len(lines):
+                m_fac = re.match(r"^([^\s　]+?(?:学部|研究科|センター))", lines[idx + 1])
+                if m_fac:
+                    cand = _clean_extracted_faculty(m_fac.group(1))
+                    if cand:
+                        return cand
+
+    # 4. Generic labeled key -> value lines (Gakushuin, Rikkyo, Kagoshima, Kyoto Sangyo, and future portals)
     label_prefixes = (
         "科目設置学部/College",
         "科目設置学部/",
@@ -227,6 +266,7 @@ def extract_faculty_from_detail_text(full_text: str) -> Optional[str]:
         "開設部門",
         "開講所属",
         "開講学部・研究科",
+        "開講学部等",
         "開講学部",
         "開設学部",
         "対象学部",

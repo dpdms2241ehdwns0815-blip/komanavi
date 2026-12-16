@@ -183,17 +183,36 @@ def _seikei_http(school, *, year, max_pages, max_details, delay, dry_run, existi
 
     collected = {}
     observed_once = False
-    for k_val, k_label in faculty_slices:
+    for slice_idx, (k_val, k_label) in enumerate(faculty_slices):
         remaining_pages = max(1, page_limit - diag["pages_crawled"]) if page_limit < 10_000 else page_limit
         if diag["pages_crawled"] >= page_limit:
             break
-        action = base_action
-        url = entry_url
-        data = dict(base_data)
+        if slice_idx > 0:
+            # CampusMate invalidates prior search form timestamps/session state after pagination;
+            # re-fetch the entry form so slices #2..#N get a fresh timestamp and action URL.
+            st_ref, ref_url, ref_html, _ = http.fetch(school["url"])
+            if st_ref >= 400 or not ref_html:
+                continue
+            ref_soup = BeautifulSoup(ref_html, "html.parser")
+            ref_form = ref_soup.find("form")
+            if ref_form is None:
+                continue
+            action, data = http.extract_form_payload(ref_html, str(year))
+            for field in ref_form.select("select[name]"):
+                option = field.select_one("option[selected]") or field.select_one("option")
+                if option is not None:
+                    data[field["name"]] = str(option.get("value") or "")
+            data.update({"value(nendo)": str(year), "value(methodname)": "sylkougi_search", "buttonName": "searchKougi"})
+            url = ref_url
+        else:
+            action = base_action
+            url = entry_url
+            data = dict(base_data)
         if k_val:
             data["value(kaisyocd)"] = k_val
         slice_seen = set()
         pagination = PaginationGuard(max_pages=remaining_pages, duplicate_limit=1)
+        page_size = "20"
         for number in range(1, remaining_pages + 1):
             status, url, html, _ = http.fetch(urljoin(url, action), method="POST", data=data)
             diag.update(http_status=status, final_url=url, raw_html=html)
@@ -206,6 +225,21 @@ def _seikei_http(school, *, year, max_pages, max_details, delay, dry_run, existi
                 )
             if status >= 400:
                 break
+            counter = base.parse_site_reported_total(html)
+            if number == 1 and (counter is None or counter > 20) and "maxDispListCount" in html and 'value="200"' in html:
+                act200, d200 = http.extract_form_payload(html, str(year))
+                d200.pop("dummy", None)
+                d200.pop("value(methodname)", None)
+                d200.update({
+                    "value(pageCount)": "", "value(maxCount)": "200",
+                    "navigateKougiList": "dummy", "maxDispListCount": "200",
+                })
+                st200, u200, h200, _ = http.fetch(urljoin(url, act200), method="POST", data=d200)
+                if st200 < 400 and h200 and "slbssbdr.do" in h200:
+                    url, html = u200, h200
+                    page_size = "200"
+                    diag.update(http_status=st200, final_url=url, raw_html=html)
+                    counter = base.parse_site_reported_total(html) or counter
             rows = _campusmate_rows(school, year, html, url)
             if not pagination.should_continue([row["course_code"] for row in rows]):
                 break
@@ -220,16 +254,23 @@ def _seikei_http(school, *, year, max_pages, max_details, delay, dry_run, existi
                 else:
                     collected[code] = row
             diag["pages_crawled"] += 1
-            counter = base.parse_site_reported_total(html)
             if counter is not None and len(slice_seen) >= counter:
                 break
             if number >= remaining_pages:
                 break
             action, data = http.extract_form_payload(html, str(year))
-            data.update({
-                "value(pageCount)": str(number + 1), "value(maxCount)": data.get("value(maxCount)") or "20",
-                "navigateKougiList": "navigateKougiList", "dummy": "dummy",
-            })
+            if page_size == "200":
+                data.pop("dummy", None)
+                data.pop("value(methodname)", None)
+                data.update({
+                    "value(pageCount)": str(number + 1), "value(maxCount)": "200",
+                    "navigateKougiList": "dummy", "maxDispListCount": "200",
+                })
+            else:
+                data.update({
+                    "value(pageCount)": str(number + 1), "value(maxCount)": data.get("value(maxCount)") or "20",
+                    "navigateKougiList": "navigateKougiList", "dummy": "dummy",
+                })
             if delay:
                 time.sleep(delay)
     base.enrich_courses_http(http, list(collected.values()), delay_sec=eff_delay,
@@ -1003,27 +1044,22 @@ async def _unipa_parallel_async(school, *, year, page_limit, detail_limit, dry_r
                     await y_inp.fill(str(year))
                     await y_inp.press("Tab")
                 if cgks_val:
+                    # Do NOT dispatch synthetic 'change' event on PrimeFaces cgks select:
+                    # it triggers an intermediate cascading AJAX POST + ui-blockui overlay that races funcForm:search.
                     await pg.evaluate(
                         """(val) => {
                             const sel = document.getElementById('funcForm:cgksSearchType0_input');
-                            if (sel) { sel.value = val; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+                            if (sel) sel.value = val;
                         }""",
                         cgks_val,
                     )
-                    try:
-                        await pg.wait_for_function(
-                            "() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()",
-                            timeout=10000,
-                        )
-                    except Exception:
-                        pass
                 if semester is not None:
                     await pg.locator("[id='funcForm:kaikoGakki_input']").select_option(semester, force=True)
                 if weekday is not None:
                     await pg.locator(f"[id='funcForm:yobiList:{weekday}']").evaluate(
                         "(input) => input.closest('.ui-chkbox').querySelector('.ui-chkbox-box').click()"
                     )
-                async with pg.expect_response(_is_kmh_post, timeout=20000) as submitted:
+                async with pg.expect_response(_is_kmh_post, timeout=45000) as submitted:
                     await pg.locator("[id='funcForm:search']").click()
                 sub_resp = await submitted.value
                 if is_primary:
@@ -1032,7 +1068,20 @@ async def _unipa_parallel_async(school, *, year, page_limit, detail_limit, dry_r
                     if is_primary:
                         diag["raw_html"] = await pg.content()
                     return False
-                await pg.locator("a[id$=':jugyoKmkName']").first.or_(pg.locator(".ui-paginator-current:visible").first).first.wait_for(timeout=15000)
+                try:
+                    await pg.locator(
+                        "a[id$=':jugyoKmkName'], .ui-paginator-current:visible, .ui-messages-warn:visible, .ui-messages-error:visible, .ui-messages-info:visible"
+                    ).first.wait_for(timeout=8000)
+                except Exception:
+                    return False
+                has_rows = await pg.locator("a[id$=':jugyoKmkName']").count() > 0
+                if not has_rows:
+                    msg_txt = await pg.evaluate(
+                        "() => Array.from(document.querySelectorAll('.ui-messages, .ui-message')).map(e => (e.innerText||'').trim()).join(' ')"
+                    )
+                    if any(k in msg_txt for k in ("0件", "該当", "見つかりません", "存在しません")):
+                        return "empty"
+                    return False
                 return True
             except Exception as exc:
                 last_exc = exc
@@ -1074,9 +1123,11 @@ async def _unipa_parallel_async(school, *, year, page_limit, detail_limit, dry_r
                 statuses = await asyncio.gather(
                     *(_open_and_search(pg, semester, weekday, cgks_val=cgks_val, is_primary=(idx == 0), stagger_sec=idx * 0.25) for idx, pg in enumerate(pages))
                 )
+                if statuses[0] == "empty":
+                    return True
                 if not statuses[0]:
                     return False
-                active_pages = [pg for pg, ok in zip(pages, statuses) if ok]
+                active_pages = [pg for pg, ok in zip(pages, statuses) if ok is True]
                 main_pg = active_pages[0]
                 listing = await main_pg.content()
                 pag = main_pg.locator(".ui-paginator-current:visible").first
@@ -1255,17 +1306,10 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                     page.evaluate(
                         """(val) => {
                             const sel = document.getElementById('funcForm:cgksSearchType0_input');
-                            if (sel) { sel.value = val; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+                            if (sel) sel.value = val;
                         }""",
                         cgks_val,
                     )
-                    try:
-                        page.wait_for_function(
-                            "() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()",
-                            timeout=10000,
-                        )
-                    except Exception:
-                        pass
                 if semester is not None:
                     semester_field.select_option(semester, force=True)
                 if weekday is not None:
@@ -1274,17 +1318,26 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                     )
                 if keyword:
                     page.locator("[id='funcForm:jugyoKamoku']").fill(keyword)
-                with page.expect_response(primeface_post, timeout=22000) as submitted:
+                with page.expect_response(primeface_post, timeout=50000) as submitted:
                     search_button.click()
                 diag["http_status"] = submitted.value.status
                 if submitted.value.status >= 400:
                     diag["raw_html"] = page.content()
                     return False
                 try:
-                    links.first.or_(paginator).first.wait_for(timeout=18000)
+                    page.locator(
+                        "a[id$=':jugyoKmkName'], .ui-paginator-current:visible, .ui-messages-warn:visible, .ui-messages-error:visible, .ui-messages-info:visible"
+                    ).first.wait_for(timeout=18000)
                 except BrowserTimeout:
                     diag["body_snippet"] = page.locator("body").inner_text()[-500:]
                     diag["raw_html"] = page.content()
+                    return False
+                if links.count() == 0:
+                    msg_txt = page.evaluate(
+                        "() => Array.from(document.querySelectorAll('.ui-messages, .ui-message')).map(e => (e.innerText||'').trim()).join(' ')"
+                    )
+                    if any(k in msg_txt for k in ("0件", "該当", "見つかりません", "存在しません")):
+                        return "empty"
                     return False
                 return True
 
@@ -1385,20 +1438,27 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                         if idx_f > 0 and not open_search():
                             break
                         rem = max(1, page_limit - diag["pages_crawled"])
-                        if apply_search("", None, cgks_val=cgks_val):
+                        res0 = apply_search("", None, cgks_val=cgks_val)
+                        if res0 == "empty":
+                            continue
+                        if res0:
                             read_pages("", None, rem, cgks_val=cgks_val, faculty_name=fac_label)
                         else:
                             for semester in ("01", "02"):
                                 if diag["pages_crawled"] >= page_limit or not open_search():
                                     break
                                 rem = max(1, page_limit - diag["pages_crawled"])
-                                if apply_search(semester, None, cgks_val=cgks_val):
+                                res1 = apply_search(semester, None, cgks_val=cgks_val)
+                                if res1 == "empty":
+                                    continue
+                                if res1:
                                     read_pages(semester, None, rem, cgks_val=cgks_val, faculty_name=fac_label)
                                 else:
                                     for weekday in range(7):
                                         if diag["pages_crawled"] >= page_limit or not open_search():
                                             break
-                                        if apply_search(semester, weekday, cgks_val=cgks_val):
+                                        res2 = apply_search(semester, weekday, cgks_val=cgks_val)
+                                        if res2 is True:
                                             read_pages(
                                                 semester, weekday, max(1, page_limit - diag["pages_crawled"]),
                                                 cgks_val=cgks_val, faculty_name=fac_label,

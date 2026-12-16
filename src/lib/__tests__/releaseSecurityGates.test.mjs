@@ -153,6 +153,8 @@ test('Android declared permissions are backed by app features or platform requir
     .join('\n');
   const evidence = new Map([
     ['android.permission.INTERNET', /SUPABASE_URL|https:\/\//],
+    ['android.permission.FOREGROUND_SERVICE', /TimedLocationShare|startTimedLocationShare/],
+    ['android.permission.FOREGROUND_SERVICE_LOCATION', /FOREGROUND_SERVICE_LOCATION|TimedLocationShare/],
     ['android.permission.ACCESS_COARSE_LOCATION', /Geolocation|Location/],
     ['android.permission.ACCESS_FINE_LOCATION', /Geolocation/],
     ['android.permission.POST_NOTIFICATIONS', /Notifications\.requestPermissions|PushNotifications\.requestPermissions/],

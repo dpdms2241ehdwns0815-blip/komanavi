@@ -40,19 +40,30 @@ def parse_chuo_list_html(html: str, year: str) -> List[Dict[str, Any]]:
         m_id = re.search(r"id=(\d+)", href)
         code = f"CHUO-{m_id.group(1)}" if m_id else hashlib.sha1(href.encode("utf-8")).hexdigest()[:10].upper()
         cells = [re.sub(r"\s+", " ", td.get_text(" ", strip=True)).strip() for td in tr.find_all("td")]
-        title = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip()
+        link_txt = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip()
+        # Live table columns: [0]=学部・研究科, [1]=授業科目名, [2]=学期名称, [3]=授業担当教員, [4]=配当年次, [5]=単位数, [6]=詳細
+        if len(cells) >= 6 and link_txt in ("詳細", "シラバス", "表示"):
+            fac_txt = cells[0] or None
+            title = cells[1] or link_txt
+            sem_txt = cells[2]
+            prof_txt = cells[3] or None
+        else:
+            title = link_txt
+            fac_txt = cells[0] if (len(cells) > 1 and cells[0] != title) else (cells[1] if len(cells) > 1 and cells[1] != title else None)
+            sem_txt = cells[2] if len(cells) > 2 else " ".join(cells)
+            prof_txt = cells[3] if len(cells) > 3 else None
         joined = " ".join(cells)
         day, period = base.parse_day_period(joined)
         out.append(
             {
                 "university_id": UNIV_ID,
                 "academic_year": str(year),
-                "semester": base.normalize_semester(joined),
+                "semester": base.normalize_semester(sem_txt or joined),
                 "course_code": code,
                 "title": title,
-                "faculty_name": cells[1] if len(cells) > 1 else None,
+                "faculty_name": fac_txt,
                 "campus_name": None,
-                "professor_name": cells[3] if len(cells) > 3 else None,
+                "professor_name": prof_txt,
                 "day": day,
                 "period": period,
                 "room": "公開シラバス準拠",
