@@ -54,6 +54,15 @@ from lib.r2_direct_store import (  # noqa: E402
 
 
 class TestCompletenessOracle(unittest.TestCase):
+    def setUp(self) -> None:
+        env_patch = patch.dict(
+            os.environ,
+            {"KOMANAVI_R2_DIRECT": "0", "KOMANAVI_BLOCK_SUPABASE_COURSES_WRITE": "0"},
+            clear=False,
+        )
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
+
     def test_total_parser_and_priority(self):
         for html in (
             "総件数：１，２５０件", "検索結果 <b>1,250</b>件", "該当件数 1,250件",
@@ -294,6 +303,15 @@ class _InMemoryR2(R2SigV4Client):
 
 
 class TestFailureGuard(unittest.TestCase):
+    def setUp(self) -> None:
+        env_patch = patch.dict(
+            os.environ,
+            {"KOMANAVI_R2_DIRECT": "0", "KOMANAVI_BLOCK_SUPABASE_COURSES_WRITE": "0"},
+            clear=False,
+        )
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
+
     def test_1_night_maintenance_jst_0300_and_8_cut(self) -> None:
         """① JST 03:00 점검 문구 응답 → NIGHT_MAINTENANCE + auto_fix_eligible=False + 8건 만에 즉시 차단."""
         jst_0300_utc = datetime(2026, 3, 15, 18, 0, tzinfo=timezone.utc)  # 03:00 JST
