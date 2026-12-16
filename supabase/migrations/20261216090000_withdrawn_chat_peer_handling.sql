@@ -16,28 +16,50 @@ alter table if exists public.chat_rooms
   add column if not exists peer_withdrawn boolean not null default false;
 
 -- Backfill any existing 1:1 DM room whose peer already withdrew (leaving <2 active users and 0 valid pending invites)
-update public.chat_rooms r
-set
-  peer_withdrawn = true,
-  title = case
-    when coalesce(r.is_anonymous_peer, false) then r.title
-    when btrim(coalesce(r.title, '')) in ('', '学生', 'キャンパスチャット', 'キャンパスメンバー') then '退会済みユーザー'
-    else r.title
-  end
-where r.room_type = 'dm'
-  and coalesce(r.peer_withdrawn, false) = false
-  and (
-    select count(*)
-    from public.chat_members cm
-    join public.users u on u.id = cm.user_id
-    where cm.room_id = r.id
-  ) < 2
-  and not exists (
-    select 1
-    from public.chat_invitations ci
-    join public.users iu on iu.id = ci.user_id
-    where ci.room_id = r.id
-  );
+do $$
+begin
+  if to_regclass('public.chat_invitations') is not null then
+    update public.chat_rooms r
+    set
+      peer_withdrawn = true,
+      title = case
+        when coalesce(r.is_anonymous_peer, false) then r.title
+        when btrim(coalesce(r.title, '')) in ('', '学生', 'キャンパスチャット', 'キャンパスメンバー') then '退会済みユーザー'
+        else r.title
+      end
+    where r.room_type = 'dm'
+      and coalesce(r.peer_withdrawn, false) = false
+      and (
+        select count(*)
+        from public.chat_members cm
+        join public.users u on u.id = cm.user_id
+        where cm.room_id = r.id
+      ) < 2
+      and not exists (
+        select 1
+        from public.chat_invitations ci
+        join public.users iu on iu.id = ci.user_id
+        where ci.room_id = r.id
+      );
+  else
+    update public.chat_rooms r
+    set
+      peer_withdrawn = true,
+      title = case
+        when coalesce(r.is_anonymous_peer, false) then r.title
+        when btrim(coalesce(r.title, '')) in ('', '学生', 'キャンパスチャット', 'キャンパスメンバー') then '退会済みユーザー'
+        else r.title
+      end
+    where r.room_type = 'dm'
+      and coalesce(r.peer_withdrawn, false) = false
+      and (
+        select count(*)
+        from public.chat_members cm
+        join public.users u on u.id = cm.user_id
+        where cm.room_id = r.id
+      ) < 2;
+  end if;
+end $$;
 
 -- Caller-scoped DM room peer status RPC
 create or replace function public.get_my_dm_room_peer_states(p_room_ids uuid[])
@@ -47,46 +69,85 @@ returns table (
   pending_invite_count integer,
   peer_withdrawn boolean
 )
-language sql
+language plpgsql
 stable
 security definer
 set search_path = public, pg_temp
 as $$
-  with my_rooms as (
-    select r.id, r.room_type, coalesce(r.peer_withdrawn, false) as stored_withdrawn
-    from public.chat_rooms r
-    join public.chat_members self_m
-      on self_m.room_id = r.id
-     and self_m.user_id = (select auth.uid())
-    where r.id = any(coalesce(p_room_ids, '{}'::uuid[]))
-  ),
-  active_peers as (
-    select cm.room_id, count(*)::integer as cnt
-    from public.chat_members cm
-    join public.users u on u.id = cm.user_id
-    where cm.room_id in (select id from my_rooms)
-      and cm.user_id <> (select auth.uid())
-    group by cm.room_id
-  ),
-  pending_invites as (
-    select ci.room_id, count(*)::integer as cnt
-    from public.chat_invitations ci
-    join public.users u on u.id = ci.user_id
-    where ci.room_id in (select id from my_rooms)
-      and ci.user_id <> (select auth.uid())
-    group by ci.room_id
-  )
-  select
-    mr.id as room_id,
-    coalesce(ap.cnt, 0) as active_peer_count,
-    coalesce(pi.cnt, 0) as pending_invite_count,
-    (
-      mr.stored_withdrawn
-      or (mr.room_type = 'dm' and coalesce(ap.cnt, 0) = 0 and coalesce(pi.cnt, 0) = 0)
-    ) as peer_withdrawn
-  from my_rooms mr
-  left join active_peers ap on ap.room_id = mr.id
-  left join pending_invites pi on pi.room_id = mr.id;
+declare
+  v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null then
+    return;
+  end if;
+
+  if to_regclass('public.chat_invitations') is not null then
+    return query
+    with my_rooms as (
+      select r.id, r.room_type, coalesce(r.peer_withdrawn, false) as stored_withdrawn
+      from public.chat_rooms r
+      join public.chat_members self_m
+        on self_m.room_id = r.id
+       and self_m.user_id = v_uid
+      where r.id = any(coalesce(p_room_ids, '{}'::uuid[]))
+    ),
+    active_peers as (
+      select cm.room_id, count(*)::integer as cnt
+      from public.chat_members cm
+      join public.users u on u.id = cm.user_id
+      where cm.room_id in (select id from my_rooms)
+        and cm.user_id <> v_uid
+      group by cm.room_id
+    ),
+    pending_invites as (
+      select ci.room_id, count(*)::integer as cnt
+      from public.chat_invitations ci
+      join public.users u on u.id = ci.user_id
+      where ci.room_id in (select id from my_rooms)
+        and ci.user_id <> v_uid
+      group by ci.room_id
+    )
+    select
+      mr.id as room_id,
+      coalesce(ap.cnt, 0) as active_peer_count,
+      coalesce(pi.cnt, 0) as pending_invite_count,
+      (
+        mr.stored_withdrawn
+        or (mr.room_type = 'dm' and coalesce(ap.cnt, 0) = 0 and coalesce(pi.cnt, 0) = 0)
+      ) as peer_withdrawn
+    from my_rooms mr
+    left join active_peers ap on ap.room_id = mr.id
+    left join pending_invites pi on pi.room_id = mr.id;
+  else
+    return query
+    with my_rooms as (
+      select r.id, r.room_type, coalesce(r.peer_withdrawn, false) as stored_withdrawn
+      from public.chat_rooms r
+      join public.chat_members self_m
+        on self_m.room_id = r.id
+       and self_m.user_id = v_uid
+      where r.id = any(coalesce(p_room_ids, '{}'::uuid[]))
+    ),
+    active_peers as (
+      select cm.room_id, count(*)::integer as cnt
+      from public.chat_members cm
+      join public.users u on u.id = cm.user_id
+      where cm.room_id in (select id from my_rooms)
+        and cm.user_id <> v_uid
+      group by cm.room_id
+    )
+    select
+      mr.id as room_id,
+      coalesce(ap.cnt, 0) as active_peer_count,
+      0::integer as pending_invite_count,
+      (
+        mr.stored_withdrawn
+        or (mr.room_type = 'dm' and coalesce(ap.cnt, 0) = 0)
+      ) as peer_withdrawn
+    from my_rooms mr
+    left join active_peers ap on ap.room_id = mr.id;
+  end if;
+end;
 $$;
 
 revoke all on function public.get_my_dm_room_peer_states(uuid[]) from public, anon;
