@@ -193,4 +193,19 @@ test('Guest tutorial curation, pastel badges, matte-black CTAs, and post-tutoria
   assert.ok(komaSrc.includes('bg-[var(--kn-brand)]') && komaSrc.includes('大学メイト'), 'KomaTomo guest CTA uses the brand token and remains labeled 大学メイト');
   assert.equal(komaSrc.includes('同性空きコマメイト'), false, 'removes 同性空きコマメイト from KomaTomoChapter');
   assert.equal(tutorialSrc.includes('同性空きコマメイト'), false, 'removes 同性空きコマメイト from TutorialOverlay');
+
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const enterGuestStart = pageSrc.indexOf('onEnterGuest={(selected) => {');
+  const enterGuestSlice = pageSrc.slice(enterGuestStart, enterGuestStart + 2500);
+  assert.ok(
+    enterGuestStart >= 0 &&
+      enterGuestSlice.includes("const guestNickname = 'ゲストユーザー';") &&
+      enterGuestSlice.includes('setNickname(guestNickname);') &&
+      enterGuestSlice.includes('nickname: guestNickname,'),
+    'onEnterGuest sets guest nickname explicitly to ゲストユーザー without inheriting prior account nickname'
+  );
+  assert.ok(
+    /onLogout=\{\(\) => \{[\s\S]{0,1200}setNickname\(''\);/.test(pageSrc),
+    'onLogout resets nickname so prior account nickname never leaks into guest sessions'
+  );
 });

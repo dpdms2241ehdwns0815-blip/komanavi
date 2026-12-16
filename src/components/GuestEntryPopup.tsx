@@ -18,7 +18,7 @@ export type GuestEntryPopupVariant = 'entry' | 'post_tutorial';
 
 export const GUEST_POST_TUTORIAL_BENEFITS = [
   '時間割・出欠・課題のクラウド保存',
-  '掲示板・コマ友の利用',
+  '掲示板の投稿・フリマ・コマ友の利用',
   'AI時間割読取・講義分析（1日10回）',
 ] as const;
 
@@ -31,7 +31,7 @@ const GUEST_ENTRY_HIGHLIGHTS = [
   {
     icon: 'message' as const,
     title: '学内コミュニティ',
-    sub: '.ac.jp認証すると掲示板・コマ友が使えます',
+    sub: '.ac.jp認証で掲示板投稿・フリマ・コマ友が開放',
   },
 ] as const;
 

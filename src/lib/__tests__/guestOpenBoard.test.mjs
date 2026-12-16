@@ -6,65 +6,69 @@ import path from 'node:path';
 const rootDir = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(rootDir, rel), 'utf8');
 
-test('Guest open board migration allows unlimited official board reads, nullable guest authors, and forbids guest Flea writes', () => {
-  const sql = read('supabase/migrations/20261216040000_guest_open_board_and_anon_posting.sql');
+test('Guest read-only board migrations forbid Flea Market reads and block all guest writes', () => {
+  const baseSql = read('supabase/migrations/20261216040000_guest_open_board_and_anon_posting.sql');
+  const readOnlySql = read('supabase/migrations/20261216110000_guest_read_only_boards.sql');
 
-  assert.match(sql, /alter table public\.posts alter column author_id drop not null/i);
-  assert.match(sql, /alter table public\.post_comments alter column author_id drop not null/i);
-  assert.match(sql, /alter table public\.media_assets alter column owner_id drop not null/i);
-  assert.match(sql, /add column if not exists guest_device_hash text/i);
-  assert.match(sql, /create or replace function public\.is_guest_writable_board/i);
-  assert.match(sql, /フリマ\|譲ります\|譲渡/);
-  assert.match(sql, /'unlimited', true/i);
-  assert.match(sql, /grant execute on function public\.get_guest_board_list\(text, text, integer, integer, text\) to anon, authenticated, service_role/i);
+  assert.match(baseSql, /grant execute on function public\.get_guest_board_list\(text, text, integer, integer, text\) to anon, authenticated, service_role/i);
+  assert.match(readOnlySql, /create or replace function public\.is_guest_public_board/i);
+  assert.match(readOnlySql, /フリマ\|譲ります\|譲渡/);
+  assert.match(readOnlySql, /create or replace function public\.is_guest_writable_board[\s\S]*?select false;/i);
 });
 
-test('guest-board-action Edge Function forces anonymous guest writes, blocks Flea Market, enforces rate limits & max 2 images', () => {
+test('guest-board-action Edge Function rejects guest create_post and add_comment with 403 GUEST_READ_ONLY', () => {
   const fnSrc = read('supabase/functions/guest-board-action/index.ts');
 
-  assert.match(fnSrc, /const GUEST_MAX_IMAGES_PER_POST = 2;/);
-  assert.match(fnSrc, /is_anonymous: true/);
-  assert.match(fnSrc, /author_id: null/);
-  assert.match(fnSrc, /GUEST_BOARD_FORBIDDEN/);
-  assert.match(fnSrc, /guest_post:dev:/);
-  assert.match(fnSrc, /guest_comment:dev:/);
-  assert.match(fnSrc, /CONTENT_MODERATION_BLOCKED/);
-  assert.match(fnSrc, /status: 'attached'/);
-  assert.match(fnSrc, /status: 'deleted'/);
+  assert.match(fnSrc, /action === 'create_post' \|\| action === 'add_comment'/);
+  assert.match(fnSrc, /GUEST_READ_ONLY/);
+  assert.match(fnSrc, /403/);
+  // Still allows legacy self-deletion matching deviceHash
+  assert.match(fnSrc, /action === 'delete_post'/);
+  assert.match(fnSrc, /action === 'delete_comment'/);
 });
 
-test('HomeBoardChapter locks guests to anonymous standard-only (max 2 images) while members choose anon or nickname', () => {
+test('Client board, tutorial, and legal docs enforce guest read-only general official boards', () => {
   const boardSrc = read('src/components/HomeBoardChapter.tsx');
   const serviceSrc = read('src/lib/guestBoardService.ts');
   const pageSrc = read('src/app/page.tsx');
+  const tutorialSrc = read('src/components/TutorialOverlay.tsx');
+  const entrySrc = read('src/components/GuestEntryPopup.tsx');
   const legalSrc = read('src/data/legalDocuments.ts');
 
-  assert.match(serviceSrc, /export const GUEST_BOARD_MAX_IMAGES = 2;/);
-  assert.match(serviceSrc, /export function isGuestWritableBoardName/);
-  assert.match(serviceSrc, /export async function createGuestBoardPost/);
-  assert.match(serviceSrc, /export async function addGuestBoardComment/);
+  assert.match(serviceSrc, /export function isGuestReadableBoardName/);
+  assert.match(serviceSrc, /export function isGuestWritableBoardName[\s\S]*?return false;/);
+  assert.match(serviceSrc, /export async function createGuestBoardPost[\s\S]*?ok: false/);
+  assert.match(serviceSrc, /export async function addGuestBoardComment[\s\S]*?ok: false/);
 
-  assert.doesNotMatch(boardSrc, /匿名（ゲスト固定）/);
-  assert.doesNotMatch(boardSrc, /在学生認証でニックネーム可/);
-  assert.match(boardSrc, /\{!props\.isGuest && \(\s*<div className="space-y-1\.5 shrink-0">\s*<span[^>]*>投稿者名<\/span>/);
-  assert.match(boardSrc, /uploadGuestBoardImage/);
-  assert.match(boardSrc, /effectiveMaxBoardImages/);
-  assert.match(boardSrc, /!props\.isGuest && \(/);
+  assert.match(boardSrc, /isGuestReadableBoardName/);
+  assert.match(boardSrc, /コメントには在学生認証が必要です/);
 
-  assert.match(pageSrc, /createGuestBoardPost/);
-  assert.match(pageSrc, /addGuestBoardComment/);
-  assert.match(pageSrc, /deleteGuestBoardPost/);
-  assert.match(pageSrc, /deleteGuestBoardComment/);
+  // Page handlers block unauthenticated guest board writes at entry
+  const onAddCommentBlock = pageSrc.slice(
+    pageSrc.indexOf('onAddComment={(postId, text, replyToLabel) => {'),
+    pageSrc.indexOf('onCreatePost={async')
+  );
+  assert.match(onAddCommentBlock, /if \(!sessionUserId && isGuest\)\s*\{[\s\S]*?requireAuthGate/);
+  assert.doesNotMatch(onAddCommentBlock, /addGuestBoardComment/);
 
-  assert.match(legalSrc, /一般公式掲示板の閲覧・匿名投稿・匿名コメント/);
-  assert.match(legalSrc, /ニックネーム投稿、フリマ・譲渡掲示板への出品・取引トーク、ミニ板の開設/);
+  const createStart = pageSrc.indexOf('onCreatePost={async');
+  assert.ok(createStart > 0);
+  const createEnd = pageSrc.indexOf('\n                  on', createStart + 20);
+  const onCreatePostBlock = pageSrc.slice(createStart, createEnd > createStart ? createEnd : createStart + 1500);
+  assert.match(onCreatePostBlock, /if \(!sessionUserId && isGuest\)\s*\{[\s\S]*?requireAuthGate[\s\S]*?return false/);
+  assert.doesNotMatch(onCreatePostBlock, /createGuestBoardPost/);
 
-  for (const src of [boardSrc, serviceSrc, pageSrc, legalSrc]) {
+  // Guest tutorial and legal docs describe read-only guest experience accurately
+  assert.match(tutorialSrc, /閲覧専用/);
+  assert.match(entrySrc, /掲示板の投稿・フリマ・コマ友の利用/);
+  assert.match(legalSrc, /一般公式掲示板の閲覧（閲覧専用）/);
+
+  for (const src of [boardSrc, serviceSrc, pageSrc, tutorialSrc, entrySrc, legalSrc]) {
     assert.doesNotMatch(src, /var\(--kn-[^)]+\)\/\d+/);
   }
 });
 
-test('Guest post detail opens immediately for QA demo/local posts and hydrates remote UUID posts asynchronously', () => {
+test('Guest post detail opens immediately for readable boards and gates Flea Market reads', () => {
   const boardSrc = read('src/components/HomeBoardChapter.tsx');
   const serviceSrc = read('src/lib/guestBoardService.ts');
 
@@ -72,6 +76,7 @@ test('Guest post detail opens immediately for QA demo/local posts and hydrates r
   const openFnEnd = boardSrc.indexOf('const openBoardRoom', openFnStart);
   const openFn = boardSrc.slice(openFnStart, openFnEnd);
 
+  assert.match(openFn, /props\.isGuest && !isGuestReadableBoardName\(p\.board\)/);
   assert.match(openFn, /setDetailPostId\(p\.id\);[\s\S]*if \(p\.guestPreviewOnly !== true \|\| !isUuidPost\)/);
   assert.match(openFn, /normalizeUniversityCatalogId\(props\.uni\)/);
   assert.match(serviceSrc, /GUEST_POST_UUID_RE\.test\(postId\)/);

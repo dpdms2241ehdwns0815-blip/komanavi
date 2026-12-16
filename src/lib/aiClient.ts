@@ -28,15 +28,42 @@ export function detectByokProviderFromKey(key: string): ByokAiProvider | null {
   return null;
 }
 
+export function readCachedByokApiKey(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return (
+      window.localStorage.getItem('komanavi_byok_api_key')?.trim() ||
+      window.localStorage.getItem('komanavi_byok_gemini_key')?.trim() ||
+      ''
+    );
+  } catch {
+    return '';
+  }
+}
+
+export function readCachedByokProvider(): ByokAiProvider | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem('komanavi_byok_provider')?.trim();
+    return raw === 'gemini' || raw === 'openai' ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
 const CLIENT_GEMINI_MODELS = [
   'gemini-4-hydrogen',
+  'gemini-3.5-flash',
+  'gemini-3-flash-preview',
   'gemini-3.5-flash-lite',
+  'gemini-flash-latest',
 ] as const;
 
 // Ultrafast Gemini Vision/text order: 3.1 / 3.5 flash-lite (minimal thinking)
 const FAST_GEMINI_MODELS = [
   'gemini-3.1-flash-lite',
   'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
 ] as const;
 
 function isInvalidApiKeyError(status: number, msg: string): boolean {
@@ -66,7 +93,7 @@ function buildModelPayload(
   };
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 12000): Promise<Response> {
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 28000): Promise<Response> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -86,7 +113,7 @@ async function postGeminiWithFallback(
   const models = fastTier ? FAST_GEMINI_MODELS : CLIENT_GEMINI_MODELS;
   for (let i = 0; i < models.length; i++) {
     const model = models[i];
-    const timeoutMs = timeoutOverrideMs ?? (fastTier ? (i === 0 ? 7500 : 6500) : 12000);
+    const timeoutMs = timeoutOverrideMs ?? (fastTier ? (i === 0 ? 7500 : 6500) : 28000);
     try {
       const requestBody = buildModelPayload(model, payload, fastTier);
       let resp = await fetchWithTimeout(
@@ -101,7 +128,9 @@ async function postGeminiWithFallback(
         },
         timeoutMs
       );
-      let json = (await resp.json()) as Record<string, unknown> & { error?: { message?: string } };
+      let json = (await resp.json().catch(() => ({}))) as Record<string, unknown> & {
+        error?: { message?: string };
+      };
       if (resp.ok) {
         return { ok: true, json, model };
       }
@@ -119,7 +148,9 @@ async function postGeminiWithFallback(
           },
           timeoutMs
         );
-        json = (await resp.json()) as Record<string, unknown> & { error?: { message?: string } };
+        json = (await resp.json().catch(() => ({}))) as Record<string, unknown> & {
+          error?: { message?: string };
+        };
         if (resp.ok) {
           return { ok: true, json, model };
         }
@@ -131,7 +162,11 @@ async function postGeminiWithFallback(
       if ([400, 404, 429, 500, 502, 503, 504].includes(resp.status)) continue;
       break;
     } catch (err) {
-      lastError = err instanceof Error ? err.message : 'ネットワーク接続に失敗しました';
+      if (err instanceof Error && err.name === 'AbortError') {
+        lastError = '応答がタイムアウトしました。もう一度お試しください';
+      } else {
+        lastError = err instanceof Error ? err.message : 'ネットワーク接続に失敗しました';
+      }
     }
   }
   return { ok: false, error: lastError };
@@ -146,9 +181,9 @@ export interface ByokMediaAttachment {
 }
 
 function parseDataUrlParts(dataUrl: string): { mimeType: string; base64: string } | null {
-  const m = dataUrl.match(/^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/);
+  const m = dataUrl.match(/^data:([^;,]+)(?:;[^;,=]+=[^;,]+)*;base64,([\s\S]+)$/);
   if (!m) return null;
-  return { mimeType: m[1].toLowerCase(), base64: m[2] };
+  return { mimeType: m[1].toLowerCase(), base64: m[2].replace(/\s+/g, '') };
 }
 
 function decodeBase64Utf8Preview(base64: string, maxChars = 12000): string | null {
@@ -223,7 +258,7 @@ export async function callUserByokAi(params: {
 
   const attachments = params.attachments ?? [];
   const hasAttachments = attachments.length > 0;
-  const timeoutMs = hasAttachments ? 26000 : params.fastTier ? 8000 : 12000;
+  const timeoutMs = hasAttachments ? 40000 : params.fastTier ? 8000 : 28000;
 
   try {
     if (params.provider === 'openai') {
@@ -286,13 +321,13 @@ export async function callUserByokAi(params: {
         },
         timeoutMs
       );
-      const json = (await resp.json()) as {
+      const json = (await resp.json().catch(() => ({}))) as {
         choices?: { message?: { content?: string } }[];
         error?: { message?: string };
       };
       const text = json.choices?.[0]?.message?.content?.trim();
-      if (text) return { ok: true, text, modelUsed: 'OpenAI GPT-4o-mini' };
-      return { ok: false, error: json.error?.message ?? 'OpenAI APIから有効な応答を取得できませんでした' };
+      if (resp.ok && text) return { ok: true, text, modelUsed: 'OpenAI GPT-4o-mini' };
+      return { ok: false, error: json.error?.message ?? `OpenAI HTTP ${resp.status} から有効な応答を取得できませんでした` };
     }
 
     const geminiInlineParts: Array<{ inlineData: { mimeType: string; data: string } }> = [];
@@ -339,11 +374,44 @@ export async function callUserByokAi(params: {
       Boolean(params.fastTier),
       hasAttachments ? timeoutMs : undefined
     );
-    const text = (res.json as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | undefined)
-      ?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    if (res.ok && text) return { ok: true, text, modelUsed: res.model ?? (params.fastTier ? 'gemini-3.5-flash-lite' : 'gemini-4-hydrogen') };
-    return { ok: false, error: res.error ?? 'Gemini APIから有効な応答を取得できませんでした' };
+    const geminiJson = res.json as {
+      candidates?: Array<{
+        finishReason?: string;
+        content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+      }>;
+      promptFeedback?: { blockReason?: string };
+    } | undefined;
+    const candidateParts = geminiJson?.candidates?.[0]?.content?.parts ?? [];
+    const nonThoughtText = candidateParts
+      .filter((p) => !p?.thought && typeof p?.text === 'string')
+      .map((p) => p.text)
+      .join('')
+      .trim();
+    const fallbackPartText = candidateParts
+      .map((p) => (typeof p?.text === 'string' ? p.text : ''))
+      .join('')
+      .trim();
+    const text = nonThoughtText || fallbackPartText;
+    if (res.ok && text) {
+      return {
+        ok: true,
+        text,
+        modelUsed: res.model ?? (params.fastTier ? 'gemini-3.5-flash-lite' : 'gemini-4-hydrogen'),
+      };
+    }
+    const blockReason = geminiJson?.promptFeedback?.blockReason;
+    return {
+      ok: false,
+      error:
+        res.error ??
+        (blockReason
+          ? `安全フィルタ(${blockReason})により応答が制限されました`
+          : 'Gemini APIから有効な応答を取得できませんでした'),
+    };
   } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return { ok: false, error: '応答がタイムアウトしました。もう一度お試しください' };
+    }
     return { ok: false, error: err instanceof Error ? err.message : 'ネットワーク接続に失敗しました' };
   }
 }

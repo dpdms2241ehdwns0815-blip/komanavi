@@ -136,8 +136,9 @@ test('HomeBoardChapter and KomaNaviSpotMapModals wire worldwide Furima map picke
   assert.ok(modalsSrc.includes('reverseGeocodeWorldwide'));
   assert.ok(adapterSrc.includes('worldCopyJump'));
 
-  // Picker/viewer must render above fullscreen board compose (z-[100]) and pass radiusMeters={0}
-  assert.ok(modalsSrc.includes("getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[110]')"));
+  // Picker/viewer must render as fixed fullscreen above fullscreen board compose (z-[110]) without drag-sheet resizing and pass radiusMeters={0}
+  assert.ok(modalsSrc.includes('fixed inset-0 z-[110] flex flex-col'));
+  assert.ok(!modalsSrc.includes('useExpandableSheet'));
   assert.ok(modalsSrc.includes('radiusMeters={0}'));
   assert.ok(!modalsSrc.includes('radiusMeters={1000}'));
 

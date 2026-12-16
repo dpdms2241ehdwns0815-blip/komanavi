@@ -1013,10 +1013,14 @@ const VALID_REMOTE_GRADES = new Set([
   '2回生',
   '3回生',
   '4回生',
+  '5回生',
+  '6回生',
   '1年生',
   '2年生',
   '3年生',
   '4年生',
+  '5年生',
+  '6年生',
   '院生',
 ]);
 
@@ -1024,7 +1028,7 @@ function coerceValidRemoteGrade(rawGrade: string, uniName: UniversityName): stri
   const trimmed = String(rawGrade ?? '').trim();
   const isKansai = getSupportedUniversity(uniName)?.region === '関西';
   if (trimmed === '院生') return '院生';
-  const digit = trimmed.match(/^([1-4])/)?.[1];
+  const digit = trimmed.match(/^([1-6])/)?.[1];
   if (digit) {
     return isKansai ? `${digit}回生` : `${digit}年生`;
   }

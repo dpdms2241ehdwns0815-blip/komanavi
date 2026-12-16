@@ -2,10 +2,9 @@
 
 import React, { useRef, useEffect, useMemo, useState } from 'react';
 import {
-  deriveGradeFromAdmissionYear,
-  getCurrentJapaneseAcademicYear,
   getUniversityMeta,
 } from '@/data/universities';
+import { getGradeLabelsForUni } from '@/data/constants';
 import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
@@ -192,16 +191,7 @@ export function InitialSetupModal({
   );
 
   const facultyOptions = useMemo(() => getFacultiesForUniversity(uni), [uni]);
-  const gradeOptions = useMemo(() => {
-    const currentAcadYear = getCurrentJapaneseAcademicYear();
-    return [
-      deriveGradeFromAdmissionYear(currentAcadYear, uni),
-      deriveGradeFromAdmissionYear(currentAcadYear - 1, uni),
-      deriveGradeFromAdmissionYear(currentAcadYear - 2, uni),
-      deriveGradeFromAdmissionYear(currentAcadYear - 3, uni),
-      '院生',
-    ];
-  }, [uni]);
+  const gradeOptions = useMemo(() => getGradeLabelsForUni(uni, draftFaculty), [uni, draftFaculty]);
 
   if (!open) return null;
 
@@ -489,8 +479,13 @@ export function InitialSetupModal({
                         id="initial-setup-faculty"
                         value={draftFaculty}
                         onChange={(e) => {
-                          setDraftFaculty(e.target.value);
-                          if (step2Error && e.target.value && draftYear) setStep2Error(null);
+                          const nextFac = e.target.value;
+                          setDraftFaculty(nextFac);
+                          const nextOptions = getGradeLabelsForUni(uni, nextFac);
+                          if (draftYear && !nextOptions.includes(draftYear)) {
+                            setDraftYear('');
+                          }
+                          if (step2Error && nextFac && draftYear) setStep2Error(null);
                         }}
                         className={`appearance-none w-full py-2.5 pl-3.5 pr-9 rounded-[12px] bg-[var(--kn-surface)] text-[13px] font-semibold leading-snug focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)] ${
                           draftFaculty ? 'text-[var(--kn-text-primary)]' : 'text-[var(--kn-text-muted)]'
@@ -514,7 +509,7 @@ export function InitialSetupModal({
                     <div className="text-[12px] font-bold text-[var(--kn-text-secondary)]">
                       学年
                     </div>
-                    <div className="grid grid-cols-5 gap-1.5">
+                    <div className={`grid gap-1.5 ${gradeOptions.length > 5 ? 'grid-cols-4' : 'grid-cols-5'}`}>
                       {gradeOptions.map((g) => {
                         const active = draftYear === g;
                         return (

@@ -85,7 +85,12 @@ import {
   submitRemoteCourseReview,
   submitRemoteTakedownReport,
 } from '@/lib/komanaviService';
-import { FIRST_RELEASE_FEATURE_FLAGS, isAdsEnabled, isIapEnabled } from '@/config/appMode';
+import { FIRST_RELEASE_FEATURE_FLAGS, getCurrentSemester, isAdsEnabled, isIapEnabled } from '@/config/appMode';
+import {
+  buildSemesterArchiveSnapshot,
+  resolveAutoSemesterRollover,
+  upsertSemesterArchive,
+} from '@/lib/academicCredits';
 import { getClassHours } from '@/data/classHours';
 import { clearTimetableWidgetSnapshot, requestRealOsPermission, scheduleFirstPeriodReminder } from '@/lib/native';
 import { cancelAllTaskReminderNotifications } from '@/lib/taskNotifications';
@@ -97,7 +102,7 @@ import {
   loadLocalTalkRequestBalance,
   saveLocalTalkRequestBalance,
 } from '@/lib/iapService';
-import { getSupportedUniversity, getUniversityMeta } from '@/data/universities';
+import { deriveGradeFromAdmissionYear, getSupportedUniversity, getUniversityMeta } from '@/data/universities';
 import { normalizeFacultyForUniversity, resolveCampusForFaculty } from '@/data/universityFaculties';
 import {
   buildScheduleNoticeCoursePatch,
@@ -189,8 +194,6 @@ import {
   saveGuestSessionState,
 } from '@/lib/guestSession';
 import {
-  addGuestBoardComment,
-  createGuestBoardPost,
   deleteGuestBoardComment,
   deleteGuestBoardPost,
   fetchGuestBoardList,
@@ -216,6 +219,7 @@ import {
   INITIAL_BOARD_DIRECTORY,
   INITIAL_GRADUATION_SETTINGS,
   IS_DEMO_SEED_ENABLED,
+  getInitialGraduationSettings,
   filterOutDemoDmThreads,
   filterOutDemoFriendNotes,
   filterOutDemoKomaProfiles,
@@ -830,7 +834,7 @@ function KomaNaviAppPageInner() {
     }) => {
       const targetUni = opts?.uniOverride ?? uni;
       const targetYear = opts?.admissionYearOverride ?? guestAdmissionYear;
-      if ((opts?.mode ?? 'signup') === 'signup' && (opts?.signupStep ?? 2) === 2) {
+      if ((opts?.mode ?? 'signup') === 'signup' && ((opts?.signupStep ?? 2) === 2 || nickname === 'ゲストユーザー')) {
         setNickname('');
       }
       if (isGuestRef.current || loadGuestSessionState().isGuest) {
@@ -872,7 +876,7 @@ function KomaNaviAppPageInner() {
         admissionYear: targetYear,
       }));
     },
-    [activePlan, guestAdmissionYear, plans, setActivePlan, setNickname, setPlans, setShowMyPage, uni]
+    [activePlan, guestAdmissionYear, nickname, plans, setActivePlan, setNickname, setPlans, setShowMyPage, uni]
   );
 
   const explicitCampusOverrideRef = useRef(false);
@@ -987,6 +991,47 @@ function KomaNaviAppPageInner() {
       }));
     }
   }, [hydrated, uni, faculty, year, setGraduationSettings]);
+
+  // Automatic semester-end credit rollover: preserves timetable while snapshotting passed credits & real GPA
+  useEffect(() => {
+    if (!hydrated || !authBootSettled || !onboarded || tutorialLiveActive) return;
+    if (sessionUserId && !remoteSynced) return;
+    const rollover = resolveAutoSemesterRollover({
+      lastActiveSemester: graduationSettings.lastActiveSemester,
+      currentSemesterCode: getCurrentSemester(),
+      activeCourses: plans[activePlan] ?? [],
+      semesterArchives,
+      gpaScale: graduationSettings.gpaScale,
+    });
+    if (rollover.nextArchives) {
+      setSemesterArchives(rollover.nextArchives);
+      if (rollover.rolledOverLabel) {
+        showToast(`${rollover.rolledOverLabel}の取得単位を累計に自動反映しました`);
+      }
+    }
+    if (rollover.shouldUpdateLastSemester) {
+      setGraduationSettings((prev) =>
+        prev.lastActiveSemester === rollover.nextLastSemester
+          ? prev
+          : { ...prev, lastActiveSemester: rollover.nextLastSemester }
+      );
+    }
+  }, [
+    hydrated,
+    authBootSettled,
+    onboarded,
+    tutorialLiveActive,
+    sessionUserId,
+    remoteSynced,
+    graduationSettings.lastActiveSemester,
+    graduationSettings.gpaScale,
+    plans,
+    activePlan,
+    semesterArchives,
+    setSemesterArchives,
+    setGraduationSettings,
+    showToast,
+  ]);
 
   const adminUniAppliedRef = useRef<string | null>(null);
   useEffect(() => {
@@ -1577,7 +1622,11 @@ function KomaNaviAppPageInner() {
       if (typeof saved.doodleIdx === 'number') setDoodleIdx(saved.doodleIdx);
       else setDoodleIdx(Math.floor(Math.random() * 35));
       if (saved.customPhotoUrl !== undefined) setCustomPhotoUrl(saved.customPhotoUrl);
-      if (typeof saved.nickname === 'string') setNickname(saved.nickname);
+      if (bootGuest.isGuest) {
+        setNickname(typeof saved.nickname === 'string' && saved.nickname.trim() ? saved.nickname : 'ゲストユーザー');
+      } else if (typeof saved.nickname === 'string') {
+        setNickname(saved.nickname);
+      }
       if (saved.onboarded && saved.faculty && saved.faculty !== '未設定') setFaculty(saved.faculty);
       if (saved.onboarded && saved.year) setYear(normalizeGradeForUni(saved.year, saved.uni ?? '立命館大学'));
       if (typeof saved.permPush === 'boolean') setPermPush(saved.permPush);
@@ -1681,6 +1730,9 @@ function KomaNaviAppPageInner() {
           B: Array.isArray(saved.plans?.B) ? sanitizedPlans.B : prev.B,
           C: Array.isArray(saved.plans?.C) ? sanitizedPlans.C : prev.C,
         }));
+      }
+      if (Array.isArray(saved.semesterArchives)) {
+        setSemesterArchives(saved.semesterArchives);
       }
       if (saved.graduationSettings && typeof saved.graduationSettings === 'object') {
         const gs = saved.graduationSettings;
@@ -1990,6 +2042,7 @@ function KomaNaviAppPageInner() {
     setFirstPeriodReminder,
     setFriendNotes,
     setGraduationSettings,
+    setSemesterArchives,
     setHydrated,
     setKomaGenderSelf,
     setKomaProfiles,
@@ -2653,7 +2706,8 @@ function KomaNaviAppPageInner() {
       if (savedGuest?.plans) setPlans(savedGuest.plans);
       if (savedGuest?.activePlan) setActivePlan(savedGuest.activePlan);
       if (savedGuest?.graduationSettings) setGraduationSettings(savedGuest.graduationSettings);
-      if (typeof savedGuest?.nickname === 'string') setNickname(savedGuest.nickname);
+      if (Array.isArray(savedGuest?.semesterArchives)) setSemesterArchives(savedGuest.semesterArchives);
+      setNickname(typeof savedGuest?.nickname === 'string' && savedGuest.nickname.trim() ? savedGuest.nickname : 'ゲストユーザー');
       if (typeof savedGuest?.doodleIdx === 'number') setDoodleIdx(savedGuest.doodleIdx);
       if (savedGuest?.customPhotoUrl !== undefined) setCustomPhotoUrl(savedGuest.customPhotoUrl);
       const restoredGuestFaculty =
@@ -2706,6 +2760,7 @@ function KomaNaviAppPageInner() {
     setCustomPhotoUrl,
     setDoodleIdx,
     setGraduationSettings,
+    setSemesterArchives,
     setNickname,
     setPlans,
   ]);
@@ -2851,6 +2906,7 @@ function KomaNaviAppPageInner() {
         activePlan: tourSnapshot.current?.activePlan ?? activePlan,
         plans: tourSnapshot.current?.plans ?? plans,
         graduationSettings,
+        semesterArchives,
         myNote,
         myNoteRemaining,
         myNoteExpiresAt,
@@ -2925,6 +2981,7 @@ function KomaNaviAppPageInner() {
     activePlan,
     plans,
     graduationSettings,
+    semesterArchives,
     myNote,
     myNoteRemaining,
     myNoteExpiresAt,
@@ -4275,6 +4332,7 @@ function KomaNaviAppPageInner() {
           <OfflineStatusBanner pendingSyncCount={pendingSyncCount} />
           <main
             ref={viewportRef}
+            data-kn-main-viewport="true"
             style={{ touchAction: 'manipulation' }}
             className="flex-1 min-h-0 min-w-0 overflow-hidden bg-[#FFFFFF] relative select-none sm:select-text"
             {...chapterViewportProps}
@@ -4757,6 +4815,13 @@ function KomaNaviAppPageInner() {
                     );
                   }}
                   onAddComment={(postId, text, replyToLabel) => {
+                    if (!sessionUserId && isGuest) {
+                      requireAuthGate(
+                        '掲示板へのコメントには在学生認証（.ac.jp）が必要です。',
+                        '在学生認証が必要です'
+                      );
+                      return;
+                    }
                     const tempId = `c_${Date.now()}`;
                     let computedIsOp = false;
                     let computedLabel = '匿名';
@@ -4851,48 +4916,6 @@ function KomaNaviAppPageInner() {
                           )
                         );
                       });
-                    } else if (!sessionUserId && isGuest && UUID_RE.test(postId)) {
-                      const guestUniId = getUniversityMeta(uni).id;
-                      void addGuestBoardComment({
-                        universityId: guestUniId,
-                        postId,
-                        text,
-                        replyToLabel,
-                      }).then((res) => {
-                        if (!res.ok) {
-                          setPosts((prev) =>
-                            prev.map((p) =>
-                              p.id === postId
-                                ? { ...p, comments: p.comments.filter((c) => c.id !== tempId) }
-                                : p
-                            )
-                          );
-                          showToast(res.error);
-                          return;
-                        }
-                        setPosts((prev) =>
-                          prev.map((p) =>
-                            p.id === postId
-                              ? {
-                                  ...p,
-                                  comments: p.comments.map((c) =>
-                                    c.id === tempId
-                                      ? {
-                                          ...c,
-                                          id: res.commentId,
-                                          author: res.anonLabel,
-                                          anonNum: res.anonNum,
-                                          isOp: res.isOp,
-                                          createdAtIso: res.createdAt,
-                                        }
-                                      : c
-                                  ),
-                                  commentCount: p.comments.length,
-                                }
-                              : p
-                          )
-                        );
-                      });
                     } else if (
                       shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
                       !UUID_RE.test(postId) &&
@@ -4967,56 +4990,13 @@ function KomaNaviAppPageInner() {
                         : null;
                     const effectiveAnon = !sessionUserId && isGuest ? true : anon;
                     if (!sessionUserId && isGuest) {
-                      if (isFleaBoard) {
-                        requireAuthGate(
-                          'フリマ・譲りますへの出品には在学生認証（.ac.jp）が必要です。',
-                          '在学生認証が必要です'
-                        );
-                        return false;
-                      }
-                      const guestUniId = getUniversityMeta(uni).id;
-                      const guestRes = await createGuestBoardPost({
-                        universityId: guestUniId,
-                        boardName: board,
-                        title,
-                        body,
-                        ...(cleanCourseTag ? { courseTag: cleanCourseTag } : {}),
-                        ...(cleanImages ? { images: cleanImages } : {}),
-                        embedUrl: cleanEmbedUrl,
-                      });
-                      if (!guestRes.ok) {
-                        showToast(guestRes.error);
-                        return false;
-                      }
-                      setPosts((prev) => [
-                        {
-                          id: guestRes.postId,
-                          board,
-                          author: '匿名',
-                          anon: true,
-                          isMine: true,
-                          time: 'たった今',
-                          createdAtIso: guestRes.createdAt,
-                          createdMinutesAgo: 0,
-                          title,
-                          body,
-                          ...(cleanCourseTag ? { courseTag: cleanCourseTag } : {}),
-                          ...(cleanImages ? { images: cleanImages } : {}),
-                          ...(cleanEmbedUrl ? { embedUrl: cleanEmbedUrl } : {}),
-                          likes: 0,
-                          liked: false,
-                          reports: 0,
-                          reportedByMe: false,
-                          blinded: false,
-                          hidden: false,
-                          comments: [],
-                          commentCount: 0,
-                          guestPreviewOnly: false,
-                          guestHasImage: Boolean(cleanImages && cleanImages.length > 0),
-                        },
-                        ...prev.filter((post) => post.id !== guestRes.postId),
-                      ]);
-                      return true;
+                      requireAuthGate(
+                        isFleaBoard
+                          ? 'フリマ・譲りますの利用には在学生認証（.ac.jp）が必要です。'
+                          : '掲示板への投稿には在学生認証（.ac.jp）が必要です。',
+                        '在学生認証が必要です'
+                      );
+                      return false;
                     }
                     const targetBoard = boardDirectory.find((b) => b.name === board);
                     if (sessionUserId && isSupabaseConfigured && !allowQaLocalDemo && (!targetBoard || !UUID_RE.test(targetBoard.id))) {
@@ -5028,7 +5008,7 @@ function KomaNaviAppPageInner() {
                       {
                         id: tempId,
                         board,
-                        author: effectiveAnon ? '匿名' : `${nickname || 'ゲスト'}`,
+                        author: effectiveAnon ? '匿名' : `${nickname || (isGuest ? 'ゲストユーザー' : 'ゲスト')}`,
                         authorRankBadge: rankLabel,
                         isObOg: accountRoleMode === 'obog',
                         anon: effectiveAnon,
@@ -5291,16 +5271,22 @@ function KomaNaviAppPageInner() {
                   semesterArchives={semesterArchives}
                   onSaveSemesterArchive={(semesterLabel) => {
                     const currentCourses = plans[activePlan] ?? [];
-                    const cr = currentCourses.reduce((s, c) => s + (Number(c.credits) || 2), 0);
-                    const rec: SemesterArchiveRecord = {
-                      id: `arch_${Date.now()}`,
+                    if (currentCourses.length === 0) return;
+                    const semCode = getCurrentSemester();
+                    const rec = buildSemesterArchiveSnapshot({
+                      semesterCode: semCode,
                       semesterLabel,
-                      savedAt: new Date().toISOString(),
-                      courses: currentCourses.map((c) => ({ ...c })),
-                      earnedCredits: cr,
-                      termGpa: 3.9,
-                    };
-                    setSemesterArchives((prev) => [rec, ...prev]);
+                      courses: currentCourses,
+                      gpaScale: graduationSettings.gpaScale,
+                    });
+                    setSemesterArchives((prev) => upsertSemesterArchive(prev, rec));
+                    setGraduationSettings((prev) =>
+                      prev.lastActiveSemester === semCode ? prev : { ...prev, lastActiveSemester: semCode }
+                    );
+                    showToast(`${rec.semesterLabel}（${rec.earnedCredits}単位）を累計に反映しました`);
+                  }}
+                  onDeleteSemesterArchive={(archiveId) => {
+                    setSemesterArchives((prev) => prev.filter((item) => item.id !== archiveId));
                   }}
                   permCalendar={permCalendar}
                   onOpenCalendarSettings={() => setShowMyPage(true)}
@@ -6431,6 +6417,7 @@ function KomaNaviAppPageInner() {
               <section className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar flex flex-col">
                 <MapChapter
                   uni={uni}
+                  isActive={activeChapter === 3}
                   userId={sessionUserId || email || 'local-student'}
                   isGuest={isGuest}
                   onRequireAuthGate={requireAuthGate}
@@ -7542,13 +7529,21 @@ function KomaNaviAppPageInner() {
           onChangeFaculty={async (f) => {
             const cleanFaculty = f.trim();
             setFaculty(cleanFaculty);
+            const resolvedYear =
+              isGuestRef.current && guestAdmissionYear
+                ? deriveGradeFromAdmissionYear(guestAdmissionYear, uni, undefined, cleanFaculty)
+                : year;
+            if (isGuestRef.current && guestAdmissionYear && resolvedYear !== year) {
+              setYear(resolvedYear);
+              saveGuestSessionState({ grade: resolvedYear });
+            }
             explicitCampusOverrideRef.current = false;
-            const mappedCamp = resolveCampusForFaculty(uni, cleanFaculty, Object.keys(campusData), year);
+            const mappedCamp = resolveCampusForFaculty(uni, cleanFaculty, Object.keys(campusData), resolvedYear);
             if (mappedCamp && campusData[mappedCamp]) {
               setSelectedCampus(mappedCamp);
             }
-            const nextCapSpec = getSemesterCapForStudent(uni, cleanFaculty, year);
-            lastCapContextRef.current = `${uni}|${cleanFaculty}|${year}`;
+            const nextCapSpec = getSemesterCapForStudent(uni, cleanFaculty, resolvedYear);
+            lastCapContextRef.current = `${uni}|${cleanFaculty}|${resolvedYear}`;
             const nextGradSettings = {
               ...graduationSettings,
               capLimit: nextCapSpec.capLimit,
@@ -7886,6 +7881,7 @@ function KomaNaviAppPageInner() {
               year,
               plans,
               graduationSettings,
+        semesterArchives,
               themeMode,
               accountRoleMode,
               tutorialCompletedSteps,
@@ -7958,6 +7954,10 @@ function KomaNaviAppPageInner() {
             setShowMyPage(false);
             setOnboarded(false);
             setIsGuest(false);
+            setEmail('');
+            setNickname('');
+            setDoodleIdx(0);
+            setCustomPhotoUrl(null);
             setFaculty('');
             setYear('');
             clearGuestSessionFlagsAfterAuth();
@@ -7971,6 +7971,7 @@ function KomaNaviAppPageInner() {
             setTutorialCompletedSteps([]);
             setRemoteSynced(false);
             setRemotePlanIds({});
+            setSemesterArchives([]);
             setPosts([]);
             setPlans({ A: [], B: [], C: [] });
             setKomaProfiles([]);
@@ -8110,6 +8111,7 @@ function KomaNaviAppPageInner() {
               } catch {}
             }
             setGraduationSettings(INITIAL_GRADUATION_SETTINGS);
+            setSemesterArchives([]);
             setPosts([]);
             setPlans({ A: [], B: [], C: [] });
             setMyNote('');
@@ -8476,8 +8478,22 @@ function KomaNaviAppPageInner() {
           setOnboarded(true);
           setActiveChapter(1);
           const existingGuest = loadPersistedState('guest');
+          const guestNickname = 'ゲストユーザー';
           const guestMeta = getUniversityMeta(selected.uni);
           const capSpec = getSemesterCapForStudent(selected.uni, '', selected.grade);
+          const nextGuestGradSettings: GraduationSettings = {
+            ...(existingGuest?.graduationSettings ?? getInitialGraduationSettings(false)),
+            gpaScale: guestMeta.gpaScale,
+            capLimit: capSpec.capLimit,
+            lastActiveSemester: existingGuest?.graduationSettings?.lastActiveSemester ?? getCurrentSemester(),
+          };
+          const nextGuestArchives = Array.isArray(existingGuest?.semesterArchives)
+            ? existingGuest.semesterArchives
+            : [];
+          setNickname(guestNickname);
+          setCustomPhotoUrl(null);
+          setGraduationSettings(nextGuestGradSettings);
+          setSemesterArchives(nextGuestArchives);
           savePersistedState(
             {
               ...(existingGuest ?? {}),
@@ -8485,8 +8501,8 @@ function KomaNaviAppPageInner() {
               uni: selected.uni,
               email: '',
               doodleIdx,
-              customPhotoUrl,
-              nickname,
+              customPhotoUrl: null,
+              nickname: guestNickname,
               faculty: '',
               year: selected.grade,
               permPush,
@@ -8517,11 +8533,8 @@ function KomaNaviAppPageInner() {
                 existingGuest?.uni === selected.uni && existingGuest?.plans
                   ? existingGuest.plans
                   : plans,
-              graduationSettings: {
-                ...graduationSettings,
-                gpaScale: guestMeta.gpaScale,
-                capLimit: capSpec.capLimit,
-              },
+              graduationSettings: nextGuestGradSettings,
+              semesterArchives: nextGuestArchives,
               myNote,
               myNoteRemaining,
               myNoteExpiresAt,

@@ -107,35 +107,40 @@ export function RankSheet({
         </div>
         <div ref={swipe.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-5">
 
-        <div className="mt-3.5 p-3.5 rounded-[18px] bg-[var(--kn-surface-subtle)] border-0 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="font-num text-[11px] font-semibold text-[var(--kn-text-secondary)]">
+        <div className="kn-toss-credit-card mt-3.5 p-4 rounded-[22px] space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="font-num text-[11px] font-semibold text-white/80">
                 学内推定 {rankData.estimatedRank.toLocaleString()}位 / {rankData.activeUsers.toLocaleString()}人中
               </div>
-              <div className="text-[16px] font-bold text-ink-primary mt-0.5 flex items-center gap-1.5">
+              <div className="text-[18px] font-extrabold tracking-[-0.02em] text-white mt-0.5 flex items-center gap-1.5 flex-wrap">
                 <span>
-                  Lv.{curr.lv} {curr.label} · 上位 {rankData.topPercent}%
+                  Lv.{curr.lv} {curr.label}
                 </span>
-                <span className="w-1.5 h-1.5 rounded-full bg-[#FE9800]" />
+                <span className="px-2 py-0.5 rounded-full bg-white/20 text-[11px] font-bold text-white">
+                  上位 {rankData.topPercent}%
+                </span>
               </div>
             </div>
-            <div className="text-right font-num">
-              <div className="text-[13px] font-bold text-ink-primary">
-                {exp} {RANK_POINT_UNIT}
+            <div className="text-right font-num shrink-0">
+              <div className="text-[16px] font-extrabold text-white tabular-nums">
+                {exp} <span className="text-[11px] font-semibold text-white/80">{RANK_POINT_UNIT}</span>
               </div>
-              <div className="text-[11px] text-[var(--kn-text-secondary)]">
-                {next ? `次ランク 上位${next.topPct}% まで ${Math.max(1, next.exp - exp)}` : '上位1%圏到達'}
+              <div className="text-[11px] text-white/80">
+                {next ? `次ランクまで ${Math.max(1, next.exp - exp)}` : '上位1%圏到達'}
               </div>
             </div>
           </div>
 
-          <div className="w-full h-1.5 bg-[var(--kn-border-subtle)] rounded-full overflow-hidden">
-            <div className="h-full bg-[#191F28] rounded-full" style={{ width: `${pct}%` }} />
+          <div className="w-full h-2 bg-white/20 rounded-full overflow-hidden">
+            <div
+              className="h-full w-full origin-left bg-white rounded-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={{ transform: `scaleX(${Math.max(0.04, Math.min(1, pct / 100))})` }}
+            />
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-1 text-[11px] leading-[1.5]">
-            <span className="text-[var(--kn-text-secondary)]">
+          <div className="flex items-center justify-between gap-2 text-[11px] leading-[1.5]">
+            <span className="font-medium text-white/90">
               {lastRankDelta === 'promoted'
                 ? '▲ 活動に応じてランクが上がりました'
                 : lastRankDelta === 'demoted'
@@ -302,6 +307,7 @@ function SettingsToggleSwitch({
 }
 
 const QR_CARD_THEMES = [
+  { id: 'aurora', label: 'オーロラ', bg: '#2B72F6', cardBg: '#FFFFFF', border: 'rgba(255,255,255,0.45)', fg: '#191F28', sub: '#6B7684', qrDark: '#191F28' },
   { id: 'mono', label: 'モノクロ', bg: '#F9FAFB', cardBg: '#FFFFFF', border: '#E5E8EB', fg: '#191F28', sub: '#6B7684', qrDark: '#191F28' },
   { id: 'obsidian', label: 'ノアール', bg: '#191F28', cardBg: '#FFFFFF', border: '#191F28', fg: '#191F28', sub: '#6B7684', qrDark: '#191F28' },
   { id: 'sky', label: 'スカイ', bg: '#E8F3FF', cardBg: '#FFFFFF', border: '#E8F3FF', fg: '#191F28', sub: '#6B7684', qrDark: '#191F28' },
@@ -341,7 +347,15 @@ async function buildMyQrCardPngDataUrl(params: {
   if (!ctx) return null;
   ctx.scale(2, 2);
 
-  ctx.fillStyle = params.themeBg;
+  if (params.themeBg === '#2B72F6') {
+    const grad = ctx.createLinearGradient(0, 0, W / 2, H / 2);
+    grad.addColorStop(0, '#3B8BFF');
+    grad.addColorStop(0.5, '#2B72F6');
+    grad.addColorStop(1, '#4361EE');
+    ctx.fillStyle = grad;
+  } else {
+    ctx.fillStyle = params.themeBg;
+  }
   ctx.fillRect(0, 0, W, H);
 
   const cardX = 90;
@@ -411,6 +425,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
   useEffect(() => setNickDraft(props.nickname), [props.nickname]);
   const [byokDraft, setByokDraft] = useState(props.byokGeminiKey);
+  useEffect(() => setByokDraft(props.byokGeminiKey), [props.byokGeminiKey]);
+  const [byokSavedMsg, setByokSavedMsg] = useState<string | null>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteAccountBusy, setDeleteAccountBusy] = useState(false);
@@ -573,7 +589,11 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   const facultyOptions = Array.from(
     new Set([props.faculty, ...getFacultiesForUniversity(props.uni)].filter(Boolean))
   );
-  const yearOptions = getGradeLabelsForUni(props.uni);
+  const baseYearOptions = getGradeLabelsForUni(props.uni, props.faculty);
+  const yearOptions =
+    props.year && !baseYearOptions.includes(props.year)
+      ? [...baseYearOptions, props.year]
+      : baseYearOptions;
 
   const info = UNIS[props.uni] ?? UNIS['立命館大学'];
   const verifiedEmail = props.email.trim();
@@ -640,94 +660,113 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       />
 
       <div className="flex-1 w-full min-w-0 max-w-full min-h-0 overflow-x-hidden overflow-y-auto box-border no-scrollbar px-4 pt-1 pb-5 space-y-3.5 safe-sheet-pb">
-        {/* Profile Card */}
-        <div className="kn-section-card w-full min-w-0 max-w-full box-border p-4">
-          <div className="flex items-center gap-3.5">
-            <button
-              type="button"
-              onClick={() => setAvatarLightboxOpen(true)}
-              aria-label="プロフィール写真を大きく表示"
-              className="relative rounded-full shrink-0 cursor-pointer smooth-tap ring-1 ring-[var(--kn-border-subtle)] shadow-[0_2px_8px_rgba(25,31,40,0.06)] focus-visible:outline-[var(--kn-border-focus)]"
-            >
-              <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-16 h-16 shrink-0" />
-            </button>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[17px] font-bold text-[var(--kn-text-primary)] truncate">
-                  {props.isGuest ? props.nickname || 'ゲストユーザー' : props.nickname || '未設定'}
-                </span>
-                {props.isGuest ? (
-                  <span className="kn-tag crayon-neutral-badge px-2.5 py-0.5 shrink-0">
-                    端末に保存中
+        {/* Profile Student ID Hero Card (Toss Aurora + Crisp White Form Section) */}
+        <div className="kn-section-card w-full min-w-0 max-w-full box-border overflow-hidden !p-0">
+          <div className="kn-toss-credit-card p-4">
+            <div className="flex items-center gap-3.5">
+              <button
+                type="button"
+                onClick={() => setAvatarLightboxOpen(true)}
+                aria-label="プロフィール写真を大きく表示"
+                className="relative rounded-full shrink-0 cursor-pointer smooth-tap ring-2 ring-white/45 shadow-[0_6px_16px_rgba(25,31,40,0.18)] focus-visible:outline-white"
+              >
+                <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-16 h-16 shrink-0" />
+              </button>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[18px] font-extrabold tracking-[-0.02em] text-white truncate">
+                    {props.isGuest ? props.nickname || 'ゲストユーザー' : props.nickname || '未設定'}
                   </span>
-                ) : (
-                  <span className="kn-tag crayon-green-badge px-2.5 py-0.5 shrink-0">
-                    {props.accountRoleMode === 'obog' ? 'OB/OG' : '在学認証済'}
-                  </span>
-                )}
-                {!props.isGuest && Boolean(props.isAdminUser) && (
-                  <span className="kn-tag crayon-blue-badge px-2.5 py-0.5 shrink-0">
-                    マスター全大学
-                  </span>
-                )}
-              </div>
-              <div className="text-[12px] text-[var(--kn-text-secondary)] mt-0.5 truncate">
-                {props.uni} · {props.faculty || '全学部'} {props.year}
-              </div>
-              <div className="font-num text-[11px] text-[var(--kn-text-muted)] truncate mt-0.5">
-                {props.isGuest ? 'ゲストモード' : (verifiedEmail || '未設定')}
-              </div>
-              {!props.isGuest && props.syncStatusLabel && (
-                <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--kn-text-secondary)]">
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      (props.pendingSyncCount ?? 0) > 0
-                        ? 'bg-[#FE9800] kn-live-breathe'
-                        : props.isRemoteSynced
-                          ? 'bg-[#03B26C]'
-                          : 'bg-[#FE9800]'
-                    }`}
-                  />
-                  <span>
-                    {(props.pendingSyncCount ?? 0) > 0
-                      ? `未送信キュー ${props.pendingSyncCount}件（自動同期）`
-                      : props.syncStatusLabel}
-                  </span>
+                  {props.isGuest ? (
+                    <span className="px-2 py-0.5 rounded-full bg-white/20 text-[11px] font-bold text-white shrink-0">
+                      端末に保存中
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-full bg-white/20 text-[11px] font-bold text-white shrink-0">
+                      {props.accountRoleMode === 'obog' ? 'OB/OG' : '在学認証済'}
+                    </span>
+                  )}
+                  {!props.isGuest && Boolean(props.isAdminUser) && (
+                    <span className="px-2 py-0.5 rounded-full bg-white/25 text-[11px] font-bold text-white shrink-0">
+                      マスター全大学
+                    </span>
+                  )}
                 </div>
-              )}
+                <div className="text-[12px] font-medium text-white/90 mt-0.5 truncate">
+                  {props.uni} · {props.faculty || '全学部'} {props.year}
+                </div>
+                <div className="mt-1 flex items-center gap-2 flex-wrap">
+                  <span className="font-num text-[11px] text-white/80 truncate">
+                    {props.isGuest ? 'ゲストモード' : (verifiedEmail || '未設定')}
+                  </span>
+                  {!props.isGuest && (() => {
+                    const rp = computeCampusRankProfile(props.exp, props.uni, props.peerDriftPts ?? 0);
+                    return (
+                      <button
+                        type="button"
+                        onClick={props.onOpenRank}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[11px] font-bold text-white font-num shrink-0 smooth-tap"
+                      >
+                        <span>Lv.{rp.current.lv} {rp.current.label}</span>
+                        <span>›</span>
+                      </button>
+                    );
+                  })()}
+                </div>
+                {!props.isGuest && props.syncStatusLabel && (
+                  <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-white/85">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        (props.pendingSyncCount ?? 0) > 0
+                          ? 'bg-[#FDE047] kn-live-breathe'
+                          : props.isRemoteSynced
+                            ? 'bg-[#6EE7B7]'
+                            : 'bg-[#FDE047]'
+                      }`}
+                    />
+                    <span>
+                      {(props.pendingSyncCount ?? 0) > 0
+                        ? `未送信キュー ${props.pendingSyncCount}件（自動同期）`
+                        : props.syncStatusLabel}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-3 gap-2 w-full min-w-0">
+              <label className="h-9 px-2 rounded-xl bg-white text-[#1B64DA] hover:bg-white/90 text-[12px] font-bold flex items-center justify-center gap-1 cursor-pointer shadow-xs smooth-tap">
+                <AppIcon name="camera" className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">写真変更</span>
+                <input type="file" accept="image/*" className="hidden" onChange={handlePhotoFile} />
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowQrModal(true)}
+                className="kn-toss-credit-subtile h-9 px-2 rounded-xl hover:bg-white/25 text-white text-[12px] font-bold flex items-center justify-center gap-1 smooth-tap"
+              >
+                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="7" height="7" rx="1" />
+                  <rect x="14" y="3" width="7" height="7" rx="1" />
+                  <rect x="3" y="14" width="7" height="7" rx="1" />
+                  <path d="M14 14h3v3h-3zM20 14v3M14 20h6" />
+                </svg>
+                <span className="truncate">マイQR</span>
+              </button>
+              <button
+                type="button"
+                onClick={props.onRollRandomDoodle}
+                className="kn-toss-credit-subtile h-9 px-2 rounded-xl hover:bg-white/25 text-white text-[12px] font-bold flex items-center justify-center gap-1 smooth-tap"
+              >
+                <AppIcon name="sparkles" className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">ランダム</span>
+              </button>
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-3 gap-2 w-full min-w-0">
-            <label className="h-9 px-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[12px] font-bold flex items-center justify-center gap-1 cursor-pointer smooth-tap">
-              <AppIcon name="camera" className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">写真変更</span>
-              <input type="file" accept="image/*" className="hidden" onChange={handlePhotoFile} />
-            </label>
-            <button
-              type="button"
-              onClick={() => setShowQrModal(true)}
-              className="h-9 px-2 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-semibold flex items-center justify-center gap-1 smooth-tap"
-            >
-              <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect x="3" y="3" width="7" height="7" rx="1" />
-                <rect x="14" y="3" width="7" height="7" rx="1" />
-                <rect x="3" y="14" width="7" height="7" rx="1" />
-                <path d="M14 14h3v3h-3zM20 14v3M14 20h6" />
-              </svg>
-              <span className="truncate">マイQR</span>
-            </button>
-            <button
-              type="button"
-              onClick={props.onRollRandomDoodle}
-              className="h-9 px-2 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-semibold flex items-center justify-center gap-1 smooth-tap"
-            >
-              <AppIcon name="sparkles" className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">ランダム</span>
-            </button>
-          </div>
+          <div className="p-4 space-y-2.5 bg-[var(--kn-surface)]">
           {props.customPhotoUrl && (
-            <div className="mt-2 flex justify-end">
+            <div className="flex justify-end">
               <button
                 type="button"
                 onClick={props.onRemovePhoto}
@@ -738,12 +777,12 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             </div>
           )}
           {photoUploadError && (
-            <p role="alert" className="mt-1.5 text-[11px] font-semibold text-[var(--kn-status-danger)]">
+            <p role="alert" className="text-[11px] font-semibold text-[var(--kn-status-danger)]">
               {photoUploadError}
             </p>
           )}
 
-          <div className="mt-3 pt-3 border-t border-[var(--kn-border-subtle)] space-y-2.5">
+          <div className="space-y-2.5">
             <form onSubmit={async (event) => {
               event.preventDefault();
               const cleanName = nickDraft.trim();
@@ -827,7 +866,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                       props.onChangeGuestProfileMeta?.(
                         nextUni,
                         yrNum,
-                        deriveGradeFromAdmissionYear(yrNum, nextUni)
+                        deriveGradeFromAdmissionYear(yrNum, nextUni, undefined, props.faculty)
                       );
                     }}
                     className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
@@ -846,7 +885,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                       props.onChangeGuestProfileMeta?.(
                         props.uni,
                         yrNum,
-                        deriveGradeFromAdmissionYear(yrNum, props.uni)
+                        deriveGradeFromAdmissionYear(yrNum, props.uni, undefined, props.faculty)
                       );
                     }}
                     className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
@@ -860,6 +899,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 </div>
               </div>
             )}
+          </div>
           </div>
         </div>
 
@@ -910,18 +950,38 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <input
               type="password"
               value={byokDraft}
-              onChange={(e) => setByokDraft(e.target.value)}
+              onChange={(e) => {
+                setByokDraft(e.target.value);
+                if (byokSavedMsg) setByokSavedMsg(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  const next = byokDraft.trim();
+                  props.onSaveByokGeminiKey(next);
+                  setByokSavedMsg(next ? 'APIキーを保存しました' : 'APIキーを削除しました');
+                }
+              }}
               placeholder={(props.byokAiProvider ?? 'gemini') === 'openai' ? 'sk-... OpenAI APIキー' : 'AIza... / AQ.... Gemini APIキー'}
               className="flex-1 w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-3 py-2 text-[12px] font-num text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
             />
             <button
               type="button"
-              onClick={() => props.onSaveByokGeminiKey(byokDraft.trim())}
+              onClick={() => {
+                const next = byokDraft.trim();
+                props.onSaveByokGeminiKey(next);
+                setByokSavedMsg(next ? 'APIキーを保存しました' : 'APIキーを削除しました');
+              }}
               className="px-3.5 py-2 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 smooth-tap"
             >
               保存
             </button>
           </div>
+          {byokSavedMsg && (
+            <div className="text-[11px] font-semibold text-[#03B26C]">
+              {byokSavedMsg}
+            </div>
+          )}
         </div>
 
         {/* Doodle Avatars */}
@@ -1285,7 +1345,9 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
 
       {showQrModal && (
         <div
-          className="absolute inset-0 z-50 flex flex-col anim-fade"
+          className={`absolute inset-0 z-50 flex flex-col anim-fade ${
+            !qrCameraOn && qrTheme.id === 'aurora' ? 'kn-toss-credit-card !rounded-none' : ''
+          }`}
           style={{ backgroundColor: qrCameraOn ? '#191F28' : qrTheme.bg }}
         >
           {qrCameraOn ? (
@@ -1406,8 +1468,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     setShowQrModal(false);
                   }}
                   className={`w-11 h-11 rounded-full flex items-center justify-center smooth-tap ${
-                    qrTheme.id === 'obsidian'
-                      ? 'bg-[#FFFFFF]/15 text-[#FFFFFF]'
+                    qrTheme.id === 'obsidian' || qrTheme.id === 'aurora'
+                      ? 'bg-[#FFFFFF]/20 text-[#FFFFFF] border border-[#FFFFFF]/25'
                       : 'bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-ink-primary'
                   }`}
                 >
@@ -1418,8 +1480,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   type="button"
                   onClick={() => setQrThemeIdx((i) => (i + 1) % QR_CARD_THEMES.length)}
                   className={`px-3.5 py-1.5 kn-control text-[12px] font-bold transition smooth-tap ${
-                    qrTheme.id === 'obsidian'
-                      ? 'bg-[#FFFFFF]/15 text-[#FFFFFF] border border-[#FFFFFF]/25'
+                    qrTheme.id === 'obsidian' || qrTheme.id === 'aurora'
+                      ? 'bg-[#FFFFFF]/20 text-[#FFFFFF] border border-[#FFFFFF]/25'
                       : 'bg-[#FFFFFF] text-ink-primary border border-[var(--kn-border-subtle)] shadow-2xs'
                   }`}
                 >
@@ -1434,8 +1496,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     setQrCameraOn(true);
                   }}
                   className={`w-9 h-9 rounded-full flex items-center justify-center smooth-tap ${
-                    qrTheme.id === 'obsidian'
-                      ? 'bg-[#FFFFFF]/15 text-[#FFFFFF]'
+                    qrTheme.id === 'obsidian' || qrTheme.id === 'aurora'
+                      ? 'bg-[#FFFFFF]/20 text-[#FFFFFF] border border-[#FFFFFF]/25'
                       : 'bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-ink-primary'
                   }`}
                 >

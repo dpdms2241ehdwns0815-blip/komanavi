@@ -92,6 +92,7 @@ import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { CourseRoutinePanel } from '@/components/timetable/CourseRoutinePanel';
+import { useCategorySwipe } from '@/components/koma/useCommunitySwipe';
 import { useCourseRoutine } from '@/hooks/useCourseRoutine';
 import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
 import {
@@ -107,10 +108,6 @@ const CourseArchiveSheet = dynamic(
 );
 const AllCourseReviewsModal = dynamic(
   () => import('@/components/CourseReviewsSheet').then((m) => m.AllCourseReviewsModal),
-  { ssr: false }
-);
-const StarRatingPickerModal = dynamic(
-  () => import('@/components/CourseReviewsSheet').then((m) => m.StarRatingPickerModal),
   { ssr: false }
 );
 const GpaSimulatorModal = dynamic(
@@ -170,8 +167,6 @@ import {
 } from '@/lib/myAiTutorService';
 import {
   generateInlineStudentReviewSummary,
-  moderateCourseReview,
-  STANDARD_REVIEW_MIN_CHARS,
   type InlineReviewAiSummary,
 } from '@/lib/reviewGuard';
 import type {
@@ -185,6 +180,9 @@ import type {
   TimetableCourse,
   UniversityName,
 } from '@/types/komanavi';
+
+const COURSE_DETAIL_TABS = ['manage', 'ai', 'reviews'] as const;
+type CourseDetailTab = (typeof COURSE_DETAIL_TABS)[number];
 
 export interface FriendTimetableOption {
   id: string;
@@ -260,7 +258,8 @@ interface TimetableChapterProps {
   onToast?: (msg: string) => void;
   tutorialActive?: boolean;
   semesterArchives?: SemesterArchiveRecord[];
-  onSaveSemesterArchive?: (semesterLabel: string) => void;
+  onSaveSemesterArchive?: (semesterLabel?: string) => void;
+  onDeleteSemesterArchive?: (archiveId: string) => void;
   isGuest?: boolean;
   onRequireAuthGate?: (reasonText: string, title?: string) => void;
 }
@@ -380,6 +379,21 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     (props.plans.C ?? []).length > 0 || props.activePlan === 'C' ? ['A', 'B', 'C'] : ['A', 'B']
   );
   const [detailCourseId, setDetailCourseId] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<CourseDetailTab>('manage');
+  const pendingTutorialTabRef = useRef<CourseDetailTab | null>(null);
+  const detailScrollBodyRef = useRef<HTMLDivElement | null>(null);
+  const selectDetailTab = useCallback((nextTab: CourseDetailTab) => {
+    setDetailTab(nextTab);
+    detailScrollBodyRef.current?.scrollTo({ top: 0 });
+  }, []);
+  const detailTabSwipe = useCategorySwipe(
+    COURSE_DETAIL_TABS,
+    detailTab,
+    (nextTab) => {
+      void hapticLight();
+      selectDetailTab(nextTab);
+    }
+  );
   const [taskOverviewOpen, setTaskOverviewOpen] = useState(false);
   const {
     routineStore,
@@ -399,18 +413,8 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     tutorialActive: props.tutorialActive,
     onSyncCourseAbsence: props.onUpdateCourse,
   });
-  const [reviewInput, setReviewInput] = useState('');
-  const [revOverall, setRevOverall] = useState(5);
-  const [revEasiness, setRevEasiness] = useState(4);
-  const [revFulfillment, setRevFulfillment] = useState(5);
-  const [revWorkload, setRevWorkload] = useState(4);
-  const [revAttendance, setRevAttendance] = useState('毎回確認');
-  const [revExamFormat, setRevExamFormat] = useState('筆記 · 持込可');
   const [reviewWriteOpen, setReviewWriteOpen] = useState(false);
-  const [starPickerOpen, setStarPickerOpen] = useState(false);
   const [allReviewsOpen, setAllReviewsOpen] = useState(false);
-  const [inlineModError, setInlineModError] = useState<string | null>(null);
-  const [inlineChecking, setInlineChecking] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<{
     title: string;
     message: string;
@@ -721,7 +725,12 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   useEffect(() => {
     setExamTipsShowAll(false);
     setGradeTab('goal');
-
+    if (pendingTutorialTabRef.current) {
+      setDetailTab(pendingTutorialTabRef.current);
+      pendingTutorialTabRef.current = null;
+    } else {
+      setDetailTab('manage');
+    }
   }, [detailCourseId]);
 
   useEffect(() => {
@@ -733,6 +742,8 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         setImportOpen(false);
         setProfProfileName(null);
         setDetailCourseId(null);
+        pendingTutorialTabRef.current = null;
+        setDetailTab('manage');
         setArchiveOpen(false);
         setShareOpen(false);
         setGpaModalOpen(false);
@@ -773,6 +784,14 @@ function TimetableChapterInner(props: TimetableChapterProps) {
       ) {
         setToolsMenuOpen(false);
         setProfProfileName(null);
+        const targetTab: 'manage' | 'ai' | 'reviews' =
+          stepId === 'past_exam_ai' || stepId === 'my_ai_tutor'
+            ? 'ai'
+            : stepId === 'professor_pentagon'
+              ? 'reviews'
+              : 'manage';
+        pendingTutorialTabRef.current = targetTab;
+        setDetailTab(targetTab);
         if (stepId === 'past_exam_ai') {
           setExamTipsShowAll(false);
         }
@@ -909,9 +928,27 @@ function TimetableChapterInner(props: TimetableChapterProps) {
       return { num, time: classHours?.[num - 1]?.[0] ?? fallback };
     });
   }, [classHours, courses]);
+  const [capOverflowPopupOpen, setCapOverflowPopupOpen] = useState(false);
+  const lastCapAlertKeyRef = useRef<string>('');
+  useOverlayLock(capOverflowPopupOpen, () => setCapOverflowPopupOpen(false));
   const studentCapSpec = getSemesterCapForStudent(props.uni, props.faculty, props.year);
   const representativeCap = studentCapSpec.capLimit || getDefaultCapForUniversity(props.uni);
   const effectiveCapLimit = props.graduationSettings.capLimit || representativeCap;
+  const capOverflowCredits = Math.max(0, totalCredits - effectiveCapLimit);
+
+  useEffect(() => {
+    if (capOverflowCredits <= 0) {
+      lastCapAlertKeyRef.current = '';
+      setCapOverflowPopupOpen(false);
+      return;
+    }
+    if (props.tutorialActive) return;
+    const alertKey = `${props.activePlan}:${totalCredits}:${effectiveCapLimit}`;
+    if (lastCapAlertKeyRef.current !== alertKey) {
+      lastCapAlertKeyRef.current = alertKey;
+      setCapOverflowPopupOpen(true);
+    }
+  }, [capOverflowCredits, props.activePlan, props.tutorialActive, totalCredits, effectiveCapLimit]);
   const activeCourse = detailCourseId ? courses.find((c) => c.id === detailCourseId) ?? null : null;
   const liveNowMs = useChatClockTick(15_000);
   const liveNowDate = useMemo(() => new Date(liveNowMs), [liveNowMs]);
@@ -1697,19 +1734,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         </div>
       )}
 
-      {totalCredits > effectiveCapLimit && (
-        <div className="mx-3.5 mt-1.5 px-3.5 py-2.5 rounded-2xl bg-[#FFEEEE] flex items-center justify-between gap-2 text-[11px]">
-          <span className="font-bold text-[#D22030] inline-flex items-center gap-1.5">
-            <AppIcon name="alert" className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              Plan {props.activePlan} が履修CAP上限（{studentCapSpec.basisLabel}{' '}
-              <span className="font-num">{effectiveCapLimit}</span>単位）を
-              <span className="font-num">{totalCredits - effectiveCapLimit}</span>単位超過しています
-            </span>
-          </span>
-        </div>
-      )}
-
       {campusTravelConflicts.length > 0 && (
         <div className="mx-3.5 mt-1.5 rounded-xl bg-[#FFF9E7] px-3 py-2 text-[11px] font-semibold text-[#333D4B]">
           キャンパス間の移動時間に注意（例: {campusTravelConflicts[0].fromCampus} → {campusTravelConflicts[0].toCampus}）
@@ -1726,7 +1750,11 @@ function TimetableChapterInner(props: TimetableChapterProps) {
             setAiPrompt('');
             setDetailCourseId(nextHudCourse.id);
           }}
-          className="kn-section-card w-full px-3.5 py-1.5 text-left disabled:cursor-default kn-press"
+          className={`${
+            liveTimetableStatus.mode === 'in_progress'
+              ? 'kn-toss-soft-mint-surface rounded-[18px]'
+              : 'kn-toss-soft-card'
+          } w-full px-3.5 py-2 text-left disabled:cursor-default kn-press`}
         >
           <span className="flex flex-nowrap items-center gap-2 min-w-0">
             <span
@@ -1762,29 +1790,61 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         </button>
 
         <div className="w-full flex items-center gap-2 font-num text-[12px]">
-          <button
-            type="button"
+          <div
+            role="button"
+            tabIndex={0}
             onClick={() => setGpaModalOpen(true)}
-            className="min-h-[44px] flex-1 min-w-0 rounded-2xl bg-[var(--kn-surface)] flex items-center gap-2 px-3.5 hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setGpaModalOpen(true);
+              }
+            }}
+            className={`kn-toss-credit-card ${capOverflowCredits > 0 ? 'kn-toss-credit-card-warn' : ''} min-h-[54px] flex-1 min-w-0 rounded-[20px] px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer kn-press`}
           >
-            <div className="flex-1 flex items-baseline gap-1 whitespace-nowrap">
-              <span className="text-[var(--kn-text-secondary)]">GPA</span>
-              <span className="font-bold text-[15px] tabular-nums text-[var(--kn-text-primary)]">{gpa}</span>
-              <span className="text-[var(--kn-text-secondary)] text-[11px]">/{scaleSpec.max.toFixed(1)}</span>
+            <div className="flex-1 min-w-0 flex items-center gap-3.5">
+              <div className="flex-1 min-w-0">
+                <div className="text-[11px] font-semibold text-white/80 leading-none">予想GPA</div>
+                <div className="mt-1 flex items-baseline gap-1 whitespace-nowrap">
+                  <span className="font-extrabold text-[18px] leading-none tracking-[-0.02em] tabular-nums text-white">{gpa}</span>
+                  <span className="text-[11px] font-medium text-white/75">/{scaleSpec.max.toFixed(1)}</span>
+                </div>
+              </div>
+              <span className="h-7 w-px bg-white/25 shrink-0" aria-hidden="true" />
+              <div className="flex-[1.2] min-w-0 space-y-1.5">
+                <div className="flex items-center justify-between gap-1.5 whitespace-nowrap">
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-[11px] font-semibold text-white/85">CAP</span>
+                    <span className="font-extrabold text-[17px] leading-none tracking-[-0.02em] tabular-nums text-white">
+                      {totalCredits}
+                    </span>
+                    <span className="text-[11px] font-medium text-white/80">/{effectiveCapLimit}</span>
+                  </div>
+                  {capOverflowCredits > 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setCapOverflowPopupOpen(true);
+                      }}
+                      className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[11px] font-bold text-white whitespace-nowrap smooth-tap"
+                    >
+                      +{capOverflowCredits}超過
+                    </button>
+                  )}
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-white/25 overflow-hidden">
+                  <div
+                    className="h-full w-full origin-left rounded-full bg-white transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    style={{
+                      transform: `scaleX(${Math.max(0.05, Math.min(1, totalCredits / Math.max(1, effectiveCapLimit)))})`,
+                    }}
+                  />
+                </div>
+              </div>
             </div>
-            <div className="flex-1 flex items-baseline gap-1 pl-3 border-l border-[var(--kn-border-subtle)] whitespace-nowrap">
-              <span className="text-[var(--kn-text-secondary)]">CAP</span>
-              <span
-                className={`font-bold text-[15px] tabular-nums ${
-                  totalCredits > effectiveCapLimit ? 'text-[var(--kn-status-danger)]' : 'text-[var(--kn-text-primary)]'
-                }`}
-              >
-                {totalCredits}
-              </span>
-              <span className="text-[var(--kn-text-secondary)] text-[11px]">/{effectiveCapLimit}</span>
-            </div>
-            <AppIcon name="chevronRight" className="w-4 h-4 shrink-0 text-[var(--kn-text-muted)]" />
-          </button>
+            <AppIcon name="chevronRight" className="w-4 h-4 shrink-0 text-white/85" />
+          </div>
         </div>
       </div>
 
@@ -2303,759 +2363,694 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   </button>
                 </div>
               </div>
+              <div className="mt-3">
+                <SegmentedTabs
+                  value={detailTab}
+                  onChange={selectDetailTab}
+                  options={[
+                    { value: 'manage' as const, label: '管理' },
+                    { value: 'ai' as const, label: 'AI対策' },
+                    {
+                      value: 'reviews' as const,
+                      label:
+                        (linkedCatalog ? linkedCatalog.userReviews.length : activeCourse.reviews.length) > 0
+                          ? `レビュー · ${linkedCatalog ? linkedCatalog.userReviews.length : activeCourse.reviews.length}`
+                          : 'レビュー',
+                    },
+                  ]}
+                />
+              </div>
             </div>
 
-            {/* Scrollable Body (flex-1 min-h-0 overflow-y-auto pt-3) */}
-            <div ref={courseSheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3.5 pb-4 space-y-3.5">
-            <div className="kn-card-subtle p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="inline-flex items-center rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] p-0.5">
-                  {([
-                    { id: 'goal' as const, label: '目標成績' },
-                    { id: 'actual' as const, label: '確定成績' },
-                  ]).map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setGradeTab(t.id)}
-                      className={`px-2.5 py-1 kn-control text-[11px] font-bold transition-colors ${
-                        gradeTab === t.id
-                          ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                          : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center gap-1.5 font-num text-[11px]">
-                  <span className="text-[var(--kn-text-secondary)]">
-                    目標: <strong className="text-[var(--kn-text-primary)]">{activeCourse.grade}</strong>
-                  </span>
-                  {activeCourse.actualGrade && (
-                    <span className="px-2 py-0.5 kn-tag bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]">
-                      確定 {activeCourse.actualGrade}
+            {/* Scrollable Body (3 Focused Tabs: 管理 / AI対策 / レビュー with horizontal swipe) */}
+            <div
+              ref={(node) => {
+                detailScrollBodyRef.current = node;
+                courseSheet.scrollRef(node);
+              }}
+              {...detailTabSwipe}
+              className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar px-4 pt-3.5 safe-sheet-pb sm:pb-5"
+            >
+            <div data-community-panel="" className="space-y-3.5 will-change-transform">
+            {detailTab === 'manage' && (
+              <>
+                <CourseRoutinePanel
+                  course={activeCourse}
+                  uni={props.uni}
+                  attendance={getAttendanceRecord(activeCourse)}
+                  tasks={routineStore.tasks}
+                  onUpdateAttendance={updateCourseAttendance}
+                  onAddTask={addTask}
+                  onToggleTask={toggleTaskCompleted}
+                  onDeleteTask={deleteTask}
+                  onToast={props.onToast}
+                />
+
+                <div className="kn-card-subtle p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-bold text-[var(--kn-text-primary)]">
+                      休講・教室変更を共有（今日の学生報告）
                     </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-6 gap-1.5">
-                {scaleSpec.grades.map((g) => {
-                  const selectedGrade = gradeTab === 'actual' ? activeCourse.actualGrade : activeCourse.grade;
-                  const active = selectedGrade === g.label;
-                  return (
-                    <button
-                      key={g.label}
-                      type="button"
-                      onClick={() =>
-                        props.onUpdateCourse(
-                          activeCourse.id,
-                          gradeTab === 'actual'
-                            ? {
-                                actualGrade: g.label as GradeLabel,
-                                passFail: g.pts === null,
-                              }
-                            : {
-                                grade: g.label as GradeLabel,
-                                passFail: g.pts === null,
-                              }
-                        )
-                      }
-                      className={`py-2 rounded-[var(--kn-radius-sm)] text-center transition-colors smooth-tap ${
-                        active
-                          ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                          : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)]'
-                      }`}
-                    >
-                      <div className="font-num text-[12px] font-bold">{g.label}</div>
-                      <div className={`font-num text-[11px] ${active ? 'opacity-80' : 'text-[var(--kn-text-secondary)]'}`}>
-                        {g.pts === null ? '除外' : g.pts.toFixed(1)}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {gradeTab === 'actual' && (
-                <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--kn-text-secondary)]">
-                  <span>確定成績を入力するとGPA計算に優先反映されます</span>
-                  {activeCourse.actualGrade && (
-                    <button
-                      type="button"
-                      onClick={() => props.onUpdateCourse(activeCourse.id, { actualGrade: undefined })}
-                      className="text-[var(--kn-text-primary)] font-semibold underline shrink-0"
-                    >
-                      確定を解除
-                    </button>
-                  )}
-                </div>
-              )}
-
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--kn-border-subtle)]">
-                <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">
-                  科目区分 · {scaleSpec.label}
-                </span>
-                <select
-                  value={activeCourse.category ?? '専門選択'}
-                  onChange={(e) =>
-                    props.onUpdateCourse(activeCourse.id, { category: e.target.value as CourseCategory })
-                  }
-                  className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-sm)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none"
-                >
-                  {COURSE_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--kn-border-subtle)]">
-                <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">
-                  連続コマ数
-                </span>
-                <div className="flex items-center gap-1">
-                  {([1, 2, 3] as const).map((spanOpt) => {
-                    const currentSpan = getCourseSpanPeriods(activeCourse);
-                    const wouldExceed = activeCourse.period + spanOpt - 1 > 14;
-                    const hasCollision =
-                      !wouldExceed &&
-                      spanOpt > currentSpan &&
-                      courses.some(
-                        (other) =>
-                          other.id !== activeCourse.id &&
-                          courseSlotsOverlap(other, {
-                            day: activeCourse.day,
-                            period: activeCourse.period,
-                            spanPeriods: spanOpt,
-                          })
+                    <span className="text-[11px] font-semibold text-[var(--kn-text-muted)] shrink-0">
+                      {DAYS[activeCourse.day] ?? '月'}曜{formatCoursePeriodLabel(activeCourse)}
+                    </span>
+                  </div>
+                  {(() => {
+                    const normActive = normalizeCourseCrowdTitle(activeCourse.name);
+                    const matchedCrowd = courseCrowdSummaries.filter((row) => {
+                      const sameSlot = row.dayOfWeek === activeCourse.day && row.period === activeCourse.period;
+                      const normRow = normalizeCourseCrowdTitle(row.courseTitle);
+                      const sameTitle =
+                        normRow.length >= 2 &&
+                        normActive.length >= 2 &&
+                        (normRow.includes(normActive) || normActive.includes(normRow));
+                      return sameSlot || sameTitle;
+                    });
+                    if (matchedCrowd.length === 0) {
+                      return (
+                        <p className="text-[11px] text-[var(--kn-text-muted)] leading-relaxed">
+                          まだ報告はありません
+                        </p>
                       );
-                    const disabled = wouldExceed || hasCollision;
+                    }
                     return (
-                      <button
-                        key={spanOpt}
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => {
-                          props.onUpdateCourse(activeCourse.id, { spanPeriods: spanOpt });
-                        }}
-                        className={`px-2.5 py-1 kn-control font-num text-[11px] font-bold transition-colors smooth-tap disabled:opacity-40 ${
-                          currentSpan === spanOpt
-                            ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                            : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                        }`}
-                      >
-                        {spanOpt}コマ
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            <CourseRoutinePanel
-              course={activeCourse}
-              uni={props.uni}
-              attendance={getAttendanceRecord(activeCourse)}
-              tasks={routineStore.tasks}
-              onUpdateAttendance={updateCourseAttendance}
-              onAddTask={addTask}
-              onToggleTask={toggleTaskCompleted}
-              onDeleteTask={deleteTask}
-              onToast={props.onToast}
-            />
-
-            <div className="kn-card-subtle p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-bold text-[var(--kn-text-primary)]">
-                  休講・教室変更を共有（今日の学生報告）
-                </span>
-                <span className="text-[11px] font-semibold text-[var(--kn-text-muted)] shrink-0">
-                  {DAYS[activeCourse.day] ?? '月'}曜{formatCoursePeriodLabel(activeCourse)}
-                </span>
-              </div>
-              {(() => {
-                const normActive = normalizeCourseCrowdTitle(activeCourse.name);
-                const matchedCrowd = courseCrowdSummaries.filter((row) => {
-                  const sameSlot = row.dayOfWeek === activeCourse.day && row.period === activeCourse.period;
-                  const normRow = normalizeCourseCrowdTitle(row.courseTitle);
-                  const sameTitle =
-                    normRow.length >= 2 &&
-                    normActive.length >= 2 &&
-                    (normRow.includes(normActive) || normActive.includes(normRow));
-                  return sameSlot || sameTitle;
-                });
-                if (matchedCrowd.length === 0) {
-                  return (
-                    <p className="text-[11px] text-[var(--kn-text-muted)] leading-relaxed">
-                      まだ報告はありません
-                    </p>
-                  );
-                }
-                return (
-                  <div className="space-y-1.5">
-                    {matchedCrowd.slice(0, 3).map((row) => (
-                      <div
-                        key={`${row.dayOfWeek}-${row.period}-${row.courseTitle}-${row.reportType}`}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)]"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EFF6FF] text-[#2563EB]">
-                              {formatCourseReportLabel(row.reportType)}
-                            </span>
-                            <span className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">
-                              {row.courseTitle}
+                      <div className="space-y-1.5">
+                        {matchedCrowd.slice(0, 3).map((row) => (
+                          <div
+                            key={`${row.dayOfWeek}-${row.period}-${row.courseTitle}-${row.reportType}`}
+                            className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)]"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EFF6FF] text-[#2563EB]">
+                                  {formatCourseReportLabel(row.reportType)}
+                                </span>
+                                <span className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">
+                                  {row.courseTitle}
+                                </span>
+                              </div>
+                              {row.latestDetail && (
+                                <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 break-words">
+                                  {row.latestDetail}
+                                </p>
+                              )}
+                            </div>
+                            <span className="font-num text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0">
+                              {row.reportCount}名報告
                             </span>
                           </div>
-                          {row.latestDetail && (
-                            <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 break-words">
-                              {row.latestDetail}
-                            </p>
-                          )}
-                        </div>
-                        <span className="font-num text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0">
-                          {row.reportCount}名報告
-                        </span>
+                        ))}
                       </div>
+                    );
+                  })()}
+                  <input
+                    type="text"
+                    value={crowdReportDetail}
+                    onChange={(e) => setCrowdReportDetail(e.target.value)}
+                    maxLength={80}
+                    placeholder="補足メモ（任意：変更後の教室名や掲示場所など）"
+                    className="w-full h-9 px-3 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)]"
+                  />
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { type: 'cancelled', label: '休講を報告' },
+                        { type: 'makeup', label: '補講を報告' },
+                        { type: 'room_change', label: '教室変更' },
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.type}
+                        type="button"
+                        disabled={crowdReportSubmitting}
+                        onClick={() => void handleSubmitCourseCrowdReport(item.type)}
+                        className="h-9 px-2 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] active:scale-[0.98] disabled:opacity-50"
+                      >
+                        {item.label}
+                      </button>
                     ))}
                   </div>
-                );
-              })()}
-              <input
-                type="text"
-                value={crowdReportDetail}
-                onChange={(e) => setCrowdReportDetail(e.target.value)}
-                maxLength={80}
-                placeholder="補足メモ（任意：変更後の教室名や掲示場所など）"
-                className="w-full h-9 px-3 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)]"
-              />
-              <div className="grid grid-cols-3 gap-1.5">
-                {(
-                  [
-                    { type: 'cancelled', label: '休講を報告' },
-                    { type: 'makeup', label: '補講を報告' },
-                    { type: 'room_change', label: '教室変更' },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.type}
-                    type="button"
-                    disabled={crowdReportSubmitting}
-                    onClick={() => void handleSubmitCourseCrowdReport(item.type)}
-                    className="h-9 px-2 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] active:scale-[0.98] disabled:opacity-50"
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="kn-card-subtle p-4">
-              <div className="flex items-center justify-between gap-2 mb-2.5">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[12px] font-bold text-[var(--kn-text-primary)]">ブロックカラー · 8色</span>
-                  <span className={`font-num px-2 py-0.5 kn-tag inline-flex items-center gap-1 ${activeCourse.colorLocked ? 'crayon-yellow-badge' : 'crayon-neutral-badge'}`}>
-                    {activeCourse.colorLocked && <AppIcon name="lock" className="w-2.5 h-2.5" />}
-                    <span>{activeCourse.colorLocked ? '固定中' : '自動'}</span>
-                  </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (activeCourse.colorLocked) {
-                      props.onUpdateCourse(activeCourse.id, {
-                        colorLocked: false,
-                        colorIdx: pickDistinctDayColor(
-                          courses.filter((x) => x.id !== activeCourse.id),
-                          activeCourse.day,
-                          [],
-                          {
-                            period: activeCourse.period,
-                            spanPeriods: activeCourse.spanPeriods,
-                            seedKey: activeCourse.name,
-                          }
-                        ),
-                      });
-                    } else {
-                      props.onUpdateCourse(activeCourse.id, { colorLocked: true });
-                    }
-                  }}
-                  className="text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] underline shrink-0"
-                >
-                  {activeCourse.colorLocked ? '自動に戻す' : '色を固定'}
-                </button>
-              </div>
-              <div className="grid grid-cols-4 gap-2">
-                {palette.map((color, index) => (
-                  <button
-                    key={index}
-                    onClick={() => props.onUpdateCourse(activeCourse.id, { colorIdx: index, colorLocked: true })}
-                    aria-label={`カラー ${index + 1}`}
-                    className={`h-7 ${color} kn-control border smooth-tap ${
-                      resolveCourseColorIdx(activeCourse) === index
-                        ? 'border-[var(--kn-border-focus)] border-[2px] scale-105'
-                        : 'border-[var(--kn-border-subtle)]'
-                    }`}
-                    aria-pressed={resolveCourseColorIdx(activeCourse) === index}
-                  />
-                ))}
-              </div>
-            </div>
 
-            <div className="kn-card p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">講義評価・過去問対策</div>
-                  <div className="font-num text-[11px] text-[var(--kn-text-secondary)] truncate">
-                    {linkedCatalog
-                      ? `${linkedCatalog.academicYear ?? '2026年度'}基準 · レビュー${linkedCatalog.userReviews.length}件 + AI要約`
-                      : `試験: ${activeCourse.examInfo}`}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    data-tutorial-target="tutorial-prof-profile-btn"
-                    onClick={() => setProfProfileName(activeCourse.prof)}
-                    className="px-3 py-1 kn-control bg-[#191F28] text-white text-[11px] font-bold whitespace-nowrap smooth-tap"
-                  >
-                    教授プロフィール ›
-                  </button>
-                </div>
-              </div>
-
-              {linkedCatalog && (
-                <div className="grid grid-cols-4 gap-1.5 text-center">
-                  {[
-                    { k: '総合', v: linkedCatalog.overallRating },
-                    { k: '楽単', v: linkedCatalog.easinessRating },
-                    { k: '充実', v: linkedCatalog.fulfillmentRating },
-                    { k: '課題少', v: linkedCatalog.workloadRating },
-                  ].map((s) => (
-                    <div key={s.k} className="p-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)]">
-                      <div className="text-[11px] text-[var(--kn-text-secondary)]">{s.k}</div>
-                      <div className="font-num text-[13px] font-bold text-[var(--kn-text-primary)]">★ {s.v.toFixed(1)}</div>
+                <div className="kn-card-subtle p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] p-0.5">
+                      {([
+                        { id: 'goal' as const, label: '目標成績' },
+                        { id: 'actual' as const, label: '確定成績' },
+                      ]).map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setGradeTab(t.id)}
+                          className={`px-2.5 py-1 kn-control text-[11px] font-bold transition-colors ${
+                            gradeTab === t.id
+                              ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                              : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              )}
-
-              {/* App-API 8-item Course Evaluation & Past-Exam Prep (Always visible for ALL courses) */}
-              <div className="rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] overflow-hidden">
-                <div className="px-3.5 py-2.5 flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-1.5 min-w-0 text-left flex-wrap">
-                    <span className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">過去問傾向・AI試験対策</span>
-                    <span className="crayon-neutral-badge font-num px-2 py-0.5 kn-tag whitespace-nowrap shrink-0">
-                      {resolvedExamTips.length || 8}項目
-                    </span>
-                    {resolvedExamQualityTier === 'high' && (
-                      <span className="crayon-purple-badge px-2 py-0.5 kn-tag whitespace-nowrap shrink-0">
-                        分析済み
+                    <div className="flex items-center gap-1.5 font-num text-[11px]">
+                      <span className="text-[var(--kn-text-secondary)]">
+                        目標: <strong className="text-[var(--kn-text-primary)]">{activeCourse.grade}</strong>
                       </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {resolvedExamQualityTier !== 'high' && resolvedExamTips.length < 8 && (
-                      <button
-                        type="button"
-                        disabled={examTipsRefreshing}
-                        onClick={() => void handleRefreshLinkedExamTips(true)}
-                        className="px-2.5 py-1 kn-control bg-[var(--kn-surface)] text-[11px] font-semibold text-[var(--kn-text-primary)] disabled:opacity-50 whitespace-nowrap shrink-0 smooth-tap"
-                      >
-                        {examTipsRefreshing ? '分析中...' : '↻ 再分析'}
-                      </button>
-                    )}
-                    {props.onOpenLegalReport && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const tgt = `${linkedCatalog?.courseCode ?? activeCourse.courseCode ?? ''} ${activeCourse.name}`.trim();
-                          setDetailCourseId(null);
-                          props.onOpenLegalReport?.(tgt);
-                        }}
-                        className="text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-status-danger)] underline whitespace-nowrap shrink-0"
-                      >
-                        申告
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div className="px-3.5 pb-3.5 pt-2 border-t border-[var(--kn-border-subtle)] space-y-2">
-                  {examTipsError && (
-                    <div className="p-2.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] space-y-1.5">
-                      <p className="text-[12px] font-semibold text-[var(--kn-text-primary)] leading-relaxed">
-                        {examTipsError.message}
-                      </p>
-                      {(examTipsError.code === 'DAILY_LIMIT_EXCEEDED' ||
-                        examTipsError.code === 'BYOK_INVALID_KEY' ||
-                        examTipsError.code === 'BYOK_QUOTA_EXCEEDED') &&
-                        props.onNavigateToAiSettings && (
-                          <button
-                            type="button"
-                            onClick={props.onNavigateToAiSettings}
-                            className="px-3 py-1 rounded-[var(--kn-radius-xs)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold smooth-tap"
-                          >
-                            AI設定を開く →
-                          </button>
-                        )}
-                    </div>
-                  )}
-                  {collectiveSignal && collectiveSignal.activeUpdateUnlocked && (
-                    <div className="p-2.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] space-y-0.5">
-                      <div className="text-[11px] font-bold text-[var(--kn-text-primary)]">
-                        今期の受講生メモを反映（{collectiveSignal.signalCount}件）
-                      </div>
-                      {collectiveSignal.topTopics.length > 0 && (
-                        <div className="text-[11px] text-[var(--kn-text-secondary)]">
-                          強調トピック: {collectiveSignal.topTopics.join('・')}
-                        </div>
-                      )}
-                      {collectiveSignal.latestCarryInRule && (
-                        <div className="text-[11px] text-[var(--kn-text-secondary)]">
-                          持込・実施ルール: {collectiveSignal.latestCarryInRule}
-                        </div>
+                      {activeCourse.actualGrade && (
+                        <span className="px-2 py-0.5 kn-tag bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]">
+                          確定 {activeCourse.actualGrade}
+                        </span>
                       )}
                     </div>
-                  )}
-                  {examTipsRefreshing && resolvedExamTips.length < 8 ? (
-                    <SkeletonLoader variant="examTips" />
-                  ) : (
-                    <>
-                      {(examTipsShowAll
-                        ? resolvedExamTips
-                        : resolvedExamTips.slice(0, 4)
-                      ).map((tip, i) => {
-                        const parsed = splitAiTipHeading(tip);
-                        return (
-                          <div
-                            key={i}
-                            className="p-3 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] space-y-0.5"
-                          >
-                            {parsed.heading && (
-                              <div className="text-[12px] font-bold text-[var(--kn-text-primary)] leading-snug">
-                                {parsed.heading}
-                              </div>
-                            )}
-                            <div className="text-[12px] text-[var(--kn-text-secondary)] leading-[1.6]">
-                              {parsed.body}
-                            </div>
+                  </div>
+
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {scaleSpec.grades.map((g) => {
+                      const selectedGrade = gradeTab === 'actual' ? activeCourse.actualGrade : activeCourse.grade;
+                      const active = selectedGrade === g.label;
+                      return (
+                        <button
+                          key={g.label}
+                          type="button"
+                          onClick={() =>
+                            props.onUpdateCourse(
+                              activeCourse.id,
+                              gradeTab === 'actual'
+                                ? {
+                                    actualGrade: g.label as GradeLabel,
+                                    passFail: g.pts === null,
+                                  }
+                                : {
+                                    grade: g.label as GradeLabel,
+                                    passFail: g.pts === null,
+                                  }
+                            )
+                          }
+                          className={`py-2 rounded-[var(--kn-radius-sm)] text-center transition-colors smooth-tap ${
+                            active
+                              ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                              : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)]'
+                          }`}
+                        >
+                          <div className="font-num text-[12px] font-bold">{g.label}</div>
+                          <div className={`font-num text-[11px] ${active ? 'opacity-80' : 'text-[var(--kn-text-secondary)]'}`}>
+                            {g.pts === null ? '除外' : g.pts.toFixed(1)}
                           </div>
-                        );
-                      })}
-                      {resolvedExamTips.length > 4 && (
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {gradeTab === 'actual' && (
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--kn-text-secondary)]">
+                      <span>確定成績を入力するとGPA計算に優先反映されます</span>
+                      {activeCourse.actualGrade && (
                         <button
                           type="button"
-                          data-tutorial-target="tutorial-past-exam-more"
-                          onClick={() => setExamTipsShowAll((v) => !v)}
-                          className="w-full py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] text-[12px] font-bold text-[var(--kn-text-primary)] smooth-tap"
+                          onClick={() => props.onUpdateCourse(activeCourse.id, { actualGrade: undefined })}
+                          className="text-[var(--kn-text-primary)] font-semibold underline shrink-0"
                         >
-                          {examTipsShowAll
-                            ? '5〜8項目を折りたたむ ∧'
-                            : `もっと見る（残り${resolvedExamTips.length - 4}項目） ∨`}
+                          確定を解除
                         </button>
                       )}
-                    </>
+                    </div>
                   )}
-                  <div className="text-[11px] text-[var(--kn-text-muted)] pt-0.5 truncate">
-                    {resolvedTipsNotice}
+
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--kn-border-subtle)]">
+                    <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">
+                      科目区分 · {scaleSpec.label}
+                    </span>
+                    <select
+                      value={activeCourse.category ?? '専門選択'}
+                      onChange={(e) =>
+                        props.onUpdateCourse(activeCourse.id, { category: e.target.value as CourseCategory })
+                      }
+                      className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-sm)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none"
+                    >
+                      {COURSE_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--kn-border-subtle)]">
+                    <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">
+                      連続コマ数
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {([1, 2, 3] as const).map((spanOpt) => {
+                        const currentSpan = getCourseSpanPeriods(activeCourse);
+                        const wouldExceed = activeCourse.period + spanOpt - 1 > 14;
+                        const hasCollision =
+                          !wouldExceed &&
+                          spanOpt > currentSpan &&
+                          courses.some(
+                            (other) =>
+                              other.id !== activeCourse.id &&
+                              courseSlotsOverlap(other, {
+                                day: activeCourse.day,
+                                period: activeCourse.period,
+                                spanPeriods: spanOpt,
+                              })
+                          );
+                        const disabled = wouldExceed || hasCollision;
+                        return (
+                          <button
+                            key={spanOpt}
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => {
+                              props.onUpdateCourse(activeCourse.id, { spanPeriods: spanOpt });
+                            }}
+                            className={`px-2.5 py-1 kn-control font-num text-[11px] font-bold transition-colors smooth-tap disabled:opacity-40 ${
+                              currentSpan === spanOpt
+                                ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                                : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                            }`}
+                          >
+                            {spanOpt}コマ
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Always-Open BYOK My AI Tutor (Strictly User API Key Gated) */}
-              <MyAiTutorPanel
-                uni={props.uni}
-                userId={props.userId}
-                courseCodeOrTitle={linkedCatalog?.courseCode ?? activeCourse.courseCode ?? activeCourse.name}
-                courseTitle={linkedCatalog?.title ?? activeCourse.name}
-                professor={linkedCatalog?.professor ?? activeCourse.prof}
-                evalBreakdown={linkedCatalog?.evalBreakdown ?? activeCourse.examInfo}
-                examInfo={linkedCatalog?.examInfo ?? activeCourse.examInfo}
-                pastTips={resolvedExamTips}
-                reviewComments={
-                  linkedCatalog
-                    ? linkedCatalog.userReviews.map((r) => r.comment)
-                    : activeCourse.reviews
-                }
-                byokProvider={props.byokAiProvider}
-                byokApiKey={props.byokGeminiKey}
-                isMasterUser={isMasterUser}
-                tutorialActive={props.tutorialActive}
-                onNavigateToAiSettings={() => {
-                  setDetailCourseId(null);
-                  props.onNavigateToAiSettings?.();
-                }}
-              />
-
-              {/* Student Reviews + Dynamic AI Summary */}
-              <div className="space-y-2.5 pt-1">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">
-                    在学生レビュー・過去問メモ · {linkedCatalog ? linkedCatalog.userReviews.length : activeCourse.reviews.length}件
+                <div className="kn-card-subtle p-3.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[12px] font-bold text-[var(--kn-text-primary)]">ブロックカラー</span>
+                      <span className={`font-num px-2 py-0.5 kn-tag inline-flex items-center gap-1 ${activeCourse.colorLocked ? 'crayon-yellow-badge' : 'crayon-neutral-badge'}`}>
+                        {activeCourse.colorLocked && <AppIcon name="lock" className="w-2.5 h-2.5" />}
+                        <span>{activeCourse.colorLocked ? '固定中' : '自動'}</span>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activeCourse.colorLocked) {
+                          props.onUpdateCourse(activeCourse.id, {
+                            colorLocked: false,
+                            colorIdx: pickDistinctDayColor(
+                              courses.filter((x) => x.id !== activeCourse.id),
+                              activeCourse.day,
+                              [],
+                              {
+                                period: activeCourse.period,
+                                spanPeriods: activeCourse.spanPeriods,
+                                seedKey: activeCourse.name,
+                              }
+                            ),
+                          });
+                        } else {
+                          props.onUpdateCourse(activeCourse.id, { colorLocked: true });
+                        }
+                      }}
+                      className="text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] underline shrink-0"
+                    >
+                      {activeCourse.colorLocked ? '自動に戻す' : '色を固定'}
+                    </button>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {linkedCatalog && linkedCatalog.userReviews.length > (props.isGuest ? 3 : 5) && (
+                  <div className="grid grid-cols-8 gap-1.5">
+                    {palette.map((color, index) => (
+                      <button
+                        key={index}
+                        onClick={() => props.onUpdateCourse(activeCourse.id, { colorIdx: index, colorLocked: true })}
+                        aria-label={`カラー ${index + 1}`}
+                        className={`h-7 ${color} kn-control border smooth-tap ${
+                          resolveCourseColorIdx(activeCourse) === index
+                            ? 'border-[var(--kn-border-focus)] border-[2px] scale-105'
+                            : 'border-[var(--kn-border-subtle)]'
+                        }`}
+                        aria-pressed={resolveCourseColorIdx(activeCourse) === index}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPendingConfirm({
+                      title: `「${activeCourse.name}」を削除しますか？`,
+                      message: `Plan ${props.activePlan} の時間割からこの講義を削除します。`,
+                      confirmLabel: '削除する',
+                      danger: true,
+                      onConfirm: () => {
+                        setPendingConfirm(null);
+                        props.onDeleteCourse(activeCourse.id);
+                        setDetailCourseId(null);
+                      },
+                    })
+                  }
+                  className="w-full h-10 rounded-[var(--kn-radius-md)] bg-[#FFEEEE] hover:bg-[#FFEEEE] text-[#D22030] text-[13px] font-bold whitespace-nowrap shrink-0 transition-colors smooth-tap"
+                >
+                  この講義を削除
+                </button>
+              </>
+            )}
+
+            {detailTab === 'ai' && (
+              <>
+                {/* App-API 8-item Course Evaluation & Past-Exam Prep */}
+                <div className="kn-toss-soft-violet-surface rounded-[20px] overflow-hidden">
+                  <div className="kn-toss-ai-aurora px-3.5 py-2.5 flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0 text-left flex-wrap">
+                      <AppIcon name="sparkles" className="w-3.5 h-3.5 text-white shrink-0" />
+                      <span className="text-[12.5px] font-extrabold text-white truncate">過去問傾向・AI試験対策</span>
+                      <span className="font-num px-2 py-0.5 rounded-full bg-white/20 text-[11px] font-bold text-white whitespace-nowrap shrink-0">
+                        {resolvedExamTips.length || 8}項目
+                      </span>
+                      {resolvedExamQualityTier === 'high' && (
+                        <span className="px-2 py-0.5 rounded-full bg-white/25 text-[11px] font-bold text-white whitespace-nowrap shrink-0">
+                          分析済み
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {resolvedExamQualityTier !== 'high' && resolvedExamTips.length < 8 && (
+                        <button
+                          type="button"
+                          disabled={examTipsRefreshing}
+                          onClick={() => void handleRefreshLinkedExamTips(true)}
+                          className="px-2.5 py-1 kn-control bg-white/20 hover:bg-white/30 border border-white/25 text-[11px] font-bold text-white disabled:opacity-50 whitespace-nowrap shrink-0 smooth-tap"
+                        >
+                          {examTipsRefreshing ? '分析中...' : '↻ 再分析'}
+                        </button>
+                      )}
+                      {props.onOpenLegalReport && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const tgt = `${linkedCatalog?.courseCode ?? activeCourse.courseCode ?? ''} ${activeCourse.name}`.trim();
+                            setDetailCourseId(null);
+                            props.onOpenLegalReport?.(tgt);
+                          }}
+                          className="text-[11px] font-semibold text-white/85 hover:text-white underline whitespace-nowrap shrink-0"
+                        >
+                          申告
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="px-3.5 pb-3.5 pt-2.5 space-y-2">
+                    {examTipsError && (
+                      <div className="p-2.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] space-y-1.5">
+                        <p className="text-[12px] font-semibold text-[var(--kn-text-primary)] leading-relaxed">
+                          {examTipsError.message}
+                        </p>
+                        {(examTipsError.code === 'DAILY_LIMIT_EXCEEDED' ||
+                          examTipsError.code === 'BYOK_INVALID_KEY' ||
+                          examTipsError.code === 'BYOK_QUOTA_EXCEEDED') &&
+                          props.onNavigateToAiSettings && (
+                            <button
+                              type="button"
+                              onClick={props.onNavigateToAiSettings}
+                              className="px-3 py-1 rounded-[var(--kn-radius-xs)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold smooth-tap"
+                            >
+                              AI設定を開く →
+                            </button>
+                          )}
+                      </div>
+                    )}
+                    {collectiveSignal && collectiveSignal.activeUpdateUnlocked && (
+                      <div className="p-2.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] space-y-0.5">
+                        <div className="text-[11px] font-bold text-[var(--kn-text-primary)]">
+                          今期の受講生メモを反映（{collectiveSignal.signalCount}件）
+                        </div>
+                        {collectiveSignal.topTopics.length > 0 && (
+                          <div className="text-[11px] text-[var(--kn-text-secondary)]">
+                            強調トピック: {collectiveSignal.topTopics.join('・')}
+                          </div>
+                        )}
+                        {collectiveSignal.latestCarryInRule && (
+                          <div className="text-[11px] text-[var(--kn-text-secondary)]">
+                            持込・実施ルール: {collectiveSignal.latestCarryInRule}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {examTipsRefreshing && resolvedExamTips.length < 8 ? (
+                      <SkeletonLoader variant="examTips" />
+                    ) : (
+                      <>
+                        {(examTipsShowAll
+                          ? resolvedExamTips
+                          : resolvedExamTips.slice(0, 4)
+                        ).map((tip, i) => {
+                          const parsed = splitAiTipHeading(tip);
+                          return (
+                            <div
+                              key={i}
+                              className="p-3 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] space-y-0.5"
+                            >
+                              {parsed.heading && (
+                                <div className="text-[12px] font-bold text-[var(--kn-text-primary)] leading-snug">
+                                  {parsed.heading}
+                                </div>
+                              )}
+                              <div className="text-[12px] text-[var(--kn-text-secondary)] leading-[1.6]">
+                                {parsed.body}
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {resolvedExamTips.length > 4 && (
+                          <button
+                            type="button"
+                            data-tutorial-target="tutorial-past-exam-more"
+                            onClick={() => setExamTipsShowAll((v) => !v)}
+                            className="w-full py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] text-[12px] font-bold text-[var(--kn-text-primary)] smooth-tap"
+                          >
+                            {examTipsShowAll
+                              ? '5〜8項目を折りたたむ ∧'
+                              : `もっと見る（残り${resolvedExamTips.length - 4}項目） ∨`}
+                          </button>
+                        )}
+                      </>
+                    )}
+                    <div className="text-[11px] text-[var(--kn-text-muted)] pt-0.5 truncate">
+                      {resolvedTipsNotice}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Always-Open BYOK My AI Tutor + External AI App Handoff */}
+                <MyAiTutorPanel
+                  uni={props.uni}
+                  userId={props.userId}
+                  courseCodeOrTitle={linkedCatalog?.courseCode ?? activeCourse.courseCode ?? activeCourse.name}
+                  courseTitle={linkedCatalog?.title ?? activeCourse.name}
+                  professor={linkedCatalog?.professor ?? activeCourse.prof}
+                  evalBreakdown={linkedCatalog?.evalBreakdown ?? activeCourse.examInfo}
+                  examInfo={linkedCatalog?.examInfo ?? activeCourse.examInfo}
+                  pastTips={resolvedExamTips}
+                  reviewComments={
+                    linkedCatalog
+                      ? linkedCatalog.userReviews.map((r) => r.comment)
+                      : activeCourse.reviews
+                  }
+                  byokProvider={props.byokAiProvider}
+                  byokApiKey={props.byokGeminiKey}
+                  isMasterUser={isMasterUser}
+                  tutorialActive={props.tutorialActive}
+                  onNavigateToAiSettings={() => {
+                    setDetailCourseId(null);
+                    props.onNavigateToAiSettings?.();
+                  }}
+                />
+              </>
+            )}
+
+            {detailTab === 'reviews' && (
+              <div className="space-y-3">
+                <div className="kn-card p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">講義評価・教授情報</div>
+                      <div className="font-num text-[11px] text-[var(--kn-text-secondary)] truncate">
+                        {linkedCatalog
+                          ? `${linkedCatalog.academicYear ?? '2026年度'}基準 · レビュー${linkedCatalog.userReviews.length}件`
+                          : `試験: ${activeCourse.examInfo}`}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      data-tutorial-target="tutorial-prof-profile-btn"
+                      onClick={() => setProfProfileName(activeCourse.prof)}
+                      className="px-3 py-1 kn-control bg-[#191F28] text-white text-[11px] font-bold whitespace-nowrap shrink-0 smooth-tap"
+                    >
+                      教授プロフィール ›
+                    </button>
+                  </div>
+
+                  {linkedCatalog && (
+                    <div className="grid grid-cols-4 gap-1.5 text-center">
+                      {[
+                        { k: '総合', v: linkedCatalog.overallRating },
+                        { k: '楽単', v: linkedCatalog.easinessRating },
+                        { k: '充実', v: linkedCatalog.fulfillmentRating },
+                        { k: '課題少', v: linkedCatalog.workloadRating },
+                      ].map((s) => (
+                        <div key={s.k} className="p-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)]">
+                          <div className="text-[11px] text-[var(--kn-text-secondary)]">{s.k}</div>
+                          <div className="font-num text-[13px] font-bold text-[var(--kn-text-primary)]">★ {s.v.toFixed(1)}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Student Reviews + Dynamic AI Summary */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 px-0.5">
+                    <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">
+                      在学生レビュー・過去問メモ · {linkedCatalog ? linkedCatalog.userReviews.length : activeCourse.reviews.length}件
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {linkedCatalog && linkedCatalog.userReviews.length > (props.isGuest ? 3 : 5) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (props.isGuest) {
+                              props.onRequireAuthGate?.(
+                                '授業レビューの閲覧には在学生認証が必要です。',
+                                '在学生認証が必要です'
+                              );
+                              return;
+                            }
+                            setAllReviewsOpen(true);
+                          }}
+                          className="text-[11px] font-bold text-[var(--kn-text-primary)] underline smooth-tap"
+                        >
+                          全{linkedCatalog.userReviews.length}件 ›
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
                           if (props.isGuest) {
                             props.onRequireAuthGate?.(
-                              '授業レビューの閲覧には在学生認証が必要です。',
-                              '在学生認証が必要です'
+                              '授業レビューの投稿には在学生認証が必要です。',
+                              'レビュー投稿は在学生認証が必要です'
                             );
                             return;
                           }
-                          setAllReviewsOpen(true);
+                          setReviewWriteOpen(true);
                         }}
-                        className="text-[11px] font-bold text-[var(--kn-text-primary)] underline smooth-tap"
+                        className="px-2.5 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold smooth-tap"
                       >
-                        全{linkedCatalog.userReviews.length}件 ›
+                        レビューを投稿
                       </button>
-                    )}
+                    </div>
+                  </div>
+
+                  {inlineReviewSummary && (
+                    <div className="kn-card-subtle p-3.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[12px] font-bold text-[var(--kn-text-primary)]">在学生レビューAI要約</span>
+                        <span className="font-num text-[11px] text-[var(--kn-text-secondary)]">
+                          投稿{inlineReviewSummary.reviewCount}件から集計
+                        </span>
+                      </div>
+                      <p className="text-[12px] font-semibold text-[var(--kn-text-primary)] leading-[1.55]">
+                        {inlineReviewSummary.headline}
+                      </p>
+                      <div className="text-[11px] text-[var(--kn-text-secondary)] leading-[1.55]">
+                        ・{inlineReviewSummary.examPoint}
+                      </div>
+                      <div className="text-[11px] text-[var(--kn-text-secondary)] leading-[1.55]">
+                        ・{inlineReviewSummary.attendancePoint}
+                      </div>
+                    </div>
+                  )}
+
+                  {linkedCatalog &&
+                    linkedCatalog.userReviews.slice(0, props.isGuest ? 3 : 5).map((rev) => {
+                      const isMine = Boolean(
+                        props.onDeleteCourseReview &&
+                          (rev.isMine || (props.userId && rev.authorUserId === props.userId))
+                      );
+                      return (
+                        <div key={rev.id} className="kn-card-subtle p-3.5 space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--kn-text-secondary)] font-num">
+                            <span className="font-semibold text-[var(--kn-text-primary)] truncate">{rev.authorLabel}</span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span>
+                                総合★{rev.overall} · 楽単★{rev.easiness} · {rev.examFormat}
+                              </span>
+                              {isMine && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPendingConfirm({
+                                      title: 'このレビューを削除しますか？',
+                                      message: 'あなたが投稿した授業評価・過去問メモを削除します。',
+                                      confirmLabel: '削除する',
+                                      danger: true,
+                                      onConfirm: () => {
+                                        setPendingConfirm(null);
+                                        props.onDeleteCourseReview?.(linkedCatalog.courseCode, rev.id);
+                                      },
+                                    })
+                                  }
+                                  className="text-[var(--kn-status-danger)] font-bold underline"
+                                >
+                                  削除
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <p className="text-[12px] text-[var(--kn-text-primary)] leading-[1.58]">{rev.comment}</p>
+                        </div>
+                      );
+                    })}
+
+                  {linkedCatalog && linkedCatalog.userReviews.length > 5 && (
                     <button
                       type="button"
-                      onClick={() => {
-                        if (props.isGuest) {
-                          props.onRequireAuthGate?.(
-                            '授業レビューの投稿には在学生認証が必要です。',
-                            'レビュー投稿は在学生認証が必要です'
-                          );
-                          return;
-                        }
-                        setReviewWriteOpen(true);
-                      }}
-                      className="text-[11px] font-bold text-[var(--kn-text-primary)] underline smooth-tap"
+                      onClick={() => setAllReviewsOpen(true)}
+                      className="kn-btn-secondary w-full py-2.5 text-[12px] smooth-tap"
                     >
-                      レビューを投稿 ›
+                      すべてのレビューを見る（全{linkedCatalog.userReviews.length}件）＆ AI 5項目要約 ›
                     </button>
-                  </div>
-                </div>
-
-                {inlineReviewSummary && (
-                  <div className="kn-card-subtle p-3.5 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[12px] font-bold text-[var(--kn-text-primary)]">在学生レビューAI要約</span>
-                      <span className="font-num text-[11px] text-[var(--kn-text-secondary)]">
-                        投稿{inlineReviewSummary.reviewCount}件から集計
-                      </span>
-                    </div>
-                    <p className="text-[12px] font-semibold text-[var(--kn-text-primary)] leading-[1.55]">
-                      {inlineReviewSummary.headline}
-                    </p>
-                    <div className="text-[11px] text-[var(--kn-text-secondary)] leading-[1.55]">
-                      ・{inlineReviewSummary.examPoint}
-                    </div>
-                    <div className="text-[11px] text-[var(--kn-text-secondary)] leading-[1.55]">
-                      ・{inlineReviewSummary.attendancePoint}
-                    </div>
-                  </div>
-                )}
-
-                {linkedCatalog &&
-                  linkedCatalog.userReviews.slice(0, props.isGuest ? 3 : 5).map((rev) => {
-                    const isMine = Boolean(
-                      props.onDeleteCourseReview &&
-                        (rev.isMine || (props.userId && rev.authorUserId === props.userId))
-                    );
-                    return (
-                      <div key={rev.id} className="kn-card-subtle p-3.5 space-y-1">
-                        <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--kn-text-secondary)] font-num">
-                          <span className="font-semibold text-[var(--kn-text-primary)] truncate">{rev.authorLabel}</span>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span>
-                              総合★{rev.overall} · 楽単★{rev.easiness} · {rev.examFormat}
-                            </span>
-                            {isMine && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setPendingConfirm({
-                                    title: 'このレビューを削除しますか？',
-                                    message: 'あなたが投稿した授業評価・過去問メモを削除します。',
-                                    confirmLabel: '削除する',
-                                    danger: true,
-                                    onConfirm: () => {
-                                      setPendingConfirm(null);
-                                      props.onDeleteCourseReview?.(linkedCatalog.courseCode, rev.id);
-                                    },
-                                  })
-                                }
-                                className="text-[var(--kn-status-danger)] font-bold underline"
-                              >
-                                削除
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                        <p className="text-[12px] text-[var(--kn-text-primary)] leading-[1.58]">{rev.comment}</p>
-                      </div>
-                    );
-                  })}
-
-                {linkedCatalog && linkedCatalog.userReviews.length > 5 && (
-                  <button
-                    type="button"
-                    onClick={() => setAllReviewsOpen(true)}
-                    className="kn-btn-secondary w-full py-2.5 text-[12px] smooth-tap"
-                  >
-                    すべてのレビューを見る（全{linkedCatalog.userReviews.length}件）＆ AI 5項目要約 ›
-                  </button>
-                )}
-
-                {(!linkedCatalog || linkedCatalog.userReviews.length === 0) && activeCourse.reviews.slice(0, 5).map((r, i) => (
-                  <div key={i} className="kn-card-subtle p-3 text-[12px] text-[var(--kn-text-primary)] leading-[1.58]">
-                    {r}
-                  </div>
-                ))}
-
-                <div className="kn-card-subtle p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] font-bold text-[var(--kn-text-primary)]">
-                      授業評価・対策メモを投稿 · {STANDARD_REVIEW_MIN_CHARS}文字以上
-                    </span>
-                    <span
-                      className={`font-num text-[11px] font-semibold ${
-                        reviewInput.trim().length >= STANDARD_REVIEW_MIN_CHARS
-                          ? 'text-[var(--kn-status-success)]'
-                          : 'text-[var(--kn-text-secondary)]'
-                      }`}
-                    >
-                      {reviewInput.trim().length}/{STANDARD_REVIEW_MIN_CHARS}文字
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setStarPickerOpen(true)}
-                    className="w-full p-3 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] text-left transition space-y-2 smooth-tap"
-                  >
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-bold text-[var(--kn-text-primary)]">評価スコア設定</span>
-                      <span className="font-bold text-[var(--kn-text-primary)] underline">星評価を変更 ›</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5 font-num text-[11px]">
-                      <div className="px-2.5 py-1.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface-subtle)] flex items-center justify-between">
-                        <span className="text-[var(--kn-text-secondary)]">総合評価</span>
-                        <span className="font-bold text-[var(--kn-text-primary)]">★{revOverall}</span>
-                      </div>
-                      <div className="px-2.5 py-1.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface-subtle)] flex items-center justify-between">
-                        <span className="text-[var(--kn-text-secondary)]">楽単度</span>
-                        <span className="font-bold text-[var(--kn-text-primary)]">★{revEasiness}</span>
-                      </div>
-                      <div className="px-2.5 py-1.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface-subtle)] flex items-center justify-between">
-                        <span className="text-[var(--kn-text-secondary)]">講義充実</span>
-                        <span className="font-bold text-[var(--kn-text-primary)]">★{revFulfillment}</span>
-                      </div>
-                      <div className="px-2.5 py-1.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface-subtle)] flex items-center justify-between">
-                        <span className="text-[var(--kn-text-secondary)]">課題の少なさ</span>
-                        <span className="font-bold text-[var(--kn-text-primary)]">★{revWorkload}</span>
-                      </div>
-                    </div>
-                  </button>
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      value={revAttendance}
-                      onChange={(e) => setRevAttendance(e.target.value)}
-                      className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none"
-                    >
-                      <option value="毎回確認">出席: 毎回確認</option>
-                      <option value="時々確認">出席: 時々確認</option>
-                      <option value="課題で代替">出席: 課題代替</option>
-                      <option value="自由・確認なし">出席: 確認なし</option>
-                    </select>
-                    <input
-                      type="text"
-                      value={revExamFormat}
-                      onChange={(e) => setRevExamFormat(e.target.value)}
-                      placeholder="試験形式"
-                      className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-sm)] px-2.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
-                    />
-                  </div>
-                  <textarea
-                    rows={2}
-                    value={reviewInput}
-                    onChange={(e) => {
-                      setReviewInput(e.target.value);
-                      if (inlineModError) setInlineModError(null);
-                    }}
-                    placeholder={`レビューを入力（${STANDARD_REVIEW_MIN_CHARS}文字以上）`}
-                    className="w-full bg-[var(--kn-surface)] rounded-[var(--kn-radius-sm)] px-3 py-2 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)] resize-none"
-                  />
-                  {inlineModError && (
-                    <p role="alert" className="px-1 text-[12px] font-semibold text-[#D22030]">
-                      {inlineModError}
-                    </p>
                   )}
-                  <button
-                    type="button"
-                    disabled={inlineChecking}
-                    onClick={async () => {
-                      setInlineModError(null);
-                      setInlineChecking(true);
-                      const check = await moderateCourseReview({
-                        text: reviewInput,
-                        isRewardEvent: false,
-                        byokProvider: props.byokAiProvider,
-                        byokApiKey: getActiveByokKey(),
-                      });
-                      setInlineChecking(false);
-                      if (!check.ok) {
-                        setInlineModError(check.error ?? 'レビュー内容を見直してください。');
-                        return;
-                      }
-                      const txt = reviewInput.trim();
-                      const courseKey = linkedCatalog?.courseCode ?? activeCourse.courseCode ?? activeCourse.name;
-                      const payload = {
-                        overall: revOverall,
-                        easiness: revEasiness,
-                        fulfillment: revFulfillment,
-                        workload: revWorkload,
-                        attendance: revAttendance,
-                        examFormat: revExamFormat,
-                        comment: txt,
-                      };
-                      setPendingConfirm({
-                        title: 'このレビューを投稿しますか？',
-                        message: `${activeCourse.name}の授業評価・対策メモを公開します。`,
-                        confirmLabel: '投稿する',
-                        onConfirm: () => {
-                          setPendingConfirm(null);
-                          props.onAddReview(activeCourse.id, txt);
-                          props.onAddCourseReview?.(courseKey, payload);
-                          setReviewInput('');
-                        },
-                      });
-                    }}
-                    className="w-full h-10 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold disabled:opacity-60 transition-colors smooth-tap"
-                  >
-                    {inlineChecking ? 'AI内容チェック中...' : '投稿する'}
-                  </button>
+
+                  {(!linkedCatalog || linkedCatalog.userReviews.length === 0) && activeCourse.reviews.slice(0, 5).map((r, i) => (
+                    <div key={i} className="kn-card-subtle p-3 text-[12px] text-[var(--kn-text-primary)] leading-[1.58]">
+                      {r}
+                    </div>
+                  ))}
+
+                  {(!linkedCatalog || linkedCatalog.userReviews.length === 0) && activeCourse.reviews.length === 0 && (
+                    <div className="kn-card-subtle p-5 text-center space-y-2.5">
+                      <p className="text-[12px] text-[var(--kn-text-secondary)]">
+                        まだレビューが投稿されていません
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (props.isGuest) {
+                            props.onRequireAuthGate?.(
+                              '授業レビューの投稿には在学生認証が必要です。',
+                              'レビュー投稿は在学生認証が必要です'
+                            );
+                            return;
+                          }
+                          setReviewWriteOpen(true);
+                        }}
+                        className="px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold smooth-tap"
+                      >
+                        最初のレビューを投稿する
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
+            )}
             </div>
-
-            </div>
-
-            {/* Fixed Bottom Footer (shrink-0 + Safe Area) */}
-            <div className="shrink-0 px-4 pt-3 safe-sheet-pb sm:pb-3.5 border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface-elevated)]">
-              <button
-                onClick={() =>
-                  setPendingConfirm({
-                    title: `「${activeCourse.name}」を削除しますか？`,
-                    message: `Plan ${props.activePlan} の時間割からこの講義を削除します。`,
-                    confirmLabel: '削除する',
-                    danger: true,
-                    onConfirm: () => {
-                      setPendingConfirm(null);
-                      props.onDeleteCourse(activeCourse.id);
-                      setDetailCourseId(null);
-                    },
-                  })
-                }
-                className="w-full h-10 rounded-[var(--kn-radius-md)] bg-[#FFEEEE] hover:bg-[#FFEEEE] text-[#D22030] text-[13px] font-bold whitespace-nowrap shrink-0 transition-colors smooth-tap"
-              >
-                この講義を削除
-              </button>
             </div>
           </div>
         </div>
@@ -3646,9 +3641,12 @@ function TimetableChapterInner(props: TimetableChapterProps) {
           activePlan={props.activePlan}
           courses={courses}
           settings={props.graduationSettings}
+          semesterArchives={props.semesterArchives}
           capBasisLabel={studentCapSpec.basisLabel}
           capBasisNote={studentCapSpec.note}
           recommendedCap={studentCapSpec.capLimit}
+          onSaveSemesterArchive={props.onSaveSemesterArchive}
+          onDeleteSemesterArchive={props.onDeleteSemesterArchive}
           onUpdateSettings={props.onUpdateGraduationSettings}
           onClose={() => setGpaModalOpen(false)}
         />
@@ -3709,21 +3707,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
           onClose={() => setReviewWriteOpen(false)}
         />
       )}
-
-      <StarRatingPickerModal
-        open={starPickerOpen}
-        overall={revOverall}
-        easiness={revEasiness}
-        fulfillment={revFulfillment}
-        workload={revWorkload}
-        onChange={(next) => {
-          setRevOverall(next.overall);
-          setRevEasiness(next.easiness);
-          setRevFulfillment(next.fulfillment);
-          setRevWorkload(next.workload);
-        }}
-        onClose={() => setStarPickerOpen(false)}
-      />
 
       {activeCourse && linkedCatalog && (
         <AllCourseReviewsModal
@@ -3799,6 +3782,68 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   className="h-10 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap"
                 >
                   API設定へ ›
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+
+      {capOverflowPopupOpen && capOverflowCredits > 0 && (
+        <ModalPortal>
+          <div className="absolute inset-0 z-[60] flex items-center justify-center p-5">
+            <div
+              onClick={() => setCapOverflowPopupOpen(false)}
+              className="absolute inset-0 bg-[#191F28]/40 anim-fade"
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="cap-overflow-popup-title"
+              className="relative w-full max-w-[344px] bg-[var(--kn-surface-elevated)] rounded-[26px] border border-[var(--kn-border-subtle)] p-5 shadow-[var(--kn-shadow-sheet)] anim-pop space-y-4 text-center"
+            >
+              <div className="kn-toss-warn-orb w-12 h-12 rounded-2xl mx-auto flex items-center justify-center text-white">
+                <AppIcon name="alert" className="w-6 h-6" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 id="cap-overflow-popup-title" className="text-[16px] font-extrabold tracking-[-0.02em] text-[var(--kn-text-primary)]">
+                  履修CAP上限を超過しています
+                </h3>
+                <p className="text-[12.5px] leading-[1.6] text-[var(--kn-text-secondary)]">
+                  Plan {props.activePlan} が履修CAP上限（{studentCapSpec.basisLabel}{' '}
+                  <span className="font-num font-bold text-[var(--kn-text-primary)]">{effectiveCapLimit}単位</span>）を
+                  <span className="font-num font-bold text-[#E11D48]">{capOverflowCredits}単位</span>超過しています。
+                </p>
+              </div>
+              <div className="kn-toss-soft-coral-surface rounded-2xl px-4 py-3 flex items-center justify-between text-left font-num">
+                <div>
+                  <div className="text-[11px] font-semibold text-[#9F1239]">現在の登録単位</div>
+                  <div className="text-[18px] font-extrabold text-[#BE123C] tabular-nums mt-0.5">
+                    {totalCredits}
+                    <span className="text-[12px] font-semibold text-[#9F1239] ml-0.5">/ {effectiveCapLimit}単位</span>
+                  </div>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-[#FFE4E6] text-[#BE123C] text-[12px] font-extrabold tabular-nums">
+                  +{capOverflowCredits}単位
+                </span>
+              </div>
+              <div className="space-y-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCapOverflowPopupOpen(false);
+                    setGpaModalOpen(true);
+                  }}
+                  className="kn-toss-btn-gradient w-full h-11 rounded-[14px] text-[13.5px] font-bold smooth-tap"
+                >
+                  単位・CAPを確認する
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCapOverflowPopupOpen(false)}
+                  className="w-full h-10 rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[13px] font-bold transition-colors smooth-tap"
+                >
+                  閉じる
                 </button>
               </div>
             </div>

@@ -79,6 +79,7 @@ export type { MapRadiusMeters };
 
 interface MapChapterProps {
   uni: UniversityName;
+  isActive?: boolean;
   userId?: string;
   isAuthenticatedUser?: boolean;
   isGuest?: boolean;
@@ -586,8 +587,15 @@ function MapChapterInner(props: MapChapterProps) {
     </span>
   );
 
+  const isMapOverlayOpen =
+    stationModalOpen || timedPickerOpen || timedControlOpen || Boolean(pendingTransitAdd);
+
   return (
-    <div className="h-full w-full max-w-full overflow-x-hidden flex flex-col bg-[var(--kn-surface)]">
+    <div
+      className={`h-full w-full max-w-full overflow-x-hidden flex flex-col ${
+        mapEngine === 'google-native' ? 'bg-transparent' : 'bg-[var(--kn-surface)]'
+      }`}
+    >
       <header className="px-4 pt-2 pb-1 bg-[var(--kn-surface)] flex items-center justify-between gap-2 min-w-0 shrink-0">
         <div className="min-w-0 flex items-center gap-2">
           <h1 className="kn-chapter-title truncate">マップ</h1>
@@ -757,7 +765,9 @@ function MapChapterInner(props: MapChapterProps) {
       <div
         data-no-chapter-swipe="strict"
         style={{ touchAction: 'none' }}
-        className="relative isolate flex-1 min-h-[200px] bg-surface-subtle overflow-hidden"
+        className={`relative isolate flex-1 min-h-[200px] overflow-hidden ${
+          mapEngine === 'google-native' ? 'bg-transparent' : 'bg-surface-subtle'
+        }`}
       >
         {cInfo && outerCircle && (
           <CampusMapAdapter
@@ -771,6 +781,9 @@ function MapChapterInner(props: MapChapterProps) {
             pins={visiblePins}
             activePinId={activePin?.id ?? null}
             pickerPin={selectedMapPoint ? [selectedMapPoint.lat, selectedMapPoint.lng] : null}
+            active={props.isActive !== false}
+            touchDisabled={isMapOverlayOpen}
+            transparencyMode="chapter"
             onSelectPin={(pinId) => {
               setSelectedMapPoint(null);
               setSelectedPinId(pinId);
@@ -819,7 +832,7 @@ function MapChapterInner(props: MapChapterProps) {
           className="absolute right-0 top-0 bottom-0 w-9 z-[415]"
         />
 
-        {mapEngine === 'osm' && (
+        {(mapEngine === 'osm' || mapEngine === 'google-native') && (
           <div className="absolute top-3 right-3 z-[420] flex flex-col rounded-2xl bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] border border-[var(--kn-border-subtle)] divide-y divide-[var(--kn-border-subtle)]" data-no-chapter-swipe="strict">
             <button
               type="button"

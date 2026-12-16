@@ -29,6 +29,9 @@ importers:
       '@capacitor/geolocation':
         specifier: ^6.0.2
         version: 6.1.1(@capacitor/core@6.2.4)
+      '@capacitor/google-maps':
+        specifier: ^6.0.1
+        version: 6.0.1(@capacitor/core@6.2.4)
       '@capacitor/haptics':
         specifier: ^6.0.2
         version: 6.0.3(@capacitor/core@6.2.4)
@@ -174,6 +177,11 @@ packages:
     peerDependencies:
       '@capacitor/core': ^6.0.0
 
+  '@capacitor/google-maps@6.0.1':
+    resolution: {integrity: sha512-kLpP644x8Zw75pvagyu92b7i4LPsGblZ4d5gs9lJVm6uCtIS53aG4S25jo2K6qOAwM9KG8yfEYDEpHDiXcODDQ==}
+    peerDependencies:
+      '@capacitor/core': ^6.1.0
+
   '@capacitor/haptics@6.0.3':
     resolution: {integrity: sha512-6yKF0+lRUZEEx1GDFWgnKHia974np7o1OgmRl/btL9cSMZh0TSDZTyDMH/qcy4AM39CfuIeLs4N4h5lwixXLuQ==}
     peerDependencies:
@@ -245,6 +253,12 @@ packages:
 
   '@fontsource-variable/noto-serif-jp@5.3.2':
     resolution: {integrity: sha512-WS2yK5Em+pdX4omFmg81VdJwNe6tstdddYFX2tZDF80sFuGa5TEspIUhPpIbQDwEkcdJuanMf0WcoxKLipEBnw==}
+
+  '@googlemaps/js-api-loader@1.13.11':
+    resolution: {integrity: sha512-8gKvtDYGtUa3Wg2iC0e53jBOiN5UQ1T12RMq66hjmhAtZMRjI7iuoQn1WdUyoTfYJDmYN3HHc+3l+XOT21p3bQ==}
+
+  '@googlemaps/markerclusterer@2.0.15':
+    resolution: {integrity: sha512-/I6Esi5FtyeVHsezN9Kut8zRJoqe7KkTIJXGVqpKFf6BjC7qQ1xRajLMkOz0s8XKgLevbr+KdYjuvmj+LohOGg==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -724,6 +738,9 @@ packages:
 
   '@types/geojson@7946.0.16':
     resolution: {integrity: sha512-6C8nqWur3j98U6+lXDfTUWIfgvZU+EumvpHKcYjujKH7woYyLj2sUmff0tRhrqM7BohUw7Pz3ZB1jj2gW9Fvmg==}
+
+  '@types/google.maps@3.50.5':
+    resolution: {integrity: sha512-RuZf1MJtctGlpW+Gd4a/eGtAufUDjMf+eyN1l+B3fbe2YLScJbg8KEljJfb+6vnSPFAeM1/48geVIEg3vqOkxw==}
 
   '@types/json-schema@7.0.15':
     resolution: {integrity: sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==}
@@ -1939,6 +1956,9 @@ packages:
     resolution: {integrity: sha512-ZZow9HBI5O6EPgSJLUb8n2NKgmVWTwCvHGwFuJlMjvLFqlGG6pjirPhtdsseaLZjSibD8eegzmYpUZwoIlj2cQ==}
     engines: {node: '>=4.0'}
 
+  kdbush@3.0.0:
+    resolution: {integrity: sha512-hRkd6/XW4HTsA9vjVpY9tuXJYLSlelnkTmVFu4M9/7MIYQtFcHpbugAU7UbOfjOiVSVYl2fqgBuJ32JUmRo5Ew==}
+
   keyv@4.5.4:
     resolution: {integrity: sha512-oxVHkHR/EJf2CNXnWxRLW6mg7JyCCUcG0DtEGmL2ctUo1PNTin1PUil+r/+4r5MpVgC/fn1kjsx7mjSujKqIpw==}
 
@@ -2626,6 +2646,9 @@ packages:
     engines: {node: '>=16 || 14 >=14.17'}
     hasBin: true
 
+  supercluster@7.1.5:
+    resolution: {integrity: sha512-EulshI3pGUM66o6ZdH3ReiFcvHpM3vAigyK+vcxdjpJyEbIIrtbmBdY23mGgnI24uXiGFvrGq9Gkum/8U7vJWg==}
+
   supports-color@7.2.0:
     resolution: {integrity: sha512-qpCAvRl9stuOHveKsn7HncJRvv501qIacKzQlO/+Lwxc9+0q2wLyv4Dfvt80/DPn2pqOBsJdDiogXGR9+OvwRw==}
     engines: {node: '>=8'}
@@ -2936,6 +2959,13 @@ snapshots:
     dependencies:
       '@capacitor/core': 6.2.4
 
+  '@capacitor/google-maps@6.0.1(@capacitor/core@6.2.4)':
+    dependencies:
+      '@capacitor/core': 6.2.4
+      '@googlemaps/js-api-loader': 1.13.11
+      '@googlemaps/markerclusterer': 2.0.15
+      '@types/google.maps': 3.50.5
+
   '@capacitor/haptics@6.0.3(@capacitor/core@6.2.4)':
     dependencies:
       '@capacitor/core': 6.2.4
@@ -3010,6 +3040,15 @@ snapshots:
   '@fontsource-variable/noto-sans-jp@5.3.2': {}
 
   '@fontsource-variable/noto-serif-jp@5.3.2': {}
+
+  '@googlemaps/js-api-loader@1.13.11':
+    dependencies:
+      fast-deep-equal: 3.1.3
+
+  '@googlemaps/markerclusterer@2.0.15':
+    dependencies:
+      fast-deep-equal: 3.1.3
+      supercluster: 7.1.5
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -3480,6 +3519,8 @@ snapshots:
       '@types/node': 22.20.7
 
   '@types/geojson@7946.0.16': {}
+
+  '@types/google.maps@3.50.5': {}
 
   '@types/json-schema@7.0.15': {}
 
@@ -4833,6 +4874,8 @@ snapshots:
       object.assign: 4.1.7
       object.values: 1.2.1
 
+  kdbush@3.0.0: {}
+
   keyv@4.5.4:
     dependencies:
       json-buffer: 3.0.1
@@ -5568,6 +5611,10 @@ snapshots:
       pirates: 4.0.7
       tinyglobby: 0.2.17
       ts-interface-checker: 0.1.13
+
+  supercluster@7.1.5:
+    dependencies:
+      kdbush: 3.0.0
 
   supports-color@7.2.0:
     dependencies:

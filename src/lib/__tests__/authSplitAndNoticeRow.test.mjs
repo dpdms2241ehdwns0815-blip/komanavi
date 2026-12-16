@@ -22,8 +22,9 @@ registerHooks({
 });
 
 test('deriveGradeFromAdmissionYear maps admission years to region-matched grade labels and school colors stay hex', async () => {
-  const { ADMISSION_YEAR_OPTIONS, deriveGradeFromAdmissionYear, getUniversitySchoolColor, UNIVERSITIES } =
+  const { ADMISSION_YEAR_OPTIONS, deriveGradeFromAdmissionYear, getFacultyProgramYears, getSemesterCapForStudent, getUniversitySchoolColor, UNIVERSITIES } =
     await import('../../data/universities.ts');
+  const { getGradeLabelsForUni } = await import('../../data/constants.ts');
 
   assert.deepEqual([...ADMISSION_YEAR_OPTIONS], [2026, 2025, 2024, 2023, 2022, 2021, 2020]);
 
@@ -36,6 +37,34 @@ test('deriveGradeFromAdmissionYear maps admission years to region-matched grade 
 
   assert.equal(deriveGradeFromAdmissionYear(2026, '早稲田大学', refDate), '1年生');
   assert.equal(deriveGradeFromAdmissionYear(2024, '東京大学', refDate), '3年生');
+
+  // 6-year faculties (Medicine, Dentistry, Pharmacy, Veterinary, Medical clusters)
+  for (const fac of ['医学部', '歯学部', '松戸歯学部', '薬学部', '獣医学部', '共同獣医学部', '医学群', '医薬保健学域']) {
+    assert.equal(getFacultyProgramYears(fac), 6);
+  }
+  assert.equal(getFacultyProgramYears('法学部'), 4);
+  assert.equal(deriveGradeFromAdmissionYear(2022, '大阪大学', refDate, '医学部'), '5回生');
+  assert.equal(deriveGradeFromAdmissionYear(2021, '大阪大学', refDate, '医学部'), '6回生');
+  assert.equal(deriveGradeFromAdmissionYear(2020, '大阪大学', refDate, '医学部'), '院生');
+  assert.equal(deriveGradeFromAdmissionYear(2022, '東京大学', refDate, '医学部'), '5年生');
+  assert.equal(deriveGradeFromAdmissionYear(2021, '東京大学', refDate, '薬学部'), '6年生');
+  assert.equal(deriveGradeFromAdmissionYear(2022, '早稲田大学', refDate, '法学部'), '院生');
+
+  assert.deepEqual(getGradeLabelsForUni('大阪大学', '医学部'), ['1回生', '2回生', '3回生', '4回生', '5回生', '6回生', '院生']);
+  assert.deepEqual(getGradeLabelsForUni('東京大学', '歯学部'), ['1年生', '2年生', '3年生', '4年生', '5年生', '6年生', '院生']);
+  assert.deepEqual(getGradeLabelsForUni('立命館大学', '法学部'), ['1回生', '2回生', '3回生', '4回生', '院生']);
+
+  // 5th/6th year medical students stay on undergraduate medical CAP instead of graduate 18-credit fallback
+  const med5 = getSemesterCapForStudent('大阪大学', '医学部', '5回生');
+  assert.equal(med5.capLimit, 28);
+  assert.match(med5.basisLabel, /5年次基準/);
+  const medGrad = getSemesterCapForStudent('大阪大学', '医学部', '院生');
+  assert.equal(medGrad.capLimit, 18);
+  assert.match(medGrad.basisLabel, /大学院基準/);
+
+  const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
+  assert.ok(serviceSrc.includes("'5回生'") && serviceSrc.includes("'6回生'") && serviceSrc.includes("'5年生'") && serviceSrc.includes("'6年生'"));
+  assert.match(serviceSrc, /match\(\/\^?\(\[1-6\]\)/);
 
   for (const u of UNIVERSITIES) {
     assert.match(getUniversitySchoolColor(u.id), /^#[0-9A-Fa-f]{6}$/);

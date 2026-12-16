@@ -1,11 +1,21 @@
 'use client';
 
-import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import React, { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
 import { DOODLE_LIST } from '@/data/constants';
 import { normalizeWorldCoordinates } from '@/lib/fleaMeetupSpot';
+import {
+  acquireNativeMapTransparency,
+  buildNativeGoogleMapCreateConfig,
+  canUseNativeGoogleMaps,
+  releaseNativeMapTransparency,
+  renderFriendPinPngDataUrl,
+  renderSpotPinPngDataUrl,
+  resolveNativeGoogleMapsApiKey,
+  type NativeMapTransparencyMode,
+} from '@/lib/nativeGoogleMaps';
 import type { MapRadiusMeters } from '@/types/komanavi';
 
-export type MapProvider = 'osm';
+export type MapProvider = 'osm' | 'google-native';
 
 export interface CampusMapPinItem {
   id: string;
@@ -32,15 +42,45 @@ export interface CampusMapAdapterProps {
   activePinId: string | null;
   provider?: MapProvider;
   pickerPin?: [number, number] | null;
+  hidePickerMarker?: boolean;
   freeZoom?: boolean;
   initialZoom?: number;
+  /** When false on native Google Maps, unmounts the native surface & restores opaque background. */
+  active?: boolean;
+  /** Disables native map touch input while keeping the map viewport size 100% fixed. */
+  touchDisabled?: boolean;
+  /** Controls which DOM shell path becomes transparent when native Google Maps is active. */
+  transparencyMode?: NativeMapTransparencyMode;
   onMapClick?: (lat: number, lng: number) => void;
+  onCenterChange?: (lat: number, lng: number) => void;
   onSelectPin?: (pinId: string) => void;
   onEngineChange?: (engine: MapProvider) => void;
 }
 
+interface NativeGoogleMapHandle {
+  enableTouch: () => Promise<void>;
+  disableTouch: () => Promise<void>;
+  disableScrolling: () => void;
+  addMarkers: (markers: Array<Record<string, unknown>>) => Promise<string[]>;
+  removeMarkers: (ids: string[]) => Promise<void>;
+  addCircles: (circles: Array<Record<string, unknown>>) => Promise<string[]>;
+  removeCircles: (ids: string[]) => Promise<void>;
+  setCamera: (config: {
+    coordinate?: { lat: number; lng: number };
+    zoom?: number;
+    animate?: boolean;
+  }) => Promise<void>;
+  setOnMapClickListener: (cb?: (data: { latitude: number; longitude: number }) => void) => Promise<void>;
+  setOnMarkerClickListener: (cb?: (data: { markerId: string }) => void) => Promise<void>;
+  setOnCameraMoveStartedListener: (cb?: (data: { isGesture?: boolean }) => void) => Promise<void>;
+  setOnCameraIdleListener: (
+    cb?: (data: { latitude: number; longitude: number; zoom?: number }) => void
+  ) => Promise<void>;
+  destroy: () => Promise<void>;
+}
+
 export function resolveConfiguredMapProvider(): MapProvider {
-  return 'osm';
+  return canUseNativeGoogleMaps() ? 'google-native' : 'osm';
 }
 
 function escapeHtmlAttr(input: string): string {
@@ -52,38 +92,105 @@ function escapeHtmlAttr(input: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function computeCampusFitZoom(
+  centerLat: number,
+  radiusMeters: number,
+  viewW: number,
+  viewH: number
+): number {
+  const minSide = Math.max(220, Math.min(viewW || 390, viewH || 520));
+  const targetDiameterPx = minSide * 0.7;
+  const metersAtZoom0 = 156543.03392 * Math.max(0.25, Math.cos((centerLat * Math.PI) / 180));
+  const fitZoomRaw = Math.log2((metersAtZoom0 * targetDiameterPx) / Math.max(100, radiusMeters * 2));
+  return Math.min(18.5, Math.max(11, Math.round(fitZoomRaw * 20) / 20));
+}
+
 export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdapterProps>(
   function CampusMapAdapter(props, ref) {
+    const reactId = useId();
+    const mapInstanceId = `kn_gmap_${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+    const transparencyOwnerId = `${mapInstanceId}_transparency`;
+
     const containerRef = useRef<HTMLDivElement | null>(null);
+    const nativeHostRef = useRef<HTMLDivElement | null>(null);
     const leafletMapRef = useRef<import('leaflet').Map | null>(null);
     const leafletModuleRef = useRef<typeof import('leaflet') | null>(null);
     const circleLayerRef = useRef<import('leaflet').LayerGroup | null>(null);
     const pinsLayerRef = useRef<import('leaflet').LayerGroup | null>(null);
     const pickerLayerRef = useRef<import('leaflet').LayerGroup | null>(null);
 
+    const nativeMapRef = useRef<NativeGoogleMapHandle | null>(null);
+    const nativeFriendMarkerIdsRef = useRef<string[]>([]);
+    const nativeMarkerToPinIdRef = useRef<Map<string, string>>(new Map());
+    const nativePickerMarkerIdsRef = useRef<string[]>([]);
+    const nativeCircleIdsRef = useRef<string[]>([]);
+    const nativeCameraZoomRef = useRef<number>(props.initialZoom ?? 16);
+    const nativeCameraCenterRef = useRef<[number, number]>(props.center);
+    const nativeGestureActiveRef = useRef<boolean>(false);
+    const nativePinsSyncSeqRef = useRef<number>(0);
+    const nativePickerSyncSeqRef = useRef<number>(0);
+    const programmaticMoveRef = useRef<boolean>(false);
+
+    const [nativeFallbackToOsm, setNativeFallbackToOsm] = useState(false);
+
     const onSelectPinRef = useRef(props.onSelectPin);
     onSelectPinRef.current = props.onSelectPin;
     const onMapClickRef = useRef(props.onMapClick);
     onMapClickRef.current = props.onMapClick;
+    const onCenterChangeRef = useRef(props.onCenterChange);
+    onCenterChangeRef.current = props.onCenterChange;
     const onEngineChangeRef = useRef(props.onEngineChange);
     onEngineChangeRef.current = props.onEngineChange;
 
     const latestPropsRef = useRef(props);
     latestPropsRef.current = props;
 
+    const requestedProvider = props.provider ?? resolveConfiguredMapProvider();
+    const isActive = props.active !== false;
+    const activeEngine: MapProvider =
+      requestedProvider === 'google-native' && !nativeFallbackToOsm && canUseNativeGoogleMaps()
+        ? 'google-native'
+        : 'osm';
+    const transparencyMode: NativeMapTransparencyMode = props.transparencyMode ?? 'chapter';
+
     useEffect(() => {
-      onEngineChangeRef.current?.('osm');
-    }, []);
+      onEngineChangeRef.current?.(activeEngine);
+    }, [activeEngine]);
 
     useImperativeHandle(
       ref,
       () => ({
         panTo(lat: number, lng: number) {
-          leafletMapRef.current?.panTo([lat, lng]);
+          if (nativeMapRef.current) {
+            nativeCameraCenterRef.current = [lat, lng];
+            programmaticMoveRef.current = true;
+            void nativeMapRef.current.setCamera({
+              coordinate: { lat, lng },
+              animate: true,
+            });
+            return;
+          }
+          if (leafletMapRef.current) {
+            programmaticMoveRef.current = true;
+            leafletMapRef.current.panTo([lat, lng]);
+          }
         },
         setView(lat: number, lng: number, zoom?: number) {
+          if (nativeMapRef.current) {
+            nativeCameraCenterRef.current = [lat, lng];
+            const nextZoom = typeof zoom === 'number' && Number.isFinite(zoom) ? zoom : nativeCameraZoomRef.current;
+            nativeCameraZoomRef.current = nextZoom;
+            programmaticMoveRef.current = true;
+            void nativeMapRef.current.setCamera({
+              coordinate: { lat, lng },
+              zoom: nextZoom,
+              animate: true,
+            });
+            return;
+          }
           const map = leafletMapRef.current;
           if (!map) return;
+          programmaticMoveRef.current = true;
           if (typeof zoom === 'number' && Number.isFinite(zoom)) {
             map.setView([lat, lng], zoom, { animate: true });
           } else {
@@ -91,14 +198,150 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           }
         },
         zoomIn() {
+          if (nativeMapRef.current) {
+            const nextZoom = Math.min(20, nativeCameraZoomRef.current + 1);
+            nativeCameraZoomRef.current = nextZoom;
+            programmaticMoveRef.current = true;
+            void nativeMapRef.current.setCamera({ zoom: nextZoom, animate: true });
+            return;
+          }
           leafletMapRef.current?.zoomIn();
         },
         zoomOut() {
+          if (nativeMapRef.current) {
+            const minZoom = latestPropsRef.current.freeZoom ? 2 : 11;
+            const nextZoom = Math.max(minZoom, nativeCameraZoomRef.current - 1);
+            nativeCameraZoomRef.current = nextZoom;
+            programmaticMoveRef.current = true;
+            void nativeMapRef.current.setCamera({ zoom: nextZoom, animate: true });
+            return;
+          }
           leafletMapRef.current?.zoomOut();
         },
       }),
       []
     );
+
+    const syncNativeCircle = useCallback(async (map: NativeGoogleMapHandle) => {
+      if (nativeCircleIdsRef.current.length > 0) {
+        const prevIds = [...nativeCircleIdsRef.current];
+        nativeCircleIdsRef.current = [];
+        await map.removeCircles(prevIds).catch(() => {});
+      }
+      const { freeZoom, radiusMeters, center } = latestPropsRef.current;
+      if (freeZoom || radiusMeters <= 0) return;
+      try {
+        const ids = await map.addCircles([
+          {
+            center: { lat: center[0], lng: center[1] },
+            radius: radiusMeters,
+            strokeColor: '#191F28',
+            strokeWidth: 2,
+            strokeWeight: 2,
+            fillColor: '#03B26C',
+            fillOpacity: 0.08,
+            clickable: false,
+            tappable: false,
+          },
+        ]);
+        nativeCircleIdsRef.current = ids;
+      } catch {
+        // Circle overlay is decorative; never block map rendering
+      }
+    }, []);
+
+    const syncNativePins = useCallback(async (map: NativeGoogleMapHandle) => {
+      const seq = ++nativePinsSyncSeqRef.current;
+      if (nativeFriendMarkerIdsRef.current.length > 0) {
+        const prevIds = [...nativeFriendMarkerIdsRef.current];
+        nativeFriendMarkerIdsRef.current = [];
+        nativeMarkerToPinIdRef.current.clear();
+        await map.removeMarkers(prevIds).catch(() => {});
+      }
+      if (seq !== nativePinsSyncSeqRef.current) return;
+
+      const { locationSharing, pins, activePinId } = latestPropsRef.current;
+      if (!locationSharing || pins.length === 0) return;
+
+      const renderedIcons = await Promise.all(
+        pins.map((pin) => {
+          const doodle = DOODLE_LIST[((pin.doodleIdx % 35) + 35) % 35] ?? DOODLE_LIST[0];
+          return renderFriendPinPngDataUrl({
+            doodleNo: doodle.no,
+            name: pin.name,
+            selected: pin.id === activePinId,
+          });
+        })
+      );
+      if (seq !== nativePinsSyncSeqRef.current || nativeMapRef.current !== map) return;
+
+      const markerPayload = pins.map((pin, idx) => {
+        const icon = renderedIcons[idx];
+        return {
+          coordinate: { lat: pin.lat, lng: pin.lng },
+          title: pin.name,
+          iconUrl: icon.dataUrl || icon.assetFallbackUrl,
+          iconSize: { width: icon.width, height: icon.height },
+          iconAnchor: icon.anchor,
+          zIndex: pin.id === activePinId ? 20 : 10,
+        };
+      });
+
+      try {
+        const createdIds = await map.addMarkers(markerPayload);
+        if (seq !== nativePinsSyncSeqRef.current || nativeMapRef.current !== map) {
+          await map.removeMarkers(createdIds).catch(() => {});
+          return;
+        }
+        nativeFriendMarkerIdsRef.current = createdIds;
+        const nextMap = new Map<string, string>();
+        createdIds.forEach((markerId, idx) => {
+          const pin = pins[idx];
+          if (pin) nextMap.set(markerId, pin.id);
+        });
+        nativeMarkerToPinIdRef.current = nextMap;
+      } catch {
+        // Ignore transient marker bridge errors during unmount
+      }
+    }, []);
+
+    const syncNativePickerMarker = useCallback(async (map: NativeGoogleMapHandle) => {
+      const seq = ++nativePickerSyncSeqRef.current;
+      if (nativePickerMarkerIdsRef.current.length > 0) {
+        const prevIds = [...nativePickerMarkerIdsRef.current];
+        nativePickerMarkerIdsRef.current = [];
+        await map.removeMarkers(prevIds).catch(() => {});
+      }
+      if (seq !== nativePickerSyncSeqRef.current) return;
+
+      const { pickerPin, hidePickerMarker } = latestPropsRef.current;
+      if (!pickerPin || hidePickerMarker) return;
+
+      const spotIcon = renderSpotPinPngDataUrl('待ち合わせピン');
+      const markerConfig: Record<string, unknown> = {
+        coordinate: { lat: pickerPin[0], lng: pickerPin[1] },
+        title: '待ち合わせピン',
+        zIndex: 30,
+      };
+      if (spotIcon.dataUrl) {
+        markerConfig.iconUrl = spotIcon.dataUrl;
+        markerConfig.iconSize = { width: spotIcon.width, height: spotIcon.height };
+        markerConfig.iconAnchor = spotIcon.anchor;
+      } else {
+        markerConfig.tintColor = { r: 240, g: 68, b: 82, a: 1 };
+      }
+
+      try {
+        const ids = await map.addMarkers([markerConfig]);
+        if (seq !== nativePickerSyncSeqRef.current || nativeMapRef.current !== map) {
+          await map.removeMarkers(ids).catch(() => {});
+          return;
+        }
+        nativePickerMarkerIdsRef.current = ids;
+      } catch {
+        // Ignore transient marker bridge errors during unmount
+      }
+    }, []);
 
     const syncPinsLayer = () => {
       const L = leafletModuleRef.current;
@@ -145,8 +388,8 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       const pickerLayer = pickerLayerRef.current;
       if (!L || !pickerLayer) return;
       pickerLayer.clearLayers();
-      const { pickerPin } = latestPropsRef.current;
-      if (!pickerPin) return;
+      const { pickerPin, hidePickerMarker } = latestPropsRef.current;
+      if (!pickerPin || hidePickerMarker) return;
 
       const pIcon = L.divIcon({
         className: 'komanavi-picker-marker',
@@ -165,8 +408,239 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
     const centerLat = props.center[0];
     const centerLng = props.center[1];
 
-    // Mount Leaflet once per center/radius change; overlay updates NEVER reset zoom!
+    // Native Google Maps lifecycle: fixed viewport size on mount, zero drag-resize sync,
+    // strict transparency acquisition only while active.
     useEffect(() => {
+      if (activeEngine !== 'google-native' || !isActive) {
+        releaseNativeMapTransparency(transparencyOwnerId);
+        return;
+      }
+
+      const hostEl = nativeHostRef.current;
+      if (!hostEl) return;
+
+      let disposed = false;
+      let rafId = 0;
+      let createdMap: NativeGoogleMapHandle | null = null;
+      let customMapEl: HTMLElement | null = null;
+
+      acquireNativeMapTransparency(transparencyOwnerId, transparencyMode);
+
+      const mountNativeGoogleMap = async () => {
+        try {
+          const apiKey = resolveNativeGoogleMapsApiKey();
+          if (!apiKey) {
+            releaseNativeMapTransparency(transparencyOwnerId);
+            setNativeFallbackToOsm(true);
+            return;
+          }
+
+          const { GoogleMap } = await import('@capacitor/google-maps');
+          if (disposed || !nativeHostRef.current) return;
+
+          const rect = nativeHostRef.current.getBoundingClientRect();
+          const fixedWidth = Math.max(1, Math.round(rect.width || nativeHostRef.current.clientWidth || 360));
+          const fixedHeight = Math.max(1, Math.round(rect.height || nativeHostRef.current.clientHeight || 480));
+
+          customMapEl = document.createElement('capacitor-google-map');
+          customMapEl.style.display = 'block';
+          customMapEl.style.width = '100%';
+          customMapEl.style.height = '100%';
+          customMapEl.style.background = 'transparent';
+          nativeHostRef.current.innerHTML = '';
+          nativeHostRef.current.appendChild(customMapEl);
+
+          const snap = latestPropsRef.current;
+          const isFreeZoom = Boolean(snap.freeZoom);
+          const startZoom =
+            snap.initialZoom ??
+            (isFreeZoom
+              ? 16
+              : computeCampusFitZoom(snap.center[0], snap.radiusMeters, fixedWidth, fixedHeight));
+          const startCenter: [number, number] =
+            isFreeZoom && snap.pickerPin ? snap.pickerPin : snap.center;
+
+          nativeCameraZoomRef.current = startZoom;
+          nativeCameraCenterRef.current = startCenter;
+
+          const createConfig = buildNativeGoogleMapCreateConfig({
+            center: startCenter,
+            zoom: startZoom,
+            width: fixedWidth,
+            height: fixedHeight,
+            x: rect.left,
+            y: rect.top,
+          });
+
+          const rawMap = await GoogleMap.create({
+            id: mapInstanceId,
+            element: customMapEl,
+            apiKey,
+            config: createConfig,
+          });
+
+          const map = rawMap as unknown as NativeGoogleMapHandle;
+          if (disposed) {
+            await map.destroy().catch(() => {});
+            return;
+          }
+
+          createdMap = map;
+          nativeMapRef.current = map;
+
+          // Keep native bounds fixed on mount — disable scroll/drag coordinate chasing to prevent 1-frame lag.
+          map.disableScrolling();
+
+          if (latestPropsRef.current.touchDisabled) {
+            await map.disableTouch().catch(() => {});
+          }
+
+          await map.setOnMapClickListener((ev) => {
+            if (!onMapClickRef.current) return;
+            const norm = normalizeWorldCoordinates(ev.latitude, ev.longitude);
+            if (norm) {
+              onMapClickRef.current(norm.lat, norm.lng);
+            } else {
+              onMapClickRef.current(ev.latitude, ev.longitude);
+            }
+          });
+
+          await map.setOnMarkerClickListener((ev) => {
+            const matchedPinId = nativeMarkerToPinIdRef.current.get(ev.markerId);
+            if (matchedPinId) {
+              onSelectPinRef.current?.(matchedPinId);
+            }
+          });
+
+          await map.setOnCameraMoveStartedListener((ev) => {
+            nativeGestureActiveRef.current = Boolean(ev.isGesture);
+          });
+
+          await map.setOnCameraIdleListener((ev) => {
+            if (typeof ev.zoom === 'number' && Number.isFinite(ev.zoom)) {
+              nativeCameraZoomRef.current = ev.zoom;
+            }
+            if (Number.isFinite(ev.latitude) && Number.isFinite(ev.longitude)) {
+              nativeCameraCenterRef.current = [ev.latitude, ev.longitude];
+              if (programmaticMoveRef.current) {
+                programmaticMoveRef.current = false;
+                nativeGestureActiveRef.current = false;
+                return;
+              }
+              if (nativeGestureActiveRef.current && onCenterChangeRef.current) {
+                nativeGestureActiveRef.current = false;
+                const norm = normalizeWorldCoordinates(ev.latitude, ev.longitude);
+                onCenterChangeRef.current(norm?.lat ?? ev.latitude, norm?.lng ?? ev.longitude);
+              }
+            }
+          });
+
+          await syncNativeCircle(map);
+          await syncNativePins(map);
+          await syncNativePickerMarker(map);
+        } catch {
+          if (!disposed) {
+            releaseNativeMapTransparency(transparencyOwnerId);
+            setNativeFallbackToOsm(true);
+          }
+        }
+      };
+
+      rafId = window.requestAnimationFrame(() => {
+        if (!disposed) {
+          void mountNativeGoogleMap();
+        }
+      });
+
+      return () => {
+        disposed = true;
+        window.cancelAnimationFrame(rafId);
+        releaseNativeMapTransparency(transparencyOwnerId);
+        nativeFriendMarkerIdsRef.current = [];
+        nativeMarkerToPinIdRef.current.clear();
+        nativePickerMarkerIdsRef.current = [];
+        nativeCircleIdsRef.current = [];
+        const mapToDestroy = createdMap ?? nativeMapRef.current;
+        if (nativeMapRef.current === mapToDestroy) {
+          nativeMapRef.current = null;
+        }
+        if (mapToDestroy) {
+          void mapToDestroy.destroy().catch(() => {});
+        }
+        if (customMapEl && customMapEl.parentNode) {
+          customMapEl.parentNode.removeChild(customMapEl);
+        }
+      };
+    }, [
+      activeEngine,
+      isActive,
+      mapInstanceId,
+      transparencyMode,
+      transparencyOwnerId,
+      syncNativeCircle,
+      syncNativePins,
+      syncNativePickerMarker,
+    ]);
+
+    // Toggle native map touch handling cleanly when web overlays/sheets open, without resizing the map.
+    useEffect(() => {
+      if (activeEngine !== 'google-native' || !isActive) return;
+      const map = nativeMapRef.current;
+      if (!map) return;
+      if (props.touchDisabled) {
+        void map.disableTouch().catch(() => {});
+      } else {
+        void map.enableTouch().catch(() => {});
+      }
+    }, [activeEngine, isActive, props.touchDisabled]);
+
+    // Smooth camera + radius ring update on campus/radius change without tearing down native map.
+    useEffect(() => {
+      if (activeEngine !== 'google-native' || !isActive) return;
+      const map = nativeMapRef.current;
+      if (!map) return;
+      const host = nativeHostRef.current;
+      const nextZoom = props.freeZoom
+        ? props.initialZoom ?? nativeCameraZoomRef.current
+        : computeCampusFitZoom(
+            centerLat,
+            props.radiusMeters,
+            host?.clientWidth || 360,
+            host?.clientHeight || 480
+          );
+      nativeCameraZoomRef.current = nextZoom;
+      nativeCameraCenterRef.current = [centerLat, centerLng];
+      programmaticMoveRef.current = true;
+      void map.setCamera({
+        coordinate: { lat: centerLat, lng: centerLng },
+        zoom: nextZoom,
+        animate: true,
+      });
+      void syncNativeCircle(map);
+    }, [activeEngine, isActive, centerLat, centerLng, props.radiusMeters, props.freeZoom, props.initialZoom, syncNativeCircle]);
+
+    // Sync friend avatar markers on native Google Map.
+    useEffect(() => {
+      if (activeEngine !== 'google-native' || !isActive) return;
+      const map = nativeMapRef.current;
+      if (!map) return;
+      void syncNativePins(map);
+    }, [activeEngine, isActive, props.locationSharing, props.pins, props.activePinId, syncNativePins]);
+
+    const pickerLat = props.pickerPin?.[0];
+    const pickerLng = props.pickerPin?.[1];
+
+    // Sync picker spot marker on native Google Map.
+    useEffect(() => {
+      if (activeEngine !== 'google-native' || !isActive) return;
+      const map = nativeMapRef.current;
+      if (!map) return;
+      void syncNativePickerMarker(map);
+    }, [activeEngine, isActive, pickerLat, pickerLng, props.hidePickerMarker, syncNativePickerMarker]);
+
+    // Mount Leaflet OSM (Web browser or API-key-missing/fallback mode).
+    useEffect(() => {
+      if (activeEngine !== 'osm') return;
       if (!containerRef.current) return;
       let disposed = false;
       let invalidateTimer: ReturnType<typeof setTimeout> | null = null;
@@ -189,12 +663,9 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           let fitZoom = 16;
           let campusBounds: import('leaflet').LatLngBounds | undefined;
           if (!isFreeZoom) {
-            // Fit zoom fractionally so the dashed radius ring keeps the exact same comfortable screen proportion (~70%) across 500m / 1km / 1.5km
             const minSide = Math.max(220, Math.min(viewW, viewH));
             const targetDiameterPx = minSide * 0.7;
-            const metersAtZoom0 = 156543.03392 * Math.max(0.25, Math.cos((centerLat * Math.PI) / 180));
-            const fitZoomRaw = Math.log2((metersAtZoom0 * targetDiameterPx) / Math.max(100, props.radiusMeters * 2));
-            fitZoom = Math.min(18.5, Math.max(11, Math.round(fitZoomRaw * 20) / 20));
+            fitZoom = computeCampusFitZoom(centerLat, props.radiusMeters, viewW, viewH);
 
             const padLatMeters = Math.round(props.radiusMeters * Math.max(1.45, (viewH / targetDiameterPx) * 1.05));
             const padLngMeters = Math.round(props.radiusMeters * Math.max(1.45, (viewW / targetDiameterPx) * 1.05));
@@ -257,7 +728,6 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             }).addTo(circleLayer);
           }
 
-          // At minimum campus zoom, swiping in any direction smoothly snaps back to campus center
           if (!props.freeZoom) {
             let userDragged = false;
             const centerLatLng = L.latLng(centerLat, centerLng);
@@ -284,6 +754,23 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             });
             map.on('zoomend', () => {
               recenterIfAtMinZoom();
+            });
+          } else {
+            let userMovedFreeMap = false;
+            map.on('dragstart', () => {
+              userMovedFreeMap = true;
+            });
+            map.on('moveend', () => {
+              if (programmaticMoveRef.current) {
+                programmaticMoveRef.current = false;
+                userMovedFreeMap = false;
+                return;
+              }
+              if (!userMovedFreeMap || !onCenterChangeRef.current) return;
+              userMovedFreeMap = false;
+              const centerPoint = map.getCenter();
+              const norm = normalizeWorldCoordinates(centerPoint.lat, centerPoint.lng);
+              onCenterChangeRef.current(norm?.lat ?? centerPoint.lat, norm?.lng ?? centerPoint.lng);
             });
           }
 
@@ -337,17 +824,36 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
         }
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [centerLat, centerLng, props.radiusMeters]);
+    }, [activeEngine, centerLat, centerLng, props.radiusMeters]);
 
     useEffect(() => {
+      if (activeEngine !== 'osm') return;
       syncPinsLayer();
-    }, [props.locationSharing, props.pins, props.activePinId]);
+    }, [activeEngine, props.locationSharing, props.pins, props.activePinId]);
 
-    const pickerLat = props.pickerPin?.[0];
-    const pickerLng = props.pickerPin?.[1];
     useEffect(() => {
+      if (activeEngine !== 'osm') return;
       syncPickerLayer();
-    }, [pickerLat, pickerLng]);
+    }, [activeEngine, pickerLat, pickerLng, props.hidePickerMarker]);
+
+    if (activeEngine === 'google-native') {
+      return (
+        <div
+          ref={nativeHostRef}
+          data-map-provider="google-native"
+          data-native-map-slot="true"
+          data-no-chat-drawer-swipe="true"
+          data-no-chapter-swipe="strict"
+          data-no-sheet-drag="true"
+          className="kn-native-google-map-slot w-full h-full z-0"
+          style={{
+            touchAction: 'none',
+            background: 'transparent',
+            pointerEvents: props.touchDisabled ? 'none' : 'auto',
+          }}
+        />
+      );
+    }
 
     return (
       <div

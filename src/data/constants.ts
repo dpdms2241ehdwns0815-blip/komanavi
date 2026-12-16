@@ -1,6 +1,6 @@
 
 
-import { UNIVERSITY_BY_NAME, UNIVERSITIES } from '@/data/universities';
+import { UNIVERSITY_BY_NAME, UNIVERSITIES, getFacultyProgramYears } from '@/data/universities';
 import type { CourseCategory, DoodleAsset, GpaScaleId, GradeLabel, PostComment, PostItem, RankTier } from '@/types/komanavi';
 
 export const UNIS = Object.fromEntries(
@@ -213,20 +213,25 @@ export const MBTI_OPTIONS = [
 ] as const;
 
 /**
- * Returns region-appropriate academic year labels: Kansai uses 「回生」, other JP regions use 「年生」.
+ * Returns region- and faculty-appropriate academic year labels:
+ * Kansai uses 「回生」, other JP regions use 「年生」, and 6-year faculties extend to 6th year.
  */
-export function getGradeLabelsForUni(uniName: string): string[] {
+export function getGradeLabelsForUni(uniName: string, faculty?: string | null): string[] {
   const meta = UNIVERSITY_BY_NAME[uniName] ?? UNIVERSITIES[0];
-  if (meta.region === '関西') {
-    return ['1回生', '2回生', '3回生', '4回生', '院生'];
+  const suffix = meta.region === '関西' ? '回生' : '年生';
+  const maxYears = getFacultyProgramYears(faculty);
+  const labels: string[] = [];
+  for (let y = 1; y <= maxYears; y += 1) {
+    labels.push(`${y}${suffix}`);
   }
-  return ['1年生', '2年生', '3年生', '4年生', '院生'];
+  labels.push('院生');
+  return labels;
 }
 
 export function normalizeGradeForUni(grade: string, uniName: string): string {
   if (!grade || grade === '院生') return grade || getGradeLabelsForUni(uniName)[2];
   const meta = UNIVERSITY_BY_NAME[uniName] ?? UNIVERSITIES[0];
-  const num = grade.match(/^(\d)/)?.[1];
+  const num = grade.match(/^([1-6])/)?.[1];
   if (!num) return getGradeLabelsForUni(uniName)[2];
   return meta.region === '関西' ? `${num}回生` : `${num}年生`;
 }

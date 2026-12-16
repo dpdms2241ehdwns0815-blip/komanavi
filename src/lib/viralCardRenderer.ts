@@ -134,7 +134,7 @@ export function getMinchoFontFamily(): string {
 }
 
 const CARD_PRELOAD_SAMPLE_TEXT =
-  '東京京都大阪北海道東北名古屋九州立命館早稲田慶應義塾筑波神戸一橋マイ時間割成績サマリーベスト上位履修科目数試算見込実績登録単位上限達成率GPA0123456789/.·-%ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzあいうえおかきくけこアイウエオカキクケココマナビ';
+  '東京京都大阪北海道東北名古屋九州立命館早稲田慶應義塾筑波神戸一橋マイ時間割成績サマリーベスト上位履修科目数試算見込実績登録単位上限達成率評価基準秀優良記録GPA0123456789/.·-%ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzあいうえおかきくけこアイウエオカキクケココマナビ';
 
 export async function ensureUiFontsReady(extraText = ''): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return;
@@ -2176,9 +2176,14 @@ function drawViralCardToCanvas(
       const { innerX, innerW, contentY, contentH, uiFont } = scr;
       const isGpaCard = spec.loopId === 'gpa_milestone_card';
 
-      const scaleMatch = spec.subline.match(/(\d+(?:\.\d+)?)\s*満点/);
-      const maxGpaScale = scaleMatch ? Math.max(1, parseFloat(scaleMatch[1]) || 4.0) : 4.0;
+      const scaleMatch = spec.subline.match(/(\d+(?:\.\d+)?)\s*(?:満点|制)/);
       const gpaDisplay = spec.metrics[0]?.value?.trim() || '0.00';
+      const parsedGpa = parseFloat(gpaDisplay);
+      const maxGpaScale = scaleMatch
+        ? Math.max(1, parseFloat(scaleMatch[1]) || 4.0)
+        : Number.isFinite(parsedGpa) && parsedGpa > 4.3
+          ? 5.0
+          : 4.0;
 
       drawEditorialPhoneHeader(
         ctx,
@@ -2190,216 +2195,308 @@ function drawViralCardToCanvas(
       let listHeaderY: number;
 
       if (isGpaCard) {
-        const heroH = Math.round(contentH * 0.435);
-        const heroUpperH = Math.round(heroH * 0.655);
-        const heroFooterY = contentY + heroUpperH;
-        const heroFooterH = heroH - heroUpperH;
-        const heroRadius = 28;
-        const heroPadX = Math.round(innerW * 0.042);
+        // Match マイ時間割's exact unified rounded notebook sheet frame
+        const gx = scr.screenInnerLeft + 6;
+        const gy = contentY;
+        const gw = scr.screenInnerRight - scr.screenInnerLeft - 12;
+        const gh = contentH;
+        const sheetRadius = 24;
 
-        // Elevated crisp paper card with soft pastel aurora glow
+        const heroH = Math.round(gh * 0.37);
+        const stripY = gy + heroH;
+        const stripH = Math.round(gh * 0.125);
+        const listTopY = stripY + stripH;
+
+        // 1) Crisp Editorial Paper Sheet (subtle warm mist wash on top hero, pure matte white below)
         ctx.save();
-        ctx.shadowColor = 'rgba(25, 31, 40, 0.08)';
-        ctx.shadowBlur = 22;
-        ctx.shadowOffsetY = 8;
         ctx.fillStyle = '#FFFFFF';
-        drawRoundedRect(ctx, innerX, contentY, innerW, heroH, heroRadius);
+        drawRoundedRect(ctx, gx, gy, gw, gh, sheetRadius);
         ctx.fill();
-        ctx.restore();
-
-        ctx.save();
-        drawRoundedRect(ctx, innerX, contentY, innerW, heroH, heroRadius);
         ctx.clip();
 
-        // Soft aurora corner washes inside the card
-        const trGlow = ctx.createRadialGradient(
-          innerX + innerW * 0.88,
-          contentY + heroUpperH * 0.18,
-          12,
-          innerX + innerW * 0.88,
-          contentY + heroUpperH * 0.18,
-          innerW * 0.48
-        );
-        trGlow.addColorStop(0, 'rgba(174, 239, 213, 0.44)');
-        trGlow.addColorStop(0.55, 'rgba(232, 243, 255, 0.24)');
-        trGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        ctx.fillStyle = trGlow;
-        ctx.fillRect(innerX, contentY, innerW, heroUpperH);
+        const heroWash = ctx.createLinearGradient(gx, gy, gx, stripY);
+        heroWash.addColorStop(0, '#F7FAFF');
+        heroWash.addColorStop(1, '#FFFFFF');
+        ctx.fillStyle = heroWash;
+        ctx.fillRect(gx, gy, gw, heroH);
 
-        const blGlow = ctx.createRadialGradient(
-          innerX + innerW * 0.14,
-          contentY + heroUpperH * 0.86,
-          10,
-          innerX + innerW * 0.14,
-          contentY + heroUpperH * 0.86,
-          innerW * 0.36
-        );
-        blGlow.addColorStop(0, 'rgba(255, 239, 191, 0.36)');
-        blGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        ctx.fillStyle = blGlow;
-        ctx.fillRect(innerX, contentY, innerW, heroUpperH);
-
-        // Delicate top gradient accent bar
-        const topAccentGrad = ctx.createLinearGradient(innerX, contentY, innerX + innerW, contentY);
-        topAccentGrad.addColorStop(0, '#3182F6');
-        topAccentGrad.addColorStop(0.58, '#20C997');
-        topAccentGrad.addColorStop(1, '#FFC342');
-        ctx.fillStyle = topAccentGrad;
-        ctx.fillRect(innerX, contentY, innerW, 5);
-
-        // Tinted lower stat strip
+        // Clean tinted 3-column ledger band
         ctx.fillStyle = '#F8FAFC';
-        ctx.fillRect(innerX, heroFooterY, innerW, heroFooterH);
+        ctx.fillRect(gx, stripY, gw, stripH);
 
-        ctx.strokeStyle = '#E8ECF2';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(innerX, heroFooterY);
-        ctx.lineTo(innerX + innerW, heroFooterY);
-        ctx.stroke();
+        drawEditorialScreenGrain(ctx, scr.canvasW, scr.canvasH);
 
-        ctx.restore();
-
-        // Crisp card perimeter
-        ctx.save();
-        ctx.strokeStyle = 'rgba(25, 31, 40, 0.09)';
+        // Crisp hairline ruling lines
+        ctx.strokeStyle = '#E5E8EB';
         ctx.lineWidth = 1.6;
-        drawRoundedRect(ctx, innerX, contentY, innerW, heroH, heroRadius);
+        ctx.beginPath();
+        ctx.moveTo(gx, stripY);
+        ctx.lineTo(gx + gw, stripY);
+        ctx.moveTo(gx, listTopY);
+        ctx.lineTo(gx + gw, listTopY);
         ctx.stroke();
         ctx.restore();
 
-        // Right Circular Achievement Ring
-        const gpaVal = parseFloat(gpaDisplay);
-        const hasGpa = Number.isFinite(gpaVal) && gpaVal > 0;
-        const gpaRatio = hasGpa ? Math.max(0.06, Math.min(1, gpaVal / maxGpaScale)) : 0;
-        const pct = hasGpa ? Math.min(100, Math.round((gpaVal / maxGpaScale) * 100)) : 0;
-        const ringR = Math.min(70, Math.round(heroUpperH * 0.36));
-        const ringCx = innerX + innerW - heroPadX - ringR - 6;
-        const ringCy = contentY + Math.round(heroUpperH * 0.53);
+        // Sheet perimeter outline matching マイ時間割
+        ctx.save();
+        ctx.strokeStyle = '#D1D6DB';
+        ctx.lineWidth = 2;
+        drawRoundedRect(ctx, gx, gy, gw, gh, sheetRadius);
+        ctx.stroke();
+        ctx.restore();
+
+        // 2) Bold Editorial GPA Centerpiece (large mobile-legible typography + obsidian contrast pill)
+        const hasGpa = Number.isFinite(parsedGpa) && parsedGpa > 0;
+        const pct = hasGpa ? Math.min(100, Math.round((parsedGpa / maxGpaScale) * 100)) : 0;
+        const centerX = gx + gw / 2;
 
         ctx.save();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-        ctx.beginPath();
-        ctx.arc(ringCx, ringCy, ringR + 8, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.lineWidth = 13;
-        ctx.strokeStyle = '#E9EEF5';
-        ctx.beginPath();
-        ctx.arc(ringCx, ringCy, ringR, 0, Math.PI * 2);
-        ctx.stroke();
-
-        if (gpaRatio > 0) {
-          const arcGrad = ctx.createLinearGradient(
-            ringCx - ringR,
-            ringCy - ringR,
-            ringCx + ringR,
-            ringCy + ringR
-          );
-          arcGrad.addColorStop(0, '#3182F6');
-          arcGrad.addColorStop(1, '#03B26C');
-          ctx.lineCap = 'round';
-          ctx.strokeStyle = arcGrad;
-          ctx.beginPath();
-          ctx.arc(ringCx, ringCy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * gpaRatio);
-          ctx.stroke();
-        }
-
-        ctx.textAlign = 'center';
         ctx.fillStyle = '#6B7684';
-        ctx.font = `700 14px ${uiFont}`;
-        fillEditorialText(ctx, '達成率', ringCx, ringCy - 18, { keepKanaWeight: true });
-        ctx.fillStyle = '#191F28';
-        ctx.font = `800 32px ${uiFont}`;
-        fillEditorialText(ctx, hasGpa ? `${pct}%` : '--%', ringCx, ringCy + 17, { keepKanaWeight: true });
-        ctx.textAlign = 'left';
+        ctx.font = `700 18px ${uiFont}`;
+        drawSpacedCenteredText(
+          ctx,
+          `GPA SUMMARY · ${spec.topRightBadge || 'PLAN A'}`,
+          centerX,
+          gy + 42,
+          1.6,
+          gw - 64
+        );
         ctx.restore();
 
-        // Left Hero GPA Display (Bold editorial hierarchy)
-        const leftX = innerX + heroPadX;
-        const leftMaxW = Math.max(180, ringCx - ringR - 36 - leftX);
-        const pillText = `${spec.topRightBadge || 'PLAN A'} · ${maxGpaScale.toFixed(1)}満点`;
         ctx.save();
-        ctx.font = `700 15px ${uiFont}`;
-        const pillW = Math.min(leftMaxW, measureEditorialTextWidth(ctx, pillText, true) + 28);
-        const pillH = 30;
-        const pillY = contentY + 24;
-        ctx.fillStyle = '#EBF3FF';
-        drawRoundedRect(ctx, leftX, pillY, pillW, pillH, pillH / 2);
-        ctx.fill();
-        ctx.fillStyle = '#194AA6';
-        ctx.textBaseline = 'middle';
-        fillEditorialText(ctx, fitTextWithEllipsis(ctx, pillText, pillW - 22, true), leftX + 14, pillY + pillH / 2 + 0.5, {
-          keepKanaWeight: true,
-        });
-        ctx.textBaseline = 'alphabetic';
+        ctx.font = `900 114px ${uiFont}`;
+        const mainGpaW = measureEditorialTextWidth(ctx, gpaDisplay, true);
+        ctx.font = `700 32px ${uiFont}`;
+        const scaleSuffix = ` / ${maxGpaScale.toFixed(1)}`;
+        const suffixW = measureEditorialTextWidth(ctx, scaleSuffix, true);
+        const totalGpaW = mainGpaW + suffixW;
+        const gpaStartX = Math.round(centerX - totalGpaW / 2);
+        const gpaBaseY = gy + Math.round(heroH * 0.645);
 
-        ctx.fillStyle = '#4E5968';
-        ctx.font = `700 18px ${uiFont}`;
-        fillEditorialText(ctx, '見込・実績 GPA', leftX, pillY + pillH + 30, { keepKanaWeight: true });
+        // Harmonized dual pastel pencil underline echoing the university title stroke
+        const hlX1 = gpaStartX - 14;
+        const hlX2 = gpaStartX + mainGpaW + 12;
+        const hlY = gpaBaseY - 9;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#FFE69B';
+        ctx.lineWidth = 20;
+        ctx.globalAlpha = 0.78;
+        ctx.beginPath();
+        ctx.moveTo(hlX1, hlY + 2);
+        ctx.quadraticCurveTo((hlX1 + hlX2) / 2, hlY - 4, hlX2, hlY);
+        ctx.stroke();
+        ctx.strokeStyle = '#DCEBFF';
+        ctx.lineWidth = 8;
+        ctx.globalAlpha = 0.72;
+        ctx.beginPath();
+        ctx.moveTo(hlX1 + (hlX2 - hlX1) * 0.25, hlY + 12);
+        ctx.quadraticCurveTo((hlX1 + hlX2) / 2 + 14, hlY + 8, hlX2 + 10, hlY + 10);
+        ctx.stroke();
+        ctx.restore();
 
-        const gpaBaseY = pillY + pillH + 102;
         ctx.fillStyle = '#191F28';
-        ctx.font = `900 72px ${uiFont}`;
-        const gpaNumW = measureEditorialTextWidth(ctx, gpaDisplay, true);
-        fillEditorialText(ctx, gpaDisplay, leftX, gpaBaseY, { keepKanaWeight: true });
+        ctx.font = `900 114px ${uiFont}`;
+        fillEditorialText(ctx, gpaDisplay, gpaStartX, gpaBaseY, { keepKanaWeight: true });
 
         ctx.fillStyle = '#8B95A1';
-        ctx.font = `700 26px ${uiFont}`;
-        fillEditorialText(ctx, `/ ${maxGpaScale.toFixed(1)}`, leftX + gpaNumW + 10, gpaBaseY - 4, {
-          keepKanaWeight: true,
-        });
+        ctx.font = `700 32px ${uiFont}`;
+        fillEditorialText(ctx, scaleSuffix, gpaStartX + mainGpaW, gpaBaseY - 8, { keepKanaWeight: true });
 
-        // Sleek horizontal GPA progress bar
-        const barY = Math.min(heroFooterY - 26, gpaBaseY + 22);
-        const barH = 11;
-        ctx.fillStyle = '#E9EEF5';
-        drawRoundedRect(ctx, leftX, barY, leftMaxW, barH, barH / 2);
+        // High-contrast matte obsidian anchor pill tying hero to KomaNavi brand banner
+        const pillText = hasGpa ? `見込・実績 GPA · 達成率 ${pct}%` : '見込・実績 GPA';
+        ctx.font = `700 18px ${uiFont}`;
+        const pillW = Math.min(gw - 64, measureEditorialTextWidth(ctx, pillText, true) + 38);
+        const pillH = 34;
+        const pillX = Math.round(centerX - pillW / 2);
+        const pillY = gy + heroH - pillH - 22;
+        ctx.fillStyle = '#191F28';
+        drawRoundedRect(ctx, pillX, pillY, pillW, pillH, pillH / 2);
         ctx.fill();
-        if (gpaRatio > 0) {
-          const fillW = Math.max(barH * 1.4, Math.round(leftMaxW * gpaRatio));
-          const barGrad = ctx.createLinearGradient(leftX, barY, leftX + fillW, barY);
-          barGrad.addColorStop(0, '#3182F6');
-          barGrad.addColorStop(1, '#03B26C');
-          ctx.fillStyle = barGrad;
-          drawRoundedRect(ctx, leftX, barY, fillW, barH, barH / 2);
-          ctx.fill();
-        }
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        fillEditorialText(ctx, pillText, centerX, pillY + pillH / 2 + 1, { keepKanaWeight: true });
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
         ctx.restore();
 
-        // Bottom 3-Column Metrics Strip (Uniform bold weights)
-        const metricCount = Math.max(1, spec.metrics.length);
-        const colW = innerW / metricCount;
+        // 3) Balanced 3-Column Ledger Strip (legible small labels + crisp normal values)
+        const footerMetrics =
+          spec.metrics.length >= 3
+            ? [
+                spec.metrics[1],
+                spec.metrics[2],
+                { label: '評価基準', value: `${maxGpaScale.toFixed(1)}満点` },
+              ]
+            : spec.metrics;
+        const metricCount = Math.max(1, footerMetrics.length);
+        const colW = gw / metricCount;
         ctx.save();
-        spec.metrics.forEach((m, idx) => {
-          const colX = innerX + idx * colW;
+        footerMetrics.forEach((m, idx) => {
+          const colX = gx + idx * colW;
           const colCenterX = colX + colW / 2;
           if (idx > 0) {
             ctx.strokeStyle = '#E5E8EB';
-            ctx.lineWidth = 1.5;
+            ctx.lineWidth = 1.6;
             ctx.beginPath();
-            ctx.moveTo(colX, heroFooterY + 18);
-            ctx.lineTo(colX, heroFooterY + heroFooterH - 18);
+            ctx.moveTo(colX, stripY + 16);
+            ctx.lineTo(colX, stripY + stripH - 16);
             ctx.stroke();
           }
           ctx.textAlign = 'center';
           ctx.fillStyle = '#6B7684';
-          ctx.font = `700 15px ${uiFont}`;
-          fillEditorialText(ctx, fitTextWithEllipsis(ctx, m.label, colW - 20, true), colCenterX, heroFooterY + 38, {
+          ctx.font = `700 18.5px ${uiFont}`;
+          fillEditorialText(ctx, fitTextWithEllipsis(ctx, m.label, colW - 22, true), colCenterX, stripY + Math.round(stripH * 0.37), {
             keepKanaWeight: true,
           });
           ctx.fillStyle = '#191F28';
-          ctx.font = `800 26px ${uiFont}`;
-          fillEditorialText(ctx, fitTextWithEllipsis(ctx, m.value, colW - 20, true), colCenterX, heroFooterY + heroFooterH - 22, {
+          ctx.font = `800 27px ${uiFont}`;
+          fillEditorialText(ctx, fitTextWithEllipsis(ctx, m.value, colW - 22, true), colCenterX, stripY + Math.round(stripH * 0.79), {
             keepKanaWeight: true,
           });
         });
         ctx.textAlign = 'left';
         ctx.restore();
 
-        listHeaderY = contentY + heroH + Math.round(contentH * 0.052);
-      } else {
-        // Non-GPA Viral Cards (Group / Course Review / Campus Rank) — unified crisp bold weights
+        // 4) Minimalist Editorial Transcript List — 成績ベスト TOP 3 (refined scale, legible metadata)
+        const padX = 28;
+        const rowLeft = gx + padX;
+        const rowRight = gx + gw - padX;
+        const subHeaderH = 54;
+        const subHeaderBaseY = listTopY + 36;
+
+        ctx.save();
+        ctx.fillStyle = '#191F28';
+        ctx.font = `800 22px ${uiFont}`;
+        fillEditorialText(ctx, '成績ベスト TOP 3', rowLeft, subHeaderBaseY, { keepKanaWeight: true });
+        ctx.fillStyle = '#8B95A1';
+        ctx.font = `700 17.5px ${uiFont}`;
+        ctx.textAlign = 'right';
+        fillEditorialText(ctx, '上位3科目 · 評価', rowRight, subHeaderBaseY - 1, { keepKanaWeight: true });
+        ctx.textAlign = 'left';
+
+        ctx.strokeStyle = '#EBF0F5';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(rowLeft, listTopY + subHeaderH);
+        ctx.lineTo(rowRight, listTopY + subHeaderH);
+        ctx.stroke();
+        ctx.restore();
+
+        const rowsTop = listTopY + subHeaderH;
+        const bottomPad = 14;
+        const rowsAvailH = gy + gh - bottomPad - rowsTop;
+        const rowH = Math.floor(rowsAvailH / 3);
+        const items = spec.highlights.slice(0, 3);
+
+        items.forEach((rawLine, i) => {
+          const parts = rawLine.split('｜');
+          const hasStructured = parts.length >= 2;
+          const courseName = hasStructured ? parts[0].trim() : rawLine;
+          const gradeStr = hasStructured ? parts[1].trim() : '';
+          const metaStr = hasStructured ? (parts[2] ?? '').trim() : '';
+
+          const rowY = rowsTop + i * rowH;
+          const rowMidY = rowY + Math.round(rowH / 2);
+          const courseColor = spec.highlightColors?.[i] ?? TT_COLORS[i % TT_COLORS.length];
+
+          // Delicate hairline divider between rows
+          if (i > 0) {
+            ctx.save();
+            ctx.strokeStyle = '#EBF0F5';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(rowLeft, rowY);
+            ctx.lineTo(rowRight, rowY);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Sleek vertical course-color bar (4.5px) + compact rank badge ("1" obsidian, "2"/"3" soft slate)
+          ctx.save();
+          ctx.fillStyle = courseColor.ink;
+          ctx.globalAlpha = 0.78;
+          drawRoundedRect(ctx, rowLeft, rowMidY - 22, 4.5, 44, 2.25);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+
+          const badgeSize = 32;
+          const badgeX = rowLeft + 16;
+          const badgeY = rowMidY - badgeSize / 2;
+          ctx.fillStyle = i === 0 ? '#191F28' : '#F2F4F6';
+          drawRoundedRect(ctx, badgeX, badgeY, badgeSize, badgeSize, 10);
+          ctx.fill();
+          ctx.fillStyle = i === 0 ? '#FFFFFF' : '#4E5968';
+          ctx.font = `800 18px ${uiFont}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          fillEditorialText(ctx, `${i + 1}`, badgeX + badgeSize / 2, rowMidY + 1, { keepKanaWeight: true });
+          ctx.restore();
+
+          // Balanced high-contrast right-aligned grade letter
+          const gradeReserveW = gradeStr ? 84 : 0;
+          if (gradeStr) {
+            const isTopGrade = gradeStr === 'A+' || gradeStr === 'S';
+            ctx.save();
+            ctx.fillStyle = isTopGrade ? '#2563EB' : '#191F28';
+            ctx.font = `900 31px ${uiFont}`;
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+            fillEditorialText(ctx, gradeStr, rowRight, rowMidY + 1, { keepKanaWeight: true });
+            ctx.restore();
+          }
+
+          // Crisp course name + enlarged legible schedule/credit subline
+          const textX = rowLeft + 62;
+          const textMaxW = rowRight - textX - gradeReserveW;
+          let titleFont = 25;
+          ctx.font = `700 ${titleFont}px ${uiFont}`;
+          let wrapped = wrapSmartCanvasLines(ctx, courseName, textMaxW, 2, { keepKanaWeight: true });
+          if (wrapped.length >= 2) {
+            titleFont = 21;
+            ctx.font = `700 ${titleFont}px ${uiFont}`;
+            wrapped = wrapSmartCanvasLines(ctx, courseName, textMaxW, 2, { keepKanaWeight: true });
+          }
+
+          ctx.fillStyle = '#191F28';
+          if (wrapped.length === 1) {
+            fillEditorialText(
+              ctx,
+              wrapped[0],
+              textX,
+              metaStr ? rowY + Math.round(rowH * 0.44) : rowMidY + 8,
+              { keepKanaWeight: true }
+            );
+            if (metaStr) {
+              ctx.fillStyle = '#6B7684';
+              ctx.font = `700 18.5px ${uiFont}`;
+              fillEditorialText(ctx, fitTextWithEllipsis(ctx, metaStr, textMaxW, true), textX, rowY + Math.round(rowH * 0.77), {
+                keepKanaWeight: true,
+              });
+            }
+          } else {
+            fillEditorialText(ctx, wrapped[0], textX, rowY + Math.round(rowH * 0.41), { keepKanaWeight: true });
+            fillEditorialText(ctx, wrapped[1], textX, rowY + Math.round(rowH * 0.73), { keepKanaWeight: true });
+          }
+        });
+
+        if (items.length === 0) {
+          ctx.save();
+          ctx.fillStyle = '#6B7684';
+          ctx.font = `700 21px ${uiFont}`;
+          ctx.textAlign = 'center';
+          fillEditorialText(ctx, 'コマナビで履修・成績管理をはじめよう', centerX, rowsTop + Math.round(rowsAvailH * 0.48), {
+            keepKanaWeight: true,
+          });
+          ctx.textAlign = 'left';
+          ctx.restore();
+        }
+        return;
+      }
+
+      // Non-GPA Viral Cards (Group / Course Review / Campus Rank) — unified crisp bold weights
+      {
         const topCardH = Math.round(contentH * 0.25);
         ctx.fillStyle = '#F9FAFB';
         drawRoundedRect(ctx, innerX, contentY, innerW, topCardH, 20);
@@ -2449,34 +2546,29 @@ function drawViralCardToCanvas(
         listHeaderY = contentY + topCardH + Math.round(contentH * 0.06);
       }
 
-      // Section Header Row
+      // Section Header Row (clean minimalist header, no dashboard blue bar)
       ctx.save();
-      if (isGpaCard) {
-        ctx.fillStyle = '#3182F6';
-        drawRoundedRect(ctx, innerX + 2, listHeaderY - 19, 6, 22, 3);
-        ctx.fill();
-      }
       ctx.fillStyle = '#191F28';
-      ctx.font = `800 23px ${uiFont}`;
+      ctx.font = `700 22px ${uiFont}`;
       fillEditorialText(
         ctx,
         isGpaCard ? '成績ベスト TOP 3' : 'ハイライト',
-        isGpaCard ? innerX + 18 : innerX,
+        innerX + 2,
         listHeaderY,
         { keepKanaWeight: true }
       );
       if (isGpaCard) {
         ctx.fillStyle = '#8B95A1';
-        ctx.font = `700 15px ${uiFont}`;
+        ctx.font = `600 14px ${uiFont}`;
         ctx.textAlign = 'right';
-        fillEditorialText(ctx, '上位履修科目', innerX + innerW - 4, listHeaderY - 1, { keepKanaWeight: true });
+        fillEditorialText(ctx, '上位履修科目', innerX + innerW - 2, listHeaderY - 1, { keepKanaWeight: true });
         ctx.textAlign = 'left';
       }
       ctx.restore();
 
       const cardsTop = listHeaderY + 16;
       const cardsAvailH = contentY + contentH - cardsTop;
-      const rowGap = 14;
+      const rowGap = 12;
       const rowH = Math.floor((cardsAvailH - rowGap * 2) / 3);
       const items = spec.highlights.slice(0, 3);
 
@@ -2493,104 +2585,60 @@ function drawViralCardToCanvas(
           spec.highlightColors?.[i] ??
           (usePastelCourseTheme ? TT_COLORS[i % TT_COLORS.length] : undefined);
         const accent = courseColor ?? SHOWCASE_ACCENTS[i % SHOWCASE_ACCENTS.length];
-        const cardRadius = 22;
+        const cardRadius = 18;
 
-        // Soft elevated milky pastel course card matching the Timetable card palette
-        ctx.save();
-        ctx.shadowColor = 'rgba(25, 31, 40, 0.05)';
-        ctx.shadowBlur = 12;
-        ctx.shadowOffsetY = 4;
-        ctx.fillStyle = courseColor?.bg ?? '#FFFFFF';
+        // Flat, crisp milky pastel course tile matching the Timetable PNG tiles
+        ctx.fillStyle = courseColor?.bg ?? '#F9FAFB';
         drawRoundedRect(ctx, innerX, rowY, innerW, rowH, cardRadius);
         ctx.fill();
-        ctx.restore();
-
-        if (courseColor) {
-          ctx.save();
-          drawRoundedRect(ctx, innerX, rowY, innerW, rowH, cardRadius);
-          ctx.clip();
-          const sheen = ctx.createLinearGradient(innerX, rowY, innerX + innerW * 0.65, rowY + rowH);
-          sheen.addColorStop(0, 'rgba(255, 255, 255, 0.5)');
-          sheen.addColorStop(0.55, 'rgba(255, 255, 255, 0.1)');
-          sheen.addColorStop(1, 'rgba(25, 31, 40, 0.03)');
-          ctx.fillStyle = sheen;
-          ctx.fillRect(innerX, rowY, innerW, rowH);
-          ctx.restore();
-
-          ctx.save();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-          ctx.lineWidth = 1.6;
-          drawRoundedRect(ctx, innerX + 1, rowY + 1, innerW - 2, rowH - 2, cardRadius - 1);
-          ctx.stroke();
-          ctx.strokeStyle = 'rgba(25, 31, 40, 0.08)';
-          ctx.lineWidth = 1.2;
-          drawRoundedRect(ctx, innerX, rowY, innerW, rowH, cardRadius);
-          ctx.stroke();
-          ctx.restore();
-        } else {
+        if (!courseColor) {
           ctx.strokeStyle = '#D1D6DB';
           ctx.lineWidth = 1.5;
           drawRoundedRect(ctx, innerX, rowY, innerW, rowH, cardRadius);
           ctx.stroke();
         }
 
-        // Rank Medal Badge (#1 warm gold accent, #2/#3 crisp white)
-        const rankSize = Math.min(54, Math.round(rowH * 0.56));
-        const rankX = innerX + 18;
+        // Compact Rank Pill (#1 warm gold tint, #2/#3 clean white matching timetable badges)
+        const rankSize = Math.min(40, Math.round(rowH * 0.44));
+        const rankX = innerX + 16;
         const rankY = rowY + Math.round((rowH - rankSize) / 2);
-        ctx.save();
-        ctx.shadowColor = 'rgba(25, 31, 40, 0.07)';
-        ctx.shadowBlur = 8;
-        ctx.shadowOffsetY = 2;
-        ctx.fillStyle = i === 0 && isGpaCard ? '#FFF4CC' : courseColor ? 'rgba(255, 255, 255, 0.94)' : accent.bg;
-        drawRoundedRect(ctx, rankX, rankY, rankSize, rankSize, 16);
+        ctx.fillStyle = i === 0 && isGpaCard ? '#FFF4CC' : courseColor ? 'rgba(255, 255, 255, 0.92)' : accent.bg;
+        drawRoundedRect(ctx, rankX, rankY, rankSize, rankSize, 12);
         ctx.fill();
-        ctx.restore();
         ctx.fillStyle = i === 0 && isGpaCard ? '#8A5A00' : accent.ink;
-        ctx.font = `800 23px ${uiFont}`;
+        ctx.font = `800 18px ${uiFont}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        fillEditorialText(ctx, `#${i + 1}`, rankX + rankSize / 2, rankY + rankSize / 2 + 1, { keepKanaWeight: true });
+        fillEditorialText(ctx, `#${i + 1}`, rankX + rankSize / 2, rankY + rankSize / 2 + 0.5, { keepKanaWeight: true });
         ctx.textAlign = 'left';
         ctx.textBaseline = 'alphabetic';
 
-        // Grade Stamp Pill on the right
-        const gradeBoxW = gradeStr ? 94 : 0;
+        // Grade Pill on the right (clean white capsule matching timetable room badges)
+        const gradeBoxW = gradeStr ? 72 : 0;
         if (gradeStr) {
-          const gradeH = Math.min(60, rowH - 26);
-          const gx = innerX + innerW - 18 - gradeBoxW;
+          const gradeH = Math.min(44, rowH - 28);
+          const gx = innerX + innerW - 16 - gradeBoxW;
           const gyBox = rowY + Math.round((rowH - gradeH) / 2);
-          ctx.save();
-          ctx.shadowColor = 'rgba(25, 31, 40, 0.08)';
-          ctx.shadowBlur = 10;
-          ctx.shadowOffsetY = 3;
-          ctx.fillStyle = courseColor ? '#FFFFFF' : '#191F28';
-          drawRoundedRect(ctx, gx, gyBox, gradeBoxW, gradeH, 16);
+          ctx.fillStyle = courseColor ? 'rgba(255, 255, 255, 0.92)' : '#191F28';
+          drawRoundedRect(ctx, gx, gyBox, gradeBoxW, gradeH, gradeH / 2);
           ctx.fill();
-          ctx.restore();
-          if (courseColor) {
-            ctx.strokeStyle = 'rgba(25, 31, 40, 0.09)';
-            ctx.lineWidth = 1.4;
-            drawRoundedRect(ctx, gx, gyBox, gradeBoxW, gradeH, 16);
-            ctx.stroke();
-          }
           ctx.fillStyle = courseColor?.ink ?? '#FFFFFF';
-          ctx.font = `800 32px ${uiFont}`;
+          ctx.font = `800 25px ${uiFont}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          fillEditorialText(ctx, gradeStr, gx + gradeBoxW / 2, gyBox + gradeH / 2 + 1, { keepKanaWeight: true });
+          fillEditorialText(ctx, gradeStr, gx + gradeBoxW / 2, gyBox + gradeH / 2 + 0.5, { keepKanaWeight: true });
           ctx.textAlign = 'left';
           ctx.textBaseline = 'alphabetic';
         }
 
         // Full Bold Smart-Wrapped Course Title (matching Timetable Card's crisp uniform bold!)
-        const textX = rankX + rankSize + 18;
-        const textMaxW = innerX + innerW - textX - (gradeBoxW > 0 ? gradeBoxW + 30 : 20);
-        let titleFont = 25;
+        const textX = rankX + rankSize + 14;
+        const textMaxW = innerX + innerW - textX - (gradeBoxW > 0 ? gradeBoxW + 28 : 18);
+        let titleFont = 23;
         ctx.font = `700 ${titleFont}px ${uiFont}`;
         let wrapped = wrapSmartCanvasLines(ctx, courseName, textMaxW, 2, { keepKanaWeight: true });
         if (wrapped.length >= 2 && measureEditorialTextWidth(ctx, wrapped[1], true) > textMaxW * 0.92) {
-          titleFont = 21;
+          titleFont = 20;
           ctx.font = `700 ${titleFont}px ${uiFont}`;
           wrapped = wrapSmartCanvasLines(ctx, courseName, textMaxW, 2, { keepKanaWeight: true });
         }
@@ -2601,22 +2649,22 @@ function drawViralCardToCanvas(
             ctx,
             wrapped[0],
             textX,
-            metaStr ? rowY + Math.round(rowH * 0.44) : rowY + Math.round(rowH * 0.58),
+            metaStr ? rowY + Math.round(rowH * 0.45) : rowY + Math.round(rowH * 0.57),
             { keepKanaWeight: true }
           );
           if (metaStr) {
             ctx.save();
-            ctx.globalAlpha = 0.78;
+            ctx.globalAlpha = 0.74;
             ctx.fillStyle = courseColor?.ink ?? '#4E5968';
-            ctx.font = `700 16px ${uiFont}`;
-            fillEditorialText(ctx, fitTextWithEllipsis(ctx, metaStr, textMaxW, true), textX, rowY + Math.round(rowH * 0.77), {
+            ctx.font = `700 15px ${uiFont}`;
+            fillEditorialText(ctx, fitTextWithEllipsis(ctx, metaStr, textMaxW, true), textX, rowY + Math.round(rowH * 0.76), {
               keepKanaWeight: true,
             });
             ctx.restore();
           }
         } else {
           fillEditorialText(ctx, wrapped[0], textX, rowY + Math.round(rowH * 0.4), { keepKanaWeight: true });
-          fillEditorialText(ctx, wrapped[1], textX, rowY + Math.round(rowH * 0.72), { keepKanaWeight: true });
+          fillEditorialText(ctx, wrapped[1], textX, rowY + Math.round(rowH * 0.71), { keepKanaWeight: true });
         }
       });
 

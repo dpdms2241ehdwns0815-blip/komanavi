@@ -13,10 +13,15 @@ import type { BoardPostImage, PostComment, PostItem } from '@/types/komanavi';
 
 export const GUEST_BOARD_MAX_IMAGES = 2;
 
-export function isGuestWritableBoardName(boardName: string): boolean {
+export function isGuestReadableBoardName(boardName: string): boolean {
   const clean = boardName.trim();
   if (!clean) return false;
   return !/(フリマ|譲ります|譲渡)/.test(clean);
+}
+
+export function isGuestWritableBoardName(_boardName: string): boolean {
+  void _boardName;
+  return false;
 }
 
 function formatRelativeTimeJa(iso?: string | null): { label: string; minutesAgo: number } {
@@ -292,37 +297,11 @@ export async function createGuestBoardPost(params: {
   images?: BoardPostImage[];
   embedUrl?: string | null;
 }): Promise<{ ok: true; postId: string; createdAt: string } | { ok: false; error: string }> {
-  if (!isSupabaseConfigured || !supabase) {
-    return { ok: false, error: 'サーバーに接続できませんでした' };
-  }
-  try {
-    const { data, error } = await supabase.functions.invoke('guest-board-action', {
-      headers: { 'x-guest-device-id': getOrCreateGuestDeviceId() },
-      body: {
-        action: 'create_post',
-        universityId: params.universityId,
-        boardName: params.boardName,
-        title: params.title,
-        body: params.body,
-        ...(params.courseTag ? { courseTag: params.courseTag } : {}),
-        ...(params.images && params.images.length > 0
-          ? { images: params.images.slice(0, GUEST_BOARD_MAX_IMAGES) }
-          : {}),
-        ...(params.embedUrl ? { embedUrl: params.embedUrl } : {}),
-      },
-    });
-    const res = data as { ok?: boolean; postId?: string; createdAt?: string; error?: string } | null;
-    if (error || !res?.ok || !res.postId) {
-      return { ok: false, error: res?.error || '投稿を保存できませんでした' };
-    }
-    return {
-      ok: true,
-      postId: res.postId,
-      createdAt: res.createdAt || new Date().toISOString(),
-    };
-  } catch {
-    return { ok: false, error: '投稿を保存できませんでした' };
-  }
+  void params;
+  return {
+    ok: false,
+    error: '掲示板への投稿には在学生認証（.ac.jp）が必要です。',
+  };
 }
 
 export async function addGuestBoardComment(params: {
@@ -334,43 +313,11 @@ export async function addGuestBoardComment(params: {
   | { ok: true; commentId: string; anonLabel: string; anonNum?: number; isOp: boolean; createdAt: string }
   | { ok: false; error: string }
 > {
-  if (!isSupabaseConfigured || !supabase) {
-    return { ok: false, error: 'サーバーに接続できませんでした' };
-  }
-  try {
-    const { data, error } = await supabase.functions.invoke('guest-board-action', {
-      headers: { 'x-guest-device-id': getOrCreateGuestDeviceId() },
-      body: {
-        action: 'add_comment',
-        universityId: params.universityId,
-        postId: params.postId,
-        text: params.text,
-        ...(params.replyToLabel ? { replyToLabel: params.replyToLabel } : {}),
-      },
-    });
-    const res = data as {
-      ok?: boolean;
-      commentId?: string;
-      anonLabel?: string;
-      anonNum?: number | null;
-      isOp?: boolean;
-      createdAt?: string;
-      error?: string;
-    } | null;
-    if (error || !res?.ok || !res.commentId) {
-      return { ok: false, error: res?.error || 'コメントを送信できませんでした' };
-    }
-    return {
-      ok: true,
-      commentId: res.commentId,
-      anonLabel: res.anonLabel || '匿名',
-      ...(typeof res.anonNum === 'number' ? { anonNum: res.anonNum } : {}),
-      isOp: Boolean(res.isOp),
-      createdAt: res.createdAt || new Date().toISOString(),
-    };
-  } catch {
-    return { ok: false, error: 'コメントを送信できませんでした' };
-  }
+  void params;
+  return {
+    ok: false,
+    error: '掲示板へのコメントには在学生認証（.ac.jp）が必要です。',
+  };
 }
 
 export async function deleteGuestBoardPost(postId: string): Promise<boolean> {

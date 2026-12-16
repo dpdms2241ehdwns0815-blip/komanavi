@@ -56,11 +56,14 @@ export interface UniversityMaster {
 
 export interface SemesterArchiveRecord {
   id: string;
+  semesterCode?: string;
   semesterLabel: string;
   savedAt: string;
   courses: TimetableCourse[];
   earnedCredits: number;
+  gpaCredits?: number;
   termGpa: number;
+  gpaScale?: GpaScaleId;
 }
 
 export interface SupportTicketItem {
@@ -290,6 +293,8 @@ export interface GraduationSettings {
   targetGpa: number;
   earnedByCategory: Record<CourseCategory, number>;
   priorGpa: number;
+  /** Last JST semester code observed for automatic semester-end credit rollover (e.g. "2026-fall") */
+  lastActiveSemester?: string;
 }
 
 export interface FriendNote {

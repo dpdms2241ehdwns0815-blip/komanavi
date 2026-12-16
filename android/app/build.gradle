@@ -1,5 +1,12 @@
 apply plugin: 'com.android.application'
 
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withInputStream { localProperties.load(it) }
+}
+def resolvedGoogleMapsApiKey = localProperties.getProperty('KOMANAVI_GOOGLE_MAPS_API_KEY') ?: project.findProperty('KOMANAVI_GOOGLE_MAPS_API_KEY') ?: System.getenv('KOMANAVI_GOOGLE_MAPS_API_KEY') ?: ''
+
 android {
     namespace "jp.komanavi.app"
     compileSdk rootProject.ext.compileSdkVersion
@@ -10,6 +17,9 @@ android {
         versionCode 1
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders = [
+            googleMapsApiKey: resolvedGoogleMapsApiKey
+        ]
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61

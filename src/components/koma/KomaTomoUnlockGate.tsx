@@ -99,76 +99,80 @@ export function KomaTomoUnlockGate({
     <div className="w-full min-h-full bg-[var(--kn-bg)] px-4 py-7 flex items-center justify-center">
       <section
         aria-label={`${universityName}のコマ友開放状況`}
-        className="w-full max-w-[344px] bg-[var(--kn-surface)] rounded-[20px] border-0 p-6 shadow-[var(--kn-shadow-sm)] space-y-5"
+        className="w-full max-w-[348px] bg-[var(--kn-surface)] rounded-[24px] overflow-hidden shadow-[0_14px_32px_-16px_rgba(25,31,40,0.16)] border border-[#E8F0FE]"
       >
-        <div className="space-y-2.5 text-center">
-          <div className="w-12 h-12 rounded-[16px] bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-primary)]">
-            <CampusIcon name="users" className="w-5 h-5" />
-          </div>
-          <div className="inline-flex items-center px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-secondary)]">
-            先行オープン待ち
-          </div>
-          <h2 className="text-[19px] font-bold tracking-tight text-[var(--kn-text-primary)] [overflow-wrap:anywhere]">
-            {universityName}のコマ友
-          </h2>
-        </div>
-
-        <div className="space-y-2.5">
-          <div className="flex items-baseline justify-between gap-2 min-w-0 tabular-nums">
-            <span className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">
-              現在 {status.verifiedCount} / {status.threshold}人
-            </span>
-            <span className="text-[13px] font-bold text-[var(--kn-text-secondary)] shrink-0">
-              あと {status.remainingCount}人でオープン
-            </span>
+        <div className="kn-toss-credit-card p-6 space-y-4">
+          <div className="space-y-2.5 text-center">
+            <div className="w-12 h-12 rounded-[16px] bg-white/20 border border-white/25 mx-auto flex items-center justify-center text-white">
+              <CampusIcon name="users" className="w-5 h-5" />
+            </div>
+            <div className="inline-flex items-center px-2.5 py-1 rounded-full bg-white/20 text-[11px] font-bold text-white">
+              先行オープン待ち
+            </div>
+            <h2 className="text-[19px] font-extrabold tracking-tight text-white [overflow-wrap:anywhere]">
+              {universityName}のコマ友
+            </h2>
           </div>
 
-          <div
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={status.threshold}
-            aria-valuenow={Math.min(status.verifiedCount, status.threshold)}
-            aria-label={`${universityName}の在学生認証進捗`}
-            className="h-2.5 w-full rounded-full bg-[var(--kn-surface-subtle)] overflow-hidden"
-          >
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between gap-2 min-w-0 tabular-nums">
+              <span className="text-[15px] font-extrabold text-white truncate">
+                現在 {status.verifiedCount} / {status.threshold}人
+              </span>
+              <span className="text-[12.5px] font-bold text-white/90 shrink-0">
+                あと {status.remainingCount}人でオープン
+              </span>
+            </div>
+
             <div
-              className="h-full rounded-full bg-[#111111] transition-[width] duration-300 ease-out"
-              style={{
-                width: `${status.progressPercent}%`,
-                minWidth: status.verifiedCount > 0 && status.progressPercent < 4 ? '8px' : undefined,
-              }}
-            />
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={status.threshold}
+              aria-valuenow={Math.min(status.verifiedCount, status.threshold)}
+              aria-label={`${universityName}の在学生認証進捗`}
+              className="h-2.5 w-full rounded-full bg-white/25 overflow-hidden"
+            >
+              <div
+                className="h-full rounded-full bg-white transition-[width] duration-300 ease-out"
+                style={{
+                  width: `${status.progressPercent}%`,
+                  minWidth: status.verifiedCount > 0 && status.progressPercent < 4 ? '8px' : undefined,
+                }}
+              />
+            </div>
           </div>
         </div>
 
-        <p className="text-[13px] text-[var(--kn-text-secondary)] leading-[1.6] text-center break-words">
-          .ac.jp認証済みの在学生が{status.threshold}人に達すると、キャンパス限定のグループ募集・フィードが永久に解放されます。
-        </p>
+        <div className="p-5 space-y-4 bg-[var(--kn-surface)]">
+          <p className="text-[13px] text-[var(--kn-text-secondary)] leading-[1.6] text-center break-words">
+            .ac.jp認証済みの在学生が{status.threshold}人に達すると、キャンパス限定のグループ募集・フィードが永久に解放されます。
+          </p>
 
-        <div className="space-y-2.5 pt-1">
-          <button
-            type="button"
-            disabled={sharing}
-            onClick={() => void handleShareInvite()}
-            className="w-full min-h-[48px] px-4 rounded-[14px] bg-[#111111] hover:bg-[#222222] text-white text-[14px] font-bold inline-flex items-center justify-center gap-2 transition-colors smooth-tap disabled:opacity-60"
-          >
-            <span>{copiedFeedback ? 'コピーしました！同期に送ろう' : '同期にシェアしてあと1人集める'}</span>
-          </button>
-
-          {isGuest && (
+          <div className="space-y-2.5">
             <button
               type="button"
-              onClick={() =>
-                onRequireAuthGate?.(
-                  '在学生認証（.ac.jp）を完了すると、キャンパスの開放人数に+1人カウントされます。',
-                  '.ac.jp認証して参加'
-                )
-              }
-              className="w-full min-h-[44px] px-4 rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[13px] font-bold transition-colors smooth-tap"
+              disabled={sharing}
+              onClick={() => void handleShareInvite()}
+              className="kn-toss-btn-gradient w-full min-h-[48px] px-4 rounded-[14px] text-[14px] font-bold inline-flex items-center justify-center gap-2 smooth-tap disabled:opacity-60"
             >
-              .ac.jp認証して+1人カウントする
+              <span>{copiedFeedback ? 'コピーしました！同期に送ろう' : '同期にシェアしてあと1人集める'}</span>
             </button>
-          )}
+
+            {isGuest && (
+              <button
+                type="button"
+                onClick={() =>
+                  onRequireAuthGate?.(
+                    '在学生認証（.ac.jp）を完了すると、キャンパスの開放人数に+1人カウントされます。',
+                    '.ac.jp認証して参加'
+                  )
+                }
+                className="w-full min-h-[44px] px-4 rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[13px] font-bold transition-colors smooth-tap"
+              >
+                .ac.jp認証して+1人カウントする
+              </button>
+            )}
+          </div>
         </div>
       </section>
     </div>

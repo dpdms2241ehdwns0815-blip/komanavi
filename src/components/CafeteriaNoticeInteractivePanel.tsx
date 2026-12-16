@@ -474,7 +474,7 @@ export function CafeteriaNoticeInteractivePanel({
                 type="button"
                 disabled={crowdSubmitting}
                 onClick={() => void handleCrowdTap(opt.level)}
-                className={`py-2 px-2 rounded-[11px] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-all smooth-tap ${
+                className={`py-2 px-2 rounded-[11px] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors smooth-tap ${
                   isSelected
                     ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[0_1px_3px_rgba(25,31,40,0.08)]'
                     : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'

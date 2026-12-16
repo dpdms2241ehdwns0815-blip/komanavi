@@ -3805,6 +3805,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               </div>
               <div ref={meetupViewerSheet.scrollRef} className="flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto no-scrollbar">
                 <div
+                  data-native-map-modal="true"
                   data-no-sheet-drag="true"
                   data-no-chapter-swipe="strict"
                   style={{ touchAction: 'none' }}
@@ -3824,6 +3825,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     pickerPin={[viewingMeetupPin.lat, viewingMeetupPin.lng]}
                     freeZoom
                     initialZoom={16}
+                    transparencyMode="modal"
                   />
                   <div className="absolute right-2.5 bottom-2.5 z-[400] flex flex-col gap-1">
                     <button

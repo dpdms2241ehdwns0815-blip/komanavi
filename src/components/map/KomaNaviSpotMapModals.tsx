@@ -4,10 +4,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { AppIcon } from '@/components/AppIcon';
-import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { ModalPortal } from '@/components/ModalPortal';
 import {
   CampusMapAdapter,
   type CampusMapAdapterHandle,
+  type MapProvider,
 } from '@/components/map/CampusMapAdapter';
 import {
   reverseGeocodeWorldwide,
@@ -25,11 +26,6 @@ import {
 import { buildGoogleMapsDirectionsUrl, openExternalMapUrl } from '@/lib/externalMapLinks';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
-import {
-  getExpandableSheetFrameClass,
-  getExpandableSheetOverlayClass,
-  useExpandableSheet,
-} from '@/lib/useSwipeToClose';
 
 export interface KomaNaviSpotPickerModalProps {
   open: boolean;
@@ -55,7 +51,6 @@ export function KomaNaviSpotPickerModal({
   onConfirm,
 }: KomaNaviSpotPickerModalProps) {
   useOverlayLock(open, onClose);
-  const sheet = useExpandableSheet({ onClose });
   const presetDrag = useHorizontalDragScroll();
   const mapRef = useRef<CampusMapAdapterHandle | null>(null);
 
@@ -70,6 +65,7 @@ export function KomaNaviSpotPickerModal({
   const [locatingGps, setLocatingGps] = useState(false);
   const [resolvingLabel, setResolvingLabel] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [mapEngine, setMapEngine] = useState<MapProvider>('osm');
   const [mapSeedCenter, setMapSeedCenter] = useState<[number, number]>(() =>
     initialSpot.coords ? [initialSpot.coords.lat, initialSpot.coords.lng] : defaultCenter
   );
@@ -94,6 +90,25 @@ export function KomaNaviSpotPickerModal({
     reverseReqIdRef.current += 1;
   }, [open, defaultCenter, initialSpot.coords, initialSpot.label]);
 
+  const resolveLabelForCoords = (lat: number, lng: number) => {
+    const reqId = ++reverseReqIdRef.current;
+    if (!labelManuallyEdited || !spotLabel.trim()) {
+      setResolvingLabel(true);
+      void reverseGeocodeWorldwide(lat, lng)
+        .then((resolved) => {
+          if (reverseReqIdRef.current !== reqId) return;
+          if (resolved) {
+            setSpotLabel(resolved);
+          }
+        })
+        .finally(() => {
+          if (reverseReqIdRef.current === reqId) {
+            setResolvingLabel(false);
+          }
+        });
+    }
+  };
+
   const handleRunSearch = async () => {
     const q = searchQuery.trim();
     if (!q) return;
@@ -110,29 +125,23 @@ export function KomaNaviSpotPickerModal({
     }
   };
 
+  const handleCenterChanged = (lat: number, lng: number) => {
+    const norm = normalizeWorldCoordinates(lat, lng);
+    const nextLat = norm?.lat ?? lat;
+    const nextLng = norm?.lng ?? lng;
+    setPickedPin([nextLat, nextLng]);
+    setStatusNote(null);
+    resolveLabelForCoords(nextLat, nextLng);
+  };
+
   const handleMapTap = (lat: number, lng: number) => {
     const norm = normalizeWorldCoordinates(lat, lng);
     const nextLat = norm?.lat ?? lat;
     const nextLng = norm?.lng ?? lng;
     setPickedPin([nextLat, nextLng]);
     setStatusNote(null);
-
-    const reqId = ++reverseReqIdRef.current;
-    if (!labelManuallyEdited || !spotLabel.trim()) {
-      setResolvingLabel(true);
-      void reverseGeocodeWorldwide(nextLat, nextLng)
-        .then((resolved) => {
-          if (reverseReqIdRef.current !== reqId) return;
-          if (resolved) {
-            setSpotLabel(resolved);
-          }
-        })
-        .finally(() => {
-          if (reverseReqIdRef.current === reqId) {
-            setResolvingLabel(false);
-          }
-        });
-    }
+    mapRef.current?.panTo(nextLat, nextLng);
+    resolveLabelForCoords(nextLat, nextLng);
   };
 
   const applyCurrentLocation = (lat: number, lng: number) => {
@@ -141,18 +150,7 @@ export function KomaNaviSpotPickerModal({
     if (!norm) return;
     setPickedPin([norm.lat, norm.lng]);
     mapRef.current?.setView(norm.lat, norm.lng, 16);
-    const reqId = ++reverseReqIdRef.current;
-    if (!labelManuallyEdited || !spotLabel.trim()) {
-      setResolvingLabel(true);
-      void reverseGeocodeWorldwide(norm.lat, norm.lng)
-        .then((resolved) => {
-          if (reverseReqIdRef.current !== reqId) return;
-          if (resolved) setSpotLabel(resolved);
-        })
-        .finally(() => {
-          if (reverseReqIdRef.current === reqId) setResolvingLabel(false);
-        });
-    }
+    resolveLabelForCoords(norm.lat, norm.lng);
   };
 
   const handleMoveToCurrentLocation = async () => {
@@ -199,250 +197,286 @@ export function KomaNaviSpotPickerModal({
     ? normalizeWorldCoordinates(pickedPin[0], pickedPin[1])
     : null;
 
+  const hasSearchOverlay = searchResults.length > 0;
+
   return (
     <ModalPortal>
-      <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[110]')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
+      <div
+        role="dialog"
+        aria-modal="true"
+        data-native-map-modal="true"
+        data-no-chapter-swipe="strict"
+        className={`fixed inset-0 z-[110] flex flex-col text-[var(--kn-text-primary)] ${
+          mapEngine === 'google-native' ? 'bg-transparent' : 'bg-[var(--kn-surface)]'
+        }`}
+      >
+        {/* Fixed Top Header + Search Bar (Opaque so map never bleeds behind controls) */}
+        <header className="shrink-0 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] px-4 pt-[max(12px,var(--sat))] pb-2.5 space-y-2 z-[430]">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0">
+              <h4 className="text-[14px] font-bold text-[var(--kn-text-primary)] flex items-center gap-1.5">
+                <AppIcon name="pin" className="w-4 h-4 shrink-0" />
+                <span className="truncate">{title}</span>
+              </h4>
+              {subtitle && (
+                <p className="text-[11px] text-[var(--kn-text-secondary)] truncate mt-0.5">{subtitle}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              aria-label="閉じる"
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 smooth-tap"
+            >
+              <AppIcon name="close" className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 min-w-0">
+            <input
+              name="komanavi-map-search"
+              autoComplete="off"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  void handleRunSearch();
+                }
+              }}
+              placeholder="場所・駅・施設・住所を検索..."
+              className="flex-1 min-w-0 px-3.5 py-2 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] focus:border-[var(--kn-border-focus)] text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
+            />
+            <button
+              type="button"
+              disabled={searching}
+              onClick={() => void handleRunSearch()}
+              className="px-3.5 py-2 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
+            >
+              {searching ? '検索中' : '検索'}
+            </button>
+          </div>
+
+          {presets.length > 0 && !hasSearchOverlay && (
+            <div
+              {...presetDrag.handlers}
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 cursor-grab active:cursor-grabbing select-none"
+            >
+              <span className="text-[11px] font-bold text-[var(--kn-text-muted)] shrink-0">学内スポット:</span>
+              {presets.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setSpotLabel(preset);
+                    setLabelManuallyEdited(true);
+                    setStatusNote(null);
+                  }}
+                  className={`px-2.5 py-1 kn-control text-[11px] font-semibold border shrink-0 transition smooth-tap ${
+                    spotLabel.trim() === preset
+                      ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                      : 'bg-[var(--kn-surface-subtle)] border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] hover:border-[var(--kn-border-strong)]'
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          )}
+        </header>
+
+        {/* Fixed Fullscreen 100% Map Viewport (Zero Drag-Sheet Resizing / Zero 1-Frame Lag) */}
         <div
-          ref={sheet.sheetRef}
-          {...sheet.bodyHandlers}
+          data-no-sheet-drag="true"
           data-no-chapter-swipe="strict"
-          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'max-h-[92dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] p-4 space-y-2.5 shadow-2xl ${
-            sheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
+          style={{ touchAction: 'none' }}
+          className={`relative flex-1 min-h-0 w-full overflow-hidden ${
+            mapEngine === 'google-native' ? 'bg-transparent' : 'bg-[var(--kn-surface-subtle)]'
           }`}
         >
+          <CampusMapAdapter
+            ref={mapRef}
+            center={mapSeedCenter}
+            totalRadiusMeters={0}
+            campusEdgeRadiusMeters={0}
+            radiusMeters={0}
+            locationSharing={false}
+            pins={[]}
+            activePinId={null}
+            pickerPin={pickedPin}
+            hidePickerMarker
+            freeZoom
+            initialZoom={16}
+            active={open}
+            touchDisabled={hasSearchOverlay}
+            transparencyMode="modal"
+            onMapClick={handleMapTap}
+            onCenterChange={handleCenterChanged}
+            onEngineChange={setMapEngine}
+          />
+
+          {/* Fixed Center Crosshair Pin (Zero Coordinate Lag While Panning) */}
           <div
-            ref={sheet.headerDragZoneRef}
-            {...sheet.headerHandlers}
-            className="shrink-0 cursor-grab active:cursor-grabbing select-none"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-[390] flex items-center justify-center"
           >
-            <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h4 className="text-[14px] font-bold text-[var(--kn-text-primary)] flex items-center gap-1.5">
-                  <AppIcon name="pin" className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{title}</span>
-                </h4>
-                {subtitle && (
-                  <p className="text-[11px] text-[var(--kn-text-secondary)] truncate mt-0.5">{subtitle}</p>
-                )}
+            <div className="flex flex-col items-center -translate-y-1/2">
+              <div className="px-2.5 py-0.5 rounded-full bg-[#191F28] text-[#FFFFFF] text-[10px] font-bold whitespace-nowrap shadow-md">
+                待ち合わせピン
               </div>
-              <button
-                type="button"
-                aria-label="閉じる"
-                onClick={onClose}
-                className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 smooth-tap"
+              <svg
+                width="30"
+                height="32"
+                viewBox="0 0 24 24"
+                className="block mt-0.5 drop-shadow-md"
+                aria-hidden="true"
               >
-                <AppIcon name="close" className="w-4 h-4" />
-              </button>
+                <path
+                  d="M12 21.4c-.45 0-.88-.2-1.18-.52C8.35 18.2 5.2 14.3 5.2 10.2a6.8 6.8 0 1 1 13.6 0c0 4.1-3.15 8-5.62 10.68-.3.32-.73.52-1.18.52Z"
+                  fill="#F04452"
+                  stroke="#FFFFFF"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle cx="12" cy="10.2" r="2.5" fill="#FFFFFF" />
+              </svg>
+              <span className="w-2 h-1 rounded-full bg-[#191F28]/35 -mt-0.5" />
             </div>
           </div>
 
-          <div ref={sheet.scrollRef} className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-y-auto no-scrollbar">
-            {/* Worldwide Place Search */}
-            <div className="space-y-1.5 shrink-0">
-              <div className="flex items-center gap-1.5">
-                    <input
-                      name="komanavi-map-search"
-                      autoComplete="off"
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                      e.preventDefault();
-                      void handleRunSearch();
-                    }
-                  }}
-                  placeholder="場所・駅・施設・住所を検索..."
-                  className="flex-1 min-w-0 px-3.5 py-2 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] focus:border-[var(--kn-border-focus)] text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
-                />
-                <button
-                  type="button"
-                  disabled={searching}
-                  onClick={() => void handleRunSearch()}
-                  className="px-3.5 py-2 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
-                >
-                  {searching ? '検索中' : '検索'}
-                </button>
-              </div>
-
-              {presets.length > 0 && searchResults.length === 0 && (
-                <div
-                  {...presetDrag.handlers}
-                  className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 cursor-grab active:cursor-grabbing select-none"
-                >
-                  <span className="text-[11px] font-bold text-[var(--kn-text-muted)] shrink-0">学内スポット:</span>
-                  {presets.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => {
-                        setSpotLabel(preset);
-                        setLabelManuallyEdited(true);
-                        setStatusNote(null);
-                      }}
-                      className={`px-2.5 py-1 kn-control text-[11px] font-semibold border shrink-0 transition smooth-tap ${
-                        spotLabel.trim() === preset
-                          ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                          : 'bg-[var(--kn-surface-subtle)] border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] hover:border-[var(--kn-border-strong)]'
-                      }`}
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {searchResults.length > 0 && (
-                <div
-                  className={`${
-                    sheet.isFullscreen ? 'max-h-[34dvh]' : 'max-h-[124px]'
-                  } overflow-y-auto no-scrollbar space-y-1 p-1 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)]`}
-                >
-                  {searchResults.map((res) => (
-                    <button
-                      key={res.id}
-                      type="button"
-                      onClick={() => {
-                        const norm = normalizeWorldCoordinates(res.lat, res.lng);
-                        const nextLat = norm?.lat ?? res.lat;
-                        const nextLng = norm?.lng ?? res.lng;
-                        setPickedPin([nextLat, nextLng]);
-                        setSpotLabel(res.name.slice(0, 48));
-                        setLabelManuallyEdited(true);
-                        setSearchResults([]);
-                        setStatusNote(null);
-                        mapRef.current?.setView(nextLat, nextLng, 16);
-                      }}
-                      className="w-full px-2.5 py-1.5 rounded-xl bg-[var(--kn-surface-elevated)] border border-[var(--kn-border-subtle)] hover:border-[var(--kn-border-strong)] flex items-center justify-between gap-2 text-left smooth-tap"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate inline-flex items-center gap-1">
-                          <AppIcon name="pin" className="w-3 h-3 shrink-0" />
-                          <span className="truncate">{res.name}</span>
-                        </div>
-                        <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">{res.subtitle}</div>
-                      </div>
-                      <span className="font-num text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">
-                        {formatWorldwideDistanceLabel(res.distanceMeters)}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Interactive Worldwide KomaNavi Map */}
-            <div
-              data-no-sheet-drag="true"
-              data-no-chapter-swipe="strict"
-              style={{ touchAction: 'none' }}
-              className={`relative w-full rounded-2xl overflow-hidden border border-[var(--kn-border-subtle)] ${
-                sheet.isFullscreen ? 'flex-1 min-h-[260px]' : 'h-[248px] shrink-0'
-              }`}
-            >
-              <CampusMapAdapter
-                ref={mapRef}
-                center={mapSeedCenter}
-                totalRadiusMeters={0}
-                campusEdgeRadiusMeters={0}
-                radiusMeters={0}
-                locationSharing={false}
-                pins={[]}
-                activePinId={null}
-                pickerPin={pickedPin}
-                freeZoom
-                initialZoom={16}
-                onMapClick={handleMapTap}
-              />
-
-              <div className="absolute right-2.5 bottom-2.5 z-[400] flex flex-col gap-1.5">
-                <button
-                  type="button"
-                  aria-label="現在地へ移動"
-                  title="現在地へ移動"
-                  disabled={locatingGps}
-                  onClick={() => void handleMoveToCurrentLocation()}
-                  className="px-2.5 h-8 kn-control bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary font-bold text-[11px] shadow-md flex items-center justify-center gap-1 disabled:opacity-50 smooth-tap"
-                >
-                  <AppIcon name="target" className="w-3.5 h-3.5 shrink-0" />
-                  <span>{locatingGps ? '取得中' : '現在地'}</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label="キャンパスへ戻る"
-                  title="キャンパスへ戻る"
-                  onClick={() => {
-                    setPickedPin(defaultCenter);
-                    mapRef.current?.setView(defaultCenter[0], defaultCenter[1], 16);
-                  }}
-                  className="w-8 h-8 self-end rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary shadow-md flex items-center justify-center smooth-tap"
-                >
-                  <AppIcon name="pin" className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="マップを拡大"
-                  onClick={() => mapRef.current?.zoomIn()}
-                  className="w-8 h-8 self-end rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center smooth-tap"
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  aria-label="マップを縮小"
-                  onClick={() => mapRef.current?.zoomOut()}
-                  className="w-8 h-8 self-end rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center smooth-tap"
-                >
-                  −
-                </button>
-              </div>
-            </div>
-
-            {statusNote && (
-              <p className="text-[11px] font-medium text-[var(--kn-text-secondary)] px-1">{statusNote}</p>
-            )}
-
-            {/* Spot Label + Coordinates + Confirm */}
-            <div className="space-y-2 shrink-0 mt-auto">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--kn-text-secondary)] px-0.5">
-                <span className="font-semibold">
-                  {resolvingLabel ? '場所名を取得中…' : 'スポット名'}
+          {/* Search Results Dropdown Overlay (Map Stays Fixed Size; Touch Disabled Underneath) */}
+          {hasSearchOverlay && (
+            <div className="absolute inset-x-3 top-2.5 z-[420] max-h-[52%] overflow-y-auto no-scrollbar space-y-1 p-1.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-xl">
+              <div className="flex items-center justify-between px-2 py-1">
+                <span className="text-[11px] font-bold text-[var(--kn-text-secondary)]">
+                  検索結果 ({searchResults.length}件)
                 </span>
-                {pickedCoordsObj && (
-                  <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
-                    {formatCoordsSummary(pickedCoordsObj)}
-                  </span>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setSearchResults([])}
+                  className="text-[11px] font-bold text-[var(--kn-text-secondary)] px-1.5 py-0.5 rounded-lg hover:bg-[var(--kn-surface-subtle)]"
+                >
+                  閉じる
+                </button>
               </div>
-              <input
-                type="text"
-                value={spotLabel}
-                onChange={(e) => {
-                  setSpotLabel(e.target.value);
-                  setLabelManuallyEdited(true);
-                }}
-                maxLength={48}
-                placeholder="場所名を入力"
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] focus:border-[var(--kn-border-focus)] text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  const cleanLabel = spotLabel.trim() || 'マップ指定の手渡し場所';
-                  onConfirm({
-                    label: cleanLabel,
-                    coords: pickedCoordsObj,
-                  });
-                }}
-                className="w-full py-2.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
-              >
-                {confirmLabel}
-              </button>
+              {searchResults.map((res) => (
+                <button
+                  key={res.id}
+                  type="button"
+                  onClick={() => {
+                    const norm = normalizeWorldCoordinates(res.lat, res.lng);
+                    const nextLat = norm?.lat ?? res.lat;
+                    const nextLng = norm?.lng ?? res.lng;
+                    setPickedPin([nextLat, nextLng]);
+                    setSpotLabel(res.name.slice(0, 48));
+                    setLabelManuallyEdited(true);
+                    setSearchResults([]);
+                    setStatusNote(null);
+                    mapRef.current?.setView(nextLat, nextLng, 16);
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-between gap-2 text-left smooth-tap"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate inline-flex items-center gap-1">
+                      <AppIcon name="pin" className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{res.name}</span>
+                    </div>
+                    <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">{res.subtitle}</div>
+                  </div>
+                  <span className="font-num text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">
+                    {formatWorldwideDistanceLabel(res.distanceMeters)}
+                  </span>
+                </button>
+              ))}
             </div>
+          )}
+
+          {/* Floating Map Controls */}
+          <div className="absolute right-3 bottom-3 z-[400] flex flex-col gap-1.5">
+            <button
+              type="button"
+              aria-label="現在地へ移動"
+              title="現在地へ移動"
+              disabled={locatingGps}
+              onClick={() => void handleMoveToCurrentLocation()}
+              className="px-2.5 h-9 kn-control bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] font-bold text-[11px] shadow-md flex items-center justify-center gap-1 disabled:opacity-50 smooth-tap"
+            >
+              <AppIcon name="target" className="w-3.5 h-3.5 shrink-0" />
+              <span>{locatingGps ? '取得中' : '現在地'}</span>
+            </button>
+            <button
+              type="button"
+              aria-label="キャンパスへ戻る"
+              title="キャンパスへ戻る"
+              onClick={() => {
+                setPickedPin(defaultCenter);
+                mapRef.current?.setView(defaultCenter[0], defaultCenter[1], 16);
+              }}
+              className="w-9 h-9 self-end rounded-full bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] shadow-md flex items-center justify-center smooth-tap"
+            >
+              <AppIcon name="pin" className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="マップを拡大"
+              onClick={() => mapRef.current?.zoomIn()}
+              className="w-9 h-9 self-end rounded-full bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] font-bold text-[16px] shadow-md flex items-center justify-center smooth-tap"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              aria-label="マップを縮小"
+              onClick={() => mapRef.current?.zoomOut()}
+              className="w-9 h-9 self-end rounded-full bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] font-bold text-[16px] shadow-md flex items-center justify-center smooth-tap"
+            >
+              −
+            </button>
           </div>
         </div>
+
+        {/* Fixed Bottom Address Confirmation Card (Opaque) */}
+        <footer className="shrink-0 bg-[var(--kn-surface)] border-t border-[var(--kn-border-subtle)] px-4 pt-3 pb-[max(14px,var(--sab))] space-y-2 z-[430] shadow-[var(--kn-shadow-sheet)]">
+          {statusNote && (
+            <p className="text-[11px] font-medium text-[var(--kn-text-secondary)] px-0.5">{statusNote}</p>
+          )}
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--kn-text-secondary)] px-0.5">
+            <span className="font-semibold">
+              {resolvingLabel ? '場所名を取得中…' : 'スポット名'}
+            </span>
+            {pickedCoordsObj && (
+              <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
+                {formatCoordsSummary(pickedCoordsObj)}
+              </span>
+            )}
+          </div>
+          <input
+            type="text"
+            value={spotLabel}
+            onChange={(e) => {
+              setSpotLabel(e.target.value);
+              setLabelManuallyEdited(true);
+            }}
+            maxLength={48}
+            placeholder="場所名を入力"
+            className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] focus:border-[var(--kn-border-focus)] text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              const cleanLabel = spotLabel.trim() || 'マップ指定の手渡し場所';
+              onConfirm({
+                label: cleanLabel,
+                coords: pickedCoordsObj,
+              });
+            }}
+            className="w-full py-2.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
+          >
+            {confirmLabel}
+          </button>
+        </footer>
       </div>
     </ModalPortal>
   );
@@ -466,9 +500,8 @@ export function KomaNaviSpotViewerModal({
   onClose,
 }: KomaNaviSpotViewerModalProps) {
   useOverlayLock(open, onClose);
-  const sheet = useExpandableSheet({ onClose });
-  const presetDrag = useHorizontalDragScroll();
   const mapRef = useRef<CampusMapAdapterHandle | null>(null);
+  const [mapEngine, setMapEngine] = useState<MapProvider>('osm');
 
   if (!open) return null;
 
@@ -477,136 +510,133 @@ export function KomaNaviSpotViewerModal({
 
   return (
     <ModalPortal>
-      <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[110]')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
+      <div
+        role="dialog"
+        aria-modal="true"
+        data-native-map-modal="true"
+        data-no-chapter-swipe="strict"
+        className={`fixed inset-0 z-[110] flex flex-col text-[var(--kn-text-primary)] ${
+          mapEngine === 'google-native' ? 'bg-transparent' : 'bg-[var(--kn-surface)]'
+        }`}
+      >
+        {/* Fixed Top Header (Opaque) */}
+        <header className="shrink-0 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] px-4 pt-[max(12px,var(--sat))] pb-3 z-[430]">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-[var(--kn-text-secondary)] flex items-center gap-1">
+                <AppIcon name="pin" className="w-3 h-3 shrink-0" />
+                <span className="truncate">{eyebrow}</span>
+              </div>
+              <h4 className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate mt-0.5">{label}</h4>
+              {hasExactCoords && coords && (
+                <p className="text-[11px] font-num text-[var(--kn-text-muted)]">
+                  {formatCoordsSummary(coords)}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              aria-label="閉じる"
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 smooth-tap"
+            >
+              <AppIcon name="close" className="w-4 h-4" />
+            </button>
+          </div>
+        </header>
+
+        {/* Fixed Fullscreen Map Canvas */}
         <div
-          ref={sheet.sheetRef}
-          {...sheet.bodyHandlers}
+          data-no-sheet-drag="true"
           data-no-chapter-swipe="strict"
-          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'max-h-[86dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] p-4 space-y-3 shadow-2xl ${
-            sheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
+          style={{ touchAction: 'none' }}
+          className={`relative flex-1 min-h-0 w-full overflow-hidden ${
+            mapEngine === 'google-native' ? 'bg-transparent' : 'bg-[var(--kn-surface-subtle)]'
           }`}
         >
-          <div
-            ref={sheet.headerDragZoneRef}
-            {...sheet.headerHandlers}
-            className="shrink-0 cursor-grab active:cursor-grabbing select-none"
-          >
-            <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-[11px] font-bold text-[var(--kn-text-secondary)] flex items-center gap-1">
-                  <AppIcon name="pin" className="w-3 h-3 shrink-0" />
-                  <span>{eyebrow}</span>
-                </div>
-                <h4 className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate mt-0.5">{label}</h4>
-                {hasExactCoords && coords && (
-                  <p className="text-[11px] font-num text-[var(--kn-text-muted)]">
-                    {formatCoordsSummary(coords)}
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                aria-label="閉じる"
-                onClick={onClose}
-                className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 smooth-tap"
-              >
-                <AppIcon name="close" className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          <div ref={sheet.scrollRef} className="flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto no-scrollbar">
-            <div
-              data-no-sheet-drag="true"
-              data-no-chapter-swipe="strict"
-              style={{ touchAction: 'none' }}
-              className={`relative w-full rounded-2xl overflow-hidden border border-[var(--kn-border-subtle)] ${
-                sheet.isFullscreen ? 'flex-1 min-h-[260px]' : 'h-[280px] shrink-0'
-              }`}
+          <CampusMapAdapter
+            ref={mapRef}
+            center={targetCenter}
+            totalRadiusMeters={0}
+            campusEdgeRadiusMeters={0}
+            radiusMeters={0}
+            locationSharing={false}
+            pins={[]}
+            activePinId={null}
+            pickerPin={hasExactCoords ? targetCenter : null}
+            freeZoom
+            initialZoom={16}
+            active={open}
+            transparencyMode="modal"
+            onEngineChange={setMapEngine}
+          />
+          <div className="absolute right-3 bottom-3 z-[400] flex flex-col gap-1.5">
+            <button
+              type="button"
+              aria-label="スポット位置へ戻る"
+              onClick={() => mapRef.current?.setView(targetCenter[0], targetCenter[1], 16)}
+              className="w-9 h-9 rounded-full bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] shadow-md flex items-center justify-center smooth-tap"
             >
-              <CampusMapAdapter
-                ref={mapRef}
-                center={targetCenter}
-                totalRadiusMeters={0}
-                campusEdgeRadiusMeters={0}
-                radiusMeters={0}
-                locationSharing={false}
-                pins={[]}
-                activePinId={null}
-                pickerPin={hasExactCoords ? targetCenter : null}
-                freeZoom
-                initialZoom={16}
-              />
-              <div className="absolute right-2.5 bottom-2.5 z-[400] flex flex-col gap-1">
-                <button
-                  type="button"
-                  aria-label="スポット位置へ戻る"
-                  onClick={() => mapRef.current?.setView(targetCenter[0], targetCenter[1], 16)}
-                  className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary shadow-md flex items-center justify-center smooth-tap"
-                >
-                  <AppIcon name="pin" className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="マップを拡大"
-                  onClick={() => mapRef.current?.zoomIn()}
-                  className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center smooth-tap"
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  aria-label="マップを縮小"
-                  onClick={() => mapRef.current?.zoomOut()}
-                  className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center smooth-tap"
-                >
-                  −
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-2 shrink-0 mt-auto">
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const externalUrl = buildExternalMapUrl(targetCenter[0], targetCenter[1], label);
-                    openExternalMapUrl(externalUrl);
-                  }}
-                  className="py-2.5 px-2 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
-                >
-                  <AppIcon name="map" className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">地図アプリで開く</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const directionsUrl = buildGoogleMapsDirectionsUrl({
-                      lat: hasExactCoords ? targetCenter[0] : null,
-                      lng: hasExactCoords ? targetCenter[1] : null,
-                      label,
-                      travelMode: 'walking',
-                    });
-                    openExternalMapUrl(directionsUrl);
-                  }}
-                  className="py-2.5 px-2 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
-                >
-                  <AppIcon name="externalLink" className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">経路案内</span>
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-full py-2 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] text-[12px] font-bold smooth-tap"
-              >
-                閉じる
-              </button>
-            </div>
+              <AppIcon name="pin" className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="マップを拡大"
+              onClick={() => mapRef.current?.zoomIn()}
+              className="w-9 h-9 rounded-full bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] font-bold text-[16px] shadow-md flex items-center justify-center smooth-tap"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              aria-label="マップを縮小"
+              onClick={() => mapRef.current?.zoomOut()}
+              className="w-9 h-9 rounded-full bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] font-bold text-[16px] shadow-md flex items-center justify-center smooth-tap"
+            >
+              −
+            </button>
           </div>
         </div>
+
+        {/* Fixed Bottom External Navigation Card (Opaque, Free Official Google Maps URL Scheme) */}
+        <footer className="shrink-0 bg-[var(--kn-surface)] border-t border-[var(--kn-border-subtle)] px-4 pt-3 pb-[max(14px,var(--sab))] space-y-2 z-[430] shadow-[var(--kn-shadow-sheet)]">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const externalUrl = buildExternalMapUrl(targetCenter[0], targetCenter[1], label);
+                openExternalMapUrl(externalUrl);
+              }}
+              className="py-2.5 px-2 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
+            >
+              <AppIcon name="map" className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">地図アプリで開く</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const directionsUrl = buildGoogleMapsDirectionsUrl({
+                  lat: hasExactCoords ? targetCenter[0] : null,
+                  lng: hasExactCoords ? targetCenter[1] : null,
+                  label,
+                  travelMode: 'walking',
+                });
+                openExternalMapUrl(directionsUrl);
+              }}
+              className="py-2.5 px-2 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
+            >
+              <AppIcon name="externalLink" className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">経路案内</span>
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full py-2 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] text-[12px] font-bold smooth-tap"
+          >
+            閉じる
+          </button>
+        </footer>
       </div>
     </ModalPortal>
   );

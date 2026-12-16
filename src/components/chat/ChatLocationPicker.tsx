@@ -105,11 +105,30 @@ export function ChatLocationPicker({ center, pin, label, setPin, setLabel, send,
     map.current?.panTo(...point);
   };
   return (
-    <section className="kn-location relative" data-no-sheet-drag data-no-chapter-swipe="strict" data-no-chat-drawer-swipe>
+    <section
+      data-native-map-modal="true"
+      className="kn-location relative"
+      data-no-sheet-drag
+      data-no-chapter-swipe="strict"
+      data-no-chat-drawer-swipe
+    >
       <div className="relative isolate min-h-0 flex-1 overflow-hidden">
-        <CampusMapAdapter ref={map} center={effectiveCenter} totalRadiusMeters={0} campusEdgeRadiusMeters={0}
-          radiusMeters={1000} locationSharing={false} pins={[]} activePinId={null} pickerPin={pin}
-          freeZoom initialZoom={16} onMapClick={(lat, lng) => pick([lat, lng])} />
+        <CampusMapAdapter
+          ref={map}
+          center={effectiveCenter}
+          totalRadiusMeters={0}
+          campusEdgeRadiusMeters={0}
+          radiusMeters={1000}
+          locationSharing={false}
+          pins={[]}
+          activePinId={null}
+          pickerPin={pin}
+          freeZoom
+          initialZoom={16}
+          transparencyMode="modal"
+          touchDisabled={results.length > 0 || Boolean(hint)}
+          onMapClick={(lat, lng) => pick([lat, lng])}
+        />
 
         <form
           role="search"

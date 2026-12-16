@@ -145,3 +145,7 @@ data/diagnostics/
 !.env.example
 .dev.vars
 supabase/.temp/
+
+# Native Google Maps local secret files (never commit real API keys)
+android/local.properties
+ios/App/App/Secrets.xcconfig

@@ -114,6 +114,15 @@ export interface StudentCapResult {
   note: string;
 }
 
+const SIX_YEAR_FACULTY_RE = /(医学部|歯学部|松戸歯学部|薬学部|獣医学部|共同獣医学部|医学群|医薬保健学域)/;
+
+/** Returns standard undergraduate duration (6 for medicine/dentistry/pharmacy/veterinary, 4 otherwise). */
+export function getFacultyProgramYears(faculty?: string | null): 4 | 6 {
+  const clean = (faculty ?? '').trim();
+  if (!clean) return 4;
+  return SIX_YEAR_FACULTY_RE.test(clean) ? 6 : 4;
+}
+
 export function detectFacultyCapTrack(faculty?: string): { track: FacultyCapTrack; label: string } {
   const f = (faculty ?? '').trim();
   if (/(医|歯|薬|看護|保健|獣医|リハビリ|医療)/.test(f)) {
@@ -273,10 +282,12 @@ export function getSemesterCapForStudent(
 ): StudentCapResult {
   const meta = getUniversityMeta(nameOrId);
   const { track, label: trackLabel } = detectFacultyCapTrack(faculty);
+  const normalizedYear = (year ?? '').trim().replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  const isGraduate = /(?:院|修士|博士|M[12]|D[1-3])/i.test(normalizedYear);
   const gradeNum = parseStudentGradeNumber(year);
-  const gradeLabel = gradeNum >= 5 ? '大学院' : `${Math.min(6, Math.max(1, gradeNum))}年次`;
+  const gradeLabel = isGraduate ? '大学院' : `${Math.min(6, Math.max(1, gradeNum))}年次`;
 
-  if (gradeNum >= 5) {
+  if (isGraduate) {
     return {
       capLimit: 18,
       annualCapEstimate: 36,
@@ -614,16 +625,18 @@ export function getCurrentJapaneseAcademicYear(refDate: Date = new Date()): numb
   return month >= 4 ? year : year - 1;
 }
 
-/** Converts admission year (e.g. 2026) into region-matched grade label (`1回生`/`1年生`..`院生`). */
+/** Converts admission year (e.g. 2026) into region- and program-matched grade label (`1回生`/`1年生`..`6回生`/`6年生`/`院生`). */
 export function deriveGradeFromAdmissionYear(
   admissionYear: number,
   uniName: string,
-  refDate: Date = new Date()
+  refDate: Date = new Date(),
+  faculty?: string | null
 ): string {
   const currentAcadYear = getCurrentJapaneseAcademicYear(refDate);
   const nthYear = Math.max(1, currentAcadYear - admissionYear + 1);
   const meta = getUniversityMeta(uniName);
   const suffix = meta.region === '関西' ? '回生' : '年生';
-  if (nthYear <= 4) return `${nthYear}${suffix}`;
+  const maxUndergraduateYears = getFacultyProgramYears(faculty);
+  if (nthYear <= maxUndergraduateYears) return `${nthYear}${suffix}`;
   return '院生';
 }

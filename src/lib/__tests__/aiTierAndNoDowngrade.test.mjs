@@ -208,4 +208,99 @@ test('Static security & model contracts: zero save_byok_tips, CORS header presen
 
   const aiClientTs = fs.readFileSync(path.join(REPO_ROOT, 'src/lib/aiClient.ts'), 'utf8');
   assert.doesNotMatch(aiClientTs, /persistCourseTipsToSupabase|save_byok_tips|gemini-4-argon|gemini-2\.5-flash/);
+
+  // Verify BYOK Gemini thinking parts extraction, public model fallback, parameterized audio data URLs, and tutor . .. ... .. . animation
+  assert.match(aiClientTs, /gemini-3\.5-flash/);
+  assert.match(aiClientTs, /gemini-flash-latest/);
+  assert.match(aiClientTs, /!p\?\.thought/);
+  assert.match(aiClientTs, /\(\?:;\[\^;,=\]\+=\[\^;,\]\+\)\*;base64/);
+
+  const tutorTsx = fs.readFileSync(path.join(REPO_ROOT, 'src/components/MyAiTutorPanel.tsx'), 'utf8');
+  assert.match(tutorTsx, /TUTOR_LOADING_DOTS\s*=\s*\['\.', '\.\.', '\.\.\.', '\.\.'\]/);
+  assert.match(tutorTsx, /readCachedByokApiKey/);
+  assert.match(tutorTsx, /aria-label="回答を生成中"/);
+});
+
+test('callUserByokAi skips Gemini thought parts, falls back on 404 model, and parses parameterized audio data URLs', async () => {
+  const ts = (await import('typescript')).default;
+  const vm = (await import('node:vm')).default;
+  const source = fs.readFileSync(path.join(REPO_ROOT, 'src/lib/aiClient.ts'), 'utf8');
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  });
+  const calledUrls = [];
+  let sentBody = null;
+  const mod = { exports: {} };
+  vm.runInNewContext(outputText, {
+    module: mod,
+    exports: mod.exports,
+    require: (name) => {
+      if (name === '@/lib/supabase') return { isSupabaseConfigured: false, supabase: null };
+      if (name === './timetableMatcherCore') return { extractCoursesArrayFromJsonText: () => [] };
+      if (name === '@/lib/aiModelPolicy') {
+        return {
+          classifyQualityTier: () => 'standard',
+          evaluateCacheWriteGuard: () => ({ allowWrite: true, reason: 'no_ready_cache' }),
+          extractEdgeFunctionError: async () => ({ error: 'err' }),
+        };
+      }
+      if (name === './guestSession') return { buildGuestAiHeaders: async () => ({}) };
+      return {};
+    },
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    TextDecoder,
+    atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+    fetch: async (url, init) => {
+      calledUrls.push(String(url));
+      sentBody = JSON.parse(String(init.body));
+      if (String(url).includes('gemini-4-hydrogen')) {
+        return {
+          ok: false,
+          status: 404,
+          json: async () => ({ error: { message: 'Model not found' } }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { thought: true, text: 'internal reasoning' },
+                  { text: '試験の重要ポイントは' },
+                  { text: '過去問対策です。' },
+                ],
+              },
+            },
+          ],
+        }),
+      };
+    },
+  });
+
+  const out = await mod.exports.callUserByokAi({
+    provider: 'gemini',
+    apiKey: 'AIzaSyDemoValidKey1234567890abcd',
+    systemPrompt: 'sys',
+    userPrompt: 'hello',
+    attachments: [
+      {
+        name: 'voice.webm',
+        mimeType: 'audio/webm',
+        mediaType: 'audio',
+        dataUrl: 'data:audio/webm;codecs=opus;base64,SGVsbG8=',
+      },
+    ],
+  });
+
+  assert.equal(out.ok, true);
+  assert.equal(out.modelUsed, 'gemini-3.5-flash');
+  assert.equal(out.text, '試験の重要ポイントは過去問対策です。');
+  assert.equal(calledUrls.length, 2);
+  assert.equal(sentBody.contents[0].parts[1].inlineData.mimeType, 'audio/webm');
+  assert.equal(sentBody.contents[0].parts[1].inlineData.data, 'SGVsbG8=');
 });

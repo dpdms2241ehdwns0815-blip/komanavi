@@ -88,6 +88,7 @@ export function useAppShellPreferences() {
   const saveByokProvider = useCallback((p: 'gemini' | 'openai') => {
     setByokAiProvider(p);
     writeCachedString('komanavi_byok_provider', p);
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('komanavi:byok-changed'));
   }, []);
 
   const saveByokApiKey = useCallback(
@@ -103,6 +104,7 @@ export function useAppShellPreferences() {
         removeCachedStorageKey('komanavi_byok_api_key');
         removeCachedStorageKey('komanavi_byok_gemini_key');
       }
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event('komanavi:byok-changed'));
     },
     [byokAiProvider]
   );
