@@ -230,4 +230,76 @@ test('migration, UI components, and MyPage push subpage contracts are cleanly wi
   );
   assert.ok(myPageSrc.includes('showPushSettings'));
   assert.ok(myPageSrc.includes('useOverlayLock(showPushSettings'));
+  assert.ok(panelSrc.includes('resolveDefaultCafeteriaSelection'));
+
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  assert.ok(
+    pageSrc.includes('selectedCampus && campusData[selectedCampus]'),
+    'page.tsx should pass the user-registered selectedCampus (falling back to assignedCampus) to HomeBoardChapter'
+  );
+});
+
+test('cafeteria campus mapping matches registered user campus and sets default campus/hall selection', async () => {
+  const mod = await import('../cafeteriaPayload.ts');
+
+  // Campus name normalization & disambiguation
+  assert.equal(mod.matchCafeteriaCampusTab('BKC', ['衣笠', 'BKC', 'OIC']), 'BKC');
+  assert.equal(mod.matchCafeteriaCampusTab('衣笠キャンパス', ['衣笠', 'BKC', 'OIC']), '衣笠');
+  assert.equal(mod.matchCafeteriaCampusTab('びわこ・くさつ (BKC)', ['衣笠', 'BKC', 'OIC']), 'BKC');
+  assert.equal(mod.matchCafeteriaCampusTab('大阪いばらき（OIC）', ['衣笠', 'BKC', 'OIC']), 'OIC');
+  assert.equal(mod.matchCafeteriaCampusTab('西早稲田キャンパス', ['早稲田', '西早稲田', '戸山', '所沢']), '西早稲田');
+  assert.equal(mod.matchCafeteriaCampusTab('市ヶ谷', ['市ケ谷', '多摩', '小金井']), '市ケ谷');
+  assert.equal(mod.matchCafeteriaCampusTab('宝町', ['角間', '宝町・鶴間']), '宝町・鶴間');
+  assert.equal(mod.matchCafeteriaCampusTab('朱雀', ['衣笠', 'BKC', 'OIC']), null);
+
+  const halls = [
+    { hallId: 'kinugasa_1', name: '以学館食堂', campus: '衣笠', items: [] },
+    { hallId: 'bkc_1', name: 'ユニオンカフェテリア', campus: 'BKC', items: [] },
+    { hallId: 'bkc_2', name: 'リンクスクエア食堂', campus: 'BKC', items: [] },
+    { hallId: 'oic_1', name: 'OIC Cafeteria', campus: 'OIC', items: [] },
+  ];
+  const campusTabs = ['衣笠', 'BKC', 'OIC'];
+
+  // Defaults to registered campus instead of 'ALL' or first hall of another campus
+  const bkcDefault = mod.resolveDefaultCafeteriaSelection({
+    halls,
+    campusTabs,
+    userCampus: 'BKC',
+    pinnedHallIds: [],
+  });
+  assert.equal(bkcDefault.matchedCampus, 'BKC');
+  assert.equal(bkcDefault.defaultCampusFilter, 'BKC');
+  assert.equal(bkcDefault.defaultHallId, 'bkc_1');
+
+  // Prefers pinned hall inside registered campus, ignoring pins in other campuses
+  const bkcPinned = mod.resolveDefaultCafeteriaSelection({
+    halls,
+    campusTabs,
+    userCampus: 'びわこ・くさつ (BKC)',
+    pinnedHallIds: ['kinugasa_1', 'bkc_2'],
+  });
+  assert.equal(bkcPinned.defaultCampusFilter, 'BKC');
+  assert.equal(bkcPinned.defaultHallId, 'bkc_2');
+
+  // Falls back to 'ALL' when registered campus has no cafeteria halls
+  const suzakuFallback = mod.resolveDefaultCafeteriaSelection({
+    halls,
+    campusTabs,
+    userCampus: '朱雀',
+    pinnedHallIds: ['oic_1'],
+  });
+  assert.equal(suzakuFallback.matchedCampus, null);
+  assert.equal(suzakuFallback.defaultCampusFilter, 'ALL');
+  assert.equal(suzakuFallback.defaultHallId, 'oic_1');
+
+  // Single campus university keeps filter as 'ALL'
+  const singleCampus = mod.resolveDefaultCafeteriaSelection({
+    halls: [halls[0]],
+    campusTabs: ['衣笠'],
+    userCampus: '衣笠',
+    pinnedHallIds: [],
+  });
+  assert.equal(singleCampus.matchedCampus, '衣笠');
+  assert.equal(singleCampus.defaultCampusFilter, 'ALL');
+  assert.equal(singleCampus.defaultHallId, 'kinugasa_1');
 });

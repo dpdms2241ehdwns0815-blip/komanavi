@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppIcon } from '@/components/AppIcon';
 import { getCampusConvenienceSource } from '@/data/campusConvenienceSources';
 import { getUniversityMeta } from '@/data/universities';
@@ -12,8 +12,10 @@ import {
   PRIMARY_ALLERGENS,
   filterCafeteriaMenuItems,
   findMatchingFavoriteDishes,
+  matchCafeteriaCampusTab,
   normalizeCafeteriaKeyword,
   normalizeCafeteriaNoticePayload,
+  resolveDefaultCafeteriaSelection,
   resolveHallCampusLabel,
   type CafeteriaCrowdLevel,
   type CafeteriaCrowdSummaryRow,
@@ -110,21 +112,53 @@ export function CafeteriaNoticeInteractivePanel({
     ];
   }, [parsedPayload, uniMeta, convSource, notice.sourceUrl]);
 
-  const campusTabs = useMemo(() => {
-    const found = Array.from(
-      new Set(halls.map((h) => h.campus).filter((c): c is string => Boolean(c)))
-    );
-    if (assignedCampus && found.includes(assignedCampus)) {
-      found.sort((a, b) => (a === assignedCampus ? -1 : b === assignedCampus ? 1 : 0));
-    }
-    return found;
-  }, [halls, assignedCampus]);
+  const rawCampusTabs = useMemo(
+    () =>
+      Array.from(
+        new Set(halls.map((h) => h.campus).filter((c): c is string => Boolean(c)))
+      ),
+    [halls]
+  );
 
-  const [selectedCampusFilter, setSelectedCampusFilter] = useState<string>('ALL');
-  const [activeHallId, setActiveHallId] = useState<string>(() => {
-    const pinned = cafeteriaPrefs.hallIds.find((id) => halls.some((h) => h.hallId === id));
-    return pinned ?? halls[0]?.hallId ?? 'main';
-  });
+  const matchedUserCampus = useMemo(
+    () => matchCafeteriaCampusTab(assignedCampus, rawCampusTabs),
+    [assignedCampus, rawCampusTabs]
+  );
+
+  const campusTabs = useMemo(() => {
+    if (!matchedUserCampus) return rawCampusTabs;
+    return [...rawCampusTabs].sort((a, b) =>
+      a === matchedUserCampus ? -1 : b === matchedUserCampus ? 1 : 0
+    );
+  }, [rawCampusTabs, matchedUserCampus]);
+
+  const defaultSelection = useMemo(
+    () =>
+      resolveDefaultCafeteriaSelection({
+        halls,
+        campusTabs,
+        userCampus: assignedCampus,
+        pinnedHallIds: cafeteriaPrefs.hallIds,
+      }),
+    [halls, campusTabs, assignedCampus, cafeteriaPrefs.hallIds]
+  );
+
+  const [selectedCampusFilter, setSelectedCampusFilter] = useState<string>(
+    () => defaultSelection.defaultCampusFilter
+  );
+  const [activeHallId, setActiveHallId] = useState<string>(
+    () => defaultSelection.defaultHallId
+  );
+  const autoSyncKey = `${notice.id}::${uniMeta.id}::${matchedUserCampus ?? ''}`;
+  const lastAutoSyncKeyRef = useRef<string>(autoSyncKey);
+
+  useEffect(() => {
+    if (lastAutoSyncKeyRef.current === autoSyncKey) return;
+    lastAutoSyncKeyRef.current = autoSyncKey;
+    setSelectedCampusFilter(defaultSelection.defaultCampusFilter);
+    setActiveHallId(defaultSelection.defaultHallId);
+  }, [autoSyncKey, defaultSelection.defaultCampusFilter, defaultSelection.defaultHallId]);
+
   const [crowdMap, setCrowdMap] = useState<Record<string, CafeteriaCrowdSummaryRow>>({});
   const [crowdSubmitting, setCrowdSubmitting] = useState(false);
   const [crowdFeedback, setCrowdFeedback] = useState<string | null>(null);
@@ -141,9 +175,12 @@ export function CafeteriaNoticeInteractivePanel({
 
   useEffect(() => {
     if (!visibleHalls.some((h) => h.hallId === activeHallId)) {
-      setActiveHallId(visibleHalls[0]?.hallId ?? 'main');
+      const pinnedInVisible = cafeteriaPrefs.hallIds.find((id) =>
+        visibleHalls.some((h) => h.hallId === id)
+      );
+      setActiveHallId(pinnedInVisible ?? visibleHalls[0]?.hallId ?? 'main');
     }
-  }, [visibleHalls, activeHallId]);
+  }, [visibleHalls, activeHallId, cafeteriaPrefs.hallIds]);
 
   const loadCrowd = useCallback(async () => {
     const summary = await fetchCafeteriaCrowdSummaries(uniMeta.id);
@@ -187,9 +224,19 @@ export function CafeteriaNoticeInteractivePanel({
       findMatchingFavoriteDishes(
         halls,
         cafeteriaPrefs.favoriteKeywords,
-        cafeteriaPrefs.hallIds.length > 0 ? cafeteriaPrefs.hallIds : undefined
+        cafeteriaPrefs.hallIds.length > 0
+          ? cafeteriaPrefs.hallIds
+          : selectedCampusFilter !== 'ALL'
+            ? visibleHalls.map((h) => h.hallId)
+            : undefined
       ),
-    [halls, cafeteriaPrefs.favoriteKeywords, cafeteriaPrefs.hallIds]
+    [
+      halls,
+      cafeteriaPrefs.favoriteKeywords,
+      cafeteriaPrefs.hallIds,
+      selectedCampusFilter,
+      visibleHalls,
+    ]
   );
 
   const filteredMenuResult = useMemo(

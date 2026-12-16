@@ -24,7 +24,15 @@ import { formatMeetupPreview } from '@/lib/meetupMessage';
 import { ChatListMessagePreview } from '@/components/chat/ChatListMessagePreview';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
-import { loadDmThreadPrefs, saveDmThreadPrefs, type DmThreadPrefs, type RoomReadWatermark } from '@/lib/unreadState';
+import {
+  addDeletedThreadPref,
+  loadDmThreadPrefs,
+  removeDeletedThreadPrefs,
+  saveDmThreadPrefs,
+  shouldKeepDeletedThreadHidden,
+  type DmThreadPrefs,
+  type RoomReadWatermark,
+} from '@/lib/unreadState';
 import { getLatestThreadMessage, sortThreadsPinnedFirstNewest } from '@/lib/threadSort';
 import { findGlobalMessageSearchHits, normalizeChatSearchText } from '@/lib/chatEngine';
 import {
@@ -276,29 +284,42 @@ function MessagesChapterInner(props: MessagesChapterProps) {
     };
   }, [composeOpen, props.activeThreadId, draftThread, props.isGuest, props.userId]);
   const [threadMenuId, setThreadMenuId] = useState<string | null>(null);
-  const locallyDeletedIds = threadPrefs.deleted;
+  const deletedSet = React.useMemo(() => new Set(threadPrefs.deleted), [threadPrefs.deleted]);
+  const deletedAtMap = threadPrefs.deletedAt;
 
-  // Auto-restore thread if opened or newly created after a previous delete
+  // Auto-restore thread if opened, created, or re-invited by a newer incoming message after deletion
   useEffect(() => {
+    const restoreIds: string[] = [];
     if (props.activeThreadId && threadPrefs.deleted.includes(props.activeThreadId)) {
-      persistPrefs({
-        ...threadPrefs,
-        deleted: threadPrefs.deleted.filter((id) => id !== props.activeThreadId),
-      });
+      restoreIds.push(props.activeThreadId);
+    }
+    for (const t of props.dmThreads) {
+      if (
+        threadPrefs.deleted.includes(t.id) &&
+        !shouldKeepDeletedThreadHidden(t, { deletedSet, deletedAtMap })
+      ) {
+        restoreIds.push(t.id);
+      }
+    }
+    if (restoreIds.length > 0) {
+      persistPrefs(removeDeletedThreadPrefs(threadPrefs, restoreIds));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.activeThreadId]);
+  }, [props.activeThreadId, props.dmThreads]);
 
   // Muted / hidden threads never show a dot, so they must not keep the global unread badge alive
   useEffect(() => {
     if (!props.onMarkThreadRead) return;
     props.dmThreads.forEach((t) => {
-      if (t.unread && (threadPrefs.muted.includes(t.id) || (t.category !== '公式・通知' && locallyDeletedIds.includes(t.id)))) {
+      const hidden =
+        t.category !== '公式・通知' &&
+        shouldKeepDeletedThreadHidden(t, { deletedSet, deletedAtMap });
+      if (t.unread && (threadPrefs.muted.includes(t.id) || hidden)) {
         props.onMarkThreadRead?.(t.id);
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.dmThreads, threadPrefs.muted, locallyDeletedIds]);
+  }, [props.dmThreads, threadPrefs.muted, deletedSet, deletedAtMap]);
   const threadHoldTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const threadLongPressedRef = React.useRef(false);
 
@@ -354,7 +375,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
       sortThreadsPinnedFirstNewest(
         props.dmThreads.filter(
           (t) =>
-            (t.category === '公式・通知' || !locallyDeletedIds.includes(t.id)) &&
+            (t.category === '公式・通知' || !shouldKeepDeletedThreadHidden(t, { deletedSet, deletedAtMap })) &&
             (t.category !== '友だち' ||
               (!blockedSet.has(t.profileId ?? '') &&
                 !t.members?.some((m) => m.id !== props.userId && blockedSet.has(m.id))))
@@ -362,7 +383,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         threadPrefs.pinned,
         chatNowMs
       ),
-    [props.dmThreads, locallyDeletedIds, blockedSet, props.userId, threadPrefs.pinned, chatNowMs]
+    [props.dmThreads, deletedSet, deletedAtMap, blockedSet, props.userId, threadPrefs.pinned, chatNowMs]
   );
   const unreadThreads = React.useMemo(
     () =>
@@ -1209,14 +1230,14 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                       ? () => {
                           setDraftThread(null);
                         }
-                      : activeThread && activeThread.category !== '公式・通知'
+                      : activeThread && activeThread.category === 'サークル'
                         ? () => {
                             persistPrefs({
-                        pinned: threadPrefs.pinned.filter(id => id !== activeThread.id),
-                        muted: threadPrefs.muted.filter(id => id !== activeThread.id),
-                        deleted: Array.from(new Set([...threadPrefs.deleted, activeThread.id])),
-                      });
-                      if (props.onLeaveThread) {
+                              ...addDeletedThreadPref(threadPrefs, activeThread.id),
+                              pinned: threadPrefs.pinned.filter((id) => id !== activeThread.id),
+                              muted: threadPrefs.muted.filter((id) => id !== activeThread.id),
+                            });
+                            if (props.onLeaveThread) {
                               props.onLeaveThread(activeThread.id);
                             } else {
                               props.onDeleteThread?.(activeThread.id);
@@ -1226,7 +1247,14 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   }
                   onDeleteThread={
                     activeThread && activeThread.category !== '公式・通知'
-                      ? () => props.onDeleteThread?.(activeThread.id)
+                      ? () => {
+                          persistPrefs({
+                            ...addDeletedThreadPref(threadPrefs, activeThread.id),
+                            pinned: threadPrefs.pinned.filter((id) => id !== activeThread.id),
+                            muted: threadPrefs.muted.filter((id) => id !== activeThread.id),
+                          });
+                          props.onDeleteThread?.(activeThread.id);
+                        }
                       : undefined
                   }
                   subBanner={
@@ -1395,6 +1423,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   blockedUserIds={props.blockedAuthors}
                   universityId={props.universityId}
                   onBlockUser={props.onBlockUser}
+                  onToast={props.onToast}
                   onApplyNoticeToTimetable={
                     currentView.category === '公式・通知' ? props.onApplyCancelNoticeToTimetable : undefined
                   }
@@ -1627,10 +1656,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   tone: 'danger' as const,
                   onClick: () => {
                     const tid = menuThread.id;
-                    const nextDeleted = threadPrefs.deleted.includes(tid)
-                      ? threadPrefs.deleted
-                      : [...threadPrefs.deleted, tid];
-                    persistPrefs({ ...threadPrefs, deleted: nextDeleted });
+                    persistPrefs(addDeletedThreadPref(threadPrefs, tid));
                     props.onMarkThreadRead?.(tid);
                     props.onDeleteThread?.(tid);
                     setThreadMenuId(null);

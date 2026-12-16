@@ -32,6 +32,84 @@ function sortByIsoPreservingOrder<T extends { createdAtIso?: string | null }>(li
     .map((entry) => entry.item);
 }
 
+const UUID_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * Classifies one-time room lifecycle system notices (`create`, `room_created`, `join`, `invite`)
+ * so optimistic banners and DB rows never appear twice at the top of a chat room.
+ */
+export function getOneTimeSystemBannerKey(msg: {
+  id?: string;
+  from?: string;
+  msgType?: string;
+  sysKind?: string;
+  systemKind?: string;
+  text?: string;
+}): string | null {
+  const isSystem = msg.from === 'system' || msg.msgType === 'system';
+  if (!isSystem) return null;
+  const cleanText = String(msg.text ?? '').trim();
+  const kind = msg.sysKind || msg.systemKind || '';
+
+  if (
+    kind === 'room_created' ||
+    kind === 'create' ||
+    /^フリマ「.*」についてトークを開始しました[。.]?$/.test(cleanText) ||
+    /(?:「.*」|グループ|トーク|ルーム)を作成しました[。.]?$/.test(cleanText) ||
+    /ルームが作成されました[。.]?$/.test(cleanText)
+  ) {
+    return 'one_time_room_created';
+  }
+  if (kind === 'join' || kind === 'invite' || /とのトークに参加しました|さんがグループに参加しました/.test(cleanText)) {
+    return cleanText ? `one_time_join:${cleanText}` : null;
+  }
+  return null;
+}
+
+/**
+ * Removes duplicate one-time creation / join system banners while preferring authoritative
+ * server UUID messages over temporary optimistic client IDs (`flea_sys_*`, `sys_*`).
+ */
+export function dedupeOneTimeSystemMessages<
+  T extends {
+    id?: string;
+    from?: string;
+    msgType?: string;
+    sysKind?: string;
+    systemKind?: string;
+    text?: string;
+  }
+>(messages: readonly T[]): T[] {
+  const chosenIndexByKey = new Map<string, number>();
+  const dropIndices = new Set<number>();
+
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    if (!m) continue;
+    const key = getOneTimeSystemBannerKey(m);
+    if (!key) continue;
+
+    const prevIdx = chosenIndexByKey.get(key);
+    if (prevIdx === undefined) {
+      chosenIndexByKey.set(key, i);
+      continue;
+    }
+
+    const prevMsg = messages[prevIdx];
+    const prevIsUuid = typeof prevMsg?.id === 'string' && UUID_ID_RE.test(prevMsg.id);
+    const curIsUuid = typeof m.id === 'string' && UUID_ID_RE.test(m.id);
+    if (!prevIsUuid && curIsUuid) {
+      dropIndices.add(prevIdx);
+      chosenIndexByKey.set(key, i);
+    } else {
+      dropIndices.add(i);
+    }
+  }
+
+  if (dropIndices.size === 0) return [...messages];
+  return messages.filter((_, idx) => !dropIndices.has(idx));
+}
+
 /**
  * Keeps chronological order, deduplicates by `id` (and by composite fingerprint for
  * keyless legacy/seeded messages), and prefers authoritative incoming fields while
@@ -63,10 +141,12 @@ export function mergeCachedMessageList<
       keylessByKey.set(fp, prev ? { ...prev, ...msg } : msg);
     }
   }
-  const sorted = sortByIsoPreservingOrder([
-    ...Array.from(byId.values()),
-    ...Array.from(keylessByKey.values()),
-  ]);
+  const sorted = dedupeOneTimeSystemMessages(
+    sortByIsoPreservingOrder([
+      ...Array.from(byId.values()),
+      ...Array.from(keylessByKey.values()),
+    ]) as Array<T & { from?: string; msgType?: string; sysKind?: string; systemKind?: string; text?: string }>
+  ) as T[];
   return sorted.length > maxMessages ? sorted.slice(-maxMessages) : sorted;
 }
 

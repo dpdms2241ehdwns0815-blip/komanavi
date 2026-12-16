@@ -215,7 +215,8 @@ test('Board bottom composer toolbar and Telegram 3-column chat gallery sheet UI 
   assert.ok(boardSrc.includes('aria-label="カメラで撮影"'));
   assert.ok(boardSrc.includes('aria-label="外部メディアリンク"'));
   assert.ok(boardSrc.includes('aria-label="画質切替"'));
-  assert.ok(boardSrc.includes('画像は最大4枚まで・動画は下のリンクアイコンから共有'));
+  assert.ok(boardSrc.includes('aria-label="写真を追加"'));
+  assert.ok(boardSrc.includes('effectiveMaxBoardImages'));
   assert.equal(boardSrc.includes('<span>写真を追加</span>'), false);
 
   // Telegram gallery uses shared 3-col square grid + tall portrait 1x2 camera + header アルバム + floating capsule dock + single caption bar on selection
@@ -358,4 +359,135 @@ test('KakaoTalk chat parity: 6-photo bundled envelope stays <=490 chars, single 
   assert.ok(richChatSrc.includes('onEnsureThreadId'));
   assert.ok(messagesSrc.includes('activeThread?.clientTempId || draftThread?.draftKey || currentView.id'));
   assert.equal(pageSrc.includes('さんとのトークに参加しました。'), false);
+});
+
+test('Gallery camera helper triggers synchronous file fallback on Web without live stream and releases Android Camera2 before native capture', async () => {
+  const events = [];
+  const webHelper = loadTsModule('src/lib/media/chatCameraHelper.ts', {
+    '@capacitor/core': { Capacitor: { isNativePlatform: () => false } },
+    '@capacitor/camera': {},
+    '@/lib/chatMediaService': { readLocalImageDimensions: async () => ({ width: 100, height: 100 }) },
+    '@/lib/media/heicConverter': { normalizeImageFileForBrowser: async (f) => f },
+    '@/lib/nativePermissions': { requestRealOsPermission: async () => ({ granted: true }) },
+  });
+
+  // Web without ready stream must synchronously call nativeInput.click() inside the gesture
+  webHelper.triggerGalleryCameraCapture({
+    video: null,
+    cameraReady: false,
+    nativeInput: { click: () => events.push('sync-click') },
+    onCaptured: () => events.push('captured'),
+    onDeniedOrError: (msg) => events.push(`denied:${msg}`),
+  });
+  assert.deepEqual(events, ['sync-click']);
+
+  // Native platform must pause/stop active preview stream BEFORE Camera.getPhoto and resume AFTER
+  const nativeOrder = [];
+  const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+  const nativeHelper = loadTsModule('src/lib/media/chatCameraHelper.ts', {
+    '@capacitor/core': { Capacitor: { isNativePlatform: () => true } },
+    '@capacitor/camera': {
+      Camera: {
+        getPhoto: async () => {
+          nativeOrder.push('getPhoto');
+          return { webPath: 'https://localhost/_capacitor_file_/cam.jpg', format: 'jpeg' };
+        },
+      },
+      CameraResultType: { Uri: 'uri' },
+      CameraSource: { Camera: 'CAMERA' },
+    },
+    '@/lib/chatMediaService': { readLocalImageDimensions: async () => ({ width: 800, height: 600 }) },
+    '@/lib/media/heicConverter': { normalizeImageFileForBrowser: async (f) => f },
+    '@/lib/nativePermissions': {
+      requestRealOsPermission: async () => {
+        nativeOrder.push('perm');
+        return { granted: true };
+      },
+    },
+  }, {
+    File,
+    fetch: async () => ({
+      ok: true,
+      blob: async () => new Blob([fakeJpeg], { type: 'image/jpeg' }),
+    }),
+  });
+
+  const res = await nativeHelper.captureChatCameraPhoto(null, true, {
+    onBeforeNativeCapture: async () => {
+      nativeOrder.push('pause');
+    },
+    onAfterNativeCapture: () => {
+      nativeOrder.push('resume');
+    },
+  });
+  assert.equal(res.status, 'captured');
+  assert.deepEqual(nativeOrder, ['perm', 'pause', 'getPhoto', 'resume']);
+
+  // End-to-end camera upload -> Supabase chat-media fallback -> finalizeChatPhotoUploadProgress dispatch
+  const insertedRows = [];
+  const uploadedObjects = [];
+  const storageSupabase = {
+    storage: {
+      from: () => ({
+        upload: async (storagePath, payloadBlob, opts) => {
+          uploadedObjects.push({ storagePath, size: payloadBlob.size, contentType: opts.contentType });
+          return { error: null };
+        },
+        createSignedUrl: async (storagePath) => ({
+          data: { signedUrl: `https://signed.example/${encodeURIComponent(storagePath)}` },
+        }),
+      }),
+    },
+  };
+  const chatMedia = loadTsModule('src/lib/chatMediaService.ts', {
+    '@/lib/supabase': { isSupabaseConfigured: true, supabase: storageSupabase },
+    '@/lib/media/mediaUploadClient': {
+      R2_CHAT_KEY_PREFIX: 'r2chat:',
+      SUPABASE_CHAT_KEY_PREFIX: 'sbchat:',
+      getCachedPrivateChatMediaUrlSync: () => null,
+      getCachedSupabaseChatMediaUrlDisk: async () => null,
+      resolvePrivateChatMediaUrl: async () => null,
+      seedPrivateChatMediaCache: () => {},
+      seedSupabaseChatMediaCache: async () => null,
+      uploadImageHybrid: async () => ({ ok: false, via: 'fallback-needed' }),
+    },
+  });
+  const roomUuid = '11111111-1111-4111-8111-111111111111';
+  const userUuid = '22222222-2222-4222-8222-222222222222';
+  const up = await chatMedia.uploadChatMediaFile({
+    threadId: roomUuid,
+    userId: userUuid,
+    file: res.item.file,
+    fileName: res.item.file.name,
+    mimeType: res.item.file.type || 'image/jpeg',
+    qualityMode: 'standard',
+  });
+  assert.equal(up.ok, true);
+  assert.ok(up.path && up.path.startsWith(`${roomUuid}/${userUuid}/`));
+  assert.equal(uploadedObjects.length, 1);
+
+  const envelope = loadTsModule('src/lib/chatMessageEnvelope.ts');
+  const encoded = envelope.encodeRemoteChatBody(`[写真] ${res.item.file.name}`, {
+    from: 'me',
+    mediaType: 'image',
+    mediaUrl: up.path,
+    fileName: res.item.file.name,
+    fileSize: up.size,
+    mimeType: up.mimeType,
+  });
+  const finalized = await chatMedia.finalizeChatPhotoUploadProgress({
+    sendPromise: Promise.resolve().then(() => {
+      insertedRows.push({ room_id: roomUuid, sender_id: userUuid, body: encoded });
+      return true;
+    }),
+    onDispatching: () => {},
+    onCompleted: () => {},
+    onCleanup: () => {},
+    lingerMs: 0,
+  });
+  assert.equal(finalized, true);
+  assert.equal(insertedRows.length, 1);
+  const decodedSent = envelope.decodeRemoteChatBody(insertedRows[0].body);
+  assert.equal(decodedSent.extra.mediaType, 'image');
+  assert.equal(decodedSent.extra.mediaUrl, up.path);
 });

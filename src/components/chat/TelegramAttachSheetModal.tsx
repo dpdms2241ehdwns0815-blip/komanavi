@@ -24,8 +24,8 @@ import {
   uploadChatMediaFile,
 } from '@/lib/chatMediaService';
 import {
-  captureChatCameraPhoto,
   prepareStagedChatPhoto,
+  triggerGalleryCameraCapture,
 } from '@/lib/media/chatCameraHelper';
 import { generateClientMessageUuid } from '@/lib/chatEngine';
 import { ChatLocationPicker } from '@/components/chat/ChatLocationPicker';
@@ -96,6 +96,8 @@ export function TelegramAttachSheetModal({
   onToast,
 }: TelegramAttachSheetModalProps) {
   const [stagedPhotos, setStagedPhotos] = useState<Array<{ id: string; file: File; previewUrl: string; width?: number; height?: number }>>([]);
+  const stagedPhotosRef = useRef(stagedPhotos);
+  stagedPhotosRef.current = stagedPhotos;
   const [pendingQualityMode, setPendingQualityMode] = useState<MediaQualityMode>('standard');
   const [groupStagedPhotos, setGroupStagedPhotos] = useState(true);
   const [caption, setCaption] = useState('');
@@ -150,6 +152,8 @@ export function TelegramAttachSheetModal({
     loadingGallery,
     permissionRequired: galleryPermissionRequired,
     requestGalleryAccess,
+    pauseCameraPreview,
+    resumeCameraPreview,
   } = useGalleryPreview(openTab === 'gallery', userId);
   const recentImageRefs = useMemo(() => recentImages.slice(0, 9).map((img) => img.url), [recentImages]);
   const resolvedRecentUrls = useResolvedChatMediaUrls(recentImageRefs);
@@ -187,23 +191,28 @@ export function TelegramAttachSheetModal({
     }
   };
 
-  const captureCameraFrame = async () => {
-    const res = await captureChatCameraPhoto(cameraVideoRef.current, cameraReady);
-    if (res.status === 'captured') {
-      void cacheDeviceGalleryFile(res.item.file, userId || 'local');
-      setStagedPhotos((prev) => [...prev, res.item].slice(0, 8));
-      return;
-    }
-    if (res.status === 'denied') {
-      onToast?.(res.message);
-      return;
-    }
-    if (res.status === 'fallback') {
-      nativeCamInputRef.current?.click();
-    }
+  const captureCameraFrame = () => {
+    triggerGalleryCameraCapture({
+      video: cameraVideoRef.current,
+      cameraReady,
+      nativeInput: nativeCamInputRef.current,
+      pauseCameraPreview,
+      resumeCameraPreview,
+      onCaptured: (item) => {
+        void cacheDeviceGalleryFile(item.file, userId || 'local');
+        if (stagedPhotosRef.current.length === 0) {
+          void sendPhotoBatch([item]);
+          return;
+        }
+        setStagedPhotos((prev) => [...prev, item].slice(0, 8));
+      },
+      onDeniedOrError: (message) => {
+        onToast?.(message);
+      },
+    });
   };
 
-  const handleStageGalleryFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleStageGalleryFiles = async (e: React.ChangeEvent<HTMLInputElement>, fromCamera = false) => {
     const files = Array.from(e.target.files ?? []).slice(0, 6);
     e.target.value = '';
     if (files.length === 0) return;
@@ -240,7 +249,7 @@ export function TelegramAttachSheetModal({
         return;
       }
       try {
-        const staged = await prepareStagedChatPhoto(rawFile, 'pick');
+        const staged = await prepareStagedChatPhoto(rawFile, fromCamera ? 'cam' : 'pick');
         void cacheDeviceGalleryFile(staged.file, userId || 'local');
         nextPhotos.push(staged);
       } catch {
@@ -248,14 +257,20 @@ export function TelegramAttachSheetModal({
       }
     }
     if (nextPhotos.length > 0) {
+      if (fromCamera && stagedPhotosRef.current.length === 0) {
+        await sendPhotoBatch(nextPhotos);
+        return;
+      }
       setStagedPhotos((prev) => [...prev, ...nextPhotos].slice(0, 8));
     }
   };
 
-  const handleSendStagedPhotos = async () => {
-    if (stagedPhotos.length === 0 || uploading) return;
+  const sendPhotoBatch = async (
+    rawBatch: Array<{ id: string; file: File; previewUrl: string; width?: number; height?: number }>
+  ) => {
+    if (rawBatch.length === 0 || uploading) return;
     const captionTrim = caption.trim();
-    const batch = [...stagedPhotos];
+    const batch = [...rawBatch];
     const qMode = pendingQualityMode;
     const bundlePhotos = groupStagedPhotos && batch.length >= 2;
     if (onBeginPhotoUploads) {
@@ -285,6 +300,8 @@ export function TelegramAttachSheetModal({
       setStagedUploadError(null);
       onChangeTab(null);
       const itemPcts = new Array<number>(batch.length).fill(0);
+      const failedItems: Array<{ id: string; file: File; previewUrl: string; width?: number; height?: number }> = [];
+      let firstErr: string | null = null;
       try {
         const uploadedSlots: Array<{
           uploadId: string;
@@ -308,7 +325,16 @@ export function TelegramAttachSheetModal({
                 mimeType: item.file.type || 'image/jpeg',
                 qualityMode: qMode,
                 onProgress: (pct) => {
-                  if (bundlePhotos) {
+                  if (failedItems.length > 0) {
+          const errMsg = firstErr ?? '送信できませんでした。もう一度試してください';
+          setStagedPhotos(failedItems.map((it) => ({ ...it, previewUrl: URL.createObjectURL(it.file) })));
+          if (captionTrim) setCaption(captionTrim);
+          setStagedUploadError(errMsg);
+          onChangeTab('gallery');
+          onToast?.(errMsg);
+        }
+
+        if (bundlePhotos) {
                     itemPcts[i] = Math.max(itemPcts[i], pct);
                     const avg = itemPcts.reduce((sum, v) => sum + v, 0) / batch.length;
                     onPhotoUploadProgress?.(bundleUploadId, scaleChatUploadProgress(avg));
@@ -319,8 +345,8 @@ export function TelegramAttachSheetModal({
               });
               if (!up.ok || !up.path) {
                 const errMsg = up.error ?? '送信できませんでした。もう一度試してください';
-                setStagedUploadError(errMsg);
-                onToast?.(errMsg);
+                if (!firstErr) firstErr = errMsg;
+                failedItems.push(item);
                 return;
               }
               recordRecentChatFile({
@@ -367,6 +393,15 @@ export function TelegramAttachSheetModal({
             }
           })
         );
+
+        if (failedItems.length > 0) {
+          const errMsg = firstErr ?? '送信できませんでした。もう一度試してください';
+          setStagedPhotos(failedItems.map((it) => ({ ...it, previewUrl: URL.createObjectURL(it.file) })));
+          if (captionTrim) setCaption(captionTrim);
+          setStagedUploadError(errMsg);
+          onChangeTab('gallery');
+          onToast?.(errMsg);
+        }
 
         if (bundlePhotos) {
           const uploaded = uploadedSlots.filter((u): u is NonNullable<typeof u> => Boolean(u));
@@ -418,7 +453,12 @@ export function TelegramAttachSheetModal({
         } else {
           batch.forEach((item) => onEndPhotoUpload?.(item.id));
         }
-        onToast?.('写真を送れませんでした。もう一度試してください');
+        const errMsg = '写真を送れませんでした。もう一度試してください';
+        setStagedPhotos(batch.map((it) => ({ ...it, previewUrl: URL.createObjectURL(it.file) })));
+        if (captionTrim) setCaption(captionTrim);
+        setStagedUploadError(errMsg);
+        onChangeTab('gallery');
+        onToast?.(errMsg);
       }
       return;
     }
@@ -498,8 +538,10 @@ export function TelegramAttachSheetModal({
         });
       }
       if (firstErr) {
-        setStagedPhotos((current) => current.filter((photo) => failedIds.has(photo.id)));
+        setStagedPhotos(batch.filter((photo) => failedIds.has(photo.id)));
+        if (captionTrim) setCaption(captionTrim);
         setStagedUploadError(firstErr);
+        onChangeTab('gallery');
         onToast?.(firstErr);
         return;
       }
@@ -509,12 +551,17 @@ export function TelegramAttachSheetModal({
       onChangeTab(null);
     } catch {
       const errMsg = '写真を送れませんでした。もう一度試してください';
+      setStagedPhotos(batch);
+      if (captionTrim) setCaption(captionTrim);
       setStagedUploadError(errMsg);
+      onChangeTab('gallery');
       onToast?.(errMsg);
     } finally {
       setUploading(false);
     }
   };
+
+  const handleSendStagedPhotos = () => sendPhotoBatch(stagedPhotos);
 
   const handlePickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -577,7 +624,7 @@ export function TelegramAttachSheetModal({
           )} shadow-2xl`}
         >
           <input ref={galleryInputRef} type="file" accept={CHAT_VISUAL_MEDIA_ACCEPT} multiple className="hidden" onChange={(e) => void handleStageGalleryFiles(e)} />
-          <input ref={nativeCamInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => void handleStageGalleryFiles(e)} />
+          <input ref={nativeCamInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => void handleStageGalleryFiles(e, true)} />
           <input ref={fileInputRef} type="file" accept={CHAT_ATTACHMENT_ACCEPT} className="hidden" onChange={(e) => void handlePickFile(e)} />
 
           <TelegramAttachSheetHeader
@@ -605,7 +652,7 @@ export function TelegramAttachSheetModal({
                 permissionRequired={galleryPermissionRequired}
                 cameraReady={cameraReady}
                 bindVideo={bindVideo}
-                onCaptureCamera={() => void captureCameraFrame()}
+                onCaptureCamera={captureCameraFrame}
                 onRequestGalleryAccess={() => void requestGalleryAccess()}
                 onOpenAlbum={() => galleryInputRef.current?.click()}
                 onRemoveStagedPhoto={(id) =>

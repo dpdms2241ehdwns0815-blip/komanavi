@@ -22,8 +22,8 @@ import {
   CHAT_VISUAL_MEDIA_ACCEPT,
 } from '@/lib/chatMediaService';
 import {
-  captureChatCameraPhoto,
   prepareStagedChatPhoto,
+  triggerGalleryCameraCapture,
   type StagedChatPhotoItem,
 } from '@/lib/media/chatCameraHelper';
 import {
@@ -134,6 +134,8 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
     loadingGallery,
     permissionRequired: galleryPermissionRequired,
     requestGalleryAccess,
+    pauseCameraPreview,
+    resumeCameraPreview,
   } = useGalleryPreview(open && activeTab === 'gallery', userId);
 
   useEffect(() => {
@@ -314,30 +316,31 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
     }
   };
 
-  const handleCaptureCameraFrame = async () => {
+  const handleCaptureCameraFrame = () => {
     if (stagedPhotos.length >= remainingSlots) {
       setSheetError(`メディアは最大${maxCount}件まで添付できます。`);
       return;
     }
-    const res = await captureChatCameraPhoto(videoRef.current, cameraReady);
-    if (res.status === 'captured') {
-      if (res.item.file.size > MAX_TUTOR_MEDIA_BYTES) {
-        if (res.item.previewUrl.startsWith('blob:')) URL.revokeObjectURL(res.item.previewUrl);
-        setSheetError('カメラ画像は12MBを超えているため添付できません。');
-        return;
-      }
-      void cacheDeviceGalleryFile(res.item.file, userId || 'local');
-      setSheetError(null);
-      setStagedPhotos((prev) => [...prev, res.item].slice(0, remainingSlots));
-      return;
-    }
-    if (res.status === 'denied') {
-      setSheetError(res.message);
-      return;
-    }
-    if (res.status === 'fallback') {
-      nativeCamInputRef.current?.click();
-    }
+    triggerGalleryCameraCapture({
+      video: videoRef.current,
+      cameraReady,
+      nativeInput: nativeCamInputRef.current,
+      pauseCameraPreview,
+      resumeCameraPreview,
+      onCaptured: (item) => {
+        if (item.file.size > MAX_TUTOR_MEDIA_BYTES) {
+          if (item.previewUrl.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl);
+          setSheetError('カメラ画像は12MBを超えているため添付できません。');
+          return;
+        }
+        void cacheDeviceGalleryFile(item.file, userId || 'local');
+        setSheetError(null);
+        setStagedPhotos((prev) => [...prev, item].slice(0, remainingSlots));
+      },
+      onDeniedOrError: (message) => {
+        setSheetError(message);
+      },
+    });
   };
 
   const handleCommitStagedPhotos = async () => {
@@ -440,7 +443,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
           <input
             ref={nativeCamInputRef}
             type="file"
-            accept={CHAT_VISUAL_MEDIA_ACCEPT}
+            accept="image/*"
             capture="environment"
             className="hidden"
             onChange={(e) => {

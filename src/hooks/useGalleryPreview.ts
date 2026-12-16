@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
+import { Camera } from '@capacitor/camera';
 import { loadDeviceGalleryPhotos, type DeviceGalleryPhotoItem } from '@/lib/deviceGallery';
 import { openNativeAppSettings, requestRealOsPermission } from '@/lib/nativePermissions';
 
@@ -11,8 +12,44 @@ function releasePhotos(items: DeviceGalleryPhotoItem[]) {
   }
 }
 
+async function openPreferredCameraStream(): Promise<MediaStream | null> {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+    return null;
+  }
+  const attempts: MediaStreamConstraints[] = [
+    {
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1080 },
+        height: { ideal: 1440 },
+      },
+      audio: false,
+    },
+    { video: { facingMode: { ideal: 'environment' } }, audio: false },
+    { video: true, audio: false },
+  ];
+  for (const constraints of attempts) {
+    try {
+      return await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (err) {
+      const name = err instanceof DOMException ? err.name : '';
+      if (
+        name === 'NotAllowedError' ||
+        name === 'PermissionDeniedError' ||
+        name === 'NotFoundError' ||
+        name === 'DevicesNotFoundError' ||
+        name === 'SecurityError'
+      ) {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
 export function useGalleryPreview(open: boolean, userId?: string | null) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const bindVideo = useCallback((element: HTMLVideoElement | null) => {
     videoRef.current = element;
@@ -24,11 +61,45 @@ export function useGalleryPreview(open: boolean, userId?: string | null) {
   const [loadingGallery, setLoadingGallery] = useState(false);
   const [permissionRequired, setPermissionRequired] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [previewPaused, setPreviewPaused] = useState(false);
+  const [previewNonce, setPreviewNonce] = useState(0);
+  const [nativeGallerySettled, setNativeGallerySettled] = useState(() => !Capacitor.isNativePlatform());
   const autoPromptedRef = useRef(false);
   const [visible, setVisible] = useState(true);
 
+  const stopActiveCameraTracks = useCallback(() => {
+    const active = streamRef.current;
+    if (active) {
+      active.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setReady(false);
+  }, []);
+
+  /** Releases WebView's Camera2 MediaStream before native Camera.getPhoto opens. */
+  const pauseCameraPreview = useCallback(async () => {
+    const hadStream = Boolean(streamRef.current || videoRef.current?.srcObject);
+    setPreviewPaused(true);
+    stopActiveCameraTracks();
+    if (hadStream && Capacitor.isNativePlatform()) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 60));
+    }
+  }, [stopActiveCameraTracks]);
+
+  const resumeCameraPreview = useCallback(() => {
+    setPreviewPaused(false);
+    setPreviewNonce((v) => v + 1);
+  }, []);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setPreviewPaused(false);
+      setNativeGallerySettled(!Capacitor.isNativePlatform());
+      return;
+    }
     const update = () => setVisible(!document.hidden);
     update();
     document.addEventListener('visibilitychange', update);
@@ -36,39 +107,64 @@ export function useGalleryPreview(open: boolean, userId?: string | null) {
   }, [open]);
 
   useEffect(() => {
-    if (!open || !visible || !video) return;
+    if (!open || !visible || !video || previewPaused) return;
+    if (Capacitor.isNativePlatform() && !nativeGallerySettled) return;
     let disposed = false;
     let stream: MediaStream | undefined;
     const ready = () => { if (!disposed) setReady(true); };
     const failed = () => { if (!disposed) { setReady(false); setError('カメラを開く'); } };
     video.addEventListener('playing', ready);
+    video.addEventListener('canplay', ready);
+    video.addEventListener('loadeddata', ready);
     setError(null);
     setReady(false);
     void (async () => {
       try {
-        const media = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1080 },
-            height: { ideal: 1440 },
-          },
-          audio: false,
-        });
-        if (disposed) { media.getTracks().forEach(track => track.stop()); return; }
+        if (Capacitor.isNativePlatform()) {
+          try {
+            const camPerm = await Camera.checkPermissions();
+            if (camPerm.camera !== 'granted') {
+              if (!disposed) setReady(false);
+              return;
+            }
+          } catch {
+            // Fall through to stream attempt if permission state is unavailable.
+          }
+        }
+        const media = await openPreferredCameraStream();
+        if (!media) {
+          failed();
+          return;
+        }
+        if (disposed) {
+          media.getTracks().forEach((track) => track.stop());
+          return;
+        }
         stream = media;
+        streamRef.current = media;
         video.muted = true;
         video.playsInline = true;
         video.srcObject = media;
         await video.play();
-      } catch { failed(); }
+        if (!disposed && (video.readyState >= 2 || video.videoWidth > 0)) {
+          ready();
+        }
+      } catch {
+        failed();
+      }
     })();
     return () => {
       disposed = true;
       video.removeEventListener('playing', ready);
-      stream?.getTracks().forEach(track => track.stop());
+      video.removeEventListener('canplay', ready);
+      video.removeEventListener('loadeddata', ready);
+      if (streamRef.current === stream) {
+        streamRef.current = null;
+      }
+      stream?.getTracks().forEach((track) => track.stop());
       video.srcObject = null;
     };
-  }, [open, visible, video]);
+  }, [open, visible, video, previewPaused, previewNonce, nativeGallerySettled]);
 
   const requestGalleryAccess = useCallback(async () => {
     const res = await requestRealOsPermission('storage');
@@ -131,7 +227,10 @@ export function useGalleryPreview(open: boolean, userId?: string | null) {
       } catch {
         // System picker remains available.
       } finally {
-        if (!disposed) setLoadingGallery(false);
+        if (!disposed) {
+          setLoadingGallery(false);
+          setNativeGallerySettled(true);
+        }
       }
     })();
     return () => { disposed = true; releasePhotos(photos); };
@@ -146,5 +245,7 @@ export function useGalleryPreview(open: boolean, userId?: string | null) {
     loadingGallery,
     permissionRequired,
     requestGalleryAccess,
+    pauseCameraPreview,
+    resumeCameraPreview,
   };
 }

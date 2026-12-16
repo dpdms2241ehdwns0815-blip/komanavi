@@ -145,11 +145,13 @@ test('HomeBoardChapter and KomaNaviSpotMapModals wire worldwide Furima map picke
   assert.ok(adapterSrc.includes('const minAllowedZoom = isFreeZoom ? 2 : startZoom;'));
   assert.ok(adapterSrc.includes('maxBounds: isFreeZoom ? undefined : campusBounds'));
 
-  // Furima spot selector box sits inside kn-writing-area after body textarea, not before title input
-  const titleIdx = boardSrc.indexOf('aria-label="タイトル"');
-  const bodyIdx = boardSrc.indexOf('aria-label="本文"');
-  const fleaBoxIdx = boardSrc.indexOf("composeBoard === 'フリマ・譲ります' && (");
-  assert.ok(titleIdx > 0 && bodyIdx > titleIdx && fleaBoxIdx > bodyIdx);
+  // Dedicated Flea composer places title, price, and description above handover spot row
+  const fleaEditorIdx = boardSrc.indexOf('data-editor="flea"');
+  const titleIdx = boardSrc.indexOf('aria-label="タイトル"', fleaEditorIdx);
+  const priceIdx = boardSrc.indexOf('aria-label="価格"', fleaEditorIdx);
+  const bodyIdx = boardSrc.indexOf('aria-label="本文"', fleaEditorIdx);
+  const spotIdx = boardSrc.indexOf('手渡し場所', fleaEditorIdx);
+  assert.ok(fleaEditorIdx > 0 && titleIdx > fleaEditorIdx && priceIdx > titleIdx && bodyIdx > priceIdx && spotIdx > bodyIdx);
 
   for (const [name, src] of [
     ['HomeBoardChapter.tsx', boardSrc],

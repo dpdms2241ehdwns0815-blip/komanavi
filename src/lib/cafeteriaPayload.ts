@@ -176,11 +176,142 @@ export function resolveHallCampusLabel(
   for (const r of rules) {
     if (r.re.test(hallName)) return r.campus;
   }
-  for (const c of campusNames ?? []) {
-    const clean = c.trim();
-    if (clean && hallName.includes(clean)) return clean;
+  const sortedNames = [...(campusNames ?? [])]
+    .map((c) => c.trim())
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  for (const clean of sortedNames) {
+    if (hallName.includes(clean)) return clean;
   }
   return undefined;
+}
+
+function normalizeCampusMatchText(raw: string): string {
+  return raw
+    .normalize('NFKC')
+    .trim()
+    .toLowerCase()
+    .replace(/キャンパス$/g, '')
+    .replace(/\bcampus$/g, '')
+    .replace(/ヶ/g, 'ケ')
+    .replace(/ヵ/g, 'カ')
+    .trim();
+}
+
+function extractCampusMatchTokens(raw: string): string[] {
+  const normalized = normalizeCampusMatchText(raw);
+  if (!normalized) return [];
+  const tokens = new Set<string>([normalized]);
+
+  // Extract parenthetical aliases e.g. "びわこ・くさつ (BKC)" -> "びわこ・くさつ", "bkc"
+  const parenRegex = /[（(]([^）)]+)[）)]/g;
+  let match: RegExpExecArray | null = parenRegex.exec(normalized);
+  while (match) {
+    const inner = normalizeCampusMatchText(match[1] ?? '');
+    if (inner) tokens.add(inner);
+    match = parenRegex.exec(normalized);
+  }
+  const withoutParens = normalizeCampusMatchText(normalized.replace(/[（(][^）)]*[）)]/g, ''));
+  if (withoutParens) tokens.add(withoutParens);
+
+  return Array.from(tokens);
+}
+
+function splitCampusSegments(token: string): string[] {
+  return token
+    .split(/[・/／\s]+/)
+    .map((part) => normalizeCampusMatchText(part))
+    .filter(Boolean);
+}
+
+/**
+ * Matches a user's registered campus name (e.g. "BKC", "衣笠キャンパス", "びわこ・くさつ (BKC)")
+ * against available cafeteria campus filter tabs (e.g. ["衣笠", "BKC", "OIC"]).
+ */
+export function matchCafeteriaCampusTab(
+  userCampus: string | null | undefined,
+  campusTabs: readonly string[]
+): string | null {
+  if (!userCampus || campusTabs.length === 0) return null;
+  const trimmedUser = userCampus.trim();
+  if (!trimmedUser) return null;
+
+  // 1. Exact raw match
+  const rawExact = campusTabs.find((tab) => tab.trim() === trimmedUser);
+  if (rawExact) return rawExact;
+
+  const normUser = normalizeCampusMatchText(trimmedUser);
+  if (!normUser) return null;
+
+  const normalizedTabs = campusTabs
+    .map((tab) => ({
+      tab,
+      norm: normalizeCampusMatchText(tab),
+      tokens: extractCampusMatchTokens(tab),
+    }))
+    .filter((entry) => entry.norm.length > 0);
+
+  // 2. Exact normalized match (handles "衣笠キャンパス" <-> "衣笠", "市ヶ谷" <-> "市ケ谷")
+  const normExact = normalizedTabs.find((entry) => entry.norm === normUser);
+  if (normExact) return normExact.tab;
+
+  // 3. Parenthetical/stripped token intersection (handles "びわこ・くさつ (BKC)" <-> "BKC")
+  const userTokens = extractCampusMatchTokens(trimmedUser);
+  const tokenMatch = normalizedTabs.find((entry) =>
+    entry.tokens.some((tabToken) => userTokens.includes(tabToken))
+  );
+  if (tokenMatch) return tokenMatch.tab;
+
+  // 4. Delimiter segment match (handles "宝町・鶴間" <-> "宝町")
+  const userSegments = new Set(userTokens.flatMap(splitCampusSegments));
+  const segmentMatch = normalizedTabs.find((entry) =>
+    entry.tokens.flatMap(splitCampusSegments).some((seg) => seg.length >= 2 && userSegments.has(seg))
+  );
+  if (segmentMatch) return segmentMatch.tab;
+
+  // 5. Longest containment match (length >= 2, longest tab first so "西早稲田" beats "早稲田")
+  const sortedByLengthDesc = [...normalizedTabs].sort((a, b) => b.norm.length - a.norm.length);
+  const containmentMatch = sortedByLengthDesc.find(
+    (entry) =>
+      entry.norm.length >= 2 &&
+      normUser.length >= 2 &&
+      (normUser.includes(entry.norm) || entry.norm.includes(normUser))
+  );
+  return containmentMatch?.tab ?? null;
+}
+
+export function resolveDefaultCafeteriaSelection(input: {
+  halls: readonly CafeteriaHallSnapshot[];
+  campusTabs: readonly string[];
+  userCampus?: string | null;
+  pinnedHallIds?: readonly string[];
+}): {
+  matchedCampus: string | null;
+  defaultCampusFilter: string;
+  defaultHallId: string;
+} {
+  const { halls, campusTabs, userCampus, pinnedHallIds = [] } = input;
+  const matchedCampus = matchCafeteriaCampusTab(userCampus, campusTabs);
+  const defaultCampusFilter =
+    matchedCampus && campusTabs.length > 1 ? matchedCampus : 'ALL';
+
+  const scopedHalls =
+    defaultCampusFilter !== 'ALL'
+      ? halls.filter((h) => h.campus === defaultCampusFilter)
+      : halls;
+  const effectiveHalls = scopedHalls.length > 0 ? scopedHalls : halls;
+
+  const pinnedInScope = pinnedHallIds.find((id) =>
+    effectiveHalls.some((h) => h.hallId === id)
+  );
+  const defaultHallId =
+    pinnedInScope ?? effectiveHalls[0]?.hallId ?? halls[0]?.hallId ?? 'main';
+
+  return {
+    matchedCampus,
+    defaultCampusFilter,
+    defaultHallId,
+  };
 }
 
 export function normalizeCafeteriaKeyword(input: string): string {

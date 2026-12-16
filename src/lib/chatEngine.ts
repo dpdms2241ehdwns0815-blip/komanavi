@@ -10,6 +10,7 @@
  */
 
 import { getChatDateBucketKey } from '@/lib/chatTimestamp';
+import { dedupeOneTimeSystemMessages } from '@/lib/localChatMerge';
 import { getChatMessageTimestampMs, sortMessagesChronologically } from '@/lib/threadSort';
 import type { ChatDeliveryStatus, ChatSystemEventKind } from '@/types/komanavi';
 
@@ -191,23 +192,7 @@ export function reconcileOptimisticChatMessages<T extends EngineChatMessageLike>
     ordered.push(local);
   }
 
-  const seenOneTimeSysTexts = new Set<string>();
-  const deduped: T[] = [];
-  for (const msg of sortMessagesChronologically(ordered, refNowMs)) {
-    const cleanText = (msg.text || '').trim();
-    const isOneTimeSys =
-      msg.from === 'system' &&
-      (msg.sysKind === 'create' ||
-        msg.sysKind === 'join' ||
-        msg.sysKind === 'invite' ||
-        /とのトークに参加しました|グループを作成しました/.test(cleanText));
-    if (isOneTimeSys && cleanText) {
-      if (seenOneTimeSysTexts.has(cleanText)) continue;
-      seenOneTimeSysTexts.add(cleanText);
-    }
-    deduped.push(msg);
-  }
-  return deduped;
+  return dedupeOneTimeSystemMessages(sortMessagesChronologically(ordered, refNowMs));
 }
 
 /**

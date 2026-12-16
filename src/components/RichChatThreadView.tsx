@@ -39,8 +39,8 @@ import {
   uploadChatMediaFile,
 } from '@/lib/chatMediaService';
 import {
-  captureChatCameraPhoto,
   prepareStagedChatPhoto,
+  triggerGalleryCameraCapture,
 } from '@/lib/media/chatCameraHelper';
 import { generateClientMessageUuid } from '@/lib/chatEngine';
 import { normalizeStoredChatMessage } from '@/lib/chatMessageEnvelope';
@@ -607,7 +607,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   });
   useOverlayLock(drawerInviteOpen, () => setDrawerInviteOpen(false));
   useOverlayLock(deleteConfirm, () => setDeleteConfirm(false));
-  useOverlayLock(chatSearchOpen, () => setChatSearchOpen(false));
+  useOverlayLock(chatSearchOpen, () => {
+    setChatSearchOpen(false);
+    setChatSearchQuery('');
+  });
 
   useEffect(() => {
     setRenameDraft(props.partnerName);
@@ -759,10 +762,31 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     activeTgBlobUrlsRef.current = nextUrls;
   }, [pendingPhoto?.previewUrl, tgStagedPhotos, localUploadingPhotos]);
 
+  const tgStagedPhotosRef = useRef(tgStagedPhotos);
+  tgStagedPhotosRef.current = tgStagedPhotos;
+  const onToastProp = props.onToast;
+  const [inlineToast, setInlineToast] = useState<string | null>(null);
+  const inlineToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const notifyChatToast = useCallback(
+    (msg: string) => {
+      if (onToastProp) {
+        onToastProp(msg);
+        return;
+      }
+      setInlineToast(msg);
+      if (inlineToastTimerRef.current) clearTimeout(inlineToastTimerRef.current);
+      inlineToastTimerRef.current = setTimeout(() => {
+        if (mountedRef.current) setInlineToast(null);
+      }, 3600);
+    },
+    [onToastProp]
+  );
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (inlineToastTimerRef.current) clearTimeout(inlineToastTimerRef.current);
       activeTgBlobUrlsRef.current.forEach((url) => {
         if (url.startsWith('blob:')) {
           try {
@@ -826,6 +850,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     loadingGallery,
     permissionRequired: galleryPermissionRequired,
     requestGalleryAccess,
+    pauseCameraPreview,
+    resumeCameraPreview,
   } = useGalleryPreview(tgAttachTab === 'gallery', props.userId);
 
   const handleToggleTgDevicePhoto = async (photo: DeviceGalleryPhotoItem) => {
@@ -850,20 +876,25 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     }
   };
 
-  const handleCaptureTgCameraFrame = async () => {
-    const res = await captureChatCameraPhoto(tgCameraVideoRef.current, tgCameraReady);
-    if (res.status === 'captured') {
-      void cacheDeviceGalleryFile(res.item.file, props.userId || 'local');
-      setTgStagedPhotos((prev) => [...prev, res.item].slice(0, 8));
-      return;
-    }
-    if (res.status === 'denied') {
-      props.onToast?.(res.message);
-      return;
-    }
-    if (res.status === 'fallback') {
-      tgNativeCamInputRef.current?.click();
-    }
+  const handleCaptureTgCameraFrame = () => {
+    triggerGalleryCameraCapture({
+      video: tgCameraVideoRef.current,
+      cameraReady: tgCameraReady,
+      nativeInput: tgNativeCamInputRef.current,
+      pauseCameraPreview,
+      resumeCameraPreview,
+      onCaptured: (item) => {
+        void cacheDeviceGalleryFile(item.file, props.userId || 'local');
+        if (tgStagedPhotosRef.current.length === 0) {
+          void sendTgPhotoBatch([item]);
+          return;
+        }
+        setTgStagedPhotos((prev) => [...prev, item].slice(0, 8));
+      },
+      onDeniedOrError: (message) => {
+        notifyChatToast(message);
+      },
+    });
   };
 
   const tgAttachSheet = useExpandableSheet({
@@ -1292,8 +1323,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       });
       if (!up.ok || !up.path) {
         const msg = up.error ?? '送信できませんでした。もう一度試してください';
-        setPhotoUploadError(msg);
-        props.onToast?.(msg);
+        if (mountedRef.current) {
+          setPendingPhoto(item);
+          setPhotoUploadError(msg);
+          setLocalUploadingPhotos((prev) => prev.filter((p) => p.id !== uploadId));
+        }
+        notifyChatToast(msg);
         return;
       }
       const clientMsgId = generateClientMessageUuid();
@@ -1344,7 +1379,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     }
   };
 
-  const handlePickTgPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePickTgPhotos = async (e: React.ChangeEvent<HTMLInputElement>, fromCamera = false) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = '';
     if (files.length === 0) return;
@@ -1352,7 +1387,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     const valid: Array<{ id: string; file: File; previewUrl: string; width?: number; height?: number }> = [];
     for (const rawFile of files.slice(0, 6)) {
       if (rawFile.size > 25 * 1024 * 1024) {
-        props.onToast?.('メディアは25MB以下を選択してください');
+        notifyChatToast('メディアは25MB以下を選択してください');
         continue;
       }
       if (inferChatMediaTypeFromFile(rawFile) === 'video') {
@@ -1367,7 +1402,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         });
         setUploading(false);
         if (!up.ok || !up.path) {
-          props.onToast?.(up.error ?? '動画アップロードに失敗しました');
+          notifyChatToast(up.error ?? '動画アップロードに失敗しました');
           continue;
         }
         props.onSendMessage({
@@ -1384,22 +1419,28 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         continue;
       }
       try {
-        const staged = await prepareStagedChatPhoto(rawFile, 'pick');
+        const staged = await prepareStagedChatPhoto(rawFile, fromCamera ? 'cam' : 'pick');
         void cacheDeviceGalleryFile(staged.file, props.userId || 'local');
         valid.push(staged);
       } catch {
-        props.onToast?.('画像の形式変換に失敗しました（別の写真でお試しください）');
+        notifyChatToast('画像の形式変換に失敗しました（別の写真でお試しください）');
       }
     }
     if (valid.length > 0) {
+      if (fromCamera && tgStagedPhotosRef.current.length === 0) {
+        await sendTgPhotoBatch(valid);
+        return;
+      }
       setTgStagedPhotos((prev) => [...prev, ...valid].slice(0, 8));
       setTgAttachTab('gallery');
     }
   };
 
-  const handleSendTgPhotos = async () => {
-    if (tgStagedPhotos.length === 0 || uploading) return;
-    const batch = [...tgStagedPhotos];
+  const sendTgPhotoBatch = async (
+    rawBatch: Array<{ id: string; file: File; previewUrl: string; width?: number; height?: number }>
+  ) => {
+    if (rawBatch.length === 0 || uploading) return;
+    const batch = [...rawBatch];
     const captionTrim = tgCaption.trim();
     const qMode = pendingQualityMode;
     const replySnapshot = replyTarget;
@@ -1438,6 +1479,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
     const cleanupIds = new Set(bundlePhotos ? [bundleUploadId] : batch.map((item) => item.id));
     const itemPcts = new Array<number>(batch.length).fill(0);
+    const failedItems: Array<{ id: string; file: File; previewUrl: string; width?: number; height?: number }> = [];
+    let firstUploadErr: string | null = null;
     try {
       const targetThreadId = await resolveUploadThreadId();
       const uploadedSlots: Array<{
@@ -1480,8 +1523,8 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             });
             if (!up.ok || !up.path) {
               const errMsg = up.error ?? '送信できませんでした。もう一度試してください';
-              setTgStagedUploadError(errMsg);
-              props.onToast?.(errMsg);
+              if (!firstUploadErr) firstUploadErr = errMsg;
+              failedItems.push(item);
               return;
             }
             recordRecentChatFile({
@@ -1508,6 +1551,15 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           }
         })
       );
+
+      if (failedItems.length > 0 && mountedRef.current) {
+        const errMsg = firstUploadErr ?? '送信できませんでした。もう一度試してください';
+        setTgStagedPhotos(failedItems);
+        if (captionTrim) setTgCaption(captionTrim);
+        setTgStagedUploadError(errMsg);
+        setTgAttachTab('gallery');
+        notifyChatToast(errMsg);
+      }
 
       const uploaded = uploadedSlots.filter((u): u is NonNullable<typeof u> => Boolean(u));
       if (uploaded.length === 0) {
@@ -1607,14 +1659,19 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         );
       }
     } catch {
+      const errMsg = '写真を送れませんでした。もう一度試してください';
       if (mountedRef.current) {
+        setTgStagedPhotos(batch);
+        if (captionTrim) setTgCaption(captionTrim);
+        setTgStagedUploadError(errMsg);
+        setTgAttachTab('gallery');
         setLocalUploadingPhotos((prev) => prev.filter((p) => !cleanupIds.has(p.id)));
       }
-      const errMsg = '写真を送れませんでした。もう一度試してください';
-      setTgStagedUploadError(errMsg);
-      props.onToast?.(errMsg);
+      notifyChatToast(errMsg);
     }
   };
+
+  const handleSendTgPhotos = () => sendTgPhotoBatch(tgStagedPhotos);
 
   const handlePickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -2597,11 +2654,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           }
           const isMe = m.from === 'me';
           const rxEntries = Object.entries(m.reactions ?? {}).filter(([, c]) => c > 0);
-          const isSearchMatch = Boolean(chatSearchQuery.trim() && searchMatchSet.has(m.id));
-          const isCurrentSearchMatch = Boolean(
-            isSearchMatch && searchMatchIds[activeSearchIdx] === m.id
-          );
-          const isHighlighted = highlightedMsgId === m.id || isSearchMatch;
           const incomingLabel = m.actorName || m.senderName;
 
           return (
@@ -2614,12 +2666,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               }}
               className={`relative flex flex-col ${isMe ? 'items-end' : 'items-start'} ${
                 absIdx === 0 ? '' : cluster.isClusterStart ? 'mt-2.5' : 'mt-1'
-              } transition-colors rounded-xl ${
-                highlightedMsgId === m.id || isCurrentSearchMatch
-                  ? 'bg-[#FFEFBF]/75 p-1'
-                  : isHighlighted
-                    ? 'bg-[#FFF9E7]/55 p-1'
-                    : ''
               }`}
             >
               {showDateDivider && <ChatInlineDateDivider label={dateLabel} />}
@@ -3282,8 +3328,18 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         </div>
       )}
 
+      {inlineToast && !props.onToast && (
+        <div
+          role="status"
+          className="mx-3 mb-1.5 px-3.5 py-2 rounded-2xl bg-[#191F28] text-white text-[12px] font-semibold text-center shadow-lg shrink-0"
+        >
+          {inlineToast}
+        </div>
+      )}
+
       <input ref={photoInputRef} type="file" accept={CHAT_VISUAL_MEDIA_ACCEPT} className="hidden" onChange={handlePickPhoto} />
-      <input ref={tgPhotoInputRef} type="file" accept={CHAT_VISUAL_MEDIA_ACCEPT} multiple className="hidden" onChange={handlePickTgPhotos} />
+      <input ref={tgPhotoInputRef} type="file" accept={CHAT_VISUAL_MEDIA_ACCEPT} multiple className="hidden" onChange={(e) => void handlePickTgPhotos(e)} />
+      <input ref={tgNativeCamInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => void handlePickTgPhotos(e, true)} />
       <input ref={fileInputRef} type="file" accept={CHAT_ATTACHMENT_ACCEPT} className="hidden" onChange={handlePickFile} />
 
       {props.isReadOnlyChannel ? (
@@ -3433,15 +3489,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 }`
               )} shadow-2xl`}
             >
-              <input
-                ref={tgNativeCamInputRef}
-                type="file"
-                accept={CHAT_VISUAL_MEDIA_ACCEPT}
-                capture="environment"
-                className="hidden"
-                onChange={(e) => void handlePickTgPhotos(e)}
-              />
-
               <TelegramAttachSheetHeader
                 activeTab={tgAttachTab}
                 selectedCount={tgStagedPhotos.length}
@@ -3467,7 +3514,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     permissionRequired={galleryPermissionRequired}
                     cameraReady={tgCameraReady}
                     bindVideo={bindVideo}
-                    onCaptureCamera={() => void handleCaptureTgCameraFrame()}
+                    onCaptureCamera={handleCaptureTgCameraFrame}
                     onRequestGalleryAccess={() => void requestGalleryAccess()}
                     onOpenAlbum={() => tgPhotoInputRef.current?.click()}
                     onRemoveStagedPhoto={(id) =>

@@ -76,13 +76,30 @@ test('Chat scroll, camera capture, and anti-flicker contracts hold across DM and
   const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
   const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
   const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
+  const tutorSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TutorAttachmentSheet.tsx'), 'utf8');
+  const previewHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useGalleryPreview.ts'), 'utf8');
   const uploadBubbleSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatUploadingPhotoBubble.tsx'), 'utf8');
 
-  // Camera + HEIC unification
-  assert.ok(richChatSrc.includes('captureChatCameraPhoto'));
+  // Camera + HEIC unification + Android Camera2 contention & sync gesture guards + direct camera send + failure recovery
+  assert.ok(richChatSrc.includes('triggerGalleryCameraCapture'));
   assert.ok(richChatSrc.includes('prepareStagedChatPhoto'));
-  assert.ok(attachSheetSrc.includes('captureChatCameraPhoto'));
+  assert.ok(richChatSrc.includes('pauseCameraPreview'));
+  assert.ok(richChatSrc.includes('sendTgPhotoBatch'));
+  assert.ok(richChatSrc.includes('notifyChatToast'));
+  assert.ok(richChatSrc.includes('setTgStagedPhotos(failedItems)'));
+  assert.ok(attachSheetSrc.includes('triggerGalleryCameraCapture'));
   assert.ok(attachSheetSrc.includes('prepareStagedChatPhoto'));
+  assert.ok(attachSheetSrc.includes('pauseCameraPreview'));
+  assert.ok(attachSheetSrc.includes('sendPhotoBatch'));
+  assert.ok(tutorSheetSrc.includes('triggerGalleryCameraCapture'));
+  assert.ok(tutorSheetSrc.includes('pauseCameraPreview'));
+  assert.ok(previewHookSrc.includes('nativeGallerySettled'));
+  assert.ok(previewHookSrc.includes('Camera.checkPermissions'));
+  assert.ok(previewHookSrc.includes('openPreferredCameraStream'));
+  assert.equal(/ref=\{tgNativeCamInputRef\}[^>]*CHAT_VISUAL_MEDIA_ACCEPT/.test(richChatSrc), false);
+  assert.equal(/ref=\{nativeCamInputRef\}[^>]*CHAT_VISUAL_MEDIA_ACCEPT/.test(tutorSheetSrc), false);
+  const messagesSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
+  assert.ok(messagesSrc.includes('onToast={props.onToast}'));
 
   // Keyboard resize scroll must NEVER hijack when user scrolled up
   assert.ok(richChatSrc.includes('if (userScrolledUpRef.current || !isNearBottomRef.current) return;'));

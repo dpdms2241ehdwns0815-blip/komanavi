@@ -2,6 +2,7 @@ import { withRequestTimeout } from '@/lib/requestTimeout';
 import { resolvePublicAppOrigin } from '@/lib/appUrl';
 import { invalidateCachedStoragePrefix } from '@/lib/localJsonCache';
 import { LOCAL_CHAT_DB_NAME, clearLocalChatHotCache } from '@/lib/localChatStore';
+import { dedupeOneTimeSystemMessages } from '@/lib/localChatMerge';
 import {
   applyKakaoReinstallDmPolicy,
   getOrInitChatDeviceAnchorMs,
@@ -1641,6 +1642,39 @@ export async function fetchRemoteWorkspace(
       .map((r) => r.id)
   );
   const roomIds = roomsData.map((r) => r.id);
+  type DmPeerStateRow = {
+    room_id: string;
+    active_peer_count: number;
+    pending_invite_count: number;
+    peer_withdrawn: boolean;
+    peer_left_room?: boolean;
+    peer_id?: string | null;
+    peer_name?: string | null;
+    peer_avatar_url?: string | null;
+    peer_doodle_no?: number | null;
+  };
+  type RoomMemberSelectRow = {
+    room_id: string;
+    user_id: string;
+    role: string | null;
+    last_read_at?: string | null;
+    history_cleared_at?: string | null;
+  };
+  const fetchRoomMembersRows = async (): Promise<{ data: RoomMemberSelectRow[] }> => {
+    if (!supabase) return { data: [] };
+    const res = await supabase
+      .from('chat_members')
+      .select('room_id, user_id, role, last_read_at, history_cleared_at')
+      .in('room_id', roomIds);
+    if (res.error && isMissingColumnPostgrestError(res.error)) {
+      const fb = await supabase
+        .from('chat_members')
+        .select('room_id, user_id, role, last_read_at')
+        .in('room_id', roomIds);
+      return { data: (fb.data ?? []) as RoomMemberSelectRow[] };
+    }
+    return { data: (res.data ?? []) as RoomMemberSelectRow[] };
+  };
   const [msgsRes, roomMembersRes, peerStatesRes] =
     roomIds.length > 0
       ? await Promise.all([
@@ -1649,32 +1683,19 @@ export async function fetchRemoteWorkspace(
             .select('id, room_id, sender_id, body, created_at')
             .in('room_id', roomIds)
             .order('created_at', { ascending: true }),
-          supabase
-            .from('chat_members')
-            .select('room_id, user_id, role, last_read_at')
-            .in('room_id', roomIds),
+          fetchRoomMembersRows(),
           supabase
             .rpc('get_my_dm_room_peer_states', { p_room_ids: roomIds })
             .then((res) => (res.error ? { data: null } : res)),
         ])
       : [
           { data: [] as { id: string; room_id: string; sender_id: string; body: string | null; created_at: string }[] },
-          { data: [] as { room_id: string; user_id: string; role: string | null; last_read_at?: string | null }[] },
-          { data: null as Array<{ room_id: string; active_peer_count: number; pending_invite_count: number; peer_withdrawn: boolean }> | null },
+          { data: [] as RoomMemberSelectRow[] },
+          { data: null as DmPeerStateRow[] | null },
         ];
-  const peerStateByRoom = new Map<
-    string,
-    { active_peer_count: number; pending_invite_count: number; peer_withdrawn: boolean }
-  >(
+  const peerStateByRoom = new Map<string, DmPeerStateRow>(
     Array.isArray(peerStatesRes?.data)
-      ? (
-          peerStatesRes.data as Array<{
-            room_id: string;
-            active_peer_count: number;
-            pending_invite_count: number;
-            peer_withdrawn: boolean;
-          }>
-        ).map((row) => [row.room_id, row])
+      ? (peerStatesRes.data as DmPeerStateRow[]).map((row) => [row.room_id, row])
       : []
   );
 
@@ -1693,6 +1714,7 @@ export async function fetchRemoteWorkspace(
   const membersByRoom = new Map<string, DmThreadMember[]>();
   const managersByRoom = new Map<string, string[]>();
   const myLastReadAtByRoom = new Map<string, number>();
+  const myClearedAtByRoom = new Map<string, number>();
   const peerLastReadAtByRoom = new Map<string, number>();
   for (const row of roomMembersRes.data ?? []) {
     const isAnonPeerRow = anonymousPeerRoomIds.has(row.room_id) && row.user_id !== userId;
@@ -1704,15 +1726,19 @@ export async function fetchRemoteWorkspace(
         ? '退会済みユーザー'
         : (prof?.nickname?.trim() || 'キャンパスメンバー');
     const isMgr = row.role === 'owner' || row.role === 'admin';
-    const rawReadIso = typeof (row as { last_read_at?: string | null }).last_read_at === 'string'
-      ? (row as { last_read_at?: string | null }).last_read_at
-      : null;
+    const rawReadIso = typeof row.last_read_at === 'string' ? row.last_read_at : null;
     const readAtMs = rawReadIso ? Date.parse(rawReadIso) : 0;
     if (Number.isFinite(readAtMs) && readAtMs > 0) {
       if (row.user_id === userId) {
         myLastReadAtByRoom.set(row.room_id, Math.max(myLastReadAtByRoom.get(row.room_id) ?? 0, readAtMs));
       } else {
         peerLastReadAtByRoom.set(row.room_id, Math.max(peerLastReadAtByRoom.get(row.room_id) ?? 0, readAtMs));
+      }
+    }
+    if (row.user_id === userId && typeof row.history_cleared_at === 'string') {
+      const clearedAtMs = Date.parse(row.history_cleared_at);
+      if (Number.isFinite(clearedAtMs) && clearedAtMs > 0) {
+        myClearedAtByRoom.set(row.room_id, Math.max(myClearedAtByRoom.get(row.room_id) ?? 0, clearedAtMs));
       }
     }
     const list = membersByRoom.get(row.room_id) ?? [];
@@ -1734,8 +1760,14 @@ export async function fetchRemoteWorkspace(
   }
 
   const msgsByRoom = new Map<string, DmThread['messages']>();
-  const seenOneTimeSysByRoom = new Map<string, Set<string>>();
   for (const m of msgsRes.data ?? []) {
+    const myClearedAtMs = myClearedAtByRoom.get(m.room_id) ?? 0;
+    if (myClearedAtMs > 0) {
+      const msgTs = Date.parse(m.created_at);
+      if (Number.isFinite(msgTs) && msgTs <= myClearedAtMs) {
+        continue;
+      }
+    }
     const list = msgsByRoom.get(m.room_id) ?? [];
     const decoded = decodeRemoteChatBody(m.body);
     const isSystem = decoded.extra.from === 'system';
@@ -1744,20 +1776,6 @@ export async function fetchRemoteWorkspace(
       : m.sender_id === userId
         ? 'me'
         : 'them';
-    if (isSystem) {
-      const cleanText = decoded.text.trim();
-      const isOneTimeJoin =
-        decoded.extra.sysKind === 'create' ||
-        decoded.extra.sysKind === 'join' ||
-        decoded.extra.sysKind === 'invite' ||
-        /とのトークに参加しました|グループを作成しました/.test(cleanText);
-      if (isOneTimeJoin && cleanText) {
-        const seenSet = seenOneTimeSysByRoom.get(m.room_id) ?? new Set<string>();
-        if (seenSet.has(cleanText)) continue;
-        seenSet.add(cleanText);
-        seenOneTimeSysByRoom.set(m.room_id, seenSet);
-      }
-    }
     list.push({
       id: m.id,
       senderId: m.sender_id,
@@ -1784,7 +1802,7 @@ export async function fetchRemoteWorkspace(
   const rawDmThreads: DmThread[] = roomsData
     .filter((r) => r.room_type !== 'komatomo')
     .map((r, idx) => {
-      const msgs = sortMessagesChronologically(msgsByRoom.get(r.id) ?? []);
+      const msgs = dedupeOneTimeSystemMessages(sortMessagesChronologically(msgsByRoom.get(r.id) ?? []));
       const cat: DmThread['category'] =
         r.room_type === 'circle' ? 'サークル' : r.room_type === 'notice' ? '公式・通知' : '友だち';
       const circleBadge = decodeRemoteCircleBadge(r.circle_badge);
@@ -1792,16 +1810,47 @@ export async function fetchRemoteWorkspace(
       const roomMembers = membersByRoom.get(r.id);
       const managerNames = managersByRoom.get(r.id);
       const isAnonFleaRoom = anonymousPeerRoomIds.has(r.id);
-      const directPeer =
+      const peerState = peerStateByRoom.get(r.id);
+      const activeDirectPeer =
         cat === '友だち' && !isAnonFleaRoom
           ? roomMembers?.find((member) => member.id !== userId)
           : undefined;
-      const peerState = peerStateByRoom.get(r.id);
+      const rpcDirectPeer: DmThreadMember | undefined =
+        cat === '友だち' &&
+        !isAnonFleaRoom &&
+        !activeDirectPeer &&
+        peerState &&
+        !peerState.peer_withdrawn &&
+        peerState.peer_name
+          ? {
+              id: peerState.peer_id ?? `peer_${r.id}`,
+              name: peerState.peer_name,
+              avatarUrl: peerState.peer_avatar_url ?? null,
+              sub: '友だち',
+              doodleIdx: Math.max(0, Math.min(34, (peerState.peer_doodle_no ?? 1) - 1)),
+              role: 'member',
+            }
+          : undefined;
+      const directPeer = activeDirectPeer ?? rpcDirectPeer;
+      const resolvedMembers =
+        rpcDirectPeer && roomMembers
+          ? [...roomMembers, rpcDirectPeer]
+          : roomMembers;
       const rawRoomTitle = typeof r.title === 'string' ? r.title.trim() : '';
+      const hasLivePeerState = Boolean(
+        peerState &&
+          !peerState.peer_withdrawn &&
+          (peerState.peer_name ||
+            peerState.peer_id ||
+            peerState.peer_left_room ||
+            peerState.active_peer_count > 0 ||
+            peerState.pending_invite_count > 0)
+      );
       const isWithdrawnDm =
         cat === '友だち' &&
-        (Boolean(r.peer_withdrawn) ||
-          Boolean(peerState?.peer_withdrawn) ||
+        !hasLivePeerState &&
+        (Boolean(peerState?.peer_withdrawn) ||
+          Boolean(r.peer_withdrawn) ||
           Boolean(directPeer?.isWithdrawn) ||
           (!isAnonFleaRoom &&
             !directPeer &&
@@ -1811,6 +1860,7 @@ export async function fetchRemoteWorkspace(
               rawRoomTitle === '退会済みユーザー' ||
               rawRoomTitle === '')));
       const myReadAtMs = myLastReadAtByRoom.get(r.id) ?? 0;
+      const myClearedAtMs = myClearedAtByRoom.get(r.id) ?? 0;
       const peerReadAtMs = peerLastReadAtByRoom.get(r.id) ?? 0;
       let latestIncomingMs = 0;
       for (const msg of msgs) {
@@ -1834,18 +1884,19 @@ export async function fetchRemoteWorkspace(
             ? 'フリマ取引'
             : circleBadge?.label ??
               (cat === 'サークル'
-                ? roomMembers && roomMembers.length > 0
-                  ? `メンバー: ${roomMembers.map((m) => m.name).join('・')}`
+                ? resolvedMembers && resolvedMembers.length > 0
+                  ? `メンバー: ${resolvedMembers.map((m) => m.name).join('・')}`
                   : 'グループチャット'
                 : cat),
         doodleIdx: isWithdrawnDm ? 0 : (directPeer?.doodleIdx ?? (idx * 5) % 35),
         unread: Boolean(latestIncomingMs > 0 && latestIncomingMs > myReadAtMs),
         ...(isWithdrawnDm ? { peerWithdrawn: true } : {}),
         ...(peerReadAtMs > 0 ? { peerLastReadAtMs: peerReadAtMs } : {}),
+        ...(myClearedAtMs > 0 ? { historyClearedAtMs: myClearedAtMs } : {}),
         time: formatNoticeRelativeDate(lastMsgIso),
         lastMessageAt: lastMsgIso,
         circleBadge,
-        ...(roomMembers && roomMembers.length > 0 ? { members: roomMembers } : {}),
+        ...(resolvedMembers && resolvedMembers.length > 0 ? { members: resolvedMembers } : {}),
         ...(managerNames && managerNames.length > 0 ? { managerNames } : {}),
         messages: msgs,
       };
@@ -2599,25 +2650,58 @@ export async function createRemoteChatRoom(params: {
   const cleanTitle = params.title.trim().slice(0, 48) || 'キャンパスチャット';
   const dbRoomType = params.roomType === 'friend' ? 'dm' : 'circle';
   const encodedBadge = encodeRemoteCircleBadge(params.circleBadge);
-  const { error: roomErr } = await supabase.rpc('create_chat_room_secure', {
-    p_room_id: roomId, p_university_id: params.universityId, p_room_type: dbRoomType,
-    p_title: cleanTitle, p_circle_badge: encodedBadge ?? 'none',
-  });
-  if (roomErr) return { ok: false, error: roomErr.message };
   const peerIds = Array.from(new Set(params.memberUserIds ?? [])).filter(
     (uid) => REMOTE_UUID_RE.test(uid) && uid !== params.creatorId
   );
+
+  let resolvedRoomId = roomId;
+  let reusedExistingDm = false;
   let inviteWarning = false;
-  if (peerIds.length > 0) {
-    const invited = await inviteRemoteChatMembers(roomId, peerIds);
-    if (!invited) {
-      inviteWarning = true;
+
+  if (dbRoomType === 'dm' && peerIds.length === 1) {
+    const rejoinRes = await supabase.rpc('open_or_rejoin_dm_room', {
+      p_university_id: params.universityId,
+      p_peer_id: peerIds[0],
+      p_title: cleanTitle,
+      p_room_id: roomId,
+    });
+    if (!rejoinRes.error && rejoinRes.data) {
+      const row = Array.isArray(rejoinRes.data) ? rejoinRes.data[0] : rejoinRes.data;
+      if (row && typeof (row as { room_id?: unknown }).room_id === 'string') {
+        resolvedRoomId = (row as { room_id: string }).room_id;
+        reusedExistingDm = Boolean((row as { reused?: unknown }).reused);
+      }
+    } else if (rejoinRes.error) {
+      const msg = rejoinRes.error.message ?? '';
+      if (/CHAT_USER_BLOCKED|CHAT_CREATE_FORBIDDEN|CHAT_PEER_NOT_FOUND|CHAT_INVALID_PEER/.test(msg)) {
+        return { ok: false, error: msg };
+      }
+      // Fallback for DBs where open_or_rejoin_dm_room migration isn't applied yet
+      const { error: roomErr } = await supabase.rpc('create_chat_room_secure', {
+        p_room_id: roomId, p_university_id: params.universityId, p_room_type: dbRoomType,
+        p_title: cleanTitle, p_circle_badge: encodedBadge ?? 'none',
+      });
+      if (roomErr) return { ok: false, error: roomErr.message };
+      const invited = await inviteRemoteChatMembers(roomId, peerIds);
+      if (!invited) inviteWarning = true;
+    }
+  } else {
+    const { error: roomErr } = await supabase.rpc('create_chat_room_secure', {
+      p_room_id: roomId, p_university_id: params.universityId, p_room_type: dbRoomType,
+      p_title: cleanTitle, p_circle_badge: encodedBadge ?? 'none',
+    });
+    if (roomErr) return { ok: false, error: roomErr.message };
+    if (peerIds.length > 0) {
+      const invited = await inviteRemoteChatMembers(roomId, peerIds);
+      if (!invited) {
+        inviteWarning = true;
+      }
     }
   }
   // Insert system event strictly BEFORE initial user message so DB `created_at`
   // ordering matches KakaoTalk (room creation / invite banner always precedes messages).
-  if (params.initialSystemText?.trim()) {
-    await sendRemoteDmMessage(roomId, params.creatorId, params.initialSystemText.trim(), {
+  if (!reusedExistingDm && params.initialSystemText?.trim()) {
+    await sendRemoteDmMessage(resolvedRoomId, params.creatorId, params.initialSystemText.trim(), {
       ...(params.initialSystemId ? { id: params.initialSystemId } : {}),
       from: 'system',
       sysKind: params.roomType === 'circle' ? 'create' : 'invite',
@@ -2628,20 +2712,20 @@ export async function createRemoteChatRoom(params: {
   );
   if (hasInitialMessage) {
     const msgRes = await sendRemoteDmMessage(
-      roomId,
+      resolvedRoomId,
       params.creatorId,
       (params.initialMessage ?? '').trim() || 'メディアを送信しました',
       params.initialExtra
     );
     return {
       ok: true,
-      roomId,
+      roomId: resolvedRoomId,
       messageSent: msgRes.ok,
       inviteWarning,
       ...(msgRes.ok ? {} : { error: msgRes.error }),
     };
   }
-  return { ok: true, roomId, messageSent: true, inviteWarning };
+  return { ok: true, roomId: resolvedRoomId, messageSent: true, inviteWarning };
 }
 
 export interface FleaDmRoomResult {
@@ -2735,6 +2819,10 @@ export async function listRemoteCourseReviews(courseId: string) {
 export async function leaveRemoteChatRoom(roomId: string, userId: string): Promise<boolean> {
   if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId) || !REMOTE_UUID_RE.test(userId)) {
     return false;
+  }
+  const rpcRes = await supabase.rpc('leave_chat_room_clean', { p_room_id: roomId });
+  if (!rpcRes.error) {
+    return rpcRes.data !== false;
   }
   const { error } = await supabase
     .from('chat_members')

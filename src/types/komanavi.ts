@@ -330,6 +330,7 @@ export interface ChatMessage {
   time: string;
   createdAtIso?: string;
   sysKind?: ChatSystemEventKind;
+  systemKind?: string;
   actorName?: string;
   deliveryStatus?: ChatDeliveryStatus;
   mediaType?: ChatMediaType;
@@ -381,6 +382,7 @@ export interface DmThread {
   unread: boolean;
   peerWithdrawn?: boolean;
   peerLastReadAtMs?: number;
+  historyClearedAtMs?: number;
   time: string;
   lastMessageAt?: number | string;
   officialTier?: OfficialVerificationTier;
@@ -490,6 +492,7 @@ export interface KomaMessage {
   createdAtIso?: string;
   deliveryStatus?: ChatDeliveryStatus;
   sysKind?: ChatSystemEventKind;
+  systemKind?: string;
   actorName?: string;
   scene?: KomaPhotoItem['scene'];
   label?: string;
@@ -522,6 +525,7 @@ export interface KomaThread {
   unread: boolean;
   peerWithdrawn?: boolean;
   peerLastReadAtMs?: number;
+  historyClearedAtMs?: number;
   time: string;
   messages: KomaMessage[];
 }

@@ -22,6 +22,7 @@ export interface DmThreadPrefs {
   pinned: string[];
   muted: string[];
   deleted: string[];
+  deletedAt?: Record<string, number>;
 }
 
 export interface ThreadLikeMessage {
@@ -35,6 +36,7 @@ export interface ThreadLikeMessage {
 export interface ThreadLike {
   id: string;
   unread: boolean;
+  historyClearedAtMs?: number;
   messages: ThreadLikeMessage[];
 }
 
@@ -316,6 +318,79 @@ export function createReadWatermark(
 }
 
 /**
+ * Determines whether a locally deleted thread should stay hidden.
+ * Following KakaoTalk 1:1 DM rules, a deleted room automatically resurfaces once
+ * a newer incoming message arrives after local deletion or server `historyClearedAtMs`.
+ */
+export function shouldKeepDeletedThreadHidden(
+  thread: Pick<ThreadLike, 'id' | 'historyClearedAtMs' | 'messages'>,
+  params: {
+    deletedSet: ReadonlySet<string>;
+    deletedAtMap?: Readonly<Record<string, number>>;
+    protectedSet?: ReadonlySet<string>;
+  }
+): boolean {
+  if (params.protectedSet?.has(thread.id)) return false;
+  if (!params.deletedSet.has(thread.id)) return false;
+
+  const sig = buildLastMsgSignature(thread.messages);
+  if (sig.latestIncomingMs !== null) {
+    if (typeof thread.historyClearedAtMs === 'number' && thread.historyClearedAtMs > 0) {
+      if (sig.latestIncomingMs > thread.historyClearedAtMs) return false;
+    }
+    const deletedAtMs = params.deletedAtMap?.[thread.id];
+    if (typeof deletedAtMs === 'number' && Number.isFinite(deletedAtMs) && deletedAtMs > 0) {
+      if (sig.latestIncomingMs > deletedAtMs) return false;
+    }
+  }
+  return true;
+}
+
+export function addDeletedThreadPref(
+  prefs: DmThreadPrefs,
+  id: string,
+  deletedAtMs = Date.now()
+): DmThreadPrefs {
+  const nextDeleted = prefs.deleted.includes(id) ? prefs.deleted : [...prefs.deleted, id];
+  return {
+    ...prefs,
+    deleted: nextDeleted,
+    deletedAt: { ...(prefs.deletedAt ?? {}), [id]: deletedAtMs },
+  };
+}
+
+export function removeDeletedThreadPrefs(
+  prefs: DmThreadPrefs,
+  ids: Iterable<string>
+): DmThreadPrefs {
+  const removeSet = new Set(ids);
+  if (removeSet.size === 0) return prefs;
+  let changed = false;
+  const nextDeleted = prefs.deleted.filter((id) => {
+    if (removeSet.has(id)) {
+      changed = true;
+      return false;
+    }
+    return true;
+  });
+  let nextDeletedAt = prefs.deletedAt ? { ...prefs.deletedAt } : undefined;
+  if (nextDeletedAt) {
+    for (const id of removeSet) {
+      if (id in nextDeletedAt) {
+        delete nextDeletedAt[id];
+        changed = true;
+      }
+    }
+  }
+  if (!changed) return prefs;
+  return {
+    ...prefs,
+    deleted: nextDeleted,
+    ...(nextDeletedAt ? { deletedAt: nextDeletedAt } : {}),
+  };
+}
+
+/**
  * Merges incoming/persisted threads against deletion, block, mute, active-room focus,
  * ownership (own sent message never unread), and monotonic read watermarks.
  */
@@ -323,6 +398,7 @@ export function reconcileThreadReadState<T extends ThreadLike & { profileId?: st
   threads: T[];
   watermarks: Record<string, RoomReadWatermark>;
   deletedIds?: string[];
+  deletedAtMap?: Record<string, number>;
   mutedIds?: string[];
   blockedIds?: string[];
   activeThreadId?: string | null;
@@ -337,8 +413,15 @@ export function reconcileThreadReadState<T extends ThreadLike & { profileId?: st
   const result: T[] = [];
 
   for (const t of params.threads) {
-    const isProtected = protectedSet.has(t.id);
-    if (!isProtected && deletedSet.has(t.id)) continue;
+    if (
+      shouldKeepDeletedThreadHidden(t, {
+        deletedSet,
+        deletedAtMap: params.deletedAtMap,
+        protectedSet,
+      })
+    ) {
+      continue;
+    }
     if (t.profileId && blockedSet.has(t.profileId)) continue;
     if (t.name && blockedSet.has(t.name)) continue;
 
@@ -401,14 +484,22 @@ export class MonotonicRoomReadGuard {
 }
 
 export function loadDmThreadPrefs(userId?: string | null): DmThreadPrefs {
-  if (typeof window === 'undefined') return { pinned: [], muted: [], deleted: [] };
+  if (typeof window === 'undefined') return { pinned: [], muted: [], deleted: [], deletedAt: {} };
   const scope = (userId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_');
   const key = `komanavi_dm_prefs_v1_${scope}`;
   const parsed = readCachedJson<Partial<DmThreadPrefs>>(key, {});
+  const rawDeletedAt = parsed?.deletedAt;
+  const deletedAt: Record<string, number> = {};
+  if (rawDeletedAt && typeof rawDeletedAt === 'object') {
+    for (const [k, v] of Object.entries(rawDeletedAt)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) deletedAt[k] = v;
+    }
+  }
   return {
     pinned: Array.isArray(parsed?.pinned) ? parsed.pinned : [],
     muted: Array.isArray(parsed?.muted) ? parsed.muted : [],
     deleted: Array.isArray(parsed?.deleted) ? parsed.deleted : [],
+    deletedAt,
   };
 }
 
@@ -502,6 +593,7 @@ export function aggregateUnreadState(input: UnreadAggregationInput): UnreadAggre
     threads: input.dmThreads,
     watermarks: input.dmWatermarks,
     deletedIds: input.dmPrefs.deleted,
+    deletedAtMap: input.dmPrefs.deletedAt,
     mutedIds: input.dmPrefs.muted,
     blockedIds: blockedAll,
     activeThreadId: input.activeDmId,
@@ -517,7 +609,8 @@ export function aggregateUnreadState(input: UnreadAggregationInput): UnreadAggre
     if (n.remaining <= 0) return false;
     if (!n.unread || readNoteSet.has(n.id)) return false;
     if (blockedSet.has(n.name) || blockedSet.has(n.threadId)) return false;
-    if (input.dmPrefs.deleted.includes(n.threadId) || input.dmPrefs.muted.includes(n.threadId)) return false;
+    if (!activeDmThreadIds.has(n.threadId) && input.dmPrefs.deleted.includes(n.threadId)) return false;
+    if (input.dmPrefs.muted.includes(n.threadId)) return false;
     // Ignore orphaned note if matching thread exists and was deleted
     const hadThread = input.dmThreads.some((t) => t.id === n.threadId);
     if (hadThread && !activeDmThreadIds.has(n.threadId)) return false;
@@ -528,6 +621,7 @@ export function aggregateUnreadState(input: UnreadAggregationInput): UnreadAggre
     threads: input.komaThreads,
     watermarks: input.komaWatermarks,
     deletedIds: input.komaPrefs?.deleted ?? [],
+    deletedAtMap: input.komaPrefs?.deletedAt,
     mutedIds: input.komaPrefs?.muted ?? [],
     blockedIds: blockedAll,
     activeThreadId: input.activeKthId ?? null,

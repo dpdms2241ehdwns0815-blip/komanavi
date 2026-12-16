@@ -38,15 +38,22 @@ export async function prepareStagedChatPhoto(
   };
 }
 
+export interface ChatCameraCaptureOptions {
+  onBeforeNativeCapture?: () => Promise<void> | void;
+  onAfterNativeCapture?: () => void;
+}
+
 /**
  * Captures a chat camera photo across Capacitor native (Camera.getPhoto) and Web
  * live `<video>` stream, falling back cleanly when unavailable.
  */
 export async function captureChatCameraPhoto(
   video: HTMLVideoElement | null,
-  cameraReady: boolean
+  cameraReady: boolean,
+  options?: ChatCameraCaptureOptions
 ): Promise<NativeCameraCaptureResult> {
   if (Capacitor.isNativePlatform()) {
+    let previewStopped = false;
     try {
       const perm = await requestRealOsPermission('camera');
       if (!perm.granted) {
@@ -55,6 +62,8 @@ export async function captureChatCameraPhoto(
           message: perm.message || 'カメラの許可が必要です',
         };
       }
+      await options?.onBeforeNativeCapture?.();
+      previewStopped = true;
       const { Camera, CameraResultType, CameraSource } = await import('@capacitor/camera');
       const shot = await Camera.getPhoto({
         source: CameraSource.Camera,
@@ -95,6 +104,10 @@ export async function captureChatCameraPhoto(
         };
       }
       return { status: 'fallback' };
+    } finally {
+      if (previewStopped) {
+        options?.onAfterNativeCapture?.();
+      }
     }
   }
 
@@ -130,4 +143,55 @@ export async function captureChatCameraPhoto(
   }
 
   return { status: 'fallback' };
+}
+
+/**
+ * Handles tapping the gallery camera tile while preserving synchronous user activation
+ * for Web `<input type="file" capture>` fallback and releasing Android Camera2 before native launch.
+ */
+export function triggerGalleryCameraCapture(params: {
+  video: HTMLVideoElement | null;
+  cameraReady: boolean;
+  nativeInput: HTMLInputElement | null;
+  pauseCameraPreview?: () => Promise<void> | void;
+  resumeCameraPreview?: () => void;
+  onCaptured: (item: StagedChatPhotoItem) => void;
+  onDeniedOrError: (message: string) => void;
+}): void {
+  const hasLiveWebFrame =
+    Boolean(params.video) &&
+    params.cameraReady &&
+    (params.video?.videoWidth ?? 0) > 0 &&
+    (params.video?.videoHeight ?? 0) > 0;
+
+  if (!Capacitor.isNativePlatform() && !hasLiveWebFrame) {
+    if (params.nativeInput) {
+      params.nativeInput.click();
+    } else {
+      params.onDeniedOrError('カメラを利用できません');
+    }
+    return;
+  }
+
+  void (async () => {
+    const res = await captureChatCameraPhoto(params.video, params.cameraReady, {
+      onBeforeNativeCapture: params.pauseCameraPreview,
+      onAfterNativeCapture: params.resumeCameraPreview,
+    });
+    if (res.status === 'captured') {
+      params.onCaptured(res.item);
+      return;
+    }
+    if (res.status === 'denied') {
+      params.onDeniedOrError(res.message);
+      return;
+    }
+    if (res.status === 'fallback') {
+      if (!Capacitor.isNativePlatform() && params.nativeInput) {
+        params.nativeInput.click();
+        return;
+      }
+      params.onDeniedOrError('カメラを起動できませんでした');
+    }
+  })();
 }
