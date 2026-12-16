@@ -578,63 +578,82 @@ def _collect_and_enrich_lcu_portal(
         if not need:
             continue
 
-        workers = min(max(1, base.resolve_detail_workers(univ_id=UNIV_ID)), len(need), 8)
+        workers = min(max(1, base.resolve_detail_workers(univ_id=UNIV_ID)), len(need), 12)
         buckets: List[List[Tuple[Dict[str, Any], str]]] = [[] for _ in range(workers)]
         for i, item in enumerate(need):
             buckets[i % workers].append(item)
         started = time.monotonic()
         guard = base.get_active_failure_guard()
+        import queue as _queue
 
-        def _worker_lcu(batch: List[Tuple[Dict[str, Any], str]]) -> int:
-            if not batch:
-                return 0
-            ws = _make_requests_session()
+        out_q: "_queue.Queue[Optional[Tuple[Dict[str, Any], str, Optional[int], Optional[Exception]]]]" = _queue.Queue()
+
+        def _worker_lcu(batch: List[Tuple[Dict[str, Any], str]]) -> None:
             try:
-                wres = _lcu_init_and_search(ws, lcu_base, year, sem_val)
-            except Exception:
-                return 0
-            if wres is None:
-                return 0
-            w_url, w_soup = wres
-            tf = w_soup.find("form", id="TableForm") or w_soup.select_one("form:has(input[name='rowIndex'])")
-            if tf is None:
-                return 0
-            tf_base = {i.get("name"): i.get("value") or "" for i in tf.find_all("input") if i.get("name")}
-            done_cnt = 0
-            for course, ridx in batch:
-                td = dict(tf_base)
-                td["rowIndex"] = ridx
+                if not batch:
+                    return
+                ws = _make_requests_session()
                 try:
-                    rd = ws.post(f"{lcu_base}/linkselect", data=td, headers={"Referer": w_url}, timeout=25.0)
-                    if rd.status_code >= 400:
-                        if guard:
-                            guard.record_failure(url=f"{lcu_base}/linkselect", http_status=rd.status_code)
-                        continue
-                    txt = BeautifulSoup(rd.text, "lxml").get_text("\n", strip=True)
-                    if len(txt) < 120:
-                        continue
-                    # Extract day/period/credits if present in LCU detail text
-                    if course.get("day") is None:
-                        m_dp = re.search(r"曜日・時限\s*([^\n]{1,20})", txt)
-                        if m_dp:
-                            d_p, p_p = base.parse_day_period(m_dp.group(1))
-                            if d_p is not None:
-                                course["day"], course["period"] = d_p, p_p
-                    base.enrich_course_with_detail_text(course, txt, detail_url=f"{lcu_base}/init")
-                    if guard:
-                        guard.record_success()
-                    done_cnt += 1
-                    if delay > 0 and workers == 1:
-                        time.sleep(min(delay, 0.05))
+                    wres = _lcu_init_and_search(ws, lcu_base, year, sem_val)
                 except Exception as exc:
-                    if guard:
-                        guard.record_failure(url=f"{lcu_base}/linkselect", exception=exc)
-            return done_cnt
+                    for course, _ in batch:
+                        out_q.put((course, "", None, exc))
+                    return
+                if wres is None:
+                    return
+                w_url, w_soup = wres
+                tf = w_soup.find("form", id="TableForm") or w_soup.select_one("form:has(input[name='rowIndex'])")
+                if tf is None:
+                    return
+                tf_base = {i.get("name"): i.get("value") or "" for i in tf.find_all("input") if i.get("name")}
+                for course, ridx in batch:
+                    td = dict(tf_base)
+                    td["rowIndex"] = ridx
+                    try:
+                        rd = ws.post(f"{lcu_base}/linkselect", data=td, headers={"Referer": w_url}, timeout=25.0)
+                        if rd.status_code >= 400:
+                            out_q.put((course, "", rd.status_code, None))
+                            continue
+                        txt = BeautifulSoup(rd.text, "lxml").get_text("\n", strip=True)
+                        out_q.put((course, txt, rd.status_code, None))
+                        if delay > 0 and workers == 1:
+                            time.sleep(min(delay, 0.05))
+                    except Exception as exc:
+                        out_q.put((course, "", None, exc))
+            finally:
+                out_q.put(None)
 
         enriched_slice = 0
+        active_workers = sum(1 for b in buckets if b)
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            for c_done in pool.map(_worker_lcu, buckets):
-                enriched_slice += c_done
+            futs = [pool.submit(_worker_lcu, b) for b in buckets if b]
+            done_workers = 0
+            while done_workers < active_workers:
+                item = out_q.get()
+                if item is None:
+                    done_workers += 1
+                    continue
+                course, txt, status_code, exc = item
+                if exc is not None:
+                    if guard:
+                        guard.record_failure(url=f"{lcu_base}/linkselect", exception=exc)
+                    continue
+                if (status_code and status_code >= 400) or len(txt) < 120:
+                    if guard:
+                        guard.record_failure(url=f"{lcu_base}/linkselect", http_status=status_code)
+                    continue
+                if course.get("day") is None:
+                    m_dp = re.search(r"曜日・時限\s*([^\n]{1,20})", txt)
+                    if m_dp:
+                        d_p, p_p = base.parse_day_period(m_dp.group(1))
+                        if d_p is not None:
+                            course["day"], course["period"] = d_p, p_p
+                base.enrich_course_with_detail_text(course, txt, detail_url=f"{lcu_base}/init", guard=guard)
+                if guard:
+                    guard.record_success()
+                enriched_slice += 1
+            for f in futs:
+                f.result()
         base.record_detail_elapsed(started)
         if eff_details > 0:
             details_remaining = max(0, details_remaining - enriched_slice)
@@ -771,69 +790,89 @@ def _collect_and_enrich_bus_courses(
     if eff_details > 0:
         need = need[:details_remaining] if details_remaining > 0 else []
     if need:
-        workers = min(max(1, base.resolve_detail_workers(univ_id=UNIV_ID)), len(need), 8)
+        workers = min(max(1, base.resolve_detail_workers(univ_id=UNIV_ID)), len(need), 12)
         buckets: List[List[Tuple[Dict[str, Any], str]]] = [[] for _ in range(workers)]
         for i, item in enumerate(need):
             buckets[i % workers].append(item)
         started = time.monotonic()
         fguard = base.get_active_failure_guard()
+        import queue as _queue
 
-        def _worker_bus(batch: List[Tuple[Dict[str, Any], str]]) -> int:
-            if not batch:
-                return 0
-            ws = _make_requests_session()
+        out_q: "_queue.Queue[Optional[Tuple[Dict[str, Any], str, Optional[int], Optional[Exception]]]]" = _queue.Queue()
+
+        def _worker_bus(batch: List[Tuple[Dict[str, Any], str]]) -> None:
             try:
-                wres = _bus_init_search(ws, year)
-            except Exception:
-                return 0
-            if wres is None:
-                return 0
-            w_url, w_soup = wres
-            fm1 = w_soup.find("form")
-            if fm1 is None:
-                return 0
-            act1 = urllib.parse.urljoin(w_url, fm1.get("action") or "")
-            base_d = {
-                i.get("name"): i.get("value") or ""
-                for i in fm1.find_all("input")
-                if i.get("name") and i.get("type") not in ("submit", "button", "reset", "image")
-            }
-            done_cnt = 0
-            for course, raw_code in batch:
-                dd = dict(base_d)
-                dd["ereferIndex"] = f"{raw_code}\t{course.get('academic_year') or year}"
-                dd["ERefer.x"] = "10"
-                dd["ERefer.y"] = "10"
+                if not batch:
+                    return
+                ws = _make_requests_session()
                 try:
-                    rd = ws.post(act1, data=dd, headers={"Referer": w_url}, timeout=25.0)
-                    if rd.status_code >= 400:
-                        if fguard:
-                            fguard.record_failure(url=act1, http_status=rd.status_code)
-                        continue
-                    tok_m = re.search(r'name="org\.apache\.struts\.taglib\.html\.TOKEN"\s+value="([^"]+)"', rd.text)
-                    if tok_m:
-                        base_d["org.apache.struts.taglib.html.TOKEN"] = tok_m.group(1)
-                    txt = BeautifulSoup(rd.text, "lxml").get_text("\n", strip=True)
-                    if len(txt) < 120:
-                        continue
-                    m_sem = re.search(r"履修期\s*([^\n]{1,24})", txt)
-                    if m_sem:
-                        course["semester"] = base.normalize_semester(m_sem.group(1))
-                    base.enrich_course_with_detail_text(course, txt, detail_url=BUS_ENTRY_URL)
-                    if fguard:
-                        fguard.record_success()
-                    done_cnt += 1
-                    if delay > 0 and workers == 1:
-                        time.sleep(min(delay, 0.05))
+                    wres = _bus_init_search(ws, year)
                 except Exception as exc:
-                    if fguard:
-                        fguard.record_failure(url=act1, exception=exc)
-            return done_cnt
+                    for course, _ in batch:
+                        out_q.put((course, "", None, exc))
+                    return
+                if wres is None:
+                    return
+                w_url, w_soup = wres
+                fm1 = w_soup.find("form")
+                if fm1 is None:
+                    return
+                act1 = urllib.parse.urljoin(w_url, fm1.get("action") or "")
+                base_d = {
+                    i.get("name"): i.get("value") or ""
+                    for i in fm1.find_all("input")
+                    if i.get("name") and i.get("type") not in ("submit", "button", "reset", "image")
+                }
+                for course, raw_code in batch:
+                    dd = dict(base_d)
+                    dd["ereferIndex"] = f"{raw_code}\t{course.get('academic_year') or year}"
+                    dd["ERefer.x"] = "10"
+                    dd["ERefer.y"] = "10"
+                    try:
+                        rd = ws.post(act1, data=dd, headers={"Referer": w_url}, timeout=25.0)
+                        if rd.status_code >= 400:
+                            out_q.put((course, "", rd.status_code, None))
+                            continue
+                        tok_m = re.search(r'name="org\.apache\.struts\.taglib\.html\.TOKEN"\s+value="([^"]+)"', rd.text)
+                        if tok_m:
+                            base_d["org.apache.struts.taglib.html.TOKEN"] = tok_m.group(1)
+                        txt = BeautifulSoup(rd.text, "lxml").get_text("\n", strip=True)
+                        out_q.put((course, txt, rd.status_code, None))
+                        if delay > 0 and workers == 1:
+                            time.sleep(min(delay, 0.05))
+                    except Exception as exc:
+                        out_q.put((course, "", None, exc))
+            finally:
+                out_q.put(None)
 
         enriched_bus = 0
+        active_workers = sum(1 for b in buckets if b)
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            for c_done in pool.map(_worker_bus, buckets):
-                enriched_bus += c_done
+            futs = [pool.submit(_worker_bus, b) for b in buckets if b]
+            done_workers = 0
+            while done_workers < active_workers:
+                item = out_q.get()
+                if item is None:
+                    done_workers += 1
+                    continue
+                course, txt, status_code, exc = item
+                if exc is not None:
+                    if fguard:
+                        fguard.record_failure(url=BUS_ENTRY_URL, exception=exc)
+                    continue
+                if (status_code and status_code >= 400) or len(txt) < 120:
+                    if fguard:
+                        fguard.record_failure(url=BUS_ENTRY_URL, http_status=status_code)
+                    continue
+                m_sem = re.search(r"履修期\s*([^\n]{1,24})", txt)
+                if m_sem:
+                    course["semester"] = base.normalize_semester(m_sem.group(1))
+                base.enrich_course_with_detail_text(course, txt, detail_url=BUS_ENTRY_URL, guard=fguard)
+                if fguard:
+                    fguard.record_success()
+                enriched_bus += 1
+            for f in futs:
+                f.result()
         base.record_detail_elapsed(started)
         if eff_details > 0:
             details_remaining = max(0, details_remaining - enriched_bus)

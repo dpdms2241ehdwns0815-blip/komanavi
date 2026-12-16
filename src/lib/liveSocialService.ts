@@ -231,12 +231,13 @@ export async function fetchLiveFriendNotes(universityId: string): Promise<Friend
         const remainingMin = computeStatusNoteRemainingMinutes(n.expires_at, 0, nowMs);
         if (remainingMin <= 0) return [];
         const u = userMap.get(n.user_id);
+        if (!u) return [];
         return [
           {
             id: n.id,
             threadId: n.user_id,
-            name: u?.nickname ?? '学生',
-            doodleIdx: u?.doodleIdx ?? 0,
+            name: u.nickname,
+            doodleIdx: u.doodleIdx,
             text: n.body,
             remaining: remainingMin,
             expiresAt: n.expires_at,
@@ -831,8 +832,8 @@ export async function fetchLiveKomaThreads(
       peerRows.map((u) => [
         u.id,
         {
-          name: u.nickname || '学生',
-          sub: `${u.faculty ?? ''} · ${u.grade ?? ''}`.trim(),
+          name: u.nickname?.trim() || 'キャンパスメンバー',
+          sub: [u.faculty, u.grade].filter(Boolean).join(' · '),
           doodleIdx: Math.max(0, Math.min(34, (u.doodle_no ?? 1) - 1)),
           avatarUrl: u.custom_photo_key ?? null,
         },
@@ -887,22 +888,40 @@ export async function fetchLiveKomaThreads(
     return threads.map((t) => {
       const peerId = t.user_a === myUserId ? t.user_b : t.user_a;
       const peer = peerMap.get(peerId);
+      const isWithdrawn = !peer;
       const threadMsgs = sortMessagesChronologically(msgsByThread.get(t.id) ?? []);
       const lastMsg = threadMsgs[threadMsgs.length - 1];
       return {
         id: t.id,
         profileId: peerId,
-        name: peer?.name ?? '学生',
-        avatarUrl: peer?.avatarUrl ?? null,
-        sub: peer?.sub ?? '',
-        doodleIdx: peer?.doodleIdx ?? 0,
+        name: isWithdrawn ? '退会済みユーザー' : peer.name,
+        avatarUrl: isWithdrawn ? null : (peer.avatarUrl ?? null),
+        sub: isWithdrawn ? '退会したユーザー' : peer.sub,
+        doodleIdx: isWithdrawn ? 0 : peer.doodleIdx,
         unread: Boolean(lastMsg && lastMsg.from === 'them'),
+        ...(isWithdrawn ? { peerWithdrawn: true } : {}),
         time: formatRelativeJa(lastMsg?.createdAtIso ?? t.updated_at),
         messages: threadMsgs,
       };
     });
   } catch {
     return [];
+  }
+}
+
+export async function deleteRemoteKomaThread(threadId: string, myUserId: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(threadId) || !UUID_RE.test(myUserId)) {
+    return false;
+  }
+  try {
+    const { error } = await supabase
+      .from('komatomo_threads')
+      .delete()
+      .eq('id', threadId)
+      .or(`user_a.eq.${myUserId},user_b.eq.${myUserId}`);
+    return !error;
+  } catch {
+    return false;
   }
 }
 

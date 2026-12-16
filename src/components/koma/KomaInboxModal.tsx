@@ -600,18 +600,36 @@ export function KomaInboxModal({
                     }}
                     className="kn-inbox-row px-4 py-4 flex items-center gap-3.5 cursor-pointer hover:bg-[var(--kn-surface-subtle)] transition-colors select-none"
                   >
-                    <KomaPhotoAvatar
-                      photo={profMatch ? getKomaAccountAvatarPhoto(profMatch) : undefined}
-                      doodleIdx={profMatch?.doodleIdx}
-                      name={kth.name}
-                      sizeClass="w-12 h-12 shrink-0"
-                    />
+                    {kth.peerWithdrawn ? (
+                      <div className="w-12 h-12 rounded-full bg-[#E5E8EB] text-[#8B95A1] flex items-center justify-center shrink-0">
+                        <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                          <circle cx="12" cy="7" r="4" />
+                        </svg>
+                      </div>
+                    ) : (
+                      <KomaPhotoAvatar
+                        photo={profMatch ? getKomaAccountAvatarPhoto(profMatch) : undefined}
+                        doodleIdx={profMatch?.doodleIdx}
+                        name={kth.name}
+                        sizeClass="w-12 h-12 shrink-0"
+                      />
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2 min-w-0">
                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                          <span className={`text-[15px] font-semibold text-[var(--kn-text-primary)] truncate`}>
-                            {kth.name}
+                          <span
+                            className={`text-[15px] font-semibold truncate ${
+                              kth.peerWithdrawn ? 'text-[var(--kn-text-secondary)]' : 'text-[var(--kn-text-primary)]'
+                            }`}
+                          >
+                            {kth.peerWithdrawn ? '退会済みユーザー' : kth.name}
                           </span>
+                          {kth.peerWithdrawn && (
+                            <span className="px-1.5 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-muted)] shrink-0">
+                              退会済み
+                            </span>
+                          )}
                           {isPinned && (
                             <span className="px-1.5 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0">
                               固定

@@ -369,6 +369,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
     estimatedHeight: 72,
     minItemsToVirtualize: 35,
     resetKey: threadFilter,
+    getItemKey: (t) => t.id,
   });
   const activeThread = props.activeThreadId
     ? props.dmThreads.find((t) => t.id === props.activeThreadId) ?? null
@@ -579,8 +580,13 @@ function MessagesChapterInner(props: MessagesChapterProps) {
           const absIdx = threadsStartIdx + idx;
           const lastMsg = getLatestThreadMessage(th.messages, chatNowMs);
           const isUniOfficial = th.category === '公式・通知';
+          const isWithdrawnPeer = !isUniOfficial && Boolean(th.peerWithdrawn);
           const verified = isThreadVerified(th);
-          const displayName = isUniOfficial ? `${props.uni} 学事お知らせ` : th.name;
+          const displayName = isUniOfficial
+            ? `${props.uni} 学事お知らせ`
+            : isWithdrawnPeer
+              ? '退会済みユーザー'
+              : th.name;
           const isPinned = threadPrefs.pinned.includes(th.id);
           const isMuted = threadPrefs.muted.includes(th.id);
           const showUnreadDot = hasReadableUnread(th);
@@ -689,7 +695,13 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                 </>
               ) : (
                 <>
-              <UserAvatar doodleIdx={th.doodleIdx} customPhotoUrl={th.avatarUrl} sizeClass="w-12 h-12 shrink-0" />
+              {isWithdrawnPeer ? (
+                <div className="w-12 h-12 rounded-full bg-[#E5E8EB] text-[#8B95A1] flex items-center justify-center shrink-0">
+                  <AppIcon name="user" className="w-6 h-6" />
+                </div>
+              ) : (
+                <UserAvatar doodleIdx={th.doodleIdx} customPhotoUrl={th.avatarUrl} sizeClass="w-12 h-12 shrink-0" />
+              )}
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-start justify-between gap-2.5 min-w-0">
                   <div className="flex items-center gap-x-1.5 gap-y-1 flex-wrap min-w-0 flex-1">
@@ -702,9 +714,18 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                           </svg>
                         </span>
                       )}
-                      <span className="text-[15px] leading-[1.35] truncate text-[var(--kn-text-primary)] font-semibold">
+                      <span
+                        className={`text-[15px] leading-[1.35] truncate font-semibold ${
+                          isWithdrawnPeer ? 'text-[var(--kn-text-secondary)]' : 'text-[var(--kn-text-primary)]'
+                        }`}
+                      >
                         {displayName}
                       </span>
+                      {isWithdrawnPeer && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-muted)] shrink-0">
+                          退会済み
+                        </span>
+                      )}
                       {isMuted && (
                         <span className="text-[var(--kn-text-muted)] shrink-0 inline-flex" title="通知オフ">
                           <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -760,6 +781,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               avatarUrl: activeThread.avatarUrl,
               sub: activeThread.sub,
               doodleIdx: activeThread.doodleIdx,
+              peerWithdrawn: Boolean(activeThread.peerWithdrawn),
               officialVerified: isThreadVerified(activeThread),
               circleBadge: activeThread.circleBadge,
               members: activeThread.members,
@@ -772,6 +794,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               name: draftThread!.name,
               sub: draftThread!.sub,
               doodleIdx: draftThread!.doodleIdx,
+              peerWithdrawn: false,
               officialVerified: false,
               circleBadge: draftThread!.circleBadge,
               members: draftThread!.members,
@@ -867,17 +890,25 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   partnerName={
                     currentView.category === '公式・通知'
                       ? `${props.uni} 教務・学事通知`
-                      : currentView.name
+                      : currentView.peerWithdrawn
+                        ? '退会済みユーザー'
+                        : currentView.name
                   }
                   partnerSub={
                     currentView.category === '公式・通知'
                       ? currentView.officialVerified
                         ? '公式認証アカウント · 大学教務課直接連携'
                         : '参考要約'
-                      : currentView.sub
+                      : currentView.peerWithdrawn
+                        ? '退会したユーザー'
+                        : currentView.sub
                   }
                   partnerAvatar={
-                    currentView.category === '公式・通知' ? null : (
+                    currentView.category === '公式・通知' ? null : currentView.peerWithdrawn ? (
+                      <div className="w-8 h-8 rounded-full bg-[#E5E8EB] text-[#8B95A1] flex items-center justify-center shrink-0">
+                        <AppIcon name="user" className="w-4 h-4" />
+                      </div>
+                    ) : (
                       <UserAvatar doodleIdx={currentView.doodleIdx} customPhotoUrl={currentView.avatarUrl} sizeClass="w-8 h-8" />
                     )
                   }
@@ -891,20 +922,28 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   }}
                   onMarkThreadRead={isDraft ? undefined : props.onMarkThreadRead}
                   onOpenPartnerProfile={
-                    !isDraft && currentView.category !== '公式・通知'
+                    !isDraft && currentView.category !== '公式・通知' && !currentView.peerWithdrawn
                       ? () => setPartnerProfileOpen(true)
                       : undefined
                   }
                   isGroupRoom={isGroupRoom}
                   isRoomManager={isGroupRoom && isRoomManager}
-                  isReadOnlyChannel={currentView.category === '公式・通知'}
-                  readOnlyNoticeText="配信専用チャンネルです"
+                  isReadOnlyChannel={currentView.category === '公式・通知' || Boolean(currentView.peerWithdrawn)}
+                  readOnlyNoticeText={
+                    currentView.peerWithdrawn
+                      ? '退会したユーザーとはメッセージのやり取りができません'
+                      : '配信専用チャンネルです'
+                  }
                   myMemberName={myNick}
                   myDoodleIdx={props.myDoodleIdx}
                   myAvatarUrl={props.myCustomPhotoUrl}
                   members={resolvedMembers}
                   isOfficialNoticeChannel={currentView.category === '公式・通知'}
-                  canRename={currentView.category !== '公式・通知' && (!isGroupRoom || isRoomManager)}
+                  canRename={
+                    currentView.category !== '公式・通知' &&
+                    !currentView.peerWithdrawn &&
+                    (!isGroupRoom || isRoomManager)
+                  }
                   onRenameThread={(nextName) => {
                     if (isDraft && draftThread) {
                       setDraftThread({ ...draftThread, category: 'サークル', name: nextName });
@@ -937,7 +976,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   isPinned={activeThread ? threadPrefs.pinned.includes(activeThread.id) : false}
                   onTogglePin={activeThread ? () => togglePinThread(activeThread.id) : undefined}
                   inviteCandidates={
-                    currentView.category !== '公式・通知'
+                    currentView.category !== '公式・通知' && !currentView.peerWithdrawn
                       ? friendInviteCandidates.filter(
                           (c) =>
                             !currentView.name.includes(c.name) &&

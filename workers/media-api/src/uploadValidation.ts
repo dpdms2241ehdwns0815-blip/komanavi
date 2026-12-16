@@ -6,10 +6,10 @@ export function detectImageMime(bytes: Uint8Array): string | null {
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
   if (bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((v, i) => bytes[i] === v)) return 'image/png';
   if (bytes.length >= 16 && ascii(4, 8) === 'ftyp') {
-    const brands = new Set(['heic', 'heix', 'hevc', 'hevx']);
-    if (brands.has(ascii(8, 12))) return 'image/heic';
+    const brands = new Set(['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1', 'heif', 'heis']);
+    if (brands.has(ascii(8, 12).toLowerCase())) return 'image/heic';
     for (let i = 16; i + 4 <= Math.min(bytes.length, 64); i += 4) {
-      if (brands.has(ascii(i, i + 4))) return 'image/heic';
+      if (brands.has(ascii(i, i + 4).toLowerCase())) return 'image/heic';
     }
   }
   return null;

@@ -5653,14 +5653,18 @@ function KomaNaviAppPageInner() {
                     return Promise.resolve({ threadId: tempId, remoteRoomId: null, messageSent: true });
                   }}
                   onDeleteThread={(threadId) => {
-                    const target = dmThreads.find((t) => t.id === threadId);
+                    const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
+                    const target = dmThreads.find((t) => t.id === threadId || t.id === resolvedThreadId);
                     if (target && isMandatoryUniversityNoticeThread(target)) {
                       showToast('大学の教務・学事通知は削除できません（長押しで通知オフ可能）');
                       return;
                     }
                     markDmThreadRead(threadId);
-                    setDmThreads((prev) => prev.filter((t) => t.id !== threadId));
-                    if (activeDmId === threadId) setActiveDmId(null);
+                    setDmThreads((prev) => prev.filter((t) => t.id !== threadId && t.id !== resolvedThreadId));
+                    if (activeDmId === threadId || activeDmId === resolvedThreadId) setActiveDmId(null);
+                    if (sessionUserId && UUID_RE.test(resolvedThreadId)) {
+                      void leaveRemoteChatRoom(resolvedThreadId, sessionUserId);
+                    }
                   }}
                   onLeaveThread={(threadId) => {
                     const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
@@ -6093,7 +6097,7 @@ function KomaNaviAppPageInner() {
                     const targetCheck = dmThreadsRef.current.find(
                       (t) => t.id === threadId || t.id === resolvedThreadId || t.clientTempId === threadId
                     );
-                    if (targetCheck && isMandatoryUniversityNoticeThread(targetCheck)) {
+                    if (targetCheck && (isMandatoryUniversityNoticeThread(targetCheck) || targetCheck.peerWithdrawn)) {
                       return Promise.resolve(false);
                     }
                     const sentIso = new Date().toISOString();

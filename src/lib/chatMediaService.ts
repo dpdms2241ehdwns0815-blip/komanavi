@@ -183,9 +183,31 @@ export async function uploadChatMediaFile(params: {
   let hybridError: string | undefined;
 
   if (isStaticRasterImage) {
+    if (typeof window !== 'undefined') {
+      try {
+        const { normalizeImageBlobForBrowser } = await import('@/lib/media/heicConverter');
+        const normalized = await normalizeImageBlobForBrowser(payloadBlob, payloadName);
+        if (normalized.converted) {
+          payloadBlob = normalized.blob;
+          payloadMime = normalized.blob.type || 'image/jpeg';
+          payloadName = /\.[a-z0-9]+$/i.test(payloadName)
+            ? payloadName.replace(/\.[^.]+$/, '.jpg')
+            : `${payloadName || 'photo'}.jpg`;
+        }
+      } catch (err) {
+        return {
+          ok: false,
+          previewUrl: '',
+          size: payloadBlob.size,
+          mimeType: payloadMime,
+          mode,
+          error: err instanceof Error && err.message ? '画像の形式変換に失敗しました（別の写真でお試しください）' : '画像の読み込みに失敗しました',
+        };
+      }
+    }
     try {
       const hybrid = await uploadImageHybrid({
-        file: params.file,
+        file: payloadBlob,
         purpose: 'chat',
         mode,
         threadId: params.threadId,

@@ -733,6 +733,7 @@ export function CampusGroupsAndOpenChat({
   const [openChatSearchIdx, setOpenChatSearchIdx] = useState(0);
   const isOpenChatNearBottomRef = useRef(true);
   const openChatUserScrolledUpRef = useRef(false);
+  const openChatProgrammaticScrollUntilRef = useRef(0);
   const [isOpenChatNearBottom, setIsOpenChatNearBottom] = useState(true);
   const [openChatNewCount, setOpenChatNewCount] = useState(0);
   const openChatPrependAnchorRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null);
@@ -741,6 +742,7 @@ export function CampusGroupsAndOpenChat({
   const scrollOpenChatToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
     const scroller = chatScrollRef.current;
     if (!scroller) return;
+    openChatProgrammaticScrollUntilRef.current = Date.now() + (behavior === 'smooth' ? 750 : 120);
     if (behavior === 'smooth') {
       scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
     } else {
@@ -750,6 +752,30 @@ export function CampusGroupsAndOpenChat({
     openChatUserScrolledUpRef.current = false;
     setIsOpenChatNearBottom(true);
     setOpenChatNewCount(0);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let rafId = 0;
+    const syncOpenChatOnKeyboard = () => {
+      if (openChatUserScrolledUpRef.current || !isOpenChatNearBottomRef.current) return;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        const scroller = chatScrollRef.current;
+        if (!scroller || openChatUserScrolledUpRef.current || !isOpenChatNearBottomRef.current) return;
+        openChatProgrammaticScrollUntilRef.current = Date.now() + 120;
+        scroller.scrollTop = scroller.scrollHeight;
+      });
+    };
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', syncOpenChatOnKeyboard);
+    window.addEventListener('keyboardDidShow', syncOpenChatOnKeyboard);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      vv?.removeEventListener('resize', syncOpenChatOnKeyboard);
+      window.removeEventListener('keyboardDidShow', syncOpenChatOnKeyboard);
+    };
   }, []);
   const openChatHighlightTimerRef = useRef<number | null>(null);
   const openChatPendingJumpMsgRef = useRef<{ id: string; highlight: boolean } | null>(null);
@@ -1386,16 +1412,22 @@ export function CampusGroupsAndOpenChat({
         : [],
     [activeRoom, chatNowMs]
   );
-  const openChatMediaRefs = useMemo(() => {
-    const refs: Array<string | undefined> = [];
+  const openChatMediaRefsKey = useMemo(() => {
+    const refs: string[] = [];
     for (const m of activeRoomSortedMessages) {
       if (m.mediaUrl) refs.push(m.mediaUrl);
       if (m.mediaUrls) {
-        for (const u of m.mediaUrls) refs.push(u);
+        for (const u of m.mediaUrls) {
+          if (u) refs.push(u);
+        }
       }
     }
-    return refs;
+    return refs.join('\0');
   }, [activeRoomSortedMessages]);
+  const openChatMediaRefs = useMemo(
+    () => (openChatMediaRefsKey ? openChatMediaRefsKey.split('\0') : []),
+    [openChatMediaRefsKey]
+  );
   const {
     resolvedMap: resolvedOpenChatMediaMap,
     progressMap: openChatMediaProgressMap,
@@ -1528,7 +1560,8 @@ export function CampusGroupsAndOpenChat({
     if (tailChanged && activeRoomTailId && !chatSearchQuery.trim()) {
       if (activeRoomTailIsMe || isOpenChatNearBottomRef.current) {
         if (activeRoomTailIsMe) openChatUserScrolledUpRef.current = false;
-        const raf = window.requestAnimationFrame(() => scrollOpenChatToBottom('smooth'));
+        const alreadyTightBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 28;
+        const raf = window.requestAnimationFrame(() => scrollOpenChatToBottom(alreadyTightBottom ? 'auto' : 'smooth'));
         return () => window.cancelAnimationFrame(raf);
       }
       if (!activeRoomTailIsSystem) {
@@ -4207,17 +4240,26 @@ export function CampusGroupsAndOpenChat({
               <ChatFloatingDatePill label={floatingDateLabel} visible={floatingDateVisible} />
               <div
                 ref={chatScrollRef}
+                onTouchStart={() => {
+                  openChatProgrammaticScrollUntilRef.current = 0;
+                }}
+                onWheel={() => {
+                  openChatProgrammaticScrollUntilRef.current = 0;
+                }}
                 onScroll={(e) => {
                   const el = e.currentTarget;
                   const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
                   const nearBottom = distanceFromBottom <= 160;
-                  isOpenChatNearBottomRef.current = nearBottom;
-                  if (isOpenChatNearBottom !== nearBottom) setIsOpenChatNearBottom(nearBottom);
                   if (nearBottom) {
+                    openChatProgrammaticScrollUntilRef.current = 0;
+                    isOpenChatNearBottomRef.current = true;
                     openChatUserScrolledUpRef.current = false;
+                    if (!isOpenChatNearBottom) setIsOpenChatNearBottom(true);
                     if (openChatNewCount !== 0) setOpenChatNewCount(0);
-                  } else {
+                  } else if (Date.now() >= openChatProgrammaticScrollUntilRef.current) {
+                    isOpenChatNearBottomRef.current = false;
                     openChatUserScrolledUpRef.current = true;
+                    if (isOpenChatNearBottom) setIsOpenChatNearBottom(false);
                   }
                   handleChatScroll();
                 }}
@@ -4532,15 +4574,11 @@ export function CampusGroupsAndOpenChat({
                                           src={tileSrc}
                                           alt={`${msg.fileName || '写真'} (${idx + 1})`}
                                           loading="eager"
-                                          decoding="async"
-                                          className="w-full h-full object-cover kn-media-reveal"
+                                          decoding={tileSrc.startsWith('blob:') || tileSrc.startsWith('data:') ? 'sync' : 'async'}
+                                          className="w-full h-full object-cover"
                                         />
                                       ) : (
-                                        <div
-                                          className={`w-full h-full ${
-                                            (openChatMediaProgressMap[ref] ?? 0) > 0 ? 'kn-media-shimmer' : 'bg-[#F2F4F6]'
-                                          }`}
-                                        />
+                                        <div className="w-full h-full bg-[#F2F4F6]" />
                                       )}
                                     </button>
                                   );

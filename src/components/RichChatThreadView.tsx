@@ -35,10 +35,13 @@ import {
   formatFileSizeLabel,
   getChatMediaSignedUrl,
   inferChatMediaTypeFromFile,
-  readLocalImageDimensions,
   scaleChatUploadProgress,
   uploadChatMediaFile,
 } from '@/lib/chatMediaService';
+import {
+  captureChatCameraPhoto,
+  prepareStagedChatPhoto,
+} from '@/lib/media/chatCameraHelper';
 import { generateClientMessageUuid } from '@/lib/chatEngine';
 import {
   loadChatWallpaper,
@@ -592,16 +595,22 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     setBadgeEditing(false);
   }, [props.threadId, props.circleBadge]);
 
-  const inlineMediaRefs = useMemo(() => {
-    const refs: Array<string | undefined> = [];
+  const inlineMediaRefsKey = useMemo(() => {
+    const refs: string[] = [];
     for (const m of localMessages) {
       if (m.mediaUrl) refs.push(m.mediaUrl);
       if (m.mediaUrls) {
-        for (const u of m.mediaUrls) refs.push(u);
+        for (const u of m.mediaUrls) {
+          if (u) refs.push(u);
+        }
       }
     }
-    return refs;
+    return refs.join('\0');
   }, [localMessages]);
+  const inlineMediaRefs = useMemo(
+    () => (inlineMediaRefsKey ? inlineMediaRefsKey.split('\0') : []),
+    [inlineMediaRefsKey]
+  );
   const {
     resolvedMap: resolvedMediaMap,
     progressMap: mediaProgressMap,
@@ -660,6 +669,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const [isNearBottom, setIsNearBottom] = useState(true);
   const [scrolledNewCount, setScrolledNewCount] = useState(0);
   const userScrolledUpRef = useRef(false);
+  const programmaticScrollBottomUntilRef = useRef(0);
   const prevThreadScrollKeyRef = useRef<string>('');
   const prevTailMsgIdRef = useRef<string | null>(null);
   const prependAnchorRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null);
@@ -673,6 +683,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const scrollThreadToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
     const scroller = scrollContainerRef.current;
     if (!scroller) return;
+    programmaticScrollBottomUntilRef.current = Date.now() + (behavior === 'smooth' ? 750 : 120);
     if (behavior === 'smooth') {
       scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
     } else {
@@ -798,39 +809,31 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       props.onToast?.('画像の読み込みに失敗しました');
       return;
     }
-    void cacheDeviceGalleryFile(file, props.userId || 'local');
-    const dims = await readLocalImageDimensions(file);
-    setTgStagedPhotos((prev) =>
-      [...prev, { id: targetId, file, previewUrl: URL.createObjectURL(file), width: dims?.width, height: dims?.height }].slice(0, 8)
-    );
+    try {
+      const staged = await prepareStagedChatPhoto(file, 'dev');
+      void cacheDeviceGalleryFile(staged.file, props.userId || 'local');
+      setTgStagedPhotos((prev) =>
+        [...prev, { ...staged, id: targetId }].slice(0, 8)
+      );
+    } catch {
+      props.onToast?.('画像の形式変換に失敗しました（別の写真をお試しください）');
+    }
   };
 
-  const handleCaptureTgCameraFrame = () => {
-    const video = tgCameraVideoRef.current;
-    if (!video || !tgCameraReady || video.videoWidth === 0 || video.videoHeight === 0) {
-      tgNativeCamInputRef.current?.click();
+  const handleCaptureTgCameraFrame = async () => {
+    const res = await captureChatCameraPhoto(tgCameraVideoRef.current, tgCameraReady);
+    if (res.status === 'captured') {
+      void cacheDeviceGalleryFile(res.item.file, props.userId || 'local');
+      setTgStagedPhotos((prev) => [...prev, res.item].slice(0, 8));
       return;
     }
-    const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
-    const w = Math.max(1, Math.round(video.videoWidth * scale));
-    const h = Math.max(1, Math.round(video.videoHeight * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, w, h);
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) return;
-        const fileName = `camera_${Date.now()}.jpg`;
-        const file = new File([blob], fileName, { type: 'image/jpeg' });
-        const previewUrl = URL.createObjectURL(file);
-        setTgStagedPhotos((prev) => [...prev, { id: `cam_${Date.now()}`, file, previewUrl, width: w, height: h }].slice(0, 8));
-      },
-      'image/jpeg',
-      0.88
-    );
+    if (res.status === 'denied') {
+      props.onToast?.(res.message);
+      return;
+    }
+    if (res.status === 'fallback') {
+      tgNativeCamInputRef.current?.click();
+    }
   };
 
   const tgAttachSheet = useExpandableSheet({
@@ -951,17 +954,19 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     });
   };
 
-  // Keep message list smoothly anchored above mobile soft keyboard (visualViewport + Capacitor Keyboard)
+  // Keep message list anchored above mobile soft keyboard ONLY when the user has not scrolled up.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let rafId = 0;
     const syncScrollOnKeyboard = () => {
+      if (userScrolledUpRef.current || !isNearBottomRef.current) return;
       if (rafId) cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
+        rafId = 0;
         const scroller = scrollContainerRef.current;
-        if (scroller) {
-          scroller.scrollTop = scroller.scrollHeight;
-        }
+        if (!scroller || userScrolledUpRef.current || !isNearBottomRef.current) return;
+        programmaticScrollBottomUntilRef.current = Date.now() + 120;
+        scroller.scrollTop = scroller.scrollHeight;
       });
     };
     const vv = window.visualViewport;
@@ -1196,8 +1201,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     }
     setPendingQualityMode('standard');
     setPhotoUploadError(null);
-    const dims = await readLocalImageDimensions(rawFile);
-    setPendingPhoto({ file: rawFile, previewUrl: URL.createObjectURL(rawFile), width: dims?.width, height: dims?.height });
+    try {
+      const staged = await prepareStagedChatPhoto(rawFile, 'photo');
+      setPendingPhoto({ file: staged.file, previewUrl: staged.previewUrl, width: staged.width, height: staged.height });
+    } catch {
+      props.onToast?.('画像の形式変換に失敗しました（別の写真でお試しください）');
+    }
   };
 
   const resolveUploadThreadId = async (): Promise<string> => {
@@ -1335,15 +1344,13 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         });
         continue;
       }
-      void cacheDeviceGalleryFile(rawFile, props.userId || 'local');
-      const dims = await readLocalImageDimensions(rawFile);
-      valid.push({
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        file: rawFile,
-        previewUrl: URL.createObjectURL(rawFile),
-        width: dims?.width,
-        height: dims?.height,
-      });
+      try {
+        const staged = await prepareStagedChatPhoto(rawFile, 'pick');
+        void cacheDeviceGalleryFile(staged.file, props.userId || 'local');
+        valid.push(staged);
+      } catch {
+        props.onToast?.('画像の形式変換に失敗しました（別の写真でお試しください）');
+      }
     }
     if (valid.length > 0) {
       setTgStagedPhotos((prev) => [...prev, ...valid].slice(0, 8));
@@ -1841,9 +1848,40 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   } = useVirtualListWindow(progressiveMessages, {
     scrollContainerRef,
     estimatedHeight: 76,
-    minItemsToVirtualize: 60,
+    overscanPx: 1200,
+    minItemsToVirtualize: 160,
     resetKey: `${props.threadId}::${chatSearchQuery}`,
+    getItemKey: (m) => m.id,
   });
+
+  // Re-pin bottom automatically when late-decoding images or uploading bubbles change content height while user is anchored at bottom.
+  useEffect(() => {
+    const wrapper = chatListWrapperRef.current;
+    const scroller = scrollContainerRef.current;
+    if (!wrapper || !scroller || typeof ResizeObserver === 'undefined') return;
+    let prevH = wrapper.getBoundingClientRect().height;
+    let raf = 0;
+    const ro = new ResizeObserver((entries) => {
+      const nextH = entries[0]?.contentRect.height ?? prevH;
+      const grew = Math.abs(nextH - prevH) > 2;
+      prevH = nextH;
+      if (!grew) return;
+      if (prependAnchorRef.current || userScrolledUpRef.current || !isNearBottomRef.current || chatSearchQuery.trim()) return;
+      if (raf) cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        if (!prependAnchorRef.current && !userScrolledUpRef.current && isNearBottomRef.current) {
+          programmaticScrollBottomUntilRef.current = Date.now() + 120;
+          scroller.scrollTop = scroller.scrollHeight;
+        }
+      });
+    });
+    ro.observe(wrapper);
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, [chatListWrapperRef, chatSearchQuery, props.threadId]);
 
   useEffect(() => {
     const pending = pendingScrollMsgRef.current;
@@ -1916,8 +1954,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     if (tailChanged && tailMessageId && !chatSearchQuery.trim()) {
       if (tailMessageFrom === 'me' || isNearBottomRef.current) {
         if (tailMessageFrom === 'me') userScrolledUpRef.current = false;
+        const alreadyTightBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 28;
         const raf = window.requestAnimationFrame(() => {
-          scrollThreadToBottom('smooth');
+          scrollThreadToBottom(alreadyTightBottom ? 'auto' : 'smooth');
         });
         return () => window.cancelAnimationFrame(raf);
       }
@@ -2291,17 +2330,26 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         <ChatFloatingDatePill label={floatingDateLabel} visible={floatingDateVisible} />
         <div
           ref={scrollContainerRef}
+          onTouchStart={() => {
+            programmaticScrollBottomUntilRef.current = 0;
+          }}
+          onWheel={() => {
+            programmaticScrollBottomUntilRef.current = 0;
+          }}
           onScroll={(e) => {
             const el = e.currentTarget;
             const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
             const nearBottom = distanceFromBottom <= 160;
-            isNearBottomRef.current = nearBottom;
-            if (isNearBottom !== nearBottom) setIsNearBottom(nearBottom);
             if (nearBottom) {
+              programmaticScrollBottomUntilRef.current = 0;
+              isNearBottomRef.current = true;
               userScrolledUpRef.current = false;
+              if (!isNearBottom) setIsNearBottom(true);
               if (scrolledNewCount !== 0) setScrolledNewCount(0);
-            } else {
+            } else if (Date.now() >= programmaticScrollBottomUntilRef.current) {
+              isNearBottomRef.current = false;
               userScrolledUpRef.current = true;
+              if (isNearBottom) setIsNearBottom(false);
             }
             handleChatScroll();
           }}
@@ -2473,15 +2521,11 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                                     src={tileSrc}
                                     alt={`${m.fileName || '写真'} (${idx + 1})`}
                                     loading="eager"
-                                    decoding="async"
-                                    className="w-full h-full object-cover kn-media-reveal"
+                                    decoding={tileSrc.startsWith('blob:') || tileSrc.startsWith('data:') ? 'sync' : 'async'}
+                                    className="w-full h-full object-cover"
                                   />
                                   ) : (
-                                    <div
-                                      className={`w-full h-full ${
-                                        (mediaProgressMap[ref] ?? 0) > 0 ? 'kn-media-shimmer' : 'bg-[#F2F4F6]'
-                                      }`}
-                                    />
+                                    <div className="w-full h-full bg-[#F2F4F6]" />
                                   )}
                               </button>
                             );
@@ -3212,27 +3256,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               <input
                 ref={tgNativeCamInputRef}
                 type="file"
-                accept="image/*"
+                accept={CHAT_VISUAL_MEDIA_ACCEPT}
                 capture="environment"
                 className="hidden"
-                onChange={async (e) => {
-                  const files = Array.from(e.target.files ?? []);
-                  e.target.value = '';
-                  if (files.length === 0) return;
-                  const next = await Promise.all(
-                    files.map(async (file) => {
-                      const dims = await readLocalImageDimensions(file);
-                      return {
-                        id: `cam_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-                        file,
-                        previewUrl: URL.createObjectURL(file),
-                        width: dims?.width,
-                        height: dims?.height,
-                      };
-                    })
-                  );
-                  setTgStagedPhotos((prev) => [...prev, ...next].slice(0, 8));
-                }}
+                onChange={(e) => void handlePickTgPhotos(e)}
               />
 
               <TelegramAttachSheetHeader
@@ -3260,7 +3287,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                     permissionRequired={galleryPermissionRequired}
                     cameraReady={tgCameraReady}
                     bindVideo={bindVideo}
-                    onCaptureCamera={handleCaptureTgCameraFrame}
+                    onCaptureCamera={() => void handleCaptureTgCameraFrame()}
                     onRequestGalleryAccess={() => void requestGalleryAccess()}
                     onOpenAlbum={() => tgPhotoInputRef.current?.click()}
                     onRemoveStagedPhoto={(id) =>

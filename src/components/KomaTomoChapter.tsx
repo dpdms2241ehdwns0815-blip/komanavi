@@ -31,6 +31,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
 import {
+  deleteRemoteKomaThread,
   fetchKomaRequestCooldownTimestamps,
   fetchKomaRequestStatuses,
   upsertKomaRequestStatus,
@@ -2505,6 +2506,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
               : [...deletedKthIds, kthId];
             persistKomaThreadPrefs({ deleted: nextDeleted });
             props.onMarkThreadRead(kthId);
+            if (props.userId) {
+              void deleteRemoteKomaThread(kthId, props.userId);
+            }
           }}
           onRefresh={props.onRefresh}
           onCloseInbox={() => {
@@ -2559,24 +2563,33 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   replyPreview: m.replyPreview,
                 }));
 
+                const isWithdrawnPeer = Boolean(activeThread.peerWithdrawn);
                 return (
                   <RichChatThreadView
                     key={activeThread.clientTempId || activeThread.id}
                     threadId={activeThread.id}
                     userId={props.userId}
-                    partnerName={activeThread.name}
-                    partnerSub={activeThread.sub}
+                    partnerName={isWithdrawnPeer ? '退会済みユーザー' : activeThread.name}
+                    partnerSub={isWithdrawnPeer ? '退会したユーザー' : activeThread.sub}
                     myMemberName={props.myName || 'あなた'}
                     myDoodleIdx={props.doodleIdx ?? 0}
                     myAvatarUrl={props.customPhotoUrl ?? props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
                     partnerAvatar={
-                      <KomaPhotoAvatar
-                        photo={prof ? getKomaAccountAvatarPhoto(prof) : (activeThread.avatarUrl ? { scene: 'campus_coffee', caption: '', customUrl: activeThread.avatarUrl } : undefined)}
-                        doodleIdx={prof?.doodleIdx}
-                        name={activeThread.name}
-                        sizeClass="w-8 h-8"
-                      />
+                      isWithdrawnPeer ? (
+                        <div className="w-8 h-8 rounded-full bg-[#E5E8EB] text-[#8B95A1] flex items-center justify-center shrink-0">
+                          <AppIcon name="user" className="w-4 h-4" />
+                        </div>
+                      ) : (
+                        <KomaPhotoAvatar
+                          photo={prof ? getKomaAccountAvatarPhoto(prof) : (activeThread.avatarUrl ? { scene: 'campus_coffee', caption: '', customUrl: activeThread.avatarUrl } : undefined)}
+                          doodleIdx={prof?.doodleIdx}
+                          name={activeThread.name}
+                          sizeClass="w-8 h-8"
+                        />
+                      )
                     }
+                    isReadOnlyChannel={isWithdrawnPeer}
+                    readOnlyNoticeText="退会したユーザーとはメッセージのやり取りができません"
                     mapCenter={props.mapCenter}
                     onBack={() => {
                       props.onMarkThreadRead(activeThread.id);
@@ -2591,31 +2604,40 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                       onDeleteThread={() => {
                         persistKomaThreadPrefs({ deleted: Array.from(new Set([...deletedKthIds, activeThread.id])) });
                         props.onMarkThreadRead(activeThread.id);
+                        if (props.userId) {
+                          void deleteRemoteKomaThread(activeThread.id, props.userId);
+                        }
                         setActiveKthId(null);
                         setInboxOpen(true);
                       }}
-                    onOpenPartnerProfile={() => {
-                      if (prof) openProfileSheet(prof);
-                      else setSheetProfileId(activeThread.profileId);
-                    }}
+                    onOpenPartnerProfile={
+                      isWithdrawnPeer
+                        ? undefined
+                        : () => {
+                            if (prof) openProfileSheet(prof);
+                            else setSheetProfileId(activeThread.profileId);
+                          }
+                    }
                     headerRight={
-                      <button
-                        onClick={() => props.onPromoteToMap(activeThread.id)}
-                        className={`px-3 py-1.5 kn-control text-[11px] font-bold shrink-0 transition-colors smooth-tap inline-flex items-center gap-1 ${
-                          isPromoted
-                            ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
-                            : 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
-                        }`}
-                      >
-                        {isPromoted ? (
-                          <>
-                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-status-success)] shrink-0" />
-                            <span className="truncate">マップに表示済</span>
-                          </>
-                        ) : (
-                          <span className="truncate">マップに表示</span>
-                        )}
-                      </button>
+                      isWithdrawnPeer ? undefined : (
+                        <button
+                          onClick={() => props.onPromoteToMap(activeThread.id)}
+                          className={`px-3 py-1.5 kn-control text-[11px] font-bold shrink-0 transition-colors smooth-tap inline-flex items-center gap-1 ${
+                            isPromoted
+                              ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
+                              : 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                          }`}
+                        >
+                          {isPromoted ? (
+                            <>
+                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-status-success)] shrink-0" />
+                              <span className="truncate">マップに表示済</span>
+                            </>
+                          ) : (
+                            <span className="truncate">マップに表示</span>
+                          )}
+                        </button>
+                      )
                     }
                     messages={unifiedMsgs}
                     onEnsureThreadId={

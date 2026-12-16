@@ -303,7 +303,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     setSearchOpen(false);
   }, []);
   const [miniBoardInitialName, setMiniBoardInitialName] = useState('');
-  const [obogFilterOnly, setObogFilterOnly] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const showScrollTopRef = useRef(false);
 
@@ -1278,8 +1277,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   );
 
   const hotSorted = useMemo(() => {
-    const isObOg = (p: PostItem) =>
-      Boolean(p.isObOg || /ob[・/]og|キャリア|内定|先輩/i.test(`${p.authorRankBadge ?? ''} ${p.board} ${p.title}`));
     const postsByBoard = new Map<string, PostItem[]>();
     for (const post of props.posts) {
       if (post.hidden) continue;
@@ -1292,7 +1289,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       if (p.hidden || isPostAuthorBlocked(p)) return false;
       const miniMeta = miniMetaMap[p.board];
       if (miniMeta && !canViewMiniBoardInSearch(miniMeta, miniActorId, props.isMasterUser)) return false;
-      if (obogFilterOnly && !isObOg(p)) return false;
       if (activeCourseTagFilter && p.courseTag !== activeCourseTagFilter) return false;
       return true;
     });
@@ -1319,7 +1315,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       }
       return (a.createdMinutesAgo ?? 0) - (b.createdMinutesAgo ?? 0);
     });
-  }, [activeCourseTagFilter, isPostAuthorBlocked, hotCategory, miniActorId, miniMetaMap, obogFilterOnly, props.isMasterUser, props.posts, props.uni]);
+  }, [activeCourseTagFilter, isPostAuthorBlocked, hotCategory, miniActorId, miniMetaMap, props.isMasterUser, props.posts, props.uni]);
 
   const hotTotalPages = Math.max(1, Math.ceil(hotSorted.length / HOT_PAGE_SIZE));
   const clampedHotPage = Math.min(hotPage, hotTotalPages);
@@ -1332,12 +1328,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const bq = boardSearch.trim().toLowerCase();
   const roomPosts = useMemo(() => {
     if (!activeBoardRoom) return [];
-    const isObOg = (p: PostItem) =>
-      Boolean(p.isObOg || /ob[・/]og|キャリア|内定|先輩/i.test(`${p.authorRankBadge ?? ''} ${p.board} ${p.title}`));
     const pinnedId = miniMetaMap[activeBoardRoom]?.pinnedNoticePostId;
     const raw = props.posts.filter((p) => {
       if (p.hidden || p.board !== activeBoardRoom || isPostAuthorBlocked(p)) return false;
-      if (obogFilterOnly && !isObOg(p)) return false;
       if (activeCourseTagFilter && p.courseTag !== activeCourseTagFilter) return false;
       return (
         !bq ||
@@ -1351,7 +1344,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       sorted.sort((a, b) => (a.id === pinnedId ? -1 : b.id === pinnedId ? 1 : 0));
     }
     return sorted;
-  }, [activeBoardRoom, activeCourseTagFilter, isPostAuthorBlocked, boardSort, bq, miniMetaMap, obogFilterOnly, props.posts]);
+  }, [activeBoardRoom, activeCourseTagFilter, isPostAuthorBlocked, boardSort, bq, miniMetaMap, props.posts]);
   const {
     visibleItems: progressiveRoomPosts,
     hasMore: hasMoreRoomPosts,
@@ -2462,21 +2455,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               ブロック解除 ({props.blockedAuthors!.length})
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              setObogFilterOnly((v) => !v);
-              goToHotPage(1);
-            }}
-            className={`px-2.5 py-1 rounded-[var(--kn-radius-xs)] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors smooth-tap ${
-              obogFilterOnly
-                ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold'
-                : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-            }`}
-          >
-            <AppIcon name="gradCap" className="w-3 h-3" />
-            <span>OB/OG</span>
-          </button>
           <div className="flex items-center gap-0.5 bg-[var(--kn-surface-hover)] p-0.5 rounded-full">
             {(['話題', '最新'] as const).map((cat) => (
               <button

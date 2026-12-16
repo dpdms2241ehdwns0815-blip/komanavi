@@ -92,11 +92,11 @@ export function ChatUploadingPhotoBubble({
   const effH = height || measured?.h;
   const aspectStyle: React.CSSProperties | undefined =
     effW && effH ? { aspectRatio: `${effW} / ${effH}` } : undefined;
-  const box = effW && effH ? getChatPhotoAspectSize(effW, effH, 260, 320) : null;
+  const box = effW && effH ? getChatPhotoAspectSize(effW, effH, 280, 320) : null;
 
   if (albumUrls) {
     return (
-      <div className="flex flex-col items-end mt-1.5 kn-bubble-enter">
+      <div className="flex flex-col items-end mt-1.5">
         <div className="rounded-2xl overflow-hidden w-[min(68vw,272px)] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)]">
           <div className="relative">
             <div
@@ -138,8 +138,8 @@ export function ChatUploadingPhotoBubble({
   }
 
   return (
-    <div className="flex flex-col items-end mt-1.5 kn-bubble-enter">
-      <div className="w-fit max-w-[min(78%,280px)] rounded-[18px] rounded-tr-[6px] overflow-hidden border border-line-subtle bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)]">
+    <div className="flex flex-col items-end mt-1.5">
+      <div className="w-fit max-w-[min(66vw,280px)] rounded-2xl overflow-hidden border border-line-subtle bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)]">
         <div
           style={
             box
@@ -152,6 +152,7 @@ export function ChatUploadingPhotoBubble({
           <img
             src={previewUrl}
             alt="アップロード中の写真"
+            decoding="sync"
             onLoad={(e) => {
               if (!effW || !effH) {
                 const nw = e.currentTarget.naturalWidth;
@@ -159,14 +160,14 @@ export function ChatUploadingPhotoBubble({
                 if (nw > 0 && nh > 0) setMeasured({ w: nw, h: nh });
               }
             }}
-            className="block w-auto max-w-[min(66vw,260px)] max-h-[320px] h-auto object-contain opacity-90"
+            className="block w-auto max-w-[min(66vw,280px)] max-h-[320px] h-auto object-contain opacity-90"
           />
           <div className="absolute inset-0 bg-black/25 flex items-center justify-center pointer-events-none">
             <ChatPhotoProgressBadge progress={progress} />
           </div>
         </div>
         {caption && (
-          <div className="px-3 py-1.5 text-[13px] text-ink-primary whitespace-pre-wrap max-w-[min(66vw,260px)]">
+          <div className="px-3 py-1.5 text-[13px] text-ink-primary whitespace-pre-wrap max-w-[min(66vw,280px)]">
             {caption}
           </div>
         )}
@@ -216,9 +217,12 @@ export function ChatSentPhotoThumb({
   const cachedHttp = useCachedImageSrc(src && /^https?:\/\//i.test(src) ? src : null);
   const displaySrc = src && /^https?:\/\//i.test(src) ? (cachedHttp.src || src) : src;
   const [decodedSrc, setDecodedSrc] = useState<string | null>(null);
+  const [measuredNatural, setMeasuredNatural] = useState<{ w: number; h: number } | null>(null);
   const imgElRef = React.useRef<HTMLImageElement | null>(null);
-  const box = getChatPhotoAspectSize(mediaWidth, mediaHeight, maxW, maxH);
-  const hasKnownDims = Boolean(mediaWidth && mediaHeight && mediaWidth > 0 && mediaHeight > 0);
+  const effWidth = mediaWidth && mediaWidth > 0 ? mediaWidth : measuredNatural?.w;
+  const effHeight = mediaHeight && mediaHeight > 0 ? mediaHeight : measuredNatural?.h;
+  const box = getChatPhotoAspectSize(effWidth, effHeight, maxW, maxH);
+  const hasKnownDims = Boolean(effWidth && effHeight && effWidth > 0 && effHeight > 0);
   const isInstantLocal = Boolean(
     displaySrc &&
       (displaySrc.startsWith('blob:') ||
@@ -226,7 +230,6 @@ export function ChatSentPhotoThumb({
         decodedPhotoUrlSet.has(displaySrc))
   );
   const isImageReady = Boolean(displaySrc && (isInstantLocal || decodedSrc === displaySrc));
-  const overlayProgress = displaySrc ? Math.max(downloadProgress, 92) : downloadProgress;
 
   React.useLayoutEffect(() => {
     const el = imgElRef.current;
@@ -241,7 +244,7 @@ export function ChatSentPhotoThumb({
       <div
         style={{
           width: `min(66vw, ${box.width}px)`,
-          ...(hasKnownDims ? { aspectRatio: `${mediaWidth} / ${mediaHeight}`, maxHeight: maxH } : { height: box.height }),
+          ...(hasKnownDims ? { aspectRatio: `${effWidth} / ${effHeight}`, maxHeight: maxH } : { height: box.height }),
         }}
         className="relative flex items-center justify-center bg-[#F2F4F6]"
       >
@@ -265,8 +268,8 @@ export function ChatSentPhotoThumb({
     <div
       style={
         hasKnownDims
-          ? { width: `min(66vw, ${box.width}px)`, aspectRatio: `${mediaWidth} / ${mediaHeight}`, maxHeight: maxH }
-          : undefined
+          ? { width: `min(66vw, ${box.width}px)`, aspectRatio: `${effWidth} / ${effHeight}`, maxHeight: maxH }
+          : { minWidth: 140, minHeight: 105 }
       }
       className="relative flex items-center justify-center bg-[#F2F4F6]"
     >
@@ -278,21 +281,22 @@ export function ChatSentPhotoThumb({
         height={box.height}
         unoptimized
         loading="eager"
-        decoding="async"
-        onLoad={() => {
+        decoding={isInstantLocal ? 'sync' : 'async'}
+        onLoad={(e) => {
           rememberDecodedPhotoUrl(displaySrc);
+          cachedHttp.onImageLoad();
+          if ((!mediaWidth || !mediaHeight) && e.currentTarget.naturalWidth > 0 && e.currentTarget.naturalHeight > 0) {
+            setMeasuredNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight });
+          }
           setDecodedSrc(displaySrc);
         }}
         onError={() => cachedHttp.onImageError()}
-        className={`block w-auto max-w-full max-h-[320px] h-auto object-contain transition-opacity duration-100 ${
-          isImageReady ? 'opacity-100' : 'opacity-0'
-        } ${hasKnownDims ? 'w-full h-full' : ''}`}
+        className={
+          hasKnownDims
+            ? `block w-full h-full object-contain ${isImageReady ? 'opacity-100' : 'opacity-0'}`
+            : `block w-auto max-w-full max-h-[320px] h-auto object-contain ${isImageReady ? 'opacity-100' : 'opacity-0'}`
+        }
       />
-      {!isImageReady && (
-        <div className="absolute inset-0 bg-black/20 flex items-center justify-center pointer-events-none transition-opacity duration-200">
-          <ChatPhotoProgressBadge progress={overlayProgress} />
-        </div>
-      )}
     </div>
   );
 }

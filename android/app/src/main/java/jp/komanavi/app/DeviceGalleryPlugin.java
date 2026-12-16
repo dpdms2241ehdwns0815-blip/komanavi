@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.ImageDecoder;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
@@ -134,6 +135,43 @@ public class DeviceGalleryPlugin extends Plugin {
                 ContentResolver resolver = getContext().getContentResolver();
                 String mimeType = resolver.getType(uri);
                 if (mimeType == null || mimeType.isEmpty()) mimeType = "image/jpeg";
+                String lowerMime = mimeType.toLowerCase();
+                String lowerPath = uri.toString().toLowerCase();
+                boolean isHeicLike =
+                    lowerMime.contains("heic") ||
+                    lowerMime.contains("heif") ||
+                    lowerPath.endsWith(".heic") ||
+                    lowerPath.endsWith(".heif");
+                if (isHeicLike && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    try {
+                        ImageDecoder.Source src = ImageDecoder.createSource(resolver, uri);
+                        Bitmap decoded = ImageDecoder.decodeBitmap(src, (decoder, info, source) -> {
+                            int w = info.getSize().getWidth();
+                            int h = info.getSize().getHeight();
+                            int maxSide = Math.max(w, h);
+                            if (maxSide > 2560 && maxSide > 0) {
+                                float scale = 2560f / (float) maxSide;
+                                decoder.setTargetSize(
+                                    Math.max(1, Math.round(w * scale)),
+                                    Math.max(1, Math.round(h * scale))
+                                );
+                            }
+                            decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                        });
+                        ByteArrayOutputStream jpegOut = new ByteArrayOutputStream();
+                        decoded.compress(Bitmap.CompressFormat.JPEG, 92, jpegOut);
+                        decoded.recycle();
+                        String b64 = Base64.encodeToString(jpegOut.toByteArray(), Base64.NO_WRAP);
+                        JSObject res = new JSObject();
+                        res.put("ok", true);
+                        res.put("mimeType", "image/jpeg");
+                        res.put("dataUrl", "data:image/jpeg;base64," + b64);
+                        call.resolve(res);
+                        return;
+                    } catch (Exception ignored) {
+                        // Fall back to raw bytes + JS heic2any conversion if hardware ImageDecoder fails
+                    }
+                }
                 try (InputStream in = resolver.openInputStream(uri)) {
                     if (in == null) {
                         call.reject("Unable to read image stream");

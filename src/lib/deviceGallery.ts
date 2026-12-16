@@ -289,8 +289,13 @@ export async function resolveDeviceGalleryFile(item: DeviceGalleryPhotoItem): Pr
       if (res.ok && res.dataUrl) {
         const fetched = await fetch(res.dataUrl);
         const blob = await fetched.blob();
-        return new File([blob], item.fileName || 'photo.jpg', {
-          type: res.mimeType || item.mimeType || 'image/jpeg',
+        const resolvedMime = res.mimeType || item.mimeType || 'image/jpeg';
+        const resolvedName =
+          resolvedMime === 'image/jpeg' && /\.(heic|heif|hif)$/i.test(item.fileName || '')
+            ? (item.fileName || 'photo.jpg').replace(/\.[^.]+$/, '.jpg')
+            : item.fileName || 'photo.jpg';
+        return new File([blob], resolvedName, {
+          type: resolvedMime,
           lastModified: item.modifiedMs || Date.now(),
         });
       }

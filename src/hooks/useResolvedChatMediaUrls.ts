@@ -59,9 +59,15 @@ export function useResolvedChatMediaState(
     };
   }, []);
 
+  const rawRefsSignature = rawRefs.filter((r): r is string => Boolean(r)).join('\0');
+  const stableRefs = useMemo(
+    () => (rawRefsSignature ? rawRefsSignature.split('\0') : []),
+    [rawRefsSignature]
+  );
+
   const syncResolved = useMemo(() => {
     const hits: Record<string, string> = {};
-    for (const ref of rawRefs) {
+    for (const ref of stableRefs) {
       if (!ref || isDirectPlayableMediaUrl(ref)) continue;
       const cached = getChatMediaCachedUrlSync(ref, { preferThumb });
       if (cached && isDirectPlayableMediaUrl(cached)) {
@@ -69,7 +75,7 @@ export function useResolvedChatMediaState(
       }
     }
     return hits;
-  }, [rawRefs, preferThumb]);
+  }, [stableRefs, preferThumb]);
 
   const mergedMap = useMemo(() => {
     if (Object.keys(syncResolved).length === 0) return resolvedMap;
@@ -78,13 +84,13 @@ export function useResolvedChatMediaState(
 
   const pendingRefs = useMemo(() => {
     const unique = new Set<string>();
-    for (const ref of rawRefs) {
+    for (const ref of stableRefs) {
       if (!ref || isDirectPlayableMediaUrl(ref)) continue;
       if (mergedMap[ref]) continue;
       unique.add(ref);
     }
     return Array.from(unique);
-  }, [rawRefs, mergedMap]);
+  }, [stableRefs, mergedMap]);
 
   useEffect(() => {
     const now = Date.now();

@@ -385,7 +385,7 @@ async function encodeWithWorker(
       clearTimeout(timeout);
       worker.removeEventListener('message', onMsg);
       if (!ev.data.ok || !ev.data.buffer || !ev.data.mimeType) {
-        disableWorker();
+        // Keep the worker alive for future standard images if only this input failed to decode (e.g. HEIC).
         resolve(null);
         return;
       }
@@ -575,12 +575,26 @@ export async function processImageForUpload(
   const thumbSpec = MEDIA_TIER_SPEC[purpose].thumb;
 
   return enqueueImageTask(async () => {
+    let sourceBlob = fileOrBlob;
+    if (typeof window !== 'undefined') {
+      try {
+        const { normalizeImageBlobForBrowser } = await import('./heicConverter');
+        const normalized = await normalizeImageBlobForBrowser(
+          fileOrBlob,
+          typeof File !== 'undefined' && fileOrBlob instanceof File ? fileOrBlob.name : undefined
+        );
+        sourceBlob = normalized.blob;
+      } catch {
+        // Proceed with original blob if browser/runtime handles it natively
+      }
+    }
+
     let usedWorker = false;
-    let mainEncoded = await encodeWithWorker(fileOrBlob, mainSpec);
+    let mainEncoded = await encodeWithWorker(sourceBlob, mainSpec);
     if (mainEncoded) {
       usedWorker = true;
     } else {
-      mainEncoded = await encodeWithMainThreadCanvas(fileOrBlob, mainSpec);
+      mainEncoded = await encodeWithMainThreadCanvas(sourceBlob, mainSpec);
     }
 
     const encodeThumb = async () => {

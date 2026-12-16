@@ -365,6 +365,7 @@ export interface DmThreadMember {
   sub: string;
   doodleIdx: number;
   role: 'manager' | 'member';
+  isWithdrawn?: boolean;
 }
 
 export interface DmThread {
@@ -377,6 +378,7 @@ export interface DmThread {
   sub: string;
   doodleIdx: number;
   unread: boolean;
+  peerWithdrawn?: boolean;
   peerLastReadAtMs?: number;
   time: string;
   lastMessageAt?: number | string;
@@ -517,6 +519,7 @@ export interface KomaThread {
   sub: string;
   doodleIdx: number;
   unread: boolean;
+  peerWithdrawn?: boolean;
   peerLastReadAtMs?: number;
   time: string;
   messages: KomaMessage[];

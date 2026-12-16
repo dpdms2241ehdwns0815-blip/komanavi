@@ -110,12 +110,13 @@ function findNearestScrollContainer(el: HTMLElement | null): HTMLElement | null 
   return null;
 }
 
-interface UseVirtualListWindowOptions {
+interface UseVirtualListWindowOptions<T = unknown> {
   estimatedHeight?: number;
   overscanPx?: number;
   minItemsToVirtualize?: number;
   resetKey?: string | number | null;
   scrollContainerRef?: React.RefObject<HTMLElement | null>;
+  getItemKey?: (item: T, index: number) => string | number;
 }
 
 /**
@@ -130,28 +131,35 @@ export function useVirtualListWindow<T>(
     minItemsToVirtualize = 45,
     resetKey = null,
     scrollContainerRef,
-  }: UseVirtualListWindowOptions = {}
+    getItemKey,
+  }: UseVirtualListWindowOptions<T> = {}
 ) {
   const listWrapperRef = useRef<HTMLDivElement | null>(null);
-  const measuredHeightsRef = useRef<number[]>([]);
+  const measuredHeightsByKeyRef = useRef<Map<string, number>>(new Map());
+  const itemKeysRef = useRef<string[]>([]);
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
-  const rowNodeIndexMapRef = useRef<WeakMap<Element, number>>(new WeakMap());
+  const rowNodeKeyMapRef = useRef<WeakMap<Element, string>>(new WeakMap());
   const [viewportMetrics, setViewportMetrics] = useState({ scrollTop: 0, viewportHeight: 844 });
   const [measureVersion, setMeasureVersion] = useState(0);
 
   const prevWindowResetKeyRef = useRef(resetKey);
 
-  if (measuredHeightsRef.current.length !== items.length) {
-    measuredHeightsRef.current.length = items.length;
-  }
+  const itemKeys = useMemo(
+    () =>
+      items.map((item, idx) =>
+        getItemKey ? String(getItemKey(item, idx)) : `__idx_${idx}`
+      ),
+    [items, getItemKey]
+  );
+  itemKeysRef.current = itemKeys;
 
   useEffect(() => {
-    measuredHeightsRef.current = new Array(items.length).fill(0);
     if (prevWindowResetKeyRef.current !== resetKey) {
       prevWindowResetKeyRef.current = resetKey;
+      measuredHeightsByKeyRef.current.clear();
       setViewportMetrics((prev) => ({ ...prev, scrollTop: 0 }));
     }
-  }, [resetKey, items.length]);
+  }, [resetKey]);
 
   useEffect(() => {
     const scroller = scrollContainerRef?.current ?? findNearestScrollContainer(listWrapperRef.current);
@@ -168,7 +176,7 @@ export function useVirtualListWindow<T>(
       const nextScrollTop = Math.max(0, scroller.scrollTop - wrapperOffsetTop);
       const nextViewportHeight = scroller.clientHeight || 844;
       setViewportMetrics((prev) =>
-        Math.abs(prev.scrollTop - nextScrollTop) < 32 && Math.abs(prev.viewportHeight - nextViewportHeight) < 8
+        Math.abs(prev.scrollTop - nextScrollTop) < 28 && Math.abs(prev.viewportHeight - nextViewportHeight) < 8
           ? prev
           : { scrollTop: nextScrollTop, viewportHeight: nextViewportHeight }
       );
@@ -199,11 +207,12 @@ export function useVirtualListWindow<T>(
     const ro = new ResizeObserver((entries) => {
       let changed = false;
       for (const entry of entries) {
-        const idx = rowNodeIndexMapRef.current.get(entry.target);
-        if (idx === undefined) continue;
+        const key = rowNodeKeyMapRef.current.get(entry.target);
+        if (!key) continue;
         const nextH = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
-        if (nextH > 0 && Math.abs((measuredHeightsRef.current[idx] ?? 0) - nextH) > 2) {
-          measuredHeightsRef.current[idx] = nextH;
+        const prevH = measuredHeightsByKeyRef.current.get(key) ?? 0;
+        if (nextH > 0 && Math.abs(prevH - nextH) > 2) {
+          measuredHeightsByKeyRef.current.set(key, nextH);
           changed = true;
         }
       }
@@ -226,39 +235,40 @@ export function useVirtualListWindow<T>(
     (absoluteIndex: number) => (node: HTMLElement | null) => {
       const ro = resizeObserverRef.current;
       if (!node) return;
-      rowNodeIndexMapRef.current.set(node, absoluteIndex);
+      const key = itemKeysRef.current[absoluteIndex];
+      if (!key) return;
+      rowNodeKeyMapRef.current.set(node, key);
       const h = Math.round(node.getBoundingClientRect().height);
-      if (h > 0 && measuredHeightsRef.current[absoluteIndex] !== h) {
-        measuredHeightsRef.current[absoluteIndex] = h;
+      if (h > 0 && Math.abs((measuredHeightsByKeyRef.current.get(key) ?? 0) - h) > 2) {
+        measuredHeightsByKeyRef.current.set(key, h);
       }
       ro?.observe(node);
     },
     []
   );
 
-  const windowRange = useMemo(
-    () => {
-      void measureVersion;
-      return computeVirtualWindow({
-        totalCount: items.length,
-        itemHeights: measuredHeightsRef.current,
-        estimatedHeight,
-        scrollTop: viewportMetrics.scrollTop,
-        viewportHeight: viewportMetrics.viewportHeight,
-        overscanPx,
-        minItemsToVirtualize,
-      });
-    },
-    [
-      measureVersion,
-      items.length,
+  const windowRange = useMemo(() => {
+    void measureVersion;
+    const heights = itemKeys.map((key) => measuredHeightsByKeyRef.current.get(key) ?? 0);
+    return computeVirtualWindow({
+      totalCount: items.length,
+      itemHeights: heights,
       estimatedHeight,
-      viewportMetrics.scrollTop,
-      viewportMetrics.viewportHeight,
+      scrollTop: viewportMetrics.scrollTop,
+      viewportHeight: viewportMetrics.viewportHeight,
       overscanPx,
       minItemsToVirtualize,
-    ]
-  );
+    });
+  }, [
+    measureVersion,
+    items.length,
+    itemKeys,
+    estimatedHeight,
+    viewportMetrics.scrollTop,
+    viewportMetrics.viewportHeight,
+    overscanPx,
+    minItemsToVirtualize,
+  ]);
 
   const virtualItems = useMemo(
     () =>

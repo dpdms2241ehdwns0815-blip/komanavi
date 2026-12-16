@@ -10,6 +10,7 @@ import { useCachedImageSrc } from '@/hooks/useCachedImageSrc';
 export function CachedNextImage({
   src,
   alt,
+  onLoad,
   onError,
   ...rest
 }: Omit<ImageProps, 'src'> & { src: string }) {
@@ -20,6 +21,10 @@ export function CachedNextImage({
       {...rest}
       src={cached.src || src}
       alt={alt}
+      onLoad={(e) => {
+        cached.onImageLoad();
+        onLoad?.(e);
+      }}
       onError={(e) => {
         cached.onImageError();
         onError?.(e);
@@ -34,6 +39,7 @@ export function CachedNextImage({
 export function CachedNativeImg({
   src,
   alt = '',
+  onLoad,
   onError,
   ...rest
 }: React.ImgHTMLAttributes<HTMLImageElement> & { src: string }) {
@@ -45,6 +51,10 @@ export function CachedNativeImg({
       {...rest}
       src={cached.src || src}
       alt={alt}
+      onLoad={(e) => {
+        cached.onImageLoad();
+        onLoad?.(e);
+      }}
       onError={(e) => {
         cached.onImageError();
         onError?.(e);

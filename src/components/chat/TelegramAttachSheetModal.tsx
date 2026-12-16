@@ -20,10 +20,13 @@ import {
   finalizeChatPhotoUploadProgress,
   formatFileSizeLabel,
   inferChatMediaTypeFromFile,
-  readLocalImageDimensions,
   scaleChatUploadProgress,
   uploadChatMediaFile,
 } from '@/lib/chatMediaService';
+import {
+  captureChatCameraPhoto,
+  prepareStagedChatPhoto,
+} from '@/lib/media/chatCameraHelper';
 import { generateClientMessageUuid } from '@/lib/chatEngine';
 import { ChatLocationPicker } from '@/components/chat/ChatLocationPicker';
 import { buildMeetupText } from '@/lib/meetupMessage';
@@ -173,38 +176,31 @@ export function TelegramAttachSheetModal({
       onToast?.('画像の読み込みに失敗しました');
       return;
     }
-    void cacheDeviceGalleryFile(file, userId || 'local');
-    const dims = await readLocalImageDimensions(file);
-    setStagedPhotos((prev) =>
-      [...prev, { id: targetId, file, previewUrl: URL.createObjectURL(file), width: dims?.width, height: dims?.height }].slice(0, 8)
-    );
+    try {
+      const staged = await prepareStagedChatPhoto(file, 'dev');
+      void cacheDeviceGalleryFile(staged.file, userId || 'local');
+      setStagedPhotos((prev) =>
+        [...prev, { ...staged, id: targetId }].slice(0, 8)
+      );
+    } catch {
+      onToast?.('画像の形式変換に失敗しました（別の写真をお試しください）');
+    }
   };
 
-  const captureCameraFrame = () => {
-    const video = cameraVideoRef.current;
-    if (!video || !cameraReady || video.videoWidth === 0 || video.videoHeight === 0) {
-      nativeCamInputRef.current?.click();
+  const captureCameraFrame = async () => {
+    const res = await captureChatCameraPhoto(cameraVideoRef.current, cameraReady);
+    if (res.status === 'captured') {
+      void cacheDeviceGalleryFile(res.item.file, userId || 'local');
+      setStagedPhotos((prev) => [...prev, res.item].slice(0, 8));
       return;
     }
-    const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
-    const w = Math.max(1, Math.round(video.videoWidth * scale));
-    const h = Math.max(1, Math.round(video.videoHeight * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, w, h);
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) return;
-        const file = new File([blob], `camera_${Date.now()}.jpg`, { type: 'image/jpeg' });
-        const previewUrl = URL.createObjectURL(file);
-        setStagedPhotos((prev) => [...prev, { id: `cam_${Date.now()}`, file, previewUrl, width: w, height: h }].slice(0, 8));
-      },
-      'image/jpeg',
-      0.88
-    );
+    if (res.status === 'denied') {
+      onToast?.(res.message);
+      return;
+    }
+    if (res.status === 'fallback') {
+      nativeCamInputRef.current?.click();
+    }
   };
 
   const handleStageGalleryFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -243,15 +239,13 @@ export function TelegramAttachSheetModal({
         onChangeTab(null);
         return;
       }
-      void cacheDeviceGalleryFile(rawFile, userId || 'local');
-      const dims = await readLocalImageDimensions(rawFile);
-      nextPhotos.push({
-        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        file: rawFile,
-        previewUrl: URL.createObjectURL(rawFile),
-        width: dims?.width,
-        height: dims?.height,
-      });
+      try {
+        const staged = await prepareStagedChatPhoto(rawFile, 'pick');
+        void cacheDeviceGalleryFile(staged.file, userId || 'local');
+        nextPhotos.push(staged);
+      } catch {
+        onToast?.('画像の形式変換に失敗しました（別の写真でお試しください）');
+      }
     }
     if (nextPhotos.length > 0) {
       setStagedPhotos((prev) => [...prev, ...nextPhotos].slice(0, 8));
@@ -611,7 +605,7 @@ export function TelegramAttachSheetModal({
                 permissionRequired={galleryPermissionRequired}
                 cameraReady={cameraReady}
                 bindVideo={bindVideo}
-                onCaptureCamera={captureCameraFrame}
+                onCaptureCamera={() => void captureCameraFrame()}
                 onRequestGalleryAccess={() => void requestGalleryAccess()}
                 onOpenAlbum={() => galleryInputRef.current?.click()}
                 onRemoveStagedPhoto={(id) =>
