@@ -18,25 +18,23 @@ import {
   upsertCampusLocationPing,
   type LiveLocationPingRow,
 } from '@/lib/liveLocationAndPush';
-import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import {
-  TIMED_LOCATION_DURATION_OPTIONS,
   formatTimedLocationRemaining,
-  getTimedLocationShareStatus,
-  isTimedLocationActive,
-  markTimedLocationDisclosureAccepted,
-  startTimedLocationShare,
-  stopTimedLocationShare,
-  subscribeTimedLocationShareState,
-  updateTimedLocationShareConfig,
   type TimedLocationDurationMinutes,
-  type TimedLocationShareStatus,
 } from '@/lib/timedLocationShare';
+import {
+  formatLocationRadiusLabel as formatRadiusLabel,
+  useTimedLocationShareController,
+} from '@/hooks/useTimedLocationShareController';
 import { isDemoMapPinId } from '@/data/seed';
 import { IS_DEMO_SEED_ENABLED, shouldPreserveQaDemoData } from '@/data/seedCore';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
-import { TossActionPopup } from '@/components/TossActionPopup';
+import {
+  TimedLocationControlPopup,
+  TimedLocationShareModal,
+} from '@/components/map/TimedLocationShareModal';
 import {
   TransitFavoriteConfirmModal,
   type PendingTransitFavoriteDraft,
@@ -113,27 +111,12 @@ interface MapChapterProps {
   onOpenCourseSearchForUni?: (uniName: string, liveCourses: LiveCourseV6[]) => void;
 }
 
-function formatRadiusLabel(meters: MapRadiusMeters): string {
-  return meters >= 1000 ? `${(meters / 1000).toString().replace(/\.0$/, '')}km` : `${meters}m`;
-}
-
 function MapChapterInner(props: MapChapterProps) {
   const sharingDisplay = props.sharingDisplay ?? props.locationSharing;
   const [liveCampuses, setLiveCampuses] = useState<LiveCampusV6[]>([]);
   const [livePings, setLivePings] = useState<LiveLocationPingRow[]>([]);
-  const [timedStatus, setTimedStatus] = useState<TimedLocationShareStatus | null>(null);
-  const [timedPickerOpen, setTimedPickerOpen] = useState(false);
-  const [selectedDuration, setSelectedDuration] = useState<TimedLocationDurationMinutes>(60);
-  const [timedControlOpen, setTimedControlOpen] = useState(false);
-  const [timedStarting, setTimedStarting] = useState(false);
-  const [timedTickNow, setTimedTickNow] = useState<number>(() => Date.now());
-  const timedShareActive = isTimedLocationActive(timedStatus, timedTickNow);
-  const timedShareActiveRef = useRef(timedShareActive);
-  timedShareActiveRef.current = timedShareActive;
   const [stationModalOpen, setStationModalOpen] = useState(false);
   useOverlayLock(stationModalOpen, () => setStationModalOpen(false));
-  useOverlayLock(timedPickerOpen, () => setTimedPickerOpen(false));
-  useOverlayLock(timedControlOpen, () => setTimedControlOpen(false));
   const stationSheet = useExpandableSheet({ onClose: () => setStationModalOpen(false) });
   const [customLineInput, setCustomLineInput] = useState('');
   const [pendingTransitAdd, setPendingTransitAdd] = useState<PendingTransitFavoriteDraft | null>(null);
@@ -472,208 +455,40 @@ function MapChapterInner(props: MapChapterProps) {
   const watchCenterLat = outerCircle?.center[0] ?? null;
   const watchCenterLng = outerCircle?.center[1] ?? null;
 
-  const setLocationSharingRef = useRef(props.onSetLocationSharing);
-  setLocationSharingRef.current = props.onSetLocationSharing;
-  const locationSharingRef = useRef(props.locationSharing);
-  locationSharingRef.current = props.locationSharing;
-
-  // Hydrate Android Foreground Service (or web fallback) timed sharing status & listen for notification Stop / expiry
-  useEffect(() => {
-    if (props.isGuest || !props.userId) {
-      setTimedStatus(null);
-      return;
-    }
-    let cancelled = false;
-    const syncStatus = async () => {
-      const next = await getTimedLocationShareStatus(props.userId);
-      if (cancelled) return;
-      setTimedTickNow(Date.now());
-      setTimedStatus(next.active ? next : null);
-      // If a timed session expired or was stopped from notification bar while backgrounded, sync switch OFF
-      if (!next.active && timedShareActiveRef.current && locationSharingRef.current) {
-        void setLocationSharingRef.current?.(false);
-      }
-    };
-    void syncStatus();
-    const unsub = subscribeTimedLocationShareState((next) => {
-      if (cancelled) return;
-      setTimedTickNow(Date.now());
-      setTimedStatus(next.active ? next : null);
-      if (
-        !next.active &&
-        (next.reason === 'notification_stop' || next.reason === 'expired' || next.reason === 'auth_expired') &&
-        locationSharingRef.current
-      ) {
-        void setLocationSharingRef.current?.(false);
-      }
-    });
-    const onVis = () => {
-      if (!document.hidden) void syncStatus();
-    };
-    document.addEventListener('visibilitychange', onVis);
-    return () => {
-      cancelled = true;
-      unsub();
-      document.removeEventListener('visibilitychange', onVis);
-    };
-  }, [props.isGuest, props.userId]);
-
-  // Keep remaining-time label fresh and auto-stop when timer hits 0
-  useEffect(() => {
-    if (!timedStatus?.active || !timedStatus.expiresAtMs) return;
-    const remaining = timedStatus.expiresAtMs - Date.now();
-    if (remaining <= 0) {
-      setTimedStatus(null);
-      void stopTimedLocationShare('expired');
-      if (locationSharingRef.current) {
-        void setLocationSharingRef.current?.(false);
-      }
-      return;
-    }
-    const tickId = window.setInterval(() => {
-      setTimedTickNow(Date.now());
-    }, 15_000);
-    const expireId = window.setTimeout(() => {
-      setTimedStatus(null);
-      void stopTimedLocationShare('expired');
-      if (locationSharingRef.current) {
-        void setLocationSharingRef.current?.(false);
-      }
-    }, remaining + 500);
-    return () => {
-      window.clearInterval(tickId);
-      window.clearTimeout(expireId);
-    };
-  }, [timedStatus]);
-
-  // Stop timed foreground service immediately if locationSharing is turned OFF externally (e.g. Settings)
-  useEffect(() => {
-    if (!props.locationSharing && timedStatus?.active) {
-      setTimedStatus(null);
-      void stopTimedLocationShare('user_stopped');
-    }
-  }, [props.locationSharing, timedStatus?.active]);
-
-  // Keep running Android foreground service synced with campus, radius, nickname, and refreshed JWT
-  useEffect(() => {
-    if (!timedShareActive || watchCenterLat === null || watchCenterLng === null || !activeKey) return;
-    void updateTimedLocationShareConfig({
-      campusName: activeKey,
-      centerLat: watchCenterLat,
-      centerLng: watchCenterLng,
-      radiusMeters: props.radiusMeters,
-      nickname: props.nickname || '学生',
-      doodleIdx: props.doodleIdx ?? 0,
-    });
-  }, [timedShareActive, activeKey, watchCenterLat, watchCenterLng, props.radiusMeters, props.nickname, props.doodleIdx]);
-
-  useEffect(() => {
-    if (!timedShareActive || !isSupabaseConfigured || !supabase) return;
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.access_token) {
-        void updateTimedLocationShareConfig({ accessToken: session.access_token });
-      }
-    });
-    return () => {
-      data.subscription.unsubscribe();
-    };
-  }, [timedShareActive]);
-
-  const handleConfirmTimedShareStart = async (durationMinutes: TimedLocationDurationMinutes) => {
-    if (timedStarting || props.isGuest) return;
-    setTimedStarting(true);
-    try {
-      markTimedLocationDisclosureAccepted(props.userId);
-      const allowed = props.onSetLocationSharing
-        ? await props.onSetLocationSharing(true)
-        : (props.onToggleLocation(), true);
-      if (allowed === false) {
-        return;
-      }
-      if (props.userId && activeKey && watchCenterLat !== null && watchCenterLng !== null) {
-        const started = await startTimedLocationShare({
-          userId: props.userId,
-          universityId: ownUniId,
-          campusName: activeKey,
-          nickname: props.nickname || '学生',
-          doodleIdx: props.doodleIdx ?? 0,
-          centerLat: watchCenterLat,
-          centerLng: watchCenterLng,
-          radiusMeters: props.radiusMeters,
-          durationMinutes,
-        });
-        if (started.ok) {
-          setTimedTickNow(Date.now());
-          setTimedStatus(started.status);
-        }
-      }
-      setTimedPickerOpen(false);
-    } finally {
-      setTimedStarting(false);
-    }
-  };
-
-  const handleExtendTimedShare = async (durationMinutes: TimedLocationDurationMinutes) => {
-    setTimedControlOpen(false);
-    if (!props.userId || !activeKey || watchCenterLat === null || watchCenterLng === null) return;
-    if (timedShareActive) {
-      const updated = await updateTimedLocationShareConfig({
-        campusName: activeKey,
-        centerLat: watchCenterLat,
-        centerLng: watchCenterLng,
-        radiusMeters: props.radiusMeters,
-        nickname: props.nickname || '学生',
-        doodleIdx: props.doodleIdx ?? 0,
-        durationMinutes,
-      });
-      if (updated) {
-        setTimedTickNow(Date.now());
-        setTimedStatus(updated);
-        return;
-      }
-    }
-    const started = await startTimedLocationShare({
-      userId: props.userId,
-      universityId: ownUniId,
-      campusName: activeKey,
-      nickname: props.nickname || '学生',
-      doodleIdx: props.doodleIdx ?? 0,
-      centerLat: watchCenterLat,
-      centerLng: watchCenterLng,
-      radiusMeters: props.radiusMeters,
-      durationMinutes,
-    });
-    if (started.ok) {
-      setTimedTickNow(Date.now());
-      setTimedStatus(started.status);
-    }
-  };
-
-  const handleStopTimedShare = async () => {
-    setTimedControlOpen(false);
-    setTimedStatus(null);
-    await stopTimedLocationShare('user_stopped');
-    if (props.onSetLocationSharing) {
-      await props.onSetLocationSharing(false);
-    } else if (props.locationSharing) {
-      props.onToggleLocation();
-    }
-  };
-
-  const handleLocationSwitchPress = () => {
-    if (props.isGuest) {
-      props.onRequireAuthGate?.(
-        '近くの友だち表示と時間指定の位置共有には、在学生認証（.ac.jp）が必要です。',
-        '近くの友だち表示は在学生限定です'
-      );
-      return;
-    }
-    if (sharingDisplay) {
-      void handleStopTimedShare();
-      return;
-    }
-    setTimedPickerOpen(true);
-  };
+  const {
+    timedStatus,
+    timedTickNow,
+    timedShareActive,
+    timedPickerOpen,
+    setTimedPickerOpen,
+    selectedDuration,
+    setSelectedDuration,
+    timedControlOpen,
+    setTimedControlOpen,
+    timedStarting,
+    handleLocationSwitchPress,
+    handleConfirmTimedShareStart,
+    handleExtendTimedShare,
+    handleStopTimedShare,
+  } = useTimedLocationShareController({
+    uni: props.uni,
+    userId: props.userId,
+    isGuest: props.isGuest,
+    nickname: props.nickname,
+    doodleIdx: props.doodleIdx,
+    campusName: activeKey,
+    centerLat: watchCenterLat,
+    centerLng: watchCenterLng,
+    radiusMeters: props.radiusMeters,
+    locationSharing: props.locationSharing,
+    sharingDisplay,
+    onToggleLocation: props.onToggleLocation,
+    onSetLocationSharing: props.onSetLocationSharing,
+    onRequireAuthGate: props.onRequireAuthGate,
+    syncNativeConfig: true,
+  });
+  const timedShareActiveRef = useRef(timedShareActive);
+  timedShareActiveRef.current = timedShareActive;
 
   useEffect(() => {
     if (!props.locationSharing || watchCenterLat === null || watchCenterLng === null) return;
@@ -1592,135 +1407,25 @@ function MapChapterInner(props: MapChapterProps) {
       )}
 
       {/* Prominent Disclosure & Timed Foreground Location Share Popup (Google Play FGS compliant) */}
-      {timedPickerOpen && (
-        <ModalPortal>
-          <div
-            className="fixed inset-0 z-[88] flex items-center justify-center p-5"
-            onClick={() => {
-              if (!timedStarting) setTimedPickerOpen(false);
-            }}
-          >
-            <div className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="時間指定で位置を共有"
-              onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-[336px] rounded-[24px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[0_20px_50px_rgba(25,31,40,0.24)] p-5 overflow-hidden anim-pop"
-            >
-              {/* Header */}
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h2 className="text-[18px] font-bold tracking-[-0.015em] text-[var(--kn-text-primary)] leading-snug">
-                    時間指定で位置を共有
-                  </h2>
-                  <p className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-[var(--kn-text-muted)] max-w-full">
-                    <AppIcon name="pinOutline" className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">{activeKey || 'キャンパス'}周辺 · 半径{radiusLabel}</span>
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  aria-label="閉じる"
-                  disabled={timedStarting}
-                  onClick={() => setTimedPickerOpen(false)}
-                  className="w-8 h-8 -mr-1 -mt-1 rounded-full text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
-                >
-                  <AppIcon name="close" className="w-4 h-4" />
-                </button>
-              </div>
+      <TimedLocationShareModal
+        open={timedPickerOpen}
+        campusLabel={activeKey || 'キャンパス'}
+        radiusLabel={radiusLabel}
+        selectedDuration={selectedDuration}
+        onSelectDuration={setSelectedDuration}
+        starting={timedStarting}
+        onConfirm={(dur: TimedLocationDurationMinutes) => void handleConfirmTimedShareStart(dur)}
+        onClose={() => setTimedPickerOpen(false)}
+      />
 
-              {/* Clean Segmented Duration Control */}
-              <div className="mt-4">
-                <div className="p-1 rounded-2xl bg-[var(--kn-surface-subtle)] grid grid-cols-3 gap-1">
-                  {TIMED_LOCATION_DURATION_OPTIONS.map((opt) => {
-                    const active = selectedDuration === opt.minutes;
-                    return (
-                      <button
-                        key={opt.minutes}
-                        type="button"
-                        onClick={() => setSelectedDuration(opt.minutes)}
-                        aria-pressed={active}
-                        className={`h-10 py-2 px-2 rounded-xl text-[13px] flex items-center justify-center transition-colors smooth-tap ${
-                          active
-                            ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] font-bold shadow-[0_2px_8px_rgba(25,31,40,0.08)]'
-                            : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] font-semibold'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Scannable Prominent Disclosure Items (No bulky gray box) */}
-              <ul className="mt-4 space-y-2.5 border-t border-[var(--kn-border-subtle)] pt-3.5 text-[12px] leading-[1.55] text-[var(--kn-text-secondary)]">
-                <li className="flex items-start gap-2 min-w-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-brand)] mt-[7px] shrink-0" />
-                  <div className="min-w-0 flex-1 break-words [word-break:normal] [overflow-wrap:anywhere]">
-                    <div className="font-semibold text-[var(--kn-text-primary)]">画面を閉じても自動更新</div>
-                    <div>設定時間までキャンパス周辺の現在地を更新します。</div>
-                  </div>
-                </li>
-                <li className="flex items-start gap-2 min-w-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-brand)] mt-[7px] shrink-0" />
-                  <div className="min-w-0 flex-1 break-words [word-break:normal] [overflow-wrap:anywhere]">
-                    <div className="font-semibold text-[var(--kn-text-primary)]">通知から1タップ停止</div>
-                    <div>共有中はステータスバーに通知が表示され、いつでも終了できます。</div>
-                  </div>
-                </li>
-                <li className="flex items-start gap-2 min-w-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-brand)] mt-[7px] shrink-0" />
-                  <div className="min-w-0 flex-1 break-words [word-break:normal] [overflow-wrap:anywhere]">
-                    <div className="font-semibold text-[var(--kn-text-primary)]">自動終了で安心</div>
-                    <div>時間終了またはキャンパス外へ移動すると自動で停止します。</div>
-                  </div>
-                </li>
-              </ul>
-
-              {/* Single Clear Brand CTA */}
-              <div className="mt-5 space-y-2">
-                <button
-                  type="button"
-                  disabled={timedStarting}
-                  onClick={() => void handleConfirmTimedShareStart(selectedDuration)}
-                  className="w-full h-12 py-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold flex items-center justify-center disabled:opacity-50 transition-colors smooth-tap"
-                >
-                  {timedStarting
-                    ? '開始中...'
-                    : `${TIMED_LOCATION_DURATION_OPTIONS.find((o) => o.minutes === selectedDuration)?.label ?? '1時間'}、位置を共有する`}
-                </button>
-                <p className="text-center text-[11px] text-[var(--kn-text-muted)]">
-                  開始すると位置情報の取得・時間指定共有に同意したことになります
-                </p>
-              </div>
-            </div>
-          </div>
-        </ModalPortal>
-      )}
-
-      <TossActionPopup
+      <TimedLocationControlPopup
         open={timedControlOpen}
-        title="時間指定の位置共有"
-        subtitle={
-          timedShareActive && timedStatus
-            ? `${activeKey}周辺 · ${formatTimedLocationRemaining(timedStatus.expiresAtMs, timedTickNow)}（通知バーからも停止可能）`
-            : `${activeKey}周辺で共有中`
-        }
-        actions={[
-          ...TIMED_LOCATION_DURATION_OPTIONS.map((opt) => ({
-            key: `dur_${opt.minutes}`,
-            label: `今から${opt.label}共有する`,
-            onClick: () => void handleExtendTimedShare(opt.minutes),
-          })),
-          {
-            key: 'stop',
-            label: '位置共有を停止する',
-            tone: 'danger' as const,
-            onClick: () => void handleStopTimedShare(),
-          },
-        ]}
+        campusLabel={activeKey || 'キャンパス'}
+        timedShareActive={timedShareActive}
+        timedStatus={timedStatus}
+        tickNow={timedTickNow}
+        onExtend={(dur: TimedLocationDurationMinutes) => void handleExtendTimedShare(dur)}
+        onStop={() => void handleStopTimedShare()}
         onClose={() => setTimedControlOpen(false)}
       />
 

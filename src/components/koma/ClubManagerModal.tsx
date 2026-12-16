@@ -67,8 +67,11 @@ export function ClubManagerModal({
   const [description, setDescription] = useState(room.description);
   const [campusSpot, setCampusSpot] = useState(room.campusSpot);
   const [targetConditionLabel, setTargetConditionLabel] = useState(room.targetConditionLabel ?? '全学部歓迎');
+  const minMaxMembers = room.genderPolicy === 'mixed_3plus' ? MIN_MIXED_GENDER_GROUP_MEMBERS : 2;
   const [isUnlimited, setIsUnlimited] = useState(Boolean(room.isUnlimited || room.maxMembers === 0));
-  const [maxMembers, setMaxMembers] = useState(room.maxMembers > 0 ? room.maxMembers : 10);
+  const [maxMembersInput, setMaxMembersInput] = useState(() =>
+    String(room.maxMembers > 0 ? Math.max(minMaxMembers, room.maxMembers) : 10)
+  );
   const [joinApprovalRequired, setJoinApprovalRequired] = useState(Boolean(room.joinApprovalRequired));
   const [recruitmentClosed, setRecruitmentClosed] = useState(Boolean(room.recruitmentClosed));
   const [pinnedAnnouncement, setPinnedAnnouncement] = useState(room.pinnedAnnouncement ?? '');
@@ -84,16 +87,14 @@ export function ClubManagerModal({
     const cleanDesc = description.trim();
     if (cleanTitle.length < 4 || cleanDesc.length < 8) return;
     const cleanBadgeLabel = (circleBadgeLabel.trim() || 'サークル').slice(0, 14);
+    const parsedMax = Number.parseInt(maxMembersInput, 10);
+    const clampedMax = Math.min(999, Math.max(minMaxMembers, Number.isFinite(parsedMax) ? parsedMax : minMaxMembers));
     onSaveSettings({
       title: cleanTitle,
       description: cleanDesc,
       campusSpot: campusSpot.trim() || room.campusSpot,
       targetConditionLabel: targetConditionLabel.trim() || '全学部歓迎',
-      maxMembers: isUnlimited
-        ? 0
-        : room.genderPolicy === 'mixed_3plus'
-          ? Math.max(MIN_MIXED_GENDER_GROUP_MEMBERS, maxMembers)
-          : Math.max(2, maxMembers),
+      maxMembers: isUnlimited ? 0 : clampedMax,
       isUnlimited,
       joinApprovalRequired,
       recruitmentClosed,
@@ -284,13 +285,27 @@ export function ClubManagerModal({
                   <div className="flex items-center gap-2">
                     <span className="text-[11.5px] text-[var(--kn-text-secondary)]">最大</span>
                     <input
-                      type="number"
-                      min={room.genderPolicy === 'mixed_3plus' ? MIN_MIXED_GENDER_GROUP_MEMBERS : 2}
-                      value={maxMembers}
-                      onChange={(e) => setMaxMembers(parseInt(e.target.value, 10) || 10)}
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={4}
+                      value={maxMembersInput}
+                      onChange={(e) => {
+                        setMaxMembersInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 4));
+                      }}
+                      onBlur={() => {
+                        const parsed = Number.parseInt(maxMembersInput, 10);
+                        const clamped = Math.min(
+                          999,
+                          Math.max(minMaxMembers, Number.isFinite(parsed) ? parsed : minMaxMembers)
+                        );
+                        setMaxMembersInput(String(clamped));
+                      }}
+                      aria-label="最大メンバー数"
                       className="kn-input w-20 px-2.5 py-1.5 font-num text-[12px] font-bold text-center"
                     />
                     <span className="text-[11.5px] text-[var(--kn-text-secondary)]">名</span>
+                    <span className="text-[11px] text-[var(--kn-text-muted)]">（{minMaxMembers}名〜）</span>
                   </div>
                 )}
 

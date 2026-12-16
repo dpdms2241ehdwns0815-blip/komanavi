@@ -65,17 +65,27 @@ test('Android manifest & native classes declare FOREGROUND_SERVICE_LOCATION with
   assert.ok(plugin.includes('@CapacitorPlugin(name = "TimedLocationShare")'));
 });
 
-test('MapChapter and page.tsx wire Prominent Disclosure, background guard, and cleanup on logout/stop', () => {
+test('MapChapter, MyPageOverlay, and page.tsx share TimedLocationShareModal, Prominent Disclosure, and cleanup on logout/stop', () => {
   const map = read('src/components/MapChapter.tsx');
+  const myPage = read('src/components/MyPageOverlay.tsx');
+  const modal = read('src/components/map/TimedLocationShareModal.tsx');
+  const controller = read('src/hooks/useTimedLocationShareController.ts');
   const page = read('src/app/page.tsx');
 
-  assert.ok(map.includes('時間指定で位置を共有'));
-  assert.ok(map.includes('ステータスバーに通知が表示され'));
-  assert.ok(map.includes('位置を共有する'));
+  assert.ok(modal.includes('時間指定で位置を共有'));
+  assert.ok(modal.includes('ステータスバーに通知が表示され'));
+  assert.ok(modal.includes('位置を共有する'));
+  assert.ok(controller.includes('subscribeTimedLocationShareState'));
+  assert.ok(controller.includes('startTimedLocationShare'));
   assert.ok(map.includes('!timedShareActiveRef.current'));
-  assert.ok(map.includes('subscribeTimedLocationShareState'));
-  assert.ok(map.includes('startTimedLocationShare'));
+  assert.ok(map.includes('useTimedLocationShareController'));
+  assert.ok(map.includes('TimedLocationShareModal'));
+  assert.ok(myPage.includes('useTimedLocationShareController'));
+  assert.ok(myPage.includes('TimedLocationShareModal'));
+  assert.ok(myPage.includes('TimedLocationControlPopup'));
+  assert.ok(myPage.includes('timed.handleLocationSwitchPress'));
   assert.equal(/var\(--kn-[^)]+\)\/\d+|transition-all|backdrop-blur|backdrop-filter/.test(map), false);
+  assert.equal(/var\(--kn-[^)]+\)\/\d+|transition-all|backdrop-blur|backdrop-filter/.test(modal), false);
 
   assert.ok(page.includes("stopTimedLocationShare('user_stopped')"));
   assert.ok(page.includes("stopTimedLocationShare('logout')"));

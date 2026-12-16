@@ -498,7 +498,8 @@ export function buildCourseSearchIndex(
       rec.easinessRating >= 4.0 ||
       tags.some((t) => t.includes('楽単'));
     const isNoExam =
-      tags.some((t) => t.includes('テストなし')) ||
+      tags.some((t) => t.includes('試験なし') || t.includes('テストなし')) ||
+      normExam.includes('しけんなし') ||
       normExam.includes('てすとなし') ||
       (normEval.includes('れぽーと100') && !normExam.includes('筆記'));
     const isOnline =
@@ -601,13 +602,23 @@ export function queryCourseSearchIndex(
     if (params.facultyFilter && !matchesStudentFaculty(rec.faculty, rec.category, params.facultyFilter)) continue;
 
     if (normTagFilter) {
+      const stripHash = (val: string) => val.replace(/^#/, '');
+      const cleanTag = stripHash(tagFilter);
+      const cleanNormTag = normalizeJapaneseSearchText(cleanTag);
       const hasTag =
         rec.tags.includes(tagFilter) ||
-        entry.normTags.some((t) => t === normTagFilter) ||
+        rec.tags.some((t) => stripHash(t) === cleanTag) ||
+        entry.normTags.some((t) => t === normTagFilter || t === cleanNormTag) ||
         (tagFilter === '#持込可' &&
-          (rec.tags.some((t) => t.includes('持込可')) ||
+          (rec.tags.some((t) => t.includes('持込可') || t.includes('持ち込み可')) ||
             rec.examInfo.includes('持込可') ||
-            rec.examInfo.includes('持ち込み可')));
+            rec.examInfo.includes('持ち込み可'))) ||
+        (tagFilter === '#出席重視' &&
+          (rec.tags.some((t) => t.includes('出席重視')) ||
+            rec.evalBreakdown.includes('平常点') ||
+            rec.evalBreakdown.includes('出席'))) ||
+        (tagFilter === '英語開講' &&
+          rec.tags.some((t) => /^lang:/i.test(t) && t !== 'lang:日本語'));
       if (!hasTag) continue;
     }
 
@@ -642,7 +653,11 @@ export function queryCourseSearchIndex(
 
   matched.sort((a, b) => {
     if (terms.length > 0 && b.score !== a.score) return b.score - a.score;
-    if (sortBy === 'rakutan') return b.entry.record.easinessRating - a.entry.record.easinessRating;
+    if (sortBy === 'rakutan') {
+      const easA = a.entry.record.easinessRating > 0 ? a.entry.record.easinessRating : a.entry.isRakutan ? 4.0 : 0;
+      const easB = b.entry.record.easinessRating > 0 ? b.entry.record.easinessRating : b.entry.isRakutan ? 4.0 : 0;
+      return easB - easA;
+    }
     if (sortBy === 'fulfillment') return b.entry.record.fulfillmentRating - a.entry.record.fulfillmentRating;
     if (sortBy === 'reviews') return b.entry.record.reviewCount - a.entry.record.reviewCount;
     return b.entry.record.overallRating - a.entry.record.overallRating;

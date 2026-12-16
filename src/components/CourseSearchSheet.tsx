@@ -132,6 +132,33 @@ function stripLeadingUniversityName(text: string, universityName: string): strin
   return trimmed.slice(uniTrimmed.length).replace(/^[\s・·:：]+/, '').trimStart();
 }
 
+function formatCourseCardDisplayTag(rawTag: string): string | null {
+  const trimmed = rawTag.trim();
+  if (!trimmed) return null;
+  if (/^lang:/i.test(trimmed)) {
+    const lang = trimmed.slice(5).trim();
+    if (!lang || lang === '日本語') return null;
+    return lang;
+  }
+  return trimmed;
+}
+
+const isCourseNoExam = (c: CourseCatalogItem): boolean =>
+  c.tags.some((t) => t.includes('試験なし') || t.includes('テストなし')) ||
+  c.examInfo.includes('試験なし') ||
+  c.examInfo.includes('テストなし');
+
+const isCourseOnline = (c: CourseCatalogItem): boolean =>
+  c.tags.some((t) => t.includes('オンライン') || t.includes('オンデマンド')) ||
+  c.room.includes('オンライン') ||
+  c.room.includes('オンデマンド');
+
+const isCourseRakutan = (c: CourseCatalogItem): boolean =>
+  c.easinessRating >= 4.0 || c.tags.some((t) => t.includes('楽単'));
+
+const isCourseEnglish = (c: CourseCatalogItem): boolean =>
+  c.tags.some((t) => /^lang:/i.test(t) && t !== 'lang:日本語');
+
 function StarRow({ score }: { score: number }) {
   const filled = Math.round(score);
   return (
@@ -489,28 +516,96 @@ export function CourseSearchSheet({
           [c.title, c.professor, c.courseCode, c.room, c.campusName ?? c.campus ?? '', c.facultyName ?? '', ...c.tags],
           deferredQuery
         );
+        const cleanTagFilter = tagFilter.replace(/^#/, '');
         const matchTag =
           tagFilter === 'すべて' ||
           c.tags.includes(tagFilter) ||
+          c.tags.some((t) => t.replace(/^#/, '') === cleanTagFilter) ||
           (tagFilter === '#持込可' &&
-            (c.tags.some((t) => t.includes('持込可')) ||
+            (c.tags.some((t) => t.includes('持込可') || t.includes('持ち込み可')) ||
               c.examInfo.includes('持込可') ||
-              c.examInfo.includes('持ち込み可')));
+              c.examInfo.includes('持ち込み可'))) ||
+          (tagFilter === '#出席重視' &&
+            (c.tags.some((t) => t.includes('出席重視')) ||
+              c.evalBreakdown.includes('平常点') ||
+              c.evalBreakdown.includes('出席') ||
+              c.attendancePolicy.includes('毎回'))) ||
+          (tagFilter === '英語開講' && isCourseEnglish(c));
         const matchV10 =
           v10Filter === 'none' ||
-          (v10Filter === 'no_exam' && (c.tags.includes('#テストなし') || c.examInfo.includes('テストなし'))) ||
-          (v10Filter === 'online' && c.tags.includes('#オンライン')) ||
-          (v10Filter === 'rakutan' && (c.easinessRating >= 4.0 || c.tags.includes('#楽単傾向')));
+          (v10Filter === 'no_exam' && isCourseNoExam(c)) ||
+          (v10Filter === 'online' && isCourseOnline(c)) ||
+          (v10Filter === 'rakutan' && isCourseRakutan(c));
         return matchQ && matchTag && matchV10;
       })
       .sort((a, b) => {
         const effectiveSort = v10Filter === 'rakutan' ? 'rakutan' : sortBy;
-        if (effectiveSort === 'rakutan') return b.easinessRating - a.easinessRating;
+        if (effectiveSort === 'rakutan') {
+          const scoreA = a.easinessRating > 0 ? a.easinessRating : (a.tags.some((t) => t.includes('楽単')) ? 4.0 : 0);
+          const scoreB = b.easinessRating > 0 ? b.easinessRating : (b.tags.some((t) => t.includes('楽単')) ? 4.0 : 0);
+          return scoreB - scoreA;
+        }
         if (effectiveSort === 'fulfillment') return b.fulfillmentRating - a.fulfillmentRating;
         if (effectiveSort === 'reviews') return b.userReviews.length - a.userReviews.length;
         return b.overallRating - a.overallRating;
       });
   }, [workerMatchedCodes, catalogByCode, facultyEligibleCatalog, activeFacultyFilterForSearch, deferredQuery, tagFilter, v10Filter, sortBy]);
+
+  const availableV10Chips = React.useMemo(() => {
+    const chips = [
+      { id: 'none' as const, label: 'すべて', icon: null, matches: null },
+      { id: 'rakutan' as const, label: '楽単順', icon: 'sparkles' as const, matches: isCourseRakutan },
+      { id: 'no_exam' as const, label: '試験なし', icon: 'note' as const, matches: isCourseNoExam },
+      { id: 'online' as const, label: 'オンライン', icon: 'laptop' as const, matches: isCourseOnline },
+    ];
+    return chips.filter(
+      (chip) =>
+        chip.matches === null ||
+        v10Filter === chip.id ||
+        facultyEligibleCatalog.length === 0 ||
+        facultyEligibleCatalog.some(chip.matches)
+    );
+  }, [facultyEligibleCatalog, v10Filter]);
+
+  const availableExtraTagChips = React.useMemo(() => {
+    const candidates: Array<{ tag: string; label: string; matches: (c: CourseCatalogItem) => boolean }> = [
+      {
+        tag: '#持込可',
+        label: '#持込可',
+        matches: (c) =>
+          c.tags.some((t) => t.includes('持込可') || t.includes('持ち込み可')) ||
+          c.examInfo.includes('持込可') ||
+          c.examInfo.includes('持ち込み可'),
+      },
+      {
+        tag: '#出席重視',
+        label: '#出席重視',
+        matches: (c) =>
+          c.tags.some((t) => t.includes('出席重視')) ||
+          c.evalBreakdown.includes('平常点') ||
+          c.evalBreakdown.includes('出席') ||
+          c.attendancePolicy.includes('毎回'),
+      },
+      {
+        tag: 'ハイブリッド',
+        label: 'ハイブリッド',
+        matches: (c) => c.tags.some((t) => t.replace(/^#/, '') === 'ハイブリッド'),
+      },
+      {
+        tag: '対面',
+        label: '対面',
+        matches: (c) => c.tags.some((t) => t.replace(/^#/, '') === '対面'),
+      },
+      {
+        tag: '英語開講',
+        label: '英語開講',
+        matches: isCourseEnglish,
+      },
+    ];
+    return candidates.filter(
+      (cand) => tagFilter === cand.tag || facultyEligibleCatalog.some((c) => cand.matches(c))
+    );
+  }, [facultyEligibleCatalog, tagFilter]);
   const matchingProfessors = qNorm
     ? buildProfessorAggregates(facultyEligibleCatalog, uni).filter((p) =>
         normalizeCourseSearchText(p.professorName).includes(qNorm)
@@ -887,7 +982,7 @@ export function CourseSearchSheet({
                 className="kn-input w-full h-10 px-3.5 text-[13px]"
               />
               <div {...chipDrag.handlers} className="-mx-4 px-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none">
-                {studentFaculty && (
+                {studentFaculty ? (
                   <>
                     <button
                       type="button"
@@ -913,13 +1008,15 @@ export function CourseSearchSheet({
                     </button>
                     <span aria-hidden="true" className="w-[1px] h-4 bg-[var(--kn-border-subtle)] shrink-0 mx-0.5" />
                   </>
+                ) : (
+                  <>
+                    <span className="px-3 py-1 kn-control text-[11px] font-bold shrink-0 bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]">
+                      全学部
+                    </span>
+                    <span aria-hidden="true" className="w-[1px] h-4 bg-[var(--kn-border-subtle)] shrink-0 mx-0.5" />
+                  </>
                 )}
-                {([
-                  { id: 'none' as const, label: 'すべて', icon: null },
-                  { id: 'rakutan' as const, label: '楽単順', icon: 'sparkles' as const },
-                  { id: 'no_exam' as const, label: '試験なし', icon: 'note' as const },
-                  { id: 'online' as const, label: 'オンライン', icon: 'laptop' as const },
-                ]).map((vf) => (
+                {availableV10Chips.map((vf) => (
                   <button
                     key={vf.id}
                     type="button"
@@ -934,23 +1031,29 @@ export function CourseSearchSheet({
                     <span>{vf.label}</span>
                   </button>
                 ))}
-                {['#持込可', '#出席重視'].map((tg) => (
+                {availableExtraTagChips.map((chip) => (
                   <button
-                    key={tg}
-                    onClick={() => setTagFilter((prev) => (prev === tg ? 'すべて' : tg))}
+                    key={chip.tag}
+                    type="button"
+                    onClick={() => setTagFilter((prev) => (prev === chip.tag ? 'すべて' : chip.tag))}
                     className={`px-3 py-1 kn-control text-[11px] font-semibold shrink-0 transition-colors smooth-tap ${
-                      tagFilter === tg
+                      tagFilter === chip.tag
                         ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                         : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                     }`}
                   >
-                    {tg}
+                    {chip.label}
                   </button>
                 ))}
                 {v10Loading && <span className="text-[11px] text-[var(--kn-text-muted)] shrink-0">検索中...</span>}
               </div>
               <div className="flex items-center justify-between gap-2 pt-0.5">
-                <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">並び替え</span>
+                <div className="flex items-center gap-1.5 shrink-0 min-w-0">
+                  <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">並び替え</span>
+                  <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
+                    該当 {filtered.length.toLocaleString()}件
+                  </span>
+                </div>
                 <div {...chipDrag.handlers} className="flex items-center gap-1 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none">
                   {[
                     { id: 'overall' as const, label: '総合★' },
@@ -1265,22 +1368,38 @@ export function CourseSearchSheet({
                           </div>
                         </div>
                       </div>
-                      <p className="text-[12px] text-[var(--kn-text-secondary)] line-clamp-2 leading-[1.55]">
-                        {stripLeadingUniversityName(item.summary.jp, item.universityName || uni)}
-                      </p>
+                      {(() => {
+                        const summaryText = stripLeadingUniversityName(item.summary.jp, item.universityName || uni)
+                          || item.evalBreakdown?.trim()
+                          || '';
+                        if (!summaryText) return null;
+                        return (
+                          <p className="text-[12px] text-[var(--kn-text-secondary)] line-clamp-2 leading-[1.55]">
+                            {summaryText}
+                          </p>
+                        );
+                      })()}
                       <div className="flex items-center justify-between gap-2 pt-1">
                         <div className="flex flex-wrap gap-1.5">
-                          {item.tags.slice(0, 3).map((t) => (
-                            t.startsWith('#') ? (
-                              <span key={t} className="text-[11px] font-semibold text-brand">
-                                {t}
-                              </span>
-                            ) : (
-                              <span key={t} className="crayon-neutral-badge px-2 py-0.5 kn-tag">
-                                {t}
-                              </span>
+                          {Array.from(
+                            new Set(
+                              item.tags
+                                .map((raw) => formatCourseCardDisplayTag(raw))
+                                .filter((t): t is string => Boolean(t))
                             )
-                          ))}
+                          )
+                            .slice(0, 3)
+                            .map((t) => (
+                              t.startsWith('#') ? (
+                                <span key={t} className="text-[11px] font-semibold text-brand">
+                                  {t}
+                                </span>
+                              ) : (
+                                <span key={t} className="crayon-neutral-badge px-2 py-0.5 kn-tag">
+                                  {t}
+                                </span>
+                              )
+                            ))}
                         </div>
                         <span className="text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0">講義評価・対策 ›</span>
                       </div>

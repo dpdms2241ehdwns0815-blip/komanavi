@@ -117,6 +117,15 @@ function toPublicCatalogCourse(
   const tags = row.ai_summary_tags ?? row.tags;
   const rawFaculty = row.faculty_name ?? row.facultyName ?? row.faculty ?? row.department ?? row.school;
   const facultyName = typeof rawFaculty === 'string' && rawFaculty.trim() ? rawFaculty.trim() : undefined;
+  const rawEval = row.eval_breakdown ?? row.evalBreakdown;
+  const rawExam = row.exam_info ?? row.examInfo;
+  const rawAttendance = row.attendance_policy ?? row.attendancePolicy;
+  const rawSummaryJp =
+    typeof row.summary_jp === 'string'
+      ? row.summary_jp
+      : row.summary && typeof row.summary === 'object' && typeof (row.summary as { jp?: unknown }).jp === 'string'
+        ? ((row.summary as { jp: string }).jp)
+        : '';
   return {
     id: typeof row.id === 'string' ? row.id : undefined,
     universityId: university.db_id,
@@ -132,17 +141,17 @@ function toPublicCatalogCourse(
     campus: typeof row.campus === 'string' ? row.campus : '',
     room: typeof row.room === 'string' ? row.room : '',
     syllabusUrl: typeof syllabus === 'string' && /^https?:\/\//i.test(syllabus) ? syllabus : university.url,
-    category: '専門選択',
-    evalBreakdown: '',
-    examInfo: '',
+    category: typeof row.category === 'string' && row.category.trim() ? (row.category.trim() as CourseCatalogItem['category']) : '専門選択',
+    evalBreakdown: typeof rawEval === 'string' ? rawEval : '',
+    examInfo: typeof rawExam === 'string' ? rawExam : '',
     tags: Array.isArray(tags) ? tags.filter((tag): tag is string => typeof tag === 'string') : [],
-    summary: { jp: '', en: '' },
+    summary: { jp: rawSummaryJp, en: '' },
     sampleReview: '',
-    overallRating: 0,
-    easinessRating: 0,
-    fulfillmentRating: 0,
+    overallRating: typeof row.overall_rating === 'number' ? row.overall_rating : 0,
+    easinessRating: typeof row.easiness_rating === 'number' ? row.easiness_rating : 0,
+    fulfillmentRating: typeof row.fulfillment_rating === 'number' ? row.fulfillment_rating : 0,
     workloadRating: 0,
-    attendancePolicy: '',
+    attendancePolicy: typeof rawAttendance === 'string' ? rawAttendance : '',
     aiStudyTips: [],
     lastAiSyncedAt: '',
     copyrightSafeNotice: '公開シラバスの科目情報',

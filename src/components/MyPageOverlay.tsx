@@ -44,9 +44,20 @@ import {
   type ByokAiProvider,
   type CampusConveniencePushKind,
   type CampusConveniencePushPrefs,
+  type CampusName,
+  type MapRadiusMeters,
   type UniversityName,
 } from '@/types/komanavi';
 import { AppHeader } from '@/components/ui/AppHeader';
+import {
+  formatLocationRadiusLabel,
+  useTimedLocationShareController,
+} from '@/hooks/useTimedLocationShareController';
+import {
+  TimedLocationControlPopup,
+  TimedLocationShareModal,
+} from '@/components/map/TimedLocationShareModal';
+import { formatTimedLocationRemaining } from '@/lib/timedLocationShare';
 
 interface RankSheetProps {
   uni: UniversityName;
@@ -180,6 +191,14 @@ interface MyPageOverlayProps {
   byokGeminiKey: string;
   onChangeByokProvider?: (p: ByokAiProvider) => void;
   permLocation: boolean;
+  sharingDisplay?: boolean;
+  sharingPending?: boolean;
+  userId?: string;
+  campusName?: CampusName;
+  campusCenter?: [number, number] | null;
+  radiusMeters?: MapRadiusMeters;
+  onSetLocationSharing?: (next: boolean) => Promise<boolean> | boolean | void;
+  onRequireAuthGate?: (reason: string, title?: string) => void;
   permPush: boolean;
   permStorage?: boolean;
   permClipboard?: boolean;
@@ -251,10 +270,12 @@ function parseFriendInvitePayload(rawText: string): { name: string; doodleIdx?: 
 
 function SettingsToggleSwitch({
   checked,
+  disabled = false,
   label,
   onToggle,
 }: {
   checked: boolean;
+  disabled?: boolean;
   label: string;
   onToggle: () => void;
 }) {
@@ -262,10 +283,12 @@ function SettingsToggleSwitch({
     <button
       type="button"
       role="switch"
+      disabled={disabled}
+      aria-busy={disabled}
       aria-checked={checked}
       aria-label={`${label} ${checked ? 'ON' : 'OFF'}`}
       onClick={onToggle}
-      className={`relative inline-flex h-[24px] w-[42px] shrink-0 items-center rounded-full p-[2px] transition-colors smooth-tap ${
+      className={`relative inline-flex h-[24px] w-[42px] shrink-0 items-center rounded-full p-[2px] transition-colors disabled:opacity-50 smooth-tap ${
         checked ? 'bg-[var(--kn-status-success)]' : 'bg-[#D1D6DB]'
       }`}
     >
@@ -556,6 +579,27 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   const verifiedEmail = props.email.trim();
   const effectiveSupportEmail = verifiedEmail || supportEmail.trim();
   const curDoodle = DOODLE_LIST[props.doodleIdx] ?? DOODLE_LIST[0];
+
+  const myPageCampusName = props.campusName || '';
+  const myPageRadiusMeters: MapRadiusMeters = props.radiusMeters ?? 500;
+  const myPageRadiusLabel = formatLocationRadiusLabel(myPageRadiusMeters);
+  const effectiveSharingDisplay = props.sharingDisplay ?? props.permLocation;
+  const timed = useTimedLocationShareController({
+    uni: props.uni,
+    userId: props.userId || verifiedEmail || 'local-student',
+    isGuest: props.isGuest,
+    nickname: props.nickname,
+    doodleIdx: props.doodleIdx,
+    campusName: myPageCampusName,
+    centerLat: props.campusCenter?.[0] ?? null,
+    centerLng: props.campusCenter?.[1] ?? null,
+    radiusMeters: myPageRadiusMeters,
+    locationSharing: props.permLocation,
+    sharingDisplay: effectiveSharingDisplay,
+    onToggleLocation: props.onToggleLocation,
+    onSetLocationSharing: props.onSetLocationSharing,
+    onRequireAuthGate: props.onRequireAuthGate,
+  });
 
   useSystemBarOverride(
     true,
@@ -939,16 +983,30 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--kn-text-primary)] min-w-0">
                   <span className="truncate">近くの友だちへの位置共有</span>
-                  {props.permLocation && <span className="w-1.5 h-1.5 rounded-full bg-[#03B26C] shrink-0" />}
+                  {!props.isGuest && effectiveSharingDisplay && <span className="w-1.5 h-1.5 rounded-full bg-[#03B26C] shrink-0" />}
+                  {!props.isGuest && effectiveSharingDisplay && timed.timedShareActive && timed.timedStatus && (
+                    <button
+                      type="button"
+                      onClick={() => timed.setTimedControlOpen(true)}
+                      className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 shrink-0 smooth-tap"
+                    >
+                      <span className="font-num">
+                        {formatTimedLocationRemaining(timed.timedStatus.expiresAtMs, timed.timedTickNow)}
+                      </span>
+                    </button>
+                  )}
                 </div>
-                <div className="text-[11px] text-[var(--kn-text-secondary)] leading-snug break-words">
-                  設定した時間中（通知からいつでも停止可）に位置・状態が共有されます
-                </div>
+                {!props.isGuest && effectiveSharingDisplay && timed.timedShareActive && timed.timedStatus && (
+                  <div className="text-[11px] text-[var(--kn-text-secondary)] leading-snug break-words">
+                    {myPageCampusName}周辺 · {formatTimedLocationRemaining(timed.timedStatus.expiresAtMs, timed.timedTickNow)}
+                  </div>
+                )}
               </div>
               <SettingsToggleSwitch
-                checked={props.permLocation}
+                checked={props.isGuest ? false : effectiveSharingDisplay}
+                disabled={Boolean(props.sharingPending) || timed.timedStarting}
                 label="近くの友だちへの位置共有"
-                onToggle={props.onToggleLocation}
+                onToggle={timed.handleLocationSwitchPress}
               />
             </div>}
             <div className="px-4 py-3.5 flex items-center justify-between gap-3">
@@ -1947,6 +2005,28 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           </div>
         </ModalPortal>
       )}
+
+      <TimedLocationShareModal
+        open={timed.timedPickerOpen}
+        campusLabel={myPageCampusName || 'キャンパス'}
+        radiusLabel={myPageRadiusLabel}
+        selectedDuration={timed.selectedDuration}
+        onSelectDuration={timed.setSelectedDuration}
+        starting={timed.timedStarting}
+        onConfirm={(dur) => void timed.handleConfirmTimedShareStart(dur)}
+        onClose={() => timed.setTimedPickerOpen(false)}
+      />
+
+      <TimedLocationControlPopup
+        open={timed.timedControlOpen}
+        campusLabel={myPageCampusName || 'キャンパス'}
+        timedShareActive={timed.timedShareActive}
+        timedStatus={timed.timedStatus}
+        tickNow={timed.timedTickNow}
+        onExtend={(dur) => void timed.handleExtendTimedShare(dur)}
+        onStop={() => void timed.handleStopTimedShare()}
+        onClose={() => timed.setTimedControlOpen(false)}
+      />
     </div>
   );
 }

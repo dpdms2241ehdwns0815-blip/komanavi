@@ -7584,7 +7584,15 @@ function KomaNaviAppPageInner() {
               }
             }
           }}
+          userId={sessionUserId || email || 'local-student'}
+          campusName={selectedCampus}
+          campusCenter={campusData[selectedCampus]?.center}
+          radiusMeters={mapRadiusMeters}
+          sharingDisplay={sharingDisplay}
+          sharingPending={sharingPending}
           onToggleLocation={() => void changeSharing(!permLocation)}
+          onSetLocationSharing={(next) => changeSharing(next)}
+          onRequireAuthGate={requireAuthGate}
           onTogglePush={async () => {
             const next = !permPush;
             let granted = next;

@@ -177,8 +177,15 @@ function buildIndex(uniId, records, versionKey) {
       normTags,
       normAll,
       isRakutan: rec.easinessRating >= 4.0 || tags.some((t) => t.includes('楽単')),
-      isNoExam: tags.some((t) => t.includes('テストなし')) || normExam.includes('てすとなし') || (normEval.includes('れぽーと100') && !normExam.includes('筆記')),
-      isOnline: tags.some((t) => t.includes('オンライン') || t.includes('オンデマンド')) || normRoom.includes('おんらいん') || normRoom.includes('おんでまんど'),
+      isNoExam:
+        tags.some((t) => t.includes('試験なし') || t.includes('テストなし')) ||
+        normExam.includes('しけんなし') ||
+        normExam.includes('てすとなし') ||
+        (normEval.includes('れぽーと100') && !normExam.includes('筆記')),
+      isOnline:
+        tags.some((t) => t.includes('オンライン') || t.includes('オンデマンド')) ||
+        normRoom.includes('おんらいん') ||
+        normRoom.includes('おんでまんど'),
     };
 
     const keys = extractIndexKeys(normTitle + ' ' + normProf + ' ' + normCode + ' ' + normCampus + ' ' + normFaculty + ' ' + normRoom + ' ' + normTags.join(' '));
@@ -250,13 +257,23 @@ function runQuery(params) {
     if (params.period !== undefined && rec.period !== params.period) continue;
     if (params.facultyFilter && !matchesStudentFaculty(rec.faculty, rec.category, params.facultyFilter)) continue;
     if (normTagFilter) {
+      const cleanTag = tagFilter.replace(/^#/, '');
+      const cleanNormTag = normalizeJapaneseSearchText(cleanTag);
       const okTag =
         rec.tags.includes(tagFilter) ||
+        rec.tags.some((t) => t.replace(/^#/, '') === cleanTag) ||
         entry.normTags.indexOf(normTagFilter) >= 0 ||
+        entry.normTags.indexOf(cleanNormTag) >= 0 ||
         (tagFilter === '#持込可' &&
-          (rec.tags.some((t) => t.indexOf('持込可') >= 0) ||
+          (rec.tags.some((t) => t.indexOf('持込可') >= 0 || t.indexOf('持ち込み可') >= 0) ||
             (rec.examInfo || '').indexOf('持込可') >= 0 ||
-            (rec.examInfo || '').indexOf('持ち込み可') >= 0));
+            (rec.examInfo || '').indexOf('持ち込み可') >= 0)) ||
+        (tagFilter === '#出席重視' &&
+          (rec.tags.some((t) => t.indexOf('出席重視') >= 0) ||
+            (rec.evalBreakdown || '').indexOf('平常点') >= 0 ||
+            (rec.evalBreakdown || '').indexOf('出席') >= 0)) ||
+        (tagFilter === '英語開講' &&
+          rec.tags.some((t) => t.indexOf('lang:') === 0 && t !== 'lang:日本語'));
       if (!okTag) continue;
     }
     if (v10Filter === 'rakutan' && !entry.isRakutan) continue;
@@ -282,7 +299,11 @@ function runQuery(params) {
 
   matched.sort((a, b) => {
     if (terms.length > 0 && b.score !== a.score) return b.score - a.score;
-    if (sortBy === 'rakutan') return b.entry.record.easinessRating - a.entry.record.easinessRating;
+    if (sortBy === 'rakutan') {
+      const easA = a.entry.record.easinessRating > 0 ? a.entry.record.easinessRating : a.entry.isRakutan ? 4.0 : 0;
+      const easB = b.entry.record.easinessRating > 0 ? b.entry.record.easinessRating : b.entry.isRakutan ? 4.0 : 0;
+      return easB - easA;
+    }
     if (sortBy === 'fulfillment') return b.entry.record.fulfillmentRating - a.entry.record.fulfillmentRating;
     if (sortBy === 'reviews') return b.entry.record.reviewCount - a.entry.record.reviewCount;
     return b.entry.record.overallRating - a.entry.record.overallRating;

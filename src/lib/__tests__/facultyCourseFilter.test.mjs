@@ -244,3 +244,90 @@ test('CourseSearchSheet & page.tsx wire userFaculty with default-ON faculty scop
   assert.ok(ttSrc.includes('addSlotFacultyScope'), 'TimetableChapter empty-slot picker must support faculty scope toggle');
   assert.ok(ttSrc.includes('matchesStudentFaculty(item.facultyName, item.category, studentFaculty)'), 'TimetableChapter must filter empty-slot candidates by student faculty');
 });
+
+test('R2 syllabus tags (試験なし, 持ち込み可, ハイブリッド, 対面) match both main filters and tag chips', () => {
+  const index = buildCourseSearchIndex('ritsumei', [
+    {
+      courseCode: 'RITS101',
+      title: '教育原理',
+      professor: '山内 清郎',
+      room: '',
+      campus: '衣笠キャンパス',
+      faculty: '法学部',
+      day: 2,
+      period: 5,
+      credits: 2,
+      category: '専門選択',
+      evalBreakdown: '',
+      examInfo: '',
+      tags: ['対面', '試験なし', '持ち込み可'],
+      overallRating: 0,
+      easinessRating: 0,
+      fulfillmentRating: 0,
+      reviewCount: 0,
+    },
+    {
+      courseCode: 'RITS102',
+      title: '法学入門',
+      professor: '田中 太郎',
+      room: '',
+      campus: '衣笠キャンパス',
+      faculty: '法学部',
+      day: 0,
+      period: 1,
+      credits: 2,
+      category: '専門必修',
+      evalBreakdown: '平常点 40% / テスト 60%',
+      examInfo: '',
+      tags: ['ハイブリッド', 'lang:日本語'],
+      overallRating: 0,
+      easinessRating: 0,
+      fulfillmentRating: 0,
+      reviewCount: 0,
+    },
+    {
+      courseCode: 'RITS103',
+      title: 'Comparative Law',
+      professor: 'Jane Doe',
+      room: '',
+      campus: '衣笠キャンパス',
+      faculty: '法学部',
+      day: 3,
+      period: 2,
+      credits: 2,
+      category: '専門選択',
+      evalBreakdown: '',
+      examInfo: '',
+      tags: ['対面', '楽単傾向', 'lang:English'],
+      overallRating: 0,
+      easinessRating: 0,
+      fulfillmentRating: 0,
+      reviewCount: 0,
+    },
+  ]);
+
+  assert.deepEqual(
+    queryCourseSearchIndex(index, { v10Filter: 'no_exam' }).hits.map((h) => h.courseCode),
+    ['RITS101']
+  );
+  assert.deepEqual(
+    queryCourseSearchIndex(index, { tagFilter: '#持込可' }).hits.map((h) => h.courseCode),
+    ['RITS101']
+  );
+  assert.deepEqual(
+    queryCourseSearchIndex(index, { tagFilter: '#出席重視' }).hits.map((h) => h.courseCode),
+    ['RITS102']
+  );
+  assert.deepEqual(
+    queryCourseSearchIndex(index, { tagFilter: 'ハイブリッド' }).hits.map((h) => h.courseCode),
+    ['RITS102']
+  );
+  assert.deepEqual(
+    queryCourseSearchIndex(index, { tagFilter: '英語開講' }).hits.map((h) => h.courseCode),
+    ['RITS103']
+  );
+  assert.equal(
+    queryCourseSearchIndex(index, { sortBy: 'rakutan' }).hits[0]?.courseCode,
+    'RITS103'
+  );
+});

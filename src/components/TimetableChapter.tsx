@@ -3159,7 +3159,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   )}
                 </div>
 
-                {studentFaculty && (
+                {studentFaculty ? (
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -3183,6 +3183,12 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                     >
                       全学部
                     </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <span className="px-3 py-1 kn-control text-[11px] font-bold bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]">
+                      全学部
+                    </span>
                   </div>
                 )}
 

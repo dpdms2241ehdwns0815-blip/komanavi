@@ -719,6 +719,7 @@ export function CampusGroupsAndOpenChat({
   const [newSchedule, setNewSchedule] = useDraftText(draftScope && draftScope + '.newSchedule');
   const [newPolicy] = useState<CampusGroupGenderPolicy>('mixed_3plus');
   const [newMaxMembers, setNewMaxMembers] = useState<number>(6);
+  const [newMaxMembersInput, setNewMaxMembersInput] = useState<string>('6');
   const [newUnlimited, setNewUnlimited] = useState<boolean>(false);
   const [newCoverImageUrl, setNewCoverImageUrl] = useState<string | null>(
     GROUP_DEFAULT_COVER
@@ -3134,7 +3135,8 @@ export function CampusGroupsAndOpenChat({
     }
     const schedule = groupSchedule(newSchedule);
     if (!schedule.label) { setFormError(schedule.error || '活動日時を確認してください。'); return; }
-    const effectiveMax = newUnlimited ? 0 : newMaxMembers;
+    const parsedMax = Number.parseInt(newMaxMembersInput, 10);
+    const effectiveMax = newUnlimited ? 0 : (Number.isFinite(parsedMax) ? parsedMax : 0);
     const check = validateCampusGroupDraft({
       title: newTitle,
       description: newDesc,
@@ -3180,6 +3182,8 @@ export function CampusGroupsAndOpenChat({
       setNewSpot('');
       setNewSchedule('');
       setNewTargetCondition('');
+      setNewMaxMembers(6);
+      setNewMaxMembersInput('6');
       setNewUnlimited(false);
       setNewApprovalRequired(false);
       setNewCircleBadgeEnabled(false);
@@ -3807,9 +3811,12 @@ export function CampusGroupsAndOpenChat({
                                 <button
                                   key={cap}
                                   type="button"
-                                  onClick={() => setNewMaxMembers(cap)}
+                                  onClick={() => {
+                                    setNewMaxMembers(cap);
+                                    setNewMaxMembersInput(String(cap));
+                                  }}
                                   className={`px-3 py-2 rounded-[12px] font-num text-[12px] font-medium transition ${
-                                    newMaxMembers === cap
+                                    newMaxMembers === cap && newMaxMembersInput === String(cap)
                                       ? 'bg-[var(--brand-soft)] text-[var(--kn-text-primary)]'
                                       : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)]'
                                   }`}
@@ -3820,13 +3827,29 @@ export function CampusGroupsAndOpenChat({
                             </div>
                             <div className="flex items-center gap-1 shrink-0 bg-[var(--kn-surface)] kn-control px-2.5 py-1 border border-[var(--kn-border-subtle)]">
                               <input
-                                type="number"
+                                type="text"
                                 inputMode="numeric"
-                                min={MIN_MIXED_GENDER_GROUP_MEMBERS}
-                                value={newMaxMembers}
+                                pattern="[0-9]*"
+                                maxLength={4}
+                                value={newMaxMembersInput}
                                 onChange={(e) => {
-                                  const parsed = parseInt(e.target.value, 10);
-                                  setNewMaxMembers(Number.isFinite(parsed) ? parsed : MIN_MIXED_GENDER_GROUP_MEMBERS);
+                                  const digits = e.target.value.replace(/[^0-9]/g, '').slice(0, 4);
+                                  setNewMaxMembersInput(digits);
+                                  if (digits) {
+                                    setNewMaxMembers(Number.parseInt(digits, 10));
+                                  }
+                                }}
+                                onBlur={() => {
+                                  const parsed = Number.parseInt(newMaxMembersInput, 10);
+                                  const clamped = Math.min(
+                                    999,
+                                    Math.max(
+                                      MIN_MIXED_GENDER_GROUP_MEMBERS,
+                                      Number.isFinite(parsed) ? parsed : MIN_MIXED_GENDER_GROUP_MEMBERS
+                                    )
+                                  );
+                                  setNewMaxMembers(clamped);
+                                  setNewMaxMembersInput(String(clamped));
                                 }}
                                 aria-label="募集人数を直接入力"
                                 className="w-12 bg-transparent font-num text-[12px] font-bold text-[var(--kn-text-primary)] text-center outline-none"
