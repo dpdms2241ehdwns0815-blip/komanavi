@@ -35,6 +35,7 @@ export const R2_CHAT_KEY_PREFIX = 'r2chat:';
 export interface HybridUploadOutcome {
   ok: boolean;
   via: 'r2-worker' | 'fallback-needed';
+  nsfwBlocked?: boolean;
   assetId?: string;
   deduplicated?: boolean;
   publicUrl?: string;
@@ -44,6 +45,100 @@ export interface HybridUploadOutcome {
   bucketKind?: 'public' | 'chat_private';
   processed?: ProcessedImageResult;
   error?: string;
+}
+
+export const NSFW_BLOCKED_MESSAGE_JA =
+  '不適切な画像（性的・露骨な表現）が検出されたためアップロードできません。';
+
+let lastMediaBlockMessage: string | null = null;
+
+export function setLastMediaBlockMessage(msg: string | null): void {
+  lastMediaBlockMessage = msg;
+}
+
+export function consumeLastMediaBlockMessage(): string | null {
+  const msg = lastMediaBlockMessage;
+  lastMediaBlockMessage = null;
+  return msg;
+}
+
+/** Returns true only for 3+ group open chat threads (`group_<id>`), excluding 1:1 personal DMs. */
+export function isGroupOpenChatThread(threadId?: string | null): boolean {
+  return typeof threadId === 'string' && threadId.trim().startsWith('group_');
+}
+
+export function shouldRunPublicImageModeration(
+  purpose: MediaPurpose,
+  threadId?: string | null
+): boolean {
+  if (purpose !== 'chat') return true;
+  return isGroupOpenChatThread(threadId);
+}
+
+/**
+ * Runs 1st-pass Gemini NSFW image moderation via `moderate-image` Edge Function
+ * on public surfaces (`board`, `avatar`, `course_note`, and `group_` open chats).
+ * Strictly skips 1:1 personal DM images.
+ */
+export async function moderatePublicImageUpload(params: {
+  purpose: MediaPurpose;
+  threadId?: string;
+  blob: Blob;
+  contentType?: string;
+  assetId?: string;
+  bucketKind?: 'public' | 'chat_private';
+  objectKey?: string;
+  thumbKey?: string;
+  storageBucket?: string;
+  storagePath?: string;
+}): Promise<{ ok: boolean; isNsfw: boolean; skipped?: string; error?: string }> {
+  if (!shouldRunPublicImageModeration(params.purpose, params.threadId)) {
+    return { ok: true, isNsfw: false, skipped: 'private_dm' };
+  }
+  if (!isSupabaseConfigured || !supabase || typeof supabase.functions?.invoke !== 'function') {
+    return { ok: true, isNsfw: false, skipped: 'supabase_unconfigured' };
+  }
+  let imageBase64 = '';
+  try {
+    const dataUrl = await blobToDataUrl(params.blob);
+    imageBase64 = dataUrl.replace(/^data:image\/[a-z0-9.+-]+;base64,/i, '');
+  } catch {
+    return { ok: true, isNsfw: false, skipped: 'encode_failed' };
+  }
+  if (!imageBase64) {
+    return { ok: true, isNsfw: false, skipped: 'empty' };
+  }
+
+  try {
+    const { data, error } = await supabase.functions.invoke('moderate-image', {
+      body: {
+        purpose: params.purpose,
+        threadId: params.threadId,
+        assetId: params.assetId,
+        bucketKind: params.bucketKind,
+        objectKey: params.objectKey,
+        thumbKey: params.thumbKey,
+        storageBucket: params.storageBucket,
+        storagePath: params.storagePath,
+        mimeType: params.contentType || params.blob.type || 'image/webp',
+        imageBase64,
+      },
+    });
+    const rec = (data ?? {}) as { is_nsfw?: boolean; code?: string; error?: string };
+    const errCtx = error as { context?: { status?: number }; message?: string } | null;
+    const isNsfw =
+      rec.is_nsfw === true ||
+      rec.code === 'NSFW_IMAGE_BLOCKED' ||
+      errCtx?.context?.status === 422;
+    if (isNsfw) {
+      const msg = rec.error || NSFW_BLOCKED_MESSAGE_JA;
+      setLastMediaBlockMessage(msg);
+      return { ok: false, isNsfw: true, error: msg };
+    }
+    return { ok: true, isNsfw: false };
+  } catch {
+    return { ok: true, isNsfw: false };
+  }
 }
 
 export function blobToDataUrl(blob: Blob): Promise<string> {
@@ -58,6 +153,8 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
 interface PresignResponse {
   ok: boolean;
   deduplicated?: boolean;
+  moderationChecked?: boolean;
+  is_nsfw?: boolean;
   assetId?: string;
   bucketKind?: 'public' | 'chat_private';
   objectKey?: string;
@@ -296,6 +393,7 @@ export async function uploadGuestBoardImage(params: {
     params.onProgress?.(90);
     const json = (await resp.json().catch(() => ({}))) as {
       ok?: boolean;
+      is_nsfw?: boolean;
       error?: string;
       assetId?: string;
       bucketKind?: 'public';
@@ -304,6 +402,11 @@ export async function uploadGuestBoardImage(params: {
       publicUrl?: string;
       thumbUrl?: string;
     };
+    if (resp.status === 422 || json.is_nsfw) {
+      const msg = json.error || NSFW_BLOCKED_MESSAGE_JA;
+      setLastMediaBlockMessage(msg);
+      return { ok: false, via: 'fallback-needed', nsfwBlocked: true, error: msg };
+    }
     if (!resp.ok || !json.ok || !json.objectKey || !json.assetId) {
       const errMsg =
         resp.status === 429
@@ -404,10 +507,40 @@ export async function uploadImageHybrid(params: {
       emitProgress(96);
       if (resp.status === 404 || resp.status === 503) return 'fallback-presign';
       const json = resp.json;
+      if (resp.status === 422 || json.is_nsfw) {
+        const msg = json.error || NSFW_BLOCKED_MESSAGE_JA;
+        setLastMediaBlockMessage(msg);
+        const err = new Error(msg) as Error & { nonRetryable?: boolean; nsfwBlocked?: boolean };
+        err.nonRetryable = true;
+        err.nsfwBlocked = true;
+        throw err;
+      }
       if (!resp.ok || !json.ok || !json.objectKey || !json.assetId) {
         const err = new Error(json.error || `MEDIA_UPLOAD_HTTP_${resp.status}`) as Error & { nonRetryable?: boolean };
         if (resp.status >= 400 && resp.status < 500) err.nonRetryable = true;
         throw err;
+      }
+      if (!json.moderationChecked) {
+        const mod = await moderatePublicImageUpload({
+          purpose: processed.purpose,
+          threadId: params.threadId,
+          blob: processed.blob,
+          contentType: processed.contentType,
+          assetId: json.assetId,
+          bucketKind: json.bucketKind,
+          objectKey: json.objectKey,
+          thumbKey: json.thumbKey,
+        });
+        if (mod.isNsfw) {
+          void markUploadedMediaAssetDeleted(json.assetId);
+          const err = new Error(mod.error || NSFW_BLOCKED_MESSAGE_JA) as Error & {
+            nonRetryable?: boolean;
+            nsfwBlocked?: boolean;
+          };
+          err.nonRetryable = true;
+          err.nsfwBlocked = true;
+          throw err;
+        }
       }
       emitProgress(100);
       const resolvedUrl =
@@ -535,8 +668,40 @@ export async function uploadImageHybrid(params: {
           },
           body: JSON.stringify({ assetId: presign.assetId }),
         });
+        if (confirmResp.status === 422) {
+          const cJson = (await confirmResp.json().catch(() => ({}))) as { error?: string };
+          const msg = cJson.error || NSFW_BLOCKED_MESSAGE_JA;
+          setLastMediaBlockMessage(msg);
+          const err = new Error(msg) as Error & { nonRetryable?: boolean; nsfwBlocked?: boolean };
+          err.nonRetryable = true;
+          err.nsfwBlocked = true;
+          throw err;
+        }
         if (!confirmResp.ok) throw new Error(`MEDIA_CONFIRM_${confirmResp.status}`);
+      }, {
+        maxRetries: 2,
+        shouldRetry: (err) => !(err as { nonRetryable?: boolean })?.nonRetryable,
       });
+    } else {
+      const mod = await moderatePublicImageUpload({
+        purpose: processed.purpose,
+        threadId: params.threadId,
+        blob: processed.blob,
+        contentType: processed.contentType,
+        assetId: presign.assetId,
+        bucketKind: presign.bucketKind,
+        objectKey: presign.objectKey,
+        thumbKey: presign.thumbKey,
+      });
+      if (mod.isNsfw) {
+        void markUploadedMediaAssetDeleted(presign.assetId);
+        return {
+          ok: false,
+          via: 'fallback-needed',
+          nsfwBlocked: true,
+          error: mod.error || NSFW_BLOCKED_MESSAGE_JA,
+        };
+      }
     }
     emitProgress(100);
 
@@ -558,10 +723,11 @@ export async function uploadImageHybrid(params: {
       processed,
     };
   } catch (err) {
+    const nsfwBlocked = Boolean((err as { nsfwBlocked?: boolean })?.nsfwBlocked);
     return {
       ok: false,
       via: 'fallback-needed',
-      processed,
+      ...(nsfwBlocked ? { nsfwBlocked: true } : { processed }),
       error: err instanceof Error ? err.message : 'MEDIA_UPLOAD_FAILED',
     };
   }

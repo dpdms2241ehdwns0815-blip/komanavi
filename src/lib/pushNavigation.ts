@@ -1,7 +1,12 @@
+export type AdminPushTargetTab = 'members' | 'reports' | 'tickets' | 'overview' | 'moderation' | 'notices';
+
 export interface PushNavigatePayload {
   kind: string;
   type: string;
   targetTab?: number;
+  adminTab?: AdminPushTargetTab;
+  verificationId?: string;
+  reportId?: string;
   roomId?: string;
   threadId?: string;
   groupId?: string;
@@ -17,6 +22,26 @@ export interface PushNavigatePayload {
   lineName?: string;
   title?: string;
   body?: string;
+}
+
+const VALID_ADMIN_TABS = new Set<AdminPushTargetTab>([
+  'members',
+  'reports',
+  'tickets',
+  'overview',
+  'moderation',
+  'notices',
+]);
+
+/** Builds the canonical deployed Web `/admin` URL for external opening from mobile apps or push taps. */
+export function buildAdminExternalUrl(adminTab?: string | null): string {
+  const rawOrigin = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://komanavi.app').trim().replace(/\/+$/, '');
+  const origin = /^https?:\/\//i.test(rawOrigin) ? rawOrigin : 'https://komanavi.app';
+  const cleanTab = typeof adminTab === 'string' ? adminTab.trim().toLowerCase() : '';
+  if (cleanTab && VALID_ADMIN_TABS.has(cleanTab as AdminPushTargetTab)) {
+    return `${origin}/admin?tab=${encodeURIComponent(cleanTab)}`;
+  }
+  return `${origin}/admin`;
 }
 
 function readOptionalString(raw: Record<string, unknown>, key: string): string | undefined {
@@ -143,10 +168,19 @@ export function parsePushNavigatePayload(
   const resolvedTitle = fallbackTitle || readOptionalString(raw, 'title');
   const resolvedBody = fallbackBody || readOptionalString(raw, 'body');
 
+  const rawAdminTab = readOptionalString(raw, 'adminTab')?.toLowerCase();
+  const adminTab =
+    rawAdminTab && VALID_ADMIN_TABS.has(rawAdminTab as AdminPushTargetTab)
+      ? (rawAdminTab as AdminPushTargetTab)
+      : undefined;
+
   return {
     kind,
     type,
     targetTab,
+    adminTab,
+    verificationId: readOptionalString(raw, 'verificationId'),
+    reportId: readOptionalString(raw, 'reportId'),
     roomId: readOptionalString(raw, 'roomId'),
     threadId: readOptionalString(raw, 'threadId'),
     groupId: readOptionalString(raw, 'groupId'),

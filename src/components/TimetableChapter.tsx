@@ -260,6 +260,8 @@ interface TimetableChapterProps {
   onSaveSemesterArchive?: (semesterLabel?: string) => void;
   onDeleteSemesterArchive?: (archiveId: string) => void;
   isGuest?: boolean;
+  verificationTier?: import('@/types/komanavi').VerificationTier;
+  onOpenAcJpUpgrade?: (reason?: string) => void;
   onRequireAuthGate?: (reasonText: string, title?: string) => void;
 }
 
@@ -732,10 +734,48 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     }
   }, [detailCourseId]);
 
+  const detailCourseIdRef = useRef<string | null>(null);
+  detailCourseIdRef.current = detailCourseId;
+  const updateAttendanceRef = useRef(updateCourseAttendance);
+  updateAttendanceRef.current = updateCourseAttendance;
+  const prevTutorialStepRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const onSubaction = (ev: Event) => {
+      const current = propsRef.current;
+      if (!current.tutorialActive) return;
+      const stepId = (ev as CustomEvent<{ stepId?: string }>).detail?.stepId ?? null;
+      const enteredAttendance =
+        stepId === 'timetable_attendance' && prevTutorialStepRef.current !== 'timetable_attendance';
+      prevTutorialStepRef.current = stepId;
+      if (enteredAttendance) {
+        const list = current.plans[current.activePlan] ?? EMPTY_TIMETABLE;
+        const targetCourse =
+          (detailCourseIdRef.current
+            ? list.find((c) => c.id === detailCourseIdRef.current)
+            : undefined) ??
+          list.find((c) => Boolean(findCatalogEntryForCourse(current.courseCatalog, c, current.uni))) ??
+          list[0];
+        if (targetCourse) {
+          updateAttendanceRef.current?.(targetCourse, (prev) => ({
+            ...prev,
+            present: 0,
+            late: 0,
+            absent: 0,
+          }));
+        }
+      }
+    };
+    window.addEventListener('komanavi-tutorial-subaction', onSubaction);
+    return () => window.removeEventListener('komanavi-tutorial-subaction', onSubaction);
+  }, []);
+
   useEffect(() => {
     const onRecover = (ev: Event) => {
       const current = propsRef.current;
-      const stepId = (ev as CustomEvent<{ stepId?: string }>).detail?.stepId;
+      const detail = (ev as CustomEvent<{ stepId?: string; targetId?: string }>).detail;
+      const stepId = detail?.stepId;
+      const targetId = detail?.targetId;
       if (stepId === '__tutorial_end__') {
         setToolsMenuOpen(false);
         setImportOpen(false);
@@ -782,26 +822,44 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         stepId === 'professor_pentagon'
       ) {
         setToolsMenuOpen(false);
-        setProfProfileName(null);
         const targetTab: CourseDetailTab =
-          stepId === 'my_ai_tutor' || stepId === 'professor_pentagon'
-            ? 'ai'
-            : 'manage';
+          targetId === 'tutorial-prof-profile-btn' || targetId === 'tutorial-prof-style-tag'
+            ? 'reviews'
+            : targetId === 'tutorial-past-exam-more' ||
+                targetId === 'tutorial-ai-tutor-sample' ||
+                targetId === 'tutorial-ai-tutor-run' ||
+                stepId === 'my_ai_tutor' ||
+                stepId === 'professor_pentagon'
+              ? 'ai'
+              : 'manage';
+        if (targetId !== 'tutorial-prof-style-tag') {
+          setProfProfileName(null);
+        }
         pendingTutorialTabRef.current = targetTab;
         setDetailTab(targetTab);
         if (stepId === 'past_exam_ai') {
           setExamTipsShowAll(false);
         }
         const list = current.plans[current.activePlan] ?? EMPTY_TIMETABLE;
-        const withCatalog =
+        const alreadyOpen = detailCourseIdRef.current
+          ? list.find((c) => c.id === detailCourseIdRef.current)
+          : undefined;
+        const resolvedCourse =
+          alreadyOpen ??
           list.find((c) => {
             const cat = findCatalogEntryForCourse(current.courseCatalog, c, current.uni);
             return Boolean(cat && cat.aiStudyTips.length > 4);
           }) ??
           list.find((c) => Boolean(findCatalogEntryForCourse(current.courseCatalog, c, current.uni))) ??
           list[0];
-        if (withCatalog) {
-          setDetailCourseId(withCatalog.id);
+        if (resolvedCourse) {
+          setDetailCourseId(resolvedCourse.id);
+          if (stepId === 'timetable_attendance') {
+            updateAttendanceRef.current?.(resolvedCourse, (prev) => ({ ...prev, present: 0, late: 0, absent: 0 }));
+          }
+          if (targetId === 'tutorial-prof-style-tag' && resolvedCourse.prof) {
+            setProfProfileName(resolvedCourse.prof);
+          }
         } else if (current.courseCatalog[0]) {
           const seed = current.courseCatalog[0];
           const courseId = current.onAddCourse({
@@ -820,6 +878,9 @@ function TimetableChapterInner(props: TimetableChapterProps) {
             reviews: seed.userReviews.map((r) => r.comment),
           });
           setDetailCourseId(courseId);
+          if (targetId === 'tutorial-prof-style-tag' && seed.professor) {
+            setProfProfileName(seed.professor);
+          }
         }
       }
     };
@@ -2936,6 +2997,12 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                             );
                             return;
                           }
+                          if (props.verificationTier === 'provisional_freshman') {
+                            props.onOpenAcJpUpgrade?.(
+                              '講義レビューの投稿は、大学メール（.ac.jp）の本認証完了後にご利用いただけます。'
+                            );
+                            return;
+                          }
                           setReviewWriteOpen(true);
                         }}
                         className="px-2.5 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold smooth-tap"
@@ -3034,6 +3101,12 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                             props.onRequireAuthGate?.(
                               '授業レビューの投稿には在学生認証が必要です。',
                               'レビュー投稿は在学生認証が必要です'
+                            );
+                            return;
+                          }
+                          if (props.verificationTier === 'provisional_freshman') {
+                            props.onOpenAcJpUpgrade?.(
+                              '講義レビューの投稿は、大学メール（.ac.jp）の本認証完了後にご利用いただけます。'
                             );
                             return;
                           }

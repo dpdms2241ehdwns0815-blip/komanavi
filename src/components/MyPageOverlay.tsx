@@ -21,6 +21,9 @@ import { DOODLE_LIST, RANK_POINT_UNIT, UNIS, computeCampusRankProfile, getGradeL
 import { ADMISSION_YEAR_OPTIONS, UNIVERSITIES, deriveGradeFromAdmissionYear, getUniversitySchoolColor } from '@/data/universities';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
 import { getFacultiesForUniversity } from '@/data/universityFaculties';
+import { Capacitor } from '@capacitor/core';
+import { ProvisionalUpgradeBanner } from '@/components/AcJpUpgradeModal';
+import { buildAdminExternalUrl } from '@/lib/pushNavigation';
 import { GEMINI_FREE_KEY_URL } from '@/lib/aiClient';
 import { loadLocalReviewRewardStatus } from '@/lib/iapService';
 import {
@@ -46,7 +49,9 @@ import {
   type CampusConveniencePushPrefs,
   type CampusName,
   type MapRadiusMeters,
+  type ProvisionalStatus,
   type UniversityName,
+  type VerificationTier,
 } from '@/types/komanavi';
 import { AppHeader } from '@/components/ui/AppHeader';
 import {
@@ -255,6 +260,10 @@ interface MyPageOverlayProps {
   onReplayTutorial?: () => void;
   onStartInteractiveTutorial?: () => void;
   isGuest?: boolean;
+  verificationTier?: VerificationTier;
+  provisionalStatus?: ProvisionalStatus;
+  provisionalReadOnly?: boolean;
+  onOpenAcJpUpgrade?: (reason?: string) => void;
   guestAdmissionYear?: number;
   onChangeGuestProfileMeta?: (uni: UniversityName, admissionYear: number, yearLabel: string) => void;
   onRequestRegisterFromGuest?: () => void;
@@ -695,6 +704,13 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       />
 
       <div className="flex-1 w-full min-w-0 max-w-full min-h-0 overflow-x-hidden overflow-y-auto box-border no-scrollbar px-4 pt-1 pb-5 space-y-3.5 safe-sheet-pb">
+        {!props.isGuest && props.verificationTier === 'provisional_freshman' && props.onOpenAcJpUpgrade && (
+          <ProvisionalUpgradeBanner
+            provisionalStatus={props.provisionalStatus}
+            readOnly={props.provisionalReadOnly}
+            onClick={() => props.onOpenAcJpUpgrade?.()}
+          />
+        )}
         {/* Profile Student ID Hero Card (Toss Aurora + Crisp White Form Section) */}
         <div className="kn-section-card w-full min-w-0 max-w-full box-border overflow-hidden !p-0">
           <div className="kn-toss-credit-card p-4">
@@ -718,7 +734,11 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     </span>
                   ) : (
                     <span className="px-2 py-0.5 rounded-full bg-white/20 text-[11px] font-bold text-white shrink-0">
-                      {props.accountRoleMode === 'obog' ? 'OB/OG' : '在学認証済'}
+                      {props.verificationTier === 'provisional_freshman'
+                        ? '2027新入生(仮)'
+                        : props.accountRoleMode === 'obog'
+                          ? 'OB/OG'
+                          : '在学認証済'}
                     </span>
                   )}
                   {!props.isGuest && Boolean(props.isAdminUser) && (
@@ -1187,18 +1207,37 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         <div className="space-y-2">
           <div className="px-1 text-[12px] font-bold tracking-wide text-[var(--kn-text-secondary)]">サポート・アカウント</div>
           <div className="kn-section-card w-full min-w-0 max-w-full box-border divide-y divide-[var(--kn-border-subtle)] text-[13px] overflow-hidden">
-            {Boolean(props.isAdminUser) && (
+            {!props.isGuest && Boolean(props.isAdminUser) && (
               <>
-                <a
-                  href="/admin"
-                  className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
-                >
-                  <div>
-                    <div className="font-semibold text-[var(--kn-text-primary)]">運営マスターコンソール</div>
-                    <div className="text-[11px] text-[var(--kn-text-secondary)]">本人確認・通報・OCR承認・全55大学管理（/admin）</div>
-                  </div>
-                  <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-                </a>
+                {Capacitor.isNativePlatform() ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const adminUrl = buildAdminExternalUrl();
+                      if (typeof window !== 'undefined') {
+                        window.open(adminUrl, '_blank', 'noopener,noreferrer');
+                      }
+                    }}
+                    className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
+                  >
+                    <div>
+                      <div className="font-semibold text-[var(--kn-text-primary)]">管理コンソールを開く (Web)</div>
+                      <div className="text-[11px] text-[var(--kn-text-secondary)]">合格通知書検収・通報・お問い合わせ・全55大学管理（外部ブラウザ）</div>
+                    </div>
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                  </button>
+                ) : (
+                  <a
+                    href="/admin"
+                    className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
+                  >
+                    <div>
+                      <div className="font-semibold text-[var(--kn-text-primary)]">管理コンソールを開く (Web)</div>
+                      <div className="text-[11px] text-[var(--kn-text-secondary)]">合格通知書検収・通報・お問い合わせ・全55大学管理（/admin）</div>
+                    </div>
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                  </a>
+                )}
                 {props.onAdminChangeUni && (
                   <div className="px-4 py-3 flex items-center justify-between gap-3 bg-[var(--kn-surface-subtle)]">
                     <div className="min-w-0">

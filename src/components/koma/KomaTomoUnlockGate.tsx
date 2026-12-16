@@ -155,7 +155,13 @@ export function KomaTomoUnlockGate({
               onClick={() => void handleShareInvite()}
               className="kn-toss-btn-gradient w-full min-h-[48px] px-4 rounded-[14px] text-[14px] font-bold inline-flex items-center justify-center gap-2 smooth-tap disabled:opacity-60"
             >
-              <span>{copiedFeedback ? 'コピーしました！同期に送ろう' : '同期にシェアしてあと1人集める'}</span>
+              <span>
+                {copiedFeedback
+                  ? 'コピーしました！同期に送ろう'
+                  : status.remainingCount <= 1
+                    ? '同期にシェアしてあと1人集める'
+                    : `同期にシェアしてあと${status.remainingCount}人集める`}
+              </span>
             </button>
 
             {isGuest && (

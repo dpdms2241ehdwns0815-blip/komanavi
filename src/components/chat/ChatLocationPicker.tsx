@@ -5,7 +5,11 @@ import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { CampusMapAdapter, type CampusMapAdapterHandle } from '@/components/map/CampusMapAdapter';
 import { AppIcon } from '@/components/AppIcon';
-import { searchCampusNearbyPlaces, type CampusPlaceResult } from '@/lib/campusPlaceSearch';
+import {
+  normalizeGooglePoiName,
+  searchCampusNearbyPlaces,
+  type CampusPlaceResult,
+} from '@/lib/campusPlaceSearch';
 
 type Point = [number, number];
 
@@ -127,6 +131,7 @@ export function ChatLocationPicker({ center, pin, label, setPin, setLabel, send,
           initialZoom={16}
           transparencyMode="modal"
           touchDisabled={results.length > 0 || Boolean(hint)}
+          onPoiClick={(poi) => pick([poi.lat, poi.lng], normalizeGooglePoiName(poi.name) || poi.name)}
           onMapClick={(lat, lng) => pick([lat, lng])}
         />
 

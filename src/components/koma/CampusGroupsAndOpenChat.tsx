@@ -92,6 +92,7 @@ import {
   deleteCampusGroup,
   fetchCampusGroupMessages,
   fetchCampusGroups,
+  reportCampusGroup,
   sendCampusGroupMessage,
   sendCampusGroupSystemEvent,
   subscribeCampusGroupRealtime,
@@ -3319,9 +3320,11 @@ export function CampusGroupsAndOpenChat({
         myInterestTags
       )
     : [];
+  const [reportedGroupIds, setReportedGroupIds] = useState<string[]>([]);
   const baseVisibleGroups = isGuestPreview && rankedGroups.length === 0 ? previewGroups : rankedGroups;
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const visibleGroups = baseVisibleGroups.filter(({ group: room }) => {
+    if (room.isBlinded || (room.reportCount ?? 0) >= 3 || reportedGroupIds.includes(room.id)) return false;
     if (quickFilter === 'joined' && !room.joined) return false;
     if (quickFilter === 'open') {
       const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
@@ -6152,6 +6155,34 @@ export function CampusGroupsAndOpenChat({
             onOpenManager={() => setManagerRoomId(detailRoom.id)}
             onToggleInterest={() => handleToggleClubInterest(detailRoom)}
             onShareClub={() => requestShareGroupInvite(detailRoom)}
+            onReportClub={() => {
+              const targetId = detailRoom.id;
+              setReportedGroupIds((prev) => (prev.includes(targetId) ? prev : [...prev, targetId]));
+              setDetailRoomId(null);
+              if (remoteUserId && isRemoteGroupUuid(targetId)) {
+                void reportCampusGroup(targetId)
+                  .then((res) => {
+                    setRemoteGroups((prev) =>
+                      prev.map((r) =>
+                        r.id === targetId
+                          ? { ...r, reportCount: res.reportCount, isBlinded: res.isBlinded }
+                          : r
+                      )
+                    );
+                    onToast?.(
+                      res.isBlinded
+                        ? '通報が3件に達したため、この募集を非表示にしました。'
+                        : 'この募集を通報しました。運営が確認します。'
+                    );
+                  })
+                  .catch((err) => {
+                    setReportedGroupIds((prev) => prev.filter((id) => id !== targetId));
+                    onToast?.(campusGroupError(err));
+                  });
+              } else {
+                onToast?.('この募集を通報しました。');
+              }
+            }}
             onCreateSchedule={(input) => handleCreateScheduleOrLightning(detailRoom, input, true)}
             onToggleJoinSchedule={(scheduleId) => handleToggleJoinSchedule(detailRoom, scheduleId)}
             onToggleEndSchedule={(scheduleId) => handleToggleEndSchedule(detailRoom, scheduleId)}

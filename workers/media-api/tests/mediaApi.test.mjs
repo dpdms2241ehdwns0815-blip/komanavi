@@ -1150,3 +1150,273 @@ it('allows strictly capped guest board standard uploads via POST /media/guest-up
   }), env);
   assert.equal(rlRes.status, 429);
 });
+
+describe('NSFW first-pass moderation & immediate /media/purge-now endpoint', () => {
+  it('blocks NSFW public/group-openchat uploads immediately, strictly skips 1:1 DM scans, and enforces /media/purge-now secret', async () => {
+    clearJwksCacheForTests();
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const jwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+    jwk.kid = 'nsfw-test-kid';
+    jwk.alg = 'ES256';
+    jwk.use = 'sig';
+
+    const jwt = await signEs256Jwt(kp.privateKey, jwk.kid, {
+      sub: 'user_mod_1',
+      iss: ISSUER,
+      aud: 'authenticated',
+      exp: Math.floor(Date.now() / 1000) + 300,
+    });
+
+    const assets = new Map();
+    const deletedPublicKeys = [];
+    const deletedPrivateKeys = [];
+    const putPublicKeys = [];
+    const putPrivateKeys = [];
+    const moderationCalls = [];
+    const purgedIds = [];
+    const publicObjects = new Map();
+
+    let nextModerationDecision = { is_nsfw: false };
+
+    const env = {
+      SUPABASE_URL: 'https://test-proj.supabase.co',
+      SUPABASE_JWKS_URL: JWKS_URL,
+      SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
+      INTERNAL_CRON_SECRET: 'cron-secret-test-999',
+      MODERATE_IMAGE_URL: 'https://edge.test/functions/v1/moderate-image',
+      R2_ACCOUNT_ID: 'acc123456',
+      R2_ACCESS_KEY_ID: 'AKIA_TEST_KEY',
+      R2_SECRET_ACCESS_KEY: 'SECRET_TEST_KEY',
+      R2_BUCKET_MEDIA: 'komanavi-media',
+      R2_BUCKET_CHAT_PRIVATE: 'komanavi-chat-private',
+      R2_PUBLIC_MEDIA_URL: 'https://media.komanavi.test',
+      ALLOWED_ORIGINS: 'http://localhost:3000',
+      R2_MEDIA: {
+        async put(key, body) {
+          putPublicKeys.push(key);
+          const bytes = body instanceof Uint8Array ? body : new Uint8Array(body);
+          publicObjects.set(key, { body: bytes, size: bytes.byteLength, httpMetadata: { contentType: 'image/webp' } });
+        },
+        async get(key) {
+          return publicObjects.get(key) ?? null;
+        },
+        async delete(keys) {
+          const list = Array.isArray(keys) ? keys : [keys];
+          deletedPublicKeys.push(...list);
+        },
+      },
+      R2_CHAT_PRIVATE: {
+        async put(key) {
+          putPrivateKeys.push(key);
+        },
+        async get() {
+          return null;
+        },
+        async delete(keys) {
+          const list = Array.isArray(keys) ? keys : [keys];
+          deletedPrivateKeys.push(...list);
+        },
+      },
+    };
+
+    const store = {
+      async findReusableAsset() {
+        return null;
+      },
+      async insertPendingAsset(row) {
+        const id = `asset_${assets.size + 1}`;
+        const full = { ...row, id, created_at: new Date().toISOString() };
+        assets.set(id, full);
+        return full;
+      },
+      async confirmAsset(assetId, ownerId) {
+        const a = assets.get(assetId);
+        if (!a || a.owner_id !== ownerId || a.status !== 'pending') return false;
+        a.status = 'attached';
+        return true;
+      },
+      async getPendingAsset(assetId, ownerId) {
+        const a = assets.get(assetId);
+        return a?.owner_id === ownerId && a.status === 'pending' ? a : null;
+      },
+      async markAssetDeleted(assetId, ownerId) {
+        const a = assets.get(assetId);
+        if (!a || a.owner_id !== ownerId) return false;
+        a.status = 'deleted';
+        return true;
+      },
+      async isThreadParticipant(threadId, userId) {
+        return userId === 'user_mod_1' && (threadId === 'dm_pair_1' || threadId === 'group_club_1');
+      },
+      async listOrphanAndDeletedAssets() {
+        return Array.from(assets.values()).filter((a) => a.status === 'deleted');
+      },
+      async listExpiredChatAssets() {
+        return [];
+      },
+      async purgeExpiredServerMessages() {
+        return 0;
+      },
+      async markAssetsPurged(ids) {
+        purgedIds.push(...ids);
+        for (const id of ids) {
+          const a = assets.get(id);
+          if (a) a.status = 'purged';
+        }
+      },
+      async listQueuedAccountPurges() {
+        return [];
+      },
+      async deleteQueuedAccountPurges() {},
+    };
+
+    const fetcher = async (url, init) => {
+      if (String(url) === JWKS_URL) {
+        return new Response(JSON.stringify({ keys: [jwk] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (String(url) === env.MODERATE_IMAGE_URL) {
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        moderationCalls.push({
+          purpose: body.purpose,
+          threadId: body.threadId,
+          objectKey: body.objectKey,
+          secret: init?.headers?.['X-Internal-Secret'],
+        });
+        if (nextModerationDecision.is_nsfw) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              is_nsfw: true,
+              code: 'NSFW_IMAGE_BLOCKED',
+              error: '不適切な画像（性的・露骨な表現）が検出されたためアップロードできません。',
+            }),
+            { status: 422, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(JSON.stringify({ ok: true, is_nsfw: false }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      throw new Error(`Unexpected fetch in NSFW test: ${url}`);
+    };
+
+    const worker = createMediaApiHandler({
+      rateLimiter: new UserUploadRateLimiter(async () => ({ allowed: true, count: 1 })),
+      fetcher,
+      storeFactory: () => store,
+    });
+
+    const validWebp = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x04, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]);
+    const makeUploadForm = (purpose, threadId) => {
+      const fd = new FormData();
+      fd.append('main', new Blob([validWebp], { type: 'image/webp' }), 'main.webp');
+      fd.append('purpose', purpose);
+      fd.append('mode', 'standard');
+      fd.append('sha256', VALID_SHA256);
+      fd.append('width', '640');
+      fd.append('height', '480');
+      if (threadId) fd.append('threadId', threadId);
+      return fd;
+    };
+
+    // 1) Board image flagged as NSFW -> 422, immediate R2 delete + deleted status
+    nextModerationDecision = { is_nsfw: true };
+    const boardNsfwRes = await worker.fetch(
+      new Request('https://worker.test/media/upload', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jwt}` },
+        body: makeUploadForm('board'),
+      }),
+      env
+    );
+    assert.equal(boardNsfwRes.status, 422);
+    const boardNsfwJson = await boardNsfwRes.json();
+    assert.equal(boardNsfwJson.is_nsfw, true);
+    assert.equal(boardNsfwJson.code, 'NSFW_IMAGE_BLOCKED');
+    assert.equal(putPublicKeys.length, 1);
+    assert.ok(deletedPublicKeys.includes(putPublicKeys[0]));
+    assert.equal(assets.get('asset_1')?.status, 'deleted');
+    assert.equal(moderationCalls.length, 1);
+    assert.equal(moderationCalls[0].secret, 'cron-secret-test-999');
+
+    // 2) 1:1 personal DM image (purpose='chat', threadId='dm_pair_1') MUST skip moderation completely
+    nextModerationDecision = { is_nsfw: true }; // Even if model would flag, must NEVER be called for 1:1 DM
+    const dmRes = await worker.fetch(
+      new Request('https://worker.test/media/upload', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jwt}` },
+        body: makeUploadForm('chat', 'dm_pair_1'),
+      }),
+      env
+    );
+    assert.equal(dmRes.status, 200);
+    const dmJson = await dmRes.json();
+    assert.equal(dmJson.ok, true);
+    assert.equal(dmJson.moderationChecked, false);
+    assert.equal(moderationCalls.length, 1, '1:1 DM image must not invoke moderate-image');
+
+    // 3) 3+ group openchat image (threadId='group_club_1') MUST run moderation and block NSFW
+    nextModerationDecision = { is_nsfw: true };
+    const groupRes = await worker.fetch(
+      new Request('https://worker.test/media/upload', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jwt}` },
+        body: makeUploadForm('chat', 'group_club_1'),
+      }),
+      env
+    );
+    assert.equal(groupRes.status, 422);
+    assert.equal(moderationCalls.length, 2);
+    assert.equal(moderationCalls[1].threadId, 'group_club_1');
+    assert.ok(deletedPrivateKeys.includes(putPrivateKeys[1]));
+
+    // 4) POST /media/confirm also rejects pending NSFW board uploads and deletes R2 object
+    const pendingKey = 'board/2026-12/pending_nsfw.webp';
+    await env.R2_MEDIA.put(pendingKey, validWebp);
+    assets.set('asset_confirm_nsfw', {
+      id: 'asset_confirm_nsfw',
+      owner_id: 'user_mod_1',
+      purpose: 'board',
+      mode: 'standard',
+      bucket_kind: 'public',
+      object_key: pendingKey,
+      thumb_key: null,
+      bytes: validWebp.byteLength,
+      content_type: 'image/webp',
+      status: 'pending',
+      thread_id: null,
+    });
+    const confirmRes = await worker.fetch(
+      new Request('https://worker.test/media/confirm', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assetId: 'asset_confirm_nsfw' }),
+      }),
+      env
+    );
+    assert.equal(confirmRes.status, 422);
+    assert.ok(deletedPublicKeys.includes(pendingKey));
+    assert.equal(assets.get('asset_confirm_nsfw')?.status, 'deleted');
+
+    // 5) POST /media/purge-now rejects missing/invalid secret (403) and runs purge with valid secret (200)
+    const unauthPurge = await worker.fetch(
+      new Request('https://worker.test/media/purge-now', { method: 'POST' }),
+      env
+    );
+    assert.equal(unauthPurge.status, 403);
+
+    const authPurge = await worker.fetch(
+      new Request('https://worker.test/media/purge-now', {
+        method: 'POST',
+        headers: { 'X-Internal-Secret': 'cron-secret-test-999' },
+      }),
+      env
+    );
+    assert.equal(authPurge.status, 200);
+    assert.ok(purgedIds.includes('asset_confirm_nsfw'));
+  });
+});

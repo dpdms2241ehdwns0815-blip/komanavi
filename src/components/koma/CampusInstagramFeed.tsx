@@ -1512,9 +1512,11 @@ export function CampusInstagramFeed({
 
   const handleReportPost = (postId: string) => {
     persistPosts(
-      posts.map((p) =>
-        p.id === postId ? { ...p, hiddenByMe: true, reportCount: (p.reportCount ?? 0) + 1 } : p
-      )
+      posts.map((p) => {
+        if (p.id !== postId) return p;
+        const nextCount = (p.reportCount ?? 0) + 1;
+        return { ...p, hiddenByMe: true, reportCount: nextCount };
+      })
     );
     if (isRemoteFeed) {
       const prefs = loadPersonalFeedPrefs(userId);
@@ -1523,8 +1525,27 @@ export function CampusInstagramFeed({
         hiddenIds: Array.from(new Set([...prefs.hiddenIds, postId])),
       });
       if (isUuid && /^[0-9a-f-]{36}$/i.test(postId)) {
-        void reportLiveCampusFeedPost(postId).catch(() => {});
+        void reportLiveCampusFeedPost(postId)
+          .then((res) => {
+            persistPosts(
+              posts.map((p) =>
+                p.id === postId
+                  ? { ...p, hiddenByMe: true, reportCount: res.reportCount }
+                  : p
+              )
+            );
+            onToast?.(
+              res.isBlinded
+                ? '通報が3件に達したため、この投稿を自動非表示にしました。'
+                : '投稿を通報しました。運営が確認します。'
+            );
+          })
+          .catch((error) => {
+            onToast?.(campusFeedError(error));
+          });
       }
+    } else {
+      onToast?.('投稿を通報しました。');
     }
     setPostMenuId(null);
     if (detailPostId === postId) setDetailPostId(null);

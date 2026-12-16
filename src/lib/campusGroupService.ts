@@ -6,7 +6,12 @@ import {
 } from '@/lib/chatMessageEnvelope';
 import { formatChatBubbleTime } from '@/lib/chatTimestamp';
 import { processImageForUpload, type ProcessedImageResult } from '@/lib/media/imageProcessor';
-import { uploadImageHybrid } from '@/lib/media/mediaUploadClient';
+import {
+  moderatePublicImageUpload,
+  NSFW_BLOCKED_MESSAGE_JA,
+  uploadImageHybrid,
+} from '@/lib/media/mediaUploadClient';
+import { triggerAdminAlertPush } from '@/lib/freshmanAdmission';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
 import { formatSocialChatPushPreview } from '@/lib/pushNavigation';
 import { sharedRealtimeManager } from '@/lib/realtimeManager';
@@ -47,6 +52,8 @@ type GroupRow = {
   checked_in: boolean;
   rated_by_me: boolean;
   is_archived: boolean;
+  report_count?: number;
+  is_blinded?: boolean;
   auto_archive_at: string;
   created_at: string;
   last_message?: LastMessageRow | null;
@@ -136,6 +143,8 @@ export async function fetchCampusGroups(universityName: string, viewerId: string
         safetyCheckedIn: row.checked_in,
         ratedByMe: row.rated_by_me,
         archived: row.is_archived,
+        reportCount: Number(row.report_count ?? 0),
+        isBlinded: Boolean(row.is_blinded),
         messages: row.last_message ? [mapMessageRow(row.last_message, viewerId)] : [],
         createdAt: row.created_at,
       },
@@ -293,6 +302,23 @@ export async function sendCampusGroupSystemEvent(params: {
   return res.ok;
 }
 
+export async function reportCampusGroup(
+  groupId: string
+): Promise<{ reportCount: number; isBlinded: boolean }> {
+  const client = supabase;
+  if (!client) throw new Error('GROUP_AUTH_REQUIRED');
+  const { data, error } = await withRequestTimeout(12_000, (signal) =>
+    client.rpc('report_campus_group', { p_group_id: groupId }).abortSignal(signal)
+  );
+  if (error) throw error;
+  void triggerAdminAlertPush({ eventKind: 'group_report', targetId: groupId });
+  const row = (data ?? {}) as { report_count?: number; is_blinded?: boolean };
+  return {
+    reportCount: Number(row.report_count ?? 1),
+    isBlinded: Boolean(row.is_blinded),
+  };
+}
+
 export function subscribeCampusGroupRealtime(params: {
   groupId: string;
   userId?: string | null;
@@ -411,6 +437,9 @@ export async function uploadGroupCoverImage(
       if (hybrid.ok && hybrid.publicUrl) {
         return { ok: true, url: hybrid.publicUrl };
       }
+      if (hybrid.nsfwBlocked) {
+        return { ok: false, error: hybrid.error || NSFW_BLOCKED_MESSAGE_JA };
+      }
       if (hybrid.processed?.blob) {
         uploadBlob = hybrid.processed.blob;
         uploadExt = hybrid.processed.ext;
@@ -436,6 +465,17 @@ export async function uploadGroupCoverImage(
           contentType: uploadBlob.type || 'image/webp',
         });
       if (!error) {
+        const mod = await moderatePublicImageUpload({
+          purpose: 'board',
+          blob: uploadBlob,
+          contentType: uploadBlob.type || 'image/webp',
+          storageBucket: 'post-images',
+          storagePath: objectPath,
+        });
+        if (mod.isNsfw) {
+          await supabase.storage.from('post-images').remove([objectPath]).catch(() => {});
+          return { ok: false, error: mod.error || NSFW_BLOCKED_MESSAGE_JA };
+        }
         const { data } = supabase.storage.from('post-images').getPublicUrl(objectPath);
         if (data?.publicUrl) {
           return { ok: true, url: data.publicUrl };

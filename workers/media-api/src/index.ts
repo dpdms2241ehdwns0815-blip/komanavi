@@ -58,6 +58,92 @@ async function sha256HexWorker(input: string): Promise<string> {
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+async function timingSafeSecretMatch(a: string, b: string): Promise<boolean> {
+  if (!a || !b) return false;
+  const [da, db] = await Promise.all([sha256HexWorker(a), sha256HexWorker(b)]);
+  let diff = 0;
+  for (let i = 0; i < da.length; i++) {
+    diff |= da.charCodeAt(i) ^ db.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function encodeBytesToBase64(bytes: Uint8Array): string {
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function shouldModerationScanPurpose(purpose: MediaPurpose, threadId?: string): boolean {
+  if (purpose !== 'chat') return true;
+  // Strictly exclude 1:1 personal DMs; only scan 3+ group open chats (`group_<id>`)
+  return typeof threadId === 'string' && threadId.startsWith('group_');
+}
+
+async function runEdgeNsfwImageCheck(params: {
+  env: MediaApiEnv;
+  fetcher: typeof fetch;
+  purpose: MediaPurpose;
+  threadId?: string;
+  assetId?: string;
+  bucketKind: BucketKind;
+  objectKey: string;
+  thumbKey?: string | null;
+  ownerId?: string | null;
+  imageBytes: Uint8Array;
+  contentType: string;
+}): Promise<{ checked: boolean; isNsfw: boolean; error?: string }> {
+  const secret = (params.env.INTERNAL_CRON_SECRET ?? '').trim();
+  const explicitUrl = (params.env.MODERATE_IMAGE_URL ?? '').trim();
+  if (!secret && !explicitUrl) {
+    return { checked: false, isNsfw: false };
+  }
+  if (!shouldModerationScanPurpose(params.purpose, params.threadId)) {
+    return { checked: false, isNsfw: false };
+  }
+  const baseUrl = (params.env.SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
+  const endpoint = explicitUrl || (baseUrl ? `${baseUrl}/functions/v1/moderate-image` : '');
+  if (!endpoint) return { checked: false, isNsfw: false };
+
+  try {
+    const resp = await params.fetcher(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(secret ? { 'X-Internal-Secret': secret } : {}),
+        ...(params.env.SUPABASE_SERVICE_ROLE_KEY
+          ? { Authorization: `Bearer ${params.env.SUPABASE_SERVICE_ROLE_KEY}` }
+          : {}),
+      },
+      body: JSON.stringify({
+        purpose: params.purpose,
+        threadId: params.threadId,
+        assetId: params.assetId,
+        bucketKind: params.bucketKind,
+        objectKey: params.objectKey,
+        thumbKey: params.thumbKey ?? undefined,
+        ownerId: params.ownerId ?? undefined,
+        mimeType: params.contentType,
+        imageBase64: encodeBytesToBase64(params.imageBytes),
+      }),
+    });
+    const json = (await resp.json().catch(() => ({}))) as { is_nsfw?: boolean; error?: string };
+    if (resp.status === 422 || json.is_nsfw === true) {
+      return {
+        checked: true,
+        isNsfw: true,
+        error: json.error || '不適切な画像（性的・露骨な表現）が検出されたためアップロードできません。',
+      };
+    }
+    return { checked: resp.ok, isNsfw: false };
+  } catch {
+    return { checked: false, isNsfw: false };
+  }
+}
+
 const VALID_PURPOSES = new Set<MediaPurpose>(['avatar', 'board', 'chat', 'course_note']);
 const VALID_MODES = new Set<MediaQualityMode>(['standard', 'hd']);
 const VALID_CONTENT_TYPES = new Set(['image/webp', 'image/jpeg', 'image/png', 'image/heic']);
@@ -572,6 +658,19 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
       : createSupabaseRestMediaStore(env, fetcher);
 
     // -------------------------------------------------------------------------
+    // POST /media/purge-now — Internal immediate R2 purge triggered by Edge
+    // -------------------------------------------------------------------------
+    if (req.method === 'POST' && pathname === '/media/purge-now') {
+      const secret = (env.INTERNAL_CRON_SECRET ?? '').trim();
+      const header = (req.headers.get('X-Internal-Secret') ?? '').trim();
+      if (!secret || !(await timingSafeSecretMatch(header, secret))) {
+        return jsonResponse({ ok: false, error: 'FORBIDDEN' }, 403, cors);
+      }
+      const summary = await runWeeklyMediaCleanup(env, store, { fetcher });
+      return jsonResponse({ ok: true, ...summary }, 200, cors);
+    }
+
+    // -------------------------------------------------------------------------
     // GET /media/chat/{key} — Authenticated Private Chat Media Proxy
     // -------------------------------------------------------------------------
     if (req.method === 'GET' && pathname.startsWith('/media/chat/')) {
@@ -788,11 +887,32 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
         thread_id: null,
       });
 
+      const nsfwCheck = await runEdgeNsfwImageCheck({
+        env,
+        fetcher,
+        purpose: 'board',
+        assetId: inserted.id,
+        bucketKind: 'public',
+        objectKey,
+        thumbKey: thumbBytesArr ? thumbKey : null,
+        imageBytes: mainBytes,
+        contentType: mainMime,
+      });
+      if (nsfwCheck.isNsfw) {
+        await env.R2_MEDIA.delete([objectKey, ...(thumbBytesArr ? [thumbKey] : [])]);
+        return jsonResponse(
+          { ok: false, is_nsfw: true, code: 'NSFW_IMAGE_BLOCKED', error: nsfwCheck.error },
+          422,
+          cors
+        );
+      }
+
       const publicBase = (env.R2_PUBLIC_MEDIA_URL ?? '').replace(/\/+$/, '');
       return jsonResponse(
         {
           ok: true,
           deduplicated: false,
+          moderationChecked: nsfwCheck.checked,
           assetId: inserted.id,
           bucketKind: 'public',
           objectKey,
@@ -965,10 +1085,34 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
         thread_id: data.purpose === 'chat' ? (data.threadId ?? null) : null,
       });
 
+      const nsfwCheck = await runEdgeNsfwImageCheck({
+        env,
+        fetcher,
+        purpose: data.purpose,
+        threadId: data.threadId,
+        assetId: inserted.id,
+        bucketKind,
+        objectKey,
+        thumbKey: thumbBytesArr ? thumbKey : null,
+        ownerId: auth.userId,
+        imageBytes: mainBytes,
+        contentType: data.contentType,
+      });
+      if (nsfwCheck.isNsfw) {
+        await bucket.delete([objectKey, ...(thumbBytesArr ? [thumbKey] : [])]);
+        await store.markAssetDeleted(inserted.id, auth.userId);
+        return jsonResponse(
+          { ok: false, is_nsfw: true, code: 'NSFW_IMAGE_BLOCKED', error: nsfwCheck.error },
+          422,
+          cors
+        );
+      }
+
       return jsonResponse(
         {
           ok: true,
           deduplicated: false,
+          moderationChecked: nsfwCheck.checked,
           assetId: inserted.id,
           bucketKind,
           objectKey,
@@ -1144,13 +1288,45 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
       const bucket = asset.bucket_kind === 'chat_private' ? env.R2_CHAT_PRIVATE : env.R2_MEDIA;
       if (!bucket) return jsonResponse({ ok: false, error: 'BUCKET_UNAVAILABLE' }, 503, cors);
       const cap = asset.purpose === 'avatar' ? STRICT_BYTE_CAPS.avatar : asset.mode === 'hd' ? STRICT_BYTE_CAPS.hd : STRICT_BYTE_CAPS.standard;
-      const mainValid = await validateUploadedObject(await bucket.get(asset.object_key), asset.content_type, asset.bytes, cap);
-      const thumbValid = !asset.thumb_key || await validateUploadedObject(await bucket.get(asset.thumb_key), asset.thumb_content_type,
+      const mainObj = await bucket.get(asset.object_key);
+      const thumbObj = asset.thumb_key ? await bucket.get(asset.thumb_key) : null;
+      const mainValid = await validateUploadedObject(mainObj, asset.content_type, asset.bytes, cap);
+      const thumbValid = !asset.thumb_key || await validateUploadedObject(thumbObj, asset.thumb_content_type,
         asset.thumb_bytes, asset.purpose === 'avatar' ? STRICT_BYTE_CAPS.thumbAvatar : STRICT_BYTE_CAPS.thumbDefault);
       if (!mainValid || !thumbValid) {
         await bucket.delete([asset.object_key, ...(asset.thumb_key ? [asset.thumb_key] : [])]);
         await store.markAssetDeleted(asset.id, auth.userId);
         return jsonResponse({ ok: false, error: 'UPLOAD_CONTENT_MISMATCH' }, 400, cors);
+      }
+      if (mainObj?.body && shouldModerationScanPurpose(asset.purpose, asset.thread_id ?? undefined)) {
+        const buf =
+          mainObj.body instanceof ArrayBuffer
+            ? new Uint8Array(mainObj.body)
+            : mainObj.body instanceof Uint8Array
+              ? mainObj.body
+              : new Uint8Array(await new Response(mainObj.body).arrayBuffer());
+        const nsfwCheck = await runEdgeNsfwImageCheck({
+          env,
+          fetcher,
+          purpose: asset.purpose,
+          threadId: asset.thread_id ?? undefined,
+          assetId: asset.id,
+          bucketKind: asset.bucket_kind,
+          objectKey: asset.object_key,
+          thumbKey: asset.thumb_key,
+          ownerId: auth.userId,
+          imageBytes: buf,
+          contentType: asset.content_type || 'image/webp',
+        });
+        if (nsfwCheck.isNsfw) {
+          await bucket.delete([asset.object_key, ...(asset.thumb_key ? [asset.thumb_key] : [])]);
+          await store.markAssetDeleted(asset.id, auth.userId);
+          return jsonResponse(
+            { ok: false, is_nsfw: true, code: 'NSFW_IMAGE_BLOCKED', error: nsfwCheck.error },
+            422,
+            cors
+          );
+        }
       }
       const updated = await store.confirmAsset(body.assetId, auth.userId);
       if (!updated) {
@@ -1214,6 +1390,27 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
     const store = deps.storeFactory
       ? deps.storeFactory(env)
       : createSupabaseRestMediaStore(env, fetcher);
+    const rawBaseUrl = (env.SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
+    const serviceRoleKey = (env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
+    if (!deps.storeFactory && rawBaseUrl && serviceRoleKey) {
+      const rpcHeaders = {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'Content-Type': 'application/json',
+      };
+      await Promise.allSettled([
+        fetcher(`${rawBaseUrl}/rest/v1/rpc/enqueue_stale_freshman_admission_purges`, {
+          method: 'POST',
+          headers: rpcHeaders,
+          body: JSON.stringify({ p_older_than_hours: 72 }),
+        }),
+        fetcher(`${rawBaseUrl}/rest/v1/rpc/expire_overdue_provisional_freshmen`, {
+          method: 'POST',
+          headers: rpcHeaders,
+          body: '{}',
+        }),
+      ]);
+    }
     try {
       const summary = await runWeeklyMediaCleanup(env, store, { fetcher });
       console.info(JSON.stringify({

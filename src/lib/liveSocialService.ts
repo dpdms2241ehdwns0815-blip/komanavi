@@ -8,7 +8,11 @@ import {
   type MaskedCommentRowInput,
   type MaskedPostRowInput,
 } from '@/lib/anonymousAuthorMask';
-import { uploadImageHybrid } from '@/lib/media/mediaUploadClient';
+import {
+  moderatePublicImageUpload,
+  NSFW_BLOCKED_MESSAGE_JA,
+  uploadImageHybrid,
+} from '@/lib/media/mediaUploadClient';
 import { mapKomaDiscoveryProfile } from '@/lib/komaProfileMapper';
 import type { MediaPurpose, MediaQualityMode } from '@/lib/media/imageProcessor';
 import { sharedRealtimeManager } from '@/lib/realtimeManager';
@@ -476,8 +480,8 @@ export function subscribeUniversityRealtime(params: UniversityRealtimeParams): (
 }
 
 // =============================================================================
-// Phase 2 Complete Extensions: Avatars/Post Storage, KomaTomo Chat & 1-Time Photo,
-// Author Blocks, Flea Status, 60-Min Notes Write/Read, & Server Rank EXP Sync
+// Keep NSFW_BLOCKED_MESSAGE_JA imported for callers/re-export clarity
+export { NSFW_BLOCKED_MESSAGE_JA };
 // =============================================================================
 
 export async function uploadImageToBucket(
@@ -508,6 +512,9 @@ export async function uploadImageToBucket(
     if (hybrid.ok && hybrid.publicUrl) {
       return hybrid.publicUrl;
     }
+    if (hybrid.nsfwBlocked) {
+      return null;
+    }
     if (hybrid.processed?.blob) {
       uploadBlob = hybrid.processed.blob;
       uploadExt = hybrid.processed.ext;
@@ -522,6 +529,17 @@ export async function uploadImageToBucket(
       .from(bucket)
       .upload(objectPath, uploadBlob, { upsert: true, contentType: uploadBlob.type || parsed.blob.type });
     if (error) return null;
+    const mod = await moderatePublicImageUpload({
+      purpose,
+      blob: uploadBlob,
+      contentType: uploadBlob.type || parsed.blob.type,
+      storageBucket: bucket,
+      storagePath: objectPath,
+    });
+    if (mod.isNsfw) {
+      await supabase.storage.from(bucket).remove([objectPath]).catch(() => {});
+      return null;
+    }
     const { data } = supabase.storage.from(bucket).getPublicUrl(objectPath);
     return data?.publicUrl ?? null;
   } catch {

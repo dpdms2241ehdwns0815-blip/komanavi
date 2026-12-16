@@ -1026,17 +1026,21 @@ summary {
 
 .tutorial-mask-reveal {
   backface-visibility: hidden;
-  animation: tutorialMaskReveal 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tutorialMaskReveal 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tutorial-scrim-panel {
+  background-color: rgba(25, 31, 40, 0.34);
 }
 
 .tutorial-spot-enter {
   backface-visibility: hidden;
-  animation: tutorialStageFadeIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tutorialStageFadeIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-spot-leave {
   backface-visibility: hidden;
-  animation: tutorialSpotLeave 190ms cubic-bezier(0.32, 0, 0.67, 0) both;
+  animation: tutorialSpotLeave 135ms cubic-bezier(0.32, 0, 0.67, 0) both;
 }
 
 @keyframes tutorialSpotLeave {
@@ -1110,60 +1114,80 @@ summary {
   height: .375rem;
 }
 
+@keyframes tutorialButtonShimmer {
+  0%,
+  12% {
+    background-position: 160% 0;
+  }
+  58%,
+  100% {
+    background-position: -60% 0;
+  }
+}
+
 .tutorial-next-bounce {
   position: relative;
   backface-visibility: hidden;
-  box-shadow: 0 4px 14px rgba(25, 31, 40, 0.16);
+  background-image: linear-gradient(
+    112deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.34) 50%,
+    transparent 70%
+  );
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  box-shadow: 0 4px 14px rgba(49, 130, 246, 0.3);
+  animation: tutorialButtonShimmer 2.2s ease-in-out 200ms infinite;
 }
 
 .tutorial-next-bounce::after {
   content: '';
   position: absolute;
-  inset: -2px;
+  inset: -3px;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: 0 0 0 3px rgb(var(--brand-primary-rgb) / 0.24);
+  box-shadow: 0 0 0 3px rgb(var(--brand-primary-rgb) / 0.3);
   animation: tutorialAuraBreathe 1.5s ease-in-out 100ms infinite;
 }
 
 .tutorial-sparkle-burst {
   backface-visibility: hidden;
-  animation: tutorialSparkleBurst 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: tutorialSparkleBurst 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .tutorial-line-wipe {
   display: block;
   backface-visibility: hidden;
-  animation: tutorialLineWipeLeft 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tutorialLineWipeLeft 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-card-spring-up {
   backface-visibility: hidden;
-  animation: tutorialCardSpringUp 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tutorialCardSpringUp 230ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-card-pop-out {
   backface-visibility: hidden;
-  animation: tutorialCardPopOut 180ms cubic-bezier(0.32, 0, 0.67, 0) both;
+  animation: tutorialCardPopOut 135ms cubic-bezier(0.32, 0, 0.67, 0) both;
 }
 
 .tutorial-popup-spring {
   backface-visibility: hidden;
-  animation: tutorialPopupSpring 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tutorialPopupSpring 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-beat-pop-in {
   backface-visibility: hidden;
-  animation: tutorialBeatPopIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tutorialBeatPopIn 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tutorial-beat-pop-out {
   backface-visibility: hidden;
-  animation: tutorialBeatPopOut 140ms cubic-bezier(0.32, 0, 0.67, 0) both;
+  animation: tutorialBeatPopOut 120ms cubic-bezier(0.32, 0, 0.67, 0) both;
 }
 
 .tutorial-mask-leave {
-  animation: tutorialMaskLeave 180ms cubic-bezier(0.32, 0, 0.67, 0) both;
+  animation: tutorialMaskLeave 135ms cubic-bezier(0.32, 0, 0.67, 0) both;
 }
 
 @keyframes tutorialMaskLeave {

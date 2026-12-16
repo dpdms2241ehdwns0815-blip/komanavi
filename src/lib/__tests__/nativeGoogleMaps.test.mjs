@@ -17,15 +17,22 @@ import {
 } from '../nativeGoogleMaps.ts';
 import { clampCoordinateToRadius, computeRadiusBoundingBox, distanceMetersBetween } from '../geo.ts';
 import {
+  classifyOsmPoiTags,
   clearCampusBuildingCacheForTests,
   findCachedCampusBuildingAt,
+  inferPoiCategoryFromName,
   listCampusPlacesByCategory,
   matchNearestBuildingPoi,
+  normalizeGooglePoiName,
   parseOverpassBuildingPois,
   searchCampusNearbyPlaces,
   searchCachedCampusPois,
   seedCampusBuildingCacheForTests,
 } from '../campusPlaceSearch.ts';
+import {
+  buildGoogleMapsDirectionsUrl,
+  buildGoogleMapsSearchUrl,
+} from '../externalMapLinks.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -294,6 +301,9 @@ test('CampusMapAdapter enforces native minZoom and radius clamping and MapChapte
   assert.ok(adapterSrc.includes('nativeMinZoomRef'));
   assert.ok(adapterSrc.includes('clampCoordinateToRadius'));
   assert.ok(adapterSrc.includes('maxBoundsViscosity: isFreeZoom ? 0 : 1.0'));
+  assert.ok(adapterSrc.includes('bounceAtZoomLimits: !isFreeZoom'));
+  assert.ok(adapterSrc.includes('inertia: true'));
+  assert.ok(adapterSrc.includes('Math.max(11, fitZoom - 1.15)'));
   assert.ok(adapterSrc.includes('pickerLabel'));
 
   assert.ok(mapChapterSrc.includes('prefetchCampusBuildings'));
@@ -375,6 +385,186 @@ test('searchCampusNearbyPlaces sorts nearest places first with soft viewbox bias
     assert.equal(res[2].name, 'ファミリーマート 渋谷駅前店');
     assert.ok(res[0].distanceMeters < res[1].distanceMeters);
     assert.ok(res[1].distanceMeters < res[2].distanceMeters);
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearCampusBuildingCacheForTests();
+  }
+});
+
+test('direct Google Maps POI tap helpers normalize multi-line names, infer categories, classify landmarks, and preserve placeId in links', () => {
+  assert.equal(normalizeGooglePoiName('金閣寺\n鹿苑寺'), '金閣寺 鹿苑寺');
+  assert.equal(normalizeGooglePoiName('  금각사  '), '금각사');
+  assert.equal(normalizeGooglePoiName(''), '');
+
+  assert.equal(inferPoiCategoryFromName('金閣寺'), '名所・寺社');
+  assert.equal(inferPoiCategoryFromName('금각사'), '名所・寺社');
+  assert.equal(inferPoiCategoryFromName('龍安寺'), '名所・寺社');
+  assert.equal(inferPoiCategoryFromName('北野白梅町駅'), '駅');
+  assert.equal(inferPoiCategoryFromName('セブン-イレブン 衣笠店'), 'コンビニ');
+  assert.equal(inferPoiCategoryFromName('スターバックス 京都'), '食堂・カフェ');
+  assert.equal(inferPoiCategoryFromName('平井嘉一郎記念図書館'), '図書館');
+
+  assert.deepEqual(classifyOsmPoiTags({ amenity: 'place_of_worship' }), {
+    categoryLabel: '名所・寺社',
+    priority: 90,
+  });
+  assert.deepEqual(classifyOsmPoiTags({ historic: 'monument' }), {
+    categoryLabel: '名所・寺社',
+    priority: 90,
+  });
+  assert.deepEqual(classifyOsmPoiTags({ tourism: 'attraction' }), {
+    categoryLabel: '名所・施設',
+    priority: 88,
+  });
+
+  const dirUrl = buildGoogleMapsDirectionsUrl({
+    lat: 35.03937,
+    lng: 135.729243,
+    label: '金閣寺',
+    placeId: 'ChIJvUbrwCCoAWARX2QiHCsn5A4',
+  });
+  assert.ok(dirUrl.includes('destination_place_id=ChIJvUbrwCCoAWARX2QiHCsn5A4'));
+  assert.ok(dirUrl.includes('destination=35.03937%2C135.729243'));
+
+  const searchUrl = buildGoogleMapsSearchUrl({
+    lat: 35.03937,
+    lng: 135.729243,
+    label: '金閣寺',
+    placeId: 'ChIJvUbrwCCoAWARX2QiHCsn5A4',
+  });
+  assert.ok(searchUrl.includes('query_place_id=ChIJvUbrwCCoAWARX2QiHCsn5A4'));
+});
+
+test('Android MapPoiTapPlugin and JS map surfaces wire built-in Google POI click directly end-to-end', () => {
+  const poiPluginSrc = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/MapPoiTapPlugin.java'),
+    'utf8'
+  );
+  const mainActivitySrc = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/MainActivity.java'),
+    'utf8'
+  );
+  const adapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'), 'utf8');
+  const mapChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  const chatPickerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatLocationPicker.tsx'), 'utf8');
+  const spotModalsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/KomaNaviSpotMapModals.tsx'), 'utf8');
+
+  assert.ok(poiPluginSrc.includes('@CapacitorPlugin(name = "MapPoiTap")'));
+  assert.ok(poiPluginSrc.includes('setOnPoiClickListener'));
+  assert.ok(poiPluginSrc.includes('notifyListeners("onPoiClick"'));
+  assert.ok(poiPluginSrc.includes('getMapAsync'));
+
+  assert.ok(mainActivitySrc.includes('this.initialPlugins.add(MapPoiTapPlugin.class);'));
+
+  assert.ok(adapterSrc.includes("registerPlugin<MapPoiTapPluginBridge>('MapPoiTap')"));
+  assert.ok(adapterSrc.includes("MapPoiTap.addListener('onPoiClick'"));
+  assert.ok(adapterSrc.includes('MapPoiTap.attachPoiListener'));
+
+  assert.ok(mapChapterSrc.includes('onPoiClick={(poi) =>'));
+  assert.ok(mapChapterSrc.includes('normalizeGooglePoiName(poi.name)'));
+  assert.ok(chatPickerSrc.includes('onPoiClick='));
+  assert.ok(spotModalsSrc.includes('onPoiClick='));
+});
+
+test('Android NativeMapTouchGuard prevents WebView touch freeze and unlocks reliable MapChapter edge swipes', () => {
+  const touchGuardSrc = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/NativeMapTouchGuard.java'),
+    'utf8'
+  );
+  const boundsPluginSrc = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/NativeMapBoundsPlugin.java'),
+    'utf8'
+  );
+  const mainActivitySrc = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/MainActivity.java'),
+    'utf8'
+  );
+  const adapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'), 'utf8');
+  const mapChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  const swipeHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChapterSwipe.ts'), 'utf8');
+  const modalPortalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/ModalPortal.tsx'), 'utf8');
+
+  // NativeMainThread-only touch guard with ACTION_DOWN single-decision lock, 120ms fail-open timeout, and edge rail bypass
+  assert.ok(touchGuardSrc.includes('HIT_TEST_TIMEOUT_MS = 120L'));
+  assert.ok(touchGuardSrc.includes('webView.evaluateJavascript'));
+  assert.ok(touchGuardSrc.includes('setEdgeSwipeInsetDp'));
+  assert.ok(touchGuardSrc.includes('resetActiveGesture'));
+  assert.ok(touchGuardSrc.includes('data-map-edge-swipe'));
+  assert.ok(boundsPluginSrc.includes('NativeMapTouchGuard.setEdgeSwipeInsetDp'));
+  assert.ok(boundsPluginSrc.includes('NativeMapTouchGuard.clearMapConfig'));
+  assert.ok(mainActivitySrc.includes('NativeMapTouchGuard.install(getBridge(), webView)'));
+  assert.ok(mainActivitySrc.includes('NativeMapTouchGuard.resetActiveGesture()'));
+
+  // CampusMapAdapter disables touch before destroy, explicitly re-enables on mount, and guards visibilitychange
+  assert.ok(adapterSrc.includes('await map.disableTouch().catch(() => {});'));
+  assert.ok(adapterSrc.includes('await map.enableTouch().catch(() => {});'));
+  assert.ok(adapterSrc.includes('void mapToDestroy.disableTouch().catch(() => {});'));
+  assert.ok(adapterSrc.includes("edgeSwipeInsetDp: transparencyMode === 'chapter' ? 44 : 0"));
+  assert.ok(adapterSrc.includes("document.addEventListener('visibilitychange', syncTouch)"));
+
+  // MapChapter subscribes to global overlays (ModalPortal + useOverlayLock) and widens edge swipe rails to 44px
+  assert.ok(mapChapterSrc.includes('subscribeOverlayChange'));
+  assert.ok(mapChapterSrc.includes('globalOverlayActive'));
+  assert.ok(mapChapterSrc.includes('w-11 z-[415] bg-black/[0.001]'));
+  assert.ok(modalPortalSrc.includes('notifyOverlayDomChange'));
+
+  // useChapterSwipe uses time-bounded click suppression, resets on blur/visibilitychange/overlayBlocked, and responsive mapEdge thresholds
+  assert.ok(swipeHookSrc.includes('suppressClickUntilRef'));
+  assert.ok(!swipeHookSrc.includes('didSwipeDragRef'));
+  assert.ok(swipeHookSrc.includes("window.addEventListener('blur', handleInterrupt)"));
+  assert.ok(swipeHookSrc.includes('st.mapEdge ? Math.max(56, frameW * 0.17)'));
+  assert.ok(swipeHookSrc.includes('st.mapEdge ? 24 : 20'));
+});
+
+test('listCampusPlacesByCategory and campus-scoped searchCampusNearbyPlaces fall back to Nominatim bounded=1 when Overpass fails', async () => {
+  const komaba = [35.6605, 139.6851];
+  clearCampusBuildingCacheForTests();
+  const originalFetch = globalThis.fetch;
+  const nominatimUrls = [];
+
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes('overpass')) {
+      return new Response('<html>406 Not Acceptable</html>', { status: 406 });
+    }
+    nominatimUrls.push(url);
+    return new Response(
+      JSON.stringify([
+        {
+          place_id: 901,
+          name: 'イタリアントマト',
+          display_name: 'イタリアントマト, 駒場三丁目, 目黒区, 東京都',
+          category: 'amenity',
+          type: 'cafe',
+          lat: '35.6594',
+          lon: '139.6863',
+        },
+        {
+          place_id: 902,
+          name: 'Far Away Cafe',
+          display_name: 'Far Away Cafe, Manila, Philippines',
+          category: 'amenity',
+          type: 'cafe',
+          lat: '14.5995',
+          lon: '120.9842',
+        },
+      ]),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  };
+
+  try {
+    const catResults = await listCampusPlacesByCategory('cafeteria', komaba, 500);
+    assert.ok(catResults.length >= 1);
+    assert.equal(catResults[0].name, 'イタリアントマト');
+    assert.ok(catResults.every((r) => r.distanceMeters <= 500));
+    assert.ok(nominatimUrls.some((u) => u.includes('bounded=1')));
+
+    nominatimUrls.length = 0;
+    const scopedSearch = await searchCampusNearbyPlaces('カフェ', komaba, { maxRadiusMeters: 500 });
+    assert.equal(scopedSearch.length, 1);
+    assert.equal(scopedSearch[0].name, 'イタリアントマト');
+    assert.ok(nominatimUrls.every((u) => u.includes('bounded=1')));
   } finally {
     globalThis.fetch = originalFetch;
     clearCampusBuildingCacheForTests();

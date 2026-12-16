@@ -37,6 +37,7 @@ interface ClubDetailViewProps {
   onOpenManager: () => void;
   onToggleInterest: () => void;
   onShareClub?: () => void;
+  onReportClub?: () => void;
   onRefresh?: () => Promise<void>;
   onCreateSchedule: (input: {
     title: string;
@@ -67,6 +68,7 @@ export function ClubDetailView({
   onOpenManager,
   onToggleInterest,
   onShareClub,
+  onReportClub,
   onRefresh,
   onCreateSchedule,
   onToggleJoinSchedule,
@@ -74,6 +76,7 @@ export function ClubDetailView({
 }: ClubDetailViewProps) {
   const [allMembersOpen, setAllMembersOpen] = useState(false);
   const [confirmJoinOpen, setConfirmJoinOpen] = useState(false);
+  const [confirmReportOpen, setConfirmReportOpen] = useState(false);
   const [createScheduleOpen, setCreateScheduleOpen] = useState(false);
   const membersSheet = useExpandableSheet({ onClose: () => setAllMembersOpen(false) });
   const scheduleSheet = useExpandableSheet({ onClose: () => setCreateScheduleOpen(false) });
@@ -177,6 +180,16 @@ export function ClubDetailView({
               {(room.pendingRequests?.length ?? 0) > 0 && (
                 <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#F04452] ring-2 ring-[#FFFFFF]" />
               )}
+            </button>
+          )}
+          {!isManager && onReportClub && (
+            <button
+              type="button"
+              onClick={() => setConfirmReportOpen(true)}
+              aria-label="募集を通報"
+              className="w-8 h-8 rounded-full bg-surface-subtle text-[#D22030] flex items-center justify-center smooth-tap"
+            >
+              <AppIcon name="alert" className="w-4 h-4" />
             </button>
           )}
           {room.joined && !isManager && (
@@ -504,6 +517,20 @@ export function ClubDetailView({
           onRequestJoin();
         }}
         onCancel={() => setConfirmJoinOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmReportOpen}
+        title="この募集を通報しますか？"
+        message="不適切な募集として運営に通報します（3件以上で自動的に非表示になります）。"
+        confirmLabel="通報する"
+        cancelLabel="キャンセル"
+        danger
+        onConfirm={() => {
+          setConfirmReportOpen(false);
+          onReportClub?.();
+        }}
+        onCancel={() => setConfirmReportOpen(false)}
       />
 
       {/* Sub-modal: All Members Sheet */}

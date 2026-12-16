@@ -51,6 +51,11 @@ export function subscribeOverlayChange(fn: () => void): () => void {
   };
 }
 
+/** Notifies subscribers when a ModalPortal mounts or unmounts in `#komanavi-modal-root`. */
+export function notifyOverlayDomChange(): void {
+  notifyListeners();
+}
+
 function syncWebHistorySentinel(): void {
   if (typeof window === 'undefined' || Capacitor.isNativePlatform()) return;
   const hasAny = overlayStack.length > 0;

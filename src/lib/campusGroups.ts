@@ -273,6 +273,8 @@ export interface CampusGroupRoom {
   safetyCheckedIn?: boolean;
   ratedByMe?: boolean;
   archived?: boolean;
+  reportCount?: number;
+  isBlinded?: boolean;
   messages: CampusOpenChatMessage[];
   createdAt: string;
   // Persistent Karrot-style Moim extensions

@@ -1,4 +1,46 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+interface NativeMapBoundsPluginInterface {
+  setConstraints(options: {
+    mapId: string;
+    south?: number;
+    west?: number;
+    north?: number;
+    east?: number;
+    minZoom?: number;
+    maxZoom?: number;
+    edgeSwipeInsetDp?: number;
+    clear?: boolean;
+  }): Promise<void>;
+}
+
+const NativeMapBounds = registerPlugin<NativeMapBoundsPluginInterface>('NativeMapBounds');
+
+export async function applyNativeMapCameraConstraints(options: {
+  mapId: string;
+  bounds?: { south: number; west: number; north: number; east: number } | null;
+  minZoom?: number;
+  maxZoom?: number;
+  edgeSwipeInsetDp?: number;
+  clear?: boolean;
+}): Promise<void> {
+  if (typeof window === 'undefined' || !Capacitor.isNativePlatform()) return;
+  try {
+    await NativeMapBounds.setConstraints({
+      mapId: options.mapId,
+      south: options.bounds?.south,
+      west: options.bounds?.west,
+      north: options.bounds?.north,
+      east: options.bounds?.east,
+      minZoom: options.minZoom,
+      maxZoom: options.maxZoom,
+      edgeSwipeInsetDp: options.edgeSwipeInsetDp,
+      clear: options.clear,
+    });
+  } catch {
+    // Graceful fallback to JS camera idle clamping on iOS / older APK builds
+  }
+}
 
 export type NativeMapTransparencyMode = 'chapter' | 'modal';
 

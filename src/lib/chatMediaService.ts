@@ -4,6 +4,9 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
   getCachedPrivateChatMediaUrlSync,
   getCachedSupabaseChatMediaUrlDisk,
+  isGroupOpenChatThread,
+  moderatePublicImageUpload,
+  NSFW_BLOCKED_MESSAGE_JA,
   R2_CHAT_KEY_PREFIX,
   resolvePrivateChatMediaUrl,
   seedPrivateChatMediaCache,
@@ -247,6 +250,16 @@ export async function uploadChatMediaFile(params: {
           mode,
         };
       }
+      if (hybrid.nsfwBlocked) {
+        return {
+          ok: false,
+          previewUrl: '',
+          size: payloadBlob.size,
+          mimeType: payloadMime,
+          mode,
+          error: hybrid.error || NSFW_BLOCKED_MESSAGE_JA,
+        };
+      }
       if (hybrid.error) {
         hybridError = hybrid.error;
       }
@@ -286,6 +299,28 @@ export async function uploadChatMediaFile(params: {
         mode,
         error: error.message || hybridError || 'アップロードに失敗しました。通信状況を確認して再試行してください。',
       };
+    }
+
+    if (isStaticRasterImage && isGroupOpenChatThread(params.threadId)) {
+      const mod = await moderatePublicImageUpload({
+        purpose: 'chat',
+        threadId: params.threadId,
+        blob: payloadBlob,
+        contentType: payloadMime,
+        storageBucket: 'chat-media',
+        storagePath,
+      });
+      if (mod.isNsfw) {
+        await supabase.storage.from('chat-media').remove([storagePath]).catch(() => {});
+        return {
+          ok: false,
+          previewUrl: '',
+          size: payloadBlob.size,
+          mimeType: payloadMime,
+          mode,
+          error: mod.error || NSFW_BLOCKED_MESSAGE_JA,
+        };
+      }
     }
 
     if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {

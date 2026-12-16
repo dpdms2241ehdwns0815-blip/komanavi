@@ -147,8 +147,11 @@ test('admin login stays in the app while browser /admin and MyPage admin tools r
   assert.equal(pageSrc.includes("router.push('/admin')"), false);
   assert.ok(onboardingSrc.includes('props.onLoginSuccess'));
   const myPageIndex = pageSrc.indexOf('<MyPageOverlay');
-  const nativeHiddenAdminFlagIndex = pageSrc.indexOf('isAdminUser={isAdminUser && !Capacitor.isNativePlatform()}');
-  assert.ok(myPageIndex >= 0 && nativeHiddenAdminFlagIndex > myPageIndex);
+  const myPageAdminFlagIndex = pageSrc.indexOf('isAdminUser={!isGuest && isAdminUser}', myPageIndex);
+  assert.ok(myPageIndex >= 0 && myPageAdminFlagIndex > myPageIndex);
+  assert.ok(myPageSrc.includes('!props.isGuest && Boolean(props.isAdminUser)'));
+  assert.ok(myPageSrc.includes('管理コンソールを開く (Web)'));
+  assert.ok(myPageSrc.includes('buildAdminExternalUrl'));
   assert.ok(mobileReleaseSrc.includes("'android/app/src/main/assets/public'"));
   assert.ok(mobileReleaseSrc.includes("'ios/App/App/public'"));
   assert.ok(mobileReleaseSrc.includes("path.join('_next', 'static', 'chunks', 'app', 'admin')"));

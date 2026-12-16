@@ -12,6 +12,8 @@ export interface ExternalMapDestinationInput {
   lng?: number | null;
   /** Human-readable place name used when exact coordinates are not provided. */
   label?: string | null;
+  /** Optional Google Maps Place ID (from native Google Maps POI tap) for exact destination lock. */
+  placeId?: string | null;
 }
 
 export interface GoogleMapsDirectionsOptions extends ExternalMapDestinationInput {
@@ -58,7 +60,9 @@ export function buildGoogleMapsDirectionsUrl(options: GoogleMapsDirectionsOption
   if (!destination) return '';
   const mode: ExternalTravelMode =
     options.travelMode && VALID_TRAVEL_MODES.has(options.travelMode) ? options.travelMode : 'walking';
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=${encodeURIComponent(mode)}`;
+  const cleanPlaceId = (options.placeId ?? '').trim();
+  const placeIdPart = cleanPlaceId ? `&destination_place_id=${encodeURIComponent(cleanPlaceId)}` : '';
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}${placeIdPart}&travelmode=${encodeURIComponent(mode)}`;
 }
 
 /**
@@ -68,7 +72,9 @@ export function buildGoogleMapsDirectionsUrl(options: GoogleMapsDirectionsOption
 export function buildGoogleMapsSearchUrl(options: GoogleMapsSearchOptions): string {
   const query = resolveDestinationString(options);
   if (!query) return '';
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  const cleanPlaceId = (options.placeId ?? '').trim();
+  const placeIdPart = cleanPlaceId ? `&query_place_id=${encodeURIComponent(cleanPlaceId)}` : '';
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}${placeIdPart}`;
 }
 
 /**

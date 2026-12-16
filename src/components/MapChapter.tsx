@@ -7,8 +7,11 @@ import {
   CAMPUS_QUICK_CATEGORIES,
   estimateWalkingMinutes,
   findCachedCampusBuildingAt,
+  inferPoiCategoryFromName,
   listCampusPlacesByCategory,
+  normalizeGooglePoiName,
   prefetchCampusBuildings,
+  prefetchCampusQuickCategories,
   resolveTappedMapSpot,
   searchCampusNearbyPlaces,
   type CampusPlaceResult,
@@ -54,8 +57,12 @@ import {
   type PendingTransitFavoriteDraft,
 } from '@/components/TransitFavoriteConfirmModal';
 import { UserAvatar } from '@/components/UserAvatar';
-import { useOverlayLock } from '@/lib/overlayNavigation';
-import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
+import {
+  getActiveOverlayCount,
+  isOverlaySwipeBlocked,
+  subscribeOverlayChange,
+  useOverlayLock,
+} from '@/lib/overlayNavigation';
 import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
@@ -142,7 +149,6 @@ function MapChapterInner(props: MapChapterProps) {
   const stationMeasureRef = useRef<HTMLDivElement | null>(null);
   const [stationOverflowPx, setStationOverflowPx] = useState(0);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
-  const campusChipDrag = useHorizontalDragScroll();
   const ownUniId = getUniversityId(props.uni);
   const yahooAreaCode = useMemo(() => getYahooAreaCodeForUni(props.uni), [props.uni]);
 
@@ -340,6 +346,7 @@ function MapChapterInner(props: MapChapterProps) {
     lat: number;
     lng: number;
     placeName?: string | null;
+    placeId?: string | null;
     categoryLabel?: string | null;
     address?: string | null;
     distanceMeters?: number | null;
@@ -356,7 +363,6 @@ function MapChapterInner(props: MapChapterProps) {
   const [activeQuickCategory, setActiveQuickCategory] = useState<CampusQuickCategory | null>(null);
   const [locatingMyPos, setLocatingMyPos] = useState(false);
   const [myPosition, setMyPosition] = useState<[number, number] | null>(null);
-  const quickCategoryDrag = useHorizontalDragScroll();
   const [externalTravelMode, setExternalTravelMode] = useState<ExternalTravelMode>('walking');
   const [outOfRadiusNotice, setOutOfRadiusNotice] = useState(false);
   useEffect(() => {
@@ -376,12 +382,14 @@ function MapChapterInner(props: MapChapterProps) {
     lat?: number | null;
     lng?: number | null;
     label?: string | null;
+    placeId?: string | null;
     travelMode?: ExternalTravelMode;
   }) => {
     const url = buildGoogleMapsDirectionsUrl({
       lat: target.lat,
       lng: target.lng,
       label: target.label,
+      placeId: target.placeId,
       travelMode: target.travelMode ?? externalTravelMode,
     });
     openExternalMapUrl(url);
@@ -494,10 +502,12 @@ function MapChapterInner(props: MapChapterProps) {
   const watchCenterLat = outerCircle?.center[0] ?? null;
   const watchCenterLng = outerCircle?.center[1] ?? null;
 
-  // Prefetch named buildings & facilities around the active campus for instant tap-to-building snapping.
+  // Prefetch named buildings & quick categories around the active campus so taps resolve in 0ms.
   useEffect(() => {
     if (props.isActive === false || watchCenterLat === null || watchCenterLng === null) return;
-    void prefetchCampusBuildings([watchCenterLat, watchCenterLng], Math.max(props.radiusMeters, 1000));
+    const center: [number, number] = [watchCenterLat, watchCenterLng];
+    void prefetchCampusBuildings(center, Math.max(props.radiusMeters, 1000));
+    prefetchCampusQuickCategories(center, props.radiusMeters);
   }, [props.isActive, watchCenterLat, watchCenterLng, props.radiusMeters]);
 
   const mapSearchOrigin = useMemo<[number, number] | null>(() => {
@@ -769,9 +779,24 @@ function MapChapterInner(props: MapChapterProps) {
     </span>
   );
 
+  const [globalOverlayActive, setGlobalOverlayActive] = useState(false);
+
+  useEffect(() => {
+    const syncOverlay = () => {
+      setGlobalOverlayActive(getActiveOverlayCount() > 0 || isOverlaySwipeBlocked());
+    };
+    syncOverlay();
+    return subscribeOverlayChange(syncOverlay);
+  }, []);
+
   const hasMapSearchDropdown = mapSearchOpen && (mapSearching || mapSearchResults.length > 0 || mapSearchEmpty);
   const isMapOverlayOpen =
-    stationModalOpen || timedPickerOpen || timedControlOpen || Boolean(pendingTransitAdd) || hasMapSearchDropdown;
+    stationModalOpen ||
+    timedPickerOpen ||
+    timedControlOpen ||
+    Boolean(pendingTransitAdd) ||
+    hasMapSearchDropdown ||
+    globalOverlayActive;
 
   return (
     <div
@@ -779,7 +804,11 @@ function MapChapterInner(props: MapChapterProps) {
         mapEngine === 'google-native' ? 'bg-transparent' : 'bg-[var(--kn-surface)]'
       }`}
     >
-      <header className="px-4 pt-2 pb-1 bg-[var(--kn-surface)] flex items-center justify-between gap-2 min-w-0 shrink-0">
+      <header
+        data-allow-chapter-swipe="true"
+        style={{ touchAction: 'pan-y' }}
+        className="px-4 pt-2 pb-1 bg-[var(--kn-surface)] flex items-center justify-between gap-2 min-w-0 shrink-0"
+      >
         <div className="min-w-0 flex items-center gap-2">
           <h1 className="kn-chapter-title truncate">マップ</h1>
           {!props.isGuest && sharingDisplay && timedShareActive && timedStatus && (
@@ -827,11 +856,12 @@ function MapChapterInner(props: MapChapterProps) {
       </header>
 
       {/* Compact Campus Tabs + Radius Segment (Flat single-layer chrome) */}
-      <div className="px-4 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 min-w-0 shrink-0">
-        <div
-          {...campusChipDrag.handlers}
-          className="min-w-0 flex-1 inline-flex items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap select-none"
-        >
+      <div
+        data-allow-chapter-swipe="true"
+        style={{ touchAction: 'pan-y' }}
+        className="px-4 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 min-w-0 shrink-0"
+      >
+        <div className="min-w-0 flex-1 inline-flex items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap select-none">
           {visibleCampusKeys.map((camp) => {
             const isSelected = activeKey === camp;
             return (
@@ -884,6 +914,8 @@ function MapChapterInner(props: MapChapterProps) {
       {cInfo && (
         <button
           type="button"
+          data-allow-chapter-swipe="true"
+          style={{ touchAction: 'pan-y' }}
           onClick={() => setStationModalOpen(true)}
           className="w-full px-4 min-h-[36px] bg-[var(--kn-bg)] hover:bg-[var(--kn-surface-hover)] flex items-center gap-2 text-left shrink-0 smooth-tap"
           title="タップして利用駅・お気に入り路線を管理"
@@ -944,14 +976,18 @@ function MapChapterInner(props: MapChapterProps) {
         </button>
       )}
 
-      {/* Compact Map Search Bar + Quick Category Chips (Closest-first inside campus radius) */}
+      {/* Clean Single-Row Search Bar + Quick Category Pills (Toss-style, Swipe-friendly) */}
       {cInfo && outerCircle && (
-        <div className="px-3.5 py-2 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] space-y-1.5 shrink-0">
+        <div
+          data-allow-chapter-swipe="true"
+          style={{ touchAction: 'pan-y' }}
+          className="px-4 py-2 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] space-y-2 shrink-0"
+        >
           <div className="flex items-center gap-1.5 min-w-0">
             <div className="relative flex-1 min-w-0">
               <AppIcon
                 name="search"
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--kn-text-muted)]"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--kn-text-muted)]"
               />
               <input
                 name="campus-map-search"
@@ -973,10 +1009,10 @@ function MapChapterInner(props: MapChapterProps) {
                     void handleRunCampusSearch();
                   }
                 }}
-                placeholder={`${activeKey}周辺の建物・食堂・コンビニを検索`}
-                className="w-full h-9 pl-8 pr-8 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] focus:border-[var(--kn-border-focus)] text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
+                placeholder={`${activeKey}周辺を検索`}
+                className="w-full h-10 pl-9 pr-9 rounded-2xl bg-[var(--kn-surface-subtle)] border-0 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-2 focus:ring-[#3182F6]/30"
               />
-              {mapSearchQuery && (
+              {mapSearchQuery ? (
                 <button
                   type="button"
                   aria-label="検索クリア"
@@ -987,25 +1023,24 @@ function MapChapterInner(props: MapChapterProps) {
                     setActiveQuickCategory(null);
                     setMapSearchOpen(false);
                   }}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-[var(--kn-border-strong)] text-[#FFFFFF] flex items-center justify-center smooth-tap"
                 >
                   <AppIcon name="close" className="w-3 h-3" />
                 </button>
-              )}
+              ) : null}
             </div>
-            <button
-              type="button"
-              disabled={mapSearching || !mapSearchQuery.trim()}
-              onClick={() => void handleRunCampusSearch()}
-              className="h-9 px-3 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 disabled:opacity-45 smooth-tap"
-            >
-              {mapSearching && !activeQuickCategory ? '検索中' : '検索'}
-            </button>
+            {mapSearchQuery.trim() && (
+              <button
+                type="button"
+                disabled={mapSearching}
+                onClick={() => void handleRunCampusSearch()}
+                className="h-10 px-3.5 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
+              >
+                {mapSearching && !activeQuickCategory ? '検索中' : '検索'}
+              </button>
+            )}
           </div>
-          <div
-            {...quickCategoryDrag.handlers}
-            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar select-none"
-          >
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {CAMPUS_QUICK_CATEGORIES.map((cat) => {
               const active = activeQuickCategory === cat.id && mapSearchOpen;
               return (
@@ -1014,16 +1049,13 @@ function MapChapterInner(props: MapChapterProps) {
                   type="button"
                   onClick={() => void handleSelectQuickCategory(cat.id)}
                   aria-pressed={active}
-                  className={`shrink-0 h-7 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition-colors smooth-tap ${
+                  className={`shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
                     active
-                      ? 'bg-[#3182F6] text-[#FFFFFF]'
+                      ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                       : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
                   }`}
                 >
-                  <span aria-hidden="true" className="native-emoji text-[12px] leading-none">
-                    {cat.emoji}
-                  </span>
-                  <span>{cat.label}</span>
+                  {cat.label}
                 </button>
               );
             })}
@@ -1063,6 +1095,42 @@ function MapChapterInner(props: MapChapterProps) {
               if (found) {
                 mapAdapterRef.current?.panTo(found.lat, found.lng);
               }
+            }}
+            onPoiClick={(poi) => {
+              setSelectedPinId(null);
+              setOutOfRadiusNotice(false);
+              const reqSeq = ++spotResolveSeqRef.current;
+              const poiName = normalizeGooglePoiName(poi.name) || poi.name.trim();
+              const inferredCategory = inferPoiCategoryFromName(poiName);
+              const meta = computeSpotDistanceMeta(poi.lat, poi.lng);
+              setSelectedMapPoint({
+                lat: poi.lat,
+                lng: poi.lng,
+                placeName: poiName,
+                placeId: poi.placeId ?? null,
+                categoryLabel: inferredCategory,
+                address: null,
+                distanceMeters: meta.distanceMeters,
+                walkingMinutes: meta.walkingMinutes,
+                snappedToBuilding: true,
+                resolving: false,
+              });
+              // Silently enrich address line in background without overwriting the exact Google POI name/coords
+              void resolveTappedMapSpot(poi.lat, poi.lng, {
+                campusCenter: outerCircle.center,
+                maxSnapMeters: 55,
+              }).then((resolved) => {
+                if (spotResolveSeqRef.current !== reqSeq || !resolved) return;
+                setSelectedMapPoint((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        categoryLabel: prev.categoryLabel || resolved.categoryLabel,
+                        address: prev.address || resolved.address,
+                      }
+                    : null
+                );
+              });
             }}
             onMapClick={(lat, lng) => {
               setSelectedPinId(null);
@@ -1138,15 +1206,13 @@ function MapChapterInner(props: MapChapterProps) {
         {hasMapSearchDropdown && (
           <div
             data-no-chapter-swipe="strict"
-            className="absolute inset-x-3 top-2.5 z-[435] max-h-[58%] overflow-y-auto no-scrollbar p-1.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-md)] space-y-1 anim-pop"
+            className="absolute inset-x-3 top-2.5 z-[435] max-h-[58%] overflow-y-auto no-scrollbar p-2 rounded-[20px] bg-[var(--kn-surface)] shadow-[0_8px_28px_-8px_rgba(25,31,40,0.16),0_1px_3px_rgba(25,31,40,0.06)] divide-y divide-[var(--kn-border-subtle)] anim-pop"
           >
-            <div className="flex items-center justify-between px-2 py-1">
-              <span className="text-[11px] font-bold text-[var(--kn-text-secondary)]">
+            <div className="flex items-center justify-between px-2 pb-1.5">
+              <span className="text-[11px] font-semibold text-[var(--kn-text-muted)]">
                 {mapSearching
-                  ? '近い順に検索中...'
-                  : activeQuickCategory
-                    ? `${CAMPUS_QUICK_CATEGORIES.find((c) => c.id === activeQuickCategory)?.label ?? '周辺'} · 近い順 (${mapSearchResults.length}件)`
-                    : `半径${radiusLabel}以内 · 近い順 (${mapSearchResults.length}件)`}
+                  ? '検索中...'
+                  : `${activeQuickCategory ? (CAMPUS_QUICK_CATEGORIES.find((c) => c.id === activeQuickCategory)?.label ?? '周辺') : `半径${radiusLabel}`} · ${mapSearchResults.length}件`}
               </span>
               <button
                 type="button"
@@ -1156,18 +1222,18 @@ function MapChapterInner(props: MapChapterProps) {
                   setMapSearchResults([]);
                   setMapSearchEmpty(false);
                 }}
-                className="text-[11px] font-bold text-[var(--kn-text-secondary)] px-2 py-0.5 rounded-lg hover:bg-[var(--kn-surface-subtle)] smooth-tap"
+                className="text-[11px] font-semibold text-[var(--kn-text-secondary)] px-1.5 py-0.5 rounded-lg hover:bg-[var(--kn-surface-subtle)] smooth-tap"
               >
                 閉じる
               </button>
             </div>
             {mapSearching ? (
-              <div className="px-3 py-4 text-center text-[12px] text-[var(--kn-text-muted)]">
-                周辺の建物・施設を読み込み中...
+              <div className="px-3 py-5 text-center text-[12px] text-[var(--kn-text-muted)]">
+                読み込み中...
               </div>
             ) : mapSearchEmpty ? (
-              <div className="px-3 py-4 text-center text-[12px] text-[var(--kn-text-secondary)]">
-                半径{radiusLabel}以内に一致する場所が見つかりませんでした
+              <div className="px-3 py-5 text-center text-[12px] text-[var(--kn-text-secondary)]">
+                該当する場所がありません
               </div>
             ) : (
               mapSearchResults.map((place) => (
@@ -1175,31 +1241,26 @@ function MapChapterInner(props: MapChapterProps) {
                   key={place.id}
                   type="button"
                   onClick={() => selectMapPlaceResult(place)}
-                  className="w-full px-3 py-2 rounded-xl hover:bg-[var(--kn-surface-subtle)] text-left flex items-center justify-between gap-2.5 transition-colors smooth-tap"
+                  className="w-full px-2.5 py-2.5 hover:bg-[var(--kn-surface-subtle)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      {place.categoryLabel && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-[#EDF4FF] text-[#1B64DA] text-[10.5px] font-bold shrink-0">
-                          {place.categoryLabel}
-                        </span>
-                      )}
-                      <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)] truncate">
-                        {place.name}
-                      </span>
+                    <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">
+                      {place.name}
                     </div>
-                    {place.subtitle && place.subtitle !== place.name && place.subtitle !== place.categoryLabel && (
-                      <div className="text-[11px] text-[var(--kn-text-secondary)] truncate mt-0.5">
-                        {place.subtitle}
-                      </div>
-                    )}
+                    <div className="text-[11px] text-[var(--kn-text-muted)] truncate mt-0.5">
+                      {place.categoryLabel
+                        ? place.subtitle && place.subtitle !== place.name && place.subtitle !== place.categoryLabel
+                          ? `${place.categoryLabel} · ${place.subtitle}`
+                          : place.categoryLabel
+                        : place.subtitle}
+                    </div>
                   </div>
                   <div className="shrink-0 text-right font-num">
-                    <div className="text-[11.5px] font-bold text-[#1B64DA]">
+                    <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">
                       {formatWorldwideDistanceLabel(place.distanceMeters)}
                     </div>
-                    <div className="text-[10.5px] text-[var(--kn-text-muted)]">
-                      徒歩約{place.walkingMinutes ?? estimateWalkingMinutes(place.distanceMeters)}分
+                    <div className="text-[11px] text-[var(--kn-text-muted)]">
+                      徒歩{place.walkingMinutes ?? estimateWalkingMinutes(place.distanceMeters)}分
                     </div>
                   </div>
                 </button>
@@ -1217,18 +1278,18 @@ function MapChapterInner(props: MapChapterProps) {
           </div>
         )}
 
-        {/* Transparent Left/Right Edge Rails for Deliberate Edge-to-Edge Chapter Swiping */}
+        {/* Transparent Left/Right Edge Rails for Reliable Chapter Swiping (Matched with Native 44dp Inset) */}
         <div
           data-map-edge-swipe="left"
           aria-hidden="true"
           style={{ touchAction: 'pan-y' }}
-          className="absolute left-0 top-0 bottom-0 w-9 z-[415]"
+          className="pointer-events-auto absolute left-0 top-0 bottom-0 w-11 z-[415] bg-black/[0.001]"
         />
         <div
           data-map-edge-swipe="right"
           aria-hidden="true"
           style={{ touchAction: 'pan-y' }}
-          className="absolute right-0 top-0 bottom-0 w-9 z-[415]"
+          className="pointer-events-auto absolute right-0 top-0 bottom-0 w-11 z-[415] bg-black/[0.001]"
         />
 
         {(mapEngine === 'osm' || mapEngine === 'google-native') && (
@@ -1257,9 +1318,9 @@ function MapChapterInner(props: MapChapterProps) {
               onClick={() => void handleLocateMeOrCampus()}
               aria-label="現在地またはキャンパス中心へ移動"
               title="現在地 / キャンパス中心"
-              className="w-[44px] h-[44px] rounded-2xl bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] border border-[var(--kn-border-subtle)] text-[#3182F6] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center disabled:opacity-50 smooth-tap"
+              className="w-[44px] h-[44px] rounded-2xl bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center disabled:opacity-50 smooth-tap"
             >
-              <AppIcon name="pin" className="w-4 h-4" />
+              <AppIcon name="target" className="w-4 h-4" />
             </button>
           </div>
         )}
@@ -1356,45 +1417,30 @@ function MapChapterInner(props: MapChapterProps) {
               </button>
 
               <div className="flex items-center justify-between gap-2 pr-[44px]">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div
-                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-                      selectedMapPoint.snappedToBuilding
-                        ? 'bg-[#EDF4FF] text-[#1B64DA]'
-                        : 'bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)]'
-                    }`}
-                  >
-                    <AppIcon name="pin" className="w-4 h-4" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate">
+                      {selectedMapPoint.placeName
+                        ? selectedMapPoint.placeName
+                        : selectedMapPoint.resolving
+                          ? '場所を確認中...'
+                          : `${activeKey}周辺`}
+                    </span>
+                    {selectedMapPoint.categoryLabel && (
+                      <span className="text-[11px] font-semibold text-[var(--kn-text-muted)] shrink-0">
+                        {selectedMapPoint.categoryLabel}
+                      </span>
+                    )}
                   </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                      {selectedMapPoint.categoryLabel && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#EDF4FF] text-[#1B64DA] text-[11px] font-bold shrink-0">
-                          {selectedMapPoint.categoryLabel}
-                        </span>
-                      )}
-                      <span className="text-[15px] font-bold text-[var(--kn-text-primary)] break-words">
-                        {selectedMapPoint.placeName
-                          ? selectedMapPoint.placeName
-                          : selectedMapPoint.resolving
-                            ? '建物・施設を確認中...'
-                            : `選択した地点（${activeKey}周辺）`}
+                  <div className="text-[12px] text-[var(--kn-text-secondary)] truncate mt-0.5 flex items-center gap-1.5">
+                    {typeof selectedMapPoint.distanceMeters === 'number' && (
+                      <span className="font-num font-semibold text-[var(--kn-brand)] shrink-0">
+                        {formatWorldwideDistanceLabel(selectedMapPoint.distanceMeters)} · 徒歩{selectedMapPoint.walkingMinutes ?? estimateWalkingMinutes(selectedMapPoint.distanceMeters)}分
                       </span>
-                    </div>
-                    <div className="text-[11px] text-[var(--kn-text-secondary)] truncate mt-0.5 flex items-center gap-1.5">
-                      {typeof selectedMapPoint.distanceMeters === 'number' && (
-                        <span className="font-num font-bold text-[#1B64DA] shrink-0">
-                          {formatWorldwideDistanceLabel(selectedMapPoint.distanceMeters)} · 徒歩約{selectedMapPoint.walkingMinutes ?? estimateWalkingMinutes(selectedMapPoint.distanceMeters)}分
-                        </span>
-                      )}
-                      <span className="truncate">
-                        {selectedMapPoint.address
-                          ? selectedMapPoint.address
-                          : selectedMapPoint.placeName
-                            ? `${activeKey}周辺`
-                            : `${selectedMapPoint.lat.toFixed(5)}, ${selectedMapPoint.lng.toFixed(5)}`}
-                      </span>
-                    </div>
+                    )}
+                    <span className="truncate">
+                      {selectedMapPoint.address || `${activeKey}周辺`}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1423,6 +1469,7 @@ function MapChapterInner(props: MapChapterProps) {
                       lat: selectedMapPoint.lat,
                       lng: selectedMapPoint.lng,
                       label: selectedMapPoint.placeName || `${activeKey}周辺`,
+                      placeId: selectedMapPoint.placeId,
                       travelMode: externalTravelMode,
                     })
                   }

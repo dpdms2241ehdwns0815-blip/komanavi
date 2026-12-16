@@ -25,6 +25,48 @@ export const CAMPUS_QUICK_CATEGORIES: ReadonlyArray<{
   { id: 'station', label: '駅・バス停', emoji: '🚉', query: '駅 バス停' },
 ];
 
+/**
+ * Normalizes a Google Maps PointOfInterest name (which may contain embedded newlines
+ * such as "金閣寺\n鹿苑寺" or "スターバックス\n京都店") into a single crisp display title.
+ */
+export function normalizeGooglePoiName(rawName: string | null | undefined): string {
+  const raw = (rawName ?? '').trim();
+  if (!raw) return '';
+  const parts = raw
+    .split(/\r?\n+/)
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  if (parts.length === 0) return '';
+  if (parts.length === 1) return parts[0].slice(0, 60);
+  // Keep compact multi-line labels joined cleanly without duplicating parent/branch noise
+  const joined = parts.join(' ');
+  return (joined.length <= 32 ? joined : parts[0]).slice(0, 60);
+}
+
+/**
+ * Infers a lightweight Japanese category label from a directly tapped POI name.
+ */
+export function inferPoiCategoryFromName(name: string | null | undefined): string | null {
+  const clean = (name ?? '').trim();
+  if (!clean) return null;
+  if (/(駅|ステーション|역)$/i.test(clean) || /駅\s/.test(clean)) return '駅';
+  if (/バス停|のりば|バスターミナル/.test(clean)) return 'バス停';
+  if (/図書館|ライブラリー|도서관/i.test(clean)) return '図書館';
+  if (/セブン|ローソン|ファミリーマート|ファミマ|ミニストップ|コンビニ|Lawson|7-Eleven|FamilyMart/i.test(clean)) {
+    return 'コンビニ';
+  }
+  if (/カフェ|コーヒー|スターバックス|スタバ|ドトール|タリーズ|食堂|カフェテリア|レストラン|ラーメン|うどん|寿司|マクドナルド|すき家|吉野家|松屋|サイゼリヤ|Cafe|Coffee/i.test(clean)) {
+    return '食堂・カフェ';
+  }
+  if (/(寺|神社|大社|天満宮|神宮|寺院|城|御所|離宮|사|신사)$/i.test(clean) || /金閣寺|銀閣寺|龍安寺|仁和寺|清水寺|大徳寺|금각사|료안지/.test(clean)) {
+    return '名所・寺社';
+  }
+  if (/公園|広場|植物園|庭園|공원/.test(clean)) return '公園・広場';
+  if (/大学|キャンパス|校舎|館|棟|ホール|生協|대학교/.test(clean)) return '校舎・施設';
+  if (/病院|クリニック|薬局|医院/.test(clean)) return '医療・薬局';
+  return null;
+}
+
 export function estimateWalkingMinutes(distanceMeters: number): number {
   if (!Number.isFinite(distanceMeters) || distanceMeters <= 0) return 1;
   return Math.max(1, Math.ceil(distanceMeters / 80));
@@ -73,13 +115,18 @@ interface OverpassElement {
 }
 
 const OVERPASS_ENDPOINTS = [
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
 ] as const;
 
 const CAMPUS_POI_CACHE_TTL_MS = 30 * 60 * 1000;
+const OVERPASS_FAIL_COOLDOWN_MS = 2 * 60 * 1000;
 const campusPoiCache = new Map<string, CampusBuildingCacheEntry>();
 const campusPoiInflight = new Map<string, Promise<CampusBuildingPoi[]>>();
+const categoryFallbackCache = new Map<string, { fetchedAtMs: number; items: CampusPlaceResult[] }>();
+const categoryInflight = new Map<string, Promise<CampusPlaceResult[]>>();
+let overpassCooldownUntilMs = 0;
 
 function calcDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const meanLat = (lat1 + lat2) / 2;
@@ -108,6 +155,7 @@ export function classifyOsmPoiTags(tags?: Record<string, string | undefined>): {
   const highway = (tags.highway ?? '').toLowerCase();
   const leisure = (tags.leisure ?? '').toLowerCase();
   const tourism = (tags.tourism ?? '').toLowerCase();
+  const historic = (tags.historic ?? '').toLowerCase();
   const publicTransport = (tags.public_transport ?? '').toLowerCase();
 
   if (railway === 'station' || railway === 'halt' || publicTransport === 'station') {
@@ -152,8 +200,11 @@ export function classifyOsmPoiTags(tags?: Record<string, string | undefined>): {
   if (leisure === 'park' || leisure === 'garden') {
     return { categoryLabel: '公園・広場', priority: 68 };
   }
-  if (tourism === 'museum' || tourism === 'gallery' || tourism === 'attraction') {
-    return { categoryLabel: '施設', priority: 76 };
+  if (amenity === 'place_of_worship' || historic) {
+    return { categoryLabel: '名所・寺社', priority: 90 };
+  }
+  if (tourism === 'museum' || tourism === 'gallery' || tourism === 'attraction' || tourism === 'viewpoint') {
+    return { categoryLabel: '名所・施設', priority: 88 };
   }
   if (highway === 'bus_stop' || publicTransport === 'platform' || publicTransport === 'stop_position') {
     return { categoryLabel: 'バス停', priority: 72 };
@@ -303,32 +354,44 @@ export function matchNearestBuildingPoi(
   };
 }
 
-async function fetchOverpassPois(query: string, timeoutMs = 8000): Promise<CampusBuildingPoi[]> {
-  for (const endpoint of OVERPASS_ENDPOINTS) {
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
-    try {
-      const resp = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          Accept: 'application/json',
-        },
-        body: `data=${encodeURIComponent(query)}`,
-        signal: controller?.signal,
-      });
-      if (!resp.ok) continue;
-      const payload = (await resp.json()) as { elements?: OverpassElement[] };
-      if (Array.isArray(payload.elements)) {
-        return parseOverpassBuildingPois(payload.elements);
-      }
-    } catch {
-      // Try secondary mirror or degrade gracefully to Nominatim
-    } finally {
-      if (timer) clearTimeout(timer);
+async function fetchOverpassSingle(
+  endpoint: string,
+  query: string,
+  timeoutMs: number
+): Promise<CampusBuildingPoi[]> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+        Accept: 'application/json, text/plain, */*',
+      },
+      body: `data=${encodeURIComponent(query)}`,
+      signal: controller?.signal,
+    });
+    if (!resp.ok) throw new Error(`Overpass HTTP ${resp.status}`);
+    const payload = (await resp.json()) as { elements?: OverpassElement[] };
+    if (!Array.isArray(payload.elements) || payload.elements.length === 0) {
+      throw new Error('Overpass empty elements');
     }
+    return parseOverpassBuildingPois(payload.elements);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
-  return [];
+}
+
+async function fetchOverpassPois(query: string, timeoutMs = 3500): Promise<CampusBuildingPoi[]> {
+  if (Date.now() < overpassCooldownUntilMs) return [];
+  try {
+    return await Promise.any(
+      OVERPASS_ENDPOINTS.map((endpoint) => fetchOverpassSingle(endpoint, query, timeoutMs))
+    );
+  } catch {
+    overpassCooldownUntilMs = Date.now() + OVERPASS_FAIL_COOLDOWN_MS;
+    return [];
+  }
 }
 
 /**
@@ -362,12 +425,14 @@ export function prefetchCampusBuildings(
     relation["building"]["name"](around:${effectiveRadius},${latStr},${lngStr});
     nwr["amenity"]["name"](around:${effectiveRadius},${latStr},${lngStr});
     nwr["shop"]["name"](around:${effectiveRadius},${latStr},${lngStr});
+    nwr["tourism"]["name"](around:${effectiveRadius},${latStr},${lngStr});
+    nwr["historic"]["name"](around:${effectiveRadius},${latStr},${lngStr});
     node["railway"="station"]["name"](around:${effectiveRadius},${latStr},${lngStr});
     node["highway"="bus_stop"]["name"](around:${effectiveRadius},${latStr},${lngStr});
     way["leisure"]["name"](around:${effectiveRadius},${latStr},${lngStr});
   );out bb center 450;`;
 
-  const req = fetchOverpassPois(ql, 9000)
+  const req = fetchOverpassPois(ql, 3500)
     .then((pois) => {
       if (pois.length > 0) {
         campusPoiCache.set(key, {
@@ -416,6 +481,9 @@ export function findCachedCampusBuildingAt(
 export function clearCampusBuildingCacheForTests(): void {
   campusPoiCache.clear();
   campusPoiInflight.clear();
+  categoryFallbackCache.clear();
+  categoryInflight.clear();
+  overpassCooldownUntilMs = 0;
 }
 
 export function seedCampusBuildingCacheForTests(
@@ -438,6 +506,8 @@ async function queryNearbyBuildingOverpass(lat: number, lng: number, radiusMeter
     way["building"]["name"](around:${radiusMeters},${latStr},${lngStr});
     nwr["amenity"]["name"](around:${radiusMeters},${latStr},${lngStr});
     nwr["shop"]["name"](around:${radiusMeters},${latStr},${lngStr});
+    nwr["tourism"]["name"](around:${Math.max(radiusMeters, 90)},${latStr},${lngStr});
+    nwr["historic"]["name"](around:${Math.max(radiusMeters, 90)},${latStr},${lngStr});
     node["railway"="station"]["name"](around:${Math.max(radiusMeters, 70)},${latStr},${lngStr});
     node["highway"="bus_stop"]["name"](around:${radiusMeters},${latStr},${lngStr});
   );out bb center 15;`;
@@ -671,16 +741,118 @@ export function searchCachedCampusPois(
   return matched.slice(0, limit).map((m) => m.item);
 }
 
-/**
- * Lists nearby buildings/facilities by quick category (校舎, 食堂・カフェ, コンビニ, 図書館, 駅・バス停),
- * sorted strictly closest-first from `center`.
- */
-export async function listCampusPlacesByCategory(
+const CATEGORY_NOMINATIM_QUERIES: Record<CampusQuickCategory, ReadonlyArray<string>> = {
+  building: ['university', '生協'],
+  cafeteria: ['食堂', 'cafe', 'restaurant'],
+  convenience: ['セブン', 'ローソン', 'ファミリーマート'],
+  library: ['図書館', 'library'],
+  station: ['station', 'bus_stop'],
+};
+
+async function fetchNominatimPlaces(params: {
+  query: string;
+  center: [number, number];
+  biasMeters: number;
+  bounded: boolean;
+  maxRadiusMeters?: number;
+  limit?: number;
+  timeoutMs?: number;
+}): Promise<CampusPlaceResult[]> {
+  const dLat = params.biasMeters / 111_320;
+  const dLng = params.biasMeters / (111_320 * Math.max(0.25, Math.cos((params.center[0] * Math.PI) / 180)));
+  const left = (params.center[1] - dLng).toFixed(5);
+  const right = (params.center[1] + dLng).toFixed(5);
+  const top = (params.center[0] + dLat).toFixed(5);
+  const bottom = (params.center[0] - dLat).toFixed(5);
+
+  const boundedParam = params.bounded ? '&bounded=1' : '';
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
+    params.query
+  )}&viewbox=${left},${top},${right},${bottom}${boundedParam}&addressdetails=1&accept-language=ja&limit=${params.limit ?? 10}`;
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), params.timeoutMs ?? 6000) : null;
+  try {
+    const resp = await fetch(url, {
+      headers: { Accept: 'application/json' },
+      signal: controller?.signal,
+    });
+    if (!resp.ok) return [];
+    const rows = (await resp.json()) as {
+      place_id: number;
+      display_name?: string;
+      name?: string;
+      category?: string;
+      type?: string;
+      lat: string;
+      lon: string;
+    }[];
+    if (!Array.isArray(rows)) return [];
+    return rows
+      .map((r) => {
+        const lat = Number(r.lat);
+        const lng = Number(r.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+        const dist = calcDistanceMeters(params.center[0], params.center[1], lat, lng);
+        if (typeof params.maxRadiusMeters === 'number' && params.maxRadiusMeters > 0 && dist > params.maxRadiusMeters) {
+          return null;
+        }
+        const shortName =
+          r.name?.trim() ||
+          (r.display_name ?? '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)[0] ||
+          params.query;
+        const subtitle = (r.display_name ?? '')
+          .split(',')
+          .slice(1, 4)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .join(' · ');
+        const categoryLabel =
+          r.type === 'station' || r.category === 'railway'
+            ? '駅'
+            : r.type === 'bus_stop' || r.category === 'highway'
+              ? 'バス停'
+              : r.type === 'library'
+                ? '図書館'
+                : r.type === 'convenience'
+                  ? 'コンビニ'
+                  : r.type === 'cafe' || r.type === 'restaurant' || r.type === 'fast_food'
+                    ? '食堂・カフェ'
+                    : r.category === 'building' || r.type === 'university' || r.category === 'amenity'
+                      ? '校舎・施設'
+                      : null;
+        return {
+          id: `osm_${r.place_id}`,
+          name: shortName,
+          subtitle: subtitle || shortName,
+          categoryLabel,
+          lat,
+          lng,
+          distanceMeters: dist,
+          walkingMinutes: estimateWalkingMinutes(dist),
+          withinRadius:
+            typeof params.maxRadiusMeters === 'number' && params.maxRadiusMeters > 0
+              ? dist <= params.maxRadiusMeters
+              : dist <= 2000,
+        } as CampusPlaceResult;
+      })
+      .filter((x): x is CampusPlaceResult => Boolean(x));
+  } catch {
+    return [];
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function filterPoisForCategory(
+  pois: ReadonlyArray<CampusBuildingPoi>,
   category: CampusQuickCategory,
   center: [number, number],
   radiusMeters: number
-): Promise<CampusPlaceResult[]> {
-  const pois = await prefetchCampusBuildings(center, Math.max(radiusMeters, 800));
+): CampusPlaceResult[] {
   const matchesCategory = (poi: CampusBuildingPoi): boolean => {
     if (poi.priority < 50) return false;
     const cat = poi.categoryLabel;
@@ -722,16 +894,124 @@ export async function listCampusPlacesByCategory(
       withinRadius: true,
     });
   }
-
   results.sort((a, b) => a.distanceMeters - b.distanceMeters);
   return results.slice(0, 12);
 }
 
 /**
+ * Lists nearby buildings/facilities by quick category (校舎, 食堂・カフェ, コンビニ, 図書館, 駅・バス停),
+ * sorted strictly closest-first from `center`.
+ * Checks memory caches synchronously (0ms), otherwise queries Nominatim bounded=1 (~120ms) and
+ * Overpass in parallel so tapping a chip never stalls behind a slow Overpass timeout.
+ */
+export async function listCampusPlacesByCategory(
+  category: CampusQuickCategory,
+  center: [number, number],
+  radiusMeters: number
+): Promise<CampusPlaceResult[]> {
+  if (!Number.isFinite(center[0]) || !Number.isFinite(center[1])) return [];
+
+  // 1. Instant 0ms synchronous cache hit (Overpass campus cache or pre-warmed category cache)
+  const campusEntry = campusPoiCache.get(cacheKeyForCampus(center));
+  if (campusEntry && campusEntry.pois.length > 0 && Date.now() - campusEntry.fetchedAtMs < CAMPUS_POI_CACHE_TTL_MS) {
+    const cachedOverpass = filterPoisForCategory(campusEntry.pois, category, center, radiusMeters);
+    if (cachedOverpass.length > 0) return cachedOverpass;
+  }
+
+  const catCacheKey = `${cacheKeyForCampus(center)}_${category}_${Math.round(radiusMeters)}`;
+  const cachedFallback = categoryFallbackCache.get(catCacheKey);
+  if (cachedFallback && Date.now() - cachedFallback.fetchedAtMs < CAMPUS_POI_CACHE_TTL_MS) {
+    return cachedFallback.items.slice(0, 12);
+  }
+
+  const inflight = categoryInflight.get(catCacheKey);
+  if (inflight) return inflight;
+
+  const task = (async () => {
+    const queries = CATEGORY_NOMINATIM_QUERIES[category] ?? [];
+    const effectiveBias = Math.max(radiusMeters > 0 ? radiusMeters : 1000, 700);
+    const fallbackCategoryLabel =
+      CAMPUS_QUICK_CATEGORIES.find((c) => c.id === category)?.label ?? null;
+
+    // Fire fast Nominatim bounded=1 (~120ms) and Overpass prefetch in parallel — never wait serially for Overpass!
+    const nominatimPromise = Promise.all(
+      queries.map((q) =>
+        fetchNominatimPlaces({
+          query: q,
+          center,
+          biasMeters: effectiveBias,
+          bounded: true,
+          maxRadiusMeters: radiusMeters > 0 ? radiusMeters : undefined,
+          limit: 8,
+          timeoutMs: 3500,
+        })
+      )
+    ).then((batches) => batches.flat());
+
+    const overpassPromise = prefetchCampusBuildings(center, Math.max(radiusMeters, 800))
+      .then((pois) => filterPoisForCategory(pois, category, center, radiusMeters))
+      .catch(() => [] as CampusPlaceResult[]);
+
+    // Return immediately as soon as fast Nominatim finishes; merge Overpass if it also resolves quickly (<400ms)
+    const fastNominatim = await nominatimPromise;
+    let overpassHits: CampusPlaceResult[] = [];
+    if (fastNominatim.length === 0) {
+      overpassHits = await overpassPromise;
+    } else {
+      overpassHits = await Promise.race([
+        overpassPromise,
+        new Promise<CampusPlaceResult[]>((resolve) => setTimeout(() => resolve([]), 120)),
+      ]);
+    }
+
+    const seen = new Set<string>();
+    const merged: CampusPlaceResult[] = [];
+    for (const item of [...overpassHits, ...fastNominatim]) {
+      const key = `${item.name}_${item.lat.toFixed(4)}_${item.lng.toFixed(4)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push({
+        ...item,
+        categoryLabel: item.categoryLabel || fallbackCategoryLabel,
+      });
+    }
+    merged.sort((a, b) => a.distanceMeters - b.distanceMeters);
+    const finalItems = merged.slice(0, 12);
+    if (finalItems.length > 0) {
+      categoryFallbackCache.set(catCacheKey, {
+        fetchedAtMs: Date.now(),
+        items: finalItems,
+      });
+    }
+    return finalItems;
+  })().finally(() => {
+    categoryInflight.delete(catCacheKey);
+  });
+
+  categoryInflight.set(catCacheKey, task);
+  return task;
+}
+
+/**
+ * Background pre-warms all 5 quick categories for the active campus so chip taps resolve in 0ms.
+ */
+export function prefetchCampusQuickCategories(
+  center: [number, number],
+  radiusMeters: number
+): void {
+  if (!Number.isFinite(center[0]) || !Number.isFinite(center[1])) return;
+  for (const cat of CAMPUS_QUICK_CATEGORIES) {
+    void listCampusPlacesByCategory(cat.id, center, radiusMeters).catch(() => {});
+  }
+}
+
+/**
  * Proximity-prioritized worldwide place search.
  * 1) Instantly merges matching cached campus buildings/POIs around `center`.
- * 2) Passes a soft OSM Nominatim `viewbox` bias (WITHOUT `bounded=1`, so worldwide queries still work!).
- * 3) Deduplicates and sorts nearest places first when close to `center` (or closest overall).
+ * 2) When `maxRadiusMeters` is set (campus-scoped search), uses `bounded=1` so Nominatim returns
+ *    places strictly within the campus radius instead of distant global matches.
+ *    When `maxRadiusMeters` is omitted (worldwide picker), passes a soft `viewbox` without `bounded=1`.
+ * 3) Deduplicates and sorts nearest places first.
  */
 export async function searchCampusNearbyPlaces(
   query: string,
@@ -753,83 +1033,16 @@ export async function searchCampusNearbyPlaces(
         })
       : [];
 
-  let remoteHits: CampusPlaceResult[] = [];
-  try {
-    // Soft proximity bias (~4km viewbox, NO bounded=1 so worldwide queries like "서울숲" or "東京駅" still return cleanly)
-    const biasMeters = Math.max(2500, (maxRadius ?? 1500) * 2.5);
-    const dLat = biasMeters / 111_320;
-    const dLng = biasMeters / (111_320 * Math.max(0.25, Math.cos((center[0] * Math.PI) / 180)));
-    const left = (center[1] - dLng).toFixed(5);
-    const right = (center[1] + dLng).toFixed(5);
-    const top = (center[0] + dLat).toFixed(5);
-    const bottom = (center[0] - dLat).toFixed(5);
-
-    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
-      clean
-    )}&viewbox=${left},${top},${right},${bottom}&addressdetails=1&accept-language=ja&limit=10`;
-    const resp = await fetch(url, {
-      headers: { Accept: 'application/json' },
-    });
-    if (resp.ok) {
-      const rows = (await resp.json()) as {
-        place_id: number;
-        display_name?: string;
-        name?: string;
-        category?: string;
-        type?: string;
-        lat: string;
-        lon: string;
-        importance?: number;
-      }[];
-      remoteHits = rows
-        .map((r) => {
-          const lat = Number(r.lat);
-          const lng = Number(r.lon);
-          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-          const dist = calcDistanceMeters(center[0], center[1], lat, lng);
-          if (typeof maxRadius === 'number' && maxRadius > 0 && dist > maxRadius) return null;
-          const shortName =
-            r.name?.trim() ||
-            (r.display_name ?? '')
-              .split(',')
-              .map((s) => s.trim())
-              .filter(Boolean)[0] ||
-            clean;
-          const subtitle = (r.display_name ?? '')
-            .split(',')
-            .slice(1, 4)
-            .map((s) => s.trim())
-            .filter(Boolean)
-            .join(' · ');
-          const categoryLabel =
-            r.type === 'station' || r.category === 'railway'
-              ? '駅'
-              : r.type === 'library'
-                ? '図書館'
-                : r.type === 'convenience'
-                  ? 'コンビニ'
-                  : r.type === 'cafe' || r.type === 'restaurant' || r.type === 'fast_food'
-                    ? '食堂・カフェ'
-                    : r.category === 'building'
-                      ? '建物'
-                      : null;
-          return {
-            id: `osm_${r.place_id}`,
-            name: shortName,
-            subtitle: subtitle || shortName,
-            categoryLabel,
-            lat,
-            lng,
-            distanceMeters: dist,
-            walkingMinutes: estimateWalkingMinutes(dist),
-            withinRadius: typeof maxRadius === 'number' && maxRadius > 0 ? dist <= maxRadius : dist <= 2000,
-          } as CampusPlaceResult;
-        })
-        .filter((x): x is CampusPlaceResult => Boolean(x));
-    }
-  } catch {
-    // Offline fallback returns cached campus hits (or empty list when none)
-  }
+  const isCampusScoped = typeof maxRadius === 'number' && maxRadius > 0;
+  const biasMeters = isCampusScoped ? Math.max(maxRadius, 600) : 2500;
+  const remoteHits = await fetchNominatimPlaces({
+    query: clean,
+    center,
+    biasMeters,
+    bounded: isCampusScoped,
+    maxRadiusMeters: maxRadius,
+    limit: 10,
+  });
 
   // Merge cached campus buildings + remote hits, deduplicating close duplicates by name/coords, then sort nearest-first
   const merged: CampusPlaceResult[] = [];

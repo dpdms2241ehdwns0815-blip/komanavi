@@ -131,8 +131,11 @@ import {
 } from '@/lib/boardPostMeta';
 import { HeaderPill } from '@/components/ui/AppHeader';
 import { HomeSearchOverlay } from '@/components/HomeSearchOverlay';
+import { ProvisionalUpgradeBanner } from '@/components/AcJpUpgradeModal';
+import { canPostFleaMarket } from '@/lib/freshmanAdmission';
 import { cleanSearchInput } from '@/lib/searchInput';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
+import type { ProvisionalStatus, VerificationTier } from '@/types/komanavi';
 
 type HomeNoticeFilterTab =
   | 'all'
@@ -300,6 +303,10 @@ interface HomeBoardChapterProps {
   onRefresh?: () => Promise<void> | void;
   onToast: (msg: string) => void;
   isGuest?: boolean;
+  verificationTier?: VerificationTier;
+  provisionalStatus?: ProvisionalStatus;
+  provisionalReadOnly?: boolean;
+  onOpenAcJpUpgrade?: (reason?: string) => void;
   onRequireAuthGate?: (reasonText: string, title?: string) => void;
   onMergeGuestPostDetail?: (post: PostItem) => void;
   resetSignal?: number;
@@ -640,7 +647,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       }
 
       // Safe fallback to compressed Data URL for authenticated members when R2 upload is unavailable
-      if (!props.isGuest && outcome.processed) {
+      // (NEVER fall back when NSFW moderation blocked the image)
+      if (!props.isGuest && !outcome.nsfwBlocked && outcome.processed) {
         const [fullDataUrl, thumbDataUrl] = await Promise.all([
           blobToDataUrl(outcome.processed.blob),
           blobToDataUrl(outcome.processed.thumbBlob),
@@ -660,7 +668,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         return;
       }
 
-      if (props.isGuest && outcome.error) {
+      if ((props.isGuest || outcome.nsfwBlocked) && outcome.error) {
         setComposeMediaNotice(outcome.error);
         props.onToast(outcome.error);
       }
@@ -776,6 +784,19 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     const readyImages = composeImages
       .map((item) => item.result)
       .filter((img): img is BoardPostImage => Boolean(img));
+
+    if (!props.isGuest && props.provisionalReadOnly) {
+      props.onOpenAcJpUpgrade?.(
+        '仮登録の期限が過ぎたため閲覧専用となっています。大学メール（.ac.jp）を連携して本認証を完了してください。'
+      );
+      return;
+    }
+    if (!props.isGuest && composeBoard === 'フリマ・譲ります' && !canPostFleaMarket(props.verificationTier)) {
+      props.onOpenAcJpUpgrade?.(
+        'フリマ・譲渡掲示板への出品は、大学メール（.ac.jp）の本認証完了後にご利用いただけます。'
+      );
+      return;
+    }
 
     setComposeSubmitting(true);
     try {
@@ -2173,6 +2194,13 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             </button>
           )}
         </div>
+        {!props.isGuest && props.verificationTier === 'provisional_freshman' && props.onOpenAcJpUpgrade && (
+          <ProvisionalUpgradeBanner
+            provisionalStatus={props.provisionalStatus}
+            readOnly={props.provisionalReadOnly}
+            onClick={() => props.onOpenAcJpUpgrade?.()}
+          />
+        )}
         {props.onOpenCourseSearch && (
           <button
             type="button"
@@ -2855,6 +2883,18 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         );
                         return;
                       }
+                      if (!props.isGuest && props.provisionalReadOnly) {
+                        props.onOpenAcJpUpgrade?.(
+                          '仮登録の期限が過ぎたため閲覧専用となっています。大学メール（.ac.jp）を連携して本認証を完了してください。'
+                        );
+                        return;
+                      }
+                      if (!props.isGuest && activeBoardRoom === 'フリマ・譲ります' && !canPostFleaMarket(props.verificationTier)) {
+                        props.onOpenAcJpUpgrade?.(
+                          'フリマ・譲渡掲示板への出品は、大学メール（.ac.jp）の本認証完了後にご利用いただけます。'
+                        );
+                        return;
+                      }
                       if (props.isGuest) {
                         setComposeAnon(true);
                         setComposeHdMode(false);
@@ -2994,7 +3034,19 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                             );
                             return;
                           }
-                          if (props.isGuest) {
+                          if (!props.isGuest && props.provisionalReadOnly) {
+                        props.onOpenAcJpUpgrade?.(
+                          '仮登録の期限が過ぎたため閲覧専用となっています。大学メール（.ac.jp）を連携して本認証を完了してください。'
+                        );
+                        return;
+                      }
+                      if (!props.isGuest && activeBoardRoom === 'フリマ・譲ります' && !canPostFleaMarket(props.verificationTier)) {
+                        props.onOpenAcJpUpgrade?.(
+                          'フリマ・譲渡掲示板への出品は、大学メール（.ac.jp）の本認証完了後にご利用いただけます。'
+                        );
+                        return;
+                      }
+                      if (props.isGuest) {
                             setComposeAnon(true);
                             setComposeHdMode(false);
                           }
@@ -4946,9 +4998,15 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   <input
                     ref={commentInputRef}
                     type="text"
-                    readOnly={Boolean(props.isGuest)}
+                    readOnly={Boolean(props.isGuest || props.provisionalReadOnly)}
                     value={props.isGuest ? '' : commentInput}
                     onClick={() => {
+                      if (!props.isGuest && props.provisionalReadOnly) {
+                        props.onOpenAcJpUpgrade?.(
+                          '仮登録の期限が過ぎたため閲覧専用となっています。大学メール（.ac.jp）を連携して本認証を完了してください。'
+                        );
+                        return;
+                      }
                       if (props.isGuest) {
                         requireAuthForGuest(
                           'コメントするには在学生認証（.ac.jp）が必要です。',

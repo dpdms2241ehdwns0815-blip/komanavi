@@ -48,6 +48,12 @@ import {
 } from '@/lib/boardPostMeta';
 import { collapseConsecutiveTimetableCourses, getCourseCoveredPeriods } from '@/lib/timetableSpan';
 import { sortMessagesChronologically } from '@/lib/threadSort';
+import {
+  isVerifiedAdminAccount,
+  normalizeProvisionalStatus,
+  normalizeVerificationTier,
+  triggerAdminAlertPush,
+} from '@/lib/freshmanAdmission';
 import { normalizeConveniencePushPrefs } from '@/types/komanavi';
 import type {
   AccountRoleMode,
@@ -73,6 +79,8 @@ import type {
   KomaPurposeBadge,
   KomaSpecs,
   KomaThread,
+  ProvisionalStatus,
+  VerificationTier,
   MapRadiusMeters,
   NoticeItem,
   PlanCode,
@@ -211,6 +219,10 @@ export interface RemoteWorkspaceSnapshot {
     academicNoticePush: boolean;
     conveniencePushPrefs: CampusConveniencePushPrefs;
     appPrefs: RemoteUserAppPrefs | null;
+    verificationTier: VerificationTier;
+    provisionalIntakeYear: number | null;
+    acJpUpgradeDeadline: string | null;
+    provisionalStatus: ProvisionalStatus;
   } | null;
   myKomaProfile?: RemoteMyKomaProfile | null;
   boardDirectory: BoardDirectoryItem[];
@@ -474,9 +486,9 @@ export const OTP_LENGTH = 6;
 export const OTP_RESEND_COOLDOWN_SEC = 60;
 
 export function isSessionAdmin(
-  user?: { app_metadata?: Record<string, unknown> | null } | null
+  user?: { email?: string | null; app_metadata?: Record<string, unknown> | null } | null
 ): boolean {
-  return process.env.NEXT_PUBLIC_DISABLE_ADMIN !== 'true' && user?.app_metadata?.role === 'admin';
+  return isVerifiedAdminAccount(user);
 }
 
 export function isValidAcademicEmail(email: string, university?: string): boolean {
@@ -556,6 +568,15 @@ export function formatSupabaseAuthErrorJa(
   }
   if (lower.includes('signups not allowed') || lower.includes('signup is disabled')) {
     return '現在、新規登録が一時的に停止されています。';
+  }
+  if (lower.includes('provisional_account_read_only')) {
+    return '仮登録の期限切れまたは書類確認未完了のため閲覧専用となっています。大学メール（.ac.jp）連携で本認証を完了してください。';
+  }
+  if (lower.includes('verified_student_required_for_flea')) {
+    return 'フリマ・譲渡掲示板への出品は、大学メール（.ac.jp）本認証の完了後にご利用いただけます。';
+  }
+  if (lower.includes('verified_student_required_for_review')) {
+    return '講義レビューの投稿は、大学メール（.ac.jp）本認証の完了後にご利用いただけます。';
   }
   if (lower.includes('unable to validate email address') || lower.includes('invalid email')) {
     return 'メールアドレスの形式が正しくありません。';
@@ -1212,7 +1233,7 @@ export async function deleteRemoteUserAccount(userId: string, email?: string): P
 
 const BASE_USER_PROFILE_SELECT =
   'university_id, nickname, faculty, grade, doodle_no, avatar_type, custom_photo_key, exp_points, location_sharing_enabled, push_enabled, ad_free_until';
-const EXTENDED_USER_PROFILE_SELECT = `${BASE_USER_PROFILE_SELECT}, initial_setup_done, selected_campus, favorite_stations, favorite_lines, first_period_reminder, academic_notice_push, app_prefs`;
+const EXTENDED_USER_PROFILE_SELECT = `${BASE_USER_PROFILE_SELECT}, initial_setup_done, selected_campus, favorite_stations, favorite_lines, first_period_reminder, academic_notice_push, app_prefs, verification_tier, provisional_intake_year, ac_jp_upgrade_deadline, provisional_status`;
 
 type RemoteUserRow = {
   university_id: string | null;
@@ -1233,6 +1254,10 @@ type RemoteUserRow = {
   first_period_reminder?: boolean | null;
   academic_notice_push?: boolean | null;
   app_prefs?: RemoteUserAppPrefs | null;
+  verification_tier?: string | null;
+  provisional_intake_year?: number | null;
+  ac_jp_upgrade_deadline?: string | null;
+  provisional_status?: string | null;
 };
 
 const VALID_KOMA_PURPOSE_BADGES = new Set<KomaPurposeBadge>([
@@ -2003,6 +2028,12 @@ export async function fetchRemoteWorkspace(
                 : true,
           conveniencePushPrefs: normalizeConveniencePushPrefs(remoteAppPrefs?.convenienceNoticePush),
           appPrefs: remoteAppPrefs,
+          verificationTier: normalizeVerificationTier(userRow.verification_tier),
+          provisionalIntakeYear:
+            typeof userRow.provisional_intake_year === 'number' ? userRow.provisional_intake_year : null,
+          acJpUpgradeDeadline:
+            typeof userRow.ac_jp_upgrade_deadline === 'string' ? userRow.ac_jp_upgrade_deadline : null,
+          provisionalStatus: normalizeProvisionalStatus(userRow.provisional_status),
         }
       : null,
     boardDirectory,
@@ -2206,6 +2237,67 @@ export async function addRemotePostComment(params: {
   return { id: data.id };
 }
 
+export async function adminDeleteContentAndPurge(params: {
+  targetType: 'post' | 'feed' | 'group';
+  targetId: string;
+}): Promise<{ ok: boolean; queuedCount?: number; purgedCount?: number; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, error: 'サーバー接続が未設定です。' };
+  }
+  const { data, error } = await supabase.functions.invoke('admin-moderation', {
+    body: {
+      action: 'delete_content_and_purge',
+      targetType: params.targetType,
+      targetId: params.targetId,
+    },
+  });
+  const rec = (data ?? {}) as { ok?: boolean; queuedCount?: number; purgedCount?: number; error?: string };
+  if (error || !rec.ok) {
+    return {
+      ok: false,
+      error: rec.error || error?.message || 'コンテンツの完全削除に失敗しました。',
+    };
+  }
+  return {
+    ok: true,
+    queuedCount: Number(rec.queuedCount ?? 0),
+    purgedCount: Number(rec.purgedCount ?? 0),
+  };
+}
+
+export async function adminBanUser(params: {
+  userId: string;
+  reason?: string;
+  alsoDeleteContent?: { targetType: 'post' | 'feed' | 'group'; targetId: string };
+}): Promise<{ ok: boolean; deletedContent?: { queuedCount: number; purgedCount: number } | null; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, error: 'サーバー接続が未設定です。' };
+  }
+  const { data, error } = await supabase.functions.invoke('admin-moderation', {
+    body: {
+      action: 'ban_user',
+      userId: params.userId,
+      ...(params.reason ? { reason: params.reason } : {}),
+      ...(params.alsoDeleteContent ? { alsoDeleteContent: params.alsoDeleteContent } : {}),
+    },
+  });
+  const rec = (data ?? {}) as {
+    ok?: boolean;
+    deletedContent?: { queuedCount: number; purgedCount: number } | null;
+    error?: string;
+  };
+  if (error || !rec.ok) {
+    return {
+      ok: false,
+      error: rec.error || error?.message || 'アカウントの永久停止に失敗しました。',
+    };
+  }
+  return {
+    ok: true,
+    deletedContent: rec.deletedContent ?? null,
+  };
+}
+
 export async function submitRemotePostReport(
   postId: string,
   userId: string
@@ -2227,6 +2319,10 @@ export async function submitRemotePostReport(
     );
   }
   const r = rpcData as { report_count?: number; is_blinded?: boolean; author_strikes?: number };
+  void triggerAdminAlertPush({
+    eventKind: 'post_report',
+    targetId: postId,
+  });
   return {
     reportCount: Number(r.report_count ?? 1),
     blinded: Boolean(r.is_blinded),
@@ -3546,7 +3642,13 @@ export async function submitRemoteTakedownReport(params: {
     contact_email: params.contactEmail || null,
   }).select('id').single();
   if (error || !data?.id) throw new Error(error?.message || '申告を保存できませんでした。support@komanavi.app までご連絡ください。');
-  return String(data.id);
+  const reportId = String(data.id);
+  void triggerAdminAlertPush({
+    eventKind: 'takedown_report',
+    targetId: reportId,
+    summary: `${params.category}: ${params.detail.slice(0, 60)}`,
+  });
+  return reportId;
 }
 
 export async function submitChatSafetyReport(params: {
@@ -3565,7 +3667,13 @@ export async function submitChatSafetyReport(params: {
     detail: params.messageText.slice(0, 1500) || '本文なしのメッセージ',
   }).select('id').single();
   if (error || !data?.id) throw new Error(error?.message || '通報を保存できませんでした。再試行してください。');
-  return String(data.id);
+  const reportId = String(data.id);
+  void triggerAdminAlertPush({
+    eventKind: 'takedown_report',
+    targetId: reportId,
+    summary: `チャット通報: ${params.messageText.slice(0, 60)}`,
+  });
+  return reportId;
 }
 
 export async function applyRemoteOfficialAccount(params: {

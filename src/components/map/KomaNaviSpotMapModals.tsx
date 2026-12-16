@@ -13,6 +13,7 @@ import {
 import {
   estimateWalkingMinutes,
   findCachedCampusBuildingAt,
+  normalizeGooglePoiName,
   prefetchCampusBuildings,
   resolveTappedMapSpot,
   reverseGeocodeWorldwide,
@@ -340,6 +341,16 @@ export function KomaNaviSpotPickerModal({
             active={open}
             touchDisabled={hasSearchOverlay}
             transparencyMode="modal"
+            onPoiClick={(poi) => {
+              reverseReqIdRef.current += 1;
+              const poiName = normalizeGooglePoiName(poi.name) || poi.name.trim();
+              setPickedPin([poi.lat, poi.lng]);
+              setSpotLabel(poiName);
+              setLabelManuallyEdited(false);
+              setResolvingLabel(false);
+              setStatusNote(null);
+              mapRef.current?.panTo(poi.lat, poi.lng);
+            }}
             onMapClick={handleMapTap}
             onCenterChange={handleCenterChanged}
             onEngineChange={setMapEngine}
@@ -405,28 +416,25 @@ export function KomaNaviSpotPickerModal({
                     setStatusNote(null);
                     mapRef.current?.setView(nextLat, nextLng, 17);
                   }}
-                  className="w-full px-2.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-between gap-2 text-left smooth-tap"
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2.5 text-left smooth-tap"
                 >
                   <div className="min-w-0">
-                    <div className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate inline-flex items-center gap-1">
-                      {res.categoryLabel ? (
-                        <span className="px-1.5 py-0.5 rounded-full bg-[#EDF4FF] text-[#1B64DA] text-[10px] font-bold shrink-0">
-                          {res.categoryLabel}
-                        </span>
-                      ) : (
-                        <AppIcon name="pin" className="w-3 h-3 shrink-0" />
-                      )}
-                      <span className="truncate">{res.name}</span>
+                    <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">
+                      {res.name}
                     </div>
-                    <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">{res.subtitle}</div>
+                    <div className="text-[11px] text-[var(--kn-text-muted)] truncate mt-0.5">
+                      {res.categoryLabel && res.subtitle && res.subtitle !== res.categoryLabel
+                        ? `${res.categoryLabel} · ${res.subtitle}`
+                        : res.subtitle || res.categoryLabel || ''}
+                    </div>
                   </div>
                   <div className="shrink-0 text-right font-num">
-                    <div className="text-[11px] font-bold text-[#1B64DA]">
+                    <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">
                       {formatWorldwideDistanceLabel(res.distanceMeters)}
                     </div>
                     {res.distanceMeters <= 3000 && (
-                      <div className="text-[10px] text-[var(--kn-text-muted)]">
-                        徒歩約{res.walkingMinutes ?? estimateWalkingMinutes(res.distanceMeters)}分
+                      <div className="text-[11px] text-[var(--kn-text-muted)]">
+                        徒歩{res.walkingMinutes ?? estimateWalkingMinutes(res.distanceMeters)}分
                       </div>
                     )}
                   </div>

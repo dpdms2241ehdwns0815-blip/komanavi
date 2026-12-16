@@ -6,7 +6,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { UNIVERSITIES, UNIVERSITY_CAP_DEFAULTS, getUniversitySchoolColor } from '@/data/universities';
 import {
+  adminBanUser,
   adminClearDeletionCooldown,
+  adminDeleteContentAndPurge,
   checkAccountDeletionCooldown,
   fetchSupportTickets,
   formatSupabaseAuthErrorJa,
@@ -22,7 +24,12 @@ import {
   prefersReducedMotion,
 } from '@/lib/gesturePhysics';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import type { SupportTicketItem } from '@/types/komanavi';
+import {
+  fetchAdminFreshmanImage,
+  fetchAdminFreshmanVerifications,
+  reviewAdminFreshmanAdmission,
+} from '@/lib/freshmanAdmission';
+import type { FreshmanAdmissionVerificationRow, SupportTicketItem } from '@/types/komanavi';
 
 type AdminTab = 'overview' | 'moderation' | 'tickets' | 'notices';
 
@@ -120,6 +127,31 @@ interface ReportedPostRow {
   title: string;
   body: string;
   author_id: string | null;
+  images?: unknown;
+  report_count: number;
+  is_blinded: boolean;
+  created_at: string;
+}
+
+interface ReportedFeedRow {
+  id: string;
+  university_id?: string | null;
+  caption: string;
+  photo_url?: string | null;
+  photo_urls?: string[] | null;
+  author_id: string | null;
+  report_count: number;
+  is_blinded: boolean;
+  created_at: string;
+}
+
+interface ReportedGroupRow {
+  id: string;
+  university_id?: string | null;
+  title: string;
+  description: string;
+  cover_image_url?: string | null;
+  host_user_id: string | null;
   report_count: number;
   is_blinded: boolean;
   created_at: string;
@@ -217,6 +249,12 @@ export default function AdminDashboardPage() {
   const [uniUserCounts, setUniUserCounts] = useState<Record<string, number>>({});
   const [uniNoticeCounts, setUniNoticeCounts] = useState<Record<string, number>>({});
   const [adminUsers, setAdminUsers] = useState<AdminUserRow[]>([]);
+  const [freshmanVerifications, setFreshmanVerifications] = useState<FreshmanAdmissionVerificationRow[]>([]);
+  const [freshmanFilter, setFreshmanFilter] = useState<'pending_review' | 'all'>('pending_review');
+  const [freshmanImageMap, setFreshmanImageMap] = useState<Record<string, string>>({});
+  const [freshmanImageLoadingId, setFreshmanImageLoadingId] = useState<string | null>(null);
+  const [freshmanReviewingId, setFreshmanReviewingId] = useState<string | null>(null);
+  const [freshmanRejectReasons, setFreshmanRejectReasons] = useState<Record<string, string>>({});
   const [userSearchQuery, setUserSearchQuery] = useState('');
   const [userFilterAllUnis, setUserFilterAllUnis] = useState(false);
   const [crawlLogs, setCrawlLogs] = useState<CrawlHealthRow[]>([]);
@@ -232,9 +270,12 @@ export default function AdminDashboardPage() {
   const [reportFilter, setReportFilter] = useState<'pending' | 'resolved' | 'rejected'>('pending');
   const [takedownRows, setTakedownRows] = useState<TakedownReportRow[]>([]);
   const [flaggedPosts, setFlaggedPosts] = useState<ReportedPostRow[]>([]);
+  const [flaggedFeeds, setFlaggedFeeds] = useState<ReportedFeedRow[]>([]);
+  const [flaggedGroups, setFlaggedGroups] = useState<ReportedGroupRow[]>([]);
   const [allPostsSearch, setAllPostsSearch] = useState('');
   const [searchedPosts, setSearchedPosts] = useState<ReportedPostRow[]>([]);
   const [strikeProfiles, setStrikeProfiles] = useState<StrikeProfileRow[]>([]);
+  const [modBusyKey, setModBusyKey] = useState<string | null>(null);
 
   // Support Tickets
   const [tickets, setTickets] = useState<SupportTicketItem[]>([]);
@@ -326,6 +367,24 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const rawTab = new URLSearchParams(window.location.search).get('tab')?.trim().toLowerCase();
+    if (!rawTab) return;
+    const tabMap: Record<string, AdminTab> = {
+      members: 'overview',
+      overview: 'overview',
+      reports: 'moderation',
+      moderation: 'moderation',
+      tickets: 'tickets',
+      notices: 'notices',
+    };
+    const target = tabMap[rawTab];
+    if (target) {
+      switchTab(target, 0);
+    }
+  }, [switchTab]);
+
+  useEffect(() => {
     const checkMasterSession = async () => {
       try {
         if (!isSupabaseConfigured || !supabase) return;
@@ -341,6 +400,16 @@ export default function AdminDashboardPage() {
     };
     void checkMasterSession();
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const rawTab = new URLSearchParams(window.location.search).get('tab')?.trim().toLowerCase();
+    if (!rawTab) return;
+    if (rawTab === 'reports' || rawTab === 'moderation') switchTab('moderation', 180);
+    else if (rawTab === 'tickets') switchTab('tickets', 180);
+    else if (rawTab === 'notices') switchTab('notices', 180);
+    else if (rawTab === 'members' || rawTab === 'overview') switchTab('overview', 180);
+  }, [switchTab]);
 
   const loadOverviewAndUsers = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) return;
@@ -369,6 +438,7 @@ export default function AdminDashboardPage() {
         userRowsRes,
         noticeRowsRes,
         uRes,
+        freshmanRows,
       ] = await Promise.all([
         supabase.from('users').select('id', { count: 'exact', head: true }),
         supabase.from('users').select('id', { count: 'exact', head: true }).gte('created_at', yesterdayIso),
@@ -379,6 +449,7 @@ export default function AdminDashboardPage() {
         supabase.from('users').select('university_id').limit(2000),
         supabase.from('university_notices').select('university_id').limit(2000),
         uQuery,
+        fetchAdminFreshmanVerifications(freshmanFilter),
       ]);
 
       const uCounts: Record<string, number> = {};
@@ -411,15 +482,54 @@ export default function AdminDashboardPage() {
         pendingReportsCount: reportsHead.count ?? 0,
       });
       setAdminUsers((uRes.data as AdminUserRow[] | null) ?? []);
+      setFreshmanVerifications(freshmanRows);
     } finally {
       setLoading(false);
     }
-  }, [selectedAdminUniId, userFilterAllUnis, userSearchQuery]);
+  }, [selectedAdminUniId, userFilterAllUnis, userSearchQuery, freshmanFilter]);
+
+  const handleLoadFreshmanImage = async (verificationId: string) => {
+    setFreshmanImageLoadingId(verificationId);
+    const res = await fetchAdminFreshmanImage(verificationId);
+    setFreshmanImageLoadingId(null);
+    if (!res.ok || !res.dataUrl) {
+      showError(res.error ?? '合格通知書画像を取得できませんでした。');
+      return;
+    }
+    setFreshmanImageMap((prev) => ({ ...prev, [verificationId]: res.dataUrl! }));
+  };
+
+  const handleReviewFreshman = async (verificationId: string, decision: 'approved' | 'rejected') => {
+    setFreshmanReviewingId(verificationId);
+    const res = await reviewAdminFreshmanAdmission({
+      verificationId,
+      decision,
+      rejectReason: decision === 'rejected' ? freshmanRejectReasons[verificationId] : undefined,
+    });
+    setFreshmanReviewingId(null);
+    if (!res.ok) {
+      showError(res.error ?? '審査結果の反映に失敗しました。');
+      return;
+    }
+    setFreshmanImageMap((prev) => {
+      const next = { ...prev };
+      delete next[verificationId];
+      return next;
+    });
+    showSuccess(
+      decision === 'approved'
+        ? '合格通知書を承認し、原本画像を即時破棄キューへ投入しました。'
+        : '合格通知書を却下し、原本画像を即時破棄キューへ投入しました。'
+    );
+    await loadOverviewAndUsers();
+  };
 
   const loadModeration = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) {
       setTakedownRows([]);
       setFlaggedPosts([]);
+      setFlaggedFeeds([]);
+      setFlaggedGroups([]);
       setSearchedPosts([]);
       setStrikeProfiles([]);
       return;
@@ -428,7 +538,7 @@ export default function AdminDashboardPage() {
     try {
       let postSearchQuery = supabase
         .from('posts')
-        .select('id, university_id, title, body, author_id, report_count, is_blinded, created_at')
+        .select('id, university_id, title, body, author_id, images, report_count, is_blinded, created_at')
         .eq('university_id', selectedAdminUniId)
         .order('created_at', { ascending: false })
         .limit(40);
@@ -439,7 +549,7 @@ export default function AdminDashboardPage() {
         );
       }
 
-      const [tdRes, postRes, searchRes, profRes] = await Promise.all([
+      const [tdRes, postRes, feedRes, groupRes, searchRes, profRes] = await Promise.all([
         supabase
           .from('content_takedown_reports')
           .select('id, university_id, category, target_ref, detail, contact_email, status, created_at')
@@ -448,7 +558,19 @@ export default function AdminDashboardPage() {
           .limit(50),
         supabase
           .from('posts')
-          .select('id, university_id, title, body, author_id, report_count, is_blinded, created_at')
+          .select('id, university_id, title, body, author_id, images, report_count, is_blinded, created_at')
+          .or('is_blinded.eq.true,report_count.gte.1')
+          .order('report_count', { ascending: false })
+          .limit(40),
+        supabase
+          .from('campus_feed_posts')
+          .select('id, university_id, caption, photo_url, photo_urls, author_id, report_count, is_blinded, created_at')
+          .or('is_blinded.eq.true,report_count.gte.1')
+          .order('report_count', { ascending: false })
+          .limit(40),
+        supabase
+          .from('campus_groups')
+          .select('id, university_id, title, description, cover_image_url, host_user_id, report_count, is_blinded, created_at')
           .or('is_blinded.eq.true,report_count.gte.1')
           .order('report_count', { ascending: false })
           .limit(40),
@@ -473,6 +595,8 @@ export default function AdminDashboardPage() {
       }));
       setTakedownRows(mappedTd);
       setFlaggedPosts((postRes.data as ReportedPostRow[] | null) ?? []);
+      setFlaggedFeeds((feedRes.data as ReportedFeedRow[] | null) ?? []);
+      setFlaggedGroups((groupRes.data as ReportedGroupRow[] | null) ?? []);
       setSearchedPosts((searchRes.data as ReportedPostRow[] | null) ?? []);
       setStrikeProfiles((profRes.data as StrikeProfileRow[] | null) ?? []);
     } finally {
@@ -683,15 +807,95 @@ export default function AdminDashboardPage() {
   };
 
   const handleDeletePost = async (postId: string) => {
+    await handleDeleteContentAndPurge('post', postId);
+  };
+
+  const handleToggleFeedBlind = async (feedId: string, nextBlind: boolean) => {
     if (!isSupabaseConfigured || !supabase) return;
-    const { error } = await supabase.from('posts').delete().eq('id', postId);
+    const { error } = await supabase.from('campus_feed_posts').update({ is_blinded: nextBlind }).eq('id', feedId);
     if (error) {
-      showError(`投稿削除に失敗しました: ${error.message}`);
+      showError(`フィード状態の更新に失敗しました: ${error.message}`);
       return;
     }
-    setFlaggedPosts((prev) => prev.filter((p) => p.id !== postId));
-    setSearchedPosts((prev) => prev.filter((p) => p.id !== postId));
-    showSuccess('該当投稿をデータベースから削除しました。');
+    setFlaggedFeeds((prev) => prev.map((f) => (f.id === feedId ? { ...f, is_blinded: nextBlind } : f)));
+    showSuccess(nextBlind ? 'フィード投稿を非表示にしました。' : 'フィード投稿のブラインドを解除しました。');
+  };
+
+  const handleToggleGroupBlind = async (groupId: string, nextBlind: boolean) => {
+    if (!isSupabaseConfigured || !supabase) return;
+    const { error } = await supabase.from('campus_groups').update({ is_blinded: nextBlind }).eq('id', groupId);
+    if (error) {
+      showError(`募集状態の更新に失敗しました: ${error.message}`);
+      return;
+    }
+    setFlaggedGroups((prev) => prev.map((g) => (g.id === groupId ? { ...g, is_blinded: nextBlind } : g)));
+    showSuccess(nextBlind ? '募集投稿を非表示にしました。' : '募集投稿のブラインドを解除しました。');
+  };
+
+  const handleDeleteContentAndPurge = async (
+    targetType: 'post' | 'feed' | 'group',
+    targetId: string
+  ) => {
+    const busyId = `del:${targetType}:${targetId}`;
+    setModBusyKey(busyId);
+    try {
+      const res = await adminDeleteContentAndPurge({ targetType, targetId });
+      if (!res.ok) {
+        showError(res.error || '削除に失敗しました。');
+        return;
+      }
+      if (targetType === 'post') {
+        setFlaggedPosts((prev) => prev.filter((p) => p.id !== targetId));
+        setSearchedPosts((prev) => prev.filter((p) => p.id !== targetId));
+      } else if (targetType === 'feed') {
+        setFlaggedFeeds((prev) => prev.filter((f) => f.id !== targetId));
+      } else if (targetType === 'group') {
+        setFlaggedGroups((prev) => prev.filter((g) => g.id !== targetId));
+      }
+      showSuccess(
+        `コンテンツと関連画像を削除しました（R2キュー ${res.queuedCount ?? 0}件 / 即時削除 ${res.purgedCount ?? 0}件）。`
+      );
+    } finally {
+      setModBusyKey(null);
+    }
+  };
+
+  const handleBanUser = async (
+    userId: string,
+    alsoDeleteContent?: { targetType: 'post' | 'feed' | 'group'; targetId: string }
+  ) => {
+    if (!userId) return;
+    const busyId = `ban:${userId}:${alsoDeleteContent?.targetId ?? 'only'}`;
+    setModBusyKey(busyId);
+    try {
+      const res = await adminBanUser({
+        userId,
+        reason: 'admin_console_1tap_ban',
+        alsoDeleteContent,
+      });
+      if (!res.ok) {
+        showError(res.error || '永久BANに失敗しました。');
+        return;
+      }
+      if (alsoDeleteContent) {
+        if (alsoDeleteContent.targetType === 'post') {
+          setFlaggedPosts((prev) => prev.filter((p) => p.id !== alsoDeleteContent.targetId));
+          setSearchedPosts((prev) => prev.filter((p) => p.id !== alsoDeleteContent.targetId));
+        } else if (alsoDeleteContent.targetType === 'feed') {
+          setFlaggedFeeds((prev) => prev.filter((f) => f.id !== alsoDeleteContent.targetId));
+        } else if (alsoDeleteContent.targetType === 'group') {
+          setFlaggedGroups((prev) => prev.filter((g) => g.id !== alsoDeleteContent.targetId));
+        }
+      }
+      await loadModeration();
+      showSuccess(
+        alsoDeleteContent
+          ? '対象コンテンツ・R2画像を完全削除し、作成者を永久停止（BAN）しました。'
+          : '対象アカウントを永久停止（BAN）しました。'
+      );
+    } finally {
+      setModBusyKey(null);
+    }
   };
 
   const handleAddUserStrike = async (userId: string) => {
@@ -1339,6 +1543,194 @@ export default function AdminDashboardPage() {
           {/* SLIDE 0: OVERVIEW & LIVE REGISTERED MEMBERS */}
           <section style={{ touchAction: 'pan-y' }} className="w-[25%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar">
             <div className="max-w-[1280px] mx-auto px-3 sm:px-6 py-4 pb-16 space-y-4">
+              {/* 2027 Freshman Admission Certificate AI Review Queue */}
+              <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--kn-border-subtle)]">
+                  <div>
+                    <h2 className="text-[15px] font-bold text-[var(--kn-text-primary)]">
+                      2027年度 新入生 合格通知書 検収キュー（AI一次判定）
+                    </h2>
+                    <p className="text-xs text-[var(--kn-text-secondary)]">
+                      AI自動抽出結果と原本画像を確認し、1タップ承認・却下で原本画像を即時物理破棄します
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {(['pending_review', 'all'] as const).map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setFreshmanFilter(f)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                          freshmanFilter === f
+                            ? 'bg-[#191F28] text-[#FFFFFF]'
+                            : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                        }`}
+                      >
+                        {f === 'pending_review' ? '検収待ち' : 'すべて'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {freshmanVerifications.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-[var(--kn-text-secondary)] bg-[var(--kn-surface-subtle)] rounded-2xl">
+                    現在、表示対象の合格通知書検収申請はありません
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {freshmanVerifications.map((item) => {
+                      const expectedUniName = getUniNameFromId(item.university_id);
+                      const detectedUni = item.ai_detected_university || '未検出';
+                      const uniMatched =
+                        Boolean(item.ai_detected_university) &&
+                        (detectedUni.includes(expectedUniName.replace(/大学$/, '')) ||
+                          expectedUniName.includes(detectedUni.replace(/大学$/, '')));
+                      const riskBadge =
+                        item.ai_tampering_risk === 'low'
+                          ? { label: '偽造リスク: 低', cls: 'bg-[#E9F9F0] text-[#027648]' }
+                          : item.ai_tampering_risk === 'high'
+                            ? { label: '偽造リスク: 高', cls: 'bg-[#FFEEEE] text-[#D22030]' }
+                            : { label: '偽造リスク: 中', cls: 'bg-[#FFF5E6] text-[#B54708]' };
+                      const previewUrl = freshmanImageMap[item.id];
+                      const isBusy = freshmanReviewingId === item.id;
+
+                      return (
+                        <div
+                          key={item.id}
+                          className="rounded-2xl border border-[var(--kn-border-subtle)] bg-[var(--kn-bg)] p-3.5 space-y-2.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">
+                                {expectedUniName}
+                              </span>
+                              {item.ai_detected_faculty && (
+                                <span className="text-xs text-[var(--kn-text-secondary)]">
+                                  {item.ai_detected_faculty}
+                                </span>
+                              )}
+                              <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
+                                {new Date(item.created_at).toLocaleString('ja-JP')}
+                              </span>
+                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                item.status === 'approved'
+                                  ? 'bg-[#E9F9F0] text-[#027648]'
+                                  : item.status === 'rejected' || item.status === 'ai_rejected'
+                                    ? 'bg-[#FFEEEE] text-[#D22030]'
+                                    : 'bg-[#EEF5FF] text-[#1B64DA]'
+                              }`}
+                            >
+                              {item.status === 'pending_review'
+                                ? '検収待ち'
+                                : item.status === 'approved'
+                                  ? '承認済み'
+                                  : item.status === 'ai_rejected'
+                                    ? 'AI自動却下'
+                                    : '却下済み'}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+                            <span
+                              className={`px-2 py-0.5 rounded-full ${
+                                uniMatched ? 'bg-[#E9F9F0] text-[#027648]' : 'bg-[#FFF5E6] text-[#B54708]'
+                              }`}
+                            >
+                              大学一致: {uniMatched ? '一致' : `要確認 (${detectedUni})`}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full ${
+                                item.ai_is_passed ? 'bg-[#E9F9F0] text-[#027648]' : 'bg-[#FFEEEE] text-[#D22030]'
+                              }`}
+                            >
+                              合格確認: {item.ai_is_passed ? '合格表記あり' : '未確認'}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded-full ${riskBadge.cls}`}>
+                              {riskBadge.label}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-primary)] font-num">
+                              AI信頼度 {Math.round(Number(item.ai_confidence ?? 0) <= 1 ? Number(item.ai_confidence ?? 0) * 100 : Number(item.ai_confidence ?? 0))}%
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-[#E9F9F0] text-[#027648]">
+                              重複ハッシュ: {item.exam_number_hmac ? '重複なし通過' : '未記録'}
+                            </span>
+                          </div>
+
+                          {item.ai_summary && (
+                            <p className="text-xs text-[var(--kn-text-secondary)] leading-relaxed">
+                              AI要約: {item.ai_summary}
+                            </p>
+                          )}
+
+                          {previewUrl ? (
+                            <div className="space-y-1.5">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={previewUrl}
+                                alt="合格通知書原本プレビュー"
+                                className="max-h-[320px] w-auto rounded-xl border border-[var(--kn-border-subtle)] bg-[#FFFFFF]"
+                              />
+                            </div>
+                          ) : (
+                            !item.purge_enqueued_at && (
+                              <button
+                                type="button"
+                                disabled={freshmanImageLoadingId === item.id}
+                                onClick={() => void handleLoadFreshmanImage(item.id)}
+                                className="px-3 py-1.5 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-xs font-bold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)]"
+                              >
+                                {freshmanImageLoadingId === item.id ? '読み込み中...' : '合格通知書画像を表示（非公開R2）'}
+                              </button>
+                            )
+                          )}
+
+                          {item.purge_enqueued_at && (
+                            <div className="text-[11px] font-medium text-[var(--kn-text-muted)]">
+                              原本画像破棄キュー投入済み: {new Date(item.purge_enqueued_at).toLocaleString('ja-JP')}
+                            </div>
+                          )}
+
+                          {item.status === 'pending_review' && (
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleReviewFreshman(item.id, 'approved')}
+                                className="px-4 py-2 rounded-xl bg-[#029359] text-[#FFFFFF] text-xs font-bold disabled:opacity-50"
+                              >
+                                {isBusy ? '処理中...' : '承認（画像即時破棄）'}
+                              </button>
+                              <input
+                                type="text"
+                                value={freshmanRejectReasons[item.id] ?? ''}
+                                onChange={(e) =>
+                                  setFreshmanRejectReasons((prev) => ({
+                                    ...prev,
+                                    [item.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="却下理由（任意）"
+                                className="kn-input flex-1 min-w-[160px] px-3 py-1.5 text-xs rounded-xl"
+                              />
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleReviewFreshman(item.id, 'rejected')}
+                                className="px-4 py-2 rounded-xl bg-[#F04452] text-[#FFFFFF] text-xs font-bold disabled:opacity-50"
+                              >
+                                却下（画像即時破棄）
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
               <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--kn-border-subtle)]">
                   <div>
@@ -1650,11 +2042,24 @@ export default function AdminDashboardPage() {
                           )}
                           <button
                             type="button"
+                            disabled={modBusyKey !== null}
                             onClick={() => void handleDeletePost(p.id)}
-                            className="px-2.5 py-1 rounded-lg bg-[var(--kn-surface)] text-[#D22030] text-[11px] font-bold"
+                            className="px-2.5 py-1 rounded-lg bg-[var(--kn-surface)] text-[#D22030] text-[11px] font-bold disabled:opacity-50"
                           >
-                            完全削除
+                            完全削除(R2)
                           </button>
+                          {p.author_id && (
+                            <button
+                              type="button"
+                              disabled={modBusyKey !== null}
+                              onClick={() =>
+                                void handleBanUser(p.author_id!, { targetType: 'post', targetId: p.id })
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-[#D22030] text-[#FFFFFF] text-[11px] font-bold disabled:opacity-50"
+                            >
+                              削除＋永久BAN
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1736,7 +2141,7 @@ export default function AdminDashboardPage() {
                         </div>
                         <div className="flex items-center justify-between gap-2 pt-1">
                           <span className="text-[11px] font-bold">{p.is_blinded ? 'ブラインド中' : '表示中'}</span>
-                          <div className="flex gap-1.5">
+                          <div className="flex flex-wrap gap-1.5">
                             <button
                               type="button"
                               onClick={() => void handleTogglePostBlind(p.id, !p.is_blinded)}
@@ -1746,16 +2151,133 @@ export default function AdminDashboardPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => void handleDeletePost(p.id)}
-                              className="px-2.5 py-1 rounded-lg bg-[var(--kn-surface)] text-[#D22030] text-[11px] font-bold"
+                              disabled={modBusyKey !== null}
+                              onClick={() => void handleDeleteContentAndPurge('post', p.id)}
+                              className="px-2.5 py-1 rounded-lg bg-[var(--kn-surface)] text-[#D22030] text-[11px] font-bold disabled:opacity-50"
                             >
-                              削除
+                              完全削除(R2)
                             </button>
+                            {p.author_id && (
+                              <button
+                                type="button"
+                                disabled={modBusyKey !== null}
+                                onClick={() =>
+                                  void handleBanUser(p.author_id!, { targetType: 'post', targetId: p.id })
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-[#D22030] text-[#FFFFFF] text-[11px] font-bold disabled:opacity-50"
+                              >
+                                削除＋永久BAN
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>
                     ))
                   )}
+
+                  <div className="pt-3 border-t border-[var(--kn-border-subtle)] space-y-2.5">
+                    <h4 className="text-xs font-bold text-[var(--kn-text-secondary)]">
+                      通報・自動ブラインド キャンパスフィード ({flaggedFeeds.length})
+                    </h4>
+                    {flaggedFeeds.length === 0 ? (
+                      <p className="text-xs text-[var(--kn-text-muted)]">通報対象のフィード投稿はありません。</p>
+                    ) : (
+                      flaggedFeeds.map((f) => (
+                        <div key={f.id} className="p-3 rounded-[14px] bg-[var(--kn-surface-subtle)] space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-bold truncate">{f.caption || '無題フィード'}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-[#FFEEEE] text-[#D22030] font-bold shrink-0">
+                              通報 {f.report_count}件
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                            <span className="text-[11px] font-bold">{f.is_blinded ? 'ブラインド中' : '表示中'}</span>
+                            <div className="flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleFeedBlind(f.id, !f.is_blinded)}
+                                className="px-2.5 py-1 rounded-lg bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold"
+                              >
+                                {f.is_blinded ? '解除' : '非表示'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={modBusyKey !== null}
+                                onClick={() => void handleDeleteContentAndPurge('feed', f.id)}
+                                className="px-2.5 py-1 rounded-lg bg-[var(--kn-surface)] text-[#D22030] text-[11px] font-bold disabled:opacity-50"
+                              >
+                                完全削除(R2)
+                              </button>
+                              {f.author_id && (
+                                <button
+                                  type="button"
+                                  disabled={modBusyKey !== null}
+                                  onClick={() =>
+                                    void handleBanUser(f.author_id!, { targetType: 'feed', targetId: f.id })
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-[#D22030] text-[#FFFFFF] text-[11px] font-bold disabled:opacity-50"
+                                >
+                                  削除＋永久BAN
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="pt-3 border-t border-[var(--kn-border-subtle)] space-y-2.5">
+                    <h4 className="text-xs font-bold text-[var(--kn-text-secondary)]">
+                      通報・自動ブラインド 募集グループ ({flaggedGroups.length})
+                    </h4>
+                    {flaggedGroups.length === 0 ? (
+                      <p className="text-xs text-[var(--kn-text-muted)]">通報対象の募集投稿はありません。</p>
+                    ) : (
+                      flaggedGroups.map((g) => (
+                        <div key={g.id} className="p-3 rounded-[14px] bg-[var(--kn-surface-subtle)] space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-bold truncate">{g.title || '無題募集'}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-[#FFEEEE] text-[#D22030] font-bold shrink-0">
+                              通報 {g.report_count}件
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                            <span className="text-[11px] font-bold">{g.is_blinded ? 'ブラインド中' : '表示中'}</span>
+                            <div className="flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleGroupBlind(g.id, !g.is_blinded)}
+                                className="px-2.5 py-1 rounded-lg bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold"
+                              >
+                                {g.is_blinded ? '解除' : '非表示'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={modBusyKey !== null}
+                                onClick={() => void handleDeleteContentAndPurge('group', g.id)}
+                                className="px-2.5 py-1 rounded-lg bg-[var(--kn-surface)] text-[#D22030] text-[11px] font-bold disabled:opacity-50"
+                              >
+                                完全削除(R2)
+                              </button>
+                              {g.host_user_id && (
+                                <button
+                                  type="button"
+                                  disabled={modBusyKey !== null}
+                                  onClick={() =>
+                                    void handleBanUser(g.host_user_id!, { targetType: 'group', targetId: g.id })
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-[#D22030] text-[#FFFFFF] text-[11px] font-bold disabled:opacity-50"
+                                >
+                                  削除＋永久BAN
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
 
                 <div className="space-y-4">
@@ -1786,6 +2308,14 @@ export default function AdminDashboardPage() {
                               className="px-2.5 py-1 rounded-lg bg-[var(--kn-surface)] text-xs font-bold"
                             >
                               解除
+                            </button>
+                            <button
+                              type="button"
+                              disabled={modBusyKey !== null}
+                              onClick={() => void handleBanUser(u.user_id)}
+                              className="px-2.5 py-1 rounded-lg bg-[#D22030] text-[#FFFFFF] text-[11px] font-bold disabled:opacity-50"
+                            >
+                              永久BAN
                             </button>
                           </div>
                         </div>

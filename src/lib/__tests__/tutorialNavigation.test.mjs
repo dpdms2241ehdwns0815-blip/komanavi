@@ -83,4 +83,15 @@ test('tutorial preserves smooth chapter slide, delayed cross-chapter recovery, 3
   assert.match(overlay, /tutorial-spot-leave/);
   assert.match(overlay, /key="tutorial-hud-dock"/);
   assert.match(overlay, /motionStartedAt/);
+
+  // Real dark scrim panel (never invalid Tailwind /24), boxRef click safety (never aborted by rect changes),
+  // per-subaction scrim/ring keys, sub-target aware recovery, and tutorial-safe remote sync guards
+  assert.match(overlay, /tutorial-scrim-panel/);
+  assert.doesNotMatch(overlay, /bg-\[#191F28\]\/24/);
+  assert.match(overlay, /key=\{`scrim:\$\{step\.id\}:\$\{displayedSubIdx\}:\$\{activeTargetId\}`\}/);
+  assert.match(overlay, /key=\{`spot:\$\{step\.id\}:\$\{displayedSubIdx\}:\$\{activeTargetId\}`\}/);
+  assert.match(overlay, /boxRef\.current = box/);
+  assert.match(overlay, /onRecoverStepContext\(step\.id, activeTargetId\)/);
+  assert.match(timetable, /targetId === 'tutorial-prof-profile-btn'/);
+  assert.match(page, /if \(tutorialLiveRef\.current\) \{\s*tutorialDeferredSyncRef\.current = true;/);
 });

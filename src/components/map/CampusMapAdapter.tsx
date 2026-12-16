@@ -1,11 +1,13 @@
 'use client';
 
 import React, { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { DOODLE_LIST } from '@/data/constants';
 import { normalizeWorldCoordinates } from '@/lib/fleaMeetupSpot';
 import { clampCoordinateToRadius, computeRadiusBoundingBox, distanceMetersBetween } from '@/lib/geo';
 import {
   acquireNativeMapTransparency,
+  applyNativeMapCameraConstraints,
   buildNativeGoogleMapCreateConfig,
   canUseNativeGoogleMaps,
   isRectSettledOnScreen,
@@ -19,6 +21,30 @@ import {
 import type { MapRadiusMeters } from '@/types/komanavi';
 
 export type MapProvider = 'osm' | 'google-native';
+
+export interface CampusMapPoiClickEvent {
+  name: string;
+  placeId?: string;
+  lat: number;
+  lng: number;
+}
+
+interface MapPoiTapPluginBridge {
+  attachPoiListener(options: { mapId: string }): Promise<{ attached: boolean }>;
+  detachPoiListener(options: { mapId: string }): Promise<void>;
+  addListener(
+    eventName: 'onPoiClick',
+    listenerFunc: (data: {
+      mapId: string;
+      placeId?: string;
+      name?: string;
+      latitude: number;
+      longitude: number;
+    }) => void
+  ): Promise<PluginListenerHandle>;
+}
+
+const MapPoiTap = registerPlugin<MapPoiTapPluginBridge>('MapPoiTap');
 
 export interface CampusMapPinItem {
   id: string;
@@ -56,6 +82,7 @@ export interface CampusMapAdapterProps {
   /** Controls which DOM shell path becomes transparent when native Google Maps is active. */
   transparencyMode?: NativeMapTransparencyMode;
   onMapClick?: (lat: number, lng: number) => void;
+  onPoiClick?: (poi: CampusMapPoiClickEvent) => void;
   onCenterChange?: (lat: number, lng: number) => void;
   onSelectPin?: (pinId: string) => void;
   onEngineChange?: (engine: MapProvider) => void;
@@ -77,6 +104,9 @@ interface NativeGoogleMapHandle {
   }) => Promise<void>;
   setOnMapClickListener: (cb?: (data: { latitude: number; longitude: number }) => void) => Promise<void>;
   setOnMarkerClickListener: (cb?: (data: { markerId: string }) => void) => Promise<void>;
+  setOnBoundsChangedListener?: (
+    cb?: (data: { latitude: number; longitude: number; zoom?: number }) => void
+  ) => Promise<void>;
   setOnCameraMoveStartedListener: (cb?: (data: { isGesture?: boolean }) => void) => Promise<void>;
   setOnCameraIdleListener: (
     cb?: (data: { latitude: number; longitude: number; zoom?: number }) => void
@@ -104,7 +134,7 @@ function computeCampusFitZoom(
   viewH: number
 ): number {
   const minSide = Math.max(220, Math.min(viewW || 390, viewH || 520));
-  const targetDiameterPx = minSide * 0.7;
+  const targetDiameterPx = minSide * 0.76;
   const metersAtZoom0 = 156543.03392 * Math.max(0.25, Math.cos((centerLat * Math.PI) / 180));
   const fitZoomRaw = Math.log2((metersAtZoom0 * targetDiameterPx) / Math.max(100, radiusMeters * 2));
   return Math.min(18.5, Math.max(11, Math.round(fitZoomRaw * 20) / 20));
@@ -143,6 +173,8 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
     onSelectPinRef.current = props.onSelectPin;
     const onMapClickRef = useRef(props.onMapClick);
     onMapClickRef.current = props.onMapClick;
+    const onPoiClickRef = useRef(props.onPoiClick);
+    onPoiClickRef.current = props.onPoiClick;
     const onCenterChangeRef = useRef(props.onCenterChange);
     onCenterChangeRef.current = props.onCenterChange;
     const onEngineChangeRef = useRef(props.onEngineChange);
@@ -455,6 +487,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       let customMapEl: HTMLElement | null = null;
       let boundsSyncTimer: number | null = null;
       let hostResizeObserver: ResizeObserver | null = null;
+      let poiListenerHandle: PluginListenerHandle | null = null;
 
       acquireNativeMapTransparency(transparencyOwnerId, transparencyMode);
 
@@ -520,6 +553,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
 
           const map = rawMap as unknown as NativeGoogleMapHandle;
           if (disposed) {
+            await map.disableTouch().catch(() => {});
             await map.destroy().catch(() => {});
             return;
           }
@@ -552,6 +586,8 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
 
           if (latestPropsRef.current.touchDisabled) {
             await map.disableTouch().catch(() => {});
+          } else {
+            await map.enableTouch().catch(() => {});
           }
 
           await map.setOnMapClickListener((ev) => {
@@ -563,6 +599,27 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
               onMapClickRef.current(ev.latitude, ev.longitude);
             }
           });
+
+          if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('MapPoiTap')) {
+            try {
+              poiListenerHandle = await MapPoiTap.addListener('onPoiClick', (ev) => {
+                if (disposed || ev.mapId !== mapInstanceId) return;
+                const norm = normalizeWorldCoordinates(ev.latitude, ev.longitude);
+                const lat = norm ? norm.lat : ev.latitude;
+                const lng = norm ? norm.lng : ev.longitude;
+                const name = (ev.name ?? '').trim();
+                const placeId = (ev.placeId ?? '').trim() || undefined;
+                if (name && onPoiClickRef.current) {
+                  onPoiClickRef.current({ name, placeId, lat, lng });
+                } else if (onMapClickRef.current) {
+                  onMapClickRef.current(lat, lng);
+                }
+              });
+              await MapPoiTap.attachPoiListener({ mapId: mapInstanceId });
+            } catch {
+              // Non-fatal: generic map click still works if native POI bridge is unavailable
+            }
+          }
 
           await map.setOnMarkerClickListener((ev) => {
             const matchedPinId = nativeMarkerToPinIdRef.current.get(ev.markerId);
@@ -603,6 +660,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
                 ? [ev.latitude, ev.longitude]
                 : nativeCameraCenterRef.current;
 
+              // Allow brief elastic overshoot during gestures, then firmly pull back on release.
               const clampedCenter = atMinZoom
                 ? {
                     lat: snap.center[0],
@@ -635,6 +693,27 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           await syncNativeCircle(map);
           await syncNativePins(map);
           await syncNativePickerMarker(map);
+
+          if (!isFreeZoom && snap.radiusMeters > 0) {
+            // Soft outer guardrails allow slight elastic pinch-out/pan give before onCameraIdle snaps back firmly.
+            const elasticBounds = computeRadiusBoundingBox(
+              snap.center,
+              Math.max(150, Math.round(snap.radiusMeters * 1.45))
+            );
+            void applyNativeMapCameraConstraints({
+              mapId: mapInstanceId,
+              bounds: elasticBounds,
+              minZoom: Math.max(11, fitZoom - 1.15),
+              maxZoom: 20,
+              edgeSwipeInsetDp: transparencyMode === 'chapter' ? 44 : 0,
+            });
+          } else {
+            void applyNativeMapCameraConstraints({
+              mapId: mapInstanceId,
+              clear: true,
+              edgeSwipeInsetDp: transparencyMode === 'chapter' ? 44 : 0,
+            });
+          }
         } catch {
           if (!disposed) {
             releaseNativeMapTransparency(transparencyOwnerId);
@@ -660,6 +739,13 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           hostResizeObserver.disconnect();
           hostResizeObserver = null;
         }
+        if (poiListenerHandle) {
+          void poiListenerHandle.remove().catch(() => {});
+          poiListenerHandle = null;
+        }
+        if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('MapPoiTap')) {
+          void MapPoiTap.detachPoiListener({ mapId: mapInstanceId }).catch(() => {});
+        }
         releaseNativeMapTransparency(transparencyOwnerId);
         nativeFriendMarkerIdsRef.current = [];
         nativeMarkerToPinIdRef.current.clear();
@@ -669,7 +755,9 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
         if (nativeMapRef.current === mapToDestroy) {
           nativeMapRef.current = null;
         }
+        void applyNativeMapCameraConstraints({ mapId: mapInstanceId, clear: true });
         if (mapToDestroy) {
+          void mapToDestroy.disableTouch().catch(() => {});
           void mapToDestroy.destroy().catch(() => {});
         }
         if (customMapEl && customMapEl.parentNode) {
@@ -687,16 +775,25 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       syncNativePickerMarker,
     ]);
 
-    // Toggle native map touch handling cleanly when web overlays/sheets open, without resizing the map.
+    // Toggle native map touch handling cleanly when web overlays/sheets open or app hides, without resizing the map.
     useEffect(() => {
       if (activeEngine !== 'google-native' || !isActive) return;
-      const map = nativeMapRef.current;
-      if (!map) return;
-      if (props.touchDisabled) {
-        void map.disableTouch().catch(() => {});
-      } else {
-        void map.enableTouch().catch(() => {});
-      }
+      const syncTouch = () => {
+        const map = nativeMapRef.current;
+        if (!map) return;
+        const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+        if (props.touchDisabled || hidden) {
+          void map.disableTouch().catch(() => {});
+        } else {
+          void map.enableTouch().catch(() => {});
+        }
+      };
+      syncTouch();
+      if (typeof document === 'undefined') return;
+      document.addEventListener('visibilitychange', syncTouch);
+      return () => {
+        document.removeEventListener('visibilitychange', syncTouch);
+      };
     }, [activeEngine, isActive, props.touchDisabled]);
 
     // Smooth camera + radius ring update on campus/radius change without tearing down native map.
@@ -724,7 +821,26 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
         animate: true,
       });
       void syncNativeCircle(map);
-    }, [activeEngine, isActive, centerLat, centerLng, props.radiusMeters, props.freeZoom, props.initialZoom, syncNativeCircle]);
+      if (!props.freeZoom && props.radiusMeters > 0) {
+        const elasticBounds = computeRadiusBoundingBox(
+          [centerLat, centerLng],
+          Math.max(150, Math.round(props.radiusMeters * 1.45))
+        );
+        void applyNativeMapCameraConstraints({
+          mapId: mapInstanceId,
+          bounds: elasticBounds,
+          minZoom: Math.max(11, fitZoom - 1.15),
+          maxZoom: 20,
+          edgeSwipeInsetDp: transparencyMode === 'chapter' ? 44 : 0,
+        });
+      } else {
+        void applyNativeMapCameraConstraints({
+          mapId: mapInstanceId,
+          clear: true,
+          edgeSwipeInsetDp: transparencyMode === 'chapter' ? 44 : 0,
+        });
+      }
+    }, [activeEngine, isActive, centerLat, centerLng, props.radiusMeters, props.freeZoom, props.initialZoom, mapInstanceId, transparencyMode, syncNativeCircle]);
 
     // Sync friend avatar markers on native Google Map.
     useEffect(() => {
@@ -771,7 +887,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           let campusBounds: import('leaflet').LatLngBounds | undefined;
           if (!isFreeZoom) {
             fitZoom = computeCampusFitZoom(centerLat, props.radiusMeters, viewW, viewH);
-            const bbox = computeRadiusBoundingBox([centerLat, centerLng], Math.max(50, props.radiusMeters) * 1.15);
+            const bbox = computeRadiusBoundingBox([centerLat, centerLng], Math.max(50, props.radiusMeters) * 1.2);
             campusBounds = L.latLngBounds([bbox.south, bbox.west], [bbox.north, bbox.east]);
           }
 
@@ -793,8 +909,9 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             worldCopyJump: isFreeZoom,
             scrollWheelZoom: true,
             touchZoom: true,
-            bounceAtZoomLimits: false,
+            bounceAtZoomLimits: !isFreeZoom,
             dragging: true,
+            inertia: true,
             doubleClickZoom: true,
             zoomControl: false,
             attributionControl: true,
@@ -831,7 +948,11 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             const centerLatLng = L.latLng(centerLat, centerLng);
             const clampLeafletCenterToRadius = () => {
               if (disposed) return;
-              if (map.getZoom() <= minAllowedZoom + 0.05) {
+              if (map.getZoom() < minAllowedZoom) {
+                map.setView(centerLatLng, minAllowedZoom, { animate: true });
+                return;
+              }
+              if (map.getZoom() <= minAllowedZoom + 0.06) {
                 if (map.getCenter().distanceTo(centerLatLng) > 3) {
                   map.panTo(centerLatLng, { animate: true, duration: 0.25, easeLinearity: 0.25 });
                 }
@@ -850,7 +971,6 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             });
             map.on('dragend', () => {
               userDragged = false;
-              map.stop();
               clampLeafletCenterToRadius();
             });
             map.on('moveend', () => {

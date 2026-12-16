@@ -182,6 +182,23 @@ export function TimetableImportModal({
   const [quickCredits, setQuickCredits] = useState<number>(2);
   const [rawText, setRawText] = useState('');
   const [samplePreviewOpen, setSamplePreviewOpen] = useState(false);
+  useEffect(() => {
+    const closePreview = () => setSamplePreviewOpen(false);
+    const onTutorialSubaction = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ stepId?: string; targetId?: string }>).detail;
+      if (detail?.targetId === 'tutorial-import-sample-btn' || detail?.stepId === '__tutorial_end__') {
+        setSamplePreviewOpen(false);
+      }
+    };
+    window.addEventListener('komanavi-tutorial-sample-back', closePreview);
+    window.addEventListener('komanavi-tutorial-subaction', onTutorialSubaction);
+    window.addEventListener('komanavi-tutorial-recover', onTutorialSubaction);
+    return () => {
+      window.removeEventListener('komanavi-tutorial-sample-back', closePreview);
+      window.removeEventListener('komanavi-tutorial-subaction', onTutorialSubaction);
+      window.removeEventListener('komanavi-tutorial-recover', onTutorialSubaction);
+    };
+  }, []);
   const [candidateReviewOpen, setCandidateReviewOpen] = useState(false);
   const [samplePreviewUrl, setSamplePreviewUrl] = useState<string | null>(null);
   const [reviewItems, setReviewItems] = useState<MatchedTimetableReviewItem[]>([]);
@@ -1257,7 +1274,7 @@ export function TimetableImportModal({
                   )}
 
                   {tutorialActive && samplePreviewOpen && samplePreviewUrl && (
-                    <div data-tutorial-hud="true" data-no-sheet-drag role="dialog" aria-modal="true" aria-label="サンプル時間割" className="ocr-dialog-scrim tutorial-mask-reveal">
+                    <div data-no-sheet-drag role="dialog" aria-modal="true" aria-label="サンプル時間割" className="ocr-dialog-scrim tutorial-mask-reveal">
                       <div className="ocr-dialog-panel tutorial-popup-spring">
                       <div className="flex items-center justify-between gap-2 px-1">
                         <div className="text-[12px] font-bold text-[#191F28]">

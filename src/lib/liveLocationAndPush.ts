@@ -214,6 +214,9 @@ function buildLocalNotificationExtra(payload: PushNavigatePayload): Record<strin
     type: payload.type,
   };
   if (typeof payload.targetTab === 'number') extra.targetTab = String(payload.targetTab);
+  if (payload.adminTab) extra.adminTab = payload.adminTab;
+  if (payload.verificationId) extra.verificationId = payload.verificationId;
+  if (payload.reportId) extra.reportId = payload.reportId;
   if (payload.roomId) extra.roomId = payload.roomId;
   if (payload.threadId) extra.threadId = payload.threadId;
   if (payload.groupId) extra.groupId = payload.groupId;

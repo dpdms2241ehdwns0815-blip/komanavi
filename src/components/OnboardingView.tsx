@@ -47,6 +47,13 @@ import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { processImageForUpload } from '@/lib/media/imageProcessor';
 import { blobToDataUrl } from '@/lib/media/mediaUploadClient';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
+import {
+  ADMISSION_CERT_UPLOAD_GUIDE_TEXT,
+  PROVISIONAL_INTAKE_YEAR,
+  requestFreshmanPersonalOtp,
+  submitFreshmanAdmissionSignup,
+  verifyFreshmanPersonalOtp,
+} from '@/lib/freshmanAdmission';
 import type { AccountRoleMode, UniversityName } from '@/types/komanavi';
 
 interface OnboardingViewProps {
@@ -176,6 +183,12 @@ export function OnboardingView(props: OnboardingViewProps) {
     { topColor: '#141720', bottomColor: '#141720' }
   );
   const [signupStep, setSignupStep] = useState<1 | 2 | 3>(initialSignupStep ?? 1);
+  const [signupTrack, setSignupTrack] = useState<'current_student' | 'freshman_2027'>('current_student');
+  const [certImageDataUrl, setCertImageDataUrl] = useState<string | null>(null);
+  const [certImageMime, setCertImageMime] = useState<string>('image/jpeg');
+  const [certImageName, setCertImageName] = useState<string | null>(null);
+  const [certError, setCertError] = useState<string | null>(null);
+  const isFreshmanTrack = signupTrack === 'freshman_2027';
   const [profileStepError, setProfileStepError] = useState<string | null>(null);
   const [profileImageMode, setProfileImageMode] = useState<'photo' | 'doodle'>('photo');
   const [hasChosenBasicIcon, setHasChosenBasicIcon] = useState(false);
@@ -417,9 +430,9 @@ export function OnboardingView(props: OnboardingViewProps) {
   const universityDomain = selectedUniversity?.domain ?? '';
   const visibleUnis = getOnboardingUniversities(uniQuery);
   const isSearchingUni = Boolean(uniQuery.trim());
-  const parsedAdmissionYear = Number(admissionYear);
+  const parsedAdmissionYear = isFreshmanTrack ? PROVISIONAL_INTAKE_YEAR : Number(admissionYear);
   const hasValidAdmissionSelection =
-    ADMISSION_YEAR_OPTIONS.some((year) => year === parsedAdmissionYear) &&
+    (isFreshmanTrack || ADMISSION_YEAR_OPTIONS.some((year) => year === parsedAdmissionYear)) &&
     uniSelected &&
     Boolean(selectedUniversity);
 
@@ -595,14 +608,20 @@ export function OnboardingView(props: OnboardingViewProps) {
   };
   const sendSignupOtp = async () => {
     const cleanEmail = props.email.trim().toLowerCase();
-    if (!cleanEmail.includes('@')) {
-      setOtpError('大学メールアドレスを入力してください。');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setOtpError(
+        isFreshmanTrack
+          ? '確認コードを受け取るメールアドレス（Gmail・iCloud等）を入力してください。'
+          : '大学メールアドレスを入力してください。'
+      );
       return;
     }
-    const isExempt = await isDeletionCooldownExemptEmail(cleanEmail);
-    if (!IS_DEMO_SEED_ENABLED && !isExempt && !isValidAcademicEmail(cleanEmail, props.uni)) {
-      setOtpError(`末尾 ${universityDomain} の学生メールを入力してください。`);
-      return;
+    if (!isFreshmanTrack) {
+      const isExempt = await isDeletionCooldownExemptEmail(cleanEmail);
+      if (!IS_DEMO_SEED_ENABLED && !isExempt && !isValidAcademicEmail(cleanEmail, props.uni)) {
+        setOtpError(`末尾 ${universityDomain} の学生メールを入力してください。`);
+        return;
+      }
     }
     if (otpSending || resendLeft > 0) return;
     if (isTurnstileConfigured() && !turnstileToken) {
@@ -624,7 +643,13 @@ export function OnboardingView(props: OnboardingViewProps) {
       return;
     }
 
-    const res = await requestUniversityEmailOtp(cleanEmail, props.uni, turnstileToken);
+    const res = isFreshmanTrack
+      ? await requestFreshmanPersonalOtp({
+          email: cleanEmail,
+          university: props.uni,
+          turnstileToken,
+        })
+      : await requestUniversityEmailOtp(cleanEmail, props.uni, turnstileToken);
     setOtpSending(false);
     // Turnstile tokens are single-use; immediately load a fresh token for resend or final signup
     if (isTurnstileConfigured()) {
@@ -639,7 +664,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     setResendLeft(OTP_RESEND_COOLDOWN_SEC);
     setOtp('');
     setOtpDeliveryHint(
-      res.mode === 'demo'
+      !isFreshmanTrack && 'mode' in res && res.mode === 'demo'
         ? '確認コードを送信しました'
         : `${cleanEmail} 宛に${OTP_LENGTH}桁コードを送信しました`
     );
@@ -655,7 +680,13 @@ export function OnboardingView(props: OnboardingViewProps) {
     if (otpVerifying) return;
     setOtpVerifying(true);
     setOtpError(null);
-    const verifyRes = await verifyUniversityEmailOtp(props.email.trim(), digits, props.uni);
+    const verifyRes = isFreshmanTrack
+      ? await verifyFreshmanPersonalOtp({
+          email: props.email.trim(),
+          code: digits,
+          university: props.uni,
+        })
+      : await verifyUniversityEmailOtp(props.email.trim(), digits, props.uni);
     setOtpVerifying(false);
     if (!verifyRes.ok) {
       setOtpVerified(false);
@@ -691,6 +722,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     otpVerified &&
     signupPassword.length >= MIN_PASSWORD_LENGTH &&
     consentChecked &&
+    (!isFreshmanTrack || Boolean(certImageDataUrl)) &&
     !completingSignup;
 
   const handleCompleteSignup = async () => {
@@ -700,9 +732,53 @@ export function OnboardingView(props: OnboardingViewProps) {
       props.onToast('入学年度と大学を選択してください。');
       return;
     }
+    if (isFreshmanTrack && !certImageDataUrl) {
+      setCertError('合格通知書または入学許可書の画像を1枚アップロードしてください。');
+      return;
+    }
     if (!canCompleteSignup) return;
     setSignupError(null);
+    setCertError(null);
     setCompletingSignup(true);
+
+    if (isFreshmanTrack && certImageDataUrl) {
+      const freshmanRes = await submitFreshmanAdmissionSignup({
+        email: props.email.trim().toLowerCase(),
+        password: signupPassword,
+        university: props.uni,
+        nickname: props.nickname.trim() || '2027新入生',
+        faculty: props.faculty,
+        doodleIdx: props.doodleIdx,
+        consentAccepted: consentChecked,
+        imageBase64: certImageDataUrl,
+        mimeType: certImageMime,
+      });
+      setCompletingSignup(false);
+      if (!freshmanRes.ok) {
+        if (freshmanRes.accountAlreadyExists) {
+          setLoginError(freshmanRes.error ?? '登録済みのメールアドレスです。ログインをお試しください。');
+          setAuthMode('login');
+          return;
+        }
+        setSignupError(freshmanRes.error ?? '合格通知書の確認に失敗しました。');
+        return;
+      }
+      if (freshmanRes.detectedFaculty && !props.faculty.trim()) {
+        props.onChangeFaculty(freshmanRes.detectedFaculty);
+      }
+      if (selectedUniversity) {
+        props.onChangeYear(selectedUniversity.region === '関西' ? '1回生' : '1年生');
+      }
+      if (!props.nickname.trim()) {
+        props.onChangeNickname('2027新入生');
+      }
+      if (Capacitor.isNativePlatform()) {
+        void runBatchPermissionRequest().catch(() => {});
+      }
+      props.onComplete();
+      return;
+    }
+
     const pwRes = await setUniversityAccountPassword(signupPassword, props.email, turnstileToken, props.uni);
     setCompletingSignup(false);
     if (!pwRes.ok) {
@@ -879,6 +955,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 onClick={() => {
                   setLoginError(null);
                   setTurnstileToken(null);
+                  setSignupTrack('current_student');
                   setSignupStep(1);
                   setAuthMode('signup');
                 }}
@@ -887,6 +964,41 @@ export function OnboardingView(props: OnboardingViewProps) {
                 新規登録
               </button>
             </div>
+
+            <button
+              type="button"
+              data-testid="freshman-provisional-appeal"
+              onClick={() => {
+                setLoginError(null);
+                setTurnstileToken(null);
+                setSignupTrack('freshman_2027');
+                setAdmissionYear(String(PROVISIONAL_INTAKE_YEAR));
+                setAdmissionYearError(null);
+                setOtpSent(false);
+                setOtpVerified(false);
+                setOtp('');
+                setOtpError(null);
+                setOtpDeliveryHint(null);
+                setSignupError(null);
+                setCertError(null);
+                setSignupStep(1);
+                setAuthMode('signup');
+              }}
+              className="w-full px-3.5 py-2.5 rounded-[var(--kn-radius-md)] bg-[#EEF5FF] hover:bg-[#E0ECFF] text-left flex items-center justify-between gap-2.5 transition-colors kn-press"
+            >
+              <div className="min-w-0">
+                <div className="text-[12px] font-bold text-[#1B64DA] flex items-center gap-1.5 min-w-0">
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#2563EB] text-[#FFFFFF] text-[10px] font-bold shrink-0">
+                    2027新入生
+                  </span>
+                  <span className="truncate">今なら合格通知書で仮登録できます</span>
+                </div>
+                <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 truncate">
+                  大学メール発行前でも、1枚撮るだけで先行スタート
+                </p>
+              </div>
+              <AppIcon name="chevronRight" className="w-4 h-4 text-[#1B64DA] shrink-0" />
+            </button>
             <div className="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--kn-text-muted)] pt-3">
               <button
                 type="button"
@@ -942,12 +1054,68 @@ export function OnboardingView(props: OnboardingViewProps) {
             </span>
           </div>
 
+          {/* Signup Track Tabs: Current Student (.ac.jp) vs 2027 Incoming Freshman */}
+          <div
+            role="tablist"
+            aria-label="登録区分の選択"
+            className="shrink-0 mb-1.5 grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-[var(--kn-surface-subtle)]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isFreshmanTrack}
+              onClick={() => {
+                if (!isFreshmanTrack) return;
+                setSignupTrack('current_student');
+                setOtpSent(false);
+                setOtpVerified(false);
+                setOtp('');
+                setOtpError(null);
+                setOtpDeliveryHint(null);
+                setSignupError(null);
+                setCertError(null);
+              }}
+              className={`px-2 py-2 rounded-[10px] text-[11.5px] font-bold leading-tight transition-colors smooth-tap ${
+                !isFreshmanTrack
+                  ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
+                  : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+              }`}
+            >
+              在学生（.ac.jp メール認証）
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isFreshmanTrack}
+              onClick={() => {
+                if (isFreshmanTrack) return;
+                setSignupTrack('freshman_2027');
+                setAdmissionYear(String(PROVISIONAL_INTAKE_YEAR));
+                setAdmissionYearError(null);
+                setOtpSent(false);
+                setOtpVerified(false);
+                setOtp('');
+                setOtpError(null);
+                setOtpDeliveryHint(null);
+                setSignupError(null);
+                setCertError(null);
+              }}
+              className={`px-2 py-2 rounded-[10px] text-[11.5px] font-bold leading-tight transition-colors smooth-tap ${
+                isFreshmanTrack
+                  ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
+                  : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+              }`}
+            >
+              2027年度 新入生（合格通知書で仮登録）
+            </button>
+          </div>
+
           {/* STEP 1 / 2: 入学年度 & 大学選択 */}
           {signupStep === 1 && (
             <div className="flex-1 min-h-0 flex flex-col py-2 gap-3 anim-fade">
               <div className="shrink-0 px-0.5">
                 <h1 className="text-[22px] font-bold tracking-[-0.03em] text-[var(--kn-text-primary)]">
-                  大学・入学年度を選択
+                  {isFreshmanTrack ? '進学先の大学を選択' : '大学・入学年度を選択'}
                 </h1>
               </div>
 
@@ -959,6 +1127,11 @@ export function OnboardingView(props: OnboardingViewProps) {
                 >
                   入学年度
                 </label>
+                {isFreshmanTrack ? (
+                  <span className="text-[14px] font-bold text-[var(--kn-brand)]">
+                    2027年度入学（新入生仮登録）
+                  </span>
+                ) : (
                 <div className="relative min-w-0">
                   <select
                     id="signup-admission-year"
@@ -988,6 +1161,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                     className="w-3.5 h-3.5 text-[var(--kn-brand)] absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none"
                   />
                 </div>
+                )}
               </div>
               {admissionYearError && (
                 <p role="alert" className="shrink-0 px-1 text-[12px] font-semibold text-[var(--kn-status-danger)]">
@@ -1293,7 +1467,7 @@ export function OnboardingView(props: OnboardingViewProps) {
             <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-2 space-y-3.5 anim-fade">
               <div className="px-0.5 space-y-1">
                 <h1 className="text-[22px] font-bold tracking-[-0.03em] text-[var(--kn-text-primary)] leading-tight">
-                  大学メール認証
+                  {isFreshmanTrack ? '2027年度 新入生仮登録' : '大学メール認証'}
                 </h1>
                 <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--kn-text-secondary)]">
                   <span
@@ -1302,20 +1476,22 @@ export function OnboardingView(props: OnboardingViewProps) {
                     style={{ backgroundColor: getUniversitySchoolColor(props.uni) }}
                   />
                   <span className="truncate">
-                    {props.uni} ・ {admissionYear}年度入学
+                    {props.uni} ・ {isFreshmanTrack ? '2027年度入学（仮登録）' : `${admissionYear}年度入学`}
                   </span>
                 </div>
               </div>
 
               {/* Apple Grouped Auth Form */}
               <div className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-card)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
-                {/* Row 1: Academic Email + Send OTP */}
+                {/* Row 1: Academic Email (or Personal Email for 2027 Freshman) + Send OTP */}
                 <div className="px-4 py-3 space-y-1">
                   <label
                     htmlFor="signup-email-input"
                     className="block text-[11px] font-semibold text-[var(--kn-text-muted)]"
                   >
-                    大学メールアドレス（{universityDomain}）
+                    {isFreshmanTrack
+                      ? 'メールアドレス（Gmail・iCloud等の個人メール可）'
+                      : `大学メールアドレス（${universityDomain}）`}
                   </label>
                   <div className="flex items-center gap-2">
                     <input
@@ -1341,7 +1517,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                           setOtpError(null);
                         }
                       }}
-                      placeholder={`example${universityDomain}`}
+                      placeholder={isFreshmanTrack ? 'name@example.com' : `example${universityDomain}`}
                       className="min-w-0 flex-1 bg-transparent py-0.5 text-[14px] font-num text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
                     />
                     <button
@@ -1359,7 +1535,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                             : 'コード送信'}
                     </button>
                   </div>
-                  {!IS_DEMO_SEED_ENABLED && props.email.includes('@') && !isEmailExempt && !isValidAcademicEmail(props.email, props.uni) && (
+                  {!isFreshmanTrack && !IS_DEMO_SEED_ENABLED && props.email.includes('@') && !isEmailExempt && !isValidAcademicEmail(props.email, props.uni) && (
                     <p className="pt-0.5 text-[11px] font-semibold text-ink-secondary break-words [word-break:normal]">
                       末尾 <span className="font-num font-bold">{universityDomain}</span> の学生メールを入力してください。
                     </p>
@@ -1491,6 +1667,79 @@ export function OnboardingView(props: OnboardingViewProps) {
                 </div>
               )}
 
+              {isFreshmanTrack && (
+                <div className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-card)] p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-bold text-[var(--kn-text-primary)]">
+                      合格通知書・入学許可書（1枚）
+                    </span>
+                    {certImageDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCertImageDataUrl(null);
+                          setCertImageName(null);
+                          setCertError(null);
+                        }}
+                        className="text-[11px] font-semibold text-[var(--kn-status-danger)] hover:underline"
+                      >
+                        削除
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[11.5px] leading-relaxed text-[var(--kn-text-secondary)]">
+                    {ADMISSION_CERT_UPLOAD_GUIDE_TEXT}
+                  </p>
+                  <label className="w-full rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-dashed border-[var(--kn-border-strong)] p-3.5 flex items-center gap-3 cursor-pointer transition-colors">
+                    {certImageDataUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={certImageDataUrl}
+                        alt="合格通知書プレビュー"
+                        className="w-14 h-14 rounded-[10px] object-cover border border-[var(--kn-border-subtle)] shrink-0"
+                      />
+                    ) : (
+                      <span className="w-12 h-12 rounded-[12px] bg-[var(--kn-surface)] flex items-center justify-center text-[var(--kn-brand)] shrink-0">
+                        <AppIcon name="camera" className="w-5 h-5" />
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">
+                        {certImageDataUrl ? (certImageName || '画像を再選択する') : '合格通知書・入学許可書をアップロード'}
+                      </div>
+                      <div className="text-[11px] text-[var(--kn-text-muted)]">
+                        JPEG / PNG / WebP（非公開ストレージ・確認後即時削除）
+                      </div>
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        setCertError(null);
+                        try {
+                          const dataUrl = await compressImageFileToDataUrl(file, 1600);
+                          const mimeMatch = dataUrl.match(/^data:(image\/[a-z0-9.+-]+);base64,/i);
+                          setCertImageDataUrl(dataUrl);
+                          setCertImageMime(mimeMatch?.[1]?.toLowerCase() || 'image/jpeg');
+                          setCertImageName(file.name);
+                        } catch {
+                          setCertError('画像を読み込めませんでした。別の写真をお試しください。');
+                        }
+                      }}
+                    />
+                  </label>
+                  {certError && (
+                    <p role="alert" className="text-[12px] font-semibold text-[var(--kn-status-danger)]">
+                      {certError}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Mandatory Unchecked 18+ & Legal Consent */}
               <div className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-card)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
                 <label className="px-4 py-3 flex items-start gap-2.5 cursor-pointer select-none">
@@ -1501,7 +1750,9 @@ export function OnboardingView(props: OnboardingViewProps) {
                     className="mt-0.5 w-4 h-4 accent-[var(--kn-brand)] shrink-0 cursor-pointer"
                   />
                   <span className="text-[12px] font-semibold leading-snug text-[var(--kn-text-primary)]">
-                    私は18歳以上であり、利用規約およびプライバシーポリシーに同意します
+                    {isFreshmanTrack
+                      ? '私は18歳以上であり、利用規約（2027年度新入生仮登録特則を含む）およびプライバシーポリシーに同意します'
+                      : '私は18歳以上であり、利用規約およびプライバシーポリシーに同意します'}
                   </span>
                 </label>
                 <div className="px-4 py-2.5 flex items-center justify-between gap-2 text-[12px]">
@@ -1559,7 +1810,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 onClick={handleProceedFromProfile}
                 className="w-full py-3.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold disabled:opacity-40 disabled:cursor-not-allowed kn-press"
               >
-                次へ（大学メール認証）
+                {isFreshmanTrack ? '次へ（メール認証・合格通知書）' : '次へ（大学メール認証）'}
               </button>
             ) : (
               <button
@@ -1568,7 +1819,13 @@ export function OnboardingView(props: OnboardingViewProps) {
                 onClick={() => void handleCompleteSignup()}
                 className="w-full py-3.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold disabled:opacity-40 disabled:cursor-not-allowed kn-press"
               >
-                {completingSignup ? '登録中...' : '登録を完了する'}
+                {completingSignup
+                  ? isFreshmanTrack
+                    ? '合格通知書をAI確認中...'
+                    : '登録中...'
+                  : isFreshmanTrack
+                    ? '仮登録を完了してはじめる'
+                    : '登録を完了する'}
               </button>
             )}
           </div>

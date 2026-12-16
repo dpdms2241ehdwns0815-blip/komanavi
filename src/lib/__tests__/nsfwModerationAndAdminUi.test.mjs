@@ -1,0 +1,211 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import ts from 'typescript';
+import vm from 'node:vm';
+
+const repoRoot = process.cwd();
+
+function loadTsModule(relativePath, imports = {}, globals = {}) {
+  const fullPath = path.join(repoRoot, relativePath);
+  const source = fs.readFileSync(fullPath, 'utf8');
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  });
+  const mod = { exports: {} };
+  vm.runInNewContext(outputText, {
+    module: mod,
+    exports: mod.exports,
+    require: (name) => {
+      if (name in imports) return imports[name];
+      if (name.startsWith('@/')) {
+        return new Proxy({}, { get: () => () => ({}) });
+      }
+      throw new Error(`Unexpected import: ${name}`);
+    },
+    process: { env: {} },
+    setTimeout,
+    clearTimeout,
+    Blob,
+    URL,
+    FormData,
+    FileReader: class MockFileReader {
+      readAsDataURL(blob) {
+        Promise.resolve(blob.arrayBuffer()).then((buf) => {
+          const base64 = Buffer.from(buf).toString('base64');
+          this.result = `data:${blob.type || 'image/webp'};base64,${base64}`;
+          this.onload?.();
+        });
+      }
+    },
+    ...globals,
+  });
+  return mod.exports;
+}
+
+test('shouldRunPublicImageModeration covers public surfaces and open chats while strictly excluding 1:1 DMs', () => {
+  const invokeCalls = [];
+  const clientMod = loadTsModule('src/lib/media/mediaUploadClient.ts', {
+    '@/lib/guestSession': { getOrCreateGuestDeviceId: () => 'guest-dev-123' },
+    '@/lib/supabase': {
+      isSupabaseConfigured: true,
+      supabase: {
+        auth: { getSession: async () => ({ data: { session: null } }) },
+        functions: {
+          invoke: async (fnName, opts) => {
+            invokeCalls.push({ fnName, body: opts?.body });
+            return {
+              data: {
+                ok: false,
+                is_nsfw: true,
+                code: 'NSFW_IMAGE_BLOCKED',
+                error: '不適切な画像（性的・露骨な表現）が検出されたためアップロードできません。',
+              },
+              error: null,
+            };
+          },
+        },
+      },
+    },
+    '@/lib/media/chatThumbDiskCache': {
+      clearChatThumbDiskCache: async () => {},
+      getCachedChatThumbBlob: async () => null,
+      getRecentCachedChatThumbs: async () => [],
+      isThumbObjectKey: () => false,
+      putCachedChatThumbBlob: async () => {},
+    },
+    '@/lib/media/imageProcessor': {
+      processImageForUpload: async () => ({ ok: false }),
+      uploadWithExponentialBackoff: async () => ({ ok: false }),
+    },
+  });
+
+  assert.equal(clientMod.isGroupOpenChatThread('group_club_123'), true);
+  assert.equal(clientMod.isGroupOpenChatThread('11111111-1111-4111-8111-111111111111'), false);
+  assert.equal(clientMod.isGroupOpenChatThread('dm_user_a_user_b'), false);
+
+  assert.equal(clientMod.shouldRunPublicImageModeration('board'), true);
+  assert.equal(clientMod.shouldRunPublicImageModeration('avatar'), true);
+  assert.equal(clientMod.shouldRunPublicImageModeration('course_note'), true);
+  assert.equal(clientMod.shouldRunPublicImageModeration('chat', 'group_abc'), true);
+  assert.equal(clientMod.shouldRunPublicImageModeration('chat', 'dm_private_thread'), false);
+  assert.equal(clientMod.shouldRunPublicImageModeration('chat', undefined), false);
+
+  return (async () => {
+    const sampleBlob = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'image/webp' });
+
+    // 1:1 personal DM MUST be skipped without invoking `moderate-image`
+    const dmResult = await clientMod.moderatePublicImageUpload({
+      purpose: 'chat',
+      threadId: 'thread_1on1_private',
+      blob: sampleBlob,
+    });
+    assert.equal(dmResult.ok, true);
+    assert.equal(dmResult.isNsfw, false);
+    assert.equal(dmResult.skipped, 'private_dm');
+    assert.equal(invokeCalls.length, 0);
+
+    // Public board & 3+ group openchat MUST invoke `moderate-image` and block NSFW
+    const boardResult = await clientMod.moderatePublicImageUpload({
+      purpose: 'board',
+      blob: sampleBlob,
+    });
+    assert.equal(boardResult.ok, false);
+    assert.equal(boardResult.isNsfw, true);
+    assert.equal(invokeCalls.length, 1);
+    assert.equal(invokeCalls[0].fnName, 'moderate-image');
+    assert.ok(clientMod.consumeLastMediaBlockMessage()?.includes('不適切な画像'));
+    assert.equal(clientMod.consumeLastMediaBlockMessage(), null);
+
+    const openChatResult = await clientMod.moderatePublicImageUpload({
+      purpose: 'chat',
+      threadId: 'group_openchat_42',
+      blob: sampleBlob,
+    });
+    assert.equal(openChatResult.ok, false);
+    assert.equal(openChatResult.isNsfw, true);
+    assert.equal(invokeCalls.length, 2);
+  })();
+});
+
+test('SQL migration & Edge Functions enforce 3-report auto-blind, immediate purge queue, and exclude text keyword censorship', () => {
+  const migrationSrc = fs.readFileSync(
+    path.join(repoRoot, 'supabase/migrations/20261217020000_nsfw_moderation_group_reports_admin_actions.sql'),
+    'utf8'
+  );
+  const moderateEdgeSrc = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/moderate-image/index.ts'),
+    'utf8'
+  );
+  const purgeHelperSrc = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/_shared/mediaPurge.ts'),
+    'utf8'
+  );
+  const adminModSrc = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/admin-moderation/index.ts'),
+    'utf8'
+  );
+  const notifyAdminSrc = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/notify-admin-event/index.ts'),
+    'utf8'
+  );
+
+  // Migration enforces 3-report auto-blind across campus_groups & campus_feed_posts
+  assert.ok(migrationSrc.includes('create or replace function public.report_campus_group(p_group_id uuid)'));
+  assert.ok(migrationSrc.includes('v_now_blinded := v_was_blinded or (v_count >= 3);'));
+  assert.ok(migrationSrc.includes('create or replace function public.report_campus_feed_post(p_post_id uuid)'));
+  assert.ok(migrationSrc.includes('(coalesce(g.is_blinded, false) = false and coalesce(g.report_count, 0) < 3)'));
+
+  // moderate-image uses existing _shared/gemini.ts, skips 1:1 DM, enqueues/purges via mediaPurge.ts
+  assert.ok(moderateEdgeSrc.includes("from '../_shared/gemini.ts'"));
+  assert.ok(moderateEdgeSrc.includes("resolveIsGroupOpenChat"));
+  assert.ok(moderateEdgeSrc.includes("skipped: 'private_dm'"));
+  assert.ok(moderateEdgeSrc.includes("enqueueAndPurgeMediaImmediately"));
+  assert.ok(purgeHelperSrc.includes("from('media_purge_queue')"));
+  assert.ok(purgeHelperSrc.includes("deleteR2PrivateObject"));
+  assert.ok(purgeHelperSrc.includes("/media/purge-now"));
+
+  // admin-moderation handles 1-tap content+R2 deletion and permanent ban, strictly admin-only
+  assert.ok(adminModSrc.includes("cleanEmail === 'reviewer@komanavi.app'"));
+  assert.ok(adminModSrc.includes("'delete_content_and_purge'"));
+  assert.ok(adminModSrc.includes("'ban_user'"));
+  assert.ok(adminModSrc.includes("ban_duration: '876000h'"));
+
+  // notify-admin-event triggers admin push for feed & group reports (as well as board reports)
+  assert.ok(notifyAdminSrc.includes("'feed_report'"));
+  assert.ok(notifyAdminSrc.includes("'group_report'"));
+  assert.ok(notifyAdminSrc.includes('notifyAdminsViaPush'));
+});
+
+test('frontend report hooks notify admin push and MyPage admin controls stay hidden for guests, users, and reviewer', () => {
+  const socialSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/liveSocialService.ts'), 'utf8');
+  const feedSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/campusFeedService.ts'), 'utf8');
+  const groupSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/campusGroupService.ts'), 'utf8');
+  const chatMediaSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/chatMediaService.ts'), 'utf8');
+  const homeBoardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+
+  // Admin role helper rejects reviewer@komanavi.app
+  const policyMod = loadTsModule('src/lib/freshmanAdmissionPolicy.ts');
+  assert.equal(policyMod.isVerifiedAdminAccount({ email: 'ops@komanavi.app', app_metadata: { role: 'admin' } }), true);
+  assert.equal(policyMod.isVerifiedAdminAccount({ email: 'reviewer@komanavi.app', app_metadata: { role: 'admin' } }), false);
+  assert.equal(policyMod.isVerifiedAdminAccount({ email: 'student@g.ecc.u-tokyo.ac.jp', app_metadata: { role: 'user' } }), false);
+  assert.equal(policyMod.isVerifiedAdminAccount(null), false);
+
+  // Report hooks trigger admin push alerts & uploaders never fall back when NSFW blocked
+  assert.ok(feedSvcSrc.includes("eventKind: 'feed_report'"));
+  assert.ok(groupSvcSrc.includes("eventKind: 'group_report'"));
+  assert.ok(socialSrc.includes('hybrid.nsfwBlocked'));
+  assert.ok(groupSvcSrc.includes('hybrid.nsfwBlocked'));
+  assert.ok(chatMediaSrc.includes('hybrid.nsfwBlocked'));
+  assert.ok(homeBoardSrc.includes('outcome.nsfwBlocked'));
+
+  // MyPageOverlay renders 55-uni switcher + external Web /admin launcher ONLY for non-guest verified admins
+  assert.ok(myPageSrc.includes('{!props.isGuest && Boolean(props.isAdminUser) && ('));
+  assert.ok(myPageSrc.includes("UNIVERSITIES.map((u) =>"));
+  assert.ok(myPageSrc.includes('管理コンソールを開く (Web)'));
+  assert.ok(pageSrc.includes('isAdminUser={!isGuest && isAdminUser}'));
+  assert.ok(pageSrc.includes('!isGuest && isAdminUser'));
+});

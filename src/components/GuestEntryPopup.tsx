@@ -31,7 +31,7 @@ const GUEST_ENTRY_HIGHLIGHTS = [
   {
     icon: 'message' as const,
     title: '学内コミュニティ',
-    sub: '.ac.jp認証で掲示板投稿・フリマ・コマ友が開放',
+    sub: '.ac.jp認証・合格通知書の仮登録で掲示板やコマ友が開放',
   },
 ] as const;
 
@@ -323,7 +323,7 @@ export function GuestEntryPopup({
               </h2>
               {!isEntry && (
                 <p className="text-[12px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal] whitespace-normal">
-                  時間割・出欠データは登録後も引き継がれます
+                  時間割データは登録後も引き継がれます。2027新入生は合格通知書で仮登録できます。
                 </p>
               )}
             </div>

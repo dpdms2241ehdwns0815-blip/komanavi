@@ -151,7 +151,8 @@ type PushKind =
   | 'calendar_notice'
   | 'shuttle_notice'
   | 'campus_life_notice'
-  | 'support_reply';
+  | 'support_reply'
+  | 'admin_alert';
 
 function sanitizePushData(kind: PushKind, raw?: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = { kind };
@@ -159,6 +160,9 @@ function sanitizePushData(kind: PushKind, raw?: Record<string, unknown>): Record
   const allowedKeys = new Set([
     'type',
     'targetTab',
+    'adminTab',
+    'verificationId',
+    'reportId',
     'roomId',
     'threadId',
     'groupId',
@@ -183,6 +187,7 @@ function sanitizePushData(kind: PushKind, raw?: Record<string, unknown>): Record
 }
 
 function buildAndroidCollapseTag(kind: PushKind, data: Record<string, string>): string | undefined {
+  if (kind === 'admin_alert') return `admin:${data.adminTab || 'alert'}`;
   if (kind === 'dm' && data.roomId) return `dm:${data.roomId}`;
   if ((kind === 'koma_dm' || kind === 'koma_match') && data.threadId) return `koma:${data.threadId}`;
   if ((kind === 'group_chat' || kind === 'group_join' || kind === 'group_event') && data.groupId) {

@@ -120,6 +120,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { logSafeError } from '@/lib/safeLogger';
 import {
   clearPrivateChatMediaUrlCache,
+  consumeLastMediaBlockMessage,
   markUploadedMediaAssetDeleted,
   prewarmRecentPrivateChatThumbsFromDisk,
 } from '@/lib/media/mediaUploadClient';
@@ -290,6 +291,7 @@ import {
   stopTimedLocationShare,
 } from '@/lib/timedLocationShare';
 import {
+  buildAdminExternalUrl,
   consumePendingPushNavigation,
   parsePushNavigatePayload,
   resolveHomeNoticeDeepLinkForPush,
@@ -298,6 +300,9 @@ import {
   type HomeNoticeDeepLinkTarget,
   type PushNavigatePayload,
 } from '@/lib/pushNavigation';
+import { isProvisionalReadOnly } from '@/lib/freshmanAdmission';
+import { AcJpUpgradeModal } from '@/components/AcJpUpgradeModal';
+import type { ProvisionalStatus, VerificationTier } from '@/types/komanavi';
 import { ForegroundPushBanner } from '@/components/ForegroundPushBanner';
 import { initRevenueCat } from '@/lib/iapService';
 import { GUEST_TUTORIAL_STEP_META, INTERACTIVE_TUTORIAL_STEP_META } from '@/data/tutorialStepMeta';
@@ -424,6 +429,19 @@ function KomaNaviAppPageInner() {
   } = useUserAccountStore();
 
   const [activeChapter, setActiveChapter] = useState(0);
+  const [verificationTier, setVerificationTier] = useState<VerificationTier>('verified_student');
+  const [provisionalStatus, setProvisionalStatus] = useState<ProvisionalStatus>('approved');
+  const [acJpUpgradeDeadline, setAcJpUpgradeDeadline] = useState<string | null>(null);
+  const [acJpUpgradeModalOpen, setAcJpUpgradeModalOpen] = useState(false);
+  const [acJpUpgradeReason, setAcJpUpgradeReason] = useState<string | null>(null);
+  const provisionalReadOnly = useMemo(
+    () => isProvisionalReadOnly(verificationTier, provisionalStatus, acJpUpgradeDeadline),
+    [verificationTier, provisionalStatus, acJpUpgradeDeadline]
+  );
+  const openAcJpUpgradeModal = useCallback((reason?: string) => {
+    setAcJpUpgradeReason(reason ?? null);
+    setAcJpUpgradeModalOpen(true);
+  }, []);
   const [msgToggleFilterSignal, setMsgToggleFilterSignal] = useState(0);
   const [msgResetToAllSignal, setMsgResetToAllSignal] = useState(0);
   const [komaResetSignal, setKomaResetSignal] = useState(0);
@@ -1171,6 +1189,9 @@ function KomaNaviAppPageInner() {
       setYear(profileYear);
       setDoodleIdx(remote.profile.doodleIdx);
       setExp(remote.profile.exp);
+      setVerificationTier(remote.profile.verificationTier);
+      setProvisionalStatus(remote.profile.provisionalStatus);
+      setAcJpUpgradeDeadline(remote.profile.acJpUpgradeDeadline);
       if (!locationBusy.current) {
             const optedIn = remote.profile.permLocation && localStorage.getItem('kn.location.optIn.' + uid) === '1';
             setSharingAccount(optedIn ? uid : null);
@@ -1379,7 +1400,9 @@ function KomaNaviAppPageInner() {
     }
 
     if (migrationOutcome === 'pass_through') {
-      if (Object.keys(remote.planIds).length > 0) {
+      if (tutorialLiveRef.current) {
+        tutorialDeferredSyncRef.current = true;
+      } else if (Object.keys(remote.planIds).length > 0) {
         setPlans(remote.plans);
       }
       const savedActivePlan =
@@ -2378,7 +2401,7 @@ function KomaNaviAppPageInner() {
       const now = Date.now();
       if (now - lastResumeSyncAt < 3000) return;
       lastResumeSyncAt = now;
-      if (!isGuest && sessionUserId && isSupabaseConfigured) {
+      if (!isGuest && sessionUserId && isSupabaseConfigured && !tutorialLiveRef.current) {
         void syncFromSupabase(sessionUserId, uni);
         void fetchIncomingIcebreakerRequests(sessionUserId).then(setIncomingIcebreakerRequests);
         void fetchLiveKomaThreads(getUniversityId(uni), sessionUserId).then((liveThreads) => {
@@ -3010,6 +3033,7 @@ function KomaNaviAppPageInner() {
   const overlayBlocked = Boolean(
     showMyPage ||
       showRankSheet ||
+      showNotificationInbox ||
       activeDmId ||
       courseSearchOpen ||
       showTutorial ||
@@ -3150,6 +3174,20 @@ function KomaNaviAppPageInner() {
       setForegroundPushBanner(null);
       const eventKind = payload.type || payload.kind;
 
+      if (eventKind === 'admin_alert') {
+        if (!isAdminUser) return;
+        const targetUrl = buildAdminExternalUrl(payload.adminTab ?? 'members');
+        if (typeof window !== 'undefined') {
+          if (Capacitor.isNativePlatform()) {
+            window.open(targetUrl, '_blank', 'noopener,noreferrer');
+          } else {
+            const tabQuery = payload.adminTab ? `?tab=${encodeURIComponent(payload.adminTab)}` : '';
+            window.location.href = `/admin${tabQuery}`;
+          }
+        }
+        return;
+      }
+
       closeAllOverlays();
       setShowNotificationInbox(false);
       setShowRankSheet(false);
@@ -3263,6 +3301,7 @@ function KomaNaviAppPageInner() {
       posts,
       dmThreads,
       sessionUserId,
+      isAdminUser,
       uni,
       switchChapter,
       setPendingBoardPostId,
@@ -3551,15 +3590,29 @@ function KomaNaviAppPageInner() {
   }, []);
 
   const recoverStepContext = useCallback(
-    (stepId: string, opts?: { delayMs?: number }) => {
+    (stepId: string, opts?: { delayMs?: number; targetId?: string }) => {
       clearPendingRecovery();
+      const targetId = opts?.targetId;
+      const keepOpenSheetForSubTarget =
+        targetId === 'tutorial-prof-profile-btn' ||
+        targetId === 'tutorial-prof-style-tag' ||
+        targetId === 'tutorial-past-exam-more' ||
+        targetId === 'tutorial-ai-tutor-sample' ||
+        targetId === 'tutorial-ai-tutor-run' ||
+        targetId === 'tutorial-detail-tab-ai' ||
+        targetId === 'tutorial-detail-tab-reviews' ||
+        targetId === 'tutorial-attendance-plus';
       const dispatchNow = () => {
-        closeAllOverlays();
+        if (!keepOpenSheetForSubTarget) {
+          closeAllOverlays();
+        }
         recoveryFrameRef.current = window.requestAnimationFrame(() => {
           recoveryFrameRef.current = null;
           const metaList = isGuestRef.current ? GUEST_TUTORIAL_STEP_META : INTERACTIVE_TUTORIAL_STEP_META;
           if (!tutorialLiveRef.current || metaList[tutorialStepRef.current]?.id !== stepId) return;
-          window.dispatchEvent(new CustomEvent('komanavi-tutorial-recover', { detail: { stepId } }));
+          window.dispatchEvent(
+            new CustomEvent('komanavi-tutorial-recover', { detail: { stepId, targetId } })
+          );
         });
       };
       const delay = opts?.delayMs ?? 0;
@@ -3591,7 +3644,11 @@ function KomaNaviAppPageInner() {
         const rect = element.getBoundingClientRect();
         return rect.width > 0 && rect.height > 0 && rect.right > bounds.left && rect.left < bounds.right;
       });
-      if (!found) recoverStepContext(step.id);
+      // Do not clobber a user who already progressed to an open sub-action sheet/modal within this step
+      const activeModalTargets = shell.querySelectorAll<HTMLElement>(
+        '[data-tutorial-target="tutorial-prof-profile-btn"], [data-tutorial-target="tutorial-prof-style-tag"], [data-tutorial-target="tutorial-past-exam-more"], [data-tutorial-target="tutorial-ai-tutor-run"], [data-tutorial-target="tutorial-meetup-send-btn"]'
+      ).length > 0;
+      if (!found && !activeModalTargets) recoverStepContext(step.id);
     }, 1050);
     return () => {
       window.clearTimeout(timer);
@@ -4250,9 +4307,13 @@ function KomaNaviAppPageInner() {
             }}
             onRollRandomDoodle={rollRandomDoodle}
             onUploadPhoto={(url) => {
+              const previousPhotoUrl = customPhotoUrl;
               setCustomPhotoUrl(url);
               if (sessionUserId) void uploadImageToBucket('avatars', sessionUserId, url, 'profile').then((publicUrl) => {
-                if (!publicUrl) return showToast('プロフィール写真の同期に失敗しました');
+                if (!publicUrl) {
+                  setCustomPhotoUrl(previousPhotoUrl);
+                  return showToast(consumeLastMediaBlockMessage() || 'プロフィール写真の同期に失敗しました');
+                }
                 setCustomPhotoUrl(publicUrl);
                 void saveRemoteIdentityProfile({ nickname, avatarType: 'photo', customPhotoUrl: publicUrl, doodleIdx })
                   .then((result) => { if (!result.ok) showToast(result.error || 'プロフィール写真を同期できませんでした'); })
@@ -4381,6 +4442,10 @@ function KomaNaviAppPageInner() {
                   resetSignal={homeRefreshSignal}
                   userId={offlineQueueScope}
                   isGuest={isGuest}
+                  verificationTier={verificationTier}
+                  provisionalStatus={provisionalStatus}
+                  provisionalReadOnly={provisionalReadOnly}
+                  onOpenAcJpUpgrade={openAcJpUpgradeModal}
                   onRequireAuthGate={requireAuthGate}
                   onMergeGuestPostDetail={(detailPost) => {
                     setPosts((prev) => {
@@ -5288,6 +5353,8 @@ function KomaNaviAppPageInner() {
                   faculty={faculty}
                   year={year}
                   isGuest={isGuest}
+                  verificationTier={verificationTier}
+                  onOpenAcJpUpgrade={openAcJpUpgradeModal}
                   onRequireAuthGate={requireAuthGate}
                   activePlan={activePlan}
                   plans={plans}
@@ -7273,7 +7340,7 @@ function KomaNaviAppPageInner() {
               onMarkStepCompleted={(stepId) => {
                 setTutorialCompletedSteps((prev) => (prev.includes(stepId) ? prev : [...prev, stepId]));
               }}
-              onRecoverStepContext={(stepId) => recoverStepContext(stepId)}
+              onRecoverStepContext={(stepId, targetId) => recoverStepContext(stepId, { targetId })}
               onCompleteStepAndNext={() => {
                 clearPendingRecovery();
                 const metaList = isGuest ? GUEST_TUTORIAL_STEP_META : INTERACTIVE_TUTORIAL_STEP_META;
@@ -7450,6 +7517,26 @@ function KomaNaviAppPageInner() {
         />
       )}
 
+      <AcJpUpgradeModal
+        open={acJpUpgradeModalOpen}
+        uni={uni}
+        reasonHint={acJpUpgradeReason}
+        onClose={() => {
+          setAcJpUpgradeModalOpen(false);
+          setAcJpUpgradeReason(null);
+        }}
+        onUpgraded={(verifiedEmail) => {
+          setEmail(verifiedEmail);
+          setVerificationTier('verified_student');
+          setProvisionalStatus('approved');
+          setAcJpUpgradeDeadline(null);
+          showToast('大学メール（.ac.jp）の本認証が完了しました！');
+          if (sessionUserId) {
+            void syncFromSupabase(sessionUserId, uni);
+          }
+        }}
+      />
+
       {showMyPage && (
         <MyPageOverlay
           uni={uni}
@@ -7476,9 +7563,13 @@ function KomaNaviAppPageInner() {
                 '大学メール（.ac.jp）で登録すると、時間割・出欠・課題のデータをクラウドに保存できます。',
             });
           }}
-          isAdminUser={isAdminUser && !Capacitor.isNativePlatform()}
+          isAdminUser={!isGuest && isAdminUser}
+          verificationTier={verificationTier}
+          provisionalStatus={provisionalStatus}
+          provisionalReadOnly={provisionalReadOnly}
+          onOpenAcJpUpgrade={openAcJpUpgradeModal}
           onAdminChangeUni={
-            isAdminUser && !Capacitor.isNativePlatform()
+            !isGuest && isAdminUser
               ? (nextUni) => {
                   adminPreviewUniRef.current = nextUni;
                   try {
@@ -7487,6 +7578,7 @@ function KomaNaviAppPageInner() {
                     // Keep the in-memory preview active if storage is unavailable.
                   }
                   applyUniversityContext(nextUni);
+                  if (sessionUserId) void syncFromSupabase(sessionUserId, nextUni);
                 }
               : undefined
           }
@@ -7530,9 +7622,13 @@ function KomaNaviAppPageInner() {
               .catch(() => showToast('プロフィールを同期できませんでした'));
           }}
           onUploadPhoto={(url) => {
+            const previousPhotoUrl = customPhotoUrl;
             setCustomPhotoUrl(url);
             if (sessionUserId) void uploadImageToBucket('avatars', sessionUserId, url, 'profile').then((publicUrl) => {
-              if (!publicUrl) return showToast('プロフィール写真のアップロードに失敗しました');
+              if (!publicUrl) {
+                setCustomPhotoUrl(previousPhotoUrl);
+                return showToast(consumeLastMediaBlockMessage() || 'プロフィール写真のアップロードに失敗しました');
+              }
               setCustomPhotoUrl(publicUrl);
               void saveRemoteIdentityProfile({ nickname, avatarType: 'photo', customPhotoUrl: publicUrl, doodleIdx })
                 .then((result) => { if (!result.ok) showToast(result.error || 'プロフィール写真を同期できませんでした'); })

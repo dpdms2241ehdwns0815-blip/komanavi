@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { notifyOverlayDomChange } from '@/lib/overlayNavigation';
 
 interface ModalPortalProps {
   children: ReactNode;
@@ -40,6 +41,7 @@ export function ModalPortal({ children }: ModalPortalProps) {
 
   useEffect(() => {
     if (!container || !portalRootRef.current) return;
+    notifyOverlayDomChange();
     previousActiveElementRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusFrame = window.requestAnimationFrame(() => {
       const root = portalRootRef.current;
@@ -54,6 +56,7 @@ export function ModalPortal({ children }: ModalPortalProps) {
       window.cancelAnimationFrame(focusFrame);
       previousActiveElementRef.current?.focus({ preventScroll: true });
       previousActiveElementRef.current = null;
+      window.setTimeout(() => notifyOverlayDomChange(), 0);
     };
   }, [container]);
 

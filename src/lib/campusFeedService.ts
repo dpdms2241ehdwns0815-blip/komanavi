@@ -8,6 +8,7 @@ import {
   type IcebreakerPurposeTag,
   type PhotoFilterPreset,
 } from '@/lib/campusFeed';
+import { triggerAdminAlertPush } from '@/lib/freshmanAdmission';
 import { fetchPublicUsersByIds, getUniversityId } from '@/lib/komanaviService';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
@@ -218,6 +219,7 @@ export async function reportLiveCampusFeedPost(
     client.rpc('report_campus_feed_post', { p_post_id: postId }).abortSignal(signal)
   );
   if (error) throw error;
+  void triggerAdminAlertPush({ eventKind: 'feed_report', targetId: postId });
   const row = (data ?? {}) as { report_count?: number; is_blinded?: boolean };
   return {
     reportCount: Number(row.report_count ?? 1),

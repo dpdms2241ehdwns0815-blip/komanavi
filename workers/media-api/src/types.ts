@@ -33,6 +33,8 @@ export interface MediaApiEnv {
   R2_PUBLIC_MEDIA_URL?: string;
   ALLOWED_ORIGINS?: string;
   SES_SNS_TOPIC_ARN?: string;
+  INTERNAL_CRON_SECRET?: string;
+  MODERATE_IMAGE_URL?: string;
   R2_MEDIA?: R2BucketLike;
   R2_CHAT_PRIVATE?: R2BucketLike;
 }

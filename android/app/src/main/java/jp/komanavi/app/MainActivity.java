@@ -70,6 +70,8 @@ public class MainActivity extends BridgeActivity {
         this.initialPlugins.add(DeviceGalleryPlugin.class);
         this.initialPlugins.add(FirebaseRuntimePlugin.class);
         this.initialPlugins.add(TimedLocationSharePlugin.class);
+        this.initialPlugins.add(MapPoiTapPlugin.class);
+        this.initialPlugins.add(NativeMapBoundsPlugin.class);
         ensureDefaultNotificationChannel();
         super.onCreate(savedInstanceState);
 
@@ -108,9 +110,16 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        NativeMapTouchGuard.resetActiveGesture();
         applySystemBarsTheme(currentDarkTheme, currentTopColorHex, currentBottomColorHex);
         TimetableWidgetProvider.updateAllWidgets(this);
         WeeklyTimetableWidgetProvider.updateAllWidgets(this);
+    }
+
+    @Override
+    public void onPause() {
+        NativeMapTouchGuard.resetActiveGesture();
+        super.onPause();
     }
 
     @Override
@@ -234,6 +243,7 @@ public class MainActivity extends BridgeActivity {
             }
         });
         attachNativeGoogleMapResumeHook(webView);
+        NativeMapTouchGuard.install(getBridge(), webView);
     }
 
     /**

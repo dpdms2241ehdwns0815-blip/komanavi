@@ -262,7 +262,7 @@ export const RANK_PERCENTILE_CUTOFFS = [
   { lv: 10, label: '留年', topPct: 13 },
   { lv: 11, label: '院生', topPct: 8 },
   { lv: 12, label: '博士', topPct: 5 },
-  { lv: 13, label: '助教', topPct: 3 },
+  { lv: 13, label: '准教授', topPct: 3 },
   { lv: 14, label: '教授', topPct: 1.8 },
   { lv: 15, label: '総長', topPct: 1.0 },
 ] as const;

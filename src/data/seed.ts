@@ -114,7 +114,7 @@ export const INITIAL_POSTS: PostItem[] = [
     id: 'p1',
     board: '履修・過去問',
     author: '匿名',
-    authorRankBadge: 'Lv.13 助教',
+    authorRankBadge: 'Lv.13 准教授',
     anon: true,
     time: '12分前',
     createdMinutesAgo: 12,
@@ -129,7 +129,7 @@ export const INITIAL_POSTS: PostItem[] = [
     comments: [
       { id: 'c1', author: '匿名1', authorRankBadge: 'Lv.10 留年', anonNum: 1, text: 'マクリーン事件と薬事法違憲判決の2つだったはず', time: '8分前', upvotes: 6, downvotes: 0 },
       { id: 'c2', author: '匿名2', authorRankBadge: 'Lv.8 3回生', anonNum: 2, text: 'ポータルにPDFまだ上がってるから昼休みに刷れるよ', time: '3分前', upvotes: 4, downvotes: 0 },
-      { id: 'c2b', author: '主', authorRankBadge: 'Lv.13 助教', isOp: true, text: '助かる！昼休みに確認する', time: '2分前', upvotes: 2, downvotes: 0 },
+      { id: 'c2b', author: '主', authorRankBadge: 'Lv.13 准教授', isOp: true, text: '助かる！昼休みに確認する', time: '2分前', upvotes: 2, downvotes: 0 },
     ],
   },
   {
@@ -312,7 +312,7 @@ export const INITIAL_POSTS: PostItem[] = [
     id: 'p11',
     board: '法学部・院試',
     author: '匿名',
-    authorRankBadge: 'Lv.13 助教',
+    authorRankBadge: 'Lv.13 准教授',
     anon: true,
     time: '1時間前',
     createdMinutesAgo: 62,
@@ -326,7 +326,7 @@ export const INITIAL_POSTS: PostItem[] = [
     hidden: false,
     comments: [
       { id: 'c11a', author: '匿名1', authorRankBadge: 'Lv.11 院生', anonNum: 1, text: '基礎固めなら『行政法ガール』→演習は『事例研究行政法』が鉄板です！', time: '44分前', upvotes: 8, downvotes: 0 },
-      { id: 'c11b', author: '主', authorRankBadge: 'Lv.13 助教', isOp: true, text: 'ありがとうございます！生協で中身見てみます！', time: '29分前', upvotes: 2, downvotes: 0 },
+      { id: 'c11b', author: '主', authorRankBadge: 'Lv.13 准教授', isOp: true, text: 'ありがとうございます！生協で中身見てみます！', time: '29分前', upvotes: 2, downvotes: 0 },
     ],
   },
   {

@@ -12,9 +12,21 @@
 -keep class com.getcapacitor.** { *; }
 -keep class com.capacitorjs.plugins.** { *; }
 -keep class com.google.maps.android.** { *; }
+-keep class com.google.android.gms.maps.GoogleMap { *; }
+-keep class com.google.android.gms.maps.model.PointOfInterest { *; }
 -keep class com.google.android.gms.maps.MapView {
     public void onResume();
+    public void getMapAsync(com.google.android.gms.maps.OnMapReadyCallback);
 }
+-keep class com.google.android.gms.maps.OnMapReadyCallback { *; }
+-keep class com.google.android.gms.maps.GoogleMap {
+    public void setMinZoomPreference(float);
+    public void setMaxZoomPreference(float);
+    public void resetMinMaxZoomPreference();
+    public void setLatLngBoundsForCameraTarget(com.google.android.gms.maps.model.LatLngBounds);
+}
+-keep class com.google.android.gms.maps.model.LatLng { *; }
+-keep class com.google.android.gms.maps.model.LatLngBounds { *; }
 -keepclassmembers class * extends com.getcapacitor.Plugin {
     @com.getcapacitor.PluginMethod <methods>;
 }

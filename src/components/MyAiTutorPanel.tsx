@@ -253,6 +253,10 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
     question: string,
     attachedMedia: TutorAttachmentItem[] = []
   ): string => {
+    const cleanProf =
+      professor && professor.trim() && professor.trim() !== '未定' ? `（${professor.trim()}）` : '';
+    const cleanEval = evalBreakdown?.trim() || '期末試験・平常点の配点比率';
+    const cleanExam = examInfo?.trim() || '筆記試験・レポート課題';
     const tipsLine = pastTips.length > 0 ? pastTips.slice(0, 2).join('・') : '講義レジュメの太字論点と配点比重の高いパート';
     const mediaNote =
       attachedMedia.length > 0
@@ -260,24 +264,24 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
         : '';
     if (question.includes('レポート')) {
       return [
-        `【${courseTitle}（${professor}）レポート構成案】`,
+        `【${courseTitle}${cleanProf} レポート構成案】`,
         `1. 序論（約15%）: 問題提起と本論で扱う分析軸を2〜3行で明示`,
-        `2. 本論（約65%）: ${tipsLine}を根拠に比較・考察（評価基準: ${evalBreakdown}）`,
+        `2. 本論（約65%）: ${tipsLine}を根拠に比較・考察（評価基準: ${cleanEval}）`,
         `3. 結論（約20%）: 自説の要約と今後の課題を簡潔に整理${mediaNote}`,
       ].join('\n');
     }
     if (question.includes('減点')) {
       return [
         `【${courseTitle} 減点回避チェック】`,
-        `・評価軸（${evalBreakdown}）に対して記述根拠が不足しないよう定義を冒頭に明記`,
-        `・試験/課題形式（${examInfo}）に合わせ、結論ファースト＋重要用語を正確に配置`,
+        `・評価軸（${cleanEval}）に対して記述根拠が不足しないよう定義を冒頭に明記`,
+        `・試験/課題形式（${cleanExam}）に合わせ、結論ファースト＋重要用語を正確に配置`,
         `・過去受講生メモ: ${tipsLine}${mediaNote}`,
       ].join('\n');
     }
     return [
-      `【${courseTitle}（${professor}）試験対策の優先順位】`,
+      `【${courseTitle}${cleanProf} 試験対策の優先順位】`,
       `① 最優先: ${tipsLine}を中心に基本概念と具体例をセットで整理`,
-      `② 配点対策: ${evalBreakdown} / 形式「${examInfo}」に合わせた演習を実施`,
+      `② 配点対策: ${cleanEval} / 形式「${cleanExam}」に合わせた演習を実施`,
       `③ 直前仕上げ: 頻出論点3つの要点を自分の言葉で3行に要約して確認${mediaNote}`,
     ].join('\n');
   };

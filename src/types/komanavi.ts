@@ -8,6 +8,28 @@ export type CampusName = string;
 export type FontPresetId = 'standard';
 export type ThemeMode = 'light';
 export type AccountRoleMode = 'student' | 'obog';
+export type VerificationTier = 'provisional_freshman' | 'verified_student';
+export type ProvisionalStatus = 'pending_review' | 'approved' | 'rejected' | 'expired';
+
+export interface FreshmanAdmissionVerificationRow {
+  id: string;
+  user_id: string;
+  university_id: string;
+  intake_year: number;
+  r2_object_key: string;
+  exam_number_hmac: string | null;
+  ai_detected_university: string | null;
+  ai_detected_faculty: string | null;
+  ai_is_passed: boolean;
+  ai_tampering_risk: 'low' | 'medium' | 'high';
+  ai_confidence: number;
+  ai_summary: string | null;
+  status: 'pending_review' | 'ai_rejected' | 'approved' | 'rejected';
+  reject_reason: string | null;
+  purge_enqueued_at: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+}
 export type ByokAiProvider = 'gemini' | 'openai';
 export type MapRadiusMeters = 500 | 1000 | 1500;
 export type KomaPurposeBadge =

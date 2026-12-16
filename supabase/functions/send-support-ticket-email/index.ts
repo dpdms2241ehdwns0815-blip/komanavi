@@ -1,5 +1,8 @@
 // Supabase Edge Function: send-support-ticket-email
-// Forwards bug reports & inquiries with exact title and body to KomaNavi support addresses.
+// Forwards bug reports & inquiries with exact title and body to KomaNavi support addresses
+// and dispatches an instant admin remote push (`adminTab: 'tickets'`).
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
+import { notifyAdminsViaPush } from '../_shared/adminPush.ts';
 import {
   BASE_CORS_HEADERS,
   jsonResponse,
@@ -37,6 +40,26 @@ Deno.serve(async (req) => {
     const resendApiKey = (Deno.env.get('RESEND_API_KEY') ?? '').trim();
     const fromEmail = (Deno.env.get('SUPPORT_FROM_EMAIL') ?? Deno.env.get('OTP_FROM_EMAIL') ?? '').trim() || 'KomaNavi Support <onboarding@resend.dev>';
     const reporterEmail = (body.email ?? '').trim();
+    const supabaseUrl = (Deno.env.get('SUPABASE_URL') ?? '').trim();
+    const serviceRoleKey = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim();
+    const internalCronSecret = (Deno.env.get('INTERNAL_CRON_SECRET') ?? '').trim();
+
+    if (supabaseUrl && serviceRoleKey) {
+      const admin = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      void notifyAdminsViaPush({
+        admin,
+        supabaseUrl,
+        serviceRoleKey,
+        internalCronSecret,
+        adminTab: 'tickets',
+        title: `お問い合わせ受付 (${(body.category ?? 'other').slice(0, 16)})`,
+        message: subject.slice(0, 90),
+        sourceRef: body.ticketId ? `ticket:${body.ticketId}` : undefined,
+        extraData: body.ticketId ? { ticketId: String(body.ticketId) } : undefined,
+      }).catch(() => {});
+    }
 
     if (!resendApiKey) {
       return jsonResponse({
