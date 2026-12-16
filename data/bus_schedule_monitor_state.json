@@ -46,8 +46,8 @@
     "https://www.bus-navi.com/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 17:30:03 GMT",
-      "fingerprint": "177067eaf49f4e44"
+      "lastModified": "Wed, 16 Dec 2026 18:50:03 GMT",
+      "fingerprint": "688a7cccfae0c2a7"
     },
     "https://www.chiba-u.ac.jp/": {
       "status": 0,
@@ -100,8 +100,8 @@
     "https://www.fukuoka-u.ac.jp/help/map/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 15:19:48 GMT",
-      "fingerprint": "ede828e337789961"
+      "lastModified": "Wed, 16 Dec 2026 18:54:42 GMT",
+      "fingerprint": "4737e9f1561ae553"
     },
     "https://www.gakushuin.ac.jp/": {
       "status": 200,
@@ -202,8 +202,8 @@
     "https://www.kobe-u.ac.jp/ja/site/access/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 17:05:57 GMT",
-      "fingerprint": "54b9606f1b098bc8"
+      "lastModified": "Wed, 16 Dec 2026 18:05:07 GMT",
+      "fingerprint": "fae285efd1880009"
     },
     "https://www.kokugakuin.ac.jp/access": {
       "status": 200,
@@ -238,8 +238,8 @@
     "https://www.kumamoto-u.ac.jp/campusjouhou/access": {
       "status": 200,
       "ok": true,
-      "lastModified": "",
-      "fingerprint": "cf7a4d843eddd540"
+      "lastModified": "Thu, 30 Mar 2023 08:23:36 GMT",
+      "fingerprint": "fe3514881d5ef915"
     },
     "https://www.kwansei.ac.jp/access/": {
       "status": 200,
@@ -256,8 +256,8 @@
     "https://www.kyoto-u.ac.jp/ja/access": {
       "status": 200,
       "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 16:00:16 GMT",
-      "fingerprint": "9003cc3cda10b411"
+      "lastModified": "Wed, 16 Dec 2026 17:22:33 GMT",
+      "fingerprint": "7dfaf6442193db4d"
     },
     "https://www.kyotobus.jp/sandai.html": {
       "status": 200,
@@ -502,8 +502,8 @@
     "https://www.waseda.jp/top/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 17:35:20 GMT",
-      "fingerprint": "5bcdefbbe7541155"
+      "lastModified": "Wed, 16 Dec 2026 18:54:58 GMT",
+      "fingerprint": "3a49879c5ed8f0ba"
     },
     "https://www.ynu.ac.jp/access/": {
       "status": 200,
