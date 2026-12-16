@@ -57,7 +57,11 @@ class TestCompletenessOracle(unittest.TestCase):
     def setUp(self) -> None:
         env_patch = patch.dict(
             os.environ,
-            {"KOMANAVI_R2_DIRECT": "0", "KOMANAVI_BLOCK_SUPABASE_COURSES_WRITE": "0"},
+            {
+                "KOMANAVI_R2_DIRECT": "0",
+                "KOMANAVI_BLOCK_SUPABASE_COURSES_WRITE": "0",
+                "GITHUB_ACTIONS": "false",
+            },
             clear=False,
         )
         env_patch.start()
@@ -306,7 +310,11 @@ class TestFailureGuard(unittest.TestCase):
     def setUp(self) -> None:
         env_patch = patch.dict(
             os.environ,
-            {"KOMANAVI_R2_DIRECT": "0", "KOMANAVI_BLOCK_SUPABASE_COURSES_WRITE": "0"},
+            {
+                "KOMANAVI_R2_DIRECT": "0",
+                "KOMANAVI_BLOCK_SUPABASE_COURSES_WRITE": "0",
+                "GITHUB_ACTIONS": "false",
+            },
             clear=False,
         )
         env_patch.start()
