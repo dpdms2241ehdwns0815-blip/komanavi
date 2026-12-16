@@ -245,10 +245,11 @@ function mountSheet(name, { reduced = false, initialState = 'default' } = {}) {
     touches: Array.from({ length: count }, () => ({ clientX: 100, clientY: y })),
     stopPropagation() {},
   });
-  const pointer = (y) => ({
+  const pointer = (y, overrides = {}) => ({
     target: grabber, currentTarget: header,
     pointerType: 'touch', pointerId: 1, clientX: 100, clientY: y,
     stopPropagation() {},
+    ...overrides,
   });
   return {
     get api() { return api; }, sheet, scroller, touch, pointer, render,
@@ -405,6 +406,83 @@ test('fullscreen sheet: a normal downward swipe collapses before dismissal', () 
   assert.equal(h.api.sheetState, 'default');
   assert.equal(h.closeCount, 0);
   h.unmount();
+});
+
+test('fullscreen sheet: a large downward pull dismisses directly', () => {
+  const h = mountSheet('useExpandableSheet', { initialState: 'fullscreen' });
+  h.sheet.height = 800;
+  const handlers = h.api.bodyHandlers;
+  handlers.onTouchStart(h.touch(80));
+  h.advance(20);
+  handlers.onTouchMove(h.touch(130));
+  h.advance(20);
+  handlers.onTouchMove(h.touch(460));
+  h.advance(16);
+  handlers.onTouchEnd(h.touch(460, 0));
+  h.render();
+  h.advance(400);
+  assert.equal(h.closeCount, 1);
+  h.unmount();
+});
+
+test('header controls allow vertical sheet drag while preserving normal taps', () => {
+  const h = mountSheet('useExpandableSheet');
+  const buttonTarget = Object.assign(new h.sheet.constructor(), { control: 'button' });
+  // Vertical drag starting on a header button expands to fullscreen and suppresses trailing click
+  h.api.headerHandlers.onPointerDown(h.pointer(240, { target: buttonTarget }));
+  h.advance(20);
+  h.api.headerHandlers.onPointerMove(h.pointer(230, { target: buttonTarget }));
+  h.advance(20);
+  h.api.headerHandlers.onPointerMove(h.pointer(170, { target: buttonTarget }));
+  h.api.headerHandlers.onPointerUp(h.pointer(170, { target: buttonTarget }));
+  h.render();
+  assert.equal(h.api.sheetState, 'fullscreen');
+  let prevented = 0;
+  let stopped = 0;
+  h.api.headerHandlers.onClickCapture({
+    preventDefault() { prevented += 1; },
+    stopPropagation() { stopped += 1; },
+  });
+  assert.equal(prevented, 1);
+  assert.equal(stopped, 1);
+
+  // Tap without drag on a header button does not toggle state and leaves click untouched
+  h.advance(100);
+  h.api.headerHandlers.onPointerDown(h.pointer(200, { target: buttonTarget }));
+  h.advance(20);
+  h.api.headerHandlers.onPointerUp(h.pointer(201, { target: buttonTarget }));
+  h.render();
+  assert.equal(h.api.sheetState, 'fullscreen');
+  h.api.headerHandlers.onClickCapture({
+    preventDefault() { prevented += 1; },
+    stopPropagation() { stopped += 1; },
+  });
+  assert.equal(prevented, 1);
+  assert.equal(stopped, 1);
+  h.unmount();
+});
+
+test('bottom sheets use expandable sheet hooks, grabber bars, and animated closes', () => {
+  const readComponent = (rel) => fs.readFileSync(new URL(`../../components/${rel}`, import.meta.url), 'utf8');
+  for (const rel of [
+    'CourseReviewsSheet.tsx',
+    'TimetableChapter.tsx',
+    'HomeBoardChapter.tsx',
+    'koma/CampusInstagramFeed.tsx',
+    'koma/ClubDetailView.tsx',
+    'koma/CampusFollowListSheet.tsx',
+  ]) {
+    const src = readComponent(rel);
+    assert.doesNotMatch(src, /useSwipeToClose\s*\(/, `${rel} should not call legacy useSwipeToClose`);
+    assert.match(src, /useExpandableSheet\s*\(/, `${rel} should use useExpandableSheet`);
+    assert.match(src, /<SheetGrabberBar\b/, `${rel} should render SheetGrabberBar`);
+    assert.match(src, /\.animateClose/, `${rel} should call animateClose`);
+  }
+  const followSheet = readComponent('koma/CampusFollowListSheet.tsx');
+  assert.match(followSheet, /getExpandableSheetOverlayClass\(/);
+  assert.match(followSheet, /getExpandableSheetFrameClass\(/);
+  const mapModals = readComponent('map/KomaNaviSpotMapModals.tsx');
+  assert.doesNotMatch(mapModals, /useExpandableSheet/);
 });
 
 function viewportHarness({ hasVisualViewport = true, previousValue = '' } = {}) {

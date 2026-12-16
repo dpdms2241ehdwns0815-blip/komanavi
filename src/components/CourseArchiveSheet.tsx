@@ -48,11 +48,11 @@ export function CourseArchiveSheet({
   return (
     <ModalPortal>
       <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-[55]')}>
-        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+        <div onClick={swipe.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
-          className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[90dvh]')}
+          className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[80dvh]')}
         >
           <div
             ref={swipe.headerDragZoneRef}
@@ -71,7 +71,8 @@ export function CourseArchiveSheet({
               </div>
               <button
                 type="button"
-                onClick={onClose}
+                aria-label="閉じる"
+                onClick={swipe.animateClose}
                 className="w-7 h-7 rounded-full bg-surface-subtle border border-line-subtle text-[var(--kn-text-muted)] text-[12px] shrink-0"
               >
                 ✕

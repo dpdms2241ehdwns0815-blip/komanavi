@@ -84,11 +84,11 @@ export function RankSheet({
 
   return (
     <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-40')}>
-      <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/30 anim-fade" />
+      <div onClick={swipe.animateClose} className="absolute inset-0 bg-[#191F28]/30 anim-fade" />
       <div
         ref={swipe.sheetRef}
         {...swipe.bodyHandlers}
-        className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'max-h-[85dvh]')}
+        className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[80dvh]')}
       >
         <div
           ref={swipe.headerDragZoneRef}
@@ -100,7 +100,7 @@ export function RankSheet({
             <div className="min-w-0">
               <h3 className="text-[15px] font-bold text-ink-primary [overflow-wrap:anywhere]">キャンパスランク · {uni}</h3>
             </div>
-            <button type="button" aria-label="閉じる" onClick={onClose} className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] text-[12px] shrink-0 smooth-tap">
+            <button type="button" aria-label="閉じる" onClick={swipe.animateClose} className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] text-[12px] shrink-0 smooth-tap">
               ✕
             </button>
           </div>
@@ -306,22 +306,12 @@ function SettingsToggleSwitch({
   );
 }
 
-const QR_CARD_THEMES = [
-  { id: 'aurora', label: 'オーロラ', bg: '#2B72F6', cardBg: '#FFFFFF', border: 'rgba(255,255,255,0.45)', fg: '#191F28', sub: '#6B7684', qrDark: '#191F28' },
-  { id: 'mono', label: 'モノクロ', bg: '#F9FAFB', cardBg: '#FFFFFF', border: '#E5E8EB', fg: '#191F28', sub: '#6B7684', qrDark: '#191F28' },
-  { id: 'obsidian', label: 'ノアール', bg: '#191F28', cardBg: '#FFFFFF', border: '#191F28', fg: '#191F28', sub: '#6B7684', qrDark: '#191F28' },
-  { id: 'sky', label: 'スカイ', bg: '#E8F3FF', cardBg: '#FFFFFF', border: '#E8F3FF', fg: '#191F28', sub: '#6B7684', qrDark: '#191F28' },
-  { id: 'sage', label: 'セージ', bg: '#F0FAF6', cardBg: '#FFFFFF', border: '#AEEFD5', fg: '#191F28', sub: '#4E5968', qrDark: '#191F28' },
-] as const;
-
 async function buildMyQrCardPngDataUrl(params: {
   qrDataUrl: string;
   nickname: string;
   uni: string;
   faculty: string;
   year: string;
-  themeBg: string;
-  themeBorder: string;
 }): Promise<string | null> {
   if (typeof document === 'undefined') return null;
   const loadImg = (src: string) =>
@@ -338,62 +328,47 @@ async function buildMyQrCardPngDataUrl(params: {
   ]);
   if (!qrImg) return null;
 
-  const W = 1800;
-  const H = 2280;
+  const W = 900;
+  const H = 1140;
   const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = W * 2;
+  canvas.height = H * 2;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   ctx.scale(2, 2);
 
-  if (params.themeBg === '#2B72F6') {
-    const grad = ctx.createLinearGradient(0, 0, W / 2, H / 2);
-    grad.addColorStop(0, '#3B8BFF');
-    grad.addColorStop(0.5, '#2B72F6');
-    grad.addColorStop(1, '#4361EE');
-    ctx.fillStyle = grad;
-  } else {
-    ctx.fillStyle = params.themeBg;
-  }
+  // Flat solid canvas background (no gradients)
+  ctx.fillStyle = '#F2F4F6';
   ctx.fillRect(0, 0, W, H);
 
-  const cardX = 90;
-  const cardY = 120;
-  const cardW = W - 180;
-  const cardH = 860;
-  const r = 56;
+  const cardX = 72;
+  const cardY = 104;
+  const cardW = W - 144;
+  const cardH = 884;
+  const r = 44;
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(cardX, cardY, cardW, cardH, r);
   ctx.fillStyle = '#FFFFFF';
-  ctx.shadowColor = 'rgba(25,31,40,0.08)';
-  ctx.shadowBlur = 40;
-  ctx.shadowOffsetY = 14;
   ctx.fill();
   ctx.restore();
-  ctx.strokeStyle = params.themeBorder;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(cardX, cardY, cardW, cardH, r);
-  ctx.stroke();
 
-  const qrSize = 540;
+  const qrSize = 520;
   const qrX = (W - qrSize) / 2;
-  const qrY = 195;
+  const qrY = 188;
   ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
 
   if (logoImg) {
-    const logoSize = 110;
+    const logoSize = 96;
     const lx = (W - logoSize) / 2;
     const ly = qrY + (qrSize - logoSize) / 2;
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(lx - 8, ly - 8, logoSize + 16, logoSize + 16, 28);
+    ctx.roundRect(lx - 8, ly - 8, logoSize + 16, logoSize + 16, 24);
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
     ctx.beginPath();
-    ctx.roundRect(lx, ly, logoSize, logoSize, 22);
+    ctx.roundRect(lx, ly, logoSize, logoSize, 18);
     ctx.clip();
     ctx.drawImage(logoImg, lx, ly, logoSize, logoSize);
     ctx.restore();
@@ -401,16 +376,16 @@ async function buildMyQrCardPngDataUrl(params: {
 
   ctx.fillStyle = '#191F28';
   ctx.textAlign = 'center';
-  ctx.font = '700 48px system-ui, -apple-system, sans-serif';
-  ctx.fillText(`@${(params.nickname || 'guest').replace(/^@/, '')}`, W / 2, 825);
+  ctx.font = '700 44px system-ui, -apple-system, sans-serif';
+  ctx.fillText(`@${(params.nickname || 'guest').replace(/^@/, '')}`, W / 2, 810);
 
   ctx.fillStyle = '#6B7684';
-  ctx.font = '600 28px system-ui, -apple-system, sans-serif';
-  ctx.fillText(`${params.uni} · ${params.faculty} ${params.year}`.trim(), W / 2, 882);
+  ctx.font = '500 26px system-ui, -apple-system, sans-serif';
+  ctx.fillText(`${params.uni} · ${params.faculty} ${params.year}`.trim(), W / 2, 864);
 
   ctx.fillStyle = '#8B95A1';
-  ctx.font = '900 24px system-ui, sans-serif';
-  ctx.fillText('コマナビ · マイQR', W / 2, 1055);
+  ctx.font = '700 24px system-ui, -apple-system, sans-serif';
+  ctx.fillText('コマナビ', W / 2, 1060);
 
   return canvas.toDataURL('image/png');
 }
@@ -434,7 +409,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   const [showQrModal, setShowQrModal] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [qrCameraOn, setQrCameraOn] = useState(false);
-  const [qrThemeIdx, setQrThemeIdx] = useState(0);
+  const [qrLinkBoxOpen, setQrLinkBoxOpen] = useState(false);
   const [qrLinkInput, setQrLinkInput] = useState('');
   const [qrScanStatus, setQrScanStatus] = useState<string | null>(null);
   const qrVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -456,13 +431,12 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   useOverlayLock(showPushSettings, () => setShowPushSettings(false));
   useOverlayLock(showQrModal, () => {
     setQrCameraOn(false);
+    setQrLinkBoxOpen(false);
     setShowQrModal(false);
   });
   useOverlayLock(showQrModal && qrCameraOn, () => setQrCameraOn(false));
   useOverlayLock(showSupportModal, () => setShowSupportModal(false));
   useOverlayLock(avatarLightboxOpen, () => setAvatarLightboxOpen(false));
-
-  const qrTheme = QR_CARD_THEMES[qrThemeIdx] ?? QR_CARD_THEMES[0];
 
   const inviteUrl = buildInviteLinkUrl({
     nickname: props.nickname || 'コマナビ生',
@@ -476,9 +450,9 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
     let cancelled = false;
     void QRCode.toDataURL(inviteUrl, {
       width: 1080,
-      margin: 2,
+      margin: 1,
       errorCorrectionLevel: 'H',
-      color: { dark: qrTheme.qrDark, light: '#FFFFFF' },
+      color: { dark: '#191F28', light: '#FFFFFF' },
     })
       .then((url) => {
         if (!cancelled) setQrDataUrl(url);
@@ -489,7 +463,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
     return () => {
       cancelled = true;
     };
-  }, [showQrModal, inviteUrl, qrTheme.qrDark]);
+  }, [showQrModal, inviteUrl]);
 
   useEffect(() => {
     if (!qrCameraOn || !showQrModal) return;
@@ -627,6 +601,67 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
     { topColor: '#141720', bottomColor: '#141720' }
   );
 
+  useSystemBarOverride(
+    showQrModal,
+    qrCameraOn
+      ? { topColor: '#191F28', bottomColor: '#191F28', dark: true }
+      : { topColor: '#F2F4F6', bottomColor: '#F2F4F6', dark: false },
+    qrCameraOn
+      ? { topColor: '#191F28', bottomColor: '#191F28', dark: true }
+      : { topColor: '#F2F4F6', bottomColor: '#F2F4F6', dark: false }
+  );
+
+  const handleDecodeQrImageFile = (file: File, fromCamera: boolean) => {
+    try {
+      const bmpUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 960;
+          const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+          const w = Math.max(1, Math.round(img.naturalWidth * scale));
+          const h = Math.max(1, Math.round(img.naturalHeight * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            setQrScanStatus('画像を解析できませんでした');
+            return;
+          }
+          ctx.drawImage(img, 0, 0, w, h);
+          const data = ctx.getImageData(0, 0, w, h);
+          const decoded = jsQR(data.data, w, h);
+          if (decoded?.data) {
+            const parsed = parseFriendInvitePayload(decoded.data);
+            if (parsed) {
+              if (fromCamera) setQrCameraOn(false);
+              props.onQrFriendAdded(parsed);
+              setQrScanStatus(`${parsed.name}さんを友だち追加しました`);
+              setShowQrModal(false);
+              return;
+            }
+            if (fromCamera) setQrCameraOn(false);
+            setQrLinkBoxOpen(true);
+            setQrLinkInput(decoded.data);
+            setQrScanStatus('招待リンクを確認してください');
+            return;
+          }
+          setQrScanStatus('QRコードを検出できませんでした');
+        } finally {
+          URL.revokeObjectURL(bmpUrl);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(bmpUrl);
+        setQrScanStatus('画像ファイルを読み込めませんでした');
+      };
+      img.src = bmpUrl;
+    } catch {
+      setQrScanStatus('画像の解析中にエラーが発生しました');
+    }
+  };
+
   const handlePhotoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -742,7 +777,11 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               </label>
               <button
                 type="button"
-                onClick={() => setShowQrModal(true)}
+                onClick={() => {
+                  setQrScanStatus(null);
+                  setQrLinkBoxOpen(false);
+                  setShowQrModal(true);
+                }}
                 className="kn-toss-credit-subtile h-9 px-2 rounded-xl hover:bg-white/25 text-white text-[12px] font-bold flex items-center justify-center gap-1 smooth-tap"
               >
                 <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1344,437 +1383,360 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       )}
 
       {showQrModal && (
-        <div
-          className={`absolute inset-0 z-50 flex flex-col anim-fade ${
-            !qrCameraOn && qrTheme.id === 'aurora' ? 'kn-toss-credit-card !rounded-none' : ''
-          }`}
-          style={{ backgroundColor: qrCameraOn ? '#191F28' : qrTheme.bg }}
-        >
-          {qrCameraOn ? (
-            <div className="relative flex-1 flex flex-col overflow-hidden bg-[#191F28]">
-              <video ref={qrVideoRef} playsInline muted className="absolute inset-0 w-full h-full object-cover" />
-              <div className="relative z-10 px-4 pt-[calc(0.85rem+env(safe-area-inset-top,0px))] flex items-center justify-between">
-                <button
-                  type="button"
-                  aria-label="マイQRへ戻る"
-                  onClick={() => setQrCameraOn(false)}
-                  className="w-9 h-9 rounded-full bg-[#191F28]/75 text-[#FFFFFF] flex items-center justify-center smooth-tap"
-                >
-                  <AppIcon name="chevronLeft" className="w-5 h-5" />
-                </button>
-                <span className="shrink-0 px-2 py-1 kn-tag bg-[#191F28]/75 text-[#FFFFFF] text-[12px]">
-                  QRスキャン
-                </span>
-                <button
-                  type="button"
-                  aria-label="マイQRを表示"
-                  onClick={() => setQrCameraOn(false)}
-                  className="w-9 h-9 rounded-xl bg-[#FFFFFF] p-1 shadow-md flex items-center justify-center smooth-tap"
-                >
-                  {qrDataUrl ? (
-                    <NextImage src={qrDataUrl} alt="マイQR" width={28} height={28} className="w-full h-full object-contain" />
-                  ) : (
-                    <AppIcon name="link" className="w-4 h-4 text-ink-primary" />
-                  )}
-                </button>
-              </div>
-
-              <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-8 pointer-events-none">
-                <div className="relative w-56 h-56">
-                  <span className="absolute top-0 left-0 w-9 h-9 border-t-[3.5px] border-l-[3.5px] border-[#FFFFFF] rounded-tl-[16px]" />
-                  <span className="absolute top-0 right-0 w-9 h-9 border-t-[3.5px] border-r-[3.5px] border-[#FFFFFF] rounded-tr-[16px]" />
-                  <span className="absolute bottom-0 left-0 w-9 h-9 border-b-[3.5px] border-l-[3.5px] border-[#FFFFFF] rounded-bl-[16px]" />
-                  <span className="absolute bottom-0 right-0 w-9 h-9 border-b-[3.5px] border-r-[3.5px] border-[#FFFFFF] rounded-br-[16px]" />
-                </div>
-                {qrScanStatus && (
-                  <div className="mt-5 px-3.5 py-1.5 kn-control bg-[#191F28]/75 text-[#FFFFFF] text-[11px] font-semibold text-center max-w-[260px]">
-                    {qrScanStatus}
-                  </div>
-                )}
-              </div>
-
-              <div className="relative z-10 px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] flex items-center justify-center gap-3">
-                <label className="px-4 py-2.5 kn-control bg-[#FFFFFF]/95 text-ink-primary text-[12px] font-bold shadow-lg cursor-pointer inline-flex items-center gap-1.5 smooth-tap">
-                  <AppIcon name="image" className="w-4 h-4" />
-                  <span>画像から読み取る</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = '';
-                      if (!file) return;
-                      try {
-                        const bmpUrl = URL.createObjectURL(file);
-                        const img = new Image();
-                        img.onload = () => {
-                          try {
-                            const maxDim = 960;
-                            const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
-                            const w = Math.max(1, Math.round(img.naturalWidth * scale));
-                            const h = Math.max(1, Math.round(img.naturalHeight * scale));
-                            const canvas = document.createElement('canvas');
-                            canvas.width = w;
-                            canvas.height = h;
-                            const ctx = canvas.getContext('2d');
-                            if (!ctx) {
-                              setQrScanStatus('画像を解析できませんでした');
-                              return;
-                            }
-                            ctx.drawImage(img, 0, 0, w, h);
-                            const data = ctx.getImageData(0, 0, w, h);
-                            const decoded = jsQR(data.data, w, h);
-                            if (decoded?.data) {
-                              const parsed = parseFriendInvitePayload(decoded.data);
-                              if (parsed) {
-                                setQrCameraOn(false);
-                                props.onQrFriendAdded(parsed);
-                                setShowQrModal(false);
-                                return;
-                              }
-                              setQrCameraOn(false);
-                              setQrLinkInput(decoded.data);
-                              setQrScanStatus('QRリンクを確認してください');
-                              return;
-                            }
-                            setQrScanStatus('QRコードを検出できませんでした');
-                          } finally {
-                            URL.revokeObjectURL(bmpUrl);
-                          }
-                        };
-                        img.onerror = () => {
-                          URL.revokeObjectURL(bmpUrl);
-                          setQrScanStatus('画像ファイルを読み込めませんでした');
-                        };
-                        img.src = bmpUrl;
-                      } catch {
-                        setQrScanStatus('画像の解析中にエラーが発生しました');
-                      }
-                    }}
-                  />
-                </label>
-              </div>
-            </div>
-          ) : (
-            <div className="flex-1 flex flex-col overflow-y-auto no-scrollbar">
-              {/* Top Minimal Bar (Image 3 style aligned to KomaNavi UI) */}
-              <div className="px-4 pt-[calc(0.9rem+env(safe-area-inset-top,0px))] pb-2 flex items-center justify-between shrink-0">
-                <button
-                  type="button"
-                  aria-label="閉じる"
-                  onClick={() => {
-                    setQrCameraOn(false);
-                    setShowQrModal(false);
-                  }}
-                  className={`w-11 h-11 rounded-full flex items-center justify-center smooth-tap ${
-                    qrTheme.id === 'obsidian' || qrTheme.id === 'aurora'
-                      ? 'bg-[#FFFFFF]/20 text-[#FFFFFF] border border-[#FFFFFF]/25'
-                      : 'bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-ink-primary'
-                  }`}
-                >
-                  <AppIcon name="close" className="w-4 h-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setQrThemeIdx((i) => (i + 1) % QR_CARD_THEMES.length)}
-                  className={`px-3.5 py-1.5 kn-control text-[12px] font-bold transition smooth-tap ${
-                    qrTheme.id === 'obsidian' || qrTheme.id === 'aurora'
-                      ? 'bg-[#FFFFFF]/20 text-[#FFFFFF] border border-[#FFFFFF]/25'
-                      : 'bg-[#FFFFFF] text-ink-primary border border-[var(--kn-border-subtle)] shadow-2xs'
-                  }`}
-                >
-                  マイQR · {qrTheme.label}
-                </button>
-
-                <button
-                  type="button"
-                  aria-label="QRコードをスキャン"
-                  onClick={() => {
-                    setQrScanStatus(null);
-                    setQrCameraOn(true);
-                  }}
-                  className={`w-9 h-9 rounded-full flex items-center justify-center smooth-tap ${
-                    qrTheme.id === 'obsidian' || qrTheme.id === 'aurora'
-                      ? 'bg-[#FFFFFF]/20 text-[#FFFFFF] border border-[#FFFFFF]/25'
-                      : 'bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-ink-primary'
-                  }`}
-                >
-                  <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M3 7V5a2 2 0 0 1 2-2h2" />
-                    <path d="M17 3h2a2 2 0 0 1 2 2v2" />
-                    <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
-                    <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
-                    <rect x="7" y="7" width="4" height="4" rx="0.5" />
-                    <rect x="13" y="7" width="4" height="4" rx="0.5" />
-                    <rect x="7" y="13" width="4" height="4" rx="0.5" />
-                    <path d="M13 13h4v4h-4z" />
-                  </svg>
-                </button>
-              </div>
-
-              <div className="flex-1 flex flex-col items-center justify-center px-5 py-4 space-y-3.5">
-                {/* Main QR Identity Card */}
-                <div
-                  className="w-full max-w-[320px] rounded-[24px] p-6 shadow-[0_14px_34px_-14px_rgba(25,31,40,0.16)] flex flex-col items-center text-center"
-                  style={{
-                    backgroundColor: qrTheme.cardBg,
-                    border: `1px solid ${qrTheme.border}`,
-                  }}
-                >
-                  <div className="relative w-52 h-52 p-2 rounded-[18px] bg-[#FFFFFF] flex items-center justify-center">
-                    {qrDataUrl ? (
-                      <NextImage
-                        src={qrDataUrl}
-                        alt="マイQR"
-                        width={200}
-                        height={200}
-                        unoptimized
-                        className="w-full h-full object-contain block"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-[11px] text-[var(--kn-text-secondary)]">
-                        生成中...
-                      </div>
-                    )}
-                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                      <div className="w-11 h-11 rounded-[12px] bg-[#FFFFFF] p-0.5 shadow-md ring-2 ring-[#FFFFFF] overflow-hidden flex items-center justify-center">
-                        <NextImage
-                          src="/assets/brand/komanavi-logo.png"
-                          alt="コマナビ"
-                          width={40}
-                          height={40}
-                          className="w-full h-full rounded-[12px] object-cover"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 space-y-0.5">
-                    <div className="text-[19px] font-bold tracking-tight text-ink-primary">
-                      @{(props.nickname || 'guest').replace(/^@/, '')}
-                    </div>
-                    <div className="text-[11px] font-medium text-[var(--kn-text-secondary)]">
-                      {props.uni} · {props.faculty} {props.year}
-                    </div>
-                  </div>
-                </div>
-
-                {/* 3-Action Dock Card (共有 · リンクコピー · 画像保存) */}
-                <div
-                  className="w-full max-w-[320px] rounded-[24px] px-3 py-3.5 shadow-[0_8px_24px_-12px_rgba(25,31,40,0.14)] grid grid-cols-3 gap-2"
-                  style={{
-                    backgroundColor: qrTheme.cardBg,
-                    border: `1px solid ${qrTheme.border}`,
-                  }}
-                >
+        <ModalPortal>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="マイQR"
+            className={`absolute inset-0 z-[80] w-full h-full flex flex-col overflow-hidden anim-fade ${
+              qrCameraOn ? 'bg-[#191F28] text-white' : 'bg-[#F2F4F6] text-[#191F28]'
+            }`}
+          >
+            {qrCameraOn ? (
+              <div className="relative flex-1 flex flex-col overflow-hidden bg-[#191F28]">
+                <video ref={qrVideoRef} playsInline muted className="absolute inset-0 w-full h-full object-cover" />
+                <div className="relative z-10 px-4 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-2 flex items-center justify-between">
                   <button
                     type="button"
-                    onClick={async () => {
-                      const pngUrl = qrDataUrl
-                        ? await buildMyQrCardPngDataUrl({
+                    aria-label="マイQRへ戻る"
+                    onClick={() => setQrCameraOn(false)}
+                    className="w-11 h-11 rounded-full bg-[#191F28]/70 text-white flex items-center justify-center smooth-tap"
+                  >
+                    <AppIcon name="chevronLeft" className="w-5 h-5" />
+                  </button>
+                  <span className="text-[15px] font-bold text-white">
+                    QRスキャン
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="マイQRを表示"
+                    onClick={() => setQrCameraOn(false)}
+                    className="w-11 h-11 rounded-full bg-white p-2 flex items-center justify-center smooth-tap"
+                  >
+                    {qrDataUrl ? (
+                      <NextImage src={qrDataUrl} alt="マイQR" width={26} height={26} className="w-full h-full object-contain" />
+                    ) : (
+                      <AppIcon name="link" className="w-4 h-4 text-[#191F28]" />
+                    )}
+                  </button>
+                </div>
+
+                <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-8 pointer-events-none">
+                  <div className="relative w-60 h-60">
+                    <span className="absolute top-0 left-0 w-8 h-8 border-t-[3px] border-l-[3px] border-white rounded-tl-[12px]" />
+                    <span className="absolute top-0 right-0 w-8 h-8 border-t-[3px] border-r-[3px] border-white rounded-tr-[12px]" />
+                    <span className="absolute bottom-0 left-0 w-8 h-8 border-b-[3px] border-l-[3px] border-white rounded-bl-[12px]" />
+                    <span className="absolute bottom-0 right-0 w-8 h-8 border-b-[3px] border-r-[3px] border-white rounded-br-[12px]" />
+                  </div>
+                  {qrScanStatus && (
+                    <div className="mt-5 px-3.5 py-2 rounded-[12px] bg-[#191F28]/80 text-white text-[12px] font-medium text-center max-w-[260px]">
+                      {qrScanStatus}
+                    </div>
+                  )}
+                </div>
+
+                <div className="relative z-10 px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] flex items-center justify-center">
+                  <label className="h-11 px-5 rounded-[12px] bg-white text-[#191F28] text-[13px] font-bold cursor-pointer inline-flex items-center gap-2 smooth-tap">
+                    <AppIcon name="image" className="w-4 h-4" />
+                    <span>画像から読み取る</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (file) handleDecodeQrImageFile(file, true);
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+            ) : (
+              <div className="flex-1 min-h-0 flex flex-col">
+                {/* Clean Fullscreen Native Header */}
+                <div className="px-4 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-2 flex items-center justify-between shrink-0">
+                  <button
+                    type="button"
+                    aria-label="閉じる"
+                    onClick={() => {
+                      setQrCameraOn(false);
+                      setQrLinkBoxOpen(false);
+                      setShowQrModal(false);
+                    }}
+                    className="w-11 h-11 rounded-full bg-white text-[#191F28] flex items-center justify-center smooth-tap"
+                  >
+                    <AppIcon name="close" className="w-4 h-4" />
+                  </button>
+
+                  <h2 className="text-[16px] font-bold tracking-[-0.02em] text-[#191F28]">
+                    マイQR
+                  </h2>
+
+                  <button
+                    type="button"
+                    aria-label="QRコードをスキャン"
+                    onClick={() => {
+                      setQrScanStatus(null);
+                      setQrCameraOn(true);
+                    }}
+                    className="w-11 h-11 rounded-full bg-white text-[#191F28] flex items-center justify-center smooth-tap"
+                  >
+                    <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+                      <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+                      <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+                      <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+                      <rect x="7" y="7" width="4" height="4" rx="0.5" />
+                      <rect x="13" y="7" width="4" height="4" rx="0.5" />
+                      <rect x="7" y="13" width="4" height="4" rx="0.5" />
+                      <path d="M13 13h4v4h-4z" />
+                    </svg>
+                  </button>
+                </div>
+
+                {/* Centered Clean Flat QR Stage */}
+                <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 py-4 flex flex-col items-center justify-center">
+                  <div className="w-full max-w-[336px] space-y-3">
+                    <div className="rounded-[24px] bg-white px-6 pt-6 pb-7 flex flex-col items-center text-center">
+                      <div className="flex items-center gap-2.5 mb-5 max-w-full">
+                        <UserAvatar
+                          doodleIdx={props.doodleIdx}
+                          customPhotoUrl={props.customPhotoUrl}
+                          sizeClass="w-10 h-10 shrink-0"
+                        />
+                        <div className="min-w-0 text-left">
+                          <div className="text-[16px] font-bold tracking-[-0.02em] text-[#191F28] truncate">
+                            {(props.nickname || 'guest').replace(/^@/, '')}
+                          </div>
+                          <div className="text-[12px] text-[#6B7684] truncate">
+                            {props.uni}
+                            {props.faculty ? ` · ${props.faculty}` : ''}
+                            {props.year ? ` ${props.year}` : ''}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="relative w-[224px] h-[224px] bg-white flex items-center justify-center">
+                        {qrDataUrl ? (
+                          <NextImage
+                            src={qrDataUrl}
+                            alt="マイQR"
+                            width={224}
+                            height={224}
+                            unoptimized
+                            className="w-full h-full object-contain block"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[12px] text-[#6B7684]">
+                            読み込み中...
+                          </div>
+                        )}
+                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                          <div className="w-11 h-11 rounded-[12px] bg-white p-1 overflow-hidden flex items-center justify-center">
+                            <NextImage
+                              src="/assets/brand/komanavi-logo.png"
+                              alt="コマナビ"
+                              width={36}
+                              height={36}
+                              className="w-full h-full rounded-[8px] object-cover"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Flat 3-Action Row */}
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const pngUrl = qrDataUrl
+                            ? await buildMyQrCardPngDataUrl({
+                                qrDataUrl,
+                                nickname: props.nickname || 'コマナビ生',
+                                uni: props.uni,
+                                faculty: props.faculty,
+                                year: props.year,
+                              })
+                            : null;
+                          if (pngUrl && isAndroidNativeApp()) {
+                            await shareDataUrlNative({
+                              dataUrl: pngUrl,
+                              filename: 'komanavi_my_qr.png',
+                              title: 'コマナビ マイQR',
+                              text: inviteUrl,
+                            });
+                            setQrScanStatus('共有メニューを開きました');
+                            return;
+                          }
+                          if (typeof navigator !== 'undefined' && navigator.share) {
+                            try {
+                              await navigator.share({
+                                title: 'コマナビ マイQR',
+                                text: `${props.nickname || 'コマナビ生'}さんと友だちになろう`,
+                                url: inviteUrl,
+                              });
+                              return;
+                            } catch {
+                              // fallback to clipboard below
+                            }
+                          }
+                          await navigator.clipboard?.writeText(inviteUrl).catch(() => undefined);
+                          setQrScanStatus('招待リンクをコピーしました');
+                        }}
+                        className="rounded-[16px] bg-white py-3.5 px-2 flex flex-col items-center gap-1.5 text-[#191F28] smooth-tap"
+                      >
+                        <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <circle cx="18" cy="5" r="3" />
+                          <circle cx="6" cy="12" r="3" />
+                          <circle cx="18" cy="19" r="3" />
+                          <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                          <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                        </svg>
+                        <span className="text-[12px] font-semibold">共有</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(inviteUrl);
+                            setQrScanStatus('招待リンクをコピーしました');
+                          } catch {
+                            setQrScanStatus('リンクのコピーに失敗しました');
+                          }
+                        }}
+                        className="rounded-[16px] bg-white py-3.5 px-2 flex flex-col items-center gap-1.5 text-[#191F28] smooth-tap"
+                      >
+                        <AppIcon name="link" className="w-[18px] h-[18px]" />
+                        <span className="text-[12px] font-semibold">リンクコピー</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!qrDataUrl) return;
+                          const pngUrl = await buildMyQrCardPngDataUrl({
                             qrDataUrl,
                             nickname: props.nickname || 'コマナビ生',
                             uni: props.uni,
                             faculty: props.faculty,
                             year: props.year,
-                            themeBg: qrTheme.bg,
-                            themeBorder: qrTheme.border,
-                          })
-                        : null;
-                      if (pngUrl && isAndroidNativeApp()) {
-                        await shareDataUrlNative({
-                          dataUrl: pngUrl,
-                          filename: 'komanavi_my_qr.png',
-                          title: 'コマナビ マイQR',
-                          text: inviteUrl,
-                        });
-                        setQrScanStatus('共有メニューを開きました');
-                        return;
-                      }
-                      if (typeof navigator !== 'undefined' && navigator.share) {
-                        try {
-                          await navigator.share({
-                            title: 'コマナビ マイQR',
-                            text: `${props.nickname || 'コマナビ生'}さんと友だちになろう`,
-                            url: inviteUrl,
                           });
-                          return;
-                        } catch {
-                          // fallback to clipboard below
-                        }
-                      }
-                      await navigator.clipboard?.writeText(inviteUrl).catch(() => undefined);
-                      setQrScanStatus('招待リンクをコピーしました');
-                    }}
-                    className="flex flex-col items-center gap-1.5 smooth-tap"
-                  >
-                    <span className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-ink-primary flex items-center justify-center">
-                      <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <circle cx="18" cy="5" r="3" />
-                        <circle cx="6" cy="12" r="3" />
-                        <circle cx="18" cy="19" r="3" />
-                        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-                        <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-                      </svg>
-                    </span>
-                    <span className="text-[11px] font-bold text-ink-primary">共有</span>
-                  </button>
+                          const outUrl = pngUrl || qrDataUrl;
+                          const saved = await saveMediaUrlFile({
+                            url: outUrl,
+                            filename: `komanavi_my_qr_${Date.now()}.png`,
+                            mimeType: 'image/png',
+                            showNativeToast: true,
+                          });
+                          setQrScanStatus(saved ? '画像を保存しました' : '画像を保存できませんでした');
+                        }}
+                        className="rounded-[16px] bg-white py-3.5 px-2 flex flex-col items-center gap-1.5 text-[#191F28] smooth-tap"
+                      >
+                        <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="7 10 12 15 17 10" />
+                          <line x1="12" y1="15" x2="12" y2="3" />
+                        </svg>
+                        <span className="text-[12px] font-semibold">保存</span>
+                      </button>
+                    </div>
 
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(inviteUrl);
-                        setQrScanStatus('招待リンクをコピーしました');
-                      } catch {
-                        setQrScanStatus('リンクのコピーに失敗しました');
-                      }
-                    }}
-                    className="flex flex-col items-center gap-1.5 smooth-tap"
-                  >
-                    <span className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-ink-primary flex items-center justify-center">
-                      <AppIcon name="link" className="w-[18px] h-[18px]" />
-                    </span>
-                    <span className="text-[11px] font-bold text-ink-primary">リンクコピー</span>
-                  </button>
+                    {qrLinkBoxOpen && (
+                      <div className="rounded-[16px] bg-white p-2.5 flex items-center gap-2 anim-fade">
+                        <input
+                          type="url"
+                          value={qrLinkInput}
+                          onChange={(e) => setQrLinkInput(e.target.value)}
+                          placeholder="招待リンクを貼り付け"
+                          className="flex-1 min-w-0 h-10 bg-[#F2F4F6] rounded-[12px] px-3 text-[13px] text-[#191F28] placeholder:text-[#8B95A1] outline-none focus:ring-1 focus:ring-[#191F28]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const parsed = parseFriendInvitePayload(qrLinkInput);
+                            if (!parsed) {
+                              setQrScanStatus('有効な招待リンクではありません');
+                              return;
+                            }
+                            props.onQrFriendAdded(parsed);
+                            setQrLinkInput('');
+                            setQrLinkBoxOpen(false);
+                            setShowQrModal(false);
+                          }}
+                          className="h-10 px-4 rounded-[12px] bg-[#191F28] text-white text-[13px] font-bold shrink-0 smooth-tap"
+                        >
+                          追加
+                        </button>
+                      </div>
+                    )}
 
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      if (!qrDataUrl) return;
-                      const pngUrl = await buildMyQrCardPngDataUrl({
-                        qrDataUrl,
-                        nickname: props.nickname || 'コマナビ生',
-                        uni: props.uni,
-                        faculty: props.faculty,
-                        year: props.year,
-                        themeBg: qrTheme.bg,
-                        themeBorder: qrTheme.border,
-                      });
-                      const outUrl = pngUrl || qrDataUrl;
-                      const saved = await saveMediaUrlFile({
-                        url: outUrl,
-                        filename: `komanavi_my_qr_${Date.now()}.png`,
-                        mimeType: 'image/png',
-                        showNativeToast: true,
-                      });
-                      setQrScanStatus(saved ? 'マイQR画像を保存しました' : '画像を保存できませんでした');
-                    }}
-                    className="flex flex-col items-center gap-1.5 smooth-tap"
-                  >
-                    <span className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-ink-primary flex items-center justify-center">
-                      <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                        <polyline points="7 10 12 15 17 10" />
-                        <line x1="12" y1="15" x2="12" y2="3" />
-                      </svg>
-                    </span>
-                    <span className="text-[11px] font-bold text-ink-primary">画像保存</span>
-                  </button>
+                    {qrScanStatus && (
+                      <p role="status" aria-live="polite" className="text-[12px] font-medium text-[#4E5968] text-center pt-0.5">
+                        {qrScanStatus}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
-                {/* Compact Image Scan + Invite Link Fallback */}
-                <div
-                  className="w-full max-w-[320px] rounded-[18px] px-3.5 py-2.5 space-y-2"
-                  style={{
-                    backgroundColor: qrTheme.cardBg,
-                    border: `1px solid ${qrTheme.border}`,
-                  }}
-                >
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="url"
-                      value={qrLinkInput}
-                      onChange={(e) => setQrLinkInput(e.target.value)}
-                      placeholder="https://komanavi.app/?add_friend=..."
-                      className="flex-1 min-w-0 bg-[var(--kn-surface-subtle)] rounded-xl px-2.5 py-1.5 text-[11px] font-num text-ink-primary outline-none focus:bg-[#FFFFFF] focus:ring-1 focus:ring-[#191F28]"
-                    />
+                {/* Bottom Anchored Primary Scan CTA + Subtle Secondary Actions */}
+                <div className="shrink-0 px-5 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] flex flex-col items-center">
+                  <div className="w-full max-w-[336px] space-y-2.5">
                     <button
                       type="button"
                       onClick={() => {
-                        const parsed = parseFriendInvitePayload(qrLinkInput);
-                        if (!parsed) {
-                          setQrScanStatus('有効な招待リンクではありません');
-                          return;
-                        }
-                        props.onQrFriendAdded(parsed);
-                        setQrLinkInput('');
-                        setShowQrModal(false);
+                        setQrScanStatus(null);
+                        setQrCameraOn(true);
                       }}
-                      className="px-3 py-1.5 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0 smooth-tap"
+                      className="w-full h-12 rounded-[16px] bg-[#191F28] text-white text-[15px] font-bold flex items-center justify-center gap-2 smooth-tap"
                     >
-                      追加
+                      <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+                        <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+                        <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+                        <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+                        <rect x="7" y="7" width="4" height="4" rx="0.5" />
+                        <rect x="13" y="7" width="4" height="4" rx="0.5" />
+                        <rect x="7" y="13" width="4" height="4" rx="0.5" />
+                        <path d="M13 13h4v4h-4z" />
+                      </svg>
+                      <span>QRコードをスキャン</span>
                     </button>
-                    <label className="px-2.5 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-ink-primary cursor-pointer shrink-0 inline-flex items-center gap-1 smooth-tap">
-                      <AppIcon name="image" className="w-3.5 h-3.5" />
-                      <span>画像</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          if (!file) return;
-                          try {
-                            const bmpUrl = URL.createObjectURL(file);
-                            const img = new Image();
-                            img.onload = () => {
-                              try {
-                                const maxDim = 960;
-                                const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
-                                const w = Math.max(1, Math.round(img.naturalWidth * scale));
-                                const h = Math.max(1, Math.round(img.naturalHeight * scale));
-                                const canvas = document.createElement('canvas');
-                                canvas.width = w;
-                                canvas.height = h;
-                                const ctx = canvas.getContext('2d');
-                                if (!ctx) {
-                                  setQrScanStatus('画像を解析できませんでした');
-                                  return;
-                                }
-                                ctx.drawImage(img, 0, 0, w, h);
-                                const data = ctx.getImageData(0, 0, w, h);
-                                const decoded = jsQR(data.data, w, h);
-                                if (decoded?.data) {
-                                  const parsed = parseFriendInvitePayload(decoded.data);
-                                  if (parsed) {
-                                    props.onQrFriendAdded(parsed);
-                                    setQrScanStatus(`✓ ${parsed.name}さんを友だち追加しました`);
-                                    setShowQrModal(false);
-                                    return;
-                                  }
-                                  setQrLinkInput(decoded.data);
-                                  setQrScanStatus('招待リンクを確認してください');
-                                  return;
-                                }
-                                setQrScanStatus('画像内のQRコードを検出できませんでした');
-                              } finally {
-                                URL.revokeObjectURL(bmpUrl);
-                              }
-                            };
-                            img.onerror = () => {
-                              URL.revokeObjectURL(bmpUrl);
-                              setQrScanStatus('画像ファイルを読み込めませんでした');
-                            };
-                            img.src = bmpUrl;
-                          } catch {
-                            setQrScanStatus('画像の解析中にエラーが発生しました');
-                          }
+
+                    <div className="flex items-center justify-center gap-5 text-[12px] font-medium text-[#6B7684]">
+                      <label className="cursor-pointer py-1 hover:text-[#191F28] transition-colors smooth-tap">
+                        <span>画像から読み取る</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (file) handleDecodeQrImageFile(file, false);
+                          }}
+                        />
+                      </label>
+                      <span className="text-[#D1D6DB]">|</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQrScanStatus(null);
+                          setQrLinkBoxOpen((prev) => !prev);
                         }}
-                      />
-                    </label>
+                        className="py-1 hover:text-[#191F28] transition-colors smooth-tap"
+                      >
+                        {qrLinkBoxOpen ? 'リンク入力を閉じる' : '招待リンクを入力'}
+                      </button>
+                    </div>
                   </div>
-                  {qrScanStatus && (
-                    <p className="text-[11px] text-[#029359] font-semibold text-center">{qrScanStatus}</p>
-                  )}
                 </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        </ModalPortal>
       )}
 
       {showSupportModal && (

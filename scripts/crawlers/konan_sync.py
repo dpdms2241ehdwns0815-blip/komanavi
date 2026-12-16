@@ -159,6 +159,17 @@ async def _crawl_konan_async(
                 """() => Array.from(document.querySelectorAll("select[id='funcForm:cgksSearchType0_input'] option"))
                     .map(o => [(o.value || '').trim(), (o.textContent || '').replace(/\\s+/g, ' ').trim()])"""
             )
+            gakki_vals: List[str] = await boot_page.evaluate(
+                """() => Array.from(document.querySelectorAll("select[id='funcForm:kaikoGakki_input'] option"))
+                    .map(o => (o.value || '').trim()).filter(Boolean)"""
+            ) or ["01", "02"]
+            jugyo_ids: List[int] = await boot_page.evaluate(
+                """() => Array.from(document.querySelectorAll("input[id^='funcForm:jugyoKbnList:']"))
+                    .map(el => {
+                        const m = (el.id || '').match(/:(\\d+)$/);
+                        return m ? parseInt(m[1], 10) : null;
+                    }).filter(v => v !== null)"""
+            ) or [5, 6]
             faculty_opts = extract_unipa_faculty_options(raw_cgks, univ_id=UNIV_ID)
             faculty_label_map: Dict[str, str] = {val: lbl for val, lbl in faculty_opts}
 
@@ -177,7 +188,7 @@ async def _crawl_konan_async(
                 elif jb_vals:
                     init_tasks = [("", jb, "", None, None) for jb in jb_vals]
                 else:
-                    init_tasks = [("", "", "", "yobi", yi) for yi in range(7)] + [("", "", "", "jugyoKbn", 5), ("", "", "", "jugyoKbn", 6)]
+                    init_tasks = [("", "", "", "yobi", yi) for yi in range(7)] + [("", "", "", "jugyoKbn", ji) for ji in jugyo_ids]
 
             for item in init_tasks:
                 if item not in seen_queries:
@@ -186,16 +197,23 @@ async def _crawl_konan_async(
 
             worker_count = 1 if len(init_tasks) <= 1 or max_pages > 0 else min(2, len(init_tasks))
             observed_once = False
+            in_flight = 0
+
+            async def _new_worker_session() -> Tuple[Any, Any]:
+                ctx = await browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
+                await _install_routes(ctx)
+                pg = await ctx.new_page()
+                pg.set_default_timeout(30000)
+                return ctx, pg
 
             async def _worker(worker_id: int) -> None:
-                nonlocal details_attempted, observed_once
-                w_ctx = primary_ctx if worker_id == 0 else await browser.new_context(
-                    locale="ja-JP", viewport={"width": 1440, "height": 1100}
-                )
-                if worker_id != 0:
-                    await _install_routes(w_ctx)
-                w_pg = boot_page if worker_id == 0 else await w_ctx.new_page()
-                w_pg.set_default_timeout(25000)
+                nonlocal details_attempted, observed_once, in_flight
+                owns_ctx = worker_id != 0
+                if worker_id == 0:
+                    w_ctx, w_pg = primary_ctx, boot_page
+                else:
+                    w_ctx, w_pg = await _new_worker_session()
+                w_pg.set_default_timeout(30000)
                 need_reload = worker_id != 0
 
                 try:
@@ -203,17 +221,30 @@ async def _crawl_konan_async(
                         try:
                             cgks_val, jb_val, gk_val, extra_kind, extra_val = queue.get_nowait()
                         except asyncio.QueueEmpty:
+                            if in_flight > 0:
+                                await asyncio.sleep(0.25)
+                                continue
                             break
+                        in_flight += 1
                         try:
                             q_key = (cgks_val, jb_val, gk_val, extra_kind, extra_val)
                             fac_label = faculty_label_map.get(cgks_val) if cgks_val else None
                             search_ok = False
                             hit_over_1000 = False
-                            for s_try in range(2):
+                            for s_try in range(3):
                                 try:
                                     if need_reload or s_try > 0:
+                                        if s_try > 0:
+                                            # Full BrowserContext reboot clears corrupted UNIPA JSESSIONID / rx-loginKey
+                                            if owns_ctx and w_ctx is not None:
+                                                try:
+                                                    await w_ctx.close()
+                                                except Exception:
+                                                    pass
+                                            w_ctx, w_pg = await _new_worker_session()
+                                            owns_ctx = True
                                         await w_pg.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
-                                        await w_pg.locator("[id='funcForm:search']").wait_for(timeout=30000)
+                                        await w_pg.locator("[id='funcForm:search']").wait_for(timeout=45000)
                                     need_reload = False
                                     cb_id = (
                                         f"funcForm:yobiList:{extra_val}"
@@ -258,7 +289,7 @@ async def _crawl_konan_async(
                                         timeout=25000,
                                     )
                                     body_txt = await w_pg.locator("body").inner_text() or ""
-                                    if "1000件を超えた" in body_txt:
+                                    if any(tok in body_txt for tok in ("1000件を超えた", "上限を超え")):
                                         hit_over_1000 = True
                                         break
                                     if "通信中にエラー" in body_txt or "セッション" in body_txt:
@@ -274,23 +305,18 @@ async def _crawl_konan_async(
                                     break
                                 except (PlaywrightTimeoutError, PlaywrightError):
                                     need_reload = True
-                                    if s_try == 0:
-                                        try:
-                                            await w_pg.close()
-                                            w_pg = await w_ctx.new_page()
-                                            w_pg.set_default_timeout(25000)
-                                        except Exception:
-                                            pass
+                                    if s_try < 2:
+                                        await asyncio.sleep(1.5 * (s_try + 1))
                                     else:
-                                        print(f"  [KONAN-WARN] partition={q_key} failed after 2 attempts", flush=True)
+                                        print(f"  [KONAN-WARN] partition={q_key} failed after 3 attempts", flush=True)
 
                             if hit_over_1000:
                                 sub_tasks: List[Tuple[str, str, str, Optional[str], Optional[int]]] = []
                                 if not gk_val:
-                                    sub_tasks = [(cgks_val, jb_val, gk_sub, extra_kind, extra_val) for gk_sub in ("01", "02")]
+                                    sub_tasks = [(cgks_val, jb_val, gk_sub, extra_kind, extra_val) for gk_sub in gakki_vals]
                                 elif extra_kind is None:
                                     sub_tasks = [(cgks_val, jb_val, gk_val, "yobi", yi) for yi in range(7)] + [
-                                        (cgks_val, jb_val, gk_val, "jugyoKbn", kb) for kb in (5, 6)
+                                        (cgks_val, jb_val, gk_val, "jugyoKbn", kb) for kb in jugyo_ids
                                     ]
                                 for st_item in sub_tasks:
                                     if st_item not in seen_queries:
@@ -301,6 +327,7 @@ async def _crawl_konan_async(
                                 continue
 
                             pg_no = 1
+                            seen_page_sigs: Set[str] = set()
                             while True:
                                 row_items = await w_pg.evaluate(
                                     """() => Array.from(document.querySelectorAll("div.ui-datatable table tr")).map(tr => {
@@ -311,6 +338,10 @@ async def _crawl_konan_async(
                                 )
                                 if not row_items:
                                     break
+                                p_sig = f"{row_items[0]['id']}:{row_items[0]['link_text']}:{len(row_items)}"
+                                if p_sig in seen_page_sigs:
+                                    break
+                                seen_page_sigs.add(p_sig)
                                 diag["pages_crawled"] += 1
 
                                 pending_konan: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
@@ -334,15 +365,17 @@ async def _crawl_konan_async(
                                         details_attempted += 1
                                         pending_konan.append((item, collected[code]))
 
-                                if pending_konan:
+                                # Batch-fetch details in safe 40-course JSF chunks
+                                for off in range(0, len(pending_konan), 40):
+                                    chunk_konan = pending_konan[off : off + 40]
                                     started_batch = time.monotonic()
                                     try:
                                         jsf_texts = await w_pg.evaluate(
-                                            _UNIPA_JSF_FETCH_SCRIPT, [it["id"] for it, _ in pending_konan]
+                                            _UNIPA_JSF_FETCH_SCRIPT, [it["id"] for it, _ in chunk_konan]
                                         ) or {}
                                     except Exception:
                                         jsf_texts = {}
-                                    for item, parsed_course in pending_konan:
+                                    for item, parsed_course in chunk_konan:
                                         dlg_txt = jsf_texts.get(item["id"], "")
                                         if dlg_txt and len(dlg_txt.strip()) > 120:
                                             base.enrich_course_with_detail_text(parsed_course, dlg_txt, detail_url=ENTRY_URL)
@@ -383,9 +416,16 @@ async def _crawl_konan_async(
                                                 pass
                                 if max_pages > 0 and pg_no >= max_pages:
                                     break
-                                next_btn = w_pg.locator("div.ui-paginator a.ui-paginator-next:not(.ui-state-disabled)").first
+                                next_btn = w_pg.locator(".ui-paginator-next:not(.ui-state-disabled):visible").first
                                 if await next_btn.count() == 0:
                                     break
+                                old_pag = ""
+                                pag_loc = w_pg.locator(".ui-paginator-current:visible").first
+                                if await pag_loc.count() > 0:
+                                    try:
+                                        old_pag = (await pag_loc.inner_text() or "").strip()
+                                    except Exception:
+                                        old_pag = ""
                                 try:
                                     async with w_pg.expect_response(_is_unipa_post, timeout=35000):
                                         await next_btn.click()
@@ -393,16 +433,29 @@ async def _crawl_konan_async(
                                         "() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()",
                                         timeout=25000,
                                     )
+                                    if old_pag:
+                                        try:
+                                            await w_pg.wait_for_function(
+                                                "(old) => { const el = document.querySelector('.ui-paginator-current'); return el && el.textContent.trim() !== old; }",
+                                                arg=old_pag,
+                                                timeout=10000,
+                                            )
+                                        except PlaywrightTimeoutError:
+                                            pass
                                 except (PlaywrightTimeoutError, PlaywrightError):
                                     break
                                 pg_no += 1
                                 if delay > 0:
                                     await asyncio.sleep(min(delay, 0.25))
                         finally:
+                            in_flight -= 1
                             queue.task_done()
                 finally:
-                    if worker_id != 0:
-                        await w_ctx.close()
+                    if owns_ctx and w_ctx is not None:
+                        try:
+                            await w_ctx.close()
+                        except Exception:
+                            pass
 
             await asyncio.gather(*(_worker(wid) for wid in range(worker_count)))
         finally:

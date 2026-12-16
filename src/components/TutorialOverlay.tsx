@@ -158,10 +158,10 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     tag: '出欠・課題',
     title: '④ 出欠と課題を記録する',
     speech: '出席・遅刻・欠席と課題の締切を授業ごとに管理できます。',
-    speechAfter: '欠席カウントを更新しました。授業ごとの出欠と課題の締切をまとめて管理できます。',
+    speechAfter: '欠席カウントを更新しました。上のタブは左右スワイプでも切り替えられます。',
     explainLines: [
-      '遅刻3回＝欠席1回換算で、\n残りの欠席可能数が分かります。',
-      '課題の締切も同じ画面で管理でき、\n試したカウントは終了時に元へ戻ります。',
+      '遅刻3回＝欠席1回換算で、\n残りの欠席可能数がひと目で分かります。',
+      '講義詳細は「管理・AI対策・レビュー」の3タブ構成。\n画面の左右スワイプでもサクッと切り替えられますよ。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: true,
@@ -171,7 +171,7 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
       {
         targetId: 'tutorial-attendance-plus',
         dialogueLines: [
-          '出欠カウントや課題の締切も\n授業ごとに記録できます。',
+          '「管理」タブで出欠や課題の締切を\n授業ごとに記録できます。',
           '欠席の横の「＋」をタップ。',
         ],
         prompt: '欠席の「＋」をタップします',
@@ -183,11 +183,11 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     id: 'past_exam_ai',
     chapterIdx: 1,
     chapterTag: '試験対策',
-    targetId: 'tutorial-past-exam-more',
+    targetId: 'tutorial-detail-tab-ai',
     tag: '試験対策',
-    title: '⑤ 試験対策を見る',
-    speech: 'シラバスと受講生の声から、試験対策を8項目にまとめています。',
-    speechAfter: '8項目すべてが開きました。出題形式や持込条件を確認でき、今期の受講生メモが集まると最新情報も反映されます。',
+    title: '⑤ AI対策を見る',
+    speech: '「AI対策」タブで、試験対策8項目とAIチューターをまとめて使えます。',
+    speechAfter: '8項目すべてが開きました。出題形式や持込条件を確認でき、今期の受講生メモも反映されます。',
     explainLines: [
       '出題形式・論点・持込条件・時間配分を、\n試験前に見返しやすい8項目に整理しました。',
       '今期の受講生メモが3件以上集まると、\n最新の変更点もすぐ反映されますよ。',
@@ -198,9 +198,17 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     whatIsIt: 'シラバスと受講生の声をもとに、試験形式や対策ポイントを8つに整理します。',
     subActions: [
       {
+        targetId: 'tutorial-detail-tab-ai',
+        dialogueLines: [
+          '次は「AI対策」タブを見てみましょう。\n上の「AI対策」をタップ。',
+        ],
+        prompt: '「AI対策」タブをタップします',
+        tapLabel: '「AI対策」タブをタップ',
+      },
+      {
         targetId: 'tutorial-past-exam-more',
         dialogueLines: [
-          '「過去問傾向・試験対策 8項目」に\n対策ポイントがまとまっています。',
+          '「過去問傾向・AI試験対策」に\n対策ポイントがまとまっています。',
           '「もっと見る ∨」をタップ。',
         ],
         prompt: '「もっと見る ∨」をタップします',
@@ -216,15 +224,15 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     tag: 'AIチューター',
     title: '⑥ AIチューターに聞く',
     speech: '授業の評価基準に合わせて、試験やレポートの相談ができます。',
-    speechAfter: '回答を表示しました。自分のAI APIキーはマイページから設定できます。',
+    speechAfter: '回答を表示しました。APIキーなしでもChatGPT・Gemini等にそのまま開けます。',
     explainLines: [
       '講義の評価基準や試験の傾向に合わせて、\n対策の優先順位をわかりやすく答えます。',
-      '自分のAI APIキーはマイページからいつでも登録できますよ。',
+      'APIキーがなくても、下のボタンからプロンプトをコピーして\nChatGPT・Gemini・Claude等へそのまま開けますよ。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: true,
     needsRecovery: true,
-    whatIsIt: '評価基準や試験傾向に合わせて、試験対策やレポートを質問できます。',
+    whatIsIt: '評価基準や試験傾向に合わせて質問でき、自分のAIアプリにもそのまま送れます。',
     subActions: [
       {
         targetId: 'tutorial-ai-tutor-sample',
@@ -246,34 +254,42 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     ],
     sequentialPopups: [
       {
-        badge: '自分のAI APIキーでできること',
-        heading: 'マイページからのAI APIキー連携 (Gemini / OpenAI)',
-        detail: '① 講義ごとの試験対策・レポート相談 ② スクショ・PDFの時間割AI自動取込が使えます。キーは端末内にのみ保存されます。',
+        badge: '自分のAIアプリ・APIキー連携',
+        heading: 'ChatGPT・Gemini等へのワンタップ送信 & API連携',
+        detail: 'APIキーなしでも「自分のAIアプリで聞く」から講義情報ごとコピーして開けます。マイページでAPIキーを登録すればアプリ内完結で回答できます。',
       },
     ],
   },
   {
     id: 'professor_pentagon',
     chapterIdx: 1,
-    chapterTag: '教授評価',
-    targetId: 'tutorial-prof-profile-btn',
-    tag: '教員評価',
-    title: '⑦ 教員評価を見る',
-    speech: '先生の5軸評価と指導スタイルを確認できます。',
+    chapterTag: 'レビュー・教授評価',
+    targetId: 'tutorial-detail-tab-reviews',
+    tag: 'レビュー・教員評価',
+    title: '⑦ レビューと教員評価を見る',
+    speech: '「レビュー」タブで先輩の声と先生の5軸評価を確認できます。',
     speechAfter: '教授プロフィールを開きました。担当科目の傾向を比べられます。',
     explainLines: [
       '伝達力・対応・公平性・指導力・対策のしやすさを\n5項目の評価グラフで見比べられます。',
-      '同じ先生が担当している他の講義も確認できます。',
+      '同じ先生が担当している他の講義や\n先輩レビューも「レビュー」タブにまとまっています。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
     needsRecovery: true,
-    whatIsIt: '先生ごとの5軸チャートと指導スタイルを、担当科目まとめて確認できます。',
+    whatIsIt: '「レビュー」タブから先輩の評価や先生ごとの5軸チャートを確認できます。',
     subActions: [
+      {
+        targetId: 'tutorial-detail-tab-reviews',
+        dialogueLines: [
+          '次は「レビュー」タブへ移ります。\n上の「レビュー」をタップ。',
+        ],
+        prompt: '「レビュー」タブをタップします',
+        tapLabel: '「レビュー」タブをタップ',
+      },
       {
         targetId: 'tutorial-prof-profile-btn',
         dialogueLines: [
-          '先生によってスタイルも変わります。\n「教授プロフィール ›」をタップ。',
+          '先生ごとの傾向もチェックできます。\n「教授プロフィール ›」をタップ。',
         ],
         prompt: '「教授プロフィール ›」をタップします',
         tapLabel: '「教授プロフィール ›」をタップ',
@@ -342,8 +358,8 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
     speech: '8つの公式掲示板とミニ板で、授業の質問や取引ができます。',
     speechAfter: '人気順に並びました。よく使う板は「最近訪問」や「お気に入り」にまとまります。',
     explainLines: [
-      '「8つの公式掲示板」に加えて、投稿時に時間割の\n「#講義名」タグを付けるとタップで授業ごとに絞り込めます。',
-      'フリマは「募集中 → 取引中 → 取引完了」を切り替えられ、\nテーマごとの「ミニ板」も開設できます。',
+      '8つの公式掲示板と「#講義名」タグに加えて、\nホームでは登録キャンパスの学食・休講・交通遅延も確認できます。',
+      'フリマは「募集中 → 取引中 → 取引完了」を切り替えられ、\nテーマごとの「ミニ板」も開設できますよ。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
@@ -633,9 +649,17 @@ const GUEST_STEP_OVERRIDES: Record<string, GuestStepOverride> = {
     keepOverlayOnAdvance: false,
     explainLines: [
       '試験形式や重点ポイントを8項目で確認できます。\nAI分析はゲスト1日5回まで利用できます。',
-      '.ac.jpで会員登録すると1日10回まで増えて、\nAIチューターへの質問も使えます。',
+      '同じタブの「マイAIチューター」から、\nChatGPT・Gemini等へプロンプトをそのまま送ることもできますよ。',
     ],
     subActions: [
+      {
+        targetId: 'tutorial-detail-tab-ai',
+        dialogueLines: [
+          '「AI対策」タブで試験対策を見られます。\n上の「AI対策」をタップ。',
+        ],
+        prompt: '「AI対策」タブをタップします',
+        tapLabel: '「AI対策」タブをタップ',
+      },
       {
         targetId: 'tutorial-past-exam-more',
         dialogueLines: [
@@ -840,7 +864,7 @@ function useTutorialPopOut() {
       lockKeyRef.current = key;
       setExiting(true);
       setMaskExiting(opts?.withMask ?? true);
-      timerRef.current = window.setTimeout(finish, 150);
+      timerRef.current = window.setTimeout(finish, 210);
     },
     [finish]
   );
@@ -897,7 +921,7 @@ function useTutorialBeatPop() {
       nextRef.current = next;
       lockKeyRef.current = key;
       setBeatExiting(true);
-      timerRef.current = window.setTimeout(finishBeat, 125);
+      timerRef.current = window.setTimeout(finishBeat, 170);
     },
     [finishBeat]
   );
@@ -1050,6 +1074,14 @@ interface SpotlightBox {
   sheetTop?: number;
 }
 
+const TUTORIAL_CHAPTER_LABELS: Record<number, string> = {
+  0: 'ホーム・掲示板',
+  1: '時間割',
+  2: 'トーク',
+  3: 'マップ',
+  4: 'コマ友',
+};
+
 export function TutorialLiveCoachHud({
   steps,
   isGuest = false,
@@ -1088,7 +1120,11 @@ export function TutorialLiveCoachHud({
   const { exiting, maskExiting, popOut, cancel: cancelPopOut, onAnimationEnd } = useTutorialPopOut();
   const { beatExiting, triggerBeatPop, cancelBeatPop, onBeatAnimationEnd } = useTutorialBeatPop();
   const previousChapterRef = useRef(chapterIdx);
-  const [chapterEffect, setChapterEffect] = useState<{ key: number; direction: 'forward' | 'back' } | null>(null);
+  const [chapterEffect, setChapterEffect] = useState<{
+    key: number;
+    direction: 'forward' | 'back';
+    label: string | null;
+  } | null>(null);
 
   useEffect(() => {
     prefetchTutorialSheets();
@@ -1105,8 +1141,17 @@ export function TutorialLiveCoachHud({
   useLayoutEffect(() => {
     const direction = getTutorialChapterDirection(previousChapterRef.current, chapterIdx);
     previousChapterRef.current = chapterIdx;
-    if (direction) setChapterEffect((effect) => ({ key: (effect?.key ?? 0) + 1, direction }));
+    if (direction) {
+      const label = chapterIdx !== undefined ? (TUTORIAL_CHAPTER_LABELS[chapterIdx] ?? null) : null;
+      setChapterEffect((effect) => ({ key: (effect?.key ?? 0) + 1, direction, label }));
+    }
   }, [chapterIdx]);
+
+  useEffect(() => {
+    if (!chapterEffect) return;
+    const timer = window.setTimeout(() => setChapterEffect(null), 920);
+    return () => window.clearTimeout(timer);
+  }, [chapterEffect]);
 
   const step = effectiveSteps[stepIdx] ?? effectiveSteps[0] ?? INTERACTIVE_TUTORIAL_STEPS[0];
   const isLast = stepIdx >= effectiveSteps.length - 1;
@@ -1176,7 +1221,7 @@ export function TutorialLiveCoachHud({
     let smoothScrollUntilMs = 0;
     let smoothScrollStableFrames = 0;
     let previousRect: DOMRect | null = null;
-    let motionFrames = 0;
+    let motionStartedAt = 0;
     let stableFrames = 0;
     let missingStartedAt = 0;
     let animStartedAt = 0;
@@ -1203,7 +1248,7 @@ export function TutorialLiveCoachHud({
           .find((el) => Boolean(modalRoot && modalRoot.contains(el))) ?? candidates[0];
       if (!target) {
         if (!missingStartedAt) missingStartedAt = performance.now();
-        if (performance.now() - missingStartedAt < 1300) {
+        if (performance.now() - missingStartedAt < 1600) {
           scheduleMeasure();
           return;
         }
@@ -1230,7 +1275,7 @@ export function TutorialLiveCoachHud({
         aligned = false;
         smoothScrollUntilMs = 0;
         previousRect = null;
-        motionFrames = 0;
+        motionStartedAt = 0;
         stableFrames = 0;
       }
 
@@ -1241,7 +1286,7 @@ export function TutorialLiveCoachHud({
       if (scroller && needsScrollAlign && (!aligned || !scrollLockedRef.current)) {
         scrollLockedRef.current = false;
         aligned = true;
-        smoothScrollUntilMs = performance.now() + 400;
+        smoothScrollUntilMs = performance.now() + 420;
         smoothScrollStableFrames = 0;
         const targetTop = scroller.scrollTop + rect.top - clip.top - (clip.height - rect.height) / 2;
         scroller.scrollTo({
@@ -1273,11 +1318,11 @@ export function TutorialLiveCoachHud({
         smoothScrollUntilMs = 0;
         smoothScrollStableFrames = 0;
         previousRect = null;
-        motionFrames = 0;
+        motionStartedAt = 0;
         stableFrames = 0;
       }
 
-      // Hold placement while an entrance animation (e.g. sheetUp, modalPop, screenSlide) is running on the target or its modal sheet container
+      // Hold placement while an entrance or chapter-slide animation is running on the target or its ancestors
       let entranceAnimating = false;
       let animCursor: HTMLElement | null = target;
       while (animCursor && animCursor !== shell) {
@@ -1296,7 +1341,7 @@ export function TutorialLiveCoachHud({
       }
       if (entranceAnimating) {
         if (!animStartedAt) animStartedAt = performance.now();
-        if (performance.now() - animStartedAt < 240) {
+        if (performance.now() - animStartedAt < 400) {
           stableFrames = 0;
           scheduleMeasure();
           return;
@@ -1353,12 +1398,13 @@ export function TutorialLiveCoachHud({
       previousRect = rect;
       if (delta < 0.8) {
         stableFrames += 1;
-        motionFrames = 0;
+        motionStartedAt = 0;
         if (stableFrames >= 2) return true;
       } else {
         stableFrames = 0;
-        if (++motionFrames >= 28) {
-          motionFrames = 0;
+        if (!motionStartedAt) motionStartedAt = performance.now();
+        if (performance.now() - motionStartedAt >= 750) {
+          motionStartedAt = 0;
           return true;
         }
       }
@@ -1478,6 +1524,22 @@ export function TutorialLiveCoachHud({
 
   useEffect(() => {
     let advanceFrame: number | null = null;
+    let settleTimer: number | null = null;
+    let safetyResetTimer: number | null = null;
+    const clearPending = () => {
+      if (advanceFrame !== null) {
+        window.cancelAnimationFrame(advanceFrame);
+        advanceFrame = null;
+      }
+      if (settleTimer !== null) {
+        window.clearTimeout(settleTimer);
+        settleTimer = null;
+      }
+      if (safetyResetTimer !== null) {
+        window.clearTimeout(safetyResetTimer);
+        safetyResetTimer = null;
+      }
+    };
     const finish = () => {
       tappedGuardRef.current = true;
       onMarkRef.current(step.id);
@@ -1500,7 +1562,15 @@ export function TutorialLiveCoachHud({
     const onSampleApplied = () => {
       if (activeTargetId === 'tutorial-import-apply-btn' && !tappedGuardRef.current) {
         tappedGuardRef.current = true;
-        popOut(finish, { lockKey: `sample-apply:${step.id}`, force: true });
+        popOut(
+          () => {
+            settleTimer = window.setTimeout(() => {
+              settleTimer = null;
+              finish();
+            }, 220);
+          },
+          { lockKey: `sample-apply:${step.id}`, force: true }
+        );
       }
     };
     const onClick = (event: MouseEvent) => {
@@ -1525,15 +1595,42 @@ export function TutorialLiveCoachHud({
           y: box.top + box.height / 2,
         });
       }
-      const safetyResetTimer = window.setTimeout(() => {
+      const isFinalSubAction = displayedSubIdx + 1 >= step.subActions.length;
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const settleDelayMs = reducedMotion
+        ? 0
+        : isFinalSubAction
+          ? step.mode === 'action'
+            ? 280
+            : 140
+          : 110;
+
+      safetyResetTimer = window.setTimeout(() => {
+        safetyResetTimer = null;
         tappedGuardRef.current = false;
-      }, 900);
+      }, 1500);
       advanceFrame = window.requestAnimationFrame(() => {
         advanceFrame = null;
         popOut(
           () => {
-            window.clearTimeout(safetyResetTimer);
-            advanceStepAction();
+            if (settleDelayMs <= 0) {
+              if (safetyResetTimer !== null) {
+                window.clearTimeout(safetyResetTimer);
+                safetyResetTimer = null;
+              }
+              advanceStepAction();
+              return;
+            }
+            settleTimer = window.setTimeout(() => {
+              settleTimer = null;
+              if (safetyResetTimer !== null) {
+                window.clearTimeout(safetyResetTimer);
+                safetyResetTimer = null;
+              }
+              advanceStepAction();
+            }, settleDelayMs);
           },
           { lockKey: `target:${step.id}:${displayedSubIdx}`, force: true }
         );
@@ -1543,7 +1640,7 @@ export function TutorialLiveCoachHud({
     window.addEventListener('komanavi-tutorial-sample-read-done', onSampleReadDone);
     window.addEventListener('komanavi-tutorial-sample-applied', onSampleApplied);
     return () => {
-      if (advanceFrame !== null) window.cancelAnimationFrame(advanceFrame);
+      clearPending();
       document.removeEventListener('click', onClick, true);
       window.removeEventListener('komanavi-tutorial-sample-read-done', onSampleReadDone);
       window.removeEventListener('komanavi-tutorial-sample-applied', onSampleApplied);
@@ -1574,8 +1671,27 @@ export function TutorialLiveCoachHud({
         style={{ contain: 'layout style paint' }}
       >
         {chapterEffect && (
-          <div key={chapterEffect.key} aria-hidden="true" data-direction={chapterEffect.direction}
-            className="absolute inset-0 pointer-events-none tutorial-chapter-transition" />
+          <>
+            <div
+              key={`sweep:${chapterEffect.key}`}
+              aria-hidden="true"
+              data-direction={chapterEffect.direction}
+              className="absolute inset-0 pointer-events-none tutorial-chapter-transition"
+            />
+            {chapterEffect.label && (
+              <div
+                key={`pill:${chapterEffect.key}`}
+                aria-hidden="true"
+                onAnimationEnd={() => setChapterEffect(null)}
+                className="absolute inset-x-0 top-[max(14px,calc(var(--sat)+8px))] flex justify-center pointer-events-none z-20"
+              >
+                <span className="tutorial-chapter-pill px-3.5 py-1.5 rounded-full bg-[#191F28] text-white text-[12px] font-bold shadow-[0_8px_20px_rgba(25,31,40,0.22)] inline-flex items-center gap-1.5">
+                  <span>{chapterEffect.direction === 'forward' ? '→' : '←'}</span>
+                  <span>{chapterEffect.label}へ移動</span>
+                </span>
+              </div>
+            )}
+          </>
         )}
         {tapBurst && (
           <div
@@ -1586,65 +1702,61 @@ export function TutorialLiveCoachHud({
             style={{ left: `${tapBurst.x}px`, top: `${tapBurst.y}px` }}
           />
         )}
-        {/* Synchronized Target Highlight (Crisp brand ring + breathing halo) */}
-        {phase === 'prompt' && box && readyForTargetTap && (() => {
-          const nearTop = box.top < 14;
-          const nearRight = box.shellW > 0 && box.left + box.width > box.shellW - 14;
-          const nearLeft = box.left < 14;
-          const nearBottom = box.shellH > 0 && box.top + box.height > box.shellH - 14;
-          const topRightCls = nearTop || nearRight ? 'top-0.5 right-0.5' : '-top-1.5 -right-1.5';
-          const bottomLeftCls = nearBottom || nearLeft ? 'bottom-0.5 left-0.5' : '-bottom-1.5 -left-1.5';
-          return (
-          <div
-            key={`spot:${step.id}:${displayedSubIdx}:${activeTargetId}`}
-            className="absolute pointer-events-none rounded-2xl tutorial-ring-static tutorial-fade-layer tutorial-spot-enter"
-            style={{
-              left: `${box.left}px`,
-              top: `${box.top}px`,
-              width: `${box.width}px`,
-              height: `${box.height}px`,
-              willChange: 'opacity, scale',
-              backfaceVisibility: 'hidden',
-            }}
-          >
-            <span aria-hidden="true" className="tutorial-ring-halo" />
-            <svg
-              className={`absolute ${topRightCls} tutorial-sparkle-twinkle`}
-              style={{ color: '#3182F6' }}
-              viewBox="0 0 24 24"
-              fill="currentColor"
+        {/* Soft 4-panel spotlight focus scrim + crisp brand ring (stays mounted through exit fade) */}
+        {phase === 'prompt' && box && placementReady && !hasMoreDialogueBeats && (
+          <>
+            <div
+              key={`scrim:${step.id}:${displayedSubIdx}:${activeTargetId}`}
               aria-hidden="true"
+              className={`absolute inset-0 pointer-events-none ${exiting ? 'tutorial-mask-leave' : 'tutorial-mask-reveal'}`}
             >
-              <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
-            </svg>
-            <svg
-              className={`absolute ${bottomLeftCls} tutorial-sparkle-twinkle`}
-              style={{ color: '#03B26C' }}
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
+              <div
+                className="absolute inset-x-0 top-0 bg-[#191F28]/24"
+                style={{ height: `${Math.max(0, box.top)}px` }}
+              />
+              <div
+                className="absolute left-0 bg-[#191F28]/24"
+                style={{
+                  top: `${Math.max(0, box.top)}px`,
+                  width: `${Math.max(0, box.left)}px`,
+                  height: `${Math.max(0, box.height)}px`,
+                }}
+              />
+              <div
+                className="absolute right-0 bg-[#191F28]/24"
+                style={{
+                  top: `${Math.max(0, box.top)}px`,
+                  left: `${Math.max(0, box.left + box.width)}px`,
+                  height: `${Math.max(0, box.height)}px`,
+                }}
+              />
+              <div
+                className="absolute inset-x-0 bottom-0 bg-[#191F28]/24"
+                style={{ top: `${Math.max(0, box.top + box.height)}px` }}
+              />
+            </div>
+            <div
+              key={`spot:${step.id}:${displayedSubIdx}:${activeTargetId}`}
+              className={`absolute pointer-events-none rounded-2xl tutorial-ring-static tutorial-fade-layer ${
+                exiting ? 'tutorial-spot-leave' : 'tutorial-spot-enter'
+              }`}
+              style={{
+                left: `${box.left}px`,
+                top: `${box.top}px`,
+                width: `${box.width}px`,
+                height: `${box.height}px`,
+                willChange: 'opacity, scale',
+                backfaceVisibility: 'hidden',
+              }}
             >
-              <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
-            </svg>
-            <span
-              className={`absolute top-[calc(50%-3px)] ${nearRight ? 'right-0.5' : '-right-1.5'} w-1.5 h-1.5 rounded-full bg-[#3182F6] tutorial-orbit-dot`}
-              style={{ animationDelay: '100ms, 100ms' }}
-            />
-            <span
-              className={`absolute ${nearBottom ? 'bottom-0.5' : '-bottom-1'} right-3 w-1.5 h-1.5 rounded-full bg-brand tutorial-orbit-dot`}
-              style={{ animationDelay: '180ms, 180ms' }}
-            />
-            <span
-              className={`absolute ${nearTop ? 'top-0.5' : '-top-1'} right-4 w-1.5 h-1.5 rounded-full bg-[#03B26C] tutorial-orbit-dot`}
-              style={{ animationDelay: '260ms, 260ms' }}
-            />
-          </div>
-          );
-        })()}
+              <span aria-hidden="true" className="tutorial-ring-halo" />
+            </div>
+          </>
+        )}
 
-        {phase === 'prompt' && !sampleDialogStep && placementReady && (
+        {phase === 'prompt' && !sampleDialogStep && (
           <div
-            key={`hud:${step.id}:${displayedSubIdx}`}
+            key="tutorial-hud-dock"
             data-tutorial-hud="true"
             style={(() => {
               const shellH = box?.shellH || shellHeight || 640;
@@ -1715,17 +1827,19 @@ export function TutorialLiveCoachHud({
                 display: 'flex',
                 justifyContent: 'center',
                 pointerEvents: 'none' as const,
+                opacity: placementReady ? 1 : 0,
                 transform: `translate3d(0, ${-clampedBottom}px, 0)`,
-                transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
-                willChange: 'transform',
+                transition: 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease',
+                willChange: 'transform, opacity',
                 backfaceVisibility: 'hidden' as const,
               };
             })()}
           >
             <div
+              key={`card:${step.id}`}
               ref={hudCardRef}
               onAnimationEnd={onAnimationEnd}
-              className={`pointer-events-auto w-full max-w-[366px] rounded-[18px] bg-[#FFFFFF] ring-1 ring-[#191F28]/10 shadow-[0_14px_38px_rgba(25,31,40,0.16),0_2px_8px_rgba(25,31,40,0.06)] px-3.5 py-3 space-y-2.5 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}
+              className={`${placementReady ? 'pointer-events-auto' : 'pointer-events-none'} w-full max-w-[366px] rounded-[18px] bg-[#FFFFFF] ring-1 ring-[#191F28]/10 shadow-[0_14px_38px_rgba(25,31,40,0.16),0_2px_8px_rgba(25,31,40,0.06)] px-3.5 py-3 space-y-2.5 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
@@ -1754,7 +1868,7 @@ export function TutorialLiveCoachHud({
                     key={`beat:${step.id}:${displayedSubIdx}:${dialogueBeatIdx}`}
                     onAnimationEnd={onBeatAnimationEnd}
                     style={{ lineBreak: 'strict', wordBreak: 'normal', overflowWrap: 'break-word' }}
-                    className={`whitespace-pre-line text-[13px] font-bold leading-[1.55] text-[#191F28] ${beatExiting ? 'tutorial-beat-pop-out' : dialogueBeatIdx > 0 ? 'tutorial-beat-pop-in' : ''}`}
+                    className={`whitespace-pre-line text-[13px] font-bold leading-[1.55] text-[#191F28] ${beatExiting ? 'tutorial-beat-pop-out' : dialogueBeatIdx > 0 || displayedSubIdx > 0 ? 'tutorial-beat-pop-in' : ''}`}
                   >
                     {
                       !box && step.needsRecovery && displayedSubIdx === 0 && !hasMoreDialogueBeats

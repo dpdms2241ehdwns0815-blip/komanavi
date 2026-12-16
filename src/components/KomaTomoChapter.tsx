@@ -1939,11 +1939,11 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       {msgLikeTarget && (
         <ModalPortal>
           <div ref={msgLikeSheet.overlayRef} className={getExpandableSheetOverlayClass(msgLikeSheet.isFullscreen, 'z-[58]')}>
-            <div onClick={() => setMsgLikeTarget(null)} className="absolute inset-0 bg-black/35 anim-fade" />
+            <div onClick={msgLikeSheet.animateClose} className="absolute inset-0 bg-black/35 anim-fade" />
             <div
               ref={msgLikeSheet.sheetRef}
               {...msgLikeSheet.bodyHandlers}
-              className={getExpandableSheetFrameClass(msgLikeSheet.isFullscreen, msgLikeSheet.hasSheetInteracted, 'max-h-[75dvh]')}
+              className={getExpandableSheetFrameClass(msgLikeSheet.isFullscreen, msgLikeSheet.hasSheetInteracted, 'h-[74dvh]')}
             >
               <div
                 ref={msgLikeSheet.headerDragZoneRef}
@@ -1973,7 +1973,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   <button
                     type="button"
                     aria-label="閉じる"
-                    onClick={() => setMsgLikeTarget(null)}
+                    onClick={msgLikeSheet.animateClose}
                     className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
@@ -2024,11 +2024,11 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       {myEditOpen && (
         <ModalPortal>
           <div ref={myEditSheet.overlayRef} className={getExpandableSheetOverlayClass(myEditSheet.isFullscreen, 'z-[60]')}>
-            <div onClick={closeMyEdit} className="absolute inset-0 bg-black/35 anim-fade" />
+            <div onClick={myEditSheet.animateClose} className="absolute inset-0 bg-black/35 anim-fade" />
             <div
               ref={myEditSheet.sheetRef}
               {...myEditSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(myEditSheet.isFullscreen, myEditSheet.hasSheetInteracted, 'h-[88dvh]')} !bg-[var(--kn-surface)]`}
+              className={`${getExpandableSheetFrameClass(myEditSheet.isFullscreen, myEditSheet.hasSheetInteracted, 'h-[80dvh]')} !bg-[var(--kn-surface)]`}
             >
               <div
                 ref={myEditSheet.headerDragZoneRef}
@@ -2041,7 +2041,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   <button
                     type="button"
                     aria-label="閉じる"
-                    onClick={closeMyEdit}
+                    onClick={myEditSheet.animateClose}
                     className="w-11 h-11 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                   >
                     <AppIcon name="close" className="w-4 h-4" />

@@ -57,3 +57,30 @@ test('tutorial spotlight layering, single-target pins, KomaTomo chrome dedup, an
   assert.match(page, /isTutorialDemoDmThread\(staleTutorialRoom\)/);
   assert.match(timetable, /c\.id === firstTutorialCourseId \? 'tutorial-timetable-course' : undefined/);
 });
+
+test('tutorial preserves smooth chapter slide, delayed cross-chapter recovery, 3-tab targets, and 120Hz rect stability', () => {
+  const swipe = readFileSync(new URL('../../hooks/useChapterSwipe.ts', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
+  const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
+  const timetable = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');
+  const meta = readFileSync(new URL('../../data/tutorialStepMeta.ts', import.meta.url), 'utf8');
+
+  // Chapter track must stay animated during tutorial instead of instant teleport
+  assert.doesNotMatch(swipe, /snapTrack\(clamped,\s*!tutorialLiveRef\.current/);
+  assert.match(swipe, /snapTrack\(clamped,\s*true,\s*effectiveDur\)/);
+
+  // Cross-chapter recovery waits for the slide to finish visibly
+  assert.match(page, /delayMs:\s*chapterChanged \? 380 : 0/);
+
+  // 3-tab Course Detail targets stay synchronized across meta, TimetableChapter, and TutorialOverlay
+  assert.match(meta, /id: 'past_exam_ai'[\s\S]*?targetId: 'tutorial-detail-tab-ai'/);
+  assert.match(meta, /id: 'professor_pentagon'[\s\S]*?targetId: 'tutorial-detail-tab-reviews'/);
+  assert.match(timetable, /tutorialTarget: 'tutorial-detail-tab-ai'/);
+  assert.match(timetable, /tutorialTarget: 'tutorial-detail-tab-reviews'/);
+
+  // Smooth spotlight focus scrim, chapter arrival pill, stable HUD dock, and 120Hz time-based stability
+  assert.match(overlay, /tutorial-chapter-pill/);
+  assert.match(overlay, /tutorial-spot-leave/);
+  assert.match(overlay, /key="tutorial-hud-dock"/);
+  assert.match(overlay, /motionStartedAt/);
+});

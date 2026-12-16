@@ -1085,12 +1085,309 @@ def _crawl_nihon_once(
     page_limit = resolve_page_limit(max_pages)
     smoke_mode = bool(dry_run and max_pages == 1)
     eff_details = max_details or (12 if smoke_mode else 0)
-    eff_delay = min(delay, 0.08)
+    eff_delay = min(delay, 0.04)
     existing = existing_codes or set()
     collected: Dict[str, Dict[str, Any]] = {}
     diag: Dict[str, Any] = {"http_status": None, "final_url": CHS_SEARCH_URL, "body_snippet": "", "pages_crawled": 0}
     http_engine = SessionHttpEngine(delay_sec=eff_delay, user_agent=BROWSER_USER_AGENT)
     details_remaining = eff_details
+
+    # Full-crawl fast path: run independent Nihon University faculty hosts concurrently (4 workers).
+    # Each portal targets a distinct host, so per-host rate stays identical while total runtime drops ~3x.
+    if not smoke_mode and max_faculties == 0 and eff_details == 0:
+        import threading as _threading
+
+        merge_lock = _threading.Lock()
+        active_guard = base.get_active_failure_guard()
+        prev_detail_elapsed = active_guard.detail_elapsed_sec if active_guard else 0.0
+        parallel_started = time.monotonic()
+
+        def _merge_portal_output(sub_collected: Dict[str, Dict[str, Any]], sub_diag: Dict[str, Any]) -> None:
+            with merge_lock:
+                for code_k, row_v in sub_collected.items():
+                    if code_k not in collected:
+                        collected[code_k] = row_v
+                diag["pages_crawled"] += int(sub_diag.get("pages_crawled") or 0)
+                if sub_diag.get("http_status") and not diag.get("http_status"):
+                    diag["http_status"] = sub_diag["http_status"]
+                if sub_diag.get("final_url"):
+                    diag["final_url"] = sub_diag["final_url"]
+                if sub_diag.get("body_snippet"):
+                    diag["body_snippet"] = sub_diag["body_snippet"]
+                if sub_diag.get("raw_html"):
+                    diag["raw_html"] = sub_diag["raw_html"]
+
+        def _run_chs_dld_brs() -> None:
+            loc_col: Dict[str, Dict[str, Any]] = {}
+            loc_diag: Dict[str, Any] = {"http_status": None, "final_url": CHS_SEARCH_URL, "body_snippet": "", "pages_crawled": 0}
+            eng = SessionHttpEngine(delay_sec=eff_delay, user_agent=BROWSER_USER_AGENT)
+            for rows_grp in (
+                _collect_chs_courses(eng, year, loc_col, loc_diag),
+                _collect_dld_courses(eng, year, loc_col, loc_diag),
+                _collect_brs_courses(year, loc_col, loc_diag, smoke_mode=False),
+            ):
+                if rows_grp:
+                    base.enrich_courses_http(
+                        eng,
+                        rows_grp,
+                        delay_sec=eff_delay,
+                        existing_codes=existing,
+                        max_details=0,
+                        workers=base.resolve_detail_workers(univ_id=UNIV_ID),
+                        univ_id=UNIV_ID,
+                    )
+            _merge_portal_output(loc_col, loc_diag)
+
+        def _run_art_bus() -> None:
+            loc_col: Dict[str, Dict[str, Any]] = {}
+            loc_diag: Dict[str, Any] = {"http_status": None, "final_url": ART_ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
+            for art_rows, art_cookies in _collect_art_courses(year, loc_col, loc_diag, smoke_mode=False):
+                if art_rows:
+                    art_engine = SessionHttpEngine(delay_sec=eff_delay, user_agent=BROWSER_USER_AGENT)
+                    if art_engine.session is not None:
+                        for ck_k, ck_v in art_cookies.items():
+                            art_engine.session.cookies.set(ck_k, ck_v)
+                    base.enrich_courses_http(
+                        art_engine,
+                        art_rows,
+                        delay_sec=eff_delay,
+                        existing_codes=existing,
+                        max_details=0,
+                        workers=base.resolve_detail_workers(univ_id=UNIV_ID),
+                        univ_id=UNIV_ID,
+                    )
+            _collect_and_enrich_bus_courses(
+                year=year,
+                collected=loc_col,
+                diag=loc_diag,
+                existing=existing,
+                eff_details=0,
+                details_remaining=0,
+                page_limit=page_limit,
+                delay=eff_delay,
+                smoke_mode=False,
+            )
+            _merge_portal_output(loc_col, loc_diag)
+
+        def _run_eco_ir() -> None:
+            loc_col: Dict[str, Dict[str, Any]] = {}
+            loc_diag: Dict[str, Any] = {"http_status": None, "final_url": ECO_LCU_BASE, "body_snippet": "", "pages_crawled": 0}
+            _collect_and_enrich_lcu_portal(
+                prefix="ECO",
+                lcu_base=ECO_LCU_BASE,
+                default_faculty="経済学部",
+                campus_name="水道橋キャンパス",
+                room_fallback="日大経済シラバス準拠",
+                year=year,
+                collected=loc_col,
+                diag=loc_diag,
+                existing=existing,
+                eff_details=0,
+                details_remaining=0,
+                delay=eff_delay,
+                smoke_mode=False,
+            )
+            _collect_and_enrich_lcu_portal(
+                prefix="IR",
+                lcu_base=IR_LCU_BASE,
+                default_faculty="国際関係学部",
+                campus_name="三島キャンパス",
+                room_fallback="日大国際関係シラバス準拠",
+                year=year,
+                collected=loc_col,
+                diag=loc_diag,
+                existing=existing,
+                eff_details=0,
+                details_remaining=0,
+                delay=eff_delay,
+                smoke_mode=False,
+            )
+            _merge_portal_output(loc_col, loc_diag)
+
+        def _run_unipa_pair() -> None:
+            loc_col: Dict[str, Dict[str, Any]] = {}
+            loc_diag: Dict[str, Any] = {"http_status": None, "final_url": RMSS_ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
+            _collect_and_enrich_unipa_portal(
+                prefix="RMSS",
+                entry_url=RMSS_ENTRY_URL,
+                default_faculty="危機管理学部",
+                campus_name="三軒茶屋キャンパス",
+                room_fallback="日大三軒茶屋UNIPA確認",
+                year=year,
+                collected=loc_col,
+                diag=loc_diag,
+                existing=existing,
+                eff_details=0,
+                details_remaining=0,
+                page_limit=page_limit,
+                delay=eff_delay,
+                smoke_mode=False,
+            )
+            _collect_and_enrich_unipa_portal(
+                prefix="CE",
+                entry_url=CE_ENTRY_URL,
+                default_faculty="工学部",
+                campus_name="郡山キャンパス",
+                room_fallback="日大工学部UNIPA確認",
+                year=year,
+                collected=loc_col,
+                diag=loc_diag,
+                existing=existing,
+                eff_details=0,
+                details_remaining=0,
+                page_limit=page_limit,
+                delay=eff_delay,
+                smoke_mode=False,
+            )
+            _merge_portal_output(loc_col, loc_diag)
+
+        def _run_law_portal() -> None:
+            loc_col: Dict[str, Dict[str, Any]] = {}
+            loc_diag: Dict[str, Any] = {"http_status": None, "final_url": LAW_ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
+            law_eng = SessionHttpEngine(delay_sec=eff_delay, user_agent=BROWSER_USER_AGENT)
+            browser_l = None
+            context_l = None
+            try:
+                with sync_playwright() as p_law:
+                    browser_l = p_law.chromium.launch(headless=True)
+                    context_l = browser_l.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
+                    install_playwright_route_guard(context_l)
+                    page_l = context_l.new_page()
+                    resp_l = page_l.goto(LAW_ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+                    page_l.wait_for_timeout(1000)
+                    loc_diag["http_status"] = resp_l.status if resp_l else loc_diag["http_status"]
+                    loc_diag["final_url"] = page_l.url
+                    divisions = [("", "法学部")]
+                    extra = [
+                        (o.get_attribute("value") or "", o.inner_text().strip())
+                        for o in page_l.locator("select[name='ddl_Type_Mandatory_Selection_1'] option").all()
+                        if (o.get_attribute("value") or "") not in ("", "0")
+                    ]
+                    divisions.extend(extra)
+                    for idx_d, (div_val, div_lbl) in enumerate(divisions):
+                        if idx_d > 0:
+                            page_l.goto(LAW_ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+                            page_l.wait_for_timeout(1000)
+                        if div_val and page_l.locator("select[name='ddl_Type_Mandatory_Selection_1']").count() > 0:
+                            page_l.select_option("select[name='ddl_Type_Mandatory_Selection_1']", div_val)
+                            page_l.wait_for_timeout(1200)
+                        page_l.locator("#button_Search, input[value*='検索']").first.click()
+                        try:
+                            page_l.wait_for_load_state("domcontentloaded", timeout=15000)
+                        except Exception:
+                            pass
+                        page_l.wait_for_timeout(2000)
+                        if law_eng.session is not None:
+                            for ck in context_l.cookies():
+                                law_eng.session.cookies.set(ck["name"], ck["value"], domain=ck.get("domain") or "")
+                        guard_l = PaginationGuard(max_pages=page_limit)
+                        div_new: List[Dict[str, Any]] = []
+                        for pg_l in range(1, page_limit + 1):
+                            raw_rows = run_with_transient_retry(
+                                lambda: page_l.evaluate(
+                                    """() => {
+                                        const out = [];
+                                        for (const tr of document.querySelectorAll('table tr')) {
+                                            const a = tr.querySelector('a[href*="SDT_SVV.aspx"]');
+                                            if (!a) continue;
+                                            out.push({
+                                                cells: Array.from(tr.querySelectorAll('td')).map(td => (td.innerText || '').trim()),
+                                                title: (a.innerText || '').trim(),
+                                                href: a.getAttribute('href') || ''
+                                            });
+                                        }
+                                        return out;
+                                    }"""
+                                ),
+                                max_retries=1,
+                                wait_sec=2.0,
+                                label="nihon_law_eval",
+                            )
+                            rows_l: List[Dict[str, Any]] = []
+                            for item in raw_rows:
+                                href = item.get("href") or ""
+                                if not href:
+                                    continue
+                                durl = urllib.parse.urljoin(page_l.url, href)
+                                qs = urllib.parse.parse_qs(urllib.parse.urlparse(durl).query)
+                                code = f"LAW{(qs.get('id') or [''])[0].strip()}"
+                                if code == "LAW":
+                                    continue
+                                cells = item["cells"]
+                                joined = " ".join(c for c in cells if c)
+                                day, period = base.parse_day_period(joined)
+                                rows_l.append(
+                                    {
+                                        "university_id": UNIV_ID,
+                                        "academic_year": str(year),
+                                        "semester": base.normalize_semester(joined),
+                                        "course_code": code,
+                                        "title": (item.get("title") or code)[:180],
+                                        "faculty_name": _format_law_faculty(div_lbl),
+                                        "campus_name": "水道橋キャンパス",
+                                        "professor_name": None,
+                                        "day": day,
+                                        "period": period,
+                                        "room": "日大シラバス準拠",
+                                        "credits": 2.0,
+                                        "syllabus_url": durl,
+                                        "raw_syllabus_text": joined[:300],
+                                    }
+                                )
+                            if not guard_l.should_continue([r["course_code"] for r in rows_l]):
+                                break
+                            loc_diag["pages_crawled"] += 1
+                            for r in rows_l:
+                                if r["course_code"] not in loc_col:
+                                    loc_col[r["course_code"]] = r
+                                    div_new.append(r)
+                            nxt = page_l.locator("a:has-text('次へ'), a:has-text('>')")
+                            if pg_l >= page_limit or nxt.count() == 0:
+                                break
+                            try:
+                                nxt.first.click()
+                                try:
+                                    page_l.wait_for_load_state("domcontentloaded", timeout=15000)
+                                except Exception:
+                                    pass
+                                time.sleep(max(eff_delay, 0.4))
+                                page_l.wait_for_timeout(1200)
+                            except Exception:
+                                break
+                        if div_new:
+                            base.enrich_courses_http(
+                                law_eng,
+                                div_new,
+                                delay_sec=eff_delay,
+                                existing_codes=existing,
+                                max_details=0,
+                                workers=base.resolve_detail_workers(univ_id=UNIV_ID),
+                                univ_id=UNIV_ID,
+                            )
+                    loc_diag["body_snippet"] = (page_l.locator("body").inner_text() or "")[:500]
+                    try:
+                        loc_diag["raw_html"] = (page_l.content() or "")[:20480]
+                    except Exception:
+                        loc_diag["raw_html"] = loc_diag["body_snippet"]
+            finally:
+                for obj in (context_l, browser_l):
+                    if obj is not None:
+                        try:
+                            obj.close()
+                        except Exception:
+                            pass
+            _merge_portal_output(loc_col, loc_diag)
+
+        tasks = (_run_chs_dld_brs, _run_art_bus, _run_eco_ir, _run_unipa_pair, _run_law_portal)
+        with ThreadPoolExecutor(max_workers=4) as portal_pool:
+            futs = [portal_pool.submit(fn) for fn in tasks]
+            for fut in futs:
+                fut.result()
+
+        if active_guard is not None:
+            # Record true wall-clock duration rather than 4x overlapped thread sums
+            active_guard.detail_elapsed_sec = prev_detail_elapsed + (time.monotonic() - parallel_started)
+        return list(collected.values()), diag
 
     def _next_cap(share: int = 2) -> int:
         if eff_details == 0:

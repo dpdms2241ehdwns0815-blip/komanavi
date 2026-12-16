@@ -610,7 +610,7 @@ export function TelegramAttachSheetModal({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[70]')}>
-        <div onClick={() => onChangeTab(null)} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
+        <div onClick={sheet.animateClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
@@ -635,7 +635,7 @@ export function TelegramAttachSheetModal({
             headerDragZoneRef={sheet.headerDragZoneRef}
             headerHandlers={sheet.headerHandlers}
             onOpenAlbum={() => galleryInputRef.current?.click()}
-            onClose={() => onChangeTab(null)}
+            onClose={sheet.animateClose}
           />
 
           <div

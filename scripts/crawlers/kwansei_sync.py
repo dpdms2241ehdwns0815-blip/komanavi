@@ -64,7 +64,7 @@ def crawl_courses(
         max_faculties=max_faculties,
         max_pages=max_pages,
         max_details=max_details,
-        delay=delay,
+        delay=min(delay, 0.01),
         existing_codes=existing_codes,
         http_detail_fastpath=True,
     )

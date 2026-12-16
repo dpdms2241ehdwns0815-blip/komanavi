@@ -762,6 +762,10 @@ class R2DirectChunkFlusher:
         self.total_synced = 0
         self.total_skipped_unchanged = 0
         self.chunks_flushed = 0
+        self._index_dirty = False
+        self._synced_since_index_save = 0
+        self._last_index_save_ts = 0.0
+        self.total_flush_elapsed_sec = 0.0
 
     def _client(self) -> R2SigV4Client:
         if self._r2 is None:
@@ -779,7 +783,7 @@ class R2DirectChunkFlusher:
                 return
             self._buffer.append(dict(course))
             if len(self._buffer) >= self.chunk_size:
-                self._flush_locked()
+                self._flush_locked(force_index_save=False)
 
     def add(self, course: Dict[str, Any]) -> None:
         """Implement the shared incremental flusher interface."""
@@ -789,9 +793,15 @@ class R2DirectChunkFlusher:
         if self.dry_run:
             return {"synced": 0, "skipped": 0}
         with self._lock:
-            return self._flush_locked(extra_courses=extra_courses)
+            return self._flush_locked(extra_courses=extra_courses, force_index_save=True)
 
-    def _flush_locked(self, extra_courses: Optional[List[Dict[str, Any]]] = None) -> Dict[str, int]:
+    def _flush_locked(
+        self,
+        extra_courses: Optional[List[Dict[str, Any]]] = None,
+        *,
+        force_index_save: bool = True,
+    ) -> Dict[str, int]:
+        t_flush_start = time.monotonic()
         batch: List[Dict[str, Any]] = []
         seen_in_batch: Set[str] = set()
         for c in list(self._buffer) + list(extra_courses or []):
@@ -802,12 +812,26 @@ class R2DirectChunkFlusher:
             batch.append(c)
         if not batch:
             self._buffer.clear()
+            if force_index_save and self._index_dirty:
+                r2 = self._client()
+                save_r2_university_index(self.db_univ_id, self.year, self.index_map, r2_client=r2)
+                self._index_dirty = False
+                self._synced_since_index_save = 0
+                self._last_index_save_ts = time.monotonic()
+                self.total_flush_elapsed_sec += time.monotonic() - t_flush_start
             return {"synced": 0, "skipped": 0}
 
         if self.normalize_fn is not None:
             batch = self.normalize_fn(batch)
         if not batch:
             self._buffer.clear()
+            if force_index_save and self._index_dirty:
+                r2 = self._client()
+                save_r2_university_index(self.db_univ_id, self.year, self.index_map, r2_client=r2)
+                self._index_dirty = False
+                self._synced_since_index_save = 0
+                self._last_index_save_ts = time.monotonic()
+                self.total_flush_elapsed_sec += time.monotonic() - t_flush_start
             return {"synced": 0, "skipped": 0}
 
         to_upload: List[Tuple[Dict[str, Any], bytes, str, str]] = []
@@ -833,13 +857,20 @@ class R2DirectChunkFlusher:
         self.total_skipped_unchanged += skipped_now
         if not to_upload:
             self._buffer.clear()
+            if force_index_save and self._index_dirty:
+                r2 = self._client()
+                save_r2_university_index(self.db_univ_id, self.year, self.index_map, r2_client=r2)
+                self._index_dirty = False
+                self._synced_since_index_save = 0
+                self._last_index_save_ts = time.monotonic()
+                self.total_flush_elapsed_sec += time.monotonic() - t_flush_start
             return {"synced": 0, "skipped": skipped_now}
 
         r2 = self._client()
         bkt_raw = r2.config.bucket_raw
         pending_index = dict(self.index_map)
         persisted = {}
-        up_workers = 1 if len(to_upload) <= 1 else min(12, len(to_upload))
+        up_workers = 1 if len(to_upload) <= 1 else min(24, len(to_upload))
         with ThreadPoolExecutor(max_workers=up_workers) as pool:
             futs = {
                 pool.submit(
@@ -865,16 +896,37 @@ class R2DirectChunkFlusher:
                 }
                 persisted[code] = content_hash
 
-        # Persist updated per-university index atomically to Private R2
-        save_r2_university_index(self.db_univ_id, self.year, pending_index, r2_client=r2)
+        synced_now = len(to_upload)
+
+        # Checkpoint huge per-university _index.json.gz periodically (every 1000 courses or 180s)
+        # instead of re-serializing/gzipping 15k-56k courses on every 100-course chunk.
+        # Small catalogues (<= 2000) and final/SIGTERM flush() always persist atomically BEFORE
+        # clearing self._buffer / updating self.flushed_codes so failed index saves can retry cleanly.
+        now_mono = time.monotonic()
+        should_save_index = (
+            force_index_save
+            or len(pending_index) <= 2000
+            or self.chunks_flushed == 0
+            or (self._synced_since_index_save + synced_now) >= 1000
+            or (now_mono - self._last_index_save_ts) >= 180.0
+        )
+        if should_save_index:
+            save_r2_university_index(self.db_univ_id, self.year, pending_index, r2_client=r2)
+            self._index_dirty = False
+            self._synced_since_index_save = 0
+            self._last_index_save_ts = time.monotonic()
+        else:
+            self._index_dirty = True
+            self._synced_since_index_save += synced_now
+
         self.index_map = pending_index
         self.existing_hashes.update(persisted)
         self.flushed_codes.update(persisted)
         self._buffer.clear()
 
-        synced_now = len(to_upload)
         self.total_synced += synced_now
         self.chunks_flushed += 1
+        self.total_flush_elapsed_sec += time.monotonic() - t_flush_start
         print(
             f"  [R2-CHUNK_FLUSH] {self.db_univ_id}: +{synced_now} courses -> R2 "
             f"(total_synced={self.total_synced}, index_total={len(self.index_map)}, chunks={self.chunks_flushed})",

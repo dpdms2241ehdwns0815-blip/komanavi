@@ -10,6 +10,11 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 -keep class com.getcapacitor.** { *; }
+-keep class com.capacitorjs.plugins.** { *; }
+-keep class com.google.maps.android.** { *; }
+-keep class com.google.android.gms.maps.MapView {
+    public void onResume();
+}
 -keepclassmembers class * extends com.getcapacitor.Plugin {
     @com.getcapacitor.PluginMethod <methods>;
 }

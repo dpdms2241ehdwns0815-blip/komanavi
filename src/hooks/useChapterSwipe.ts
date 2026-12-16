@@ -30,6 +30,8 @@ interface SwipeGestureState {
   frameW: number;
   mapEdge?: boolean;
   hScrollEl?: HTMLElement | null;
+  hScrollCanLeft?: boolean;
+  hScrollCanRight?: boolean;
 }
 
 const IDLE_SWIPE_STATE: SwipeGestureState = {
@@ -43,10 +45,14 @@ const IDLE_SWIPE_STATE: SwipeGestureState = {
   frameW: 360,
   mapEdge: false,
   hScrollEl: null,
+  hScrollCanLeft: false,
+  hScrollCanRight: false,
 };
 
 const STRICT_NO_SWIPE_SELECTOR =
   'input, textarea, select, option, [data-no-chapter-swipe="strict"], .leaflet-container, .gm-style';
+
+const INNER_SCROLLER_EDGE_TOLERANCE_PX = 6;
 
 function findInnerHorizontalScroller(target: HTMLElement | null, isMapEdge: boolean): HTMLElement | null {
   if (!target || isMapEdge) return null;
@@ -55,14 +61,19 @@ function findInnerHorizontalScroller(target: HTMLElement | null, isMapEdge: bool
   return el.scrollWidth > el.clientWidth + 2 ? el : null;
 }
 
+function getInnerScrollerMoveFlags(el: HTMLElement | null | undefined): { canLeft: boolean; canRight: boolean } {
+  if (!el) return { canLeft: false, canRight: false };
+  return {
+    canLeft: el.scrollLeft > INNER_SCROLLER_EDGE_TOLERANCE_PX,
+    canRight: el.scrollLeft + el.clientWidth < el.scrollWidth - INNER_SCROLLER_EDGE_TOLERANCE_PX,
+  };
+}
+
 function shouldYieldToInnerScroller(el: HTMLElement | null | undefined, deltaX: number): boolean {
   if (!el) return false;
-  if (deltaX < 0) {
-    return el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
-  }
-  if (deltaX > 0) {
-    return el.scrollLeft > 2;
-  }
+  const { canLeft, canRight } = getInnerScrollerMoveFlags(el);
+  if (deltaX < 0) return canRight;
+  if (deltaX > 0) return canLeft;
   return false;
 }
 
@@ -114,7 +125,7 @@ export function useChapterSwipe({
     const track = trackRef.current;
     if (!track) return;
     const shouldAnimate = animate && !prefersReducedMotion();
-    const safeDur = Math.max(150, Math.min(250, Math.round(durationMs)));
+    const safeDur = Math.max(150, Math.min(420, Math.round(durationMs)));
     track.style.willChange = shouldAnimate ? 'transform' : '';
     track.style.transition = shouldAnimate ? `transform ${safeDur}ms ${SPRING_CURVE}` : 'none';
     track.style.transform = `translate3d(${-idx * 20}%, 0, 0)`;
@@ -142,7 +153,8 @@ export function useChapterSwipe({
     (idx: number, snapDurationMs = 310) => {
       const clamped = Math.max(0, Math.min(4, idx));
       setActiveChapter(clamped);
-      snapTrack(clamped, !tutorialLiveRef.current, snapDurationMs);
+      const effectiveDur = tutorialLiveRef.current ? Math.max(340, snapDurationMs) : snapDurationMs;
+      snapTrack(clamped, true, effectiveDur);
       if (!tutorialLiveRef.current) reloadLocalReadPreferences();
     },
     [setActiveChapter, snapTrack, tutorialLiveRef, reloadLocalReadPreferences]
@@ -193,6 +205,13 @@ export function useChapterSwipe({
         const allowChapterSwipe = isMapEdge || Boolean(target.closest('[data-allow-chapter-swipe="true"]'));
         if (!allowChapterSwipe && target.closest(STRICT_NO_SWIPE_SELECTOR)) return;
         const hScrollEl = allowChapterSwipe ? null : findInnerHorizontalScroller(target, isMapEdge);
+        const hScrollFlags = getInnerScrollerMoveFlags(hScrollEl);
+        if (hScrollEl && !hScrollFlags.canRight) {
+          const maxScroll = Math.max(0, hScrollEl.scrollWidth - hScrollEl.clientWidth);
+          if (hScrollEl.scrollLeft < maxScroll) {
+            hScrollEl.scrollLeft = maxScroll;
+          }
+        }
         swipeState.current = {
           mode: 'pending',
           sx: e.touches[0].clientX,
@@ -204,6 +223,8 @@ export function useChapterSwipe({
           frameW: rect.width || viewportRef.current?.clientWidth || 360,
           mapEdge: isMapEdge,
           hScrollEl,
+          hScrollCanLeft: hScrollFlags.canLeft,
+          hScrollCanRight: hScrollFlags.canRight,
         };
       },
       onTouchMove: (e: React.TouchEvent<HTMLElement>) => {
@@ -212,6 +233,8 @@ export function useChapterSwipe({
             swipeState.current.mode = 'idle';
             swipeState.current.source = null;
             swipeState.current.hScrollEl = null;
+            swipeState.current.hScrollCanLeft = false;
+            swipeState.current.hScrollCanRight = false;
             snapTrack(activeChapter, true);
           }
           return;
@@ -224,9 +247,11 @@ export function useChapterSwipe({
           const axis = classifySwipeVector(deltaX, deltaY, 12);
           if (axis === 'pending') return;
           if (axis === 'horizontal') {
-            if (shouldYieldToInnerScroller(st.hScrollEl, deltaX)) {
+            if ((deltaX < 0 && st.hScrollCanRight) || (deltaX > 0 && st.hScrollCanLeft)) {
               st.mode = 'vertical';
               st.hScrollEl = null;
+              st.hScrollCanLeft = false;
+              st.hScrollCanRight = false;
               return;
             }
             st.mode = 'horizontal';
@@ -256,6 +281,8 @@ export function useChapterSwipe({
           return;
         }
         st.hScrollEl = null;
+        st.hScrollCanLeft = false;
+        st.hScrollCanRight = false;
         if (st.mode !== 'horizontal') {
           st.mode = 'idle';
           st.source = null;
@@ -290,6 +317,8 @@ export function useChapterSwipe({
         st.source = null;
         st.mapEdge = false;
         st.hScrollEl = null;
+        st.hScrollCanLeft = false;
+        st.hScrollCanRight = false;
         switchChapter(activeChapter);
       },
       onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
@@ -303,6 +332,7 @@ export function useChapterSwipe({
         const allowChapterSwipe = isMapEdge || Boolean(target.closest('[data-allow-chapter-swipe="true"]'));
         if (!allowChapterSwipe && target.closest(STRICT_NO_SWIPE_SELECTOR)) return;
         const hScrollEl = allowChapterSwipe ? null : findInnerHorizontalScroller(target, isMapEdge);
+        const hScrollFlags = getInnerScrollerMoveFlags(hScrollEl);
         swipeState.current = {
           mode: 'pending',
           sx: e.clientX,
@@ -314,6 +344,8 @@ export function useChapterSwipe({
           frameW: rect.width || viewportRef.current?.clientWidth || 360,
           mapEdge: isMapEdge,
           hScrollEl,
+          hScrollCanLeft: hScrollFlags.canLeft,
+          hScrollCanRight: hScrollFlags.canRight,
         };
       },
       onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
@@ -323,6 +355,8 @@ export function useChapterSwipe({
             swipeState.current.pointerId = null;
             swipeState.current.source = null;
             swipeState.current.hScrollEl = null;
+            swipeState.current.hScrollCanLeft = false;
+            swipeState.current.hScrollCanRight = false;
             didSwipeDragRef.current = false;
             snapTrack(activeChapter, true);
           }
@@ -338,9 +372,11 @@ export function useChapterSwipe({
           const axis = classifySwipeVector(deltaX, deltaY, 12);
           if (axis === 'pending') return;
           if (axis === 'horizontal') {
-            if (shouldYieldToInnerScroller(st.hScrollEl, deltaX)) {
+            if ((deltaX < 0 && st.hScrollCanRight) || (deltaX > 0 && st.hScrollCanLeft)) {
               st.mode = 'vertical';
               st.hScrollEl = null;
+              st.hScrollCanLeft = false;
+              st.hScrollCanRight = false;
               return;
             }
             st.mode = 'horizontal';
@@ -371,6 +407,8 @@ export function useChapterSwipe({
         st.pointerId = null;
         st.source = null;
         st.hScrollEl = null;
+        st.hScrollCanLeft = false;
+        st.hScrollCanRight = false;
         if (!wasHorizontal) {
           didSwipeDragRef.current = false;
           return;
@@ -399,6 +437,9 @@ export function useChapterSwipe({
         st.mode = 'idle';
         st.pointerId = null;
         st.source = null;
+        st.hScrollEl = null;
+        st.hScrollCanLeft = false;
+        st.hScrollCanRight = false;
         didSwipeDragRef.current = false;
         switchChapter(activeChapter);
       },

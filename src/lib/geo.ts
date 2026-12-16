@@ -7,7 +7,72 @@
 const METERS_PER_DEG_LAT = 111_320;
 
 function metersPerDegLng(lat: number): number {
-  return 111_320 * Math.cos((lat * Math.PI) / 180);
+  return 111_320 * Math.max(0.25, Math.cos((lat * Math.PI) / 180));
+}
+
+export function distanceMetersBetween(a: [number, number], b: [number, number]): number {
+  const meanLat = (a[0] + b[0]) / 2;
+  const dy = (b[0] - a[0]) * METERS_PER_DEG_LAT;
+  const dx = (b[1] - a[1]) * metersPerDegLng(meanLat);
+  return Math.hypot(dx, dy);
+}
+
+/**
+ * Clamps a coordinate to stay within `maxRadiusMeters` of `center`.
+ * Returns the original point when already inside, or the nearest point on the circle perimeter.
+ */
+export function clampCoordinateToRadius(
+  center: [number, number],
+  point: [number, number],
+  maxRadiusMeters: number
+): {
+  lat: number;
+  lng: number;
+  clamped: boolean;
+  distanceMeters: number;
+} {
+  if (!Number.isFinite(maxRadiusMeters) || maxRadiusMeters <= 0) {
+    return {
+      lat: point[0],
+      lng: point[1],
+      clamped: false,
+      distanceMeters: distanceMetersBetween(center, point),
+    };
+  }
+  const mLng = metersPerDegLng(center[0]);
+  const dy = (point[0] - center[0]) * METERS_PER_DEG_LAT;
+  const dx = (point[1] - center[1]) * mLng;
+  const dist = Math.hypot(dx, dy);
+  if (dist <= maxRadiusMeters || dist === 0) {
+    return {
+      lat: point[0],
+      lng: point[1],
+      clamped: false,
+      distanceMeters: Math.round(dist),
+    };
+  }
+  const scale = maxRadiusMeters / dist;
+  return {
+    lat: center[0] + (dy * scale) / METERS_PER_DEG_LAT,
+    lng: center[1] + (dx * scale) / mLng,
+    clamped: true,
+    distanceMeters: Math.round(dist),
+  };
+}
+
+export function computeRadiusBoundingBox(
+  center: [number, number],
+  radiusMeters: number
+): { south: number; west: number; north: number; east: number } {
+  const safeRadius = Math.max(50, radiusMeters);
+  const latDelta = safeRadius / METERS_PER_DEG_LAT;
+  const lngDelta = safeRadius / metersPerDegLng(center[0]);
+  return {
+    south: center[0] - latDelta,
+    west: center[1] - lngDelta,
+    north: center[0] + latDelta,
+    east: center[1] + lngDelta,
+  };
 }
 
 /**

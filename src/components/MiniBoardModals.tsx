@@ -121,11 +121,11 @@ export function MiniBoardApplyModal({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-50')}>
-        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+        <div onClick={sheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
-          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'max-h-[85dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[76dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
             sheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
           }`}
         >
@@ -145,7 +145,7 @@ export function MiniBoardApplyModal({
               </div>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={sheet.animateClose}
                 aria-label="閉じる"
                 className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
               >
@@ -566,11 +566,11 @@ export function MiniBoardManagerModal({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-50')}>
-        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+        <div onClick={sheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
-          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'max-h-[84dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[76dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
             sheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
           }`}
         >
@@ -596,7 +596,7 @@ export function MiniBoardManagerModal({
               </div>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={sheet.animateClose}
                 aria-label="閉じる"
                 className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
               >

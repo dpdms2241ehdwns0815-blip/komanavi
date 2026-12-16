@@ -17,7 +17,6 @@ import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
   useExpandableSheet,
-  useSwipeToClose,
 } from '@/lib/useSwipeToClose';
 import {
   FLEA_MEETUP_SPOTS,
@@ -459,7 +458,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const [composeFleaSpot, setComposeFleaSpot] = useState<string>(FLEA_MEETUP_SPOTS[0]);
   const [composeFleaCoords, setComposeFleaCoords] = useState<FleaSpotCoords | null>(null);
   const [composeFleaPriceInput, setComposeFleaPriceInput] = useState<string>('');
-  const [fleaSpotEditorOpen, setFleaSpotEditorOpen] = useState(false);
   const [fleaPickerOpen, setFleaPickerOpen] = useState(false);
   const [viewingFleaSpot, setViewingFleaSpot] = useState<{ label: string; coords: FleaSpotCoords | null } | null>(null);
   const fleaPresetDrag = useHorizontalDragScroll();
@@ -740,7 +738,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     setComposeImages([]);
     setComposeMediaNotice(null);
     setComposeLinkOpen(false);
-    setFleaSpotEditorOpen(false);
     setComposeSubmitting(false);
     setShowCompose(false);
   };
@@ -1025,6 +1022,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const allNoticesSheet = useExpandableSheet({ onClose: () => setAllNoticesOpen(false) });
   const composeSheet = useExpandableSheet({ onClose: closeComposeWithCleanup });
   const postSheet = useExpandableSheet({ onClose: () => setDetailPostId(null) });
+  const blockedManagerSheet = useExpandableSheet({ onClose: () => setBlockedManagerOpen(false) });
 
   useOverlayLock(Boolean(activeBoardRoom), () => setActiveBoardRoom(null));
   useOverlayLock(allNoticesOpen, () => setAllNoticesOpen(false));
@@ -1151,6 +1149,16 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     const st = hStripDrag.current;
     if (!st.el || st.pointerId !== e.pointerId) return;
     const dx = e.clientX - st.startX;
+    const maxScroll = Math.max(0, st.el.scrollWidth - st.el.clientWidth);
+    if (
+      !st.moved &&
+      dx < -6 &&
+      st.el.getAttribute('data-no-chapter-swipe') !== 'strict' &&
+      st.startScroll >= maxScroll - 6
+    ) {
+      hStripDrag.current = { el: null, startX: 0, startScroll: 0, pointerId: null, moved: false };
+      return;
+    }
     if (Math.abs(dx) > 6) {
       st.moved = true;
       hStripDidDragRef.current = true;
@@ -2485,7 +2493,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             </div>
             <div
               ref={noticeScrollRef}
-              data-no-chapter-swipe="strict"
+              data-no-chapter-swipe="edge"
               data-no-sheet-drag="true"
               onTouchStart={() => { hStripDidDragRef.current = false; }}
               onPointerDown={startHScrollDrag}
@@ -2502,7 +2510,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 }
               }}
               style={{ WebkitOverflowScrolling: 'touch' }}
-              className="px-3.5 pb-2.5 flex items-stretch gap-2.5 overflow-x-auto overscroll-x-contain no-scrollbar touch-pan-x touch-pan-y cursor-grab active:cursor-grabbing"
+              className="px-3.5 pb-2.5 flex items-stretch gap-2.5 overflow-x-auto no-scrollbar touch-pan-x touch-pan-y cursor-grab active:cursor-grabbing"
             >
               {stripNotices.map((n) => {
           const fallbackRight = formatNoticeRelativeDate(n.publishedAtIso || n.time, { now: liveNowMs });
@@ -3138,11 +3146,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       {allNoticesOpen && (
         <ModalPortal>
           <div ref={allNoticesSheet.overlayRef} className={getExpandableSheetOverlayClass(allNoticesSheet.isFullscreen, 'z-50')}>
-            <div onClick={() => setAllNoticesOpen(false)} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+            <div onClick={allNoticesSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
             <div
               ref={allNoticesSheet.sheetRef}
               {...allNoticesSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(allNoticesSheet.isFullscreen, allNoticesSheet.hasSheetInteracted, 'max-h-[86dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+              className={`${getExpandableSheetFrameClass(allNoticesSheet.isFullscreen, allNoticesSheet.hasSheetInteracted, 'h-[78dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
                 allNoticesSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
               }`}
             >
@@ -3158,7 +3166,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setAllNoticesOpen(false)}
+                    onClick={allNoticesSheet.animateClose}
                     aria-label="閉じる"
                     className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                   >
@@ -3261,11 +3269,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         return (
         <ModalPortal>
           <div ref={noticeSheet.overlayRef} className={getExpandableSheetOverlayClass(noticeSheet.isFullscreen, 'z-50')}>
-            <div onClick={() => setActiveNotice(null)} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+            <div onClick={noticeSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
             <div
               ref={noticeSheet.sheetRef}
               {...noticeSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(noticeSheet.isFullscreen, noticeSheet.hasSheetInteracted, 'max-h-[84dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+              className={`${getExpandableSheetFrameClass(noticeSheet.isFullscreen, noticeSheet.hasSheetInteracted, 'h-[76dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
                 noticeSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
               }`}
             >
@@ -3288,7 +3296,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setActiveNotice(null)}
+                    onClick={noticeSheet.animateClose}
                     aria-label="閉じる"
                     className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                   >
@@ -3841,85 +3849,71 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       />
                     </div>
 
-                    {/* 5. Handover Spot — Native Key-Value Row (Expands Cleanly on Tap) */}
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => setFleaSpotEditorOpen((v) => !v)}
-                        className="w-full min-h-[54px] flex items-center justify-between gap-3 text-left smooth-tap"
-                      >
+                    {/* 5. Handover Spot — Always Expanded */}
+                    <div className="pt-3.5 pb-4 space-y-3">
+                      <div className="flex items-center justify-between gap-3">
                         <span className="text-[14px] font-medium text-[var(--kn-text-primary)] shrink-0">
                           手渡し場所
                         </span>
-                        <span className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-[14px] font-semibold text-[var(--kn-text-primary)] truncate">
-                            {composeFleaSpot.trim() || '選択する'}
-                          </span>
-                          <AppIcon
-                            name={fleaSpotEditorOpen ? 'chevronDown' : 'chevronRight'}
-                            className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0"
-                          />
+                        <span className="text-[14px] font-semibold text-[var(--kn-text-primary)] truncate">
+                          {composeFleaSpot.trim() || '選択する'}
                         </span>
-                      </button>
-                      {fleaSpotEditorOpen && (
-                        <div className="pb-4 space-y-3">
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              maxLength={48}
-                              value={composeFleaSpot}
-                              onChange={(e) => setComposeFleaSpot(e.target.value)}
-                              placeholder="場所名を入力（例: 正門前）"
-                              className="min-w-0 flex-1 rounded-[10px] bg-[var(--kn-surface-subtle)] px-3 py-2 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-[1.5px] focus:ring-[var(--kn-border-focus)] focus:bg-[var(--kn-surface)]"
-                            />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          maxLength={48}
+                          value={composeFleaSpot}
+                          onChange={(e) => setComposeFleaSpot(e.target.value)}
+                          placeholder="場所名を入力（例: 正門前）"
+                          className="min-w-0 flex-1 rounded-[10px] bg-[var(--kn-surface-subtle)] px-3 py-2 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-[1.5px] focus:ring-[var(--kn-border-focus)] focus:bg-[var(--kn-surface)]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setFleaPickerOpen(true)}
+                          className="inline-flex items-center gap-1 px-2.5 py-2 text-[13px] font-semibold text-[var(--kn-brand)] hover:underline shrink-0 smooth-tap"
+                        >
+                          <AppIcon name="pinOutline" className="w-3.5 h-3.5 shrink-0" />
+                          <span>地図</span>
+                        </button>
+                      </div>
+                      <div
+                        {...fleaPresetDrag.handlers}
+                        className="flex items-center gap-3 overflow-x-auto no-scrollbar text-[12px] cursor-grab active:cursor-grabbing select-none"
+                      >
+                        {FLEA_MEETUP_SPOTS.map((spot) => {
+                          const active = !composeFleaCoords && composeFleaSpot === spot;
+                          return (
                             <button
+                              key={spot}
                               type="button"
-                              onClick={() => setFleaPickerOpen(true)}
-                              className="inline-flex items-center gap-1 px-2.5 py-2 text-[13px] font-semibold text-[var(--kn-brand)] hover:underline shrink-0 smooth-tap"
+                              onClick={() => {
+                                setComposeFleaSpot(spot);
+                                setComposeFleaCoords(null);
+                              }}
+                              className={`shrink-0 py-0.5 transition-colors smooth-tap ${
+                                active
+                                  ? 'font-bold text-[var(--kn-text-primary)] underline underline-offset-4'
+                                  : 'font-medium text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)]'
+                              }`}
                             >
-                              <AppIcon name="pinOutline" className="w-3.5 h-3.5 shrink-0" />
-                              <span>地図</span>
+                              {spot}
                             </button>
-                          </div>
-                          <div
-                            {...fleaPresetDrag.handlers}
-                            className="flex items-center gap-3 overflow-x-auto no-scrollbar text-[12px] cursor-grab active:cursor-grabbing select-none"
+                          );
+                        })}
+                      </div>
+                      {composeFleaCoords && (
+                        <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--kn-text-muted)]">
+                          <span className="font-num truncate">
+                            ピン位置: {formatCoordsSummary(composeFleaCoords)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setComposeFleaCoords(null)}
+                            className="font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 smooth-tap"
                           >
-                            {FLEA_MEETUP_SPOTS.map((spot) => {
-                              const active = !composeFleaCoords && composeFleaSpot === spot;
-                              return (
-                                <button
-                                  key={spot}
-                                  type="button"
-                                  onClick={() => {
-                                    setComposeFleaSpot(spot);
-                                    setComposeFleaCoords(null);
-                                  }}
-                                  className={`shrink-0 py-0.5 transition-colors smooth-tap ${
-                                    active
-                                      ? 'font-bold text-[var(--kn-text-primary)] underline underline-offset-4'
-                                      : 'font-medium text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)]'
-                                  }`}
-                                >
-                                  {spot}
-                                </button>
-                              );
-                            })}
-                          </div>
-                          {composeFleaCoords && (
-                            <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--kn-text-muted)]">
-                              <span className="font-num truncate">
-                                ピン位置: {formatCoordsSummary(composeFleaCoords)}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => setComposeFleaCoords(null)}
-                                className="font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 smooth-tap"
-                              >
-                                解除
-                              </button>
-                            </div>
-                          )}
+                            解除
+                          </button>
                         </div>
                       )}
                     </div>
@@ -4377,11 +4371,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       {activePost && !activePost.blinded && (
         <ModalPortal>
           <div ref={postSheet.overlayRef} className={getExpandableSheetOverlayClass(postSheet.isFullscreen, 'z-50')}>
-            <div onClick={() => setDetailPostId(null)} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+            <div onClick={postSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
             <div
               ref={postSheet.sheetRef}
               {...postSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(postSheet.isFullscreen, postSheet.hasSheetInteracted, 'h-[88dvh]')} bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+              className={`${getExpandableSheetFrameClass(postSheet.isFullscreen, postSheet.hasSheetInteracted, 'h-[78dvh]')} bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
                 postSheet.isFullscreen ? '' : 'rounded-t-[24px]'
               }`}
             >
@@ -4417,7 +4411,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     <button
                       type="button"
                       aria-label="閉じる"
-                      onClick={() => setDetailPostId(null)}
+                      onClick={postSheet.animateClose}
                       className="w-9 h-9 rounded-full text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center transition-colors smooth-tap"
                     >
                       <AppIcon name="close" className="w-4 h-4" />
@@ -5293,26 +5287,35 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
       {blockedManagerOpen && props.onUnblockAuthor && (
         <ModalPortal>
-          <div className="fixed inset-0 z-[85] flex items-end sm:items-center justify-center p-0 sm:p-4">
-            <div onClick={() => setBlockedManagerOpen(false)} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
+          <div ref={blockedManagerSheet.overlayRef} className={getExpandableSheetOverlayClass(blockedManagerSheet.isFullscreen, 'z-[85]')}>
+            <div onClick={blockedManagerSheet.animateClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
             <div
+              ref={blockedManagerSheet.sheetRef}
+              {...blockedManagerSheet.bodyHandlers}
               role="dialog"
               aria-modal="true"
               aria-label="ブロック中の投稿者"
-              className="relative w-full sm:max-w-[400px] max-h-[75dvh] rounded-t-[24px] sm:rounded-[24px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-lg)] flex flex-col overflow-hidden anim-pop"
+              className={`${getExpandableSheetFrameClass(blockedManagerSheet.isFullscreen, blockedManagerSheet.hasSheetInteracted, 'h-[74dvh]')} sm:max-w-[430px] shadow-[var(--kn-shadow-lg)]`}
             >
-              <div className="px-5 py-4 border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 shrink-0">
-                <h3 className="text-[16px] font-bold text-[var(--kn-text-primary)]">ブロック中の投稿者</h3>
-                <button
-                  type="button"
-                  aria-label="閉じる"
-                  onClick={() => setBlockedManagerOpen(false)}
-                  className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
-                >
-                  <AppIcon name="close" className="w-4 h-4" />
-                </button>
+              <div
+                ref={blockedManagerSheet.headerDragZoneRef}
+                {...blockedManagerSheet.headerHandlers}
+                className="px-5 pt-2.5 pb-3.5 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={blockedManagerSheet.grabberProps} isFullscreen={blockedManagerSheet.isFullscreen} />
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[16px] font-bold text-[var(--kn-text-primary)]">ブロック中の投稿者</h3>
+                  <button
+                    type="button"
+                    aria-label="閉じる"
+                    onClick={blockedManagerSheet.animateClose}
+                    className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
+                  >
+                    <AppIcon name="close" className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-              <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2 pb-[calc(1rem+var(--sab))]">
+              <div ref={blockedManagerSheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 space-y-2 pb-[calc(1rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))]">
                 {(props.blockedAuthors?.length ?? 0) === 0 ? (
                   <p className="py-8 text-center text-[13px] text-[var(--kn-text-secondary)]">
                     ブロック中の投稿者はいません

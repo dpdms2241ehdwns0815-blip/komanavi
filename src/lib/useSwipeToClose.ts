@@ -287,12 +287,25 @@ export function useSwipeToClose({
 
 export type ExpandableSheetState = 'default' | 'fullscreen';
 
-const SHEET_EXPAND_UP_THRESHOLD_PX = 48;
+const SHEET_EXPAND_UP_THRESHOLD_PX = 36;
 const SHEET_COLLAPSE_DOWN_THRESHOLD_PX = 56;
-const SHEET_CLOSE_DOWN_THRESHOLD_PX = 90;
-const SHEET_FLICK_VELOCITY_PX_MS = 0.42;
+const SHEET_CLOSE_DOWN_THRESHOLD_PX = 76;
+const SHEET_FULLSCREEN_DIRECT_CLOSE_PX = 240;
+const SHEET_FLICK_VELOCITY_PX_MS = 0.36;
 const SHEET_SNAP_TRANSITION = `transform ${MOTION_DURATIONS_MS.popup}ms ${EASE_GRACEFUL_OUT}`;
 const SHEET_CLOSE_TRANSITION = `transform ${MOTION_DURATIONS_MS.exit}ms ${EASE_GRACEFUL_IN}`;
+
+function resolveDefaultCloseThresholdPx(sheetEl: HTMLElement | null): number {
+  const h = sheetEl?.getBoundingClientRect().height ?? 0;
+  if (!h || h <= 0) return SHEET_CLOSE_DOWN_THRESHOLD_PX;
+  return Math.min(SHEET_CLOSE_DOWN_THRESHOLD_PX, Math.max(48, Math.round(h * 0.22)));
+}
+
+function resolveFullscreenDirectClosePx(sheetEl: HTMLElement | null): number {
+  const h = sheetEl?.getBoundingClientRect().height ?? 0;
+  if (!h || h <= 0) return SHEET_FULLSCREEN_DIRECT_CLOSE_PX;
+  return Math.max(SHEET_FULLSCREEN_DIRECT_CLOSE_PX, Math.round(h * 0.42));
+}
 
 function getCurrentTranslateY(el: HTMLElement): number {
   if (typeof window === 'undefined') return 0;
@@ -355,6 +368,7 @@ export function useExpandableSheet({
   const touchMoveCleanupRef = useRef<(() => void) | null>(null);
   const nativeBodyMoves = useRef(new WeakSet<Event>());
   const bodyTouchRef = useRef<{ start: (event: TouchEvent) => boolean; move: (event: TouchEvent) => void }>({ start: () => false, move: () => {} });
+  const suppressNextHeaderClickRef = useRef(0);
 
   const dragRef = useRef<{
     active: boolean;
@@ -362,6 +376,7 @@ export function useExpandableSheet({
     locked: boolean;
     hasMoved: boolean;
     startedOnGrabber: boolean;
+    startedOnControl: boolean;
     pointerId: number | null;
     sx: number;
     sy: number;
@@ -376,6 +391,7 @@ export function useExpandableSheet({
     locked: false,
     hasMoved: false,
     startedOnGrabber: false,
+    startedOnControl: false,
     pointerId: null,
     sx: 0,
     sy: 0,
@@ -584,43 +600,46 @@ export function useExpandableSheet({
     if (isClosingRef.current) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const target = e.target as HTMLElement;
-    if (target.closest('button:not([data-sheet-grabber]), input, textarea, select, a, [data-no-sheet-drag]')) {
+    if (target.closest('input, textarea, select, [data-no-sheet-drag]')) {
       return;
     }
+    const startedOnGrabber = Boolean(target.closest('[data-sheet-grabber]'));
+    const startedOnControl = Boolean(target.closest('button:not([data-sheet-grabber]), a'));
     e.stopPropagation();
 
     const el = sheetRef.current;
     if (!el) return;
 
     const baseY = snapTimerRef.current !== null || rafRef.current !== null ? getCurrentTranslateY(el) : 0;
-    clearPendingAnimations();
-
     const overlayH =
       overlayRef.current?.getBoundingClientRect().height ??
       (typeof window !== 'undefined' ? window.innerHeight : 800);
     const sheetH = el.getBoundingClientRect().height;
     const maxUpPx = Math.max(80, overlayH - sheetH);
 
-    el.style.animation = 'none';
-    el.style.transition = 'none';
-    el.style.willChange = 'transform';
-    if (baseY !== 0) {
-      el.style.transform = `translate3d(0, ${baseY}px, 0)`;
-    }
-    setHasSheetInteracted(true);
-
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore synthetic events without active pointer capture
+    if (!startedOnControl) {
+      clearPendingAnimations();
+      el.style.animation = 'none';
+      el.style.transition = 'none';
+      el.style.willChange = 'transform';
+      if (baseY !== 0) {
+        el.style.transform = `translate3d(0, ${baseY}px, 0)`;
+      }
+      setHasSheetInteracted(true);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore synthetic events without active pointer capture
+      }
     }
 
     dragRef.current = {
       active: true,
       source: 'header',
-      locked: true,
+      locked: !startedOnControl,
       hasMoved: false,
-      startedOnGrabber: Boolean(target.closest('[data-sheet-grabber]')),
+      startedOnGrabber,
+      startedOnControl,
       pointerId: e.pointerId,
       sx: e.clientX,
       sy: e.clientY,
@@ -640,6 +659,36 @@ export function useExpandableSheet({
     const rawDx = e.clientX - d.sx;
     const fingerDy = e.clientY - d.sy;
     if (!d.hasMoved && Math.hypot(rawDx, fingerDy) < 6) return;
+
+    if (!d.hasMoved) {
+      // Yield horizontal swipes inside scrollable header tabs/chips so they never get hijacked
+      if (Math.abs(rawDx) > Math.abs(fingerDy) * 1.2) {
+        d.active = false;
+        d.source = null;
+        d.locked = false;
+        d.pointerId = null;
+        return;
+      }
+      if (d.startedOnControl) {
+        const el = sheetRef.current;
+        if (!el) return;
+        clearPendingAnimations();
+        el.style.animation = 'none';
+        el.style.transition = 'none';
+        el.style.willChange = 'transform';
+        if (d.baseY !== 0) {
+          el.style.transform = `translate3d(0, ${d.baseY}px, 0)`;
+        }
+        setHasSheetInteracted(true);
+        d.locked = true;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore synthetic events without active pointer capture
+        }
+      }
+    }
+
     d.hasMoved = true;
     d.fingerDy = fingerDy;
 
@@ -672,6 +721,7 @@ export function useExpandableSheet({
 
     const wasMoved = d.hasMoved;
     const startedOnGrabber = d.startedOnGrabber;
+    const startedOnControl = d.startedOnControl;
     const dy = d.dy;
     const fingerDy = d.fingerDy;
     const elapsed = Math.max(1, performance.now() - d.startTime);
@@ -681,11 +731,14 @@ export function useExpandableSheet({
     d.locked = false;
     d.pointerId = null;
 
-    // A drag can synthesize a click on release; only an actual tap may toggle again.
+    // A drag can synthesize a click on release; only an actual tap may toggle/trigger controls.
     if (startedOnGrabber) lastPointerToggleAtRef.current = Date.now();
+    if (wasMoved && startedOnControl) {
+      suppressNextHeaderClickRef.current = Date.now();
+    }
 
     if (cancelled) {
-      snapBackToRest();
+      if (wasMoved || !startedOnControl) snapBackToRest();
       return;
     }
 
@@ -695,7 +748,7 @@ export function useExpandableSheet({
     }
 
     if (!wasMoved) {
-      snapBackToRest();
+      if (!startedOnControl) snapBackToRest();
       return;
     }
 
@@ -704,19 +757,28 @@ export function useExpandableSheet({
       if (
         dy <= -SHEET_EXPAND_UP_THRESHOLD_PX ||
         fingerDy <= -SHEET_EXPAND_UP_THRESHOLD_PX ||
-        (fingerDy <= -20 && velocityY <= -SHEET_FLICK_VELOCITY_PX_MS)
+        (fingerDy <= -16 && velocityY <= -SHEET_FLICK_VELOCITY_PX_MS)
       ) {
         transitionSheetState('fullscreen', dy);
         return;
       }
+      const closeThreshold = resolveDefaultCloseThresholdPx(sheetRef.current);
       if (
-        dy >= SHEET_CLOSE_DOWN_THRESHOLD_PX ||
-        (fingerDy >= 44 && velocityY >= SHEET_FLICK_VELOCITY_PX_MS)
+        dy >= closeThreshold ||
+        (fingerDy >= 36 && velocityY >= SHEET_FLICK_VELOCITY_PX_MS)
       ) {
         animateClose();
         return;
       }
       snapBackToRest();
+      return;
+    }
+
+    if (
+      dy >= resolveFullscreenDirectClosePx(sheetRef.current) ||
+      (dy >= 180 && velocityY >= 1.2)
+    ) {
+      animateClose();
       return;
     }
 
@@ -748,6 +810,7 @@ export function useExpandableSheet({
       locked: false,
       hasMoved: false,
       startedOnGrabber: false,
+      startedOnControl: false,
       pointerId: null,
       sx: clientX,
       sy: clientY,
@@ -838,6 +901,13 @@ export function useExpandableSheet({
     const velocityY = fingerDy / elapsed;
     if (sheetStateRef.current === 'fullscreen') {
       if (
+        dy >= resolveFullscreenDirectClosePx(sheetRef.current) ||
+        (dy >= 180 && velocityY >= 1.2)
+      ) {
+        animateClose();
+        return;
+      }
+      if (
         dy >= SHEET_COLLAPSE_DOWN_THRESHOLD_PX ||
         (fingerDy >= 28 && velocityY >= SHEET_FLICK_VELOCITY_PX_MS)
       ) {
@@ -851,15 +921,16 @@ export function useExpandableSheet({
     if (
       dy <= -SHEET_EXPAND_UP_THRESHOLD_PX ||
       fingerDy <= -SHEET_EXPAND_UP_THRESHOLD_PX ||
-      (fingerDy <= -20 && velocityY <= -SHEET_FLICK_VELOCITY_PX_MS)
+      (fingerDy <= -16 && velocityY <= -SHEET_FLICK_VELOCITY_PX_MS)
     ) {
       transitionSheetState('fullscreen', dy);
       return;
     }
 
+    const closeThreshold = resolveDefaultCloseThresholdPx(sheetRef.current);
     if (
-      dy >= SHEET_CLOSE_DOWN_THRESHOLD_PX ||
-      (fingerDy >= 44 && velocityY >= SHEET_FLICK_VELOCITY_PX_MS)
+      dy >= closeThreshold ||
+      (fingerDy >= 36 && velocityY >= SHEET_FLICK_VELOCITY_PX_MS)
     ) {
       animateClose();
       return;
@@ -884,6 +955,13 @@ export function useExpandableSheet({
       onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => finishHeaderDrag(e, false),
       onPointerCancel: (e: React.PointerEvent<HTMLDivElement>) => finishHeaderDrag(e, true),
       onLostPointerCapture: (e: React.PointerEvent<HTMLDivElement>) => finishHeaderDrag(e, true),
+      onClickCapture: (e: React.MouseEvent<HTMLDivElement>) => {
+        if (Date.now() - suppressNextHeaderClickRef.current < 320) {
+          suppressNextHeaderClickRef.current = 0;
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
       onTouchStart: (e: React.TouchEvent<HTMLDivElement>) => { if (!(e.target as Element).closest('[data-map-provider]')) e.stopPropagation(); },
       onTouchMove: (e: React.TouchEvent<HTMLDivElement>) => { if (!(e.target as Element).closest('[data-map-provider]')) e.stopPropagation(); },
       onTouchEnd: (e: React.TouchEvent<HTMLDivElement>) => { if (!(e.target as Element).closest('[data-map-provider]')) e.stopPropagation(); },

@@ -53,11 +53,11 @@ export function NotificationInboxModal({
   return (
     <ModalPortal>
       <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-[58]')}>
-        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+        <div onClick={swipe.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
-          className={`${getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'max-h-[82dvh] h-[82dvh]')} !bg-[var(--kn-bg)]`}
+          className={`${getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[78dvh]')} !bg-[var(--kn-bg)]`}
         >
           <div
             ref={swipe.headerDragZoneRef}
@@ -74,7 +74,7 @@ export function NotificationInboxModal({
               </div>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={swipe.animateClose}
                 aria-label="閉じる"
                 className="w-8 h-8 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[12px] flex items-center justify-center transition-colors smooth-tap shrink-0"
               >

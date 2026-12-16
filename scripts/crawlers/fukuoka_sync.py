@@ -91,7 +91,7 @@ def crawl_courses(
     dry_run: bool = False,
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    eff_delay = min(delay, 0.03)
+    eff_delay = min(delay, 0.01)
     engine = SessionHttpEngine(delay_sec=eff_delay)
     diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
     collected: List[Dict[str, Any]] = []
@@ -129,7 +129,7 @@ def crawl_courses(
             "select_senko": "00",
             "select_kubun": "0",
         }
-        lst_st, lst_fu, lst_html, _ = engine.fork().fetch(
+        lst_st, lst_fu, lst_html, _ = SessionHttpEngine(delay_sec=eff_delay).fetch(
             LIST_URL, method="POST", data=payload, list_total_is_global=False,
         )
         if lst_st >= 400:
@@ -162,7 +162,7 @@ def crawl_courses(
 
     if detail_targets:
         worker_state = threading.local()
-        workers = max(6, base.resolve_detail_workers(univ_id=UNIV_ID))
+        workers = max(12, base.resolve_detail_workers(univ_id=UNIV_ID))
         active_guard = base.get_active_failure_guard()
         if active_guard:
             active_guard.step = "DETAIL"
@@ -194,7 +194,8 @@ def crawl_courses(
             if active_guard and hasattr(active_guard, "wait_cooldown"):
                 active_guard.wait_cooldown()
             if workers > 1 and not hasattr(worker_state, "engine"):
-                worker_state.engine = engine.fork()
+                # Fresh independent PHP session per worker avoids server-side PHPSESSID file-lock serialization!
+                worker_state.engine = SessionHttpEngine(delay_sec=eff_delay)
             http_engine = worker_state.engine if workers > 1 else engine
             dst, dhtml, exc, elapsed_ms = _post_detail_items(http_engine, chunk)
             if exc is not None or dst is None or dst >= 400:

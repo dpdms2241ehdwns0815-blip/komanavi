@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """
-KomaNavi v13.10 — Chiba Institute of Technology (`chibatech`) Dedicated Crawler
-================================================================================
+KomaNavi v14.2 — Chiba Institute of Technology (`chibatech`) Dedicated UNIPA Crawler
+====================================================================================
 Target: https://portal.chibatech.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006
 Strategy:
   - Opens the official unauthenticated UNIPA Guest Syllabus portal (`guestlogin=Kmh006`).
-  - Iterates weekday filters (`funcForm:yobiList:0..6`), opens `#pkx02301:dialog` for each
-    course, and extracts 100%-full Japanese syllabus details.
+  - Uses adaptive partitioning (weekday + intensive/practicum, splitting by live
+    `kaikoGakki` options & `cgksSearchType0_input` whenever UNIPA hits the 1,000-row cap).
+  - Paginates reliably via visible `.ui-paginator-next:not(.ui-state-disabled):visible`
+    with paginator-text advance verification and fresh BrowserContext session recovery.
+  - Batch-fetches 100%-full Japanese syllabi in 40-course JSF chunks.
 """
 
 from __future__ import annotations
@@ -15,14 +18,15 @@ import os
 import re
 import sys
 import time
-from typing import Any, Dict, List, Optional, Set, Tuple
+from collections import deque
+from typing import Any, Deque, Dict, List, Optional, Set, Tuple
 
 CRAWLERS_DIR = os.path.dirname(os.path.abspath(__file__))
 if CRAWLERS_DIR not in sys.path:
     sys.path.insert(0, CRAWLERS_DIR)
 
 import _base_sync as base  # noqa: E402
-from lib.crawler_engines import BLOCKED_RESOURCE_TYPES, install_playwright_route_guard, is_allowed_academic_url  # noqa: E402
+from lib.crawler_engines import install_playwright_route_guard  # noqa: E402
 
 UNIV_ID = "chibatech"
 ENGINE_NAME = "unipa_guest"
@@ -109,6 +113,14 @@ def parse_chibatech_unipa_row(
     }
 
 
+def _find_visible_paginator_next(page: Any) -> Any:
+    return page.locator(".ui-paginator-next:not(.ui-state-disabled):visible").first
+
+
+def _is_unipa_over_limit(body_text: str) -> bool:
+    return any(tok in (body_text or "") for tok in ("1000件を超えた", "上限を超え", "絞り込んで"))
+
+
 def crawl_courses(
     year: str = "2026",
     max_faculties: int = 0,
@@ -119,74 +131,163 @@ def crawl_courses(
     existing_codes: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     from playwright.sync_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeoutError, sync_playwright
+    from lib.public_catalogs import unipa_fetch_details_via_jsf
 
-    diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "pages_crawled": 0}
+    diag: Dict[str, Any] = {"http_status": None, "final_url": ENTRY_URL, "body_snippet": "", "raw_html": "", "pages_crawled": 0}
     collected: Dict[str, Dict[str, Any]] = {}
     details_done = 0
     browser = None
     context = None
+
+    def _is_unipa_post(response: Any) -> bool:
+        return response.request.method == "POST" and response.request.resource_type in {"document", "xhr", "fetch"}
+
+    def _new_session(br: Any) -> Tuple[Any, Any]:
+        ctx = br.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
+        install_playwright_route_guard(ctx)
+        pg = ctx.new_page()
+        pg.set_default_timeout(30000)
+        return ctx, pg
+
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
-            context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
-            install_playwright_route_guard(context)
-            page = context.new_page()
-            page.set_default_timeout(25000)
-            resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=40000)
+            context, page = _new_session(browser)
+
+            resp = page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
             st = resp.status if resp else None
             diag["http_status"] = st
             diag["final_url"] = page.url
             diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
-            if (st and st >= 400) or "maintenance" in page.url.lower():
+            diag["raw_html"] = (page.content() or "")[:20480]
+            if (st and st >= 400) or "maintenance" in page.url.lower() or "サービス停止" in diag["body_snippet"]:
                 diag["error"] = f"http_{st}" if st and st >= 400 else "site_maintenance_page"
                 return [], diag
 
-            page.locator("[id='funcForm:search']").wait_for(timeout=30000)
-            # Search all weekdays (0..6) AND intensive/practicum classes (5, 6) across all semesters (kaikoGakki='')
-            search_slots: List[Tuple[str, int]] = [("yobi", 0)] if max_faculties == 1 else (
-                [("yobi", yi) for yi in range(7)] + [("jugyoKbn", 5), ("jugyoKbn", 6)]
-            )
+            page.locator("[id='funcForm:search']").wait_for(timeout=45000)
+
+            # Discover live semester options for adaptive splitting when a slot exceeds UNIPA's 1000-row cap
+            gakki_vals: List[str] = page.evaluate(
+                """() => Array.from(document.querySelectorAll("select[id='funcForm:kaikoGakki_input'] option"))
+                    .map(o => (o.value || '').trim()).filter(Boolean)"""
+            ) or ["01", "02"]
+            # Discover live jugyoKbn checkbox indices (intensive / practicum / other)
+            jugyo_ids: List[int] = page.evaluate(
+                """() => Array.from(document.querySelectorAll("input[id^='funcForm:jugyoKbnList:']"))
+                    .map(el => {
+                        const m = (el.id || '').match(/:(\\d+)$/);
+                        return m ? parseInt(m[1], 10) : null;
+                    }).filter(v => v !== null)"""
+            ) or [5, 6]
+
+            # Queue items: (gakki_val, slot_kind, slot_val)
+            queue: Deque[Tuple[str, Optional[str], Optional[int]]] = deque()
+            seen_queries: Set[Tuple[str, Optional[str], Optional[int]]] = set()
+            if max_faculties == 1:
+                init_slots: List[Tuple[str, Optional[str], Optional[int]]] = [("", "yobi", 0)]
+            else:
+                init_slots = [("", "yobi", yi) for yi in range(7)] + [("", "jugyoKbn", ji) for ji in jugyo_ids]
+            for q in init_slots:
+                if q not in seen_queries:
+                    seen_queries.add(q)
+                    queue.append(q)
+
             detail_cap = max_details if max_details > 0 else (12 if (dry_run and max_pages == 1) else 0)
             active_guard = base.get_active_failure_guard()
+            observed_once = False
+            first_query = True
 
-            def _is_unipa_post(response: Any) -> bool:
-                return response.request.method == "POST" and response.request.resource_type in {"document", "xhr", "fetch"}
+            while queue:
+                if detail_cap > 0 and details_done >= detail_cap:
+                    break
+                gakki_val, slot_kind, slot_val = queue.popleft()
+                cb_id = (
+                    f"funcForm:yobiList:{slot_val}"
+                    if slot_kind == "yobi" and slot_val is not None
+                    else (f"funcForm:jugyoKbnList:{slot_val}" if slot_kind == "jugyoKbn" and slot_val is not None else "")
+                )
 
-            for slot_idx, (slot_kind, slot_val) in enumerate(search_slots):
-                try:
-                    if slot_idx > 0:
-                        page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=40000)
-                        page.locator("[id='funcForm:search']").wait_for(timeout=30000)
-                    cb_prefix = "funcForm:yobiList:" if slot_kind == "yobi" else "funcForm:jugyoKbnList:"
-                    page.evaluate(
-                        """([yr, cbId]) => {
-                            const inp = document.getElementById('funcForm:kaikoNendo_input');
-                            if (inp) inp.value = yr;
-                            // Do NOT dispatch synthetic 'change' event on PrimeFaces kaikoGakki select:
-                            // it triggers a cascading AJAX POST + ui-blockui overlay that races funcForm:search on high-latency links.
-                            const gk = document.getElementById('funcForm:kaikoGakki_input');
-                            if (gk) gk.value = '';
-                            const cb = document.getElementById(cbId);
-                            if (cb) {
-                                const box = cb.closest('.ui-chkbox')?.querySelector('.ui-chkbox-box');
-                                if (box) box.click(); else cb.click();
-                            }
-                        }""",
-                        [str(year), f"{cb_prefix}{slot_val}"],
-                    )
-                    with page.expect_response(_is_unipa_post, timeout=45000):
-                        page.locator("[id='funcForm:search']").click()
+                search_ok = False
+                hit_over_limit = False
+                for attempt in range(3):
                     try:
-                        page.locator(
-                            "a[id$=':jugyoKmkName'], .ui-paginator-current:visible, .ui-messages-warn:visible, .ui-messages-error:visible"
-                        ).first.wait_for(timeout=15000)
-                    except PlaywrightTimeoutError:
-                        pass
-                    page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()", timeout=25000)
-                except (PlaywrightTimeoutError, PlaywrightError):
+                        if not first_query or attempt > 0:
+                            if attempt > 0:
+                                try:
+                                    context.close()
+                                except Exception:
+                                    pass
+                                context, page = _new_session(browser)
+                            page.goto(ENTRY_URL, wait_until="domcontentloaded", timeout=45000)
+                            page.locator("[id='funcForm:search']").wait_for(timeout=45000)
+                        first_query = False
+
+                        page.evaluate(
+                            """([yr, gkVal, cbId]) => {
+                                const inp = document.getElementById('funcForm:kaikoNendo_input');
+                                if (inp) inp.value = yr;
+                                // Do NOT dispatch synthetic 'change' event on PrimeFaces kaikoGakki select:
+                                // it triggers a cascading AJAX POST + ui-blockui overlay that races funcForm:search.
+                                const gk = document.getElementById('funcForm:kaikoGakki_input');
+                                if (gk) gk.value = gkVal;
+                                document.querySelectorAll("input[id^='funcForm:yobiList:'], input[id^='funcForm:jugyoKbnList:']").forEach(cb => {
+                                    const want = Boolean(cbId && cb.id === cbId);
+                                    if (Boolean(cb.checked) !== want) {
+                                        const box = cb.closest('.ui-chkbox')?.querySelector('.ui-chkbox-box');
+                                        if (box) box.click(); else cb.click();
+                                    }
+                                });
+                            }""",
+                            [str(year), gakki_val, cb_id],
+                        )
+                        with page.expect_response(_is_unipa_post, timeout=45000):
+                            page.locator("[id='funcForm:search']").click()
+                        try:
+                            page.locator(
+                                "a[id$=':jugyoKmkName'], .ui-paginator-current:visible, .ui-messages-warn:visible, .ui-messages-error:visible, .ui-messages-info:visible"
+                            ).first.wait_for(timeout=18000)
+                        except PlaywrightTimeoutError:
+                            pass
+                        page.wait_for_function(
+                            "() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()",
+                            timeout=25000,
+                        )
+                        body_txt = page.locator("body").inner_text() or ""
+                        if _is_unipa_over_limit(body_txt):
+                            hit_over_limit = True
+                            break
+                        if "通信中にエラー" in body_txt or "セッション" in body_txt:
+                            raise PlaywrightError("chibatech_primefaces_comm_error")
+                        if not observed_once:
+                            observed_once = True
+                            base.observe_list_page(
+                                page.content(),
+                                page.url,
+                                method="POST",
+                                params={"year": year, "gakki": gakki_val or "ALL", "slot": cb_id or "ALL"},
+                                global_total=False,
+                            )
+                        search_ok = True
+                        break
+                    except (PlaywrightTimeoutError, PlaywrightError):
+                        if attempt == 2:
+                            print(f"  [CHIBATECH-WARN] slot={(gakki_val, slot_kind, slot_val)} failed after 3 attempts", flush=True)
+                        else:
+                            time.sleep(1.5)
+
+                if hit_over_limit:
+                    if not gakki_val:
+                        for gk_sub in gakki_vals:
+                            nxt_q = (gk_sub, slot_kind, slot_val)
+                            if nxt_q not in seen_queries:
+                                seen_queries.add(nxt_q)
+                                queue.append(nxt_q)
+                    continue
+                if not search_ok:
                     continue
 
                 pg_no = 1
+                seen_page_sigs: Set[str] = set()
                 while True:
                     row_items = page.evaluate(
                         """() => Array.from(document.querySelectorAll("div.ui-datatable table tr")).map(tr => {
@@ -197,8 +298,11 @@ def crawl_courses(
                     )
                     if not row_items:
                         break
+                    page_sig = f"{row_items[0]['id']}:{row_items[0]['link_text']}:{len(row_items)}"
+                    if page_sig in seen_page_sigs:
+                        break
+                    seen_page_sigs.add(page_sig)
                     diag["pages_crawled"] += 1
-                    from lib.public_catalogs import unipa_fetch_details_via_jsf
 
                     pending_cit: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
                     for item in row_items:
@@ -211,10 +315,12 @@ def crawl_courses(
                         if detail_cap == 0 or (details_done + len(pending_cit)) < detail_cap:
                             pending_cit.append((item, collected[parsed["course_code"]]))
 
-                    if pending_cit:
+                    # Batch-fetch in 40-item JSF chunks so rx-token/ViewState stay synced cleanly
+                    for off in range(0, len(pending_cit), 40):
+                        chunk = pending_cit[off : off + 40]
                         started_batch = time.monotonic()
-                        jsf_texts = unipa_fetch_details_via_jsf(page, [it["id"] for it, _ in pending_cit])
-                        for item, parsed_course in pending_cit:
+                        jsf_texts = unipa_fetch_details_via_jsf(page, [it["id"] for it, _ in chunk])
+                        for item, parsed_course in chunk:
                             dlg_txt = jsf_texts.get(item["id"], "")
                             if dlg_txt and len(dlg_txt.strip()) > 120:
                                 base.enrich_course_with_detail_text(parsed_course, dlg_txt, detail_url=ENTRY_URL, guard=active_guard)
@@ -252,20 +358,50 @@ def crawl_courses(
                                         dialog.wait_for(state="hidden", timeout=8000)
                                 except Exception:
                                     pass
+
                     if (max_pages > 0 and pg_no >= max_pages) or (detail_cap > 0 and details_done >= detail_cap):
                         break
-                    next_btn = page.locator("div.ui-paginator a.ui-paginator-next:not(.ui-state-disabled)").first
+                    next_btn = _find_visible_paginator_next(page)
                     if next_btn.count() == 0:
                         break
+                    old_pag = ""
+                    pag_loc = page.locator(".ui-paginator-current:visible").first
+                    if pag_loc.count() > 0:
+                        try:
+                            old_pag = (pag_loc.inner_text() or "").strip()
+                        except Exception:
+                            old_pag = ""
+                    first_link_txt = row_items[0]["link_text"]
                     try:
-                        with page.expect_response(_is_unipa_post, timeout=30000):
+                        with page.expect_response(_is_unipa_post, timeout=35000):
                             next_btn.click()
-                        page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()", timeout=25000)
+                        page.wait_for_function(
+                            "() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()",
+                            timeout=25000,
+                        )
+                        if old_pag:
+                            try:
+                                page.wait_for_function(
+                                    "(old) => { const el = document.querySelector('.ui-paginator-current'); return el && el.textContent.trim() !== old; }",
+                                    arg=old_pag,
+                                    timeout=10000,
+                                )
+                            except PlaywrightTimeoutError:
+                                pass
+                        else:
+                            try:
+                                page.wait_for_function(
+                                    "(prev) => { const a = document.querySelector(\"a[id$=':jugyoKmkName']\"); return a && (a.innerText || '').trim() !== prev; }",
+                                    arg=first_link_txt,
+                                    timeout=10000,
+                                )
+                            except PlaywrightTimeoutError:
+                                pass
                     except (PlaywrightTimeoutError, PlaywrightError):
                         break
                     pg_no += 1
                     if delay > 0:
-                        time.sleep(min(delay, 0.3))
+                        time.sleep(min(delay, 0.25))
     finally:
         for obj in (context, browser):
             if obj is not None:
@@ -288,6 +424,8 @@ def run_self_test() -> None:
         "2026",
     )
     assert c is not None and c["course_code"] == "11003501" and c["day"] == 0 and c["period"] == 1 and c["credits"] == 1.0
+    assert _is_unipa_over_limit("検索結果が1000件を超えたため表示できません。") is True
+    assert _is_unipa_over_limit("検索結果 120件") is False
     print(f"[SELF-TEST PASSED] {UNIV_ID} dedicated crawler verified.")
 
 

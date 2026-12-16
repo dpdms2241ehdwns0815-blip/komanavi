@@ -13,7 +13,6 @@ import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
   useExpandableSheet,
-  useSwipeToClose,
 } from '@/lib/useSwipeToClose';
 import type { ByokAiProvider, CourseUserReview } from '@/types/komanavi';
 
@@ -37,7 +36,7 @@ export function StarRatingPickerModal({
   onClose,
 }: StarRatingPickerModalProps) {
   useOverlayLock(open, onClose);
-  const swipe = useSwipeToClose({ onClose });
+  const swipe = useExpandableSheet({ onClose });
   if (!open) return null;
 
   const rows = [
@@ -58,59 +57,71 @@ export function StarRatingPickerModal({
 
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-[70] flex items-end justify-center p-0">
-        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+      <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-[70]')}>
+        <div onClick={swipe.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={swipe.sheetRef}
-          {...swipe.sheetHandlers}
-          className="relative w-full max-w-full bg-[#FFFFFF] rounded-t-3xl border border-line-subtle p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-3.5 shadow-2xl anim-up"
+          {...swipe.bodyHandlers}
+          className={`${getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[74dvh]')} bg-[#FFFFFF] shadow-2xl`}
         >
-          <div {...swipe.handleHandlers} className="w-9 h-1 bg-[#E5E8EB] rounded-full mx-auto cursor-grab" />
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h4 className="text-[15px] font-bold text-ink-primary">星評価を選択</h4>
+          <div
+            ref={swipe.headerDragZoneRef}
+            {...swipe.headerHandlers}
+            className="px-5 pt-2.5 pb-3 border-b border-line-subtle shrink-0 cursor-grab active:cursor-grabbing select-none"
+          >
+            <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h4 className="text-[15px] font-bold text-ink-primary">星評価を選択</h4>
+              </div>
+              <button
+                type="button"
+                aria-label="閉じる"
+                onClick={swipe.animateClose}
+                className="w-8 h-8 rounded-full bg-surface-subtle border border-line-subtle text-[var(--kn-text-muted)] text-[12px] flex items-center justify-center smooth-tap"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+          <div
+            ref={swipe.scrollRef}
+            className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-5 pb-[calc(1.25rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] space-y-3.5"
+          >
+            <div className="space-y-2.5">
+              {rows.map((row) => (
+                <div key={row.key} className="p-3 rounded-2xl bg-[#F9FAFB] border border-line-subtle space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12px] font-bold text-ink-primary">{row.label}</span>
+                    <span className="text-[11px] text-[var(--kn-text-muted)]">{row.hint}</span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => update(row.key, star)}
+                        className={`py-2 rounded-xl border font-num text-[13px] font-bold smooth-tap ${
+                          star <= row.val
+                            ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
+                            : 'bg-[#FFFFFF] border-line-subtle text-[var(--kn-text-muted)]'
+                        }`}
+                      >
+                        ★{star}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
             <button
               type="button"
-              onClick={onClose}
-              className="w-7 h-7 rounded-full bg-surface-subtle border border-line-subtle text-[var(--kn-text-muted)] text-[12px]"
+              onClick={swipe.animateClose}
+              className="w-full py-3 rounded-2xl bg-[#191F28] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
             >
-              ✕
+              この評価で決定
             </button>
           </div>
-          <div className="space-y-2.5">
-            {rows.map((row) => (
-              <div key={row.key} className="p-3 rounded-2xl bg-[#F9FAFB] border border-line-subtle space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[12px] font-bold text-ink-primary">{row.label}</span>
-                  <span className="text-[11px] text-[var(--kn-text-muted)]">{row.hint}</span>
-                </div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      key={star}
-                      type="button"
-                      onClick={() => update(row.key, star)}
-                      className={`py-2 rounded-xl border font-num text-[13px] font-bold smooth-tap ${
-                        star <= row.val
-                          ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
-                          : 'bg-[#FFFFFF] border-line-subtle text-[var(--kn-text-muted)]'
-                      }`}
-                    >
-                      ★{star}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full py-3 rounded-2xl bg-[#191F28] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
-          >
-            この評価で決定
-          </button>
         </div>
       </div>
     </ModalPortal>
@@ -171,11 +182,11 @@ export function AllCourseReviewsModal({
   return (
     <ModalPortal>
       <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-[65]')}>
-        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+        <div onClick={swipe.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
-          className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[90dvh]')}
+          className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[80dvh]')}
         >
           <div
             ref={swipe.headerDragZoneRef}
@@ -194,7 +205,8 @@ export function AllCourseReviewsModal({
               </div>
               <button
                 type="button"
-                onClick={onClose}
+                aria-label="閉じる"
+                onClick={swipe.animateClose}
                 className="w-7 h-7 rounded-full bg-surface-subtle border border-line-subtle text-[var(--kn-text-muted)] text-[12px] shrink-0"
               >
                 ✕

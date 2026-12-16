@@ -192,11 +192,11 @@ export function ScheduleNoticeApplyModal({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[60]')}>
-        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+        <div onClick={sheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
-          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'max-h-[88dvh]')} !bg-[var(--kn-bg)]`}
+          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[76dvh]')} !bg-[var(--kn-bg)]`}
         >
           <div
             ref={sheet.headerDragZoneRef}
@@ -219,7 +219,7 @@ export function ScheduleNoticeApplyModal({
               <button
                 type="button"
                 aria-label="閉じる"
-                onClick={onClose}
+                onClick={sheet.animateClose}
                 className="w-8 h-8 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
               >
                 <AppIcon name="close" className="w-4 h-4" />

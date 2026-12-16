@@ -842,11 +842,11 @@ export function CourseSearchSheet({
     <>
     <ModalPortal>
       <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-50')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+        <div onClick={swipe.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
-          className={`${getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[90dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+          className={`${getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[80dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
             swipe.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
           }`}
         >
@@ -865,7 +865,7 @@ export function CourseSearchSheet({
                       setSelectedCode(null);
                       setCrawlNotice(null);
                     } else {
-                      onClose();
+                      swipe.animateClose();
                     }
                   }}
                   aria-label={activeCourse ? '検索結果一覧へ戻る' : '検索を閉じる'}
@@ -962,7 +962,7 @@ export function CourseSearchSheet({
                   </button>
                 )}
                 <button
-                  onClick={onClose}
+                  onClick={swipe.animateClose}
                   aria-label="閉じる"
                   className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                 >

@@ -82,7 +82,6 @@ import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
   useExpandableSheet,
-  useSwipeToClose,
 } from '@/lib/useSwipeToClose';
 import { AdMobBannerPreview } from '@/components/AdMobBannerPreview';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -720,7 +719,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   const shareSheet = useExpandableSheet({ onClose: () => setShareOpen(false) });
   const courseSheet = useExpandableSheet({ onClose: () => setDetailCourseId(null) });
   const addSlotSheet = useExpandableSheet({ onClose: () => setAddSlot(null) });
-  const toolsSwipe = useSwipeToClose({ onClose: () => setToolsMenuOpen(false) });
+  const toolsSheet = useExpandableSheet({ onClose: () => setToolsMenuOpen(false) });
 
   useEffect(() => {
     setExamTipsShowAll(false);
@@ -784,12 +783,10 @@ function TimetableChapterInner(props: TimetableChapterProps) {
       ) {
         setToolsMenuOpen(false);
         setProfProfileName(null);
-        const targetTab: 'manage' | 'ai' | 'reviews' =
-          stepId === 'past_exam_ai' || stepId === 'my_ai_tutor'
+        const targetTab: CourseDetailTab =
+          stepId === 'my_ai_tutor' || stepId === 'professor_pentagon'
             ? 'ai'
-            : stepId === 'professor_pentagon'
-              ? 'reviews'
-              : 'manage';
+            : 'manage';
         pendingTutorialTabRef.current = targetTab;
         setDetailTab(targetTab);
         if (stepId === 'past_exam_ai') {
@@ -2176,11 +2173,11 @@ function TimetableChapterInner(props: TimetableChapterProps) {
       {shareOpen && (
         <ModalPortal>
           <div ref={shareSheet.overlayRef} className={getExpandableSheetOverlayClass(shareSheet.isFullscreen, 'z-40')}>
-            <div onClick={() => setShareOpen(false)} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+            <div onClick={shareSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
             <div
               ref={shareSheet.sheetRef}
               {...shareSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(shareSheet.isFullscreen, shareSheet.hasSheetInteracted, 'max-h-[90dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+              className={`${getExpandableSheetFrameClass(shareSheet.isFullscreen, shareSheet.hasSheetInteracted, 'h-[80dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
                 shareSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
               }`}
             >
@@ -2197,7 +2194,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   <button
                     type="button"
                     aria-label="閉じる"
-                    onClick={() => setShareOpen(false)}
+                    onClick={shareSheet.animateClose}
                     className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
@@ -2255,11 +2252,11 @@ function TimetableChapterInner(props: TimetableChapterProps) {
       {activeCourse && (
         <ModalPortal>
           <div ref={courseSheet.overlayRef} className={getExpandableSheetOverlayClass(courseSheet.isFullscreen, 'z-40')}>
-          <div onClick={() => setDetailCourseId(null)} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+          <div onClick={courseSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
           <div
             ref={courseSheet.sheetRef}
             {...courseSheet.bodyHandlers}
-            className={`${getExpandableSheetFrameClass(courseSheet.isFullscreen, courseSheet.hasSheetInteracted, 'max-h-[88dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+            className={`${getExpandableSheetFrameClass(courseSheet.isFullscreen, courseSheet.hasSheetInteracted, 'h-[80dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
               courseSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
             }`}
           >
@@ -2355,7 +2352,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                     まとめ
                   </button>
                   <button
-                    onClick={() => setDetailCourseId(null)}
+                    onClick={courseSheet.animateClose}
                     aria-label="閉じる"
                     className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                   >
@@ -2368,14 +2365,15 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   value={detailTab}
                   onChange={selectDetailTab}
                   options={[
-                    { value: 'manage' as const, label: '管理' },
-                    { value: 'ai' as const, label: 'AI対策' },
+                    { value: 'manage' as const, label: '管理', tutorialTarget: 'tutorial-detail-tab-manage' },
+                    { value: 'ai' as const, label: 'AI対策', tutorialTarget: 'tutorial-detail-tab-ai' },
                     {
                       value: 'reviews' as const,
                       label:
                         (linkedCatalog ? linkedCatalog.userReviews.length : activeCourse.reviews.length) > 0
                           ? `レビュー · ${linkedCatalog ? linkedCatalog.userReviews.length : activeCourse.reviews.length}`
                           : 'レビュー',
+                      tutorialTarget: 'tutorial-detail-tab-reviews',
                     },
                   ]}
                 />
@@ -3061,11 +3059,11 @@ function TimetableChapterInner(props: TimetableChapterProps) {
       {addSlot && (
         <ModalPortal>
           <div ref={addSlotSheet.overlayRef} className={getExpandableSheetOverlayClass(addSlotSheet.isFullscreen, 'z-40')}>
-          <div onClick={() => setAddSlot(null)} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+          <div onClick={addSlotSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
           <div
             ref={addSlotSheet.sheetRef}
             {...addSlotSheet.bodyHandlers}
-            className={`${getExpandableSheetFrameClass(addSlotSheet.isFullscreen, addSlotSheet.hasSheetInteracted, 'max-h-[84dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+            className={`${getExpandableSheetFrameClass(addSlotSheet.isFullscreen, addSlotSheet.hasSheetInteracted, 'h-[78dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
               addSlotSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
             }`}
           >
@@ -3085,7 +3083,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                 <button
                   type="button"
                   aria-label="閉じる"
-                  onClick={() => setAddSlot(null)}
+                  onClick={addSlotSheet.animateClose}
                   className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                 >
                   <AppIcon name="close" className="w-4 h-4" />
@@ -3455,26 +3453,34 @@ function TimetableChapterInner(props: TimetableChapterProps) {
       {/* Unified Tools Action Sheet Modal (Unclutters Top Header) */}
       {toolsMenuOpen && (
         <ModalPortal>
-          <div className="absolute inset-0 z-40 flex items-end justify-center p-0">
-            <div onClick={() => setToolsMenuOpen(false)} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+          <div ref={toolsSheet.overlayRef} className={getExpandableSheetOverlayClass(toolsSheet.isFullscreen, 'z-40')}>
+            <div onClick={toolsSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
             <div
-              ref={toolsSwipe.sheetRef}
-              {...toolsSwipe.sheetHandlers}
-              className="relative w-full max-w-full bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] rounded-t-[var(--kn-radius-sheet)] shadow-[var(--kn-shadow-sheet)] p-4 safe-sheet-pb anim-up space-y-3"
+              ref={toolsSheet.sheetRef}
+              {...toolsSheet.bodyHandlers}
+              className={`${getExpandableSheetFrameClass(toolsSheet.isFullscreen, toolsSheet.hasSheetInteracted, 'h-[74dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+                toolsSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
+              }`}
             >
-              <div {...toolsSwipe.handleHandlers} className="w-10 h-1 bg-[var(--kn-border-strong)] rounded-full mx-auto cursor-grab" />
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--kn-border-subtle)]">
-                <h3 className="kn-title">時間割管理</h3>
-                <button
-                  type="button"
-                  aria-label="閉じる"
-                  onClick={() => setToolsMenuOpen(false)}
-                  className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
-                >
-                  <AppIcon name="close" className="w-4 h-4" />
-                </button>
+              <div
+                ref={toolsSheet.headerDragZoneRef}
+                {...toolsSheet.headerHandlers}
+                className="px-4 pt-2 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={toolsSheet.grabberProps} isFullscreen={toolsSheet.isFullscreen} />
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="kn-title">時間割管理</h3>
+                  <button
+                    type="button"
+                    aria-label="閉じる"
+                    onClick={toolsSheet.animateClose}
+                    className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                  >
+                    <AppIcon name="close" className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-              <div className="space-y-2">
+              <div ref={toolsSheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 safe-sheet-pb space-y-2">
                 <button
                   type="button"
                   data-tutorial-target="tutorial-tools-import-btn"

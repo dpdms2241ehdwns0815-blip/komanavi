@@ -232,3 +232,95 @@ test('Chapter direction lock survives a vertical gesture turning horizontal, the
   handlers.onClickCapture(click);
   assert.equal(preventedClicks, 1, 'The next intentional tap remains available');
 });
+
+test('Swiping left past the last campus notice card transitions from Home to Timetable chapter', () => {
+  const frames = [];
+  const switched = [];
+  const globals = {
+    window: {
+      requestAnimationFrame: (fn) => { frames.push(fn); return frames.length; },
+      cancelAnimationFrame() {}, setTimeout() {},
+      matchMedia: () => ({ matches: false }),
+    },
+  };
+  const physics = load('../gesturePhysics.ts', {}, globals);
+  const { useChapterSwipe } = load('../../hooks/useChapterSwipe.ts', {
+    react: {
+      useRef: (current) => ({ current }), useCallback: (fn) => fn,
+      useMemo: (fn) => fn(), useEffect() {},
+    },
+    '@/lib/gesturePhysics': physics,
+    '@/lib/overlayNavigation': { isOverlaySwipeBlocked: () => false },
+  }, globals);
+
+  const api = useChapterSwipe({
+    activeChapter: 0,
+    setActiveChapter: (value) => switched.push(value),
+    tutorialLiveRef: { current: false },
+    reloadLocalReadPreferences() {},
+    overlayBlocked: false,
+  });
+  const track = { style: {} };
+  api.trackRef.current = track;
+  const currentTarget = { getBoundingClientRect: () => ({ left: 0, width: 360 }) };
+  const noticeScroller = { scrollLeft: 0, clientWidth: 360, scrollWidth: 900 };
+  const target = {
+    closest: (selector) => {
+      if (selector.includes('data-no-chapter-swipe="strict"')) return null;
+      if (selector.includes('[data-no-chapter-swipe]')) return noticeScroller;
+      return null;
+    },
+  };
+  const touchEvent = (x, y) => ({
+    touches: [{ clientX: x, clientY: y }],
+    currentTarget,
+    target,
+    preventDefault() { assert.fail('Chapter touch handlers must not cancel native scrolling'); },
+  });
+  const handlers = api.chapterViewportProps;
+
+  // 1. Mid-carousel swipe left yields to notice cards and does NOT switch chapter
+  noticeScroller.scrollLeft = 0;
+  handlers.onTouchStart(touchEvent(260, 180));
+  handlers.onTouchMove(touchEvent(140, 182));
+  handlers.onTouchEnd();
+  assert.deepEqual(switched, []);
+
+  // 2. Gesture starting 16px before the end still yields even if scrollLeft hits end mid-gesture
+  noticeScroller.scrollLeft = 524;
+  handlers.onTouchStart(touchEvent(260, 180));
+  noticeScroller.scrollLeft = 540;
+  handlers.onTouchMove(touchEvent(140, 181));
+  handlers.onTouchEnd();
+  assert.deepEqual(switched, []);
+
+  // 3. At the last notice card (within subpixel tolerance), swiping RIGHT still scrolls back to previous notices
+  noticeScroller.scrollLeft = 538;
+  handlers.onTouchStart(touchEvent(120, 180));
+  assert.equal(noticeScroller.scrollLeft, 540, 'Snaps near-end subpixel gap to exact maxScroll on touchstart');
+  handlers.onTouchMove(touchEvent(240, 181));
+  handlers.onTouchEnd();
+  assert.deepEqual(switched, []);
+
+  // 4. At the last notice card, swiping LEFT transitions cleanly to Timetable chapter (1)
+  noticeScroller.scrollLeft = 538;
+  handlers.onTouchStart(touchEvent(260, 180));
+  handlers.onTouchMove(touchEvent(240, 181));
+  handlers.onTouchMove(touchEvent(140, 182));
+  frames.splice(0).forEach((fn) => fn());
+  assert.match(track.style.transform, /translate3d/);
+  handlers.onTouchEnd();
+  assert.deepEqual(switched, [1]);
+
+  // Verify HomeBoardChapter campus notice strip uses edge passthrough instead of strict lock
+  const homeBoardSrc = fs.readFileSync(
+    new URL('../../components/HomeBoardChapter.tsx', import.meta.url),
+    'utf8'
+  );
+  const noticeStripIdx = homeBoardSrc.indexOf('ref={noticeScrollRef}');
+  assert.ok(noticeStripIdx > 0);
+  const noticeStripHead = homeBoardSrc.slice(noticeStripIdx, noticeStripIdx + 700);
+  assert.ok(noticeStripHead.includes('data-no-chapter-swipe="edge"'));
+  assert.ok(!noticeStripHead.includes('data-no-chapter-swipe="strict"'));
+  assert.ok(!noticeStripHead.includes('overscroll-x-contain'));
+});

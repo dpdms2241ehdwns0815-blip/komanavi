@@ -19,6 +19,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
@@ -35,14 +37,19 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.lifecycle.Lifecycle;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.lang.reflect.Method;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 public class MainActivity extends BridgeActivity {
     private static final String CACHE_PREFS = "komanavi_native_cache_v1";
@@ -115,6 +122,9 @@ public class MainActivity extends BridgeActivity {
     private boolean currentDarkTheme = false;
     private String currentTopColorHex = "#F2F4F6";
     private String currentBottomColorHex = "#F2F4F6";
+    private boolean nativeMapResumeHookAttached = false;
+    private final Set<View> resumedNativeMapViews =
+        Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
 
     private static int parseHexOrDefault(String hex, int fallback) {
         if (hex == null || hex.trim().isEmpty()) return fallback;
@@ -223,6 +233,59 @@ public class MainActivity extends BridgeActivity {
                 return super.shouldInterceptRequest(view, request);
             }
         });
+        attachNativeGoogleMapResumeHook(webView);
+    }
+
+    /**
+     * @capacitor/google-maps creates MapView with onCreate + onStart but omits onResume when
+     * mounted after MainActivity.onResume() has already run. Resume newly added MapViews once
+     * the container is attached while the Activity is RESUMED so Google Maps renders immediately.
+     */
+    private void attachNativeGoogleMapResumeHook(WebView webView) {
+        if (nativeMapResumeHookAttached || webView == null) return;
+        ViewParent parent = webView.getParent();
+        if (!(parent instanceof ViewGroup)) return;
+        nativeMapResumeHookAttached = true;
+        ((ViewGroup) parent).setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
+            @Override
+            public void onChildViewAdded(View parentView, View child) {
+                if (child == null || child == webView) return;
+                if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
+                    resumeNestedGoogleMapViews(child);
+                }
+            }
+
+            @Override
+            public void onChildViewRemoved(View parentView, View child) {
+                // WeakHashMap automatically cleans up removed MapView references.
+            }
+        });
+    }
+
+    private void resumeNestedGoogleMapViews(View view) {
+        if (view == null) return;
+        String className = view.getClass().getName();
+        if ("com.google.android.gms.maps.MapView".equals(className)) {
+            if (resumedNativeMapViews.add(view)) {
+                view.post(() -> {
+                    if (!getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) return;
+                    try {
+                        Method onResumeMethod = view.getClass().getMethod("onResume");
+                        onResumeMethod.invoke(view);
+                        view.invalidate();
+                    } catch (Exception ignored) {
+                        // Never crash if Maps SDK reflection fails
+                    }
+                });
+            }
+            return;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                resumeNestedGoogleMapViews(group.getChildAt(i));
+            }
+        }
     }
 
     private WebResourceResponse tryServeStagedDeviceFont(WebResourceRequest request) {

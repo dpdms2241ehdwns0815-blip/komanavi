@@ -128,6 +128,113 @@ export function buildNativeGoogleMapCreateConfig(params: {
   return config;
 }
 
+export interface ViewportRectLike {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Returns true when an element's bounding rect has non-trivial size and lies within the
+ * current viewport. Prevents @capacitor/google-maps from mounting an off-screen native
+ * MapView while a CSS transform transition (e.g. horizontal chapter slide) is mid-flight.
+ */
+export function isRectSettledOnScreen(
+  rect: ViewportRectLike | null | undefined,
+  viewportWidth: number,
+  viewportHeight: number,
+  tolerancePx = 2
+): boolean {
+  if (!rect) return false;
+  if (
+    !Number.isFinite(rect.left) ||
+    !Number.isFinite(rect.top) ||
+    !Number.isFinite(rect.right) ||
+    !Number.isFinite(rect.bottom) ||
+    !Number.isFinite(rect.width) ||
+    !Number.isFinite(rect.height)
+  ) {
+    return false;
+  }
+  if (rect.width < 20 || rect.height < 20) return false;
+  if (!Number.isFinite(viewportWidth) || viewportWidth <= 0) return false;
+  if (!Number.isFinite(viewportHeight) || viewportHeight <= 0) return false;
+  return (
+    rect.left >= -tolerancePx &&
+    rect.right <= viewportWidth + tolerancePx &&
+    rect.top >= -tolerancePx &&
+    rect.bottom <= viewportHeight + tolerancePx
+  );
+}
+
+/**
+ * Waits via requestAnimationFrame until the target element's bounding rect is on-screen
+ * and stops moving for `stableFrames` consecutive frames (bounded by `maxWaitMs`).
+ */
+export function waitForStableOnScreenBounds(
+  element: HTMLElement | null,
+  options?: {
+    maxWaitMs?: number;
+    stableFrames?: number;
+    isCancelled?: () => boolean;
+  }
+): Promise<DOMRect | null> {
+  if (!element || typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+    return Promise.resolve(element ? element.getBoundingClientRect() : null);
+  }
+
+  const maxWaitMs = options?.maxWaitMs ?? 650;
+  const requiredStableFrames = Math.max(1, options?.stableFrames ?? 2);
+  const isCancelled = options?.isCancelled ?? (() => false);
+  const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+  return new Promise<DOMRect | null>((resolve) => {
+    let prevRect: DOMRect | null = null;
+    let stableCount = 0;
+
+    const tick = () => {
+      if (isCancelled() || !element.isConnected) {
+        resolve(null);
+        return;
+      }
+
+      const rect = element.getBoundingClientRect();
+      const viewportW = window.innerWidth || document.documentElement.clientWidth || 0;
+      const viewportH = window.innerHeight || document.documentElement.clientHeight || 0;
+      const onScreen = isRectSettledOnScreen(rect, viewportW, viewportH);
+
+      if (onScreen && prevRect) {
+        const delta =
+          Math.abs(rect.left - prevRect.left) +
+          Math.abs(rect.top - prevRect.top) +
+          Math.abs(rect.width - prevRect.width) +
+          Math.abs(rect.height - prevRect.height);
+        if (delta < 0.5) {
+          stableCount += 1;
+        } else {
+          stableCount = 0;
+        }
+      } else {
+        stableCount = 0;
+      }
+      prevRect = rect;
+
+      const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startMs;
+      if ((onScreen && stableCount >= requiredStableFrames) || elapsed >= maxWaitMs) {
+        resolve(rect);
+        return;
+      }
+
+      window.requestAnimationFrame(tick);
+    };
+
+    window.requestAnimationFrame(tick);
+  });
+}
+
 // Reference-counted DOM transparency controller so WebView background becomes transparent
 // ONLY while a native Google Map surface is actively mounted, and restores immediately on exit.
 const activeTransparencyOwners = new Map<string, NativeMapTransparencyMode>();

@@ -5916,13 +5916,13 @@ export function CampusGroupsAndOpenChat({
             {chatToolModal && (
               <div ref={chatToolSheet.overlayRef} className={getExpandableSheetOverlayClass(chatToolSheet.isFullscreen, 'z-30')}>
                 <div
-                  onClick={() => setChatToolModal(null)}
+                  onClick={chatToolSheet.animateClose}
                   className="absolute inset-0 bg-black/40 anim-fade"
                 />
                 <div
                   ref={chatToolSheet.sheetRef}
                   {...chatToolSheet.bodyHandlers}
-                  className={`${getExpandableSheetFrameClass(chatToolSheet.isFullscreen, chatToolSheet.hasSheetInteracted, 'max-h-[86dvh]')} shadow-[var(--kn-shadow-sheet)]`}
+                  className={`${getExpandableSheetFrameClass(chatToolSheet.isFullscreen, chatToolSheet.hasSheetInteracted, 'h-[76dvh]')} shadow-[var(--kn-shadow-sheet)]`}
                 >
                   <div
                     ref={chatToolSheet.headerDragZoneRef}
@@ -5945,7 +5945,7 @@ export function CampusGroupsAndOpenChat({
                       <button
                         type="button"
                         aria-label="閉じる"
-                        onClick={() => setChatToolModal(null)}
+                        onClick={chatToolSheet.animateClose}
                         className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
                       >
                         <AppIcon name="close" className="w-4 h-4" />

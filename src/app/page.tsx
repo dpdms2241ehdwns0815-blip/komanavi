@@ -3538,16 +3538,44 @@ function KomaNaviAppPageInner() {
   }, [onboarded, hydrated, tutorialIntroPending, snapTrack]);
 
   const recoveryFrameRef = useRef<number | null>(null);
-  const recoverStepContext = useCallback((stepId: string) => {
-    if (recoveryFrameRef.current !== null) window.cancelAnimationFrame(recoveryFrameRef.current);
-    closeAllOverlays();
-    recoveryFrameRef.current = window.requestAnimationFrame(() => {
+  const recoveryDelayTimerRef = useRef<number | null>(null);
+  const clearPendingRecovery = useCallback(() => {
+    if (recoveryDelayTimerRef.current !== null) {
+      window.clearTimeout(recoveryDelayTimerRef.current);
+      recoveryDelayTimerRef.current = null;
+    }
+    if (recoveryFrameRef.current !== null) {
+      window.cancelAnimationFrame(recoveryFrameRef.current);
       recoveryFrameRef.current = null;
-      const metaList = isGuestRef.current ? GUEST_TUTORIAL_STEP_META : INTERACTIVE_TUTORIAL_STEP_META;
-      if (!tutorialLiveRef.current || metaList[tutorialStepRef.current]?.id !== stepId) return;
-      window.dispatchEvent(new CustomEvent('komanavi-tutorial-recover', { detail: { stepId } }));
-    });
+    }
   }, []);
+
+  const recoverStepContext = useCallback(
+    (stepId: string, opts?: { delayMs?: number }) => {
+      clearPendingRecovery();
+      const dispatchNow = () => {
+        closeAllOverlays();
+        recoveryFrameRef.current = window.requestAnimationFrame(() => {
+          recoveryFrameRef.current = null;
+          const metaList = isGuestRef.current ? GUEST_TUTORIAL_STEP_META : INTERACTIVE_TUTORIAL_STEP_META;
+          if (!tutorialLiveRef.current || metaList[tutorialStepRef.current]?.id !== stepId) return;
+          window.dispatchEvent(new CustomEvent('komanavi-tutorial-recover', { detail: { stepId } }));
+        });
+      };
+      const delay = opts?.delayMs ?? 0;
+      if (delay > 0) {
+        recoveryDelayTimerRef.current = window.setTimeout(() => {
+          recoveryDelayTimerRef.current = null;
+          const metaList = isGuestRef.current ? GUEST_TUTORIAL_STEP_META : INTERACTIVE_TUTORIAL_STEP_META;
+          if (!tutorialLiveRef.current || metaList[tutorialStepRef.current]?.id !== stepId) return;
+          dispatchNow();
+        }, delay);
+      } else {
+        dispatchNow();
+      }
+    },
+    [clearPendingRecovery]
+  );
 
   useEffect(() => {
     if (!tutorialLiveActive) return;
@@ -3555,6 +3583,7 @@ function KomaNaviAppPageInner() {
     const step = metaList[tutorialLiveStepIdx];
     if (!step?.needsRecovery) return;
     const timer = window.setTimeout(() => {
+      if (recoveryDelayTimerRef.current !== null || recoveryFrameRef.current !== null) return;
       const shell = document.getElementById('komanavi-modal-root')?.parentElement;
       if (!shell) return;
       const bounds = shell.getBoundingClientRect();
@@ -3563,11 +3592,9 @@ function KomaNaviAppPageInner() {
         return rect.width > 0 && rect.height > 0 && rect.right > bounds.left && rect.left < bounds.right;
       });
       if (!found) recoverStepContext(step.id);
-    }, 680);
+    }, 1050);
     return () => {
       window.clearTimeout(timer);
-      if (recoveryFrameRef.current !== null) window.cancelAnimationFrame(recoveryFrameRef.current);
-      recoveryFrameRef.current = null;
     };
   }, [tutorialLiveActive, tutorialLiveStepIdx, isGuest, recoverStepContext]);
 
@@ -3628,6 +3655,7 @@ function KomaNaviAppPageInner() {
   const suppressTutorialLockPopupRef = useRef(false);
 
   const endTutorialTour = (completed: boolean) => {
+    clearPendingRecovery();
     const snapshot = tourSnapshot.current;
     tourSnapshot.current = null;
     if (snapshot) {
@@ -7228,22 +7256,26 @@ function KomaNaviAppPageInner() {
               customPhotoUrl={customPhotoUrl}
               isGuest={isGuest}
               onPrev={() => {
+                clearPendingRecovery();
                 const metaList = isGuest ? GUEST_TUTORIAL_STEP_META : INTERACTIVE_TUTORIAL_STEP_META;
                 const prevIdx = Math.max(0, tutorialLiveStepIdx - 1);
                 const targetStep = metaList[prevIdx];
+                const targetChap = targetStep?.chapterIdx ?? 0;
+                const chapterChanged = targetChap !== activeChapter;
                 tutorialStepRef.current = prevIdx;
                 setTutorialLiveStepIdx(prevIdx);
                 closeAllOverlays();
-                switchChapter(targetStep?.chapterIdx ?? 0);
+                switchChapter(targetChap, 360);
                 if (targetStep?.needsRecovery && typeof window !== 'undefined') {
-                  recoverStepContext(targetStep.id);
+                  recoverStepContext(targetStep.id, { delayMs: chapterChanged ? 380 : 0 });
                 }
               }}
               onMarkStepCompleted={(stepId) => {
                 setTutorialCompletedSteps((prev) => (prev.includes(stepId) ? prev : [...prev, stepId]));
               }}
-              onRecoverStepContext={recoverStepContext}
+              onRecoverStepContext={(stepId) => recoverStepContext(stepId)}
               onCompleteStepAndNext={() => {
+                clearPendingRecovery();
                 const metaList = isGuest ? GUEST_TUTORIAL_STEP_META : INTERACTIVE_TUTORIAL_STEP_META;
                 const curStep = metaList[tutorialLiveStepIdx];
                 if (curStep && !tutorialCompletedSteps.includes(curStep.id)) {
@@ -7263,9 +7295,10 @@ function KomaNaviAppPageInner() {
                   tutorialStepRef.current = nextIdx;
                   setTutorialLiveStepIdx(nextIdx);
                   if (nextStep) {
-                    switchChapter(nextStep.chapterIdx);
+                    const chapterChanged = nextStep.chapterIdx !== activeChapter;
+                    switchChapter(nextStep.chapterIdx, 360);
                     if (!shouldKeepOverlay && nextStep.needsRecovery && typeof window !== 'undefined') {
-                      recoverStepContext(nextStep.id);
+                      recoverStepContext(nextStep.id, { delayMs: chapterChanged ? 380 : 0 });
                     }
                   }
                 }
@@ -8252,14 +8285,17 @@ function KomaNaviAppPageInner() {
             const metaList = isGuest ? GUEST_TUTORIAL_STEP_META : INTERACTIVE_TUTORIAL_STEP_META;
             const safeStartIdx = Math.min(Math.max(startIdx, 0), Math.max(metaList.length - 1, 0));
             const targetStep = metaList[safeStartIdx];
+            clearPendingRecovery();
+            const targetChap = targetStep?.chapterIdx ?? 0;
+            const chapterChanged = targetChap !== activeChapter;
             tutorialStepRef.current = safeStartIdx;
             tourSnapshot.current = { plans, activePlan };
-              tutorialLiveRef.current = true;
+            tutorialLiveRef.current = true;
             setTutorialLiveStepIdx(safeStartIdx);
             setTutorialLiveActive(true);
-            switchChapter(targetStep?.chapterIdx ?? 0);
+            switchChapter(targetChap, 360);
             if (targetStep?.needsRecovery && typeof window !== 'undefined') {
-              recoverStepContext(targetStep.id);
+              recoverStepContext(targetStep.id, { delayMs: chapterChanged ? 380 : 0 });
             }
           }}
           onFinish={() => {

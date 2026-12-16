@@ -69,11 +69,11 @@ export function TaskOverviewSheet({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-40')}>
-        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+        <div onClick={sheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
-          className={getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'max-h-[84dvh]')}
+          className={getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[76dvh]')}
         >
           <div
             ref={sheet.headerDragZoneRef}
@@ -92,7 +92,7 @@ export function TaskOverviewSheet({
               </div>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={sheet.animateClose}
                 aria-label="閉じる"
                 className="w-8 h-8 rounded-full bg-surface-subtle text-ink-primary flex items-center justify-center shrink-0 smooth-tap"
               >

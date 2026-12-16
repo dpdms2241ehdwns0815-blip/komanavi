@@ -86,11 +86,11 @@ export function ViralShareModal({ input, onClose, onToast }: ViralShareModalProp
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-50')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+        <div onClick={sheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
-          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'max-h-[90dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[76dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
             sheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
           }`}
         >
@@ -106,7 +106,7 @@ export function ViralShareModal({ input, onClose, onToast }: ViralShareModalProp
               </div>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={sheet.animateClose}
                 aria-label="閉じる"
                 className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
               >

@@ -24,6 +24,24 @@ allprojects {
     }
 }
 
+subprojects { sub ->
+    sub.tasks.matching { it.class.name.contains('KotlinCompile') }.configureEach { ktTask ->
+        if (ktTask.hasProperty('kotlinOptions')) {
+            String resolvedTarget = '17'
+            try {
+                def androidExt = sub.extensions.findByName('android')
+                def compat = androidExt?.compileOptions?.targetCompatibility?.toString()
+                if (compat) {
+                    resolvedTarget = compat
+                }
+            } catch (Exception ignored) {
+                resolvedTarget = '17'
+            }
+            ktTask.kotlinOptions.jvmTarget = resolvedTarget
+        }
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }

@@ -11,6 +11,10 @@ import {
   type MapProvider,
 } from '@/components/map/CampusMapAdapter';
 import {
+  estimateWalkingMinutes,
+  findCachedCampusBuildingAt,
+  prefetchCampusBuildings,
+  resolveTappedMapSpot,
   reverseGeocodeWorldwide,
   searchCampusNearbyPlaces,
   type CampusPlaceResult,
@@ -88,17 +92,41 @@ export function KomaNaviSpotPickerModal({
     setStatusNote(null);
     setResolvingLabel(false);
     reverseReqIdRef.current += 1;
+    void prefetchCampusBuildings(initCenter, 1200);
   }, [open, defaultCenter, initialSpot.coords, initialSpot.label]);
 
-  const resolveLabelForCoords = (lat: number, lng: number) => {
+  const resolveLabelForCoords = (lat: number, lng: number, snapOnBuilding = false) => {
     const reqId = ++reverseReqIdRef.current;
-    if (!labelManuallyEdited || !spotLabel.trim()) {
+    const instant = findCachedCampusBuildingAt(lat, lng, defaultCenter, 55);
+    if (instant) {
+      if (snapOnBuilding && instant.snappedToBuilding) {
+        setPickedPin([instant.lat, instant.lng]);
+        mapRef.current?.panTo(instant.lat, instant.lng);
+      }
+      if (!labelManuallyEdited || !spotLabel.trim()) {
+        setSpotLabel(instant.name);
+      }
+      setResolvingLabel(false);
+      return;
+    }
+    if (!labelManuallyEdited || !spotLabel.trim() || snapOnBuilding) {
       setResolvingLabel(true);
-      void reverseGeocodeWorldwide(lat, lng)
-        .then((resolved) => {
+      void resolveTappedMapSpot(lat, lng, { campusCenter: defaultCenter, maxSnapMeters: 55 })
+        .then(async (resolved) => {
           if (reverseReqIdRef.current !== reqId) return;
           if (resolved) {
-            setSpotLabel(resolved);
+            if (snapOnBuilding && resolved.snappedToBuilding) {
+              setPickedPin([resolved.lat, resolved.lng]);
+              mapRef.current?.panTo(resolved.lat, resolved.lng);
+            }
+            if (!labelManuallyEdited || !spotLabel.trim()) {
+              setSpotLabel(resolved.name);
+            }
+            return;
+          }
+          const fallbackLabel = await reverseGeocodeWorldwide(lat, lng);
+          if (reverseReqIdRef.current === reqId && fallbackLabel && (!labelManuallyEdited || !spotLabel.trim())) {
+            setSpotLabel(fallbackLabel);
           }
         })
         .finally(() => {
@@ -115,7 +143,8 @@ export function KomaNaviSpotPickerModal({
     setSearching(true);
     setStatusNote(null);
     try {
-      const results = await searchCampusNearbyPlaces(q, defaultCenter);
+      const origin: [number, number] = pickedPin ?? defaultCenter;
+      const results = await searchCampusNearbyPlaces(q, origin);
       setSearchResults(results);
       if (results.length === 0) {
         setStatusNote('一致する場所がありません。別の地名で検索してください');
@@ -141,7 +170,7 @@ export function KomaNaviSpotPickerModal({
     setPickedPin([nextLat, nextLng]);
     setStatusNote(null);
     mapRef.current?.panTo(nextLat, nextLng);
-    resolveLabelForCoords(nextLat, nextLng);
+    resolveLabelForCoords(nextLat, nextLng, true);
   };
 
   const applyCurrentLocation = (lat: number, lng: number) => {
@@ -351,7 +380,7 @@ export function KomaNaviSpotPickerModal({
             <div className="absolute inset-x-3 top-2.5 z-[420] max-h-[52%] overflow-y-auto no-scrollbar space-y-1 p-1.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-xl">
               <div className="flex items-center justify-between px-2 py-1">
                 <span className="text-[11px] font-bold text-[var(--kn-text-secondary)]">
-                  検索結果 ({searchResults.length}件)
+                  近い順の検索結果 ({searchResults.length}件)
                 </span>
                 <button
                   type="button"
@@ -374,20 +403,33 @@ export function KomaNaviSpotPickerModal({
                     setLabelManuallyEdited(true);
                     setSearchResults([]);
                     setStatusNote(null);
-                    mapRef.current?.setView(nextLat, nextLng, 16);
+                    mapRef.current?.setView(nextLat, nextLng, 17);
                   }}
                   className="w-full px-2.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-between gap-2 text-left smooth-tap"
                 >
                   <div className="min-w-0">
                     <div className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate inline-flex items-center gap-1">
-                      <AppIcon name="pin" className="w-3 h-3 shrink-0" />
+                      {res.categoryLabel ? (
+                        <span className="px-1.5 py-0.5 rounded-full bg-[#EDF4FF] text-[#1B64DA] text-[10px] font-bold shrink-0">
+                          {res.categoryLabel}
+                        </span>
+                      ) : (
+                        <AppIcon name="pin" className="w-3 h-3 shrink-0" />
+                      )}
                       <span className="truncate">{res.name}</span>
                     </div>
                     <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">{res.subtitle}</div>
                   </div>
-                  <span className="font-num text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">
-                    {formatWorldwideDistanceLabel(res.distanceMeters)}
-                  </span>
+                  <div className="shrink-0 text-right font-num">
+                    <div className="text-[11px] font-bold text-[#1B64DA]">
+                      {formatWorldwideDistanceLabel(res.distanceMeters)}
+                    </div>
+                    {res.distanceMeters <= 3000 && (
+                      <div className="text-[10px] text-[var(--kn-text-muted)]">
+                        徒歩約{res.walkingMinutes ?? estimateWalkingMinutes(res.distanceMeters)}分
+                      </div>
+                    )}
+                  </div>
                 </button>
               ))}
             </div>

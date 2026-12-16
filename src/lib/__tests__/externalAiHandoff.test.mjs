@@ -99,3 +99,15 @@ test('TimetableChapter course detail sheet uses 3 focused tabs, horizontal swipe
   assert.equal(ttSrc.includes('StarRatingPickerModal'), false);
   assert.equal(ttSrc.includes('授業評価・対策メモを投稿'), false);
 });
+
+test('MyPageOverlay My QR view renders fullscreen inside ModalPortal without gradients or theme gimmicks', () => {
+  const myPageSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/MyPageOverlay.tsx'),
+    'utf8'
+  );
+  assert.equal(myPageSrc.includes('QR_CARD_THEMES'), false);
+  assert.equal(myPageSrc.includes('createLinearGradient'), false);
+  assert.ok(myPageSrc.includes('aria-label="マイQR"'));
+  assert.ok(myPageSrc.includes('className={`absolute inset-0 z-[80] w-full h-full flex flex-col overflow-hidden anim-fade'));
+  assert.match(myPageSrc, /useSystemBarOverride\(\s*showQrModal,/);
+});

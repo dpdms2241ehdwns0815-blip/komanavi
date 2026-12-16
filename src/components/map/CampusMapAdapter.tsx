@@ -3,14 +3,17 @@
 import React, { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
 import { DOODLE_LIST } from '@/data/constants';
 import { normalizeWorldCoordinates } from '@/lib/fleaMeetupSpot';
+import { clampCoordinateToRadius, computeRadiusBoundingBox, distanceMetersBetween } from '@/lib/geo';
 import {
   acquireNativeMapTransparency,
   buildNativeGoogleMapCreateConfig,
   canUseNativeGoogleMaps,
+  isRectSettledOnScreen,
   releaseNativeMapTransparency,
   renderFriendPinPngDataUrl,
   renderSpotPinPngDataUrl,
   resolveNativeGoogleMapsApiKey,
+  waitForStableOnScreenBounds,
   type NativeMapTransparencyMode,
 } from '@/lib/nativeGoogleMaps';
 import type { MapRadiusMeters } from '@/types/komanavi';
@@ -42,6 +45,7 @@ export interface CampusMapAdapterProps {
   activePinId: string | null;
   provider?: MapProvider;
   pickerPin?: [number, number] | null;
+  pickerLabel?: string | null;
   hidePickerMarker?: boolean;
   freeZoom?: boolean;
   initialZoom?: number;
@@ -61,6 +65,7 @@ interface NativeGoogleMapHandle {
   enableTouch: () => Promise<void>;
   disableTouch: () => Promise<void>;
   disableScrolling: () => void;
+  updateMapBounds?: () => Promise<void> | void;
   addMarkers: (markers: Array<Record<string, unknown>>) => Promise<string[]>;
   removeMarkers: (ids: string[]) => Promise<void>;
   addCircles: (circles: Array<Record<string, unknown>>) => Promise<string[]>;
@@ -125,6 +130,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
     const nativePickerMarkerIdsRef = useRef<string[]>([]);
     const nativeCircleIdsRef = useRef<string[]>([]);
     const nativeCameraZoomRef = useRef<number>(props.initialZoom ?? 16);
+    const nativeMinZoomRef = useRef<number>(props.freeZoom ? 2 : 14);
     const nativeCameraCenterRef = useRef<[number, number]>(props.center);
     const nativeGestureActiveRef = useRef<boolean>(false);
     const nativePinsSyncSeqRef = useRef<number>(0);
@@ -161,28 +167,40 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       ref,
       () => ({
         panTo(lat: number, lng: number) {
+          const snap = latestPropsRef.current;
+          const clamped =
+            !snap.freeZoom && snap.radiusMeters > 0
+              ? clampCoordinateToRadius(snap.center, [lat, lng], snap.radiusMeters)
+              : { lat, lng };
           if (nativeMapRef.current) {
-            nativeCameraCenterRef.current = [lat, lng];
+            nativeCameraCenterRef.current = [clamped.lat, clamped.lng];
             programmaticMoveRef.current = true;
             void nativeMapRef.current.setCamera({
-              coordinate: { lat, lng },
+              coordinate: { lat: clamped.lat, lng: clamped.lng },
               animate: true,
             });
             return;
           }
           if (leafletMapRef.current) {
             programmaticMoveRef.current = true;
-            leafletMapRef.current.panTo([lat, lng]);
+            leafletMapRef.current.panTo([clamped.lat, clamped.lng]);
           }
         },
         setView(lat: number, lng: number, zoom?: number) {
+          const snap = latestPropsRef.current;
+          const clamped =
+            !snap.freeZoom && snap.radiusMeters > 0
+              ? clampCoordinateToRadius(snap.center, [lat, lng], snap.radiusMeters)
+              : { lat, lng };
           if (nativeMapRef.current) {
-            nativeCameraCenterRef.current = [lat, lng];
-            const nextZoom = typeof zoom === 'number' && Number.isFinite(zoom) ? zoom : nativeCameraZoomRef.current;
+            const minZoom = snap.freeZoom ? 2 : nativeMinZoomRef.current;
+            nativeCameraCenterRef.current = [clamped.lat, clamped.lng];
+            const rawZoom = typeof zoom === 'number' && Number.isFinite(zoom) ? zoom : nativeCameraZoomRef.current;
+            const nextZoom = Math.min(20, Math.max(minZoom, rawZoom));
             nativeCameraZoomRef.current = nextZoom;
             programmaticMoveRef.current = true;
             void nativeMapRef.current.setCamera({
-              coordinate: { lat, lng },
+              coordinate: { lat: clamped.lat, lng: clamped.lng },
               zoom: nextZoom,
               animate: true,
             });
@@ -192,9 +210,10 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           if (!map) return;
           programmaticMoveRef.current = true;
           if (typeof zoom === 'number' && Number.isFinite(zoom)) {
-            map.setView([lat, lng], zoom, { animate: true });
+            const nextZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), zoom));
+            map.setView([clamped.lat, clamped.lng], nextZoom, { animate: true });
           } else {
-            map.panTo([lat, lng]);
+            map.panTo([clamped.lat, clamped.lng]);
           }
         },
         zoomIn() {
@@ -209,11 +228,20 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
         },
         zoomOut() {
           if (nativeMapRef.current) {
-            const minZoom = latestPropsRef.current.freeZoom ? 2 : 11;
+            const minZoom = latestPropsRef.current.freeZoom ? 2 : nativeMinZoomRef.current;
             const nextZoom = Math.max(minZoom, nativeCameraZoomRef.current - 1);
             nativeCameraZoomRef.current = nextZoom;
             programmaticMoveRef.current = true;
-            void nativeMapRef.current.setCamera({ zoom: nextZoom, animate: true });
+            const snap = latestPropsRef.current;
+            const recenter = !snap.freeZoom && nextZoom <= minZoom + 0.05;
+            if (recenter) {
+              nativeCameraCenterRef.current = snap.center;
+            }
+            void nativeMapRef.current.setCamera({
+              ...(recenter ? { coordinate: { lat: snap.center[0], lng: snap.center[1] } } : {}),
+              zoom: nextZoom,
+              animate: true,
+            });
             return;
           }
           leafletMapRef.current?.zoomOut();
@@ -314,13 +342,14 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       }
       if (seq !== nativePickerSyncSeqRef.current) return;
 
-      const { pickerPin, hidePickerMarker } = latestPropsRef.current;
+      const { pickerPin, pickerLabel, hidePickerMarker } = latestPropsRef.current;
       if (!pickerPin || hidePickerMarker) return;
 
-      const spotIcon = renderSpotPinPngDataUrl('待ち合わせピン');
+      const resolvedTitle = (pickerLabel?.trim() || '選択地点').slice(0, 26);
+      const spotIcon = renderSpotPinPngDataUrl(resolvedTitle);
       const markerConfig: Record<string, unknown> = {
         coordinate: { lat: pickerPin[0], lng: pickerPin[1] },
-        title: '待ち合わせピン',
+        title: resolvedTitle,
         zIndex: 30,
       };
       if (spotIcon.dataUrl) {
@@ -388,13 +417,14 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       const pickerLayer = pickerLayerRef.current;
       if (!L || !pickerLayer) return;
       pickerLayer.clearLayers();
-      const { pickerPin, hidePickerMarker } = latestPropsRef.current;
+      const { pickerPin, pickerLabel, hidePickerMarker } = latestPropsRef.current;
       if (!pickerPin || hidePickerMarker) return;
 
+      const safePinLabel = escapeHtmlAttr((pickerLabel?.trim() || '選択地点').slice(0, 26));
       const pIcon = L.divIcon({
         className: 'komanavi-picker-marker',
         html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:none;">
-          <div style="padding:3px 9px;border-radius:9999px;background:#191F28;color:#ffffff;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 4px 10px rgba(0,0,0,0.28);">待ち合わせピン</div>
+          <div style="max-width:190px;overflow:hidden;text-overflow:ellipsis;padding:3px 9px;border-radius:9999px;background:#191F28;color:#ffffff;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 4px 10px rgba(0,0,0,0.28);">${safePinLabel}</div>
           <svg width="28" height="30" viewBox="0 0 24 24" style="display:block;margin-top:2px;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.28));overflow:visible;" aria-hidden="true">
             <path d="M12 21.4c-.45 0-.88-.2-1.18-.52C8.35 18.2 5.2 14.3 5.2 10.2a6.8 6.8 0 1 1 13.6 0c0 4.1-3.15 8-5.62 10.68-.3.32-.73.52-1.18.52Z" fill="#F04452" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             <circle cx="12" cy="10.2" r="2.5" fill="#ffffff" />
@@ -423,6 +453,8 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       let rafId = 0;
       let createdMap: NativeGoogleMapHandle | null = null;
       let customMapEl: HTMLElement | null = null;
+      let boundsSyncTimer: number | null = null;
+      let hostResizeObserver: ResizeObserver | null = null;
 
       acquireNativeMapTransparency(transparencyOwnerId, transparencyMode);
 
@@ -438,7 +470,16 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           const { GoogleMap } = await import('@capacitor/google-maps');
           if (disposed || !nativeHostRef.current) return;
 
-          const rect = nativeHostRef.current.getBoundingClientRect();
+          // Wait until horizontal chapter slide / modal entrance settles on-screen so
+          // @capacitor/google-maps never locks native MapView margins to an off-screen x/y.
+          const settledRect = await waitForStableOnScreenBounds(nativeHostRef.current, {
+            maxWaitMs: 650,
+            stableFrames: 2,
+            isCancelled: () => disposed,
+          });
+          if (disposed || !nativeHostRef.current) return;
+
+          const rect = settledRect ?? nativeHostRef.current.getBoundingClientRect();
           const fixedWidth = Math.max(1, Math.round(rect.width || nativeHostRef.current.clientWidth || 360));
           const fixedHeight = Math.max(1, Math.round(rect.height || nativeHostRef.current.clientHeight || 480));
 
@@ -452,14 +493,12 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
 
           const snap = latestPropsRef.current;
           const isFreeZoom = Boolean(snap.freeZoom);
-          const startZoom =
-            snap.initialZoom ??
-            (isFreeZoom
-              ? 16
-              : computeCampusFitZoom(snap.center[0], snap.radiusMeters, fixedWidth, fixedHeight));
+          const fitZoom = computeCampusFitZoom(snap.center[0], snap.radiusMeters, fixedWidth, fixedHeight);
+          const startZoom = snap.initialZoom ?? (isFreeZoom ? 16 : fitZoom);
           const startCenter: [number, number] =
             isFreeZoom && snap.pickerPin ? snap.pickerPin : snap.center;
 
+          nativeMinZoomRef.current = isFreeZoom ? 2 : fitZoom;
           nativeCameraZoomRef.current = startZoom;
           nativeCameraCenterRef.current = startCenter;
 
@@ -491,6 +530,26 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           // Keep native bounds fixed on mount — disable scroll/drag coordinate chasing to prevent 1-frame lag.
           map.disableScrolling();
 
+          const syncSettledBounds = () => {
+            if (disposed || !nativeHostRef.current) return;
+            const currentRect = nativeHostRef.current.getBoundingClientRect();
+            const viewportW = window.innerWidth || document.documentElement.clientWidth || 0;
+            const viewportH = window.innerHeight || document.documentElement.clientHeight || 0;
+            if (isRectSettledOnScreen(currentRect, viewportW, viewportH)) {
+              void Promise.resolve(map.updateMapBounds?.()).catch(() => {});
+            }
+          };
+
+          syncSettledBounds();
+          boundsSyncTimer = window.setTimeout(syncSettledBounds, 180);
+
+          if (typeof ResizeObserver !== 'undefined' && nativeHostRef.current) {
+            hostResizeObserver = new ResizeObserver(() => {
+              syncSettledBounds();
+            });
+            hostResizeObserver.observe(nativeHostRef.current);
+          }
+
           if (latestPropsRef.current.touchDisabled) {
             await map.disableTouch().catch(() => {});
           }
@@ -517,21 +576,59 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           });
 
           await map.setOnCameraIdleListener((ev) => {
-            if (typeof ev.zoom === 'number' && Number.isFinite(ev.zoom)) {
-              nativeCameraZoomRef.current = ev.zoom;
-            }
-            if (Number.isFinite(ev.latitude) && Number.isFinite(ev.longitude)) {
+            const observedZoom =
+              typeof ev.zoom === 'number' && Number.isFinite(ev.zoom)
+                ? ev.zoom
+                : nativeCameraZoomRef.current;
+            nativeCameraZoomRef.current = observedZoom;
+
+            const hasCoords = Number.isFinite(ev.latitude) && Number.isFinite(ev.longitude);
+            if (hasCoords) {
               nativeCameraCenterRef.current = [ev.latitude, ev.longitude];
-              if (programmaticMoveRef.current) {
-                programmaticMoveRef.current = false;
+            }
+
+            if (programmaticMoveRef.current) {
+              programmaticMoveRef.current = false;
+              nativeGestureActiveRef.current = false;
+              return;
+            }
+
+            const snap = latestPropsRef.current;
+            if (!snap.freeZoom && snap.radiusMeters > 0) {
+              const minZoom = nativeMinZoomRef.current;
+              const zoomTooLow = observedZoom < minZoom - 0.04;
+              const targetZoom = zoomTooLow ? minZoom : observedZoom;
+              const atMinZoom = targetZoom <= minZoom + 0.06;
+              const currCenter: [number, number] = hasCoords
+                ? [ev.latitude, ev.longitude]
+                : nativeCameraCenterRef.current;
+
+              const clampedCenter = atMinZoom
+                ? {
+                    lat: snap.center[0],
+                    lng: snap.center[1],
+                    clamped: distanceMetersBetween(snap.center, currCenter) > 4,
+                  }
+                : clampCoordinateToRadius(snap.center, currCenter, snap.radiusMeters);
+
+              if (zoomTooLow || clampedCenter.clamped) {
+                nativeCameraZoomRef.current = targetZoom;
+                nativeCameraCenterRef.current = [clampedCenter.lat, clampedCenter.lng];
                 nativeGestureActiveRef.current = false;
+                programmaticMoveRef.current = true;
+                void map.setCamera({
+                  coordinate: { lat: clampedCenter.lat, lng: clampedCenter.lng },
+                  zoom: targetZoom,
+                  animate: true,
+                });
                 return;
               }
-              if (nativeGestureActiveRef.current && onCenterChangeRef.current) {
-                nativeGestureActiveRef.current = false;
-                const norm = normalizeWorldCoordinates(ev.latitude, ev.longitude);
-                onCenterChangeRef.current(norm?.lat ?? ev.latitude, norm?.lng ?? ev.longitude);
-              }
+            }
+
+            if (hasCoords && nativeGestureActiveRef.current && onCenterChangeRef.current) {
+              nativeGestureActiveRef.current = false;
+              const norm = normalizeWorldCoordinates(ev.latitude, ev.longitude);
+              onCenterChangeRef.current(norm?.lat ?? ev.latitude, norm?.lng ?? ev.longitude);
             }
           });
 
@@ -555,6 +652,14 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       return () => {
         disposed = true;
         window.cancelAnimationFrame(rafId);
+        if (boundsSyncTimer !== null) {
+          window.clearTimeout(boundsSyncTimer);
+          boundsSyncTimer = null;
+        }
+        if (hostResizeObserver) {
+          hostResizeObserver.disconnect();
+          hostResizeObserver = null;
+        }
         releaseNativeMapTransparency(transparencyOwnerId);
         nativeFriendMarkerIdsRef.current = [];
         nativeMarkerToPinIdRef.current.clear();
@@ -600,14 +705,16 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       const map = nativeMapRef.current;
       if (!map) return;
       const host = nativeHostRef.current;
+      const fitZoom = computeCampusFitZoom(
+        centerLat,
+        props.radiusMeters,
+        host?.clientWidth || 360,
+        host?.clientHeight || 480
+      );
+      nativeMinZoomRef.current = props.freeZoom ? 2 : fitZoom;
       const nextZoom = props.freeZoom
         ? props.initialZoom ?? nativeCameraZoomRef.current
-        : computeCampusFitZoom(
-            centerLat,
-            props.radiusMeters,
-            host?.clientWidth || 360,
-            host?.clientHeight || 480
-          );
+        : fitZoom;
       nativeCameraZoomRef.current = nextZoom;
       nativeCameraCenterRef.current = [centerLat, centerLng];
       programmaticMoveRef.current = true;
@@ -636,7 +743,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       const map = nativeMapRef.current;
       if (!map) return;
       void syncNativePickerMarker(map);
-    }, [activeEngine, isActive, pickerLat, pickerLng, props.hidePickerMarker, syncNativePickerMarker]);
+    }, [activeEngine, isActive, pickerLat, pickerLng, props.pickerLabel, props.hidePickerMarker, syncNativePickerMarker]);
 
     // Mount Leaflet OSM (Web browser or API-key-missing/fallback mode).
     useEffect(() => {
@@ -663,18 +770,9 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           let fitZoom = 16;
           let campusBounds: import('leaflet').LatLngBounds | undefined;
           if (!isFreeZoom) {
-            const minSide = Math.max(220, Math.min(viewW, viewH));
-            const targetDiameterPx = minSide * 0.7;
             fitZoom = computeCampusFitZoom(centerLat, props.radiusMeters, viewW, viewH);
-
-            const padLatMeters = Math.round(props.radiusMeters * Math.max(1.45, (viewH / targetDiameterPx) * 1.05));
-            const padLngMeters = Math.round(props.radiusMeters * Math.max(1.45, (viewW / targetDiameterPx) * 1.05));
-            const latDelta = padLatMeters / 111320;
-            const lngDelta = padLngMeters / (111320 * Math.max(0.25, Math.cos((centerLat * Math.PI) / 180)));
-            campusBounds = L.latLngBounds(
-              [centerLat - latDelta, centerLng - lngDelta],
-              [centerLat + latDelta, centerLng + lngDelta]
-            );
+            const bbox = computeRadiusBoundingBox([centerLat, centerLng], Math.max(50, props.radiusMeters) * 1.15);
+            campusBounds = L.latLngBounds([bbox.south, bbox.west], [bbox.north, bbox.east]);
           }
 
           const startZoom = props.initialZoom ?? (isFreeZoom ? 16 : fitZoom);
@@ -691,7 +789,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             zoomSnap: 0.05,
             zoomDelta: 0.5,
             maxBounds: isFreeZoom ? undefined : campusBounds,
-            maxBoundsViscosity: isFreeZoom ? 0 : 0.85,
+            maxBoundsViscosity: isFreeZoom ? 0 : 1.0,
             worldCopyJump: isFreeZoom,
             scrollWheelZoom: true,
             touchZoom: true,
@@ -731,29 +829,37 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           if (!props.freeZoom) {
             let userDragged = false;
             const centerLatLng = L.latLng(centerLat, centerLng);
-            const recenterIfAtMinZoom = () => {
-              if (disposed || map.getZoom() > minAllowedZoom + 0.05) return;
-              if (map.getCenter().distanceTo(centerLatLng) > 3) {
-                map.panTo(centerLatLng, { animate: true, duration: 0.28, easeLinearity: 0.25 });
+            const clampLeafletCenterToRadius = () => {
+              if (disposed) return;
+              if (map.getZoom() <= minAllowedZoom + 0.05) {
+                if (map.getCenter().distanceTo(centerLatLng) > 3) {
+                  map.panTo(centerLatLng, { animate: true, duration: 0.25, easeLinearity: 0.25 });
+                }
+                return;
+              }
+              if (props.radiusMeters > 0) {
+                const c = map.getCenter();
+                const clamped = clampCoordinateToRadius([centerLat, centerLng], [c.lat, c.lng], props.radiusMeters);
+                if (clamped.clamped) {
+                  map.panTo([clamped.lat, clamped.lng], { animate: true, duration: 0.22, easeLinearity: 0.25 });
+                }
               }
             };
             map.on('dragstart', () => {
               userDragged = true;
             });
             map.on('dragend', () => {
-              if (map.getZoom() <= minAllowedZoom + 0.05) {
-                userDragged = false;
-                map.stop();
-                recenterIfAtMinZoom();
-              }
+              userDragged = false;
+              map.stop();
+              clampLeafletCenterToRadius();
             });
             map.on('moveend', () => {
               if (!userDragged) return;
               userDragged = false;
-              recenterIfAtMinZoom();
+              clampLeafletCenterToRadius();
             });
             map.on('zoomend', () => {
-              recenterIfAtMinZoom();
+              clampLeafletCenterToRadius();
             });
           } else {
             let userMovedFreeMap = false;
@@ -834,7 +940,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
     useEffect(() => {
       if (activeEngine !== 'osm') return;
       syncPickerLayer();
-    }, [activeEngine, pickerLat, pickerLng, props.hidePickerMarker]);
+    }, [activeEngine, pickerLat, pickerLng, props.pickerLabel, props.hidePickerMarker]);
 
     if (activeEngine === 'google-native') {
       return (

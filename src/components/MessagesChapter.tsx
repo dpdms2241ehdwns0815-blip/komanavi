@@ -39,7 +39,6 @@ import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
   useExpandableSheet,
-  useSwipeToClose,
 } from '@/lib/useSwipeToClose';
 import { CircleBadgePicker } from '@/components/koma/CircleBadgePicker';
 import { ChatInviteModal } from '@/components/chat/ChatInviteModal';
@@ -1454,11 +1453,11 @@ function MessagesChapterInner(props: MessagesChapterProps) {
       {partnerProfileOpen && activeThread && (
         <ModalPortal>
           <div ref={partnerProfileSheet.overlayRef} className={getExpandableSheetOverlayClass(partnerProfileSheet.isFullscreen, 'z-50')}>
-            <div onClick={() => setPartnerProfileOpen(false)} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+            <div onClick={partnerProfileSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
             <div
               ref={partnerProfileSheet.sheetRef}
               {...partnerProfileSheet.bodyHandlers}
-              className={getExpandableSheetFrameClass(partnerProfileSheet.isFullscreen, partnerProfileSheet.hasSheetInteracted, 'max-h-[82dvh]')}
+              className={getExpandableSheetFrameClass(partnerProfileSheet.isFullscreen, partnerProfileSheet.hasSheetInteracted, 'h-[76dvh]')}
             >
               <div
                 ref={partnerProfileSheet.headerDragZoneRef}
@@ -1476,7 +1475,8 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setPartnerProfileOpen(false)}
+                    aria-label="閉じる"
+                    onClick={partnerProfileSheet.animateClose}
                     className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] text-[12px] shrink-0"
                   >
                     ✕
@@ -1546,11 +1546,11 @@ function MessagesChapterInner(props: MessagesChapterProps) {
       {officialPortalOpen && (
         <ModalPortal>
           <div ref={portalSheet.overlayRef} className={getExpandableSheetOverlayClass(portalSheet.isFullscreen, 'z-50')}>
-            <div onClick={() => setOfficialPortalOpen(false)} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+            <div onClick={portalSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
             <div
               ref={portalSheet.sheetRef}
               {...portalSheet.bodyHandlers}
-              className={getExpandableSheetFrameClass(portalSheet.isFullscreen, portalSheet.hasSheetInteracted, 'max-h-[82dvh]')}
+              className={getExpandableSheetFrameClass(portalSheet.isFullscreen, portalSheet.hasSheetInteracted, 'h-[76dvh]')}
             >
               <div
                 ref={portalSheet.headerDragZoneRef}
@@ -1564,7 +1564,9 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                     <p className="text-[11px] text-[var(--kn-text-secondary)]">{props.uni} 教務・学生支援・広報室向け</p>
                   </div>
                   <button
-                    onClick={() => setOfficialPortalOpen(false)}
+                    type="button"
+                    aria-label="閉じる"
+                    onClick={portalSheet.animateClose}
                     className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] text-[12px]"
                   >
                     ✕

@@ -403,7 +403,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[130]')}>
-        <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
+        <div onClick={sheet.animateClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
         <div
           ref={sheet.sheetRef}
           data-attach-tab={activeTab}
@@ -425,7 +425,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
             headerDragZoneRef={sheet.headerDragZoneRef}
             headerHandlers={sheet.headerHandlers}
             onOpenAlbum={() => galleryInputRef.current?.click()}
-            onClose={onClose}
+            onClose={sheet.animateClose}
           />
 
           <input

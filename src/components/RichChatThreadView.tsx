@@ -106,7 +106,6 @@ import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
   useExpandableSheet,
-  useSwipeToClose,
 } from '@/lib/useSwipeToClose';
 import type {
   ChatDeliveryStatus,
@@ -3472,9 +3471,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         <ModalPortal>
           <div ref={tgAttachSheet.overlayRef} className={getExpandableSheetOverlayClass(tgAttachSheet.isFullscreen, 'z-50')}>
             <div
-              onClick={() => {
-                setTgAttachTab(null);
-              }}
+              onClick={tgAttachSheet.animateClose}
               className="absolute inset-0 bg-[#191F28]/40 anim-fade"
             />
             <div
@@ -3497,7 +3494,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 headerDragZoneRef={tgAttachSheet.headerDragZoneRef}
                 headerHandlers={tgAttachSheet.headerHandlers}
                 onOpenAlbum={() => tgPhotoInputRef.current?.click()}
-                onClose={() => setTgAttachTab(null)}
+                onClose={tgAttachSheet.animateClose}
               />
 
               <div
@@ -3725,7 +3722,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       {mapPickerOpen && (
         <ModalPortal>
           <div ref={mapPickerSheet.overlayRef} className={getExpandableSheetOverlayClass(mapPickerSheet.isFullscreen, 'z-50')}>
-            <div onClick={() => setMapPickerOpen(false)} className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
+            <div onClick={mapPickerSheet.animateClose} className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
             <div
               ref={mapPickerSheet.sheetRef}
               {...mapPickerSheet.bodyHandlers}
@@ -3747,7 +3744,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setMapPickerOpen(false)}
+                    onClick={mapPickerSheet.animateClose}
                     className="w-7 h-7 rounded-full bg-surface-subtle text-ink-primary text-[12px] shrink-0"
                   >
                     ✕
@@ -3773,12 +3770,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       {viewingMeetupPin && (
         <ModalPortal>
           <div ref={meetupViewerSheet.overlayRef} className={getExpandableSheetOverlayClass(meetupViewerSheet.isFullscreen, 'z-50')}>
-            <div onClick={() => setViewingMeetupPin(null)} className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
+            <div onClick={meetupViewerSheet.animateClose} className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
             <div
               ref={meetupViewerSheet.sheetRef}
               {...meetupViewerSheet.bodyHandlers}
               data-no-chapter-swipe="strict"
-              className={`${getExpandableSheetFrameClass(meetupViewerSheet.isFullscreen, meetupViewerSheet.hasSheetInteracted, 'max-h-[86dvh]')} p-4 space-y-3 shadow-2xl`}
+              className={`${getExpandableSheetFrameClass(meetupViewerSheet.isFullscreen, meetupViewerSheet.hasSheetInteracted, 'h-[76dvh]')} p-4 space-y-3 shadow-2xl`}
             >
               <div
                 ref={meetupViewerSheet.headerDragZoneRef}
@@ -3796,7 +3793,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setViewingMeetupPin(null)}
+                    onClick={meetupViewerSheet.animateClose}
                     className="w-7 h-7 rounded-full bg-surface-subtle text-ink-primary text-[12px] shrink-0"
                   >
                     ✕

@@ -876,9 +876,15 @@ export function CampusInstagramFeed({
     parentId: string;
     authorName: string;
   } | null>(null);
-  const commentSheet = useExpandableSheet({ onClose: () => setCommentSheetPostId(null) });
+  const commentSheet = useExpandableSheet({
+    onClose: () => {
+      setReplyTargetComment(null);
+      setCommentSheetPostId(null);
+    },
+  });
   const composerSheet = useExpandableSheet({ onClose: () => setComposerOpen(false) });
   const iceSheet = useExpandableSheet({ onClose: () => setIcebreakerTarget(null) });
+  const blockedListSheet = useExpandableSheet({ onClose: () => setBlockedListOpen(false) });
 
   // KomaTomo Editorial Profile Sheet
   const [profileTarget, setProfileTarget] = useState<KomaProfileTarget | null>(null);
@@ -3463,11 +3469,11 @@ export function CampusInstagramFeed({
       {icebreakerTarget && (
         <ModalPortal>
           <div ref={iceSheet.overlayRef} className={getExpandableSheetOverlayClass(iceSheet.isFullscreen, 'z-[60]')}>
-            <div onClick={() => setIcebreakerTarget(null)} className="absolute inset-0 bg-[#191F28]/50 anim-fade" />
+            <div onClick={iceSheet.animateClose} className="absolute inset-0 bg-[#191F28]/50 anim-fade" />
             <div
               ref={iceSheet.sheetRef}
               {...iceSheet.bodyHandlers}
-              className={getExpandableSheetFrameClass(iceSheet.isFullscreen, iceSheet.hasSheetInteracted, 'max-h-[84dvh]')}
+              className={getExpandableSheetFrameClass(iceSheet.isFullscreen, iceSheet.hasSheetInteracted, 'h-[74dvh]')}
             >
               <div
                 ref={iceSheet.headerDragZoneRef}
@@ -3489,7 +3495,7 @@ export function CampusInstagramFeed({
                   <button
                     type="button"
                     aria-label="閉じる"
-                    onClick={() => setIcebreakerTarget(null)}
+                    onClick={iceSheet.animateClose}
                     className="w-8 h-8 rounded-full bg-surface-subtle text-ink-secondary flex items-center justify-center smooth-tap"
                   >
                     <CampusIcon name="close" className="w-4 h-4" />
@@ -3549,10 +3555,7 @@ export function CampusInstagramFeed({
         <ModalPortal>
           <div ref={commentSheet.overlayRef} className={getExpandableSheetOverlayClass(commentSheet.isFullscreen, 'z-50')}>
             <div
-              onClick={() => {
-                setReplyTargetComment(null);
-                setCommentSheetPostId(null);
-              }}
+              onClick={commentSheet.animateClose}
               className="absolute inset-0 bg-black/40 anim-fade"
             />
             <div
@@ -3574,10 +3577,7 @@ export function CampusInstagramFeed({
                   <button
                     type="button"
                     aria-label="閉じる"
-                    onClick={() => {
-                      setReplyTargetComment(null);
-                      setCommentSheetPostId(null);
-                    }}
+                    onClick={commentSheet.animateClose}
                     className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
                   >
                     <CampusIcon name="close" className="w-4 h-4" />
@@ -3784,26 +3784,35 @@ export function CampusInstagramFeed({
 
       {blockedListOpen && onUnblockUser && (
         <ModalPortal>
-          <div className="fixed inset-0 z-[85] flex items-end sm:items-center justify-center p-0 sm:p-4">
-            <div onClick={() => setBlockedListOpen(false)} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
+          <div ref={blockedListSheet.overlayRef} className={getExpandableSheetOverlayClass(blockedListSheet.isFullscreen, 'z-[85]')}>
+            <div onClick={blockedListSheet.animateClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
             <div
+              ref={blockedListSheet.sheetRef}
+              {...blockedListSheet.bodyHandlers}
               role="dialog"
               aria-modal="true"
               aria-label="ブロック中のユーザー"
-              className="relative w-full sm:max-w-[400px] max-h-[75dvh] rounded-t-[24px] sm:rounded-[24px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-lg)] flex flex-col overflow-hidden anim-pop"
+              className={`${getExpandableSheetFrameClass(blockedListSheet.isFullscreen, blockedListSheet.hasSheetInteracted, 'h-[74dvh]')} sm:max-w-[430px] shadow-[var(--kn-shadow-lg)]`}
             >
-              <div className="px-5 py-4 border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 shrink-0">
-                <h3 className="text-[16px] font-bold text-[var(--kn-text-primary)]">ブロック中のユーザー</h3>
-                <button
-                  type="button"
-                  aria-label="閉じる"
-                  onClick={() => setBlockedListOpen(false)}
-                  className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
-                >
-                  <CampusIcon name="close" className="w-4 h-4" />
-                </button>
+              <div
+                ref={blockedListSheet.headerDragZoneRef}
+                {...blockedListSheet.headerHandlers}
+                className="px-5 pt-2.5 pb-3.5 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={blockedListSheet.grabberProps} isFullscreen={blockedListSheet.isFullscreen} />
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[16px] font-bold text-[var(--kn-text-primary)]">ブロック中のユーザー</h3>
+                  <button
+                    type="button"
+                    aria-label="閉じる"
+                    onClick={blockedListSheet.animateClose}
+                    className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
+                  >
+                    <CampusIcon name="close" className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-              <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2 pb-[calc(1rem+var(--sab))]">
+              <div ref={blockedListSheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 space-y-2 pb-[calc(1rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))]">
                 {blockedUserIds.length === 0 ? (
                   <p className="py-8 text-center text-[13px] text-[var(--kn-text-secondary)]">
                     ブロック中のユーザーはいません

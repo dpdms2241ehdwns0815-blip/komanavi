@@ -9,7 +9,11 @@ import {
   type CampusFollowUserItem,
   type FollowListKind,
 } from '@/lib/campusFollowService';
-import { useExpandableSheet } from '@/lib/useSwipeToClose';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+} from '@/lib/useSwipeToClose';
 
 interface KnownFollowUserMeta {
   id: string;
@@ -77,14 +81,12 @@ export function CampusFollowListSheet({
 
   return (
     <ModalPortal>
-      <div ref={sheet.overlayRef} className={sheet.isFullscreen ? 'fixed inset-0 z-[75] flex flex-col' : 'fixed inset-0 z-[75] flex items-end justify-center'}>
-        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+      <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[75]')}>
+        <div onClick={sheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
-          className={`relative w-full max-w-[430px] mx-auto bg-[#FFFFFF] text-[var(--kn-text-primary)] shadow-2xl flex flex-col overflow-hidden ${
-            sheet.isFullscreen ? 'h-full' : 'h-[72dvh] rounded-t-[24px]'
-          }`}
+          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[74dvh]')} max-w-[430px] mx-auto bg-[#FFFFFF] text-[var(--kn-text-primary)] shadow-2xl`}
         >
           <div
             ref={sheet.headerDragZoneRef}
@@ -100,7 +102,7 @@ export function CampusFollowListSheet({
               <button
                 type="button"
                 aria-label="閉じる"
-                onClick={onClose}
+                onClick={sheet.animateClose}
                 className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
               >
                 <AppIcon name="close" className="w-4 h-4" />

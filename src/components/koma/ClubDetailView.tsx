@@ -8,10 +8,16 @@ import { getCircleBadgeClass, type CampusGroupRoom, type ClubMeetupSchedule } fr
 import { AppIcon } from '@/components/AppIcon';
 import { CachedNextImage } from '@/components/CachedImage';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
 import { ScheduleFormFields } from '@/components/koma/ScheduleFormFields';
 import { resolveKomaMemberAvatar } from '@/components/koma/komaShared';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import {
+  getExpandableSheetFrameClass,
+  getExpandableSheetOverlayClass,
+  useExpandableSheet,
+} from '@/lib/useSwipeToClose';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
 
 interface ClubDetailViewProps {
@@ -69,6 +75,8 @@ export function ClubDetailView({
   const [allMembersOpen, setAllMembersOpen] = useState(false);
   const [confirmJoinOpen, setConfirmJoinOpen] = useState(false);
   const [createScheduleOpen, setCreateScheduleOpen] = useState(false);
+  const membersSheet = useExpandableSheet({ onClose: () => setAllMembersOpen(false) });
+  const scheduleSheet = useExpandableSheet({ onClose: () => setCreateScheduleOpen(false) });
   useOverlayLock(allMembersOpen, () => setAllMembersOpen(false));
   useOverlayLock(createScheduleOpen, () => setCreateScheduleOpen(false));
   const [schTitle, setSchTitle] = useState('');
@@ -500,111 +508,147 @@ export function ClubDetailView({
 
       {/* Sub-modal: All Members Sheet */}
       {allMembersOpen && (
-        <div className="absolute inset-0 z-20 flex items-end justify-center">
-          <div onClick={() => setAllMembersOpen(false)} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
-          <div className="relative w-full max-w-full max-h-[75dvh] bg-[#FFFFFF] rounded-t-3xl flex flex-col overflow-hidden anim-up">
-            <div className="px-5 py-3.5 border-b border-line-subtle flex items-center justify-between">
-              <h3 className="text-[15px] font-bold text-ink-primary">メンバー ({members.length}名)</h3>
-              <button
-                type="button"
-                onClick={() => setAllMembersOpen(false)}
-                className="w-7 h-7 rounded-full bg-surface-subtle text-[12px] text-ink-secondary"
+        <ModalPortal>
+          <div ref={membersSheet.overlayRef} className={getExpandableSheetOverlayClass(membersSheet.isFullscreen, 'z-[60]')}>
+            <div onClick={membersSheet.animateClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
+            <div
+              ref={membersSheet.sheetRef}
+              {...membersSheet.bodyHandlers}
+              className={`${getExpandableSheetFrameClass(membersSheet.isFullscreen, membersSheet.hasSheetInteracted, 'h-[74dvh]')} bg-[#FFFFFF] shadow-2xl`}
+            >
+              <div
+                ref={membersSheet.headerDragZoneRef}
+                {...membersSheet.headerHandlers}
+                className="px-5 pt-2.5 pb-3 border-b border-line-subtle shrink-0 cursor-grab active:cursor-grabbing select-none"
               >
-                ✕
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3">
-              {members.map((m) => {
-                const av = resolveKomaMemberAvatar(m.name, myName, myDoodleIdx, myAvatarUrl);
-                return (
-                  <div key={m.id} className="flex items-start gap-2.5">
-                    <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={av.photoUrl} sizeClass="w-9 h-9" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[13px] font-bold text-ink-primary">{m.name}</span>
-                        <span className="text-[11px] text-[var(--kn-text-muted)]">{m.campusMeta}</span>
-                        {m.role === 'manager' && (
-                          <span className="px-1.5 py-[1px] rounded bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold">
-                            マネージャー
-                          </span>
-                        )}
-                        {m.role === 'sub_manager' && (
-                          <span className="px-1.5 py-[1px] rounded kn-chat-sub-manager text-[11px] font-bold">
-                            副マネージャー
-                          </span>
-                        )}
+                <SheetGrabberBar grabberProps={membersSheet.grabberProps} isFullscreen={membersSheet.isFullscreen} />
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[15px] font-bold text-ink-primary">メンバー ({members.length}名)</h3>
+                  <button
+                    type="button"
+                    aria-label="閉じる"
+                    onClick={membersSheet.animateClose}
+                    className="w-8 h-8 rounded-full bg-surface-subtle text-[12px] text-ink-secondary flex items-center justify-center smooth-tap"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+              <div
+                ref={membersSheet.scrollRef}
+                className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 pb-[calc(1rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] space-y-3"
+              >
+                {members.map((m) => {
+                  const av = resolveKomaMemberAvatar(m.name, myName, myDoodleIdx, myAvatarUrl);
+                  return (
+                    <div key={m.id} className="flex items-start gap-2.5">
+                      <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={av.photoUrl} sizeClass="w-9 h-9" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[13px] font-bold text-ink-primary">{m.name}</span>
+                          <span className="text-[11px] text-[var(--kn-text-muted)]">{m.campusMeta}</span>
+                          {m.role === 'manager' && (
+                            <span className="px-1.5 py-[1px] rounded bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold">
+                              マネージャー
+                            </span>
+                          )}
+                          {m.role === 'sub_manager' && (
+                            <span className="px-1.5 py-[1px] rounded kn-chat-sub-manager text-[11px] font-bold">
+                              副マネージャー
+                            </span>
+                          )}
+                        </div>
+                        {m.intro && <p className="text-[12px] text-ink-secondary mt-0.5">{m.intro}</p>}
                       </div>
-                      {m.intro && <p className="text-[12px] text-ink-secondary mt-0.5">{m.intro}</p>}
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Sub-modal: Create Schedule / Meetup */}
       {createScheduleOpen && (
-        <div className="absolute inset-0 z-20 flex items-end justify-center">
-          <div onClick={() => setCreateScheduleOpen(false)} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
-          <div className="relative w-full max-w-full bg-[#FFFFFF] rounded-t-3xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] space-y-3 anim-up">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[15px] font-bold text-ink-primary">日程・集合予定を作る</h3>
-              <button
-                type="button"
-                onClick={() => setCreateScheduleOpen(false)}
-                className="w-7 h-7 rounded-full bg-surface-subtle text-[12px] text-ink-secondary"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {([
-                { id: 'schedule' as const, label: '日程を決めて集まる' },
-                { id: 'lightning' as const, label: '空きコマ集合' },
-              ]).map((k) => (
-                <button
-                  key={k.id}
-                  type="button"
-                  onClick={() => setSchKind(k.id)}
-                  className={`py-2 rounded-xl text-[12px] font-bold border ${
-                    schKind === k.id
-                      ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
-                      : 'bg-[var(--kn-surface)] border-line-subtle text-ink-secondary'
-                  }`}
-                >
-                  {k.label}
-                </button>
-              ))}
-            </div>
-            <ScheduleFormFields
-              title={schTitle}
-              onChangeTitle={setSchTitle}
-              titlePlaceholder="タイトル"
-              dateMonth={schMonth}
-              onChangeDateMonth={setSchMonth}
-              dateDay={schDay}
-              onChangeDateDay={setSchDay}
-              dateWeekday={schWeekday}
-              onChangeDateWeekday={setSchWeekday}
-              timeLabel={schTime}
-              onChangeTimeLabel={setSchTime}
-              maxParticipants={schMax}
-              onChangeMaxParticipants={setSchMax}
-              location={schLoc}
-              onChangeLocation={setSchLoc}
-            />
-            <button
-              type="button"
-              disabled={!schTitle.trim()}
-              onClick={submitSchedule}
-              className="w-full py-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold disabled:brightness-90"
+        <ModalPortal>
+          <div ref={scheduleSheet.overlayRef} className={getExpandableSheetOverlayClass(scheduleSheet.isFullscreen, 'z-[60]')}>
+            <div onClick={scheduleSheet.animateClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
+            <div
+              ref={scheduleSheet.sheetRef}
+              {...scheduleSheet.bodyHandlers}
+              className={`${getExpandableSheetFrameClass(scheduleSheet.isFullscreen, scheduleSheet.hasSheetInteracted, 'h-[76dvh]')} bg-[#FFFFFF] shadow-2xl`}
             >
-              日程を公開してトークに共有
-            </button>
+              <div
+                ref={scheduleSheet.headerDragZoneRef}
+                {...scheduleSheet.headerHandlers}
+                className="px-5 pt-2.5 pb-3 border-b border-line-subtle shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={scheduleSheet.grabberProps} isFullscreen={scheduleSheet.isFullscreen} />
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[15px] font-bold text-ink-primary">日程・集合予定を作る</h3>
+                  <button
+                    type="button"
+                    aria-label="閉じる"
+                    onClick={scheduleSheet.animateClose}
+                    className="w-8 h-8 rounded-full bg-surface-subtle text-[12px] text-ink-secondary flex items-center justify-center smooth-tap"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+              <div
+                ref={scheduleSheet.scrollRef}
+                className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-5 pb-[calc(1.25rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] space-y-3"
+              >
+                <div className="grid grid-cols-2 gap-1.5">
+                  {([
+                    { id: 'schedule' as const, label: '日程を決めて集まる' },
+                    { id: 'lightning' as const, label: '空きコマ集合' },
+                  ]).map((k) => (
+                    <button
+                      key={k.id}
+                      type="button"
+                      onClick={() => setSchKind(k.id)}
+                      className={`py-2 rounded-xl text-[12px] font-bold border ${
+                        schKind === k.id
+                          ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
+                          : 'bg-[var(--kn-surface)] border-line-subtle text-ink-secondary'
+                      }`}
+                    >
+                      {k.label}
+                    </button>
+                  ))}
+                </div>
+                <ScheduleFormFields
+                  title={schTitle}
+                  onChangeTitle={setSchTitle}
+                  titlePlaceholder="タイトル"
+                  dateMonth={schMonth}
+                  onChangeDateMonth={setSchMonth}
+                  dateDay={schDay}
+                  onChangeDateDay={setSchDay}
+                  dateWeekday={schWeekday}
+                  onChangeDateWeekday={setSchWeekday}
+                  timeLabel={schTime}
+                  onChangeTimeLabel={setSchTime}
+                  maxParticipants={schMax}
+                  onChangeMaxParticipants={setSchMax}
+                  location={schLoc}
+                  onChangeLocation={setSchLoc}
+                />
+                <button
+                  type="button"
+                  disabled={!schTitle.trim()}
+                  onClick={submitSchedule}
+                  className="w-full py-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold disabled:brightness-90"
+                >
+                  日程を公開してトークに共有
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

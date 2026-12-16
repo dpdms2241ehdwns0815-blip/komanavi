@@ -922,8 +922,10 @@ _UNIPA_JSF_FETCH_SCRIPT = """async (ids) => {
     };
     const writeToken = (name, val) => {
         if (!val) return;
-        const el = form.querySelector(`input[name="${name}"]`);
-        if (el) el.value = val;
+        const scope = name === "rx-token" ? document : form;
+        for (const el of scope.querySelectorAll(`input[name="${name}"]`)) {
+            el.value = val;
+        }
     };
 
     let viewState = readToken("javax.faces.ViewState");
@@ -1032,13 +1034,13 @@ async def _unipa_parallel_async(school, *, year, page_limit, detail_limit, dry_r
         last_exc: Exception | None = None
         for _ in range(attempts_left):
             try:
-                resp = await pg.goto(guest, wait_until="domcontentloaded", timeout=25000)
+                resp = await pg.goto(guest, wait_until="domcontentloaded", timeout=45000)
                 if is_primary:
                     diag.update(http_status=resp.status if resp else None, final_url=pg.url)
                     if resp and resp.status >= 400:
                         diag["raw_html"] = await pg.content()
                         return False
-                await pg.locator("[id='funcForm:search']").wait_for(timeout=20000)
+                await pg.locator("[id='funcForm:search']").wait_for(timeout=45000)
                 y_inp = pg.locator("[id='funcForm:kaikoNendo_input']")
                 if (await y_inp.input_value()) != str(year):
                     await y_inp.fill(str(year))
@@ -1207,9 +1209,9 @@ async def _unipa_parallel_async(school, *, year, page_limit, detail_limit, dry_r
 
             faculty_opts: list[tuple[str, str]] = []
             try:
-                boot_resp = await pages[0].goto(guest, wait_until="domcontentloaded", timeout=25000)
+                boot_resp = await pages[0].goto(guest, wait_until="domcontentloaded", timeout=45000)
                 if boot_resp and boot_resp.status < 400:
-                    await pages[0].locator("[id='funcForm:search']").wait_for(timeout=18000)
+                    await pages[0].locator("[id='funcForm:search']").wait_for(timeout=45000)
                     raw_cgks = await pages[0].evaluate(
                         """() => Array.from(document.querySelectorAll("select[id='funcForm:cgksSearchType0_input'] option"))
                             .map(o => [(o.value || '').trim(), (o.textContent || '').replace(/\\s+/g, ' ').trim()])"""
@@ -1278,7 +1280,7 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
             context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1000})
             page = context.new_page()
             install_playwright_route_guard(page)
-            page.set_default_timeout(12000)
+            page.set_default_timeout(25000)
             search_button = page.locator("[id='funcForm:search']")
             year_field = page.locator("[id='funcForm:kaikoNendo_input']")
             semester_field = page.locator("[id='funcForm:kaikoGakki_input']")
@@ -1290,16 +1292,33 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                 return response.request.method == "POST" and urlsplit(response.url).path.endswith("/Kmh00601.xhtml")
 
             def open_search():
-                response = page.goto(guest, wait_until="domcontentloaded", timeout=25000)
-                diag.update(http_status=response.status if response else None, final_url=page.url)
-                if response and response.status >= 400:
-                    diag["raw_html"] = page.content()
-                    return False
-                search_button.wait_for(timeout=18000)
-                if year_field.input_value() != str(year):
-                    year_field.fill(str(year))
-                    year_field.press("Tab")
-                return True
+                for open_try in range(2):
+                    response = page.goto(guest, wait_until="domcontentloaded", timeout=45000)
+                    diag.update(http_status=response.status if response else None, final_url=page.url)
+                    if response and response.status >= 400:
+                        diag["raw_html"] = page.content()
+                        try:
+                            diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
+                        except Exception:
+                            pass
+                        return False
+                    try:
+                        search_button.wait_for(timeout=45000)
+                    except BrowserTimeout:
+                        try:
+                            diag["body_snippet"] = (page.locator("body").inner_text() or "")[:500]
+                            diag["raw_html"] = (page.content() or "")[:20480]
+                        except Exception:
+                            pass
+                        if open_try == 0:
+                            time.sleep(2.0)
+                            continue
+                        raise
+                    if year_field.input_value() != str(year):
+                        year_field.fill(str(year))
+                        year_field.press("Tab")
+                    return True
+                return False
 
             def apply_search(semester, weekday, keyword=None, cgks_val=""):
                 if cgks_val:
