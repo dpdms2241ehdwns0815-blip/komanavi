@@ -41,7 +41,8 @@ ROOT_HOST = "https://syllabus.niigata-u.ac.jp"
 
 
 def build_niigata_detail_url(nendo: str, jscd: str, jcd: str, locale: str = "ja_JP") -> str:
-    return f"{ROOT_HOST}/syllabusHtml/{nendo}/{jscd}/{jscd}_{jcd}_{locale}.html"
+    loc = (locale or "").strip() or "ja_JP"
+    return f"{ROOT_HOST}/syllabusHtml/{nendo}/{jscd}/{jscd}_{jcd}_{loc}.html"
 
 
 def _fetch_form_page(engine: SessionHttpEngine) -> Tuple[int, str, str]:
@@ -127,25 +128,43 @@ def crawl_courses(
         return [], diag
 
     s0 = BeautifulSoup(html0, "html.parser")
-    facs = [
-        (str(o.get("value") or "").strip(), o.get_text(" ", strip=True))
-        for o in s0.select("select[name='jikanwariShozokuCode'] option")
-        if str(o.get("value") or "").strip() not in ("", "0")
-    ]
+    search_form = s0.select_one("form:has(select[name='jikanwariShozokuCode'])") or s0.find("form")
+    seen_facs: Set[str] = set()
+    facs: List[Tuple[str, str]] = []
+    for o in (search_form or s0).select("select[name='jikanwariShozokuCode'] option"):
+        fv = str(o.get("value") or "").strip()
+        if fv not in ("", "0") and fv not in seen_facs:
+            seen_facs.add(fv)
+            facs.append((fv, o.get_text(" ", strip=True)))
     if not facs:
         facs = [("", "全学")]
+    kaiko_opts = [
+        str(o.get("value") or "").strip()
+        for o in (search_form or s0).select("select[name='kaikoKubunCode'] option")
+        if str(o.get("value") or "").strip()
+    ]
+    yobi_opts = [
+        str(o.get("value") or "").strip()
+        for o in (search_form or s0).select("select[name='yobi'] option")
+        if str(o.get("value") or "").strip()
+    ]
     fac_targets = facs[:max_faculties] if max_faculties > 0 else facs
 
-    def _crawl_fac(fac_item: Tuple[str, str]) -> Tuple[int, str, str, int, List[Dict[str, Any]]]:
-        fac_val, fac_lbl = fac_item
-        w_eng = engine.fork()
+    def _run_niigata_query(
+        fac_val: str,
+        fac_lbl: str,
+        extra_filters: Optional[Dict[str, str]] = None,
+    ) -> Tuple[bool, int, str, str, int, List[Dict[str, Any]]]:
+        # Always use an isolated session (copy_cookies=False) so CampusSquare WebFlow
+        # `_flowExecutionKey` state never collides across parallel workers or overflow slices.
+        w_eng = engine.fork(copy_cookies=False)
         st_f, u_f, h_f = _fetch_form_page(w_eng)
         if st_f >= 400 or not h_f:
-            return st_f, u_f, h_f, 0, []
+            return False, st_f, u_f, h_f, 0, []
         sf = BeautifulSoup(h_f, "html.parser")
-        form = sf.find("form")
+        form = sf.select_one("form:has(select[name='jikanwariShozokuCode'])") or sf.find("form")
         if form is None:
-            return st_f, u_f, h_f, 0, []
+            return False, st_f, u_f, h_f, 0, []
         payload = {
             inp.get("name"): inp.get("value", "")
             for inp in form.find_all("input")
@@ -158,12 +177,16 @@ def crawl_courses(
                 payload[sname] = str(opt.get("value") or "") if opt else ""
         if fac_val:
             payload["jikanwariShozokuCode"] = fac_val
+        if extra_filters:
+            payload.update(extra_filters)
         payload["_displayCount"] = "100"
         payload["_eventId_search"] = "検索"
         post_url = urllib.parse.urljoin(u_f, form.get("action") or u_f)
         st_s, u_s, h_s, _ = w_eng.fetch(post_url, method="POST", data=payload, headers={"Referer": u_f})
         if st_s >= 400 or not h_s:
-            return st_s, u_s, h_s, 0, []
+            return False, st_s, u_s, h_s, 0, []
+        if "最大表示件数" in h_s or "超過しています" in h_s:
+            return True, st_s, u_s, h_s, 0, []
 
         guard = PaginationGuard(max_pages=page_limit)
         pgs = 0
@@ -182,6 +205,30 @@ def crawl_courses(
             if st_n >= 400 or not h_n:
                 break
             curr_url, curr_html = u_n, h_n
+        return False, st_s, curr_url, curr_html, pgs, fac_rows
+
+    def _crawl_fac(fac_item: Tuple[str, str]) -> Tuple[int, str, str, int, List[Dict[str, Any]]]:
+        fac_val, fac_lbl = fac_item
+        overflowed, st_s, curr_url, curr_html, pgs, fac_rows = _run_niigata_query(fac_val, fac_lbl)
+        if overflowed and not dry_run:
+            # Split overflowing faculties (e.g. `03 教育学部`, `2Q 総合学術研究科`, `84 全学共通` > 1,000 rows)
+            # by semester/term (`kaikoKubunCode`), and further by day-of-week (`yobi`) if still > 1,000.
+            for kv in kaiko_opts:
+                ov_k, st_k, u_k, h_k, pgs_k, rows_k = _run_niigata_query(fac_val, fac_lbl, {"kaikoKubunCode": kv})
+                if st_k:
+                    st_s, curr_url, curr_html = st_k, u_k, h_k
+                if ov_k:
+                    for yv in yobi_opts:
+                        _, st_y, u_y, h_y, pgs_y, rows_y = _run_niigata_query(
+                            fac_val, fac_lbl, {"kaikoKubunCode": kv, "yobi": yv}
+                        )
+                        if st_y:
+                            st_s, curr_url, curr_html = st_y, u_y, h_y
+                        pgs += pgs_y
+                        fac_rows.extend(rows_y)
+                else:
+                    pgs += pgs_k
+                    fac_rows.extend(rows_k)
         return st_s, curr_url, curr_html, pgs, fac_rows
 
     with ThreadPoolExecutor(max_workers=min(4, len(fac_targets))) as pool:

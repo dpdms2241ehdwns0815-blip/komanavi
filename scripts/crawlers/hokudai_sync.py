@@ -194,9 +194,33 @@ def crawl_courses(
         return [], diag
 
     def _crawl_fac(task: Tuple[str, str, str, Dict[str, str]]) -> Tuple[int, str, str, int, List[Dict[str, Any]]]:
-        org_val, fac_val, fac_lbl, org_form_base = task
-        w_eng = engine.fork()
-        d_s = dict(org_form_base)
+        org_val, fac_val, fac_lbl, _org_form_base = task
+        # Always allocate an isolated ASP.NET_SessionId per faculty task (`copy_cookies=False`):
+        # sharing one session cookie across concurrent workers causes ASP.NET server-side
+        # SearchMain.aspx state collisions that silently drop ~30-50% of faculties.
+        w_eng = engine.fork(copy_cookies=False)
+        st_g, u_g, h_g, _ = w_eng.fetch(ENTRY_URL)
+        if st_g >= 400 or not h_g:
+            return st_g, u_g, h_g, 0, []
+        s_g = BeautifulSoup(h_g, "html.parser")
+        dg1 = _extract_form_data(s_g, include_selects=False)
+        dg1[_F_YEAR] = str(year)
+        dg1["__EVENTTARGET"] = _F_YEAR
+        dg1["__EVENTARGUMENT"] = ""
+        st_2, _, h_g2, _ = w_eng.fetch(u_g, method="POST", data=dg1, headers={"Referer": u_g})
+        if st_2 >= 400 or not h_g2:
+            return st_2, u_g, h_g2, 0, []
+        s_g2 = BeautifulSoup(h_g2, "html.parser")
+        dg2 = _extract_form_data(s_g2, include_selects=False)
+        dg2[_F_YEAR] = str(year)
+        dg2[_F_ORG] = org_val
+        dg2["__EVENTTARGET"] = _F_ORG
+        dg2["__EVENTARGUMENT"] = ""
+        st_3, _, h_g3, _ = w_eng.fetch(u_g, method="POST", data=dg2, headers={"Referer": u_g})
+        if st_3 >= 400 or not h_g3:
+            return st_3, u_g, h_g3, 0, []
+        s_g3 = BeautifulSoup(h_g3, "html.parser")
+        d_s = _extract_form_data(s_g3, include_selects=True)
         d_s[_F_YEAR] = str(year)
         d_s[_F_ORG] = org_val
         if fac_val:
@@ -204,38 +228,9 @@ def crawl_courses(
         d_s["__EVENTTARGET"] = ""
         d_s["__EVENTARGUMENT"] = ""
         d_s[_F_SEARCH] = "検 索"
-
         st_s, u_s, h_s, _ = w_eng.fetch(ENTRY_URL, method="POST", data=d_s, headers={"Referer": ENTRY_URL})
         if st_s >= 400 or not h_s or "エラーページ" in h_s:
-            # Refresh own clean session if shared session token was rejected
-            _, u_g, h_g, _ = w_eng.fetch(ENTRY_URL)
-            if not h_g:
-                return st_s, u_s, h_s, 0, []
-            s_g = BeautifulSoup(h_g, "html.parser")
-            dg1 = _extract_form_data(s_g, include_selects=False)
-            dg1[_F_YEAR] = str(year)
-            dg1["__EVENTTARGET"] = _F_YEAR
-            dg1["__EVENTARGUMENT"] = ""
-            _, _, h_g2, _ = w_eng.fetch(u_g, method="POST", data=dg1, headers={"Referer": u_g})
-            s_g2 = BeautifulSoup(h_g2, "html.parser")
-            dg2 = _extract_form_data(s_g2, include_selects=False)
-            dg2[_F_YEAR] = str(year)
-            dg2[_F_ORG] = org_val
-            dg2["__EVENTTARGET"] = _F_ORG
-            dg2["__EVENTARGUMENT"] = ""
-            _, _, h_g3, _ = w_eng.fetch(u_g, method="POST", data=dg2, headers={"Referer": u_g})
-            s_g3 = BeautifulSoup(h_g3, "html.parser")
-            d_s = _extract_form_data(s_g3, include_selects=True)
-            d_s[_F_YEAR] = str(year)
-            d_s[_F_ORG] = org_val
-            if fac_val:
-                d_s[_F_FAC] = fac_val
-            d_s["__EVENTTARGET"] = ""
-            d_s["__EVENTARGUMENT"] = ""
-            d_s[_F_SEARCH] = "検 索"
-            st_s, u_s, h_s, _ = w_eng.fetch(ENTRY_URL, method="POST", data=d_s, headers={"Referer": ENTRY_URL})
-            if st_s >= 400 or not h_s:
-                return st_s, u_s, h_s, 0, []
+            return st_s, u_s, h_s, 0, []
 
         if max_pages != 1 and "Page$2" in h_s:
             s_res = BeautifulSoup(h_s, "html.parser")

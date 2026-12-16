@@ -133,8 +133,31 @@ class OperatingContracts(unittest.TestCase):
         self.assertEqual(ns._format_law_faculty("法学部"), "法学部")
         self.assertEqual(ns._format_law_faculty(""), "法学部")
         self.assertEqual(ns._format_law_faculty("第1部"), "法学部 第1部")
-        for u in (ns.CHS_SEARCH_URL, ns.DLD_ENTRY_URL, ns.BRS_ROOT_URL, ns.ART_ENTRY_URL, ns.ECO_LCU_BASE, ns.IR_LCU_BASE, ns.BUS_ENTRY_URL, ns.LAW_ENTRY_URL):
+        for u in (
+            ns.CHS_SEARCH_URL,
+            ns.DLD_ENTRY_URL,
+            ns.BRS_ROOT_URL,
+            ns.ART_ENTRY_URL,
+            ns.ECO_LCU_BASE,
+            ns.IR_LCU_BASE,
+            ns.BUS_ENTRY_URL,
+            ns.LAW_ENTRY_URL,
+            ns.RMSS_ENTRY_URL,
+            ns.CE_ENTRY_URL,
+        ):
             self.assertIn("nihon-u.ac.jp", u)
+
+        niigata_src = (Path(__file__).resolve().parents[1] / "crawlers" / "niigata_sync.py").read_text(encoding="utf-8")
+        self.assertIn("最大表示件数", niigata_src)
+        self.assertIn("kaikoKubunCode", niigata_src)
+        self.assertIn("copy_cookies=False", niigata_src)
+        teikyo_src = (Path(__file__).resolve().parents[1] / "crawlers" / "teikyo_sync.py").read_text(encoding="utf-8")
+        self.assertIn("最大表示件数", teikyo_src)
+        self.assertIn("kaikoKbnCd", teikyo_src)
+        hokudai_src = (Path(__file__).resolve().parents[1] / "crawlers" / "hokudai_sync.py").read_text(encoding="utf-8")
+        self.assertIn("copy_cookies=False", hokudai_src)
+        hitotsubashi_src = (Path(__file__).resolve().parents[1] / "crawlers" / "hitotsubashi_sync.py").read_text(encoding="utf-8")
+        self.assertIn("copy_cookies=False", hitotsubashi_src)
 
         chiba_src = (Path(__file__).resolve().parents[1] / "crawlers" / "chibatech_sync.py").read_text(encoding="utf-8")
         self.assertNotIn("dispatchEvent(new Event('change'", chiba_src)

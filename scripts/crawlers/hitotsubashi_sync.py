@@ -124,7 +124,7 @@ def crawl_courses(
 
     def _crawl_fac(fac_item: Tuple[str, str]) -> Tuple[int, str, str, int, List[Dict[str, Any]]]:
         fac_val, fac_lbl = fac_item
-        w_eng = engine.fork()
+        w_eng = engine.fork(copy_cookies=False)
         st_f, u_f, h_f, _ = w_eng.fetch(ENTRY_URL)
         if st_f >= 400 or not h_f:
             return st_f, u_f, h_f, 0, []

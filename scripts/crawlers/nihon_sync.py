@@ -53,6 +53,8 @@ ART_ENTRY_URL = "http://lc-syl.art.nihon-u.ac.jp/ext_syllabus/syllabusSearchDire
 ECO_LCU_BASE = "https://ecolink.eco.nihon-u.ac.jp/lcu-web/SC_06001B00_21"
 IR_LCU_BASE = "https://lcu.ir.nihon-u.ac.jp/lcu-web/SC_06001B00_21"
 BUS_ENTRY_URL = "https://www-unias.bus.nihon-u.ac.jp/uniasv2/UnSSOLoginControlFree"
+RMSS_ENTRY_URL = "https://unipa.rmss.nihon-u.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006"
+CE_ENTRY_URL = "https://portal.uprx.ce.nihon-u.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml?guestlogin=Kmh006"
 
 
 def _make_requests_session() -> requests.Session:
@@ -881,7 +883,193 @@ def _collect_and_enrich_bus_courses(
 
 
 # ---------------------------------------------------------------------------
-# Main orchestrator across all 8 Nihon University portals
+# 9 & 10. RMSS (危機管理学部・スポーツ科学部) & CE (工学部) — UNIPA Guest
+# ---------------------------------------------------------------------------
+def _collect_and_enrich_unipa_portal(
+    *,
+    prefix: str,
+    entry_url: str,
+    default_faculty: str,
+    campus_name: str,
+    room_fallback: str,
+    year: str,
+    collected: Dict[str, Dict[str, Any]],
+    diag: Dict[str, Any],
+    existing: Set[str],
+    eff_details: int,
+    details_remaining: int,
+    page_limit: int,
+    delay: float,
+    smoke_mode: bool = False,
+) -> Tuple[List[Dict[str, Any]], int]:
+    from playwright.sync_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeoutError, sync_playwright
+    from lib.public_catalogs import unipa_fetch_details_via_jsf
+
+    added: List[Dict[str, Any]] = []
+    active_guard = base.get_active_failure_guard()
+    max_pg = 1 if smoke_mode else page_limit
+    browser = None
+    context = None
+
+    def _is_unipa_post(response: Any) -> bool:
+        return response.request.method == "POST" and response.request.resource_type in {"document", "xhr", "fetch"}
+
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1100})
+            install_playwright_route_guard(context)
+            page = context.new_page()
+            page.set_default_timeout(30000)
+            resp = page.goto(entry_url, wait_until="domcontentloaded", timeout=45000)
+            if resp and resp.status >= 400:
+                return [], details_remaining
+            page.locator("[id='funcForm:search']").wait_for(timeout=30000)
+            page.evaluate(
+                """(yr) => {
+                    const inp = document.getElementById('funcForm:kaikoNendo_input');
+                    if (inp) inp.value = yr;
+                    const gk = document.getElementById('funcForm:kaikoGakki_input');
+                    if (gk) gk.value = '';
+                }""",
+                str(year),
+            )
+            with page.expect_response(_is_unipa_post, timeout=45000):
+                page.locator("[id='funcForm:search']").click()
+            try:
+                page.locator(
+                    "a[id$=':jugyoKmkName'], .ui-paginator-current:visible, .ui-messages-warn:visible"
+                ).first.wait_for(timeout=20000)
+            except PlaywrightTimeoutError:
+                pass
+            page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()", timeout=25000)
+
+            pg_no = 1
+            seen_page_keys: Set[str] = set()
+            while pg_no <= max_pg:
+                row_items = page.evaluate(
+                    """() => Array.from(document.querySelectorAll("div.ui-datatable table tr")).map(tr => {
+                        const a = tr.querySelector("a[id$=':jugyoKmkName']");
+                        if (!a) return null;
+                        const cells = Array.from(tr.querySelectorAll('td')).map(td => (td.innerText || '').trim());
+                        return {id: a.id, link_text: (a.innerText || '').trim(), row_text: (tr.innerText || '').trim(), cells};
+                    }).filter(Boolean)"""
+                )
+                if not row_items:
+                    break
+                sig = f"{row_items[0]['id']}:{row_items[0]['link_text']}:{len(row_items)}"
+                if sig in seen_page_keys:
+                    break
+                seen_page_keys.add(sig)
+                diag["pages_crawled"] += 1
+
+                pending: List[Tuple[str, Dict[str, Any]]] = []
+                for item in row_items:
+                    l_norm = re.sub(r"\s+", " ", item.get("link_text") or "").strip()
+                    r_norm = re.sub(r"\s+", " ", item.get("row_text") or "").strip()
+                    if not l_norm:
+                        continue
+                    m_code = re.match(r"^([A-Za-z0-9\-_]{4,24})\s+(.+)$", l_norm)
+                    raw_code = m_code.group(1) if m_code else re.sub(r"[^A-Za-z0-9_-]", "", item["id"])[-16:]
+                    title = m_code.group(2).strip() if m_code else l_norm
+                    code = f"{prefix}{raw_code}"[:40]
+                    if code in collected:
+                        continue
+                    cells = item.get("cells") or []
+                    prof = cells[2][:80] if len(cells) > 2 and cells[2] else None
+                    day, period = base.parse_day_period(r_norm)
+                    m_cred = re.search(r"(\d+(?:\.\d+)?)\s*単位", r_norm)
+                    credits = float(m_cred.group(1)) if m_cred else 2.0
+                    fac_name = default_faculty
+                    if prefix == "RMSS" and "スポーツ科学" in r_norm:
+                        fac_name = "スポーツ科学部"
+                    elif prefix == "CE" and (raw_code.startswith("D") or raw_code.startswith("M") or "大学院" in r_norm):
+                        fac_name = "工学研究科"
+                    row = {
+                        "university_id": UNIV_ID,
+                        "academic_year": str(year),
+                        "semester": base.normalize_semester(r_norm),
+                        "course_code": code,
+                        "title": title[:180],
+                        "faculty_name": fac_name,
+                        "campus_name": campus_name,
+                        "professor_name": prof,
+                        "day": day,
+                        "period": period,
+                        "room": room_fallback,
+                        "credits": credits,
+                        "syllabus_url": entry_url,
+                        "raw_syllabus_text": r_norm[:300],
+                    }
+                    collected[code] = row
+                    added.append(row)
+                    if code not in existing:
+                        if eff_details == 0 or len(pending) < details_remaining:
+                            pending.append((item["id"], row))
+
+                # Batch-fetch UNIPA modal details via JSF in safe chunks of 40
+                for off in range(0, len(pending), 40):
+                    chunk = pending[off : off + 40]
+                    started_batch = time.monotonic()
+                    jsf_texts = unipa_fetch_details_via_jsf(page, [lid for lid, _ in chunk])
+                    for lid, course in chunk:
+                        dlg_txt = (jsf_texts.get(lid) or "").strip()
+                        if len(dlg_txt) > 120:
+                            if prefix == "RMSS":
+                                if "スポーツ科学部" in dlg_txt and "危機管理学部" not in dlg_txt:
+                                    course["faculty_name"] = "スポーツ科学部"
+                                elif "スポーツ科学部" in dlg_txt and "危機管理学部" in dlg_txt:
+                                    course["faculty_name"] = "危機管理学部・スポーツ科学部"
+                            elif prefix == "CE" and "工学研究科" in dlg_txt:
+                                course["faculty_name"] = "工学研究科"
+                            base.enrich_course_with_detail_text(course, dlg_txt, detail_url=entry_url, guard=active_guard)
+                            if active_guard:
+                                active_guard.record_success()
+                            if eff_details > 0:
+                                details_remaining = max(0, details_remaining - 1)
+                    base.record_detail_elapsed(started_batch)
+
+                if pg_no >= max_pg or (eff_details > 0 and details_remaining <= 0):
+                    break
+                has_next = page.evaluate(
+                    """() => {
+                        const vis = Array.from(document.querySelectorAll('div.ui-paginator .ui-paginator-next'))
+                            .find(e => e.offsetParent !== null && !e.classList.contains('ui-state-disabled'));
+                        return Boolean(vis);
+                    }"""
+                )
+                if not has_next:
+                    break
+                try:
+                    with page.expect_response(_is_unipa_post, timeout=30000):
+                        page.evaluate(
+                            """() => {
+                                const vis = Array.from(document.querySelectorAll('div.ui-paginator .ui-paginator-next'))
+                                    .find(e => e.offsetParent !== null && !e.classList.contains('ui-state-disabled'));
+                                if (vis) vis.click();
+                            }"""
+                        )
+                    page.wait_for_function("() => !window.PrimeFaces?.ajax?.Queue || PrimeFaces.ajax.Queue.isEmpty()", timeout=25000)
+                except (PlaywrightTimeoutError, PlaywrightError):
+                    break
+                pg_no += 1
+                if delay > 0:
+                    time.sleep(min(delay, 0.25))
+    except Exception:
+        pass
+    finally:
+        for obj in (context, browser):
+            if obj is not None:
+                try:
+                    obj.close()
+                except Exception:
+                    pass
+
+    return added, details_remaining
+
+
+# ---------------------------------------------------------------------------
+# Main orchestrator across all 10 Nihon University portals
 # ---------------------------------------------------------------------------
 def _crawl_nihon_once(
     year: str,
@@ -1176,6 +1364,50 @@ def _crawl_nihon_once(
                     except Exception:
                         pass
 
+    # 9. RMSS (危機管理学部・スポーツ科学部) — UNIPA Guest
+    if max_faculties == 0 or max_faculties >= 9:
+        cap = _next_cap(2)
+        _, rem_after = _collect_and_enrich_unipa_portal(
+            prefix="RMSS",
+            entry_url=RMSS_ENTRY_URL,
+            default_faculty="危機管理学部",
+            campus_name="三軒茶屋キャンパス",
+            room_fallback="日大三軒茶屋UNIPA確認",
+            year=year,
+            collected=collected,
+            diag=diag,
+            existing=existing,
+            eff_details=eff_details,
+            details_remaining=cap,
+            page_limit=page_limit,
+            delay=eff_delay,
+            smoke_mode=smoke_mode,
+        )
+        if eff_details > 0:
+            details_remaining = max(0, details_remaining - (cap - rem_after))
+
+    # 10. CE (工学部) — UNIPA Guest
+    if max_faculties == 0 or max_faculties >= 10:
+        cap = _next_cap(2)
+        _, rem_after = _collect_and_enrich_unipa_portal(
+            prefix="CE",
+            entry_url=CE_ENTRY_URL,
+            default_faculty="工学部",
+            campus_name="郡山キャンパス",
+            room_fallback="日大工学部UNIPA確認",
+            year=year,
+            collected=collected,
+            diag=diag,
+            existing=existing,
+            eff_details=eff_details,
+            details_remaining=cap,
+            page_limit=page_limit,
+            delay=eff_delay,
+            smoke_mode=smoke_mode,
+        )
+        if eff_details > 0:
+            details_remaining = max(0, details_remaining - (cap - rem_after))
+
     return list(collected.values()), diag
 
 
@@ -1197,12 +1429,23 @@ def crawl_courses(
 
 
 def run_self_test() -> None:
-    for u in (LAW_ENTRY_URL, CHS_SEARCH_URL, DLD_ENTRY_URL, BRS_ROOT_URL, ART_ENTRY_URL, ECO_LCU_BASE, IR_LCU_BASE, BUS_ENTRY_URL):
+    for u in (
+        LAW_ENTRY_URL,
+        CHS_SEARCH_URL,
+        DLD_ENTRY_URL,
+        BRS_ROOT_URL,
+        ART_ENTRY_URL,
+        ECO_LCU_BASE,
+        IR_LCU_BASE,
+        BUS_ENTRY_URL,
+        RMSS_ENTRY_URL,
+        CE_ENTRY_URL,
+    ):
         assert "nihon-u.ac.jp" in u
     assert _format_law_faculty("法学部") == "法学部"
     assert _format_law_faculty("") == "法学部"
     assert _format_law_faculty("第1部") == "法学部 第1部"
-    print(f"[SELF-TEST PASSED] {UNIV_ID} dedicated crawler verified (8 portals).")
+    print(f"[SELF-TEST PASSED] {UNIV_ID} dedicated crawler verified (10 portals).")
 
 
 def main() -> None:
