@@ -158,6 +158,10 @@ class OperatingContracts(unittest.TestCase):
         self.assertIn("copy_cookies=False", hokudai_src)
         hitotsubashi_src = (Path(__file__).resolve().parents[1] / "crawlers" / "hitotsubashi_sync.py").read_text(encoding="utf-8")
         self.assertIn("copy_cookies=False", hitotsubashi_src)
+        kindai_src = (Path(__file__).resolve().parents[1] / "crawlers" / "kindai_sync.py").read_text(encoding="utf-8")
+        self.assertIn("copy_cookies=False", kindai_src)
+        konan_src = (Path(__file__).resolve().parents[1] / "crawlers" / "konan_sync.py").read_text(encoding="utf-8")
+        self.assertNotIn("dispatchEvent(new Event('change'", konan_src)
 
         chiba_src = (Path(__file__).resolve().parents[1] / "crawlers" / "chibatech_sync.py").read_text(encoding="utf-8")
         self.assertNotIn("dispatchEvent(new Event('change'", chiba_src)
@@ -169,6 +173,24 @@ class OperatingContracts(unittest.TestCase):
         )
         self.assertIsNotNone(row)
         self.assertEqual(row["course_code"], "KSU-2026-2189")
+
+    def test_prepare_dynamic_active_shards_and_expected_counts_baselines(self):
+        import json
+
+        full_cfg = prepare({"FACTORY_CRAWL_MODE": "smoke_dry_run", "FACTORY_YEAR": "2026", "FACTORY_TARGETS": ""})
+        self.assertEqual(json.loads(full_cfg["active_shards"]), list(range(10)))
+        self.assertTrue(full_cfg["has_active_shards"])
+
+        one_cfg = prepare({"FACTORY_CRAWL_MODE": "smoke_dry_run", "FACTORY_YEAR": "2026", "FACTORY_TARGETS": "nihon"})
+        self.assertEqual(len(json.loads(one_cfg["active_shards"])), 1)
+        self.assertTrue(one_cfg["has_active_shards"])
+
+        exp = json.loads((Path(__file__).resolve().parents[2] / "data" / "univ_expected_counts.json").read_text(encoding="utf-8"))["universities"]
+        self.assertGreaterEqual(exp["nihon"]["years"]["2026"]["high_water_count"], 19000)
+        self.assertGreaterEqual(exp["hokudai"]["years"]["2026"]["high_water_count"], 10000)
+        self.assertGreaterEqual(exp["niigata"]["years"]["2026"]["high_water_count"], 6000)
+        self.assertGreaterEqual(exp["teikyo"]["years"]["2026"]["high_water_count"], 4100)
+        self.assertGreaterEqual(exp["kyotosangyo"]["years"]["2026"]["high_water_count"], 4100)
 
 
 if __name__ == '__main__':

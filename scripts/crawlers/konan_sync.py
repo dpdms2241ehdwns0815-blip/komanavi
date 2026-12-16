@@ -231,17 +231,14 @@ async def _crawl_konan_async(
                                             const cEl = document.getElementById('funcForm:cgksSearchType0_input');
                                             if (cEl && cgks !== undefined) {
                                                 cEl.value = cgks;
-                                                cEl.dispatchEvent(new Event('change', { bubbles: true }));
                                             }
                                             const jEl = document.getElementById('funcForm:jbushoCd_input');
                                             if (jEl && jb !== undefined) {
                                                 jEl.value = jb;
-                                                jEl.dispatchEvent(new Event('change', { bubbles: true }));
                                             }
                                             const gEl = document.getElementById('funcForm:kaikoGakki_input');
                                             if (gEl && gk !== undefined) {
                                                 gEl.value = gk;
-                                                gEl.dispatchEvent(new Event('change', { bubbles: true }));
                                             }
                                             document.querySelectorAll("input[id^='funcForm:yobiList:'], input[id^='funcForm:jugyoKbnList:']").forEach(cb => {
                                                 const want = Boolean(cbId && cb.id === cbId);

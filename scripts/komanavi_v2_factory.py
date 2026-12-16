@@ -115,10 +115,28 @@ def prepare(env: dict[str, str]) -> dict:
             targets.add(aliases[target])
     if mode != "smoke_dry_run" and env.get("FACTORY_HAS_R2") != "true":
         raise ValueError("R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY are required")
+
+    import komanavi_launcher as kl
+
+    denied = blocked_university_ids()
+    overseas = [
+        row for row in registered_universities()
+        if row["track"] == "track_a_overseas"
+        and row["id"].lower() not in denied
+        and row["db_id"].lower() not in denied
+    ]
+    if targets:
+        overseas = [row for row in overseas if row["id"] in targets or row["db_id"] in targets]
+    active_shards = [
+        idx for idx in range(10)
+        if kl.partition_universities_lpt(overseas, shard_index=idx, shard_total=10)
+    ]
     return {
         "academic_year": year, "crawl_mode": mode, "target_univs": ",".join(sorted(targets)),
         "max_univ_seconds": int(seconds), "auto_heal_mode": heal,
         "relay_depth": int(relay_raw),
+        "active_shards": json.dumps(active_shards, separators=(",", ":")),
+        "has_active_shards": bool(active_shards),
         "run_track_b_proxy": (
             env.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and track_b == "auto"
             and env.get("FACTORY_HAS_PROXY") == "true"

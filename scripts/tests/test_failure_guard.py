@@ -76,7 +76,7 @@ class TestCompletenessOracle(unittest.TestCase):
             "nihon", "2026", "B", discovered=3383, crawled=3383,
             detail_completed=12, bounded_sample=True,
         )
-        self.assertEqual(result.min_expected_courses, 3044)
+        self.assertGreaterEqual(result.min_expected_courses, 15000)
 
     def test_unregistered_coverage_and_detail_boundary(self):
         oracle = CompletenessOracle({})
@@ -1003,15 +1003,15 @@ class TestFailureGuard(unittest.TestCase):
 
         r2 = _InMemoryR2()
         index = {f"C{i}": {"syllabus_hash": "hash", "record": {"code": f"C{i}"}} for i in range(600)}
-        publish_r2_university_catalog("seikei", "2026", index_map=index, r2_client=r2)
-        save_r2_preflight_state("seikei", "2026", entry_fingerprint="fp", r2_client=r2)
+        publish_r2_university_catalog("seikei", "2027", index_map=index, r2_client=r2)
+        save_r2_preflight_state("seikei", "2027", entry_fingerprint="fp", r2_client=r2)
         mismatched = {**index, "UNPUBLISHED": {"syllabus_hash": "hash"}}
         del mismatched["C0"]
-        save_r2_university_index("seikei", "2026", mismatched, r2_client=r2)
-        self.assertIsNone(fetch_r2_entry_fingerprint("seikei", "2026", r2_client=r2))
+        save_r2_university_index("seikei", "2027", mismatched, r2_client=r2)
+        self.assertIsNone(fetch_r2_entry_fingerprint("seikei", "2027", r2_client=r2))
 
-        save_r2_university_index("seikei", "2026", index, r2_client=r2)
-        self.assertEqual(fetch_r2_entry_fingerprint("seikei", "2026", r2_client=r2), "fp")
+        save_r2_university_index("seikei", "2027", index, r2_client=r2)
+        self.assertEqual(fetch_r2_entry_fingerprint("seikei", "2027", r2_client=r2), "fp")
 
         kdb_index = {**index, **{f"C{i}": {"syllabus_hash": "hash", "record": {"code": f"C{i}"}}
                                 for i in range(600, 13491)}}
@@ -1130,7 +1130,7 @@ class TestFailureGuard(unittest.TestCase):
             redirect_stdout(io.StringIO()),
         ):
             konan_sum = base.run_crawler_pipeline(
-                univ_id="konan", engine_name="unipa_guest", grade="B", year="2026", mode="full",
+                univ_id="konan", engine_name="unipa_guest", grade="B", year="2027", mode="full",
                 skip_existing=False, max_faculties=0, max_pages=0, max_details=0,
                 delay=0, dry_run=False, crawl_fn=cancelled_crawl,
             )

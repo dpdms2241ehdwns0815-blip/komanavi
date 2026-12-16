@@ -27,8 +27,8 @@
       "override_min_courses": 12000,
       "years": {
         "2026": {
-          "existing_r2_count": 846,
-          "high_water_count": 846
+          "existing_r2_count": 17266,
+          "high_water_count": 17266
         }
       }
     },
@@ -47,19 +47,19 @@
       "grade": "A",
       "years": {
         "2026": {
-          "existing_r2_count": 12007,
-          "high_water_count": 12007
+          "existing_r2_count": 12031,
+          "high_water_count": 12031
         }
       }
     },
     "hokudai": {
       "db_id": "hokudai",
       "grade": "B",
-      "override_min_courses": 4500,
+      "override_min_courses": 8500,
       "years": {
         "2026": {
-          "existing_r2_count": 1597,
-          "high_water_count": 1597
+          "existing_r2_count": 10645,
+          "high_water_count": 10645
         }
       }
     },
@@ -68,8 +68,8 @@
       "grade": "A",
       "years": {
         "2026": {
-          "existing_r2_count": 6900,
-          "high_water_count": 6900
+          "existing_r2_count": 6977,
+          "high_water_count": 6977
         }
       }
     },
@@ -78,8 +78,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": 4976,
-          "high_water_count": 4976
+          "existing_r2_count": 4980,
+          "high_water_count": 4980
         }
       }
     },
@@ -88,8 +88,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": 13268,
-          "high_water_count": 13268
+          "existing_r2_count": 13272,
+          "high_water_count": 13272
         }
       }
     },
@@ -108,8 +108,8 @@
       "grade": "A",
       "years": {
         "2026": {
-          "existing_r2_count": 11200,
-          "high_water_count": 11200
+          "existing_r2_count": 12619,
+          "high_water_count": 12619
         }
       }
     },
@@ -119,8 +119,8 @@
       "override_min_courses": 8500,
       "years": {
         "2026": {
-          "existing_r2_count": 824,
-          "high_water_count": 824
+          "existing_r2_count": 10193,
+          "high_water_count": 10193
         }
       }
     },
@@ -130,8 +130,8 @@
       "override_min_courses": 13000,
       "years": {
         "2026": {
-          "existing_r2_count": 616,
-          "high_water_count": 616
+          "existing_r2_count": 15411,
+          "high_water_count": 15411
         }
       }
     },
@@ -140,8 +140,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": 3100,
-          "high_water_count": 3100
+          "existing_r2_count": 6420,
+          "high_water_count": 6420
         }
       }
     },
@@ -150,8 +150,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": null,
-          "high_water_count": null
+          "existing_r2_count": 6450,
+          "high_water_count": 6450
         }
       }
     },
@@ -160,8 +160,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": 510,
-          "high_water_count": 510
+          "existing_r2_count": 4443,
+          "high_water_count": 4443
         }
       }
     },
@@ -170,8 +170,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": 182,
-          "high_water_count": 182
+          "existing_r2_count": 1678,
+          "high_water_count": 1678
         }
       }
     },
@@ -190,8 +190,8 @@
       "grade": "A",
       "years": {
         "2026": {
-          "existing_r2_count": 6701,
-          "high_water_count": 6701
+          "existing_r2_count": 6888,
+          "high_water_count": 6888
         }
       }
     },
@@ -211,8 +211,8 @@
       "override_min_courses": 22000,
       "years": {
         "2026": {
-          "existing_r2_count": 1725,
-          "high_water_count": 1725
+          "existing_r2_count": 27774,
+          "high_water_count": 27774
         }
       }
     },
@@ -221,8 +221,8 @@
       "grade": "A",
       "years": {
         "2026": {
-          "existing_r2_count": 177,
-          "high_water_count": 177
+          "existing_r2_count": 10195,
+          "high_water_count": 10195
         }
       }
     },
@@ -231,8 +231,8 @@
       "grade": "A",
       "years": {
         "2026": {
-          "existing_r2_count": 7060,
-          "high_water_count": 7060
+          "existing_r2_count": 12959,
+          "high_water_count": 12959
         }
       }
     },
@@ -251,8 +251,8 @@
       "grade": "A",
       "years": {
         "2026": {
-          "existing_r2_count": 13598,
-          "high_water_count": 13598
+          "existing_r2_count": 16169,
+          "high_water_count": 16169
         }
       }
     },
@@ -272,8 +272,8 @@
       "override_min_courses": 13000,
       "years": {
         "2026": {
-          "existing_r2_count": 2561,
-          "high_water_count": 2561
+          "existing_r2_count": 15757,
+          "high_water_count": 15757
         }
       }
     },
@@ -282,8 +282,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": 3700,
-          "high_water_count": 3700
+          "existing_r2_count": 17647,
+          "high_water_count": 17647
         }
       }
     },
@@ -292,8 +292,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": 3000,
-          "high_water_count": 3000
+          "existing_r2_count": 16861,
+          "high_water_count": 16861
         }
       }
     },
@@ -310,11 +310,11 @@
     "nihon": {
       "db_id": "nihon",
       "grade": "B",
-      "override_min_courses": 3044,
+      "override_min_courses": 15000,
       "years": {
         "2026": {
-          "existing_r2_count": 1695,
-          "high_water_count": 1695
+          "existing_r2_count": 19142,
+          "high_water_count": 19142
         }
       }
     },
@@ -323,8 +323,8 @@
       "grade": "A",
       "years": {
         "2026": {
-          "existing_r2_count": 4400,
-          "high_water_count": 4400
+          "existing_r2_count": 6803,
+          "high_water_count": 6803
         }
       }
     },
@@ -333,8 +333,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": 2904,
-          "high_water_count": 2904
+          "existing_r2_count": 9261,
+          "high_water_count": 9261
         }
       }
     },
@@ -343,8 +343,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": 3359,
-          "high_water_count": 3359
+          "existing_r2_count": 18874,
+          "high_water_count": 18874
         }
       }
     },
@@ -354,8 +354,8 @@
       "override_min_courses": 10500,
       "years": {
         "2026": {
-          "existing_r2_count": 300,
-          "high_water_count": 300
+          "existing_r2_count": 12635,
+          "high_water_count": 12635
         }
       }
     },
@@ -364,8 +364,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": 1598,
-          "high_water_count": 1598
+          "existing_r2_count": 4127,
+          "high_water_count": 4127
         }
       }
     },
@@ -375,8 +375,8 @@
       "override_min_courses": 1300,
       "years": {
         "2026": {
-          "existing_r2_count": 491,
-          "high_water_count": 491
+          "existing_r2_count": 3053,
+          "high_water_count": 3053
         }
       }
     },
@@ -385,8 +385,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": 1148,
-          "high_water_count": 1148
+          "existing_r2_count": 4884,
+          "high_water_count": 4884
         }
       }
     },
@@ -395,8 +395,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": 3445,
-          "high_water_count": 3445
+          "existing_r2_count": 4178,
+          "high_water_count": 4178
         }
       }
     },
@@ -406,8 +406,8 @@
       "override_min_courses": 48000,
       "years": {
         "2026": {
-          "existing_r2_count": 1895,
-          "high_water_count": 1895
+          "existing_r2_count": 56632,
+          "high_water_count": 56632
         }
       }
     },
@@ -417,8 +417,8 @@
       "override_min_courses": 2200,
       "years": {
         "2026": {
-          "existing_r2_count": 1105,
-          "high_water_count": 1105
+          "existing_r2_count": 2599,
+          "high_water_count": 2599
         }
       }
     },
@@ -427,8 +427,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": null,
-          "high_water_count": null,
+          "existing_r2_count": 4794,
+          "high_water_count": 4794,
           "phase3_probe": {
             "engine": "campusmate_public",
             "status": "ok",
@@ -454,8 +454,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": null,
-          "high_water_count": null,
+          "existing_r2_count": 5139,
+          "high_water_count": 5139,
           "phase3_probe": {
             "engine": "unipa_guest_public",
             "status": "ok",
@@ -486,8 +486,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": null,
-          "high_water_count": null,
+          "existing_r2_count": 3891,
+          "high_water_count": 3891,
           "phase3_probe": {
             "engine": "campusmate_public",
             "status": "ok",
@@ -514,8 +514,8 @@
       "override_min_courses": 2150,
       "years": {
         "2026": {
-          "existing_r2_count": null,
-          "high_water_count": null,
+          "existing_r2_count": 2412,
+          "high_water_count": 2412,
           "phase3_probe": {
             "engine": "sit_static_public",
             "status": "ok",
@@ -541,8 +541,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": null,
-          "high_water_count": null,
+          "existing_r2_count": 8169,
+          "high_water_count": 8169,
           "phase3_probe": {
             "engine": "campusmate_public",
             "status": "ok",
@@ -568,8 +568,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": null,
-          "high_water_count": null,
+          "existing_r2_count": 9353,
+          "high_water_count": 9353,
           "phase3_probe": {
             "engine": "manabo_public",
             "status": "ok",
@@ -600,8 +600,8 @@
       "grade": "B",
       "years": {
         "2026": {
-          "existing_r2_count": null,
-          "high_water_count": null,
+          "existing_r2_count": 3282,
+          "high_water_count": 3282,
           "phase3_probe": {
             "engine": "unipa_guest_public",
             "status": "ok",
@@ -632,8 +632,8 @@
       "grade": "A",
       "years": {
         "2026": {
-          "existing_r2_count": null,
-          "high_water_count": null,
+          "existing_r2_count": 4396,
+          "high_water_count": 4396,
           "phase3_probe": {
             "engine": "kagoshima_public",
             "status": "ok",
@@ -659,8 +659,8 @@
       "grade": "C",
       "years": {
         "2026": {
-          "existing_r2_count": 13491,
-          "high_water_count": 13491
+          "existing_r2_count": 13494,
+          "high_water_count": 13494
         }
       }
     },
@@ -679,8 +679,8 @@
       "grade": "A",
       "years": {
         "2026": {
-          "existing_r2_count": null,
-          "high_water_count": null
+          "existing_r2_count": 8868,
+          "high_water_count": 8868
         }
       }
     },

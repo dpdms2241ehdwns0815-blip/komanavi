@@ -101,7 +101,9 @@ class TestCloud2TrackV10(unittest.TestCase):
                            "consolidate_and_audit", "auto_heal_tier1_api", "escalate_to_antigravity",
                            "auto_relay_partial"):
             self.assertIn(f"  {identifier}:", wf)
-        self.assertIn(f"shard: {list(range(10))}", wf)
+        self.assertIn("active_shards: ${{ steps.config.outputs.active_shards }}", wf)
+        self.assertIn("shard: ${{ fromJSON(needs.prepare.outputs.active_shards) }}", wf)
+        self.assertIn("python -m unittest discover -s scripts/tests", wf)
         self.assertIn("Blank selects all 48.", wf)
         self.assertIn("KOMANAVI_R2_DIRECT: '1'", wf)
         self.assertIn("KOMANAVI_BLOCK_SUPABASE_COURSES_WRITE: '1'", wf)

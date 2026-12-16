@@ -171,7 +171,7 @@ def _crawl_kindai_http(
 
     def _crawl_fac(fac_item: Tuple[str, str]) -> Tuple[int, str, str, int, List[Dict[str, Any]]]:
         fac_val, fac_lbl = fac_item
-        w_eng = engine.fork()
+        w_eng = engine.fork(copy_cookies=False)
         payload = dict(base_payload)
         if fac_val:
             payload["dropDownListGakubu"] = fac_val
