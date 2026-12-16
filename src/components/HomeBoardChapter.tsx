@@ -27,6 +27,7 @@ import {
   getEffectivePostViews,
   selectPopularComments,
 } from '@/data/constants';
+import { getCampusConvenienceSource } from '@/data/campusConvenienceSources';
 import { getUniversityMeta, normalizeUniversityCatalogId } from '@/data/universities';
 import {
   GUEST_BOARD_MAX_IMAGES,
@@ -35,7 +36,10 @@ import {
 } from '@/lib/guestBoardService';
 import { hapticLight } from '@/lib/haptics';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
-import { formatHomeNoticeSummaryCard } from '@/lib/noticeEngine';
+import {
+  formatHomeNoticeSummaryCard,
+  resolveNoticeCardLineBudget,
+} from '@/lib/noticeEngine';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { useProgressiveList, useVirtualListWindow } from '@/hooks/useProgressiveList';
@@ -2174,48 +2178,167 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       </div>
 
       {/* Campus Notices Header & Horizontal Swipeable Notices (Free Momentum Scroll, Chapter-Swipe Guarded) */}
-      <div className="px-4 pt-1 pb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="text-[14px] font-bold text-[var(--kn-text-primary)] tracking-tight">キャンパスお知らせ</span>
-          <span className="font-num text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">
-            {props.notices.length}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            setNoticeFilterTab('all');
-            setAllNoticesOpen(true);
-          }}
-          className="text-[12px] font-semibold text-[var(--kn-brand)] hover:opacity-80 px-1.5 py-1 rounded-[var(--kn-radius-xs)] transition-opacity smooth-tap shrink-0"
-        >
-          すべて見る ›
-        </button>
-      </div>
-      <div
-        ref={noticeScrollRef}
-        data-no-chapter-swipe="strict"
-        data-no-sheet-drag="true"
-        onTouchStart={() => { hStripDidDragRef.current = false; }}
-        onPointerDown={startHScrollDrag}
-        onPointerMove={moveHScrollDrag}
-        onPointerUp={endHScrollDrag}
-        onPointerCancel={endHScrollDrag}
-        onPointerLeave={endHScrollDrag}
-        onLostPointerCapture={endHScrollDrag}
-        onClickCapture={(e) => {
-          if (hStripDidDragRef.current) {
-            e.preventDefault();
-            e.stopPropagation();
-            hStripDidDragRef.current = false;
-          }
-        }}
-        style={{ WebkitOverflowScrolling: 'touch' }}
-        className="px-3.5 pb-3.5 flex items-stretch gap-2.5 overflow-x-auto overscroll-x-contain no-scrollbar touch-pan-x touch-pan-y cursor-grab active:cursor-grabbing"
-      >
-        {[...props.notices]
-          .sort((a, b) => getHomeNoticeDisplayRank(a) - getHomeNoticeDisplayRank(b))
-          .map((n) => {
+      {(() => {
+        const convenienceNoticeKinds = new Set([
+          'cafeteria',
+          'academic_calendar',
+          'shuttle',
+          'campus_life',
+        ]);
+        const stripNotices = [...props.notices]
+          .filter((n) => {
+            if (n.important) return true;
+            if (n.noticeKind && convenienceNoticeKinds.has(n.noticeKind)) return false;
+            return !/^【(?:学食|生協食堂|学年暦|学事予定|シャトルバス|連絡バス|学内バス|図書館|開館時間|学生生活|キャンパス案内)】/.test(
+              n.title ?? ''
+            );
+          })
+          .sort((a, b) => getHomeNoticeDisplayRank(a) - getHomeNoticeDisplayRank(b));
+
+        const convSource = getCampusConvenienceSource(props.uni);
+        const findShortcutNotice = (
+          kind: 'cafeteria' | 'academic_calendar' | 'shuttle' | 'campus_life',
+          fallbackRe: RegExp
+        ) =>
+          props.notices.find(
+            (n) => n.noticeKind === kind || fallbackRe.test(`${n.tag ?? ''} ${n.title ?? ''}`)
+          );
+
+        const cafeteriaNotice = findShortcutNotice('cafeteria', /学食|食堂/);
+        const calendarNotice = findShortcutNotice('academic_calendar', /学年暦|学事予定/);
+        const shuttleNotice =
+          findShortcutNotice('shuttle', /シャトルバス|連絡バス|学内バス/) ??
+          props.notices.find((n) => n.category === 'transit');
+        const libraryNotice = findShortcutNotice('campus_life', /図書館|開館|学生生活|学内案内/);
+
+        const openShortcut = (
+          matched: NoticeItem | undefined,
+          fallbackItem: NoticeItem
+        ) => {
+          setActiveNotice(matched ?? fallbackItem);
+        };
+
+        const convenienceShortcuts = [
+          {
+            id: 'cafeteria',
+            emoji: '🍽️',
+            label: '学食',
+            urgent: false,
+            onClick: () =>
+              openShortcut(cafeteriaNotice, {
+                id: `shortcut_cafeteria_${convSource.universityId}`,
+                important: false,
+                category: 'university',
+                noticeKind: 'cafeteria',
+                campusCode: 'cafeteria',
+                tag: '学食',
+                title: convSource.cafeteriaLabel,
+                time: '本日の食堂',
+                detail: '',
+                sourceUrl: convSource.cafeteriaUrl,
+              }),
+          },
+          {
+            id: 'calendar',
+            emoji: '📅',
+            label: '学年暦',
+            urgent: false,
+            onClick: () =>
+              openShortcut(calendarNotice, {
+                id: `shortcut_calendar_${convSource.universityId}`,
+                important: false,
+                category: 'university',
+                noticeKind: 'academic_calendar',
+                campusCode: 'academic_calendar',
+                tag: '学年暦',
+                title: `${props.uni} 学年暦・学事日程`,
+                time: '年間予定',
+                detail: '公式学年暦から授業開始日・定期試験・休業期間を確認できます。',
+                sourceUrl: convSource.calendarUrl,
+              }),
+          },
+          {
+            id: 'shuttle',
+            emoji: '🚌',
+            label: 'バス',
+            urgent: Boolean(shuttleNotice?.important),
+            onClick: () =>
+              openShortcut(shuttleNotice, {
+                id: `shortcut_shuttle_${convSource.universityId}`,
+                important: false,
+                category: 'university',
+                noticeKind: 'shuttle',
+                campusCode: 'shuttle',
+                tag: 'シャトルバス',
+                title: convSource.shuttleLabel,
+                time: 'アクセス案内',
+                detail: convSource.shuttleSummary,
+                sourceUrl: convSource.shuttleUrl,
+              }),
+          },
+          {
+            id: 'library',
+            emoji: '📚',
+            label: '図書館',
+            urgent: false,
+            onClick: () =>
+              openShortcut(libraryNotice, {
+                id: `shortcut_library_${convSource.universityId}`,
+                important: false,
+                category: 'university',
+                noticeKind: 'campus_life',
+                campusCode: 'campus_life',
+                tag: '図書館',
+                title: `${props.uni} 図書館・利用案内`,
+                time: '施設案内',
+                detail: '公式ページから開館時間・休館日を確認できます。',
+                sourceUrl: convSource.libraryUrl || convSource.officialRootUrl,
+              }),
+          },
+        ];
+
+        return (
+          <>
+            <div className="px-4 pt-1 pb-2 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-[14px] font-bold text-[var(--kn-text-primary)] tracking-tight">キャンパスお知らせ</span>
+                <span className="font-num text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">
+                  {stripNotices.length}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setNoticeFilterTab('all');
+                  setAllNoticesOpen(true);
+                }}
+                className="text-[12px] font-semibold text-[var(--kn-brand)] hover:opacity-80 px-1.5 py-1 rounded-[var(--kn-radius-xs)] transition-opacity smooth-tap shrink-0"
+              >
+                すべて見る ›
+              </button>
+            </div>
+            <div
+              ref={noticeScrollRef}
+              data-no-chapter-swipe="strict"
+              data-no-sheet-drag="true"
+              onTouchStart={() => { hStripDidDragRef.current = false; }}
+              onPointerDown={startHScrollDrag}
+              onPointerMove={moveHScrollDrag}
+              onPointerUp={endHScrollDrag}
+              onPointerCancel={endHScrollDrag}
+              onPointerLeave={endHScrollDrag}
+              onLostPointerCapture={endHScrollDrag}
+              onClickCapture={(e) => {
+                if (hStripDidDragRef.current) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  hStripDidDragRef.current = false;
+                }
+              }}
+              style={{ WebkitOverflowScrolling: 'touch' }}
+              className="px-3.5 pb-2 flex items-stretch gap-2.5 overflow-x-auto overscroll-x-contain no-scrollbar touch-pan-x touch-pan-y cursor-grab active:cursor-grabbing"
+            >
+              {stripNotices.map((n) => {
           const fallbackRight = formatNoticeRelativeDate(n.publishedAtIso || n.time, { now: liveNowMs });
           const card = formatHomeNoticeSummaryCard(n, fallbackRight);
           const isShuttleCard =
@@ -2235,6 +2358,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 ? '本日の運行目安は終了'
                 : null;
           const cardSubtitleLines = liveShuttleSub ? [liveShuttleSub] : card.subtitleLines;
+          const lineBudget = resolveNoticeCardLineBudget(card, 'strip');
           const tagColorClass = isUrgentNoticeTag(n)
             ? 'text-[var(--kn-status-danger)]'
             : 'text-[var(--kn-brand)]';
@@ -2242,12 +2366,12 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             <div
               key={n.id}
               onClick={() => setActiveNotice(n)}
-              className="kn-section-card snap-start w-[276px] sm:w-[308px] shrink-0 p-3.5 cursor-pointer hover:bg-[var(--kn-surface-hover)] transition-colors kn-press flex flex-col justify-between"
+              className="kn-section-card snap-start w-[276px] sm:w-[308px] shrink-0 px-3 py-2.5 cursor-pointer hover:bg-[var(--kn-surface-hover)] transition-colors kn-press flex flex-col justify-between"
             >
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-2 min-w-0">
-                  <span className={`inline-flex items-center gap-1.5 text-[12px] font-bold shrink-0 whitespace-nowrap ${tagColorClass}`}>
-                    <span aria-hidden="true" className="native-emoji text-[13px] leading-none">
+                  <span className={`inline-flex items-center gap-1 text-[11px] font-bold shrink-0 whitespace-nowrap ${tagColorClass}`}>
+                    <span aria-hidden="true" className="native-emoji text-[12px] leading-none">
                       {resolveNoticeSpotEmoji(n.tag, n.title)}
                     </span>
                     <span>{card.tag}</span>
@@ -2257,20 +2381,30 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   </span>
                 </div>
                 <div
-                  className={`mt-1.5 text-[14px] font-bold text-[var(--kn-text-primary)] leading-[1.35] [word-break:normal] [overflow-wrap:break-word] ${
-                    card.isSummaryLayout ? '' : 'line-clamp-2'
+                  className={`mt-1 text-[13.5px] font-bold text-[var(--kn-text-primary)] leading-[1.32] [word-break:normal] [overflow-wrap:break-word] ${
+                    card.isSummaryLayout
+                      ? ''
+                      : lineBudget.titleMaxLines === 1
+                        ? 'line-clamp-1'
+                        : 'line-clamp-2'
                   }`}
                 >
                   {card.titleLines.map((line, i) => (
-                    <span key={i} className="block">
+                    <span key={i} className={card.isSummaryLayout ? 'block truncate' : 'block'}>
                       {line}
                     </span>
                   ))}
                 </div>
                 {cardSubtitleLines.length > 0 && (
                   <p
-                    className={`mt-1.5 text-[12px] text-[var(--kn-text-secondary)] leading-[1.4] [word-break:normal] [overflow-wrap:break-word] ${
-                      card.isSummaryLayout ? '' : 'line-clamp-2'
+                    className={`mt-0.5 text-[11.5px] text-[var(--kn-text-secondary)] leading-[1.35] [word-break:normal] [overflow-wrap:break-word] ${
+                      card.isSummaryLayout
+                        ? lineBudget.bodyMaxLines === 1
+                          ? 'line-clamp-1'
+                          : 'line-clamp-2'
+                        : lineBudget.bodyMaxLines === 1
+                          ? 'line-clamp-1'
+                          : 'line-clamp-2'
                     }`}
                   >
                     {cardSubtitleLines.map((line, i) => (
@@ -2284,13 +2418,34 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   </p>
                 )}
               </div>
-              <div className="mt-2.5 text-[11px] font-semibold text-[var(--kn-text-secondary)] flex items-center justify-end shrink-0">
+              <div className="mt-1.5 text-[11px] leading-none font-semibold text-[var(--kn-text-secondary)] flex items-center justify-end shrink-0">
                 <span>もっと見る ›</span>
               </div>
             </div>
           );
         })}
-      </div>
+            </div>
+            <div className="px-3.5 pb-3 grid grid-cols-4 gap-1.5">
+              {convenienceShortcuts.map((sc) => (
+                <button
+                  key={sc.id}
+                  type="button"
+                  onClick={sc.onClick}
+                  className="kn-section-card py-2 px-1.5 flex items-center justify-center gap-1 text-[11.5px] font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap truncate"
+                >
+                  <span aria-hidden="true" className="native-emoji text-[13px] leading-none shrink-0">
+                    {sc.emoji}
+                  </span>
+                  <span className="truncate">{sc.label}</span>
+                  {sc.urgent && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-status-danger)] shrink-0" />
+                  )}
+                </button>
+              ))}
+            </div>
+          </>
+        );
+      })()}
 
       {/* FMKorea Poten-Style HOT Board Header: Categories ('話題' / '最新') + Auto Scroll Anchor */}
       <div ref={hotSectionTopRef} className="scroll-mt-2 px-4 pb-2.5 flex items-center justify-between gap-2">
@@ -2883,6 +3038,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   return list.map((n) => {
                     const fallbackRight = formatNoticeRelativeDate(n.publishedAtIso || n.time, { now: liveNowMs });
                     const card = formatHomeNoticeSummaryCard(n, fallbackRight);
+                    const lineBudget = resolveNoticeCardLineBudget(card, 'list');
                     const tagColorClass = isUrgentNoticeTag(n)
                       ? 'text-[var(--kn-status-danger)]'
                       : 'text-[var(--kn-brand)]';
@@ -2891,11 +3047,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         key={n.id}
                         type="button"
                         onClick={() => setActiveNotice(n)}
-                        className="kn-section-card w-full text-left p-3.5 hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap space-y-1.5"
+                        className="kn-section-card w-full text-left px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className={`inline-flex items-center gap-1.5 text-[12px] font-bold ${tagColorClass}`}>
-                            <span aria-hidden="true" className="native-emoji text-[13px] leading-none">
+                          <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold ${tagColorClass}`}>
+                            <span aria-hidden="true" className="native-emoji text-[12px] leading-none">
                               {resolveNoticeSpotEmoji(n.tag, n.title)}
                             </span>
                             <span>{card.tag}</span>
@@ -2904,11 +3060,19 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                             {card.headerRight}
                           </span>
                         </div>
-                        <div className="text-[14px] font-bold text-[var(--kn-text-primary)] leading-[1.35]">
+                        <div
+                          className={`text-[13.5px] font-bold text-[var(--kn-text-primary)] leading-[1.32] ${
+                            lineBudget.titleMaxLines === 1 ? 'line-clamp-1' : 'line-clamp-2'
+                          }`}
+                        >
                           {card.titleLines.join(' ')}
                         </div>
                         {card.subtitleLines.length > 0 && (
-                          <p className="text-[12px] text-[var(--kn-text-secondary)] line-clamp-2 leading-[1.45]">
+                          <p
+                            className={`text-[11.5px] text-[var(--kn-text-secondary)] leading-[1.35] ${
+                              lineBudget.bodyMaxLines === 1 ? 'line-clamp-1' : 'line-clamp-2'
+                            }`}
+                          >
                             {card.subtitleLines.join(' ')}
                           </p>
                         )}

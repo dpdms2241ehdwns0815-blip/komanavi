@@ -260,6 +260,8 @@ function isFreshTransitNotice(notice: NoticeItem, nowMs: number): boolean {
  *  - Live university official announcements (`university_notices` category='university' + academic cancel_notices)
  *  - Enrolled-course-matched notices (`university_notices` category='course' + `university_cancel_notices` matched against `enrolledCourses` + local course state alerts)
  */
+export const MAX_UNIVERSITY_SCHOOL_NOTICES = 3;
+
 export function getJstDayKey(nowMs: number = Date.now()): string {
   const shifted = new Date(nowMs + 9 * 3600 * 1000);
   return shifted.toISOString().slice(0, 10);
@@ -572,10 +574,41 @@ export function composeEffectiveNotices(params: {
 
   const localCourseAlerts = buildEnrolledCourseLocalNotices(enrolledCourses);
 
-  const baseUniversity =
+  const rawBaseUniversity =
     uniNotices.length > 0 || cancelAcademicNotices.length > 0
       ? [...uniNotices, ...cancelAcademicNotices]
       : fallback.filter((n) => n.category === 'university');
+
+  const schoolAnnouncements: NoticeItem[] = [];
+  const otherUniversityNotices: NoticeItem[] = [];
+  for (const item of rawBaseUniversity) {
+    const resolvedKind = item.noticeKind ?? classifyNoticeKindAndTag(item).noticeKind;
+    if (resolvedKind === 'university') {
+      schoolAnnouncements.push(item);
+    } else {
+      otherUniversityNotices.push(item);
+    }
+  }
+
+  const seenSchoolTitles = new Set<string>();
+  const cappedSchoolAnnouncements = [...schoolAnnouncements]
+    .sort((a, b) => {
+      const aMs = a.publishedAtIso ? Date.parse(a.publishedAtIso) : NaN;
+      const bMs = b.publishedAtIso ? Date.parse(b.publishedAtIso) : NaN;
+      const safeA = Number.isFinite(aMs) ? aMs : 0;
+      const safeB = Number.isFinite(bMs) ? bMs : 0;
+      if (safeB !== safeA) return safeB - safeA;
+      return Number(b.important) - Number(a.important);
+    })
+    .filter((item) => {
+      const key = item.title.trim();
+      if (!key || seenSchoolTitles.has(key)) return false;
+      seenSchoolTitles.add(key);
+      return true;
+    })
+    .slice(0, MAX_UNIVERSITY_SCHOOL_NOTICES);
+
+  const baseUniversity = [...cappedSchoolAnnouncements, ...otherUniversityNotices];
 
   const presentKinds = new Set(baseUniversity.map((n) => n.noticeKind ?? classifyNoticeKindAndTag(n).noticeKind));
   const convenienceFallbacks = buildUniversityConvenienceFallbackNotices(uni, nowMs).filter(
@@ -690,4 +723,31 @@ export function formatHomeNoticeSummaryCard(
     titleLines: [displayTitle],
     subtitleLines: hasDistinctIntro ? [rawBody] : [],
   };
+}
+
+/** Counts approximate full-width visual units so title + body always stay within 3 combined lines. */
+export function estimateNoticeVisualUnits(text: string): number {
+  let units = 0;
+  for (const ch of text) {
+    units += /[\u0020-\u007E]/.test(ch) ? 0.55 : 1;
+  }
+  return units;
+}
+
+/** Allocates max 2 lines for title and remaining 1-2 lines for body so combined lines equal 3. */
+export function resolveNoticeCardLineBudget(
+  card: Pick<HomeNoticeCardDisplay, 'isSummaryLayout' | 'titleLines'>,
+  variant: 'strip' | 'list' = 'strip'
+): { titleMaxLines: 1 | 2; bodyMaxLines: 1 | 2 } {
+  if (card.isSummaryLayout) {
+    return card.titleLines.length >= 2
+      ? { titleMaxLines: 2, bodyMaxLines: 1 }
+      : { titleMaxLines: 1, bodyMaxLines: 2 };
+  }
+  const fullTitle = card.titleLines.join(' ').trim();
+  const singleLineUnitLimit = variant === 'strip' ? 16.5 : 22;
+  const titleLinesCount = estimateNoticeVisualUnits(fullTitle) > singleLineUnitLimit ? 2 : 1;
+  return titleLinesCount === 2
+    ? { titleMaxLines: 2, bodyMaxLines: 1 }
+    : { titleMaxLines: 1, bodyMaxLines: 2 };
 }

@@ -125,7 +125,7 @@ HEAVY_UNIV_WEIGHTS: Dict[str, int] = {
     "kindai": 1698,
     "kokugakuin": 1620,
     "tohokugakuin": 1500,
-    "nihon": 1494,
+    "nihon": 2400,
     "kyotosangyo": 1296,
     "niigata": 1188,
     "kwansei": 1068,

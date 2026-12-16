@@ -41,3 +41,24 @@ export function isAcademicNoticePushWorthy(title: string, detail?: string | null
 
   return DIRECT_ACADEMIC_IMPACT_RE.test(combined);
 }
+
+const CONVENIENCE_CAMPUS_CODES = new Set([
+  'cafeteria',
+  'academic_calendar',
+  'shuttle',
+  'campus_life',
+]);
+
+/** Identifies convenience notice slots managed by sync-campus-convenience so school-notice pruning preserves them. */
+export function isConvenienceNoticeRow(row: {
+  title?: string | null;
+  campus_code?: string | null;
+}): boolean {
+  const code = (row.campus_code ?? '').trim().toLowerCase();
+  if (CONVENIENCE_CAMPUS_CODES.has(code)) return true;
+  const cleanTitle = (row.title ?? '').normalize('NFKC').trim();
+  return (
+    ROUTINE_CAMPUS_CONVENIENCE_PREFIX_RE.test(cleanTitle) ||
+    ROUTINE_SHUTTLE_OR_CALENDAR_PREFIX_RE.test(cleanTitle)
+  );
+}

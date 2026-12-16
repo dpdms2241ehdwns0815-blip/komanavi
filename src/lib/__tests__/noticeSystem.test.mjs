@@ -32,6 +32,7 @@ const {
   findMatchingEnrolledCourse,
   formatHomeNoticeSummaryCard,
   isActiveUniversityNotice,
+  resolveNoticeCardLineBudget,
 } = await import('../noticeEngine.ts');
 const { getCampusConvenienceSource } = await import('../../data/campusConvenienceSources.ts');
 const {
@@ -1013,6 +1014,17 @@ test('14. Home horizontal summary cards format 交通フォロー & 履修中 wi
   const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
   assert.ok(homeSrc.includes('w-[276px] sm:w-[308px]'));
   assert.ok(homeSrc.includes('formatHomeNoticeSummaryCard'));
+  assert.ok(homeSrc.includes('resolveNoticeCardLineBudget'));
+
+  assert.deepEqual(resolveNoticeCardLineBudget(transitCard, 'strip'), { titleMaxLines: 2, bodyMaxLines: 1 });
+  assert.deepEqual(resolveNoticeCardLineBudget(courseCard, 'strip'), { titleMaxLines: 1, bodyMaxLines: 2 });
+  const shortTitleBudget = resolveNoticeCardLineBudget({ isSummaryLayout: false, titleLines: ['東大生協食堂'] }, 'strip');
+  assert.deepEqual(shortTitleBudget, { titleMaxLines: 1, bodyMaxLines: 2 });
+  const longTitleBudget = resolveNoticeCardLineBudget(
+    { isSummaryLayout: false, titleLines: ['暴風警報発表に伴う本日全学休講および補講措置のお知らせ'] },
+    'strip'
+  );
+  assert.deepEqual(longTitleBudget, { titleMaxLines: 2, bodyMaxLines: 1 });
 });
 
 test('15. Campus convenience notices (cafeteria, academic calendar, shuttle, library) cover 55 unis, expire cleanly, and stay out of push/DM5 spam', () => {
@@ -1158,4 +1170,95 @@ test('16. Campus convenience push notifications default ON for all 4 categories 
   assert.ok(myPageSrc.includes('シャトル・連絡バス通知'));
   assert.ok(myPageSrc.includes('図書館・生活案内通知'));
   assert.ok(myPageSrc.includes('onToggleConveniencePushKind'));
+});
+
+test('17. University school notices cap at latest 3 while preserving convenience slots and pruning excess DB rows', () => {
+  const nowMs = Date.parse('2026-12-16T12:00:00+09:00');
+  const composed = composeEffectiveNotices({
+    uni: '立命館大学',
+    nowMs,
+    enrolledCourses: [],
+    cancelNotices: [],
+    remoteNotices: [
+      {
+        id: 'uni_1',
+        important: false,
+        tag: '大学公式',
+        title: '最も古い学校お知らせ',
+        time: '08:00',
+        detail: '1',
+        category: 'university',
+        publishedAtIso: '2026-12-16T08:00:00+09:00',
+      },
+      {
+        id: 'uni_2',
+        important: false,
+        tag: '大学公式',
+        title: '2番目に古い学校お知らせ',
+        time: '09:00',
+        detail: '2',
+        category: 'university',
+        publishedAtIso: '2026-12-16T09:00:00+09:00',
+      },
+      {
+        id: 'uni_3',
+        important: false,
+        tag: '大学公式',
+        title: '最新の学校お知らせA',
+        time: '10:00',
+        detail: '3',
+        category: 'university',
+        publishedAtIso: '2026-12-16T10:00:00+09:00',
+      },
+      {
+        id: 'uni_4',
+        important: false,
+        tag: '大学公式',
+        title: '最新の学校お知らせB',
+        time: '11:00',
+        detail: '4',
+        category: 'university',
+        publishedAtIso: '2026-12-16T11:00:00+09:00',
+      },
+      {
+        id: 'uni_5',
+        important: true,
+        tag: '大学公式',
+        title: '最新の学校お知らせC',
+        time: '11:30',
+        detail: '5',
+        category: 'university',
+        publishedAtIso: '2026-12-16T11:30:00+09:00',
+      },
+      {
+        id: 'caf_1',
+        important: false,
+        tag: '学食',
+        title: '【学食】ユニオンカフェテリア',
+        time: '07:15',
+        detail: '唐揚げ丼 ¥528',
+        category: 'university',
+        noticeKind: 'cafeteria',
+        campusCode: 'cafeteria',
+        publishedAtIso: '2026-12-16T07:15:00+09:00',
+        expiresAtIso: '2026-12-16T23:59:59+09:00',
+      },
+    ],
+  });
+
+  const schoolNotices = composed.filter((n) => n.noticeKind === 'university');
+  assert.equal(schoolNotices.length, 3);
+  assert.deepEqual(
+    schoolNotices.map((n) => n.id),
+    ['uni_5', 'uni_4', 'uni_3']
+  );
+  assert.ok(composed.some((n) => n.noticeKind === 'cafeteria' && n.id === 'caf_1'));
+
+  const cancelFnSrc = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/sync-cancel-notices/index.ts'),
+    'utf8'
+  );
+  assert.ok(cancelFnSrc.includes('MAX_SCHOOL_NOTICES_PER_UNI = 3'));
+  assert.ok(cancelFnSrc.includes('pruneExcessUniversitySchoolNotices'));
+  assert.ok(cancelFnSrc.includes('isConvenienceNoticeRow'));
 });

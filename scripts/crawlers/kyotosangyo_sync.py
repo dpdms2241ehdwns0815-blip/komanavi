@@ -320,18 +320,22 @@ def crawl_courses(
         diag["body_snippet"] = r_cnt.text[:500]
         return [], diag
     total_count = int((r_cnt.json() or {}).get("data") or 0)
+    # Note: Kyoto Sangyo's `getCount` counts timetable-slot rows (e.g. 7,018 rows across
+    # multi-period classes sharing the same `syllabusNo` PDF), NOT unique courses (~4,127).
+    # Record it with `global_total=False` so coverage threshold isn't distorted by slot duplicates.
     base.observe_list_page(
         f"検索結果 {total_count}件",
         count_url,
         method="POST",
         params={"rishuuNendo": str(year)},
-        global_total=True,
+        global_total=False,
     )
     if total_count <= 0:
         return [], diag
 
     total_pages = (total_count + page_size - 1) // page_size
     page_cap = min(total_pages, max_pages) if max_pages > 0 else total_pages
+    all_pages_completed = True
 
     for page_no in range(1, page_cap + 1):
         r_list = sess.post(
@@ -343,6 +347,7 @@ def crawl_courses(
         diag["http_status"] = r_list.status_code
         if r_list.status_code >= 400:
             diag["body_snippet"] = r_list.text[:500]
+            all_pages_completed = False
             break
         items = (r_list.json() or {}).get("data") or []
         if not items:
@@ -351,11 +356,20 @@ def crawl_courses(
         for item in items:
             parsed = parse_kyotosangyo_api_row(item, year)
             if parsed:
-                collected[parsed["course_code"]] = parsed
+                collected.setdefault(parsed["course_code"], parsed)
         if len(items) < page_size:
             break
         if delay > 0 and page_no < page_cap:
             time.sleep(min(delay, 0.3))
+
+    if max_pages == 0 and all_pages_completed and collected:
+        base.observe_list_page(
+            f"検索結果 {len(collected)}件",
+            list_url,
+            method="POST",
+            params={"rishuuNendo": str(year), "dedup": "syllabusNo"},
+            global_total=True,
+        )
 
     courses = list(collected.values())
     if courses:

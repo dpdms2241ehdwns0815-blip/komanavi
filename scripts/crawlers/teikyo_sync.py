@@ -134,25 +134,41 @@ def crawl_courses(
         return [], diag
 
     s0 = BeautifulSoup(html0, "html.parser")
-    facs = [
-        (str(o.get("value") or "").strip(), o.get_text(" ", strip=True))
-        for o in s0.select("select[name='jikanwariShozokuCd'] option")
-        if str(o.get("value") or "").strip() not in ("", "0")
-    ]
+    seen_facs: Set[str] = set()
+    facs: List[Tuple[str, str]] = []
+    search_form = s0.select_one("form:has(select[name='kaikoKbnCd'])") or s0.find("form")
+    for o in (search_form or s0).select("select[name='jikanwariShozokuCd'] option"):
+        fv = str(o.get("value") or "").strip()
+        if fv not in ("", "0") and fv not in seen_facs:
+            seen_facs.add(fv)
+            facs.append((fv, o.get_text(" ", strip=True)))
     if not facs:
         facs = [("", "全学")]
+    kaiko_opts = [
+        str(o.get("value") or "").strip()
+        for o in (search_form or s0).select("select[name='kaikoKbnCd'] option")
+        if str(o.get("value") or "").strip()
+    ]
+    yobi_opts = [
+        str(o.get("value") or "").strip()
+        for o in (search_form or s0).select("select[name='yobi'] option")
+        if str(o.get("value") or "").strip()
+    ]
     fac_targets = facs[:max_faculties] if max_faculties > 0 else facs
 
-    def _crawl_faculty(fac_item: Tuple[str, str]) -> Tuple[str, str, int, List[Tuple[str, str, List[Dict[str, Any]]]]]:
-        fac_val, fac_lbl = fac_item
-        w_eng = engine.fork()
+    def _run_teikyo_query(
+        w_eng: _TeikyoHttpEngine,
+        fac_val: str,
+        fac_lbl: str,
+        extra_filters: Optional[Dict[str, str]] = None,
+    ) -> Tuple[bool, List[Tuple[str, str, List[Dict[str, Any]]]]]:
         st_f, u_f, h_f, _ = w_eng.fetch(ENTRY_URL)
         if st_f >= 400 or not h_f:
-            return fac_val, fac_lbl, 0, []
+            return False, []
         sf = BeautifulSoup(h_f, "html.parser")
-        form = sf.find("form")
+        form = sf.select_one("form:has(select[name='kaikoKbnCd'])") or sf.find("form")
         if form is None:
-            return fac_val, fac_lbl, 0, []
+            return False, []
         payload = {
             inp.get("name"): inp.get("value", "")
             for inp in form.find_all("input")
@@ -165,12 +181,16 @@ def crawl_courses(
                 payload[sname] = str(opt.get("value") or "") if opt else ""
         if fac_val:
             payload["jikanwariShozokuCd"] = fac_val
-        payload["_displayCount"] = "100"
+        if extra_filters:
+            payload.update(extra_filters)
+        payload["_displayCount"] = "200"
         payload["_eventId_search"] = "検索"
         post_url = urllib.parse.urljoin(u_f, form.get("action") or u_f)
         st_s, u_s, h_s, _ = w_eng.fetch(post_url, method="POST", data=payload, headers={"Referer": u_f})
         if st_s >= 400 or not h_s:
-            return fac_val, fac_lbl, 0, []
+            return False, []
+        if "最大表示件数" in h_s or "超過しています" in h_s:
+            return True, []
 
         guard = PaginationGuard(max_pages=page_limit)
         pages_data: List[Tuple[str, str, List[Dict[str, Any]]]] = []
@@ -187,6 +207,23 @@ def crawl_courses(
             if st_n >= 400 or not h_n:
                 break
             curr_url, curr_html = u_n, h_n
+        return False, pages_data
+
+    def _crawl_faculty(fac_item: Tuple[str, str]) -> Tuple[str, str, int, List[Tuple[str, str, List[Dict[str, Any]]]]]:
+        fac_val, fac_lbl = fac_item
+        w_eng = engine.fork()
+        overflowed, pages_data = _run_teikyo_query(w_eng, fac_val, fac_lbl)
+        if overflowed and not dry_run:
+            # Split overflowing faculties (e.g. `74 八王子共通` > 1,000 rows) by semester (`kaikoKbnCd`),
+            # and further by day-of-week (`yobi`) if any semester slice still exceeds 1,000 rows.
+            for kv in kaiko_opts:
+                ov_k, k_pages = _run_teikyo_query(w_eng, fac_val, fac_lbl, {"kaikoKbnCd": kv})
+                if ov_k:
+                    for yv in yobi_opts:
+                        _, y_pages = _run_teikyo_query(w_eng, fac_val, fac_lbl, {"kaikoKbnCd": kv, "yobi": yv})
+                        pages_data.extend(y_pages)
+                else:
+                    pages_data.extend(k_pages)
         return fac_val, fac_lbl, len(pages_data), pages_data
 
     observed_once = False

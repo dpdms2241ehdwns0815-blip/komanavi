@@ -126,6 +126,27 @@ class OperatingContracts(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "R2_FIRST_GUARD"):
                 kl.run_distributed_crawl(dry_run=False, r2_direct=False, univs_filter=["utokyo"])
 
+    def test_nihon_multi_faculty_and_chibatech_unipa_regressions(self):
+        import nihon_sync as ns
+        import kyotosangyo_sync as ksu
+
+        self.assertEqual(ns._format_law_faculty("法学部"), "法学部")
+        self.assertEqual(ns._format_law_faculty(""), "法学部")
+        self.assertEqual(ns._format_law_faculty("第1部"), "法学部 第1部")
+        for u in (ns.CHS_SEARCH_URL, ns.DLD_ENTRY_URL, ns.BRS_ROOT_URL, ns.ART_ENTRY_URL, ns.ECO_LCU_BASE, ns.IR_LCU_BASE, ns.BUS_ENTRY_URL, ns.LAW_ENTRY_URL):
+            self.assertIn("nihon-u.ac.jp", u)
+
+        chiba_src = (Path(__file__).resolve().parents[1] / "crawlers" / "chibatech_sync.py").read_text(encoding="utf-8")
+        self.assertNotIn("dispatchEvent(new Event('change'", chiba_src)
+        self.assertIn("install_playwright_route_guard", chiba_src)
+
+        row = ksu.parse_kyotosangyo_api_row(
+            {"rishuuNendo": "2026", "syllabusNo": "2189", "kamokuMei": "特別研究", "kaikouShozokuMei": "理学部", "kikanMei": "通年", "youbiMei": "月", "jigenMei": "１限"},
+            "2026",
+        )
+        self.assertIsNotNone(row)
+        self.assertEqual(row["course_code"], "KSU-2026-2189")
+
 
 if __name__ == '__main__':
     unittest.main()

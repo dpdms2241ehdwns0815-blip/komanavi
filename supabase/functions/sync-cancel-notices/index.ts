@@ -6,7 +6,10 @@
 // Deploy: npx supabase functions deploy sync-cancel-notices --no-verify-jwt
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
-import { isAcademicNoticePushWorthy } from '../_shared/academicNoticeFilter.ts';
+import {
+  isAcademicNoticePushWorthy,
+  isConvenienceNoticeRow,
+} from '../_shared/academicNoticeFilter.ts';
 import {
   buildCancelNoticeSourceRef,
   doesCancelNoticeMatchCourse,
@@ -24,6 +27,50 @@ import {
   jsonResponse,
   verifyInternalAdminAuth,
 } from '../_shared/security.ts';
+
+const MAX_SCHOOL_NOTICES_PER_UNI = 3;
+
+async function pruneExcessUniversitySchoolNotices(
+  admin: ReturnType<typeof createClient>,
+  universityId: string,
+  maxKeep: number = MAX_SCHOOL_NOTICES_PER_UNI
+): Promise<void> {
+  const { data: homeRows } = await admin
+    .from('university_notices')
+    .select('id, title, campus_code, published_at')
+    .eq('university_id', universityId)
+    .eq('category', 'university')
+    .order('published_at', { ascending: false })
+    .limit(60);
+
+  if (Array.isArray(homeRows) && homeRows.length > 0) {
+    const schoolRows = (
+      homeRows as Array<{ id: string; title?: string | null; campus_code?: string | null }>
+    ).filter((row) => row.id && !isConvenienceNoticeRow(row));
+    if (schoolRows.length > maxKeep) {
+      const staleIds = schoolRows.slice(maxKeep).map((row) => row.id);
+      await admin.from('university_notices').delete().in('id', staleIds);
+    }
+  }
+
+  const { data: academicCancelRows } = await admin
+    .from('university_cancel_notices')
+    .select('id')
+    .eq('university_id', universityId)
+    .eq('notice_type', 'academic')
+    .order('created_at', { ascending: false })
+    .limit(60);
+
+  if (Array.isArray(academicCancelRows) && academicCancelRows.length > maxKeep) {
+    const staleCancelIds = (academicCancelRows as Array<{ id: string }>)
+      .slice(maxKeep)
+      .map((row) => row.id)
+      .filter(Boolean);
+    if (staleCancelIds.length > 0) {
+      await admin.from('university_cancel_notices').delete().in('id', staleCancelIds);
+    }
+  }
+}
 
 interface FeedSource {
   universityId: string;
@@ -937,6 +984,8 @@ Deno.serve(async (req: Request) => {
           }
         }
       }
+
+      await pruneExcessUniversitySchoolNotices(admin, feed.universityId, MAX_SCHOOL_NOTICES_PER_UNI);
     };
 
     // Process feeds with bounded parallelism (previously fully sequential: ~55 feeds x many DB round trips
