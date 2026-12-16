@@ -343,7 +343,7 @@ export function KomaInboxModal({
               {incomingRequests.length === 0 ? (
                 <div className="py-14 px-4 text-center kn-section-card" role="status">
                   <AppIcon name={term ? 'search' : 'mail'} className="w-8 h-8 mx-auto mb-4 text-[var(--kn-text-muted)]" />
-                  <div className="kn-title">{term ? '該当するリクエストはありません' : '新しいリクエストはありません'}</div>
+                  <div className="kn-title">{term ? '一致するリクエストはありません' : '新しいリクエストはありません'}</div>
                   {term && <p className="kn-sub mt-1.5">別のキーワードで検索してください</p>}
                 </div>
               ) : (
@@ -444,7 +444,7 @@ export function KomaInboxModal({
             >
               <div className="min-h-full px-3.5 pt-1 pb-[calc(7rem+var(--sab))]">
                 <div className="kn-section-card py-16 px-6 text-center space-y-3 text-[13px] text-[var(--kn-text-secondary)]">
-                  <div className="font-semibold text-[var(--kn-text-primary)]">まだ進行中のトークはありません</div>
+                  <div className="font-semibold text-[var(--kn-text-primary)]">まだトークはありません</div>
                   {incomingRequests.length > 0 && (
                     <button
                       type="button"

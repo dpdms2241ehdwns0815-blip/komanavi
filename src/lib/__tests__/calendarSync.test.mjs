@@ -297,7 +297,7 @@ test('Android, iOS, and TimetableChapter UI calendar sync contracts are wired cl
   assert.ok(infoPlist.includes('NSCalendarsFullAccessUsageDescription'));
   assert.ok(plistTemplate.includes('NSCalendarsFullAccessUsageDescription'));
 
-  assert.ok(timetableChapter.includes('カレンダーにワンタップ自動同期'));
+  assert.ok(timetableChapter.includes('カレンダーに自動連携'));
   assert.ok(timetableChapter.includes('Apple / Google カレンダーへ時間割を自動登録・更新'));
   assert.ok(timetableChapter.includes('syncTimetableToDeviceCalendar'));
   assert.ok(timetableChapter.includes('calendarSyncPopupResult') && timetableChapter.includes('カレンダーに連携しました'));

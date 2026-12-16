@@ -173,7 +173,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
       !navigator.mediaDevices?.getUserMedia ||
       typeof MediaRecorder === 'undefined'
     ) {
-      setAttachError('この環境ではリアルタイム音声録音を利用できません。');
+      setAttachError('この端末では音声を録音できません');
       return;
     }
     try {
@@ -196,7 +196,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
         setRecordSec((s) => s + 1);
       }, 1000);
     } catch {
-      setAttachError('マイクへのアクセスが許可されていないため録音できません。');
+      setAttachError('マイクの許可がないため録音できません');
     }
   };
 
@@ -236,7 +236,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
     const blob = new Blob(audioChunksRef.current, { type: mimeType });
     audioChunksRef.current = [];
     if (blob.size > MAX_TUTOR_MEDIA_BYTES) {
-      setAttachError('録音データが12MBを超えました。短めに区切って録音してください。');
+      setAttachError('録音サイズが12MBを超えました。短く区切って録音してください');
       return;
     }
 
@@ -258,7 +258,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
         qaInput.trim() || 'この録音音声の内容を文字起こしして、重要ポイントをわかりやすく整理・解説してください。';
       await handleAskTutor(voiceQuestion, merged);
     } catch {
-      setAttachError('録音データの保存に失敗しました。');
+      setAttachError('録音を保存できませんでした');
     }
   };
 
@@ -354,8 +354,8 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
     } else {
       setQaAnswer(
         res.error
-          ? `個人API呼び出しエラー: ${res.error}\nマイページの「個人AI API連携」でAPIキーをご確認ください。`
-          : '登録済みの個人APIキーで応答を取得できませんでした。キーの設定をご確認ください。'
+          ? `APIエラー: ${res.error}\nマイページの「マイAI API 連携」でAPIキーを確認してください。`
+          : 'APIキーで回答を取得できませんでした。設定を確認してください。'
       );
     }
   };
@@ -485,7 +485,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
             type="button"
             disabled={qaLoading}
             onClick={() => setAttachSheetOpen(true)}
-            aria-label="ギャラリー・ファイル・アーティクルを添付"
+            aria-label="ギャラリー・ファイル・メモを添付"
             className="w-7 h-7 rounded-full bg-surface-subtle hover:bg-[#E5E8EB] border border-line-subtle text-ink-primary flex items-center justify-center shrink-0 disabled:opacity-45 smooth-tap"
           >
             <svg className="w-[15px] h-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -511,7 +511,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
             type="button"
             disabled={qaLoading}
             onClick={() => void startVoiceRecording()}
-            aria-label="リアルタイム音声録音"
+            aria-label="音声を録音"
             className="w-7 h-7 rounded-full bg-surface-subtle hover:bg-[#E5E8EB] border border-line-subtle text-ink-primary flex items-center justify-center shrink-0 disabled:opacity-45 smooth-tap"
           >
             <svg className="w-[14.5px] h-[14.5px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

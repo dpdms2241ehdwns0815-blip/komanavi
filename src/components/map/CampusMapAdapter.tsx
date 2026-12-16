@@ -26,7 +26,7 @@ export interface CampusMapAdapterProps {
   center: [number, number];
   totalRadiusMeters: number;
   campusEdgeRadiusMeters: number;
-  radiusMeters: MapRadiusMeters;
+  radiusMeters: MapRadiusMeters | 0;
   locationSharing: boolean;
   pins: CampusMapPinItem[];
   activePinId: string | null;
@@ -183,29 +183,34 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             leafletMapRef.current = null;
           }
 
-          // Fit zoom fractionally so the dashed radius ring keeps the exact same comfortable screen proportion (~70%) across 500m / 1km / 1.5km
+          const isFreeZoom = Boolean(props.freeZoom);
           const viewW = containerRef.current.clientWidth || 390;
           const viewH = containerRef.current.clientHeight || 520;
-          const minSide = Math.max(220, Math.min(viewW, viewH));
-          const targetDiameterPx = minSide * 0.7;
-          const metersAtZoom0 = 156543.03392 * Math.max(0.25, Math.cos((centerLat * Math.PI) / 180));
-          const fitZoomRaw = Math.log2((metersAtZoom0 * targetDiameterPx) / Math.max(100, props.radiusMeters * 2));
-          const fitZoom = Math.min(18.5, Math.max(11, Math.round(fitZoomRaw * 20) / 20));
+          let fitZoom = 16;
+          let campusBounds: import('leaflet').LatLngBounds | undefined;
+          if (!isFreeZoom) {
+            // Fit zoom fractionally so the dashed radius ring keeps the exact same comfortable screen proportion (~70%) across 500m / 1km / 1.5km
+            const minSide = Math.max(220, Math.min(viewW, viewH));
+            const targetDiameterPx = minSide * 0.7;
+            const metersAtZoom0 = 156543.03392 * Math.max(0.25, Math.cos((centerLat * Math.PI) / 180));
+            const fitZoomRaw = Math.log2((metersAtZoom0 * targetDiameterPx) / Math.max(100, props.radiusMeters * 2));
+            fitZoom = Math.min(18.5, Math.max(11, Math.round(fitZoomRaw * 20) / 20));
 
-          const padLatMeters = Math.round(props.radiusMeters * Math.max(1.45, (viewH / targetDiameterPx) * 1.05));
-          const padLngMeters = Math.round(props.radiusMeters * Math.max(1.45, (viewW / targetDiameterPx) * 1.05));
-          const latDelta = padLatMeters / 111320;
-          const lngDelta = padLngMeters / (111320 * Math.max(0.25, Math.cos((centerLat * Math.PI) / 180)));
-          const campusBounds = L.latLngBounds(
-            [centerLat - latDelta, centerLng - lngDelta],
-            [centerLat + latDelta, centerLng + lngDelta]
-          );
+            const padLatMeters = Math.round(props.radiusMeters * Math.max(1.45, (viewH / targetDiameterPx) * 1.05));
+            const padLngMeters = Math.round(props.radiusMeters * Math.max(1.45, (viewW / targetDiameterPx) * 1.05));
+            const latDelta = padLatMeters / 111320;
+            const lngDelta = padLngMeters / (111320 * Math.max(0.25, Math.cos((centerLat * Math.PI) / 180)));
+            campusBounds = L.latLngBounds(
+              [centerLat - latDelta, centerLng - lngDelta],
+              [centerLat + latDelta, centerLng + lngDelta]
+            );
+          }
 
-          const startZoom = props.initialZoom ?? (props.freeZoom ? 16 : fitZoom);
-          // Allow wide free zooming when freeZoom is enabled (no radius restriction in chat maps)
-          const minAllowedZoom = props.freeZoom ? 3 : startZoom;
+          const startZoom = props.initialZoom ?? (isFreeZoom ? 16 : fitZoom);
+          // Allow wide global zooming when freeZoom is enabled (zero radius or bounds restriction)
+          const minAllowedZoom = isFreeZoom ? 2 : startZoom;
           const startCenter: [number, number] =
-            props.freeZoom && props.pickerPin ? props.pickerPin : [centerLat, centerLng];
+            isFreeZoom && props.pickerPin ? props.pickerPin : [centerLat, centerLng];
 
           const map = L.map(containerRef.current, {
             center: startCenter,
@@ -214,9 +219,9 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             maxZoom: 19,
             zoomSnap: 0.05,
             zoomDelta: 0.5,
-            maxBounds: props.freeZoom ? undefined : campusBounds,
-            maxBoundsViscosity: props.freeZoom ? 0 : 0.85,
-            worldCopyJump: Boolean(props.freeZoom),
+            maxBounds: isFreeZoom ? undefined : campusBounds,
+            maxBoundsViscosity: isFreeZoom ? 0 : 0.85,
+            worldCopyJump: isFreeZoom,
             scrollWheelZoom: true,
             touchZoom: true,
             bounceAtZoomLimits: false,
@@ -282,16 +287,15 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             });
           }
 
-          if (props.onMapClick) {
-            map.on('click', (ev) => {
-              const norm = normalizeWorldCoordinates(ev.latlng.lat, ev.latlng.lng);
-              if (norm) {
-                onMapClickRef.current?.(norm.lat, norm.lng);
-              } else {
-                onMapClickRef.current?.(ev.latlng.lat, ev.latlng.lng);
-              }
-            });
-          }
+          map.on('click', (ev) => {
+            if (!onMapClickRef.current) return;
+            const norm = normalizeWorldCoordinates(ev.latlng.lat, ev.latlng.lng);
+            if (norm) {
+              onMapClickRef.current(norm.lat, norm.lng);
+            } else {
+              onMapClickRef.current(ev.latlng.lat, ev.latlng.lng);
+            }
+          });
 
           syncPinsLayer();
           syncPickerLayer();

@@ -1,7 +1,7 @@
 {
   "name": "コマナビ · 大学生キャンパスアプリ",
   "short_name": "コマナビ",
-  "description": "時間割・0msオフライン講義検索・学内コミュニティ・3名以上オープンチャットを一つにまとめた非営利キャンパスアプリ",
+  "description": "大学生のための時間割・講義検索・学内コミュニティアプリ",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",

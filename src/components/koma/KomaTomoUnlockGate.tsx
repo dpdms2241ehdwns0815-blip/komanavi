@@ -161,12 +161,12 @@ export function KomaTomoUnlockGate({
               onClick={() =>
                 onRequireAuthGate?.(
                   '在学生認証（.ac.jp）を完了すると、キャンパスの開放人数に+1人カウントされます。',
-                  '30秒で.ac.jp認証して参加'
+                  '.ac.jp認証して参加'
                 )
               }
               className="w-full min-h-[44px] px-4 rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[13px] font-bold transition-colors smooth-tap"
             >
-              30秒で.ac.jp認証して+1人カウントする
+              .ac.jp認証して+1人カウントする
             </button>
           )}
         </div>

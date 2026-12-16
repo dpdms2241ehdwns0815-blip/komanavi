@@ -173,7 +173,7 @@ export function TelegramAttachSheetModal({
     }
     const file = await resolveDeviceGalleryFile(photo);
     if (!file) {
-      onToast?.('画像の読み込みに失敗しました');
+      onToast?.('画像を読み込めませんでした');
       return;
     }
     try {
@@ -183,7 +183,7 @@ export function TelegramAttachSheetModal({
         [...prev, { ...staged, id: targetId }].slice(0, 8)
       );
     } catch {
-      onToast?.('画像の形式変換に失敗しました（別の写真をお試しください）');
+      onToast?.('この写真は読み込めませんでした。別の写真を選んでください');
     }
   };
 
@@ -211,7 +211,7 @@ export function TelegramAttachSheetModal({
     const nextPhotos: Array<{ id: string; file: File; previewUrl: string; width?: number; height?: number }> = [];
     for (const rawFile of files) {
       if (rawFile.size > 25 * 1024 * 1024) {
-        onToast?.('メディアは25MB以下を選択してください');
+        onToast?.('25MB以下のファイルを選んでください');
         continue;
       }
       if (inferChatMediaTypeFromFile(rawFile) === 'video') {
@@ -225,7 +225,7 @@ export function TelegramAttachSheetModal({
         });
         setUploading(false);
         if (!up.ok || !up.path) {
-          onToast?.(up.error ?? '動画アップロードに失敗しました');
+          onToast?.(up.error ?? '動画を送れませんでした');
           continue;
         }
         onSendAttachment({
@@ -244,7 +244,7 @@ export function TelegramAttachSheetModal({
         void cacheDeviceGalleryFile(staged.file, userId || 'local');
         nextPhotos.push(staged);
       } catch {
-        onToast?.('画像の形式変換に失敗しました（別の写真でお試しください）');
+        onToast?.('この写真は読み込めませんでした。別の写真を選んでください');
       }
     }
     if (nextPhotos.length > 0) {
@@ -531,7 +531,7 @@ export function TelegramAttachSheetModal({
     });
     setUploading(false);
     if (!up.ok || !up.path) {
-      onToast?.(up.error ?? 'ファイルのアップロードに失敗しました');
+      onToast?.(up.error ?? 'ファイルを送れませんでした');
       return;
     }
     recordRecentChatFile({
@@ -667,7 +667,7 @@ export function TelegramAttachSheetModal({
                       <AppIcon name="image" className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">ギャラリー（無圧縮・高画質）</div>
+                      <div className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">写真・動画（高画質）</div>
                       <div className="text-[12px] text-[var(--kn-text-muted)] truncate">写真・動画を高画質で送信</div>
                     </div>
                   </button>

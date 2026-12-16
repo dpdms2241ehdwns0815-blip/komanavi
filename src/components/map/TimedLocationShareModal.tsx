@@ -112,15 +112,15 @@ export function TimedLocationShareModal({
             <li className="flex items-start gap-2 min-w-0">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-brand)] mt-[7px] shrink-0" />
               <div className="min-w-0 flex-1 break-words [word-break:normal] [overflow-wrap:anywhere]">
-                <div className="font-semibold text-[var(--kn-text-primary)]">通知から1タップ停止</div>
-                <div>共有中はステータスバーに通知が表示され、いつでも終了できます。</div>
+                <div className="font-semibold text-[var(--kn-text-primary)]">通知から停止</div>
+                <div>共有中は通知バーに表示され、すぐ止められます。</div>
               </div>
             </li>
             <li className="flex items-start gap-2 min-w-0">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-brand)] mt-[7px] shrink-0" />
               <div className="min-w-0 flex-1 break-words [word-break:normal] [overflow-wrap:anywhere]">
-                <div className="font-semibold text-[var(--kn-text-primary)]">自動終了で安心</div>
-                <div>時間終了またはキャンパス外へ移動すると自動で停止します。</div>
+                <div className="font-semibold text-[var(--kn-text-primary)]">自動で終了</div>
+                <div>時間終了またはキャンパス外で自動停止します。</div>
               </div>
             </li>
           </ul>

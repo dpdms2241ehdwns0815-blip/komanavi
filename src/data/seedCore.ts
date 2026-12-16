@@ -168,12 +168,25 @@ export function filterOutDemoFriendNotes(notes: FriendNote[]): FriendNote[] {
   return notes.filter((n) => !DEMO_FRIEND_NOTE_IDS.has(n.id) && !n.id.startsWith('qa_pulse_'));
 }
 
+export function isTutorialDemoDmThread(
+  t: Pick<DmThread, 'id' | 'name' | 'sub' | 'profileId' | 'members'>
+): boolean {
+  return (
+    t.id.startsWith('tutorial_') ||
+    t.name === 'デモトーク（ガイド）' ||
+    t.profileId === 'demo_peer' ||
+    t.sub === '在学生 · ガイド体験用' ||
+    Boolean(t.members?.some((m) => m.id === 'demo_peer'))
+  );
+}
+
 export function filterOutDemoDmThreads(threads: DmThread[]): DmThread[] {
   return threads.filter(
     (t) =>
       !DEMO_DM_THREAD_IDS.has(t.id) &&
       !t.id.startsWith('qa_pulse_') &&
-      !t.id.startsWith('dm_ai_')
+      !t.id.startsWith('dm_ai_') &&
+      !isTutorialDemoDmThread(t)
   );
 }
 

@@ -1742,7 +1742,7 @@ export function CampusGroupsAndOpenChat({
                 id: `safe_${Date.now()}`,
                 senderName: '安全チェックイン',
                 senderMeta: 'システム',
-                text: `${myName.trim() || 'あなた'}さんが無事合流チェックインを完了しました。`,
+                text: `${myName.trim() || 'あなた'}さんが合流チェックインしました。`,
                 time: 'たった今',
                 createdAtIso: nowIso,
                 msgType: 'system' as const,
@@ -2022,8 +2022,8 @@ export function CampusGroupsAndOpenChat({
               senderMeta: `${myFaculty || '在学生'} ${myYear || ''}`.trim(),
               text:
                 input.kind === 'lightning'
-                  ? `突発集合「${input.title}」を立てました！（${input.location} / ${input.timeLabel}）`
-                  : `新しい予定「${input.title}」を作成しました！（${input.dateMonth}${input.dateDay}日(${input.dateWeekday}) ${input.timeLabel}）`,
+                  ? `突発集合「${input.title}」を作りました（${input.location} / ${input.timeLabel}）`
+                  : `予定「${input.title}」を作成しました（${input.dateMonth}${input.dateDay}日(${input.dateWeekday}) ${input.timeLabel}）`,
               time: 'たった今',
               createdAtIso: nowIso,
               msgType: input.kind === 'lightning' ? 'lightning_card' : 'schedule_card',
@@ -2320,7 +2320,7 @@ export function CampusGroupsAndOpenChat({
     if (target.role === 'manager' && managerCount <= 1) return;
     setPendingConfirm({
       title: `${target.name}さんをグループから退出させますか？`,
-      message: 'マネージャー権限による退会処理を実行します。',
+      message: 'このメンバーをグループから退出させます。',
       confirmLabel: '退出させる',
       danger: true,
       onConfirm: () => {
@@ -2428,13 +2428,13 @@ export function CampusGroupsAndOpenChat({
 
   const handleArchiveClub = (room: CampusGroupRoom) => {
     if (isGroupAutoArchived(room)) {
-      onToast?.('このグループはすでに運営終了（アーカイブ）済みです');
+      onToast?.('このグループはすでに終了しています');
       return;
     }
     setPendingConfirm({
-      title: `「${room.title}」を運営終了にしますか？`,
-      message: 'アーカイブ後は閲覧専用になり、新規メッセージや日程作成ができなくなります。',
-      confirmLabel: '運営終了にする',
+      title: `「${room.title}」を終了しますか？`,
+      message: '終了後は閲覧のみになり、メッセージや日程の作成ができなくなります。',
+      confirmLabel: '終了する',
       danger: true,
       onConfirm: () => {
         setPendingConfirm(null);
@@ -2464,7 +2464,7 @@ export function CampusGroupsAndOpenChat({
           archivedOverride: true,
           recruitmentClosed: true,
         }));
-        onToast?.(`「${room.title}」を運営終了（アーカイブ）にしました`);
+        onToast?.(`「${room.title}」を終了しました`);
       },
     });
   };
@@ -3518,12 +3518,7 @@ export function CampusGroupsAndOpenChat({
             <div className="w-11 h-11 rounded-2xl bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-muted)]">
               <AppIcon name="users" className="w-5 h-5" />
             </div>
-            <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">{!normalizedQuery && quickFilter === 'all' && catFilter === 'すべて' ? 'まだグループがありません' : '該当するグループがありません'}</div>
-            <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed">
-              {!normalizedQuery && quickFilter === 'all' && catFilter === 'すべて'
-                ? '最初のグループを作って、仲間を集めましょう。'
-                : '条件を変えて、もう一度探してみてください。'}
-            </p>
+            <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">{!normalizedQuery && quickFilter === 'all' && catFilter === 'すべて' ? 'まだグループがありません' : '一致するグループがありません'}</div>
             {(normalizedQuery || quickFilter !== 'all' || catFilter !== 'すべて') && (
               <button
                 type="button"
@@ -3596,7 +3591,7 @@ export function CampusGroupsAndOpenChat({
                         {room.recruitmentClosed ? (
                           <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">募集停止 ·</span>
                         ) : room.joined ? (
-                          <span className="text-[12px] font-semibold text-[var(--kn-status-success)]">参加中 ·</span>
+                          <span className="text-[12px] font-semibold text-[var(--kn-status-danger)]">参加中 ·</span>
                         ) : isFull ? (
                           <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">満員 ·</span>
                         ) : (

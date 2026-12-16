@@ -101,7 +101,7 @@ export function CourseRoutinePanel({
 
   const handleAttendanceDelta = (field: 'present' | 'late' | 'absent', delta: -1 | 1) => {
     if (field === 'absent' && delta < 0 && attendance.absent <= 0 && convertedFromLate > 0) {
-      onToast?.('遅刻3回分の換算欠席です。遅刻を減らすと欠席も下がります');
+      onToast?.('遅刻3回分の換算欠席です。遅刻を減らすと欠席も減ります');
       return;
     }
     const prevConverted = convertedFromLate;
@@ -149,7 +149,7 @@ export function CourseRoutinePanel({
       {/* Attendance Header */}
       <div className="flex items-center justify-between gap-2 min-w-0">
         <div className="min-w-0">
-          <div className="text-[12px] font-bold text-ink-primary">出欠・課題ルーティン</div>
+          <div className="text-[12px] font-bold text-ink-primary">出欠・課題管理</div>
           <div className="font-num text-[11px] text-[var(--kn-text-muted)] truncate mt-0.5">
             換算欠席 {evalState.effectiveAbsences} / 上限 {evalState.maxAbsences}回
             {lateConversionOn ? ' · 遅刻3回=欠席1' : ''}

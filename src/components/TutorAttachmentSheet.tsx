@@ -234,14 +234,14 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
     const bodyClean = articleBody.trim();
     const urlClean = articleUrl.trim();
     if (!bodyClean && !urlClean) {
-      setSheetError('記事本文または参照URLを入力してください。');
+      setSheetError('本文か参考URLを入力してください');
       return;
     }
     if (remainingSlots === 0) {
-      setSheetError(`メディアは最大${maxCount}件まで添付できます。`);
+      setSheetError(`添付は最大${maxCount}件までです`);
       return;
     }
-    const title = articleTitle.trim() || '参照アーティクル';
+    const title = articleTitle.trim() || 'メモ・URL';
     const compiled = [
       `タイトル: ${title}`,
       ...(urlClean ? [`URL: ${urlClean}`] : []),
@@ -287,7 +287,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                     ? 'ギャラリー · カメラ'
                     : activeTab === 'file'
                       ? 'ファイルを添付'
-                      : 'アーティクルを添付'}
+                      : 'メモ・URLを添付'}
                 </h3>
                 <p className="text-[11px] text-[var(--kn-text-muted)] truncate">
                   {remainingSlots > 0
@@ -734,7 +734,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                   },
                   {
                     id: 'article' as const,
-                    label: 'アーティクル',
+                    label: 'メモ・URL',
                     icon: (
                       <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />

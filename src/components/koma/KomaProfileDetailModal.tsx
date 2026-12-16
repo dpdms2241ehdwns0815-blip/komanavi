@@ -114,8 +114,8 @@ export function KomaProfileDetailModal({
   const campusProfileRows: Array<[string, string]> = [
     ['目的', profile.purposeBadge ?? '学内交流'],
     ...(isMeaningfulSpec(profile.specs.birthplace) ? [['出身地', profile.specs.birthplace] as [string, string]] : []),
-    ...(formattedFocusAreas ? [['関心領域', formattedFocusAreas] as [string, string]] : []),
-    ...(isMeaningfulSpec(profile.specs.meetPref) ? [['交流スタンス', profile.specs.meetPref] as [string, string]] : []),
+    ...(formattedFocusAreas ? [['興味・テーマ', formattedFocusAreas] as [string, string]] : []),
+    ...(isMeaningfulSpec(profile.specs.meetPref) ? [['大学生活スタイル', profile.specs.meetPref] as [string, string]] : []),
   ];
 
   const snapDetailPhotoTrack = (targetIdx: number, animate = true) => {
@@ -574,7 +574,7 @@ export function KomaProfileDetailModal({
                   type="button"
                   onClick={() => {
                     if (!isMessagingApproved) {
-                      onRequireVerifyToast('事務局による本人確認の承認完了後にメッセージを送信できます');
+                      onRequireVerifyToast('本人確認が完了するとメッセージを送れます');
                       return;
                     }
                     onOpenChat(profile);
@@ -593,7 +593,7 @@ export function KomaProfileDetailModal({
                   type="button"
                   onClick={() => {
                     if (!isMessagingApproved) {
-                      onRequireVerifyToast('事務局による本人確認の承認完了後にトークリクエストを送信できます');
+                      onRequireVerifyToast('本人確認が完了するとトーク申請できます');
                       return;
                     }
                     onOpenMsgLike(profile);

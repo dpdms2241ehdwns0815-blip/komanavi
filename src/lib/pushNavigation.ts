@@ -29,8 +29,25 @@ function readOptionalString(raw: Record<string, unknown>, key: string): string |
 const PHOTO_PLACEHOLDER_BODY_RE = /^\[写真(?:\s+\d+枚)?\](?:\s+.*)?$/;
 const GROUP_PHOTO_PLACEHOLDER_BODY_RE = /^(.+?):\s*\[写真(?:\s+\d+枚)?\](?:\s+.*)?$/;
 
+function unwrapPushEnvelopeText(raw: string): string {
+  const trimmed = raw.trim();
+  const prefix = trimmed.startsWith('__KN_CHAT_V1__:')
+    ? '__KN_CHAT_V1__:'
+    : trimmed.startsWith('__KNM__:')
+      ? '__KNM__:'
+      : null;
+  if (!prefix) return raw;
+  try {
+    const parsed = JSON.parse(trimmed.slice(prefix.length)) as Record<string, unknown>;
+    if (typeof parsed.t === 'string') return parsed.t;
+  } catch {
+    // Fall back to raw text
+  }
+  return raw;
+}
+
 function clipText(raw: string, maxLen: number): string {
-  const clean = raw.replace(/\s+/g, ' ').trim();
+  const clean = unwrapPushEnvelopeText(raw).replace(/\s+/g, ' ').trim();
   if (!clean) return '';
   return clean.length > maxLen ? `${clean.slice(0, maxLen - 1)}…` : clean;
 }

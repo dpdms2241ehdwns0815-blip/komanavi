@@ -1,6 +1,7 @@
 import type { ChatMessage, ChatSystemEventKind, CircleBadgeConfig, CircleBadgeTone } from '@/types/komanavi';
 
 const ENVELOPE_PREFIX = '__KN_CHAT_V1__:';
+const LEGACY_ENVELOPE_PREFIX = '__KNM__:';
 const ALLOWED_TONES = new Set<CircleBadgeTone>(['blue', 'yellow', 'green', 'pink', 'purple', 'amber', 'neutral']);
 const ALLOWED_SYS_KINDS = new Set<ChatSystemEventKind>([
   'join',
@@ -215,14 +216,33 @@ export function decodeRemoteChatBody(rawBody: string | null | undefined): {
   extra: Partial<ChatMessage>;
 } {
   const raw = rawBody ?? '';
-  if (!raw.startsWith(ENVELOPE_PREFIX)) {
+  const activePrefix = raw.startsWith(ENVELOPE_PREFIX)
+    ? ENVELOPE_PREFIX
+    : raw.startsWith(LEGACY_ENVELOPE_PREFIX)
+      ? LEGACY_ENVELOPE_PREFIX
+      : null;
+  if (!activePrefix) {
     return { text: raw, extra: {} };
   }
   try {
-    const parsed = JSON.parse(raw.slice(ENVELOPE_PREFIX.length)) as Record<string, unknown>;
+    const parsed = JSON.parse(raw.slice(activePrefix.length)) as Record<string, unknown>;
     const text = typeof parsed.t === 'string' ? parsed.t : '';
     const extra: Partial<ChatMessage> = {};
-    if (parsed.sys === 1 || parsed.sys === true) extra.from = 'system';
+    if (
+      parsed.sys === 1 ||
+      parsed.sys === true ||
+      (typeof parsed.sys === 'string' && parsed.sys.trim().length > 0)
+    ) {
+      extra.from = 'system';
+      if (typeof parsed.sys === 'string') {
+        const sysStr = parsed.sys.trim();
+        if (sysStr === 'room_created') {
+          extra.sysKind = 'create';
+        } else if (ALLOWED_SYS_KINDS.has(sysStr as ChatSystemEventKind)) {
+          extra.sysKind = sysStr as ChatSystemEventKind;
+        }
+      }
+    }
     if (typeof parsed.sk === 'string' && ALLOWED_SYS_KINDS.has(parsed.sk as ChatSystemEventKind)) {
       extra.sysKind = parsed.sk as ChatSystemEventKind;
     }
@@ -266,6 +286,23 @@ export function decodeRemoteChatBody(rawBody: string | null | undefined): {
   } catch {
     return { text: raw, extra: {} };
   }
+}
+
+/** Normalizes any already-stored/cached message whose text still contains a raw chat envelope prefix. */
+export function normalizeStoredChatMessage<T extends { text: string; from?: 'me' | 'them' | 'system' }>(msg: T): T {
+  const raw = msg.text;
+  if (!raw || (!raw.startsWith(ENVELOPE_PREFIX) && !raw.startsWith(LEGACY_ENVELOPE_PREFIX))) {
+    return msg;
+  }
+  const decoded = decodeRemoteChatBody(raw);
+  if (decoded.text === raw && Object.keys(decoded.extra).length === 0) {
+    return msg;
+  }
+  return {
+    ...msg,
+    ...decoded.extra,
+    text: decoded.text,
+  };
 }
 
 export function encodeRemoteCircleBadge(badge?: CircleBadgeConfig | null): string | null {

@@ -117,7 +117,6 @@ export function LegalCenterModal({
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="text-[16px] font-bold text-[var(--kn-text-primary)]">法務・著作権・安全センター</h3>
-                <p className="text-[11px] text-[var(--kn-text-secondary)] truncate">法令遵守・送信防止措置・大学公式連携</p>
               </div>
               <button
                 type="button"
@@ -192,7 +191,6 @@ export function LegalCenterModal({
                 <div className="kn-section-card p-4 flex items-center justify-between gap-2">
                   <div>
                     <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">著作権削除・誤情報訂正・ロゴ修正のご請求</div>
-                    <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">権利者・大学法人・在学生の方はこちらから送信できます</div>
                   </div>
                   <button
                     type="button"

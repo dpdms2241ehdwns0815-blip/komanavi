@@ -282,11 +282,6 @@ export function InitialSetupModal({
             >
               {step === 1 ? '通学キャンパスと利用路線' : '学部・通知の初期設定'}
             </h2>
-            <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed">
-              {step === 1
-                ? '登録した駅・路線で遅延が出ると自動で最上部にプッシュ通知します。'
-                : '休講速報や1限リマインダーなど、毎日の学習通知をまとめて設定します。'}
-            </p>
           </div>
 
           {/* Scrollable Body */}
@@ -347,7 +342,7 @@ export function InitialSetupModal({
 
                   {campusOptions.length > 1 && !activeCampusName ? (
                     <div className="rounded-[12px] bg-[var(--kn-surface)] px-3.5 py-3 text-[12px] text-[var(--kn-text-secondary)]">
-                      上のメインキャンパスを選択すると利用駅・対象路線が表示されます。
+                      メインキャンパスを選択してください
                     </div>
                   ) : null}
 
@@ -580,17 +575,14 @@ export function InitialSetupModal({
                   <div className="py-2.5 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
-                        対応範囲内の大学公式・休講・遅延通知
-                      </div>
-                      <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
-                        対応している情報源から取得できた休講・補講・教室変更・路線情報
+                        休講・補講・運行情報の通知
                       </div>
                     </div>
                     <button
                       type="button"
                       role="switch"
                       aria-checked={academicNoticePush}
-                      aria-label="大学公式・休講・遅延プッシュ"
+                      aria-label="休講・運行情報の通知"
                       onClick={() => onSetAcademicNoticePush(!academicNoticePush)}
                       className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
                         academicNoticePush ? 'bg-[var(--kn-status-success)]' : 'bg-[var(--kn-border-strong)]'
@@ -633,7 +625,7 @@ export function InitialSetupModal({
                     </div>
                   ) : (
                     <div className="pt-2.5 text-[11px] text-[var(--kn-text-muted)] break-words">
-                      ※ 近くの友だち表示は .ac.jp 会員登録後に設定できます
+                      位置共有は.ac.jp認証後に使えます
                     </div>
                   ))}
                 </div>

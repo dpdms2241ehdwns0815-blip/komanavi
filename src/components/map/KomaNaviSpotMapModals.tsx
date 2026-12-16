@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Geolocation } from '@capacitor/geolocation';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import {
@@ -68,24 +70,29 @@ export function KomaNaviSpotPickerModal({
   const [locatingGps, setLocatingGps] = useState(false);
   const [resolvingLabel, setResolvingLabel] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [mapSeedCenter, setMapSeedCenter] = useState<[number, number]>(() =>
+    initialSpot.coords ? [initialSpot.coords.lat, initialSpot.coords.lng] : defaultCenter
+  );
   const reverseReqIdRef = useRef(0);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!justOpened) return;
     const initCenter: [number, number] = initialSpot.coords
       ? [initialSpot.coords.lat, initialSpot.coords.lng]
       : defaultCenter;
+    setMapSeedCenter(initCenter);
     setPickedPin(initCenter);
     setSpotLabel(initialSpot.label || '');
     setLabelManuallyEdited(Boolean(initialSpot.label && !initialSpot.coords));
     setSearchQuery('');
     setSearchResults([]);
     setStatusNote(null);
+    setResolvingLabel(false);
+    reverseReqIdRef.current += 1;
   }, [open, defaultCenter, initialSpot.coords, initialSpot.label]);
-
-  const mapInitialCenter: [number, number] = initialSpot.coords
-    ? [initialSpot.coords.lat, initialSpot.coords.lng]
-    : defaultCenter;
 
   const handleRunSearch = async () => {
     const q = searchQuery.trim();
@@ -128,36 +135,59 @@ export function KomaNaviSpotPickerModal({
     }
   };
 
-  const handleMoveToCurrentLocation = () => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setStatusNote('この環境では現在地取得を利用できません。');
-      return;
+  const applyCurrentLocation = (lat: number, lng: number) => {
+    setLocatingGps(false);
+    const norm = normalizeWorldCoordinates(lat, lng);
+    if (!norm) return;
+    setPickedPin([norm.lat, norm.lng]);
+    mapRef.current?.setView(norm.lat, norm.lng, 16);
+    const reqId = ++reverseReqIdRef.current;
+    if (!labelManuallyEdited || !spotLabel.trim()) {
+      setResolvingLabel(true);
+      void reverseGeocodeWorldwide(norm.lat, norm.lng)
+        .then((resolved) => {
+          if (reverseReqIdRef.current !== reqId) return;
+          if (resolved) setSpotLabel(resolved);
+        })
+        .finally(() => {
+          if (reverseReqIdRef.current === reqId) setResolvingLabel(false);
+        });
     }
+  };
+
+  const handleMoveToCurrentLocation = async () => {
     setLocatingGps(true);
     setStatusNote(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocatingGps(false);
-        const norm = normalizeWorldCoordinates(pos.coords.latitude, pos.coords.longitude);
-        if (!norm) return;
-        setPickedPin([norm.lat, norm.lng]);
-        mapRef.current?.setView(norm.lat, norm.lng, 16);
-        const reqId = ++reverseReqIdRef.current;
-        if (!labelManuallyEdited || !spotLabel.trim()) {
-          setResolvingLabel(true);
-          void reverseGeocodeWorldwide(norm.lat, norm.lng)
-            .then((resolved) => {
-              if (reverseReqIdRef.current !== reqId) return;
-              if (resolved) setSpotLabel(resolved);
-            })
-            .finally(() => {
-              if (reverseReqIdRef.current === reqId) setResolvingLabel(false);
-            });
+    try {
+      if (Capacitor.isNativePlatform()) {
+        let perm = await Geolocation.checkPermissions().catch(() => null);
+        if (perm && perm.location !== 'granted' && perm.coarseLocation !== 'granted') {
+          perm = await Geolocation.requestPermissions().catch(() => null);
         }
-      },
+        if (perm && (perm.location === 'granted' || perm.coarseLocation === 'granted')) {
+          const pos = await Geolocation.getCurrentPosition({
+            enableHighAccuracy: true,
+            timeout: 8000,
+            maximumAge: 30_000,
+          });
+          applyCurrentLocation(pos.coords.latitude, pos.coords.longitude);
+          return;
+        }
+      }
+    } catch {
+      // Fall through to browser geolocation
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocatingGps(false);
+      setStatusNote('現在地を取得できません');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => applyCurrentLocation(pos.coords.latitude, pos.coords.longitude),
       () => {
         setLocatingGps(false);
-        setStatusNote('現在地を取得できません。位置情報の許可か検索を使ってください');
+        setStatusNote('現在地を取得できません');
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 30_000 }
     );
@@ -171,7 +201,7 @@ export function KomaNaviSpotPickerModal({
 
   return (
     <ModalPortal>
-      <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[60]')}>
+      <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[110]')}>
         <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
         <div
           ref={sheet.sheetRef}
@@ -219,7 +249,7 @@ export function KomaNaviSpotPickerModal({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                       e.preventDefault();
                       void handleRunSearch();
                     }
@@ -242,7 +272,7 @@ export function KomaNaviSpotPickerModal({
                   {...presetDrag.handlers}
                   className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 cursor-grab active:cursor-grabbing select-none"
                 >
-                  <span className="text-[11px] font-bold text-[var(--kn-text-muted)] shrink-0">学内目安:</span>
+                  <span className="text-[11px] font-bold text-[var(--kn-text-muted)] shrink-0">学内スポット:</span>
                   {presets.map((preset) => (
                     <button
                       key={preset}
@@ -309,15 +339,15 @@ export function KomaNaviSpotPickerModal({
               data-no-chapter-swipe="strict"
               style={{ touchAction: 'none' }}
               className={`relative w-full rounded-2xl overflow-hidden border border-[var(--kn-border-subtle)] ${
-                sheet.isFullscreen ? 'flex-1 min-h-[320px]' : 'h-[248px]'
+                sheet.isFullscreen ? 'flex-1 min-h-[260px]' : 'h-[248px] shrink-0'
               }`}
             >
               <CampusMapAdapter
                 ref={mapRef}
-                center={mapInitialCenter}
+                center={mapSeedCenter}
                 totalRadiusMeters={0}
                 campusEdgeRadiusMeters={0}
-                radiusMeters={1000}
+                radiusMeters={0}
                 locationSharing={false}
                 pins={[]}
                 activePinId={null}
@@ -333,7 +363,7 @@ export function KomaNaviSpotPickerModal({
                   aria-label="現在地へ移動"
                   title="現在地へ移動"
                   disabled={locatingGps}
-                  onClick={handleMoveToCurrentLocation}
+                  onClick={() => void handleMoveToCurrentLocation()}
                   className="px-2.5 h-8 kn-control bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary font-bold text-[11px] shadow-md flex items-center justify-center gap-1 disabled:opacity-50 smooth-tap"
                 >
                   <AppIcon name="target" className="w-3.5 h-3.5 shrink-0" />
@@ -447,7 +477,7 @@ export function KomaNaviSpotViewerModal({
 
   return (
     <ModalPortal>
-      <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[60]')}>
+      <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[110]')}>
         <div onClick={onClose} className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
         <div
           ref={sheet.sheetRef}
@@ -493,7 +523,7 @@ export function KomaNaviSpotViewerModal({
               data-no-chapter-swipe="strict"
               style={{ touchAction: 'none' }}
               className={`relative w-full rounded-2xl overflow-hidden border border-[var(--kn-border-subtle)] ${
-                sheet.isFullscreen ? 'flex-1 min-h-[320px]' : 'h-[280px]'
+                sheet.isFullscreen ? 'flex-1 min-h-[260px]' : 'h-[280px] shrink-0'
               }`}
             >
               <CampusMapAdapter
@@ -501,7 +531,7 @@ export function KomaNaviSpotViewerModal({
                 center={targetCenter}
                 totalRadiusMeters={0}
                 campusEdgeRadiusMeters={0}
-                radiusMeters={1000}
+                radiusMeters={0}
                 locationSharing={false}
                 pins={[]}
                 activePinId={null}

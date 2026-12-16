@@ -103,6 +103,21 @@ test('HomeBoardChapter and KomaNaviSpotMapModals wire worldwide Furima map picke
   assert.ok(modalsSrc.includes('reverseGeocodeWorldwide'));
   assert.ok(adapterSrc.includes('worldCopyJump'));
 
+  // Picker/viewer must render above fullscreen board compose (z-[100]) and pass radiusMeters={0}
+  assert.ok(modalsSrc.includes("getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[110]')"));
+  assert.ok(modalsSrc.includes('radiusMeters={0}'));
+  assert.ok(!modalsSrc.includes('radiusMeters={1000}'));
+
+  // CampusMapAdapter allows global zoom out and skips bounds/radius circle in freeZoom mode
+  assert.ok(adapterSrc.includes('const minAllowedZoom = isFreeZoom ? 2 : startZoom;'));
+  assert.ok(adapterSrc.includes('maxBounds: isFreeZoom ? undefined : campusBounds'));
+
+  // Furima spot selector box sits inside kn-writing-area after body textarea, not before title input
+  const titleIdx = boardSrc.indexOf('aria-label="タイトル"');
+  const bodyIdx = boardSrc.indexOf('aria-label="本文"');
+  const fleaBoxIdx = boardSrc.indexOf("composeBoard === 'フリマ・譲ります' && (");
+  assert.ok(titleIdx > 0 && bodyIdx > titleIdx && fleaBoxIdx > bodyIdx);
+
   for (const [name, src] of [
     ['HomeBoardChapter.tsx', boardSrc],
     ['KomaNaviSpotMapModals.tsx', modalsSrc],

@@ -1392,7 +1392,7 @@ export function CampusInstagramFeed({
     async (targetUserId: string) => {
       if (!targetUserId || targetUserId === userId) return;
       if (isGuest) {
-        onRequireAuthGate?.('学生をフォローするには、大学のメールアドレスでのログインが必要です。', 'ログインしてフォロー');
+        onRequireAuthGate?.('フォローするには在学生認証が必要です', 'ログインしてフォロー');
         return;
       }
       if (onToggleFollowProp) {
@@ -1408,7 +1408,7 @@ export function CampusInstagramFeed({
         setLocalFollowingIds((prev) =>
           wasFollowing ? [...prev, targetUserId] : prev.filter((id) => id !== targetUserId)
         );
-        onToast?.('フォロー状態の更新に失敗しました');
+        onToast?.('フォローを更新できませんでした');
       }
     },
     [userId, isGuest, onRequireAuthGate, onToggleFollowProp, followingSet, onToast]
@@ -2277,15 +2277,8 @@ export function CampusInstagramFeed({
                 ? 'フォロー中の投稿がありません'
                 : !searchQuery.trim() && (catFilter === 'すべて' || catFilter === 'おすすめ') && !activeTagFilter && !activeSpotFilter
                   ? 'まだ投稿がありません'
-                  : '該当する投稿がありません'}
+                  : '一致する投稿がありません'}
             </div>
-            <p className="text-[12px] text-[var(--kn-text-secondary)]">
-              {catFilter === 'フォロー中'
-                ? '気になる学生をフォローすると、ここに投稿がまとまります。'
-                : !searchQuery.trim() && (catFilter === 'すべて' || catFilter === 'おすすめ') && !activeTagFilter && !activeSpotFilter
-                  ? '最初の投稿でキャンパスの近況をシェアしましょう。'
-                  : '条件を変えて、もう一度探してみてください。'}
-            </p>
           </div>
         ) : (
           <div
@@ -2362,7 +2355,7 @@ export function CampusInstagramFeed({
                   </div>
                   <button
                     type="button"
-                    aria-label="グループ紐づけを解除"
+                    aria-label="グループの添付を外す"
                     onClick={() => setSharedGroupDraft(null)}
                     className="w-7 h-7 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0"
                   >
@@ -3704,7 +3697,7 @@ export function CampusInstagramFeed({
                         setPostMenuId(null);
                         setPendingConfirm({
                           title: 'この投稿を削除しますか？',
-                          message: '削除すると他の学生のタイムラインからも完全に削除されます。',
+                          message: '削除すると他の学生の画面からも消えます。',
                           confirmLabel: '削除する',
                           danger: true,
                           onConfirm: () => {
@@ -3723,7 +3716,7 @@ export function CampusInstagramFeed({
                   setPostMenuId(null);
                   setPendingConfirm({
                     title: 'この投稿を非表示にしますか？',
-                    message: 'あなたのキャンパスフィードからこの投稿を非表示にします。',
+                    message: 'この投稿をフィードから非表示にします。',
                     confirmLabel: '非表示にする',
                     onConfirm: () => {
                       setPendingConfirm(null);
@@ -3771,7 +3764,7 @@ export function CampusInstagramFeed({
                         setPostMenuId(null);
                         setPendingConfirm({
                           title: 'この投稿を通報しますか？',
-                          message: '規約違反の報告を送信します（累計3件で自動非表示になります）。',
+                          message: '規約違反として報告します（3件集まると自動で非表示になります）。',
                           confirmLabel: '通報する',
                           danger: true,
                           onConfirm: () => {

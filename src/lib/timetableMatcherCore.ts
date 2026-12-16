@@ -720,7 +720,7 @@ export async function atomicReplaceTimetablePlan(params: {
           rolledBack: true,
           plans: { ...plans, [activePlan]: backupSnapshot },
           backupCount: backupSnapshot.length,
-          error: res.error ?? 'サーバー保存に失敗したため元の時間割に戻しました。',
+          error: res.error ?? '保存できなかったため元の時間割に戻しました。',
         };
       }
     } catch (err) {
@@ -729,7 +729,7 @@ export async function atomicReplaceTimetablePlan(params: {
         rolledBack: true,
         plans: { ...plans, [activePlan]: backupSnapshot },
         backupCount: backupSnapshot.length,
-        error: err instanceof Error ? err.message : '同期エラーのためロールバックしました。',
+        error: err instanceof Error ? err.message : '同期できなかったため元の時間割に戻しました。',
       };
     }
   }

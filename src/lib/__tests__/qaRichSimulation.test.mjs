@@ -181,7 +181,7 @@ test('Guest tutorial curation, pastel badges, matte-black CTAs, and post-tutoria
   const popupSrc = fs.readFileSync(path.join(repoRoot, 'src/components/GuestEntryPopup.tsx'), 'utf8');
   assert.ok(popupSrc.includes('z-[85]'), 'renders above tutorial HUD and backdrops');
   assert.ok(popupSrc.includes('anim-pop-burst'), 'uses center pop burst motion');
-  assert.ok(popupSrc.includes("{isEntry ? '大学を選んで利用' : '会員登録'}"), 'uses current entry and post-tutorial headlines');
+  assert.ok(popupSrc.includes("{isEntry ? '大学を選ぶ' : '会員登録'}"), 'uses current entry and post-tutorial headlines');
   assert.equal(popupSrc.includes('本当にゲストのまま続けますか'), false, 'removes old wordy headline');
   assert.equal(/transition-all/.test(popupSrc), false, 'no transition-all on GuestEntryPopup');
 

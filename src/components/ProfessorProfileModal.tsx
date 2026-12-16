@@ -37,7 +37,7 @@ const PROF_AXIS_DEFS: { id: ProfAxisId; label: string; shortLabel: string; hint:
   { id: 'responsiveness', label: '質問・連絡のしやすさ', shortLabel: '質問対応', hint: '授業後質問・メール・相談の丁寧さ' },
   { id: 'fairness', label: '採点・評価の公平性', shortLabel: '公平性', hint: 'シラバス基準との一致・一貫性' },
   { id: 'mentoring', label: 'ゼミ・研究指導の丁寧さ', shortLabel: '指導力', hint: '演習・実験・卒論での添削や助言' },
-  { id: 'examPrep', label: '試験・課題の対策しやすさ', shortLabel: '対策容易', hint: '過去問傾向・配布資料・課題負荷のバランス' },
+  { id: 'examPrep', label: '試験・課題の対策しやすさ', shortLabel: '対策しやすさ', hint: '過去問傾向・配布資料・課題負荷のバランス' },
 ];
 
 function loadStoredMap<T>(storageKey: string): Record<string, T> {
@@ -451,9 +451,6 @@ export function ProfessorProfileModal({
                 <h3 className="kn-h2 mt-1.5 truncate">
                   {summary?.professorName ?? professorName}
                 </h3>
-                <p className="kn-meta mt-0.5 truncate">
-                  担当科目の平均実績・5軸評価・指導スタイル推薦
-                </p>
               </div>
               <button
                 type="button"
@@ -474,15 +471,14 @@ export function ProfessorProfileModal({
               <EmptyStateCard
                 borderless
                 emoji="🎓"
-                title="公開講義データがまだありません"
-                description="シラバス・講義評価が登録されると自動で集計されます"
+                title="授業データがまだありません"
               />
             ) : (
               <>
                 {/* 1. Aggregated Course Scores */}
                 <div className="kn-section-card p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">担当講義の総合集計</span>
+                    <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">担当授業の評価まとめ</span>
                     <span className="font-num text-[11px] text-[var(--kn-text-secondary)]">
                       レビュー合計 {summary.totalReviews}件
                     </span>
@@ -508,7 +504,7 @@ export function ProfessorProfileModal({
                 <div className="kn-section-card p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">学習・指導 5軸評価</div>
+                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">5項目評価</div>
                       <div className="text-[11px] text-[var(--kn-text-secondary)]">授業・試験対策・研究指導の5指標</div>
                     </div>
                     <button
@@ -516,7 +512,7 @@ export function ProfessorProfileModal({
                       onClick={() => setRatingFormOpen((v) => !v)}
                       className="px-3 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors smooth-tap"
                     >
-                      {ratingFormOpen ? '完了 ∧' : '★ 5軸を評価'}
+                      {ratingFormOpen ? '完了 ∧' : '★ 評価する'}
                     </button>
                   </div>
 
@@ -581,8 +577,8 @@ export function ProfessorProfileModal({
                 {/* 3. LinkedIn-style Skill Endorsements */}
                 <div className="kn-section-card p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">スキル・指導スタイル推薦</span>
-                    <span className="text-[11px] text-[var(--kn-text-secondary)]">タップで推薦 (+1)</span>
+                    <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">授業の特徴・スタイル</span>
+                    <span className="text-[11px] text-[var(--kn-text-secondary)]">タップで共感 (+1)</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {PROFESSOR_STYLE_TAGS.map((tag, idx) => {

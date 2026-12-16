@@ -57,7 +57,7 @@ export function detectCommunitySafetyViolation(
         category: 'dating_solicitation',
         matchedRule: rule.id,
         message:
-          'コマナビは学習・キャンパス交流専用の非営利コミュニティです。恋愛勧誘・援助交際・性的目的の表現は利用規約により禁止されています。',
+          'コマナビは学習・キャンパス交流専用のコミュニティです。恋愛勧誘・援助交際・性的目的の表現は利用規約により禁止されています。',
       };
     }
   }

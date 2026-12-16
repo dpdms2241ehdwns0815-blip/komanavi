@@ -40,7 +40,7 @@ export function SegmentedTabs<T extends string>({
             key={opt.value}
             type="button"
             aria-pressed={active}
-            data-tutorial-target={opt.tutorialTarget}
+            data-tutorial-target={opt.tutorialTarget || undefined}
             onClick={() => onChange(opt.value)}
             className={`min-h-[44px] py-1.5 px-2.5 rounded-[var(--kn-radius-sm)] text-[12px] leading-[1.35] font-bold min-w-0 truncate whitespace-nowrap text-center transition-colors smooth-tap ${
               active ? activeCls : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'

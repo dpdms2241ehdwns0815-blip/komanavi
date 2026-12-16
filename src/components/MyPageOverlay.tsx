@@ -137,12 +137,12 @@ export function RankSheet({
           <div className="flex items-center justify-between gap-2 pt-1 text-[11px] leading-[1.5]">
             <span className="text-[var(--kn-text-secondary)]">
               {lastRankDelta === 'promoted'
-                ? '▲ コミュニティ貢献により自動昇格しました'
+                ? '▲ 活動に応じてランクが上がりました'
                 : lastRankDelta === 'demoted'
-                  ? '▼ 他学生の活動増・未活動により自動降格しました'
+                  ? '▼ 最近の活動状況によりランクが下がりました'
                   : rankData.demotionRisk
-                    ? `要注意: 降格ラインまで余裕 ${rankData.demotionMarginPct}%`
-                    : `維持ライン余裕 +${rankData.demotionMarginPct}%`}
+                    ? `ランク維持まであと ${rankData.demotionMarginPct}%`
+                    : `ランク維持 +${rankData.demotionMarginPct}%`}
             </span>
           </div>
         </div>
@@ -484,7 +484,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
     const startScan = async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
-          setQrScanStatus('この環境ではライブカメラQRスキャンに非対応です。「QR画像読取」をご利用ください。');
+          setQrScanStatus('カメラでスキャンできません。「画像から読み取る」を使ってください');
           setQrCameraOn(false);
           return;
         }
@@ -528,7 +528,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         rafId = window.requestAnimationFrame(tick);
       } catch {
         if (disposed) return;
-        setQrScanStatus('カメラを起動できません。権限確認か「QR画像読取」を使ってください');
+        setQrScanStatus('カメラを起動できません。権限を確認するか「画像から読み取る」を使ってください');
         setQrCameraOn(false);
       }
     };
@@ -814,15 +814,12 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               <div className="pt-2 border-t border-[var(--kn-border-subtle)] space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold text-[var(--kn-text-primary)]">
-                    ゲスト所属設定（いつでも変更可）
-                  </span>
-                  <span className="text-[11px] font-semibold text-[var(--kn-text-muted)]">
-                    登録後に自動引き継ぎ
+                    所属大学・入学年度
                   </span>
                 </div>
                 <div className="grid w-full min-w-0 max-w-full grid-cols-2 gap-2">
                   <select
-                    aria-label="ゲスト所属大学"
+                    aria-label="所属大学"
                     value={props.uni}
                     onChange={(e) => {
                       const nextUni = e.target.value as UniversityName;
@@ -842,7 +839,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     ))}
                   </select>
                   <select
-                    aria-label="ゲスト入学年度"
+                    aria-label="入学年度"
                     value={String(props.guestAdmissionYear ?? 2026)}
                     onChange={(e) => {
                       const yrNum = Number(e.target.value) || 2026;
@@ -875,9 +872,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         >
           <div>
             <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">マイAI API 連携</div>
-            <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
-              APIキーを登録すると、マイAIと画像解析が使えます
-            </p>
           </div>
           <div className="grid w-full min-w-0 max-w-full grid-cols-2 gap-1.5">
             {([
@@ -908,7 +902,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               rel="noopener noreferrer"
               className="w-full min-w-0 max-w-full py-2 px-3 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-semibold flex items-center justify-between smooth-tap"
             >
-              <span className="min-w-0 [overflow-wrap:anywhere]">Gemini APIキーを無料で取得（Google AI Studio）</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">Gemini APIキーを取得（Google AI Studio）</span>
               <span className="shrink-0">↗</span>
             </a>
           )}
@@ -934,7 +928,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         <div className="kn-section-card w-full min-w-0 max-w-full box-border p-4">
           <div className="flex w-full min-w-0 max-w-full items-center justify-between gap-2 mb-2.5">
             <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-              <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">落書きアバター · No.01〜No.35</div>
+              <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">イラストアイコン · No.01〜No.35</div>
               <div className="text-[11px] text-[var(--kn-text-secondary)]">
                 現在: {props.customPhotoUrl ? 'アップロード写真' : `No.${curDoodle.no} ${curDoodle.name}`}
               </div>
@@ -1012,7 +1006,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             <div className="px-4 py-3.5 flex items-center justify-between gap-3">
               <div>
                 <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">画像キャッシュ</div>
-                <div className="text-[11px] text-[var(--kn-text-secondary)]">端末に保存されたサムネイルを削除します</div>
               </div>
               <button
                 type="button"
@@ -1156,7 +1149,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 onClick={() => (props.onStartInteractiveTutorial ?? props.onReplayTutorial)?.()}
                 className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
               >
-                <span className="font-semibold text-[var(--kn-text-primary)]">インタラクティブチュートリアル</span>
+                <span className="font-semibold text-[var(--kn-text-primary)]">使い方ガイド</span>
                 <span className="flex items-center gap-1.5">
                   {typeof props.tutorialCompletedCount === 'number' && typeof props.tutorialTotalCount === 'number' && (
                     <span className="font-num px-2 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]">
@@ -1170,7 +1163,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             {props.onExportBackup && (
               <div className="px-4 py-3.5 flex items-center justify-between gap-2">
                 <div>
-                  <div className="font-medium text-[var(--kn-text-primary)]">ローカルデータバックアップ</div>
+                  <div className="font-medium text-[var(--kn-text-primary)]">データバックアップ</div>
                   <div className="text-[11px] text-[var(--kn-text-secondary)]">JSONで保存・復元</div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -1245,7 +1238,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       <ConfirmDialog
         open={confirmLogout}
         title="ログアウトしますか？"
-        message="時間割やプロフィールデータはそのまま保持されます。次回ログイン時にすぐ復元できます。"
+        message="時間割やプロフィールは保持されます。"
         confirmLabel="ログアウトする"
         onCancel={() => setConfirmLogout(false)}
         onConfirm={() => {
@@ -1641,7 +1634,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                       onClick={() => {
                         const parsed = parseFriendInvitePayload(qrLinkInput);
                         if (!parsed) {
-                          setQrScanStatus('有効な招待リンクを確認してください');
+                          setQrScanStatus('有効な招待リンクではありません');
                           return;
                         }
                         props.onQrFriendAdded(parsed);
@@ -1852,12 +1845,12 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 {props.onToggleAcademicNoticePush && (
                   <div className="px-4 py-3.5 flex items-center justify-between gap-3">
                     <div>
-                      <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">大学学事お知らせ通知</div>
+                      <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">大学からのお知らせ</div>
                       <div className="text-[11px] text-[var(--kn-text-secondary)]">休講・教室変更・履修・試験</div>
                     </div>
                     <SettingsToggleSwitch
                       checked={props.academicNoticePush !== false}
-                      label="大学学事お知らせ通知"
+                      label="大学からのお知らせ"
                       onToggle={props.onToggleAcademicNoticePush}
                     />
                   </div>

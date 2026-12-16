@@ -201,7 +201,7 @@ export async function uploadChatMediaFile(params: {
           size: payloadBlob.size,
           mimeType: payloadMime,
           mode,
-          error: err instanceof Error && err.message ? '画像の形式変換に失敗しました（別の写真でお試しください）' : '画像の読み込みに失敗しました',
+          error: err instanceof Error && err.message ? 'この写真は読み込めませんでした。別の写真を選んでください' : '画像を読み込めませんでした',
         };
       }
     }

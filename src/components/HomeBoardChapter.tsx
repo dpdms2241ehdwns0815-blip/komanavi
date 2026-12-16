@@ -445,14 +445,18 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const [fleaPickerOpen, setFleaPickerOpen] = useState(false);
   const [viewingFleaSpot, setViewingFleaSpot] = useState<{ label: string; coords: FleaSpotCoords | null } | null>(null);
   const fleaPresetDrag = useHorizontalDragScroll();
+  const propMapLat = props.mapCenter?.[0];
+  const propMapLng = props.mapCenter?.[1];
   const defaultMapCenter = useMemo<[number, number]>(
     () =>
       resolveDefaultMapCenterFromCampuses(
         getUniversityMeta(props.uni).campuses,
         props.assignedCampus,
-        props.mapCenter
+        typeof propMapLat === 'number' && typeof propMapLng === 'number'
+          ? [propMapLat, propMapLng]
+          : undefined
       ),
-    [props.uni, props.assignedCampus, props.mapCenter]
+    [props.uni, props.assignedCampus, propMapLat, propMapLng]
   );
   const draftKey = boardDraftScope + '.' + composeBoard;
   const [composeTitle, setComposeTitle] = useDraftText(draftKey + '.title');
@@ -648,14 +652,14 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       setComposeImages((prev) =>
         prev.map((item) =>
           item.localId === localId
-            ? { ...item, status: 'error', error: outcome.error || 'アップロード失敗' }
+            ? { ...item, status: 'error', error: outcome.error || '送信できませんでした' }
             : item
         )
       );
     } catch {
       setComposeImages((prev) =>
         prev.map((item) =>
-          item.localId === localId ? { ...item, status: 'error', error: 'アップロード失敗' } : item
+          item.localId === localId ? { ...item, status: 'error', error: '送信できませんでした' } : item
         )
       );
     }
@@ -729,11 +733,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       return;
     }
     if (composeImages.some((item) => item.status === 'uploading')) {
-      props.onToast('画像のアップロード完了をお待ちください');
+      props.onToast('画像の読み込みが終わるまでお待ちください');
       return;
     }
     if (composeImages.some((item) => item.status === 'error')) {
-      props.onToast('失敗した画像を再試行または削除してください');
+      props.onToast('読み込めなかった画像を再試行するか削除してください');
       return;
     }
 
@@ -1727,14 +1731,14 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 if (authorStaffRole === 'manager') {
                   return (
                     <span className="px-1.5 py-0.5 rounded bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[11px] font-semibold shrink-0">
-                      主マネ
+                      管理人
                     </span>
                   );
                 }
                 if (authorStaffRole === 'sub_manager') {
                   return (
                     <span className="px-1.5 py-0.5 rounded kn-chat-sub-manager text-[11px] font-semibold shrink-0">
-                      副マネ
+                      副管理人
                     </span>
                   );
                 }
@@ -2619,11 +2623,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   {miniMetaMap[activeBoardRoom] && (
                     <div className="flex items-center gap-1.5 mt-0.5 flex-wrap text-[12px] text-[var(--kn-text-secondary)]">
                       <span className="font-medium truncate max-w-[130px]">
-                        主マネ {miniMetaMap[activeBoardRoom].managerName}
+                        管理人 {miniMetaMap[activeBoardRoom].managerName}
                       </span>
                       {(miniMetaMap[activeBoardRoom].subManagerNames?.length ?? 0) > 0 && (
                         <span className="px-1.5 py-0.5 kn-tag kn-chat-sub-manager shrink-0">
-                          副マネ {miniMetaMap[activeBoardRoom].subManagerNames?.length}
+                          副管理人 {miniMetaMap[activeBoardRoom].subManagerNames?.length}
                         </span>
                       )}
                       <span className="truncate">
@@ -2962,8 +2966,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                 <SheetGrabberBar grabberProps={allNoticesSheet.grabberProps} isFullscreen={allNoticesSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <h3 className="kn-title">キャンパスお知らせ・学校便利情報</h3>
-                    <p className="kn-meta mt-0.5">学食・学年暦・シャトルバス・交通・休講をまとめて確認</p>
+                    <h3 className="kn-title">キャンパスお知らせ・学内ガイド</h3>
                   </div>
                   <button
                     type="button"
@@ -3009,7 +3012,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   if (list.length === 0) {
                     return (
                       <div className="kn-card-subtle py-10 px-4 text-center text-[13px] text-[var(--kn-text-secondary)]">
-                        該当するお知らせはありません
+                        お知らせはまだありません
                       </div>
                     );
                   }
@@ -3530,75 +3533,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       </div>
                     </div>
                   )}
-                  {composeBoard === 'フリマ・譲ります' && (
-                    <div className="rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] border-0 p-3 space-y-2.5 shrink-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[12px] font-bold text-[var(--kn-text-primary)] inline-flex items-center gap-1.5">
-                          <AppIcon name="pinOutline" className="w-3.5 h-3.5 shrink-0" />
-                          <span>手渡しスポット</span>
-                        </span>
-                        {composeFleaCoords && (
-                          <span className="font-num text-[11px] text-[var(--kn-text-secondary)]">
-                            {formatCoordsSummary(composeFleaCoords)}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setFleaPickerOpen(true)}
-                          className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
-                        >
-                          <AppIcon name="map" className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">
-                            {composeFleaCoords ? 'コマナビマップで場所を変更' : 'コマナビマップで場所を指定'}
-                          </span>
-                        </button>
-                        {composeFleaCoords && (
-                          <button
-                            type="button"
-                            onClick={() => setComposeFleaCoords(null)}
-                            className="px-2.5 py-2 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 smooth-tap"
-                          >
-                            ピン解除
-                          </button>
-                        )}
-                      </div>
-
-                      <div
-                        {...fleaPresetDrag.handlers}
-                        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 cursor-grab active:cursor-grabbing select-none"
-                      >
-                        {FLEA_MEETUP_SPOTS.map((spot) => (
-                          <button
-                            key={spot}
-                            type="button"
-                            onClick={() => {
-                              setComposeFleaSpot(spot);
-                              setComposeFleaCoords(null);
-                            }}
-                            className={`px-2.5 py-1 kn-control text-[11px] font-semibold border shrink-0 transition smooth-tap ${
-                              !composeFleaCoords && composeFleaSpot === spot
-                                ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                                : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] hover:border-[var(--kn-border-strong)]'
-                            }`}
-                          >
-                            {spot}
-                          </button>
-                        ))}
-                      </div>
-
-                      <input
-                        type="text"
-                        maxLength={48}
-                        value={composeFleaSpot}
-                        onChange={(e) => setComposeFleaSpot(e.target.value)}
-                        placeholder="手渡しスポット名を入力"
-                        className="kn-input w-full px-3 py-2 text-[13px] font-semibold"
-                      />
-                    </div>
-                  )}
                   <div
                     className={`kn-writing-area overflow-hidden divide-y divide-[var(--kn-border-subtle)] focus-within:border-[var(--kn-border-focus)] focus-within:bg-[var(--kn-surface)] transition flex flex-col ${
                       composeSheet.isFullscreen ? 'flex-1 min-h-[240px]' : ''
@@ -3636,6 +3570,75 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         composeSheet.isFullscreen ? 'flex-1 min-h-[180px] px-4 py-4 text-[14px]' : 'px-4 py-3 text-[14px]'
                       }`}
                     />
+                    {composeBoard === 'フリマ・譲ります' && (
+                      <div className="pt-3.5 pb-1 space-y-2.5 shrink-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[12px] font-bold text-[var(--kn-text-primary)] inline-flex items-center gap-1.5">
+                            <AppIcon name="pinOutline" className="w-3.5 h-3.5 shrink-0" />
+                            <span>手渡しスポット</span>
+                          </span>
+                          {composeFleaCoords && (
+                            <span className="font-num text-[11px] text-[var(--kn-text-secondary)]">
+                              {formatCoordsSummary(composeFleaCoords)}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setFleaPickerOpen(true)}
+                            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
+                          >
+                            <AppIcon name="map" className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">
+                              {composeFleaCoords ? 'コマナビマップで場所を変更' : 'コマナビマップで場所を指定'}
+                            </span>
+                          </button>
+                          {composeFleaCoords && (
+                            <button
+                              type="button"
+                              onClick={() => setComposeFleaCoords(null)}
+                              className="px-2.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 smooth-tap"
+                            >
+                              ピン解除
+                            </button>
+                          )}
+                        </div>
+
+                        <div
+                          {...fleaPresetDrag.handlers}
+                          className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 cursor-grab active:cursor-grabbing select-none"
+                        >
+                          {FLEA_MEETUP_SPOTS.map((spot) => (
+                            <button
+                              key={spot}
+                              type="button"
+                              onClick={() => {
+                                setComposeFleaSpot(spot);
+                                setComposeFleaCoords(null);
+                              }}
+                              className={`px-2.5 py-1 kn-control text-[11px] font-semibold border shrink-0 transition smooth-tap ${
+                                !composeFleaCoords && composeFleaSpot === spot
+                                  ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                                  : 'bg-[var(--kn-surface-subtle)] border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] hover:border-[var(--kn-border-strong)]'
+                              }`}
+                            >
+                              {spot}
+                            </button>
+                          ))}
+                        </div>
+
+                        <input
+                          type="text"
+                          maxLength={48}
+                          value={composeFleaSpot}
+                          onChange={(e) => setComposeFleaSpot(e.target.value)}
+                          placeholder="手渡しスポット名を入力"
+                          className="kn-input w-full !px-3 py-2 text-[13px] font-semibold"
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <div className="kn-count">タイトル {composeTitle.length}/48　本文 {composeBody.length}文字</div>
@@ -4229,9 +4232,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                           <p className="text-[13px] font-medium text-[var(--kn-text-secondary)]">
                             まだコメントはありません
                           </p>
-                          <p className="text-[12px] text-[var(--kn-text-muted)]">
-                            最初のコメントを投稿してみましょう
-                          </p>
                         </div>
                       ) : (
                         (() => {
@@ -4539,7 +4539,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   ? [
                       {
                         key: 'staffDelete',
-                        label: 'スタッフ管理削除',
+                        label: '管理者として削除',
                         tone: 'danger' as const,
                         onClick: () => {
                           setCardActionMenuId(null);
@@ -4552,7 +4552,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   ? [
                       {
                         key: 'banAuthor',
-                        label: authorBanned ? '書込制限を解除' : 'この板で書込制限',
+                        label: authorBanned ? '書き込み制限を解除' : 'この板で書き込みを制限',
                         onClick: () => {
                           const prevBanned = boardMiniMeta.bannedAuthorNames ?? [];
                           const nextBanned = authorBanned
@@ -4576,7 +4576,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             ? [
                 {
                   key: 'fleaStatus',
-                  label: '取引ステータスを切り替え',
+                  label: '取引状況を切り替え',
                   badge: normalizeFleaPostStatus(p.fleaStatus),
                   onClick: () => {
                     props.onCycleFleaStatus?.(p.id);
@@ -4595,7 +4595,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     setCardActionMenuId(null);
                     setPendingConfirm({
                       title: 'この投稿を削除しますか？',
-                      message: 'あなたが投稿したスレッドとコメントを完全に削除します。',
+                      message: 'この投稿とコメントを完全に削除します。',
                       confirmLabel: '削除する',
                       danger: true,
                       onConfirm: () => {
@@ -4627,7 +4627,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     setCardActionMenuId(null);
                     setPendingConfirm({
                       title: 'この投稿を通報しますか？',
-                      message: '不適切な投稿としてコミュニティ運営・モデレーションへ報告します。',
+                      message: '不適切な投稿として運営に報告します。',
                       confirmLabel: '通報する',
                       danger: true,
                       onConfirm: () => {
@@ -4651,7 +4651,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     setCardActionMenuId(null);
                     setPendingConfirm({
                       title: `${p.author}さんをブロックしますか？`,
-                      message: '今後この投稿者の投稿がタイムラインに表示されなくなります。',
+                      message: '今後この投稿者の投稿は表示されなくなります。',
                       confirmLabel: 'ブロックする',
                       danger: true,
                       onConfirm: () => {

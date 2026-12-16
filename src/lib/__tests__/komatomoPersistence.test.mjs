@@ -242,7 +242,7 @@ test('page.tsx and KomaTomoChapter.tsx wire remote.myKomaProfile hydration, logo
 
   assert.match(pageSrc, /if \(remote\.myKomaProfile\) \{[\s\S]*?setMyPhotos\(mk\.photos\)/);
   assert.match(pageSrc, /setMyQaAnswers\(mk\.qa\)/);
-  assert.match(pageSrc, /コマ友プロフィールのサーバー保存に失敗しました/);
+  assert.match(pageSrc, /プロフィールを保存できませんでした/);
   assert.match(komaSrc, /myQaAnswers\?:\s*Array<\{ q: string; a: string \}>/);
   assert.match(komaSrc, /setGatePhotos\(props\.myPhotos\.filter/);
   assert.match(komaSrc, /setDraftPhotos\(props\.myPhotos\)/);

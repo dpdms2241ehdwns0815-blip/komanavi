@@ -266,7 +266,7 @@ export function ClubManagerModal({
               <div className="kn-section-card p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">人数定員（無制限可）</div>
+                    <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">定員（上限なし可）</div>
                     <div className="text-[11px] text-[var(--kn-text-muted)]">グループメンバーの上限人数</div>
                   </div>
                   <button
@@ -313,7 +313,7 @@ export function ClubManagerModal({
                   <div>
                     <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">参加承認制</div>
                     <div className="text-[11px] text-[var(--kn-text-muted)]">
-                      {joinApprovalRequired ? 'マネージャー確認後にトーク参加' : 'プロフィール入力で即参加'}
+                      {joinApprovalRequired ? 'マネージャー確認後にトーク参加' : '申請なしですぐ参加'}
                     </div>
                   </div>
                   <button
@@ -333,7 +333,7 @@ export function ClubManagerModal({
                   <div>
                     <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">新規参加募集</div>
                     <div className="text-[11px] text-[var(--kn-text-muted)]">
-                      {recruitmentClosed ? '新規入室を一時停止中' : '新規メンバーを受け入れ中'}
+                      {recruitmentClosed ? '新規入室を一時停止中' : '新しいメンバーを受付中'}
                     </div>
                   </div>
                   <button
@@ -353,7 +353,7 @@ export function ClubManagerModal({
               <div className="kn-section-card p-3.5 space-y-2.5">
                 {isArchived ? (
                   <div className="w-full py-2.5 px-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] text-[12px] font-semibold text-[var(--kn-text-secondary)] text-center">
-                    このグループは運営終了（アーカイブ）済みです
+                    このグループは終了済みです
                   </div>
                 ) : (
                   <button
@@ -362,7 +362,7 @@ export function ClubManagerModal({
                     onClick={onArchiveClub}
                     className="w-full py-2.5 rounded-2xl bg-[#FFEEEE] hover:bg-[#FFE0E2] text-[12.5px] font-bold text-[#BC1B2A] disabled:opacity-45 transition-colors smooth-tap"
                   >
-                    このグループを運営終了（アーカイブ）にする
+                    このグループを終了する
                   </button>
                 )}
 
@@ -423,7 +423,7 @@ export function ClubManagerModal({
               {/* Active Member Management */}
               <div className="space-y-2">
                 <div className="px-1 text-[12px] font-bold text-[var(--kn-text-secondary)]">
-                  参加メンバー管理 ({members.length}名) · マネージャー専用表示
+                  メンバー管理 ({members.length}名)
                 </div>
                 <div className="kn-section-card divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
                   {members.map((m) => {

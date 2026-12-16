@@ -439,7 +439,7 @@ export function ClubDetailView({
         <button
           type="button"
           onClick={onToggleInterest}
-          aria-label="関心グループに追加"
+          aria-label="お気に入りに追加"
           className={`px-3 py-2.5 rounded-2xl border flex flex-col items-center justify-center min-w-[56px] shrink-0 smooth-tap ${
             room.interestedByMe
               ? 'bg-[var(--kn-surface)] border-[#191F28] text-ink-primary'
@@ -456,7 +456,7 @@ export function ClubDetailView({
             onClick={onOpenChat}
             className="flex-1 min-w-0 py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-sm truncate smooth-tap"
           >
-            全体トークルームへ ({room.messages.length})
+            グループトークへ ({room.messages.length})
           </button>
         ) : closed || remaining === 0 ? (
           <button

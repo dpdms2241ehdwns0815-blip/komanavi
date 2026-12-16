@@ -2,6 +2,11 @@ import { withRequestTimeout } from '@/lib/requestTimeout';
 import { resolvePublicAppOrigin } from '@/lib/appUrl';
 import { invalidateCachedStoragePrefix } from '@/lib/localJsonCache';
 import { LOCAL_CHAT_DB_NAME, clearLocalChatHotCache } from '@/lib/localChatStore';
+import {
+  applyKakaoReinstallDmPolicy,
+  getOrInitChatDeviceAnchorMs,
+  type PolicyDmRoomMeta,
+} from '@/lib/chatReinstallPolicy';
 import type { Session } from '@supabase/supabase-js';
 import {
   collectNonAnonymousAuthorIds,
@@ -1766,7 +1771,17 @@ export async function fetchRemoteWorkspace(
     msgsByRoom.set(m.room_id, list);
   }
 
-  const dmThreads: DmThread[] = roomsData
+  const dmRoomMetaById = new Map<string, PolicyDmRoomMeta>(
+    roomsData.map((r) => [
+      r.id,
+      {
+        createdAtIso: r.created_at,
+        myLastReadAtMs: myLastReadAtByRoom.get(r.id) ?? 0,
+        isAnonFleaRoom: anonymousPeerRoomIds.has(r.id),
+      },
+    ])
+  );
+  const rawDmThreads: DmThread[] = roomsData
     .filter((r) => r.room_type !== 'komatomo')
     .map((r, idx) => {
       const msgs = sortMessagesChronologically(msgsByRoom.get(r.id) ?? []);
@@ -1835,6 +1850,12 @@ export async function fetchRemoteWorkspace(
         messages: msgs,
       };
     });
+  const chatDeviceAnchorMs = getOrInitChatDeviceAnchorMs(userId);
+  const dmThreads: DmThread[] = applyKakaoReinstallDmPolicy({
+    threads: rawDmThreads,
+    metaByRoomId: dmRoomMetaById,
+    anchorMs: chatDeviceAnchorMs,
+  });
 
   const komaLikedSet = new Set((komaLikesRes.data ?? []).map((l) => l.to_user_id));
   const komaRows = (komaRes.data ?? []) as Array<{

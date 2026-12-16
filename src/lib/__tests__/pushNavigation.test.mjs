@@ -141,6 +141,20 @@ test('4. Push token registration syncs permPush, falls back to OS permission, av
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   assert.ok(pageSrc.includes('applyPushNavigationRef'), 'Must keep window push listeners stably mounted across state updates');
   assert.ok(pageSrc.includes('pendingDmCreationRef.current.has(threadId)'), 'Must await pending room creation before syncing DM & push');
+  assert.equal(
+    pageSrc.includes("if (states.push !== 'prompt') setPermPush(states.push === 'granted')"),
+    false,
+    'MyPage OS permission sync must never re-enable an explicitly disabled push toggle'
+  );
+  assert.ok(
+    pageSrc.includes("if (states.push === 'denied' && !pushToggleBusyRef.current) setPermPush(false)"),
+    'MyPage OS permission sync should turn OFF permPush only when OS permission is denied'
+  );
+  assert.equal(
+    /resolveNativePushPermissionGranted\(\)\.then\(\(osGranted\)\s*=>\s*\{[\s\S]{0,160}setPermPush\(true\)/.test(pageSrc),
+    false,
+    'OS permission check must never force permPush back to true when user toggled push OFF'
+  );
 
   const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
   assert.ok(komaSrc.includes('onRemoteThreadReady'), 'koma_match push must wait for thread/status persistence');

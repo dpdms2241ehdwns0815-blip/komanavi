@@ -140,11 +140,6 @@ export function CampusFollowListSheet({
                 <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">
                   {kind === 'following' ? 'フォロー中のユーザーはいません' : 'フォロワーはまだいません'}
                 </div>
-                <p className="text-[12px] text-[var(--kn-text-muted)]">
-                  {kind === 'following'
-                    ? 'キャンパスフィードから気になる学生をフォローできます'
-                    : '投稿やプロフィールを通じて同じ大学の学生とつながれます'}
-                </p>
               </div>
             ) : (
               items.map((person) => {

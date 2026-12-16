@@ -156,7 +156,7 @@ const PERMISSION_ITEMS = [
     key: 'microphone' as const,
     icon: 'mic' as const,
     title: 'マイク',
-    desc: 'ボイスメッセージ収録',
+    desc: 'ボイスメッセージの録音',
   },
 ];
 
@@ -399,7 +399,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     if (osState === 'denied') {
       const opened = await openNativeAppSettings();
       if (opened) {
-        props.onToast('端末の設定画面から権限をオンにしてお戻りください');
+        props.onToast('端末の設定から許可をオンにして戻ってください');
         return;
       }
     }
@@ -428,7 +428,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     e.preventDefault();
     if (loginLoading) return;
     if (isTurnstileConfigured() && !turnstileToken) {
-      setLoginError('セキュリティ確認（CAPTCHA）の完了をお待ちください。');
+      setLoginError('セキュリティ確認を完了してください');
       return;
     }
     setLoginError(null);
@@ -457,7 +457,7 @@ export function OnboardingView(props: OnboardingViewProps) {
   const triggerSendPasswordResetCode = async () => {
     if (forgotPwSending || forgotPwResendLeft > 0) return;
     if (isTurnstileConfigured() && !forgotPwTurnstileToken) {
-      setForgotPwError('セキュリティ確認（CAPTCHA）の完了をお待ちください。');
+      setForgotPwError('セキュリティ確認を完了してください');
       return;
     }
     setForgotPwError(null);
@@ -479,7 +479,7 @@ export function OnboardingView(props: OnboardingViewProps) {
       setForgotPwTurnstileToken(null);
       setForgotPwTurnstileResetSignal((n) => n + 1);
     }
-    props.onToast('再設定依頼を受け付けました。登録済みの場合、コードが届きます');
+    props.onToast('登録済みのメールアドレスに確認コードを送りました');
   };
 
   const handleSendPasswordReset = async (e: React.FormEvent) => {
@@ -606,7 +606,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     }
     if (otpSending || resendLeft > 0) return;
     if (isTurnstileConfigured() && !turnstileToken) {
-      setOtpError('セキュリティ確認（CAPTCHA）の完了をお待ちください。');
+      setOtpError('セキュリティ確認を完了してください');
       return;
     }
     setOtpSending(true);
@@ -619,7 +619,7 @@ export function OnboardingView(props: OnboardingViewProps) {
       setOtpSending(false);
       setCooldownDaysLeft(cd.daysLeft ?? 30);
       setOtpError(
-        `退会後30日間は同じメールアドレスでの新規再登録はできません（残り${cd.daysLeft ?? 30}日）。`
+        `退会から30日間は同じメールで再登録できません（あと${cd.daysLeft ?? 30}日）`
       );
       return;
     }
@@ -679,7 +679,7 @@ export function OnboardingView(props: OnboardingViewProps) {
         setOtpError(null);
       }
     } else if (res.ok) {
-      props.onToast(`${OTP_LENGTH}桁コードをコピーしてから貼り付けてください`);
+      props.onToast(`${OTP_LENGTH}桁のコードをコピーしてから貼り付けてください`);
     } else if (res.error) {
       props.onToast(res.error);
     }
@@ -711,7 +711,7 @@ export function OnboardingView(props: OnboardingViewProps) {
         setTurnstileResetSignal((n) => n + 1);
       }
       if (pwRes.accountAlreadyExists) {
-        setLoginError(pwRes.error ?? 'このメールアドレスは既に登録されています。ログイン画面または「パスワードをお忘れですか？」をご利用ください。');
+        setLoginError(pwRes.error ?? '登録済みのメールアドレスです。ログインまたはパスワード再設定をお試しください');
         setAuthMode('login');
         return;
       }
@@ -1135,7 +1135,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                   className="kn-input w-full px-3.5 py-2.5 text-[14px] font-semibold rounded-[12px]"
                 />
                 <p className="text-[11px] text-[var(--kn-text-muted)] leading-relaxed">
-                  ※ 掲示板の「匿名投稿」では表示されません。あとからマイページでいつでも変更できます。
+                  匿名投稿では表示されません
                 </p>
               </div>
 
@@ -1193,11 +1193,6 @@ export function OnboardingView(props: OnboardingViewProps) {
                         <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">
                           {props.customPhotoUrl ? '写真を変更する' : 'ライブラリから写真を選ぶ'}
                         </div>
-                        <div className="text-[12px] text-[var(--kn-text-secondary)] mt-0.5 leading-snug">
-                          {props.customPhotoUrl
-                            ? 'タップして別の写真をアップロードできます'
-                            : '「基本アイコン」から35種類のイラストも選べます'}
-                        </div>
                       </div>
                       <input
                         ref={profilePhotoInputRef}
@@ -1214,7 +1209,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                           if (avatarDataUrl) {
                             props.onUploadPhoto(avatarDataUrl);
                           } else {
-                            props.onToast?.('画像の読み込みに失敗しました。別の画像をお試しください');
+                            props.onToast?.('画像を読み込めませんでした。別の写真を選んでください');
                           }
                         }}
                       />
@@ -1592,7 +1587,7 @@ export function OnboardingView(props: OnboardingViewProps) {
             <div className="relative w-full max-w-[320px] rounded-[var(--kn-radius-sheet)] bg-[var(--kn-surface)] p-6 shadow-[var(--kn-shadow-sheet)] flex flex-col items-center gap-3 anim-pop-burst">
               <UserAvatar doodleIdx={defaultIconNoticeIdx} sizeClass="w-20 h-20" />
               <h2 id="default-icon-notice-title" className="text-[16px] font-bold text-[var(--kn-text-primary)] text-center">
-                基本アイコンが選択されました！
+                基本アイコンを選択しました
               </h2>
               <div className="w-full flex flex-col gap-2 pt-1">
                 <button
@@ -1646,8 +1641,8 @@ export function OnboardingView(props: OnboardingViewProps) {
                   </h2>
                   <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed break-words [word-break:normal] whitespace-normal">
                     {forgotPwSent
-                      ? '6桁コードを送りました（10分有効）'
-                      : '登録済みの大学メールに6桁コードを送ります（10分有効）'}
+                      ? '6桁のコードを送りました（有効期限10分）'
+                      : '登録済みの大学メールに6桁のコードを送ります'}
                   </p>
                 </div>
                 <button
@@ -1877,9 +1872,6 @@ export function OnboardingView(props: OnboardingViewProps) {
                   <h2 id="onboarding-perm-title" className="text-[16px] font-bold text-[var(--kn-text-primary)]">
                     アプリ権限設定
                   </h2>
-                  <p className="text-[12px] text-[var(--kn-text-secondary)] mt-0.5 break-words [word-break:normal] whitespace-normal">
-                    休講通知や写真保存に使う権限を確認・設定できます
-                  </p>
                 </div>
                 <button
                   type="button"
@@ -1974,7 +1966,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                 メール認証が完了しました
               </h3>
               <p className="mt-2 text-[13px] text-[var(--kn-text-secondary)] leading-relaxed">
-                在学生の確認ができました。続いてパスワードを設定して登録を完了しましょう。
+                パスワードを設定して登録を完了してください
               </p>
               <button
                 type="button"
@@ -2001,7 +1993,7 @@ export function OnboardingView(props: OnboardingViewProps) {
               detail: payload.detail,
               contactEmail: payload.contactEmail,
             });
-            props.onToast('法務窓口へ受付しました');
+            props.onToast('窓口で受け付けました');
             return receiptId;
           }}
         />

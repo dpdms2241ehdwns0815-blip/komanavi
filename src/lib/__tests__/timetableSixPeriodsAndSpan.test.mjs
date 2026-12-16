@@ -171,7 +171,7 @@ test('TimetableChapter, CourseSearchSheet, TimetableImportModal, and komanaviSer
 
   assert.ok(constants.includes('num: 6'), 'PERIODS must include 6限');
   assert.ok(ttChapter.includes('computeVisiblePeriodCount(courses)'));
-  assert.ok(ttChapter.includes('手入力で1秒登録'));
+  assert.ok(ttChapter.includes('手入力で追加'));
   assert.ok(ttChapter.includes('minmax(50px, 1fr)'));
   assert.ok(searchSheet.includes('manualSpanPeriods') && searchSheet.includes('手入力'));
   assert.ok(importModal.includes('quickSpanPeriods') && importModal.includes('手入力で追加'));

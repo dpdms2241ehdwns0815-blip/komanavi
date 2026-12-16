@@ -94,8 +94,7 @@ export function GpaSimulatorModal({
             <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-[16px] font-bold text-[var(--kn-text-primary)] truncate">単位・GPA詳細シミュレーター</h3>
-                <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 truncate">大学別GPA尺度・卒業要件・CAP・目標逆算</p>
+                <h3 className="text-[16px] font-bold text-[var(--kn-text-primary)] truncate">単位・GPAシミュレーター</h3>
               </div>
               <button
                 type="button"
@@ -159,7 +158,7 @@ export function GpaSimulatorModal({
                   <span className="text-[11px] font-normal text-[var(--kn-text-muted)]">/{settings.capLimit}</span>
                 </div>
                 <div className="font-num text-[11px] text-[var(--kn-text-muted)]">
-                  {registeredCredits > settings.capLimit ? 'CAP超過警告' : '上限内'}
+                  {registeredCredits > settings.capLimit ? '上限オーバー' : '上限内'}
                 </div>
               </div>
             </div>
@@ -172,7 +171,7 @@ export function GpaSimulatorModal({
                     半期CAP上限{capBasisLabel ? ` · ${capBasisLabel}` : ''}
                   </div>
                   <div className="text-[11px] text-[var(--kn-text-secondary)] leading-relaxed mt-0.5">
-                    {capBasisNote || '大学・学部系統・学年ごとの履修規定をもとに自動算出。GPA特例等は手動変更できます。'}
+                    {capBasisNote || '大学・学部の規定をもとに設定（手動変更可）'}
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -321,7 +320,7 @@ export function GpaSimulatorModal({
                   }`}
                 >
                   {neededTermGpa > scaleSpec.max
-                    ? `${neededTermGpa.toFixed(2)} · 今期のみでは上限超`
+                    ? `${neededTermGpa.toFixed(2)}（今期だけでは達成不可）`
                     : `${Math.max(0, neededTermGpa).toFixed(2)} / ${scaleSpec.max.toFixed(1)}`}
                 </span>
               </div>

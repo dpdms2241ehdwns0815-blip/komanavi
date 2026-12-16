@@ -522,11 +522,11 @@ export function MiniBoardManagerModal({
     const clean = newSubManagerName.trim();
     if (!clean) return;
     if (clean === meta.managerName) {
-      onToast('主マネ（主管理人）本人です');
+      onToast('管理人本人です');
       return;
     }
     if (subManagerNames.includes(clean)) {
-      onToast(`${clean}さんはすでに副マネです`);
+      onToast(`${clean}さんはすでに副管理人です`);
       return;
     }
     onUpdateMeta({
@@ -582,14 +582,14 @@ export function MiniBoardManagerModal({
             <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="kn-title truncate">ミニ板 運営・スタッフ管理</h3>
+                <h3 className="kn-title truncate">ミニ板の管理</h3>
                 <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                   <span className="px-2 py-0.5 kn-tag crayon-amber-badge">
-                    主マネ · {meta.managerName}
+                    管理人 · {meta.managerName}
                   </span>
                   {subManagerNames.length > 0 && (
                     <span className="px-2 py-0.5 kn-tag crayon-yellow-badge">
-                      副マネ {subManagerNames.length}名
+                      副管理人 {subManagerNames.length}名
                     </span>
                   )}
                 </div>
@@ -627,18 +627,18 @@ export function MiniBoardManagerModal({
               {/* Active Manager / Sub-Manager Roster */}
               <div className="pt-2 border-t border-[var(--kn-border-subtle)] flex items-center gap-1.5 flex-wrap">
                 <span className="px-2.5 py-0.5 kn-tag crayon-amber-badge">
-                  ★ 主マネ: {meta.managerName}
+                  ★ 管理人: {meta.managerName}
                 </span>
                 {subManagerNames.map((subName) => (
                   <span
                     key={subName}
                     className="inline-flex items-center gap-1 px-2.5 py-0.5 kn-tag crayon-yellow-badge"
                   >
-                    <span>◆ 副マネ: {subName}</span>
+                    <span>◆ 副管理人: {subName}</span>
                     {isManager && (
                       <button
                         type="button"
-                        aria-label={`${subName}の副マネを解任`}
+                        aria-label={`${subName}の副管理人を解除`}
                         onClick={() => {
                           onUpdateMeta({
                             ...meta,
@@ -668,9 +668,9 @@ export function MiniBoardManagerModal({
 
             {meta.memberOnly && !isMember && (
               <div className="kn-section-card p-4 space-y-2.5">
-                <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">メンバー参加申請</div>
+                <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">参加申請</div>
                 <p className="kn-meta">
-                  メンバー承認制のため、投稿には主マネまたは副マネの承認が必要です。
+                  承認制のため、投稿には管理人または副管理人の承認が必要です。
                 </p>
                 <button
                   type="button"
@@ -729,14 +729,14 @@ export function MiniBoardManagerModal({
                     </div>
 
                     <div className="p-4 space-y-2.5">
-                      <span className="text-[13px] font-bold text-[var(--kn-text-primary)] block">副マネージャー設定</span>
-                      <p className="kn-meta">副マネは投稿のお知らせ固定・削除・書込制限・参加承認を行えます。</p>
+                      <span className="text-[13px] font-bold text-[var(--kn-text-primary)] block">副管理人の設定</span>
+                      <p className="kn-meta">副管理人はお知らせ固定・削除・書き込み制限・参加承認ができます。</p>
                       <div className="flex gap-2">
                         <input
                           type="text"
                           value={newSubManagerName}
                           onChange={(e) => setNewSubManagerName(e.target.value)}
-                          placeholder="任命するニックネームを入力"
+                          placeholder="追加するニックネームを入力"
                           className="kn-input flex-1 min-w-0 px-3 py-2 text-[13px]"
                         />
                         <button
@@ -744,7 +744,7 @@ export function MiniBoardManagerModal({
                           onClick={handleAddSubManager}
                           className="px-3.5 py-2 rounded-[var(--kn-radius-sm)] bg-[#FFF9E7] text-[#333D4B] border border-[#FFE69B] text-[12px] font-bold shrink-0 smooth-tap"
                         >
-                          副マネ任命
+                          副管理人に追加
                         </button>
                       </div>
                     </div>
@@ -787,13 +787,13 @@ export function MiniBoardManagerModal({
                     </div>
 
                     <div className="p-4 space-y-2">
-                      <span className="text-[13px] font-bold text-[var(--kn-text-primary)] block">主マネ権限の委譲</span>
+                      <span className="text-[13px] font-bold text-[var(--kn-text-primary)] block">管理人の引き継ぎ</span>
                       <div className="flex gap-2">
                         <input
                           type="text"
                           value={newManagerTargetName}
                           onChange={(e) => setNewManagerTargetName(e.target.value)}
-                          placeholder="後任の主マネニックネーム"
+                          placeholder="次の管理人のニックネーム"
                           className="kn-input flex-1 min-w-0 px-3 py-2 text-[13px]"
                         />
                         <button
@@ -801,7 +801,7 @@ export function MiniBoardManagerModal({
                           onClick={handleTransferManager}
                           className="px-3.5 py-2 rounded-[var(--kn-radius-sm)] bg-[#FFF3E0] text-[#E45600] border border-[#FFE0B0] text-[12px] font-bold shrink-0 smooth-tap"
                         >
-                          権限委譲
+                          引き継ぐ
                         </button>
                       </div>
                     </div>
@@ -811,7 +811,7 @@ export function MiniBoardManagerModal({
                 {bannedAuthors.length > 0 && (
                   <div className="p-4 space-y-2">
                     <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
-                      板内書込制限リスト ({bannedAuthors.length})
+                      書き込み制限中のユーザー ({bannedAuthors.length})
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {bannedAuthors.map((name) => (
@@ -839,7 +839,7 @@ export function MiniBoardManagerModal({
                     参加申請 ({meta.pendingMemberRequests.length})
                   </div>
                   {meta.pendingMemberRequests.length === 0 ? (
-                    <p className="kn-meta">現在、参加申請はありません。</p>
+                    <p className="kn-meta">参加申請はありません</p>
                   ) : (
                     <div className="space-y-2">
                       {meta.pendingMemberRequests.map((req) => (

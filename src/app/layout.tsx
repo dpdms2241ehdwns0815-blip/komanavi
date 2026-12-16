@@ -4,7 +4,7 @@ import { VisualEditorHost } from '@/components/VisualEditorHost';
 
 export const metadata: Metadata = {
   title: 'コマナビ',
-  description: '在学生専用キャンパススーパーアプリ',
+  description: '大学生向けキャンパスアプリ',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [

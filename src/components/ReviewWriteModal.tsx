@@ -215,11 +215,11 @@ export function ReviewWriteModal({
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate">
-                  {celebrationStock !== null ? '特典獲得のお知らせ' : `授業レビューを投稿 · ${courseTitle}`}
+                  {celebrationStock !== null ? 'レビュー投稿完了' : `授業レビューを投稿 · ${courseTitle}`}
                 </h3>
                 <p className="text-[11px] text-[var(--kn-text-secondary)]">
                   {celebrationStock !== null
-                    ? '初回3件のレビュー投稿を達成しました'
+                    ? 'レビューを3件投稿しました'
                     : isFirstEventActive
                       ? '50文字以上'
                       : '30文字以上'}
@@ -246,9 +246,6 @@ export function ReviewWriteModal({
                 <div className="text-[15px] font-bold text-[var(--kn-text-primary)]">
                   講義レビューを投稿しました
                 </div>
-                <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed">
-                  後輩・同じ学部の学生の履修選びに役立てられます。ご協力ありがとうございます。
-                </p>
                 <button
                   type="button"
                   onClick={onClose}
@@ -267,7 +264,7 @@ export function ReviewWriteModal({
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-[11.5px] font-bold text-[var(--kn-text-primary)]">星評価</span>
-                    <span className="text-[11px] font-bold text-[var(--kn-brand)]">大きな画面で選ぶ ›</span>
+                    <span className="text-[11px] font-bold text-[var(--kn-brand)]">詳しく選ぶ ›</span>
                   </div>
                   <div className="grid grid-cols-4 gap-1.5 text-center">
                     {[
@@ -361,7 +358,7 @@ export function ReviewWriteModal({
                   onClick={() => void handleRequestSubmit()}
                   className="mt-auto shrink-0 w-full py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold disabled:opacity-50 transition-colors smooth-tap"
                 >
-                  {submitting ? 'AI内容確認中...' : 'レビューを投稿する'}
+                  {submitting ? '内容を確認中...' : 'レビューを投稿する'}
                 </button>
               </>
             )}

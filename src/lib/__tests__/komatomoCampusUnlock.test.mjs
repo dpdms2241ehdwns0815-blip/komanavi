@@ -134,7 +134,7 @@ test('SQL migration, UI gate component, and KomaTomoChapter preserve security an
 
   // UI gate contracts
   assert.ok(gate.includes('同期にシェアしてあと1人集める'));
-  assert.ok(gate.includes('30秒で.ac.jp認証して+1人カウントする'));
+  assert.ok(gate.includes('.ac.jp認証して+1人カウントする'));
   assert.ok(gate.includes('https://komanavi.app'));
   assert.ok(gate.includes('bg-[#111111]'));
   assert.ok(chapter.includes('<KomaTomoUnlockGate'));

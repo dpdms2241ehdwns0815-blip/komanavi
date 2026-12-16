@@ -118,6 +118,8 @@ interface MessagesChapterProps {
   typingThreadIds?: Record<string, boolean>;
   unreadPendingThreadIds?: Record<string, boolean>;
   isGuest?: boolean;
+  tutorialActive?: boolean;
+  tutorialStepId?: string | null;
   onRequireAuthGate?: (reasonText: string, title?: string) => void;
 }
 
@@ -232,12 +234,14 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   const loadedCampusUserRef = useRef<string | null>(null);
   const [draftThread, setDraftThread] = useState<{
     draftKey?: string;
+    isTutorialDemo?: boolean;
     category: '友だち' | 'サークル';
     name: string;
     sub: string;
     doodleIdx: number;
     circleBadge?: CircleBadgeConfig | null;
     members?: DmThreadMember[];
+    messages?: ChatMessage[];
   } | null>(null);
 
   const portalSheet = useExpandableSheet({ onClose: () => setOfficialPortalOpen(false) });
@@ -250,7 +254,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
       setRemoteCampusProfiles([]);
       return;
     }
-    if (!composeOpen && !props.activeThreadId && !draftThread) return;
+    if (!composeOpen && !props.activeThreadId && (!draftThread || draftThread.isTutorialDemo)) return;
     if (loadedCampusUserRef.current === uid) return;
     let cancelled = false;
     loadedCampusUserRef.current = uid;
@@ -300,6 +304,12 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   useOverlayLock(Boolean(threadMenuId), () => setThreadMenuId(null));
 
   useEffect(() => {
+    if (draftThread?.isTutorialDemo && (!props.tutorialActive || props.tutorialStepId !== 'messages_meetup_pin')) {
+      setDraftThread(null);
+    }
+  }, [draftThread?.isTutorialDemo, props.tutorialActive, props.tutorialStepId]);
+
+  useEffect(() => {
     const onRecover = (ev: Event) => {
       const stepId = (ev as CustomEvent<{ stepId?: string }>).detail?.stepId;
       if (stepId === '__tutorial_end__') {
@@ -311,25 +321,25 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         return;
       }
       if (stepId === 'messages_meetup_pin') {
-        const writable = props.dmThreads.find((t) => t.category !== '公式・通知');
-        if (writable) {
-          props.onOpenThread(writable.id);
-        } else {
-          setDraftThread({
-            category: '友だち',
-            name: 'デモトーク（ガイド）',
-            sub: '在学生 · ガイド体験用',
-            doodleIdx: 0,
-            members: [
-              { id: 'demo_peer', name: 'デモトーク', sub: '在学生', doodleIdx: 0, role: 'member' },
-            ],
-          });
-        }
+        setDraftThread({
+          draftKey: 'tutorial_meetup_demo',
+          isTutorialDemo: true,
+          category: '友だち',
+          name: 'デモトーク（ガイド）',
+          sub: '在学生 · ガイド体験用',
+          doodleIdx: 0,
+          members: [
+            { id: 'demo_peer', name: 'デモトーク', sub: '在学生', doodleIdx: 0, role: 'member' },
+          ],
+          messages: [],
+        });
+        return;
       }
+      setDraftThread((cur) => (cur?.isTutorialDemo ? null : cur));
     };
     window.addEventListener('komanavi-tutorial-recover', onRecover);
     return () => window.removeEventListener('komanavi-tutorial-recover', onRecover);
-  }, [props]);
+  }, []);
 
   // The parent reconciles read watermarks, including attachment-only messages.
   const blockedSet = React.useMemo(() => new Set(props.blockedAuthors ?? []), [props.blockedAuthors]);
@@ -799,7 +809,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               circleBadge: draftThread!.circleBadge,
               members: draftThread!.members,
               managerNames: draftThread!.category === 'サークル' ? [myNick] : undefined,
-              messages: [] as ChatMessage[],
+              messages: draftThread!.messages ?? ([] as ChatMessage[]),
             };
 
         const isGroupRoom = currentView.category === 'サークル';
@@ -1083,7 +1093,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                       </div>
                     ) : isDraft ? (
                       <div className="px-4 py-1.5 bg-[#F9FAFB] border-b border-[var(--kn-border-subtle)] text-[11px] text-[var(--kn-text-secondary)] text-center shrink-0">
-                        最初のメッセージを送信するとトークルームが作成されます
+                        最初のメッセージを送るとトークが始まります
                       </div>
                     ) : undefined
                   }
@@ -1147,6 +1157,9 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   }
                   onEnsureThreadId={async () => {
                     if (isDraft && draftThread) {
+                      if (draftThread.isTutorialDemo || props.tutorialActive) {
+                        return null;
+                      }
                       const created = await props.onCreateThread?.({
                         clientTempId: draftThread.draftKey,
                         category: draftThread.category,
@@ -1189,6 +1202,21 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                       replyPreview: msg.replyPreview,
                     };
                     if (isDraft && draftThread) {
+                      if (draftThread.isTutorialDemo || props.tutorialActive) {
+                        const previewMsg: ChatMessage = {
+                          id: msg.id || `tutorial_msg_${Date.now()}`,
+                          from: 'me',
+                          text: sendText,
+                          time: 'たった今',
+                          createdAtIso: new Date().toISOString(),
+                          deliveryStatus: 'sent',
+                          ...extraPayload,
+                        };
+                        setDraftThread((prev) =>
+                          prev ? { ...prev, messages: [...(prev.messages ?? []), previewMsg] } : prev
+                        );
+                        return true;
+                      }
                       const created = await props.onCreateThread?.({
                         clientTempId: draftThread.draftKey,
                         category: draftThread.category,
@@ -1204,6 +1232,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                       return created ? created.messageSent : true;
                     }
                     if (activeThread) {
+                      if (props.tutorialActive) return true;
                       const res = await props.onSendDm(activeThread.id, sendText, extraPayload);
                       return res !== false;
                     }
@@ -1463,7 +1492,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
             actions={actions}
             footerNote={
               menuThread.category === '公式・通知'
-                ? '大学からの公式通知は削除できません。通知オフでミュートできます。'
+                ? '大学からのお知らせは削除できません。通知をオフにできます。'
                 : undefined
             }
             onClose={() => setThreadMenuId(null)}

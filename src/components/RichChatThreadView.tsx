@@ -43,6 +43,7 @@ import {
   prepareStagedChatPhoto,
 } from '@/lib/media/chatCameraHelper';
 import { generateClientMessageUuid } from '@/lib/chatEngine';
+import { normalizeStoredChatMessage } from '@/lib/chatMessageEnvelope';
 import {
   loadChatWallpaper,
   processChatWallpaperFile,
@@ -312,14 +313,14 @@ const RichChatComposer = React.memo(function RichChatComposer({
     if (safety.severity === 'block') {
       setSafetyWarning(null);
       onToast?.(
-        safety.message || '利用規約に反する勧誘・不適切な表現が含まれているため送信できません。'
+        safety.message || '利用規約に反する表現が含まれているため送れません'
       );
       return;
     }
     if (!forceSend && safety.severity === 'warn') {
       setSafetyWarning(
         safety.message ||
-          '安全ガイド：初回メッセージでの外部SNS・連絡先交換にはご注意ください。そのまま送信しますか？'
+          '初回トークでの外部SNS・連絡先の交換にはご注意ください。このまま送りますか？'
       );
       return;
     }
@@ -525,7 +526,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const draftStorageKey = `komanavi_dm_draft_${userScope}_${props.threadId}`;
   const [localMessages, setLocalMessages] = useState<UnifiedChatMessage[]>(() =>
     sortMessagesChronologically(
-      props.isOfficialNoticeChannel ? normalizeOfficialNoticeMessages(props.messages) : props.messages
+      (props.isOfficialNoticeChannel ? normalizeOfficialNoticeMessages(props.messages) : props.messages).map(
+        normalizeStoredChatMessage
+      )
     )
   );
   const composerFocusRef = useRef<(() => void) | null>(null);
@@ -923,7 +926,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
   useEffect(() => {
     setLocalMessages(sortMessagesChronologically(
-      props.isOfficialNoticeChannel ? normalizeOfficialNoticeMessages(props.messages) : props.messages
+      (props.isOfficialNoticeChannel ? normalizeOfficialNoticeMessages(props.messages) : props.messages).map(
+        normalizeStoredChatMessage
+      )
     ));
   }, [props.messages, props.isOfficialNoticeChannel]);
 
@@ -1167,7 +1172,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     e.target.value = '';
     if (!rawFile) return;
     if (rawFile.size > 25 * 1024 * 1024) {
-      props.onToast?.('メディアは25MB以下を選択してください');
+      props.onToast?.('25MB以下のファイルを選んでください');
       return;
     }
     const kind = inferChatMediaTypeFromFile(rawFile);
@@ -1183,7 +1188,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       });
       setUploading(false);
       if (!up.ok || !up.path) {
-        props.onToast?.(up.error ?? '動画アップロードに失敗しました');
+        props.onToast?.(up.error ?? '動画を送れませんでした');
         return;
       }
       props.onSendMessage({
@@ -1205,7 +1210,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       const staged = await prepareStagedChatPhoto(rawFile, 'photo');
       setPendingPhoto({ file: staged.file, previewUrl: staged.previewUrl, width: staged.width, height: staged.height });
     } catch {
-      props.onToast?.('画像の形式変換に失敗しました（別の写真でお試しください）');
+      props.onToast?.('この写真は読み込めませんでした。別の写真を選んでください');
     }
   };
 
@@ -2813,7 +2818,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         )}
                         {!isMe && (
                           <div className="flex flex-wrap gap-1 pt-0.5">
-                            {['了解！そこへ向かいます', '少し時間・場所を調整したいです'].map((replyText) => (
+                            {['了解、向かいます', '時間や場所を少し相談したいです'].map((replyText) => (
                               <button
                                 key={replyText}
                                 type="button"
@@ -4314,7 +4319,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                         }}
                         className="py-2.5 rounded-[12px] bg-[#F04452] text-[#FFFFFF] text-[13px] font-bold"
                       >
-                        {props.onLeaveThread ? '退出する' : '削除を実行'}
+                        {props.onLeaveThread ? '退出する' : '削除する'}
                       </button>
                     </div>
                   ) : (

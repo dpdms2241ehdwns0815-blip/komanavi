@@ -135,9 +135,6 @@ export function TaskOverviewSheet({
                     ? '完了済みの課題はまだありません'
                     : '未完了の課題はありません'}
                 </p>
-                <p className="text-[11px] text-[var(--kn-text-muted)] mt-1 leading-relaxed">
-                  時間割の講義カードをタップして「+ 課題を追加」から登録できます
-                </p>
               </div>
             ) : (
               visibleTasks.map((task) => {

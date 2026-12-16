@@ -929,7 +929,7 @@ export function CourseSearchSheet({
                   </div>
                 ) : (
                   <p className="kn-meta truncate mt-0.5">
-                    講義名・先生名・コードでシラバスと評価を検索
+                    科目・先生・コードで検索 · <span className="font-num">{filtered.length.toLocaleString()}</span>件
                   </p>
                 )}
                 </div>
@@ -1048,12 +1048,7 @@ export function CourseSearchSheet({
                 {v10Loading && <span className="text-[11px] text-[var(--kn-text-muted)] shrink-0">検索中...</span>}
               </div>
               <div className="flex items-center justify-between gap-2 pt-0.5">
-                <div className="flex items-center gap-1.5 shrink-0 min-w-0">
-                  <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">並び替え</span>
-                  <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
-                    該当 {filtered.length.toLocaleString()}件
-                  </span>
-                </div>
+                <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">並び替え</span>
                 <div {...chipDrag.handlers} className="flex items-center gap-1 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none">
                   {[
                     { id: 'overall' as const, label: '総合★' },
@@ -1090,9 +1085,9 @@ export function CourseSearchSheet({
                     </div>
                     <p className="text-[11px] text-[var(--kn-text-secondary)] leading-relaxed mt-1">
                       {ownUniCatalog.length === 0
-                        ? '講義データがありません。読取や手動登録を使えます'
+                        ? 'シラバスが見つかりません。画像読取や手入力で追加できます'
                         : usingCatalogFallback
-                          ? 'オフライン講義データがありません。手動登録できます'
+                          ? 'オフラインのため検索できません。手入力で追加できます'
                           : '曜日・時限を指定して授業を登録できます'}
                     </p>
                     {officialSyllabusUrl && (
@@ -1110,7 +1105,7 @@ export function CourseSearchSheet({
                       className="px-3.5 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center gap-1.5 smooth-tap"
                     >
                       <AppIcon name="camera" className="w-3.5 h-3.5" />
-                      <span>スクショ自動登録(OCR)</span>
+                      <span>スクショから登録</span>
                     </button>
                   )}
                   <button
@@ -1119,7 +1114,7 @@ export function CourseSearchSheet({
                     className="px-3.5 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-bold transition-colors inline-flex items-center gap-1.5 smooth-tap"
                   >
                     <AppIcon name="edit" className="w-3.5 h-3.5" />
-                    <span>{manualOpen ? '手動登録を閉じる' : '授業手動登録'}</span>
+                    <span>{manualOpen ? '手入力を閉じる' : '手入力で追加'}</span>
                   </button>
                 </div>
                 {manualOpen && (
@@ -1262,7 +1257,7 @@ export function CourseSearchSheet({
                         }}
                         className={`${facultyScope === 'my_faculty' && studentFaculty ? 'px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold' : 'kn-btn-primary px-4 py-2 text-[12px]'} smooth-tap`}
                       >
-                        {query.trim() ? `「${query.trim()}」を手入力で登録 ›` : '手入力で1秒登録 ›'}
+                        {query.trim() ? `「${query.trim()}」を手入力で追加 ›` : '手入力で追加 ›'}
                       </button>
                       {(query.trim() || tagFilter !== 'すべて' || v10Filter !== 'none') && (
                         <button
@@ -1422,7 +1417,7 @@ export function CourseSearchSheet({
                 {/* Multi-Criteria Course Star Ratings + Clickable Professor Profile */}
                 <div className="kn-section-card p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">講義 多面評価</span>
+                    <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">授業の評価</span>
                     <button
                       type="button"
                       onClick={() => setProfProfileName(activeCourse.professor)}
@@ -1436,10 +1431,10 @@ export function CourseSearchSheet({
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     {[
-                      { label: '総合おすすめ', val: activeCourse.overallRating },
+                      { label: '総合評価', val: activeCourse.overallRating },
                       { label: '楽単度', val: activeCourse.easinessRating },
                       { label: '講義の充実度', val: activeCourse.fulfillmentRating },
-                      { label: '課題の負担軽さ', val: activeCourse.workloadRating },
+                      { label: '課題の少なさ', val: activeCourse.workloadRating },
                     ].map((metric) => (
                       <div key={metric.label} className="p-2.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)]">
                         <div className="text-[11px] text-[var(--kn-text-secondary)]">{metric.label}</div>

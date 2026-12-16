@@ -15,6 +15,10 @@ import { sharedRealtimeManager } from '@/lib/realtimeManager';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
 import { formatSocialChatPushPreview } from '@/lib/pushNavigation';
 import { decodeRemoteChatBody, encodeRemoteChatBody } from '@/lib/chatMessageEnvelope';
+import {
+  applyKakaoReinstallKomaPolicy,
+  getOrInitChatDeviceAnchorMs,
+} from '@/lib/chatReinstallPolicy';
 import { formatChatBubbleTime } from '@/lib/chatTimestamp';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -800,7 +804,7 @@ export async function fetchLiveKomaThreads(
   try {
     const { data: threads } = await supabase
       .from('komatomo_threads')
-      .select('id, user_a, user_b, updated_at')
+      .select('id, user_a, user_b, created_at, updated_at')
       .eq('university_id', universityId)
       .or(`user_a.eq.${myUserId},user_b.eq.${myUserId}`)
       .order('updated_at', { ascending: false })
@@ -885,7 +889,10 @@ export async function fetchLiveKomaThreads(
       msgsByThread.set(m.thread_id, list);
     }
 
-    return threads.map((t) => {
+    const createdAtByThreadId = new Map<string, string | null | undefined>(
+      threads.map((t) => [t.id, (t as { created_at?: string | null }).created_at ?? t.updated_at])
+    );
+    const rawThreads: KomaThread[] = threads.map((t) => {
       const peerId = t.user_a === myUserId ? t.user_b : t.user_a;
       const peer = peerMap.get(peerId);
       const isWithdrawn = !peer;
@@ -903,6 +910,12 @@ export async function fetchLiveKomaThreads(
         time: formatRelativeJa(lastMsg?.createdAtIso ?? t.updated_at),
         messages: threadMsgs,
       };
+    });
+    const chatDeviceAnchorMs = getOrInitChatDeviceAnchorMs(myUserId);
+    return applyKakaoReinstallKomaPolicy({
+      threads: rawThreads,
+      createdAtByThreadId,
+      anchorMs: chatDeviceAnchorMs,
     });
   } catch {
     return [];

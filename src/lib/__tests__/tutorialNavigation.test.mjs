@@ -42,6 +42,7 @@ test('tutorial overlay prevents input swallow, layout thrash, and chapter-change
 });
 
 test('tutorial spotlight layering, single-target pins, KomaTomo chrome dedup, and writable DM fallback stay intact', () => {
+  const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
   const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
   const koma = readFileSync(new URL('../../components/KomaTomoChapter.tsx', import.meta.url), 'utf8');
   const messages = readFileSync(new URL('../../components/MessagesChapter.tsx', import.meta.url), 'utf8');
@@ -52,5 +53,7 @@ test('tutorial spotlight layering, single-target pins, KomaTomo chrome dedup, an
   assert.match(koma, /const showTutorialTargets = !close;/);
   assert.match(koma, /<TutorialLiveCoachHud[\s\S]*?chapterIdx=\{4\}[\s\S]*?onRecoverStepContext=/);
   assert.match(messages, /if \(stepId === 'messages_meetup_pin'\)[\s\S]*?setDraftThread\(/);
+  assert.match(messages, /if \(draftThread\.isTutorialDemo \|\| props\.tutorialActive\)/);
+  assert.match(page, /isTutorialDemoDmThread\(staleTutorialRoom\)/);
   assert.match(timetable, /c\.id === firstTutorialCourseId \? 'tutorial-timetable-course' : undefined/);
 });

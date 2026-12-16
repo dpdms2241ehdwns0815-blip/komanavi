@@ -69,7 +69,6 @@ export function StarRatingPickerModal({
           <div className="flex items-center justify-between gap-2">
             <div>
               <h4 className="text-[15px] font-bold text-ink-primary">星評価を選択</h4>
-              <p className="text-[11px] text-[var(--kn-text-muted)]">大きなボタンで4項目を正確に入力できます</p>
             </div>
             <button
               type="button"

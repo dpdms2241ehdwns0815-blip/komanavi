@@ -133,7 +133,7 @@ export function GuestEntryPopup({
                 ← 戻る
               </button>
               <span className="text-[12px] font-medium text-[var(--kn-text-secondary)]">
-                ゲスト · 登録不要
+                ゲスト
               </span>
             </div>
 
@@ -145,9 +145,6 @@ export function GuestEntryPopup({
                 >
                   大学・入学年度を選択
                 </h2>
-                <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed">
-                  大学のシラバスと時間割を確認できます。大学はマイページで変更できます。
-                </p>
               </div>
 
               <div className="space-y-1">
@@ -322,18 +319,13 @@ export function GuestEntryPopup({
                 id="guest-entry-popup-title"
                 className="text-[18px] font-bold tracking-[-0.025em] text-[var(--kn-text-primary)] leading-[1.32]"
               >
-                {isEntry ? '大学を選んで利用' : '会員登録'}
+                {isEntry ? '大学を選ぶ' : '会員登録'}
               </h2>
-              <p className="text-[12px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal] whitespace-normal">
-                {isEntry ? (
-                  <>
-                    <span className="font-num font-semibold text-[var(--kn-text-primary)]">.ac.jp</span>
-                    の大学メールで登録できます。登録せずにゲストとして利用することもできます。
-                  </>
-                ) : (
-                  'いま作成した時間割・出席データは、登録後もそのまま引き継がれます。'
-                )}
-              </p>
+              {!isEntry && (
+                <p className="text-[12px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal] whitespace-normal">
+                  時間割・出欠データは登録後も引き継がれます
+                </p>
+              )}
             </div>
 
             {isEntry ? (

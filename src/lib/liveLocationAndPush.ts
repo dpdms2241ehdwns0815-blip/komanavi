@@ -631,8 +631,8 @@ export async function syncPushPreferences(params: {
       activePushConfig = previousConfig;
       return { ok: false, error: error.message || '通知設定を保存できませんでした。' };
     }
-    if (activePushConfig && cachedNativePushToken) {
-      registeredPushSignature = buildPushSignature(activePushConfig);
+    if (activePushConfig) {
+      registeredPushSignature = cachedNativePushToken ? buildPushSignature(activePushConfig) : null;
     }
     return { ok: true };
   } catch (error) {

@@ -1579,7 +1579,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     if (clearingAll || courses.length === 0) return;
     setPendingConfirm({
       title: `Plan ${props.activePlan} の講義をすべて削除しますか？`,
-      message: `登録中の ${courses.length}科目を時間割からすべて削除します（他のプランは保持されます）。この操作は元に戻せません。`,
+      message: `登録中の${courses.length}科目をすべて削除します（他のプランは残ります）。元に戻せません。`,
       confirmLabel: 'すべて削除する',
       danger: true,
       onConfirm: () => {
@@ -1712,7 +1712,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
 
       {campusTravelConflicts.length > 0 && (
         <div className="mx-3.5 mt-1.5 rounded-xl bg-[#FFF9E7] px-3 py-2 text-[11px] font-semibold text-[#333D4B]">
-          キャンパス移動時間不足注意（例: {campusTravelConflicts[0].fromCampus} → {campusTravelConflicts[0].toCampus}）
+          キャンパス間の移動時間に注意（例: {campusTravelConflicts[0].fromCampus} → {campusTravelConflicts[0].toCampus}）
         </div>
       )}
 
@@ -2133,7 +2133,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <h3 className="kn-title truncate">時間割シェア画像</h3>
-                    <p className="kn-meta truncate mt-0.5">選択中のプランを高画質PNG画像として保存</p>
                   </div>
                   <button
                     type="button"
@@ -2162,14 +2161,11 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                     />
                   ) : (
                     <div className="w-full h-64 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] flex items-center justify-center text-[12px] text-[var(--kn-text-secondary)]">
-                      高画質画像を生成中...
+                      画像を生成中...
                     </div>
                   )}
                 </div>
                 <div className="mt-auto shrink-0 space-y-2.5">
-                  <p className="text-[11px] text-[var(--kn-text-secondary)] text-center">
-                    ※ iPhone/iPadでは画像を長押しして「写真に追加」もできます
-                  </p>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -2492,7 +2488,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                 if (matchedCrowd.length === 0) {
                   return (
                     <p className="text-[11px] text-[var(--kn-text-muted)] leading-relaxed">
-                      まだ同じ講義の報告はありません。掲示板の休講情報や急な教室変更を他の履修者に共有できます。
+                      まだ報告はありません
                     </p>
                   );
                 }
@@ -2708,7 +2704,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                   {collectiveSignal && collectiveSignal.activeUpdateUnlocked && (
                     <div className="p-2.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] space-y-0.5">
                       <div className="text-[11px] font-bold text-[var(--kn-text-primary)]">
-                        今期受講生シグナル反映（匿名{collectiveSignal.signalCount}件集約）
+                        今期の受講生メモを反映（{collectiveSignal.signalCount}件）
                       </div>
                       {collectiveSignal.topTopics.length > 0 && (
                         <div className="text-[11px] text-[var(--kn-text-secondary)]">
@@ -3216,8 +3212,8 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                           className={`${addSlotFacultyScope === 'my_faculty' && studentFaculty ? 'px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold' : 'kn-btn-primary px-4 py-2 text-[12px] font-bold'} smooth-tap`}
                         >
                           {addSlotQuery.trim()
-                            ? `「${addSlotQuery.trim()}」を手入力で1秒登録 ›`
-                            : 'このコマを手入力で1秒登録 ›'}
+                            ? `「${addSlotQuery.trim()}」を手入力で追加 ›`
+                            : 'このコマを手入力で追加 ›'}
                         </button>
                       </div>
                     }
@@ -3473,7 +3469,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
             >
               <div {...toolsSwipe.handleHandlers} className="w-10 h-1 bg-[var(--kn-border-strong)] rounded-full mx-auto cursor-grab" />
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--kn-border-subtle)]">
-                <h3 className="kn-title">時間割管理・便利ツール</h3>
+                <h3 className="kn-title">時間割管理</h3>
                 <button
                   type="button"
                   aria-label="閉じる"
@@ -3518,7 +3514,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                       <span>時間割シェア画像保存 (PNG)</span>
                     </div>
                     <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 truncate">
-                      選択中のプランを高画質画像として書き出し
+                      選択中のプランをPNG画像で書き出し
                     </div>
                   </div>
                   <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
@@ -3561,7 +3557,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                       <span>成績・GPAカードを保存 (.PNG)</span>
                     </div>
                     <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 truncate">
-                      GPAと成績上位ベスト3科目を高画質PNGで保存
+                      GPAと上位3科目をPNGで保存
                     </div>
                   </div>
                   <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
@@ -3578,7 +3574,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
                     <div className="text-[13px] font-bold text-[var(--kn-text-primary)] flex items-center gap-2">
                       <AppIcon name="calendar" className="w-4 h-4 shrink-0" />
                       <span className="truncate">
-                        {isNativeApp ? 'カレンダーにワンタップ自動同期' : '端末OSカレンダーへ出力 (.ics)'}
+                        {isNativeApp ? 'カレンダーに自動連携' : 'カレンダーに出力 (.ics)'}
                       </span>
                     </div>
                     <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 truncate">

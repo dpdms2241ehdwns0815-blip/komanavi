@@ -1079,8 +1079,8 @@ summary {
   animation:
     tutorialStageFadeIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both,
     tutorialSparkleTwinkle 1400ms ease-in-out infinite;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 0.875rem;
+  height: 0.875rem;
 }
 
 .tutorial-orbit-dot {
@@ -1088,8 +1088,8 @@ summary {
   animation:
     tutorialStageFadeIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both,
     tutorialOrbitMote 1500ms ease-in-out infinite;
-  width: .4375rem;
-  height: .4375rem;
+  width: .375rem;
+  height: .375rem;
 }
 
 .tutorial-next-bounce {

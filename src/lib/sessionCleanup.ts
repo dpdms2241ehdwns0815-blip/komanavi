@@ -12,6 +12,7 @@
  * 4) React in-memory authenticated state (via `onResetState`)
  */
 
+import { clearChatDeviceAnchor } from '@/lib/chatReinstallPolicy';
 import { clearChatMediaSignedUrlCache } from '@/lib/chatMediaService';
 import { clearDeviceIndexedDbCaches, clearPersistedState } from '@/lib/komanaviService';
 import { clearLocalChatStore } from '@/lib/localChatStore';
@@ -64,6 +65,11 @@ export async function runAccountExitCleanup(
   // 2) Synchronous memory & localStorage cleanup
   if (options.prevUserId) {
     deps.removeStorageItem?.(`kn.location.optIn.${options.prevUserId}`);
+    clearChatDeviceAnchor(options.prevUserId, {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: (key) => deps.removeStorageItem?.(key),
+    });
   }
   deps.removeStorageItem?.('komanavi_widget_timetable_snapshot_v1');
   deps.clearPersistedState();

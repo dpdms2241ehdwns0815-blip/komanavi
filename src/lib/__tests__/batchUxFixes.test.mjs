@@ -26,6 +26,7 @@ test('runtime chat hydration filters out seeded demo talks and QA ambient fake t
     { id: 'official_notice', category: '公式・通知', name: '公式', sub: '', doodleIdx: 0, unread: false, time: '今', messages: [] },
     { id: 'dm1', category: '友だち', name: 'demo', sub: '', doodleIdx: 0, unread: false, time: '今', messages: [] },
     { id: 'dm_ai_123', category: '友だち', name: 'ai', sub: '', doodleIdx: 0, unread: false, time: '今', messages: [] },
+    { id: 'dm_custom_999', category: '友だち', name: 'デモトーク（ガイド）', sub: '在学生 · ガイド体験用', profileId: 'demo_peer', doodleIdx: 0, unread: false, time: '今', messages: [] },
     { id: 'real-uuid', category: '友だち', name: 'real', sub: '', doodleIdx: 0, unread: false, time: '今', messages: [] },
   ]);
   assert.deepEqual(filtered.map((t) => t.id), ['official_notice', 'real-uuid']);
@@ -60,9 +61,9 @@ test('ChatInviteModal renders KakaoTalk two-step invite flow for MessagesChapter
   const msg = read('src/components/MessagesChapter.tsx');
   const rich = read('src/components/RichChatThreadView.tsx');
 
-  assert.ok(modal.includes('対話相手を招待'));
-  assert.ok(modal.includes('グループチャット設定'));
-  assert.ok(modal.includes('チャットルーム名'));
+  assert.ok(modal.includes('友だちを招待'));
+  assert.ok(modal.includes('グループ設定'));
+  assert.ok(modal.includes('グループ名'));
   assert.ok(modal.includes('#FEE500'));
   assert.ok(msg.includes('<ChatInviteModal'));
   assert.ok(rich.includes('<ChatInviteModal'));
@@ -78,4 +79,21 @@ test('MapChapter displays friend status message bubble, message button, and enab
   const allowCount = (map.match(/data-allow-chapter-swipe="true"/g) ?? []).length;
   assert.ok(allowCount >= 8, `Expected all bottom overlays/buttons to opt into chapter swipe, got ${allowCount}`);
   assert.equal(/var\(--kn-[^)]+\)\//.test(map), false);
+});
+
+test('decodeRemoteChatBody and normalizeStoredChatMessage decode legacy __KNM__ flea-market system envelopes', async () => {
+  const { decodeRemoteChatBody, normalizeStoredChatMessage } = await import('../chatMessageEnvelope.ts');
+  const { formatCompactPushPreview } = await import('../pushNavigation.ts');
+  const raw = '__KNM__:{"t": "フリマ「ㄹ」についてトークを開始しました", "sys": "room_created"}';
+  const decoded = decodeRemoteChatBody(raw);
+  assert.equal(decoded.text, 'フリマ「ㄹ」についてトークを開始しました');
+  assert.equal(decoded.extra.from, 'system');
+  assert.equal(decoded.extra.sysKind, 'create');
+
+  const normalized = normalizeStoredChatMessage({ id: 'm1', from: 'them', text: raw, time: 'たった今' });
+  assert.equal(normalized.from, 'system');
+  assert.equal(normalized.text, 'フリマ「ㄹ」についてトークを開始しました');
+
+  const push = formatCompactPushPreview('フリマ', raw);
+  assert.equal(push.body, 'フリマ「ㄹ」についてトークを開始しました');
 });

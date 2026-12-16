@@ -56,14 +56,13 @@ test('OnboardingView defaults to Login, splits Signup into 3 steps with profile 
   assert.ok(onboardingSrc.includes("initialAuthMode === 'signup' && initialSignupStep === 2"));
   assert.ok(pageSrc.includes("(opts?.mode ?? 'signup') === 'signup' && (opts?.signupStep ?? 2) === 2"));
   assert.ok(onboardingSrc.includes('placeholder="ニックネームを入力"'));
-  assert.ok(onboardingSrc.includes('※ 掲示板の「匿名投稿」では表示されません。あとからマイページでいつでも変更できます。'));
+  assert.ok(onboardingSrc.includes('匿名投稿では表示されません'));
   assert.ok(onboardingSrc.includes('ライブラリから写真を選ぶ'));
-  assert.ok(onboardingSrc.includes('「基本アイコン」から35種類のイラストも選べます'));
   assert.ok(onboardingSrc.includes('Math.floor(Math.random() * DOODLE_LIST.length)'));
   assert.ok(onboardingSrc.includes('props.onSelectDoodle(randomIconIdx)'));
   assert.ok(onboardingSrc.includes('setDefaultIconNoticeIdx(randomIconIdx)'));
   assert.ok(onboardingSrc.includes('<UserAvatar doodleIdx={defaultIconNoticeIdx}'));
-  assert.ok(onboardingSrc.includes('基本アイコンが選択されました！'));
+  assert.ok(onboardingSrc.includes('基本アイコンを選択しました'));
   assert.ok(onboardingSrc.includes('写真を登録する'));
   assert.ok(onboardingSrc.includes('アイコンを確認する'));
   assert.ok(onboardingSrc.includes('profilePhotoInputRef.current?.click()'));

@@ -3,7 +3,7 @@ export type InternalQualityTier = 'TIER_1' | 'TIER_2';
 export type BillingSource = 'cache' | 'server' | 'byok';
 
 export const BYOK_DAILY_LIMIT_GUIDANCE_JP =
-  '自分の無料Geminiキーを設定すると回数制限なし・高精度分析が利用できます';
+  '自分のGemini APIキーを設定すると利用できます';
 
 const TIER_2_EXACT_MODELS = new Set([
   'gemini-4-hydrogen',
@@ -152,13 +152,13 @@ export function formatAiErrorResult(
       errorCode: 'BYOK_QUOTA_EXCEEDED',
       error:
         rawMessage ||
-        '自分のGemini APIキーの無料枠・レート上限に達しました。時間をおいて再試行するか設定画面を確認してください。',
+        'Gemini APIキーの上限に達しました。時間をおいて再試行してください。',
     };
   }
   if (rawCode === 'DAILY_LIMIT_EXCEEDED') {
     return {
       errorCode: 'DAILY_LIMIT_EXCEEDED',
-      error: `本日の無料AI上限に達しました。${BYOK_DAILY_LIMIT_GUIDANCE_JP}`,
+      error: `本日のAI利用上限に達しました。${BYOK_DAILY_LIMIT_GUIDANCE_JP}`,
     };
   }
   return {

@@ -124,7 +124,7 @@ export function ChatInviteModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={isGroupSetup ? 'グループチャット設定' : '対話相手を招待'}
+        aria-label={isGroupSetup ? 'グループ設定' : '友だちを招待'}
         className="fixed inset-0 z-[75] bg-[var(--kn-surface)] flex flex-col pt-[var(--sat)] pb-[var(--sab)] anim-slide"
       >
         {/* Top KakaoTalk-style Navigation Bar */}
@@ -142,7 +142,7 @@ export function ChatInviteModal({
               <AppIcon name="chevronLeft" className="w-5 h-5" />
             </button>
             <h3 className="text-[17px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate">
-              {isGroupSetup ? 'グループチャット設定' : '対話相手を招待'}
+              {isGroupSetup ? 'グループ設定' : '友だちを招待'}
             </h3>
           </div>
 
@@ -197,7 +197,7 @@ export function ChatInviteModal({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 text-[12px]">
                 <label htmlFor="komanavi-group-title-input" className="font-semibold text-[var(--kn-text-secondary)]">
-                  チャットルーム名
+                  グループ名
                 </label>
                 <span className="font-num text-[var(--kn-text-muted)]">{groupTitle.length}/50</span>
               </div>
@@ -211,7 +211,7 @@ export function ChatInviteModal({
                 className="w-full h-12 rounded-[14px] border border-[#191F28] bg-[var(--kn-surface)] px-3.5 text-[15px] font-medium text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
               />
               <p className="text-[12px] text-[var(--kn-text-muted)] leading-relaxed">
-                設定したグループ名はメンバー全員に同じように表示されます。
+                設定したグループ名はメンバー全員に表示されます。
               </p>
             </div>
 

@@ -253,7 +253,7 @@ export function KomaOnboardingWizard({
   const handleAddCustomFocus = () => {
     const clean = customFocusDraft.trim().replace(/^#/, '').replace(/\|\|/g, '');
     if (clean.length < 2) {
-      setWizardError('関心領域は2文字以上で入力してください');
+      setWizardError('タグは2文字以上で入力してください');
       return;
     }
     const safety = detectCommunitySafetyViolation(clean);
@@ -324,7 +324,7 @@ export function KomaOnboardingWizard({
         if (avatarCaption.trim()) {
           const capCheck = detectCommunitySafetyViolation(avatarCaption);
           if (!capCheck.ok && capCheck.severity === 'block') {
-            return capCheck.message || '一言ステータスに利用規約違反の表現が含まれています';
+            return capCheck.message || 'ひとことに不適切な表現が含まれています';
           }
         }
       } else {
@@ -350,7 +350,7 @@ export function KomaOnboardingWizard({
       if (!check.ok && check.severity === 'block') return check.message || '出身地を確認してください';
     } else if (step === 5) {
       if (selectedFocusList.length < 2) {
-        return `キャンパス関心領域を2個以上選択してください（現在 ${selectedFocusList.length}個）`;
+        return `興味のあるテーマを2つ以上選んでください（現在 ${selectedFocusList.length}件）`;
       }
     }
     return null;
@@ -370,7 +370,7 @@ export function KomaOnboardingWizard({
         const u = realPhotos[i]?.customUrl;
         if (!u) continue;
         if (await isDuplicateKomaPhoto(u, seen)) {
-          setWizardError(`${i + 1}枚目が他の写真と重複しています。別の写真に変更してください。`);
+          setWizardError(`${i + 1}枚目が他の写真と同じです。別の写真を選んでください`);
           return;
         }
         seen.push(u);
@@ -441,9 +441,6 @@ export function KomaOnboardingWizard({
                 <h2 className="kn-h1 mt-0.5">
                   プロフィール画像を設定
                 </h2>
-                <p className="kn-meta mt-0.5">
-                  写真または公式アバターから選択できます
-                </p>
               </div>
               <div className="grid grid-cols-2 gap-1 p-1 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)]">
                 <button
@@ -573,8 +570,8 @@ export function KomaOnboardingWizard({
                       maxLength={20}
                       value={avatarCaption}
                       onChange={(e) => updateAvatarCaption(e.target.value)}
-                      aria-label="アバターの一言"
-                      placeholder="一言ステータス（20字まで）"
+                      aria-label="アバターのひとこと"
+                      placeholder="ひとこと（20字まで）"
                       className="w-full bg-[var(--kn-surface)] rounded-[var(--kn-radius-sm)] px-3 py-1.5 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:ring-[1.5px] focus:ring-[var(--kn-border-focus)] outline-none transition"
                     />
                   </div>
@@ -664,9 +661,11 @@ export function KomaOnboardingWizard({
                     );
                   })}
                 </div>
-                <p className="text-[11px] text-[var(--kn-text-secondary)] leading-tight">
-                  {draftPurpose ? KOMA_PURPOSE_DESCRIPTIONS[draftPurpose] : '目的に合わせておすすめが表示されます'}
-                </p>
+                {draftPurpose && (
+                  <p className="text-[11px] text-[var(--kn-text-secondary)] leading-tight">
+                    {KOMA_PURPOSE_DESCRIPTIONS[draftPurpose]}
+                  </p>
+                )}
               </section>
 
               <section className="space-y-1.5">
@@ -678,7 +677,7 @@ export function KomaOnboardingWizard({
                 </div>
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--kn-text-secondary)]">
-                    <span>年齢（スワイプで選択 · 18〜29歳）</span>
+                    <span>年齢（18〜29歳）</span>
                     <span className="font-num font-bold text-[var(--kn-text-primary)]">{draftSpecs.age || '未選択'}</span>
                   </div>
                   <KomaAgeWheelPicker
@@ -737,9 +736,6 @@ export function KomaOnboardingWizard({
               <h2 className="kn-h1 mt-0.5">
                 普段の大学生活スタイルは？
               </h2>
-              <p className="kn-meta mt-0.5">
-                空きコマや放課後の過ごし方に近いものを選択
-              </p>
             </div>
 
             <div className="my-auto space-y-3.5">
@@ -776,7 +772,7 @@ export function KomaOnboardingWizard({
               </div>
 
               <div className="p-3 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] space-y-1.5">
-                <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">自由入力で調整</span>
+                <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">自由に入力</span>
                 <input
                   type="text"
                   maxLength={32}
@@ -810,9 +806,6 @@ export function KomaOnboardingWizard({
                   {draftSpecs.birthplace || activeArchipelagoArea?.label || '未選択'}
                 </span>
               </div>
-              <p className="kn-meta mt-0.5">
-                地域をタップして都道府県を選択
-              </p>
             </div>
 
             {/* Japan Archipelago Schematic Layout (NE Top-Right -> SW Bottom-Left) */}
@@ -878,7 +871,7 @@ export function KomaOnboardingWizard({
               </div>
               {!activeArchipelagoArea ? (
                 <p className="text-[12px] text-[var(--kn-text-secondary)] py-1.5">
-                  上の地図からエリアをタップしてください
+                  エリアを選択
                 </p>
               ) : (
                 <>
@@ -949,12 +942,9 @@ export function KomaOnboardingWizard({
                       : 'text-[var(--kn-text-secondary)]'
                   }`}
                 >
-                  {selectedFocusList.length >= 2 ? `${selectedFocusList.length}個選択中` : `あと${2 - selectedFocusList.length}個`}
+                  {selectedFocusList.length >= 2 ? `${selectedFocusList.length}件選択中` : `あと${2 - selectedFocusList.length}つ`}
                 </span>
               </div>
-              <p className="kn-meta mt-0.5">
-                力を入れているテーマを2つ以上選択
-              </p>
             </div>
 
             <div className="my-auto space-y-3.5">

@@ -845,7 +845,7 @@ export function TimetableImportModal({
         if (parsed.length > 0) {
           await runMatchingPipeline(
             parsed,
-            `PDFから ${parsed.length}件の講義を抽出し照合しました。`,
+            `PDFから${parsed.length}件の授業を読み取りました`,
             { startedAtMs, preloadedCatalog: catRes }
           );
         } else {
@@ -854,12 +854,12 @@ export function TimetableImportModal({
           if (vis.courses.length > 0) {
             await runMatchingPipeline(
               vis.courses,
-              `PDF画像認識で ${vis.courses.length}件の講義を抽出しました。`,
+              `PDFから${vis.courses.length}件の授業を読み取りました`,
               { startedAtMs, visionPerf: vis.perf, preloadedCatalog: catRes }
             );
           } else {
             if (text.trim().length > 0) setTab('text');
-            setStatusNote(vis.error ?? 'PDFから読み取れませんでした。テキスト貼付を試してください');
+            setStatusNote(vis.error ?? 'PDFを読み取れませんでした。テキスト貼付を試してください');
           }
         }
       } else {
@@ -873,14 +873,14 @@ export function TimetableImportModal({
           res.courses,
           res.courses.length > 0
             ? res.source === 'user-byok-vision'
-              ? `あなたのVision AI (${byokAiProvider === 'gemini' ? 'Gemini' : 'OpenAI'}) で ${res.courses.length}件を解析し照合しました。`
-              : `AI画像認識で ${res.courses.length}件の講義を抽出し照合しました。`
-            : res.error ?? '講義を読み取れませんでした。',
+              ? `${byokAiProvider === 'gemini' ? 'Gemini' : 'OpenAI'}で${res.courses.length}件の授業を読み取りました`
+              : `${res.courses.length}件の授業を読み取りました`
+            : res.error ?? '授業を読み取れませんでした',
           { startedAtMs, visionPerf: res.perf, preloadedCatalog: catRes }
         );
       }
     } catch {
-      setStatusNote('読み込めませんでした。別画像かテキスト貼付を試してください');
+      setStatusNote('読み込めませんでした。別の画像かテキスト貼付を試してください');
     } finally {
       setBusy(false);
     }
@@ -894,7 +894,7 @@ export function TimetableImportModal({
       return;
     }
     const catRes = await getOrStartCatalogLoad();
-    await runMatchingPipeline(parsed, `${parsed.length}件の講義を抽出し、シラバスと照合しました。`, {
+    await runMatchingPipeline(parsed, `${parsed.length}件の授業を読み取りました`, {
       startedAtMs,
       preloadedCatalog: catRes,
     });
@@ -1020,7 +1020,7 @@ export function TimetableImportModal({
       for (const p of checkPeriods) {
         const slotKey = `${it.editedDay}-${p}`;
         if (usedSlots.has(slotKey)) {
-          setApplyError(`同じ曜日・時限に複数の講義（「${it.editedName.trim()}」）が重複しています。曜日・時限を調整してください。`);
+          setApplyError(`「${it.editedName.trim()}」の曜日・時限が他の授業と重なっています`);
           return;
         }
         usedSlots.add(slotKey);
@@ -1269,7 +1269,7 @@ export function TimetableImportModal({
                       </div>
                       <Image
                         src={samplePreviewUrl}
-                        alt="仮想時間割"
+                        alt="サンプル時間割"
                         {...SAMPLE_TIMETABLE_IMAGE_SIZE}
                         className="w-full h-auto max-h-[52dvh] object-contain rounded-xl border border-[#E5E8EB]"
                       />
@@ -1381,7 +1381,7 @@ export function TimetableImportModal({
                   className="p-3.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] font-bold text-[var(--kn-text-primary)]">手入力で1秒登録</span>
+                    <span className="text-[12px] font-bold text-[var(--kn-text-primary)]">手入力で追加</span>
                     <span className="font-num text-[11px] font-bold text-ink-secondary">
                       {DAY_LABELS_WITH_SAT[quickDay]}曜 {formatCoursePeriodLabel({ period: quickPeriod, spanPeriods: quickSpanPeriods })}
                     </span>
@@ -1496,7 +1496,7 @@ export function TimetableImportModal({
                   {travelConflicts.length > 0 && (
                     <div className="rounded-[12px] bg-[var(--kn-surface)] border-0 px-3.5 py-2.5 text-[12px] font-semibold text-[#B45309] flex items-center gap-2">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#D97706] shrink-0" aria-hidden="true" />
-                      <span>キャンパス移動時間不足注意（例: {travelConflicts[0].fromCampus} → {travelConflicts[0].toCampus}）</span>
+                      <span>キャンパス間の移動時間に注意（例: {travelConflicts[0].fromCampus} → {travelConflicts[0].toCampus}）</span>
                     </div>
                   )}
                   {/* Summary Status Header */}
@@ -1903,7 +1903,7 @@ export function TimetableImportModal({
                   onClick={handleConfirmReplaceTimetable}
                   className="w-full py-3.5 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[var(--kn-border-subtle)] disabled:text-[var(--kn-text-muted)] text-white text-[13px] font-bold transition-colors smooth-tap"
                 >
-                  {saving ? '保存中…' : tutorialActive ? 'サンプルを時間割に表示' : `現在の時間割を削除して新しい時間割を登録する（${summary.includedCount}件）`}
+                  {saving ? '保存中…' : tutorialActive ? 'サンプルを時間割に表示' : `今の時間割を入れ替えて登録（${summary.includedCount}件）`}
                 </button>
               </div>
             )}

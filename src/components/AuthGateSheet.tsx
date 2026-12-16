@@ -158,9 +158,6 @@ export function GuestTurnstileHost({ disabled = false }: { disabled?: boolean })
               <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)]">
                 セキュリティ確認
               </h3>
-              <p className="text-[12px] text-[var(--kn-text-secondary)] mt-0.5">
-                確認後すぐに続行します
-              </p>
             </div>
             <button
               type="button"
@@ -216,7 +213,7 @@ export function GuestMigrationConflictModal({
               id="guest-migration-conflict-title"
               className="text-[17px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)] leading-[1.35]"
             >
-              サーバーにも登録済みの時間割があります
+              アカウントに保存済みの時間割があります
             </h2>
             <p className="text-[13px] text-[var(--kn-text-secondary)] leading-[1.6]">
               残す時間割を選んでください
@@ -229,7 +226,7 @@ export function GuestMigrationConflictModal({
               onClick={onChooseServer}
               className="w-full py-3.5 px-4 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold smooth-tap"
             >
-              サーバーの時間割を読み込む（推奨）
+              保存済みの時間割を読み込む
             </button>
             <button
               type="button"

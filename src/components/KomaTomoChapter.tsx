@@ -138,10 +138,10 @@ const communityTitles = { groups: '募集', feed: 'フィード', talk: 'トー�
 const communityIcons = { groups: 'users', feed: 'note', talk: 'plane', my: 'user' } as const;
 
 const VOICE_INTRO_ERRORS: Record<VoiceIntroError, string> = {
-  unsupported: 'この環境では音声を録音できません。',
-  microphone: 'マイクを使用できませんでした。端末やブラウザのマイク権限を確認してください。',
-  recording: '録音を完了できませんでした。もう一度お試しください。',
-  empty: '音声が録音されませんでした。もう一度お試しください。',
+  unsupported: 'この端末では音声を録音できません',
+  microphone: 'マイクを使えません。設定からマイクの許可をオンにしてください',
+  recording: '録音できませんでした。もう一度試してください',
+  empty: '音声が入っていませんでした。もう一度試してください',
 };
 
 interface KomaTomoChapterProps {
@@ -1241,7 +1241,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     const focusList = parseFocusAreaList(draftSpecs.holiday);
     if (focusList.length < 2) {
       setWizardStep(5);
-      setWizardError('キャンパス関心領域を2個以上選択してください');
+      setWizardError('興味のあるテーマを2つ以上選んでください');
       return;
     }
 
@@ -1983,9 +1983,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
               <div ref={msgLikeSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 safe-sheet-pb">
                 <div className="flex flex-wrap gap-1.5 mb-2.5">
                   {[
-                    '共通の関心領域・講義が気になりました！',
+                    '共通の興味・授業が気になりました',
                     '同じ時間が空いていますね。よければ話しませんか？',
-                    '勉強・サークル情報など交換できたら嬉しいです！',
+                    '勉強やサークルの情報交換ができたら嬉しいです',
                   ].map((tpl) => (
                     <button
                       key={tpl}
@@ -2008,7 +2008,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                 <button
                   type="button"
                   onClick={() => {
-                    const text = msgLikeDraft.trim() || 'はじめまして！同じ大学なのでよかったらつながりませんか？';
+                    const text = msgLikeDraft.trim() || 'はじめまして。同じ大学なのでよかったらつながりませんか？';
                     requestLikeWithConfirm(msgLikeTarget, text, false, () => setMsgLikeTarget(null));
                   }}
                   className="mt-3 w-full py-3 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
@@ -2416,12 +2416,12 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           onRequestBlock={(prof) =>
             setPendingConfirm({
               title: `${prof.name}さんをブロック・通報しますか？`,
-              message: '一覧・メッセージから非表示になり、運営チームへ安全報告が送信されます。',
+              message: '一覧やトークから非表示になり、運営に報告されます。',
               confirmLabel: 'ブロック・通報する',
               danger: true,
               onConfirm: async () => {
                 try {
-                  if (!props.userId || !props.onSafetyReport || !props.onBlockProfile) throw new Error('ログインが必要です。再ログインしてからお試しください。');
+                  if (!props.userId || !props.onSafetyReport || !props.onBlockProfile) throw new Error('ログインし直してからもう一度試してください');
                   await props.onSafetyReport(prof.id, prof.name);
                   await props.onBlockProfile(prof.id, prof.name);
                   setFollowingIds((prev) => prev.filter((id) => id !== prof.id));
@@ -2947,7 +2947,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                             <span className="ml-2 text-xs">{getMatchedFreeSlots(p).join(' · ')}</span>
                           )}
                         </button>
-                      )) : <div className="kn-section-card py-6 text-center text-sm text-[var(--kn-text-secondary)]">条件に合うメイトはまだいません</div>}
+                      )) : <div className="kn-section-card py-6 text-center text-sm text-[var(--kn-text-secondary)]">条件に合う学生はまだいません</div>}
                     </div>
                   )}
                 </div>

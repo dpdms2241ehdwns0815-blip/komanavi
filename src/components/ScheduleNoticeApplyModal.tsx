@@ -236,7 +236,7 @@ export function ScheduleNoticeApplyModal({
             </div>
 
             <div className="kn-section-card p-3.5 space-y-2">
-              <div className="text-[12px] font-bold text-[var(--kn-text-secondary)]">反映するステータス</div>
+              <div className="text-[12px] font-bold text-[var(--kn-text-secondary)]">変更内容</div>
               <div className="grid grid-cols-4 gap-1.5">
                 {ACTION_OPTIONS.map((opt) => (
                   <button

@@ -1012,7 +1012,7 @@ function MapChapterInner(props: MapChapterProps) {
                 位置共有がOFFになっています
               </div>
               <div className="text-[11px] text-[var(--kn-text-secondary)] leading-relaxed break-words">
-                時間を選んでONにすると、画面を閉じている間もキャンパス周辺の現在地が自動更新されます
+                設定時間中のみキャンパス周辺で共有されます
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2 min-w-0">
                 <button
@@ -1058,7 +1058,7 @@ function MapChapterInner(props: MapChapterProps) {
               </div>
               <div className="text-[11px] text-[var(--kn-text-secondary)] break-words">
                 {timedShareActive && timedStatus
-                  ? `時間指定で共有中（${formatTimedLocationRemaining(timedStatus.expiresAtMs, timedTickNow)}）· 通知からいつでも停止できます`
+                  ? `時間指定で共有中（${formatTimedLocationRemaining(timedStatus.expiresAtMs, timedTickNow)}）· 通知から停止可`
                   : '時間指定またはアプリ使用中のみエリアが共有されます'}
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2 min-w-0">
@@ -1153,7 +1153,7 @@ function MapChapterInner(props: MapChapterProps) {
                       {activeKey}の利用駅・路線
                     </h3>
                     <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
-                      ★登録すると遅延時に優先通知されます
+                      ★登録で遅延時に通知
                     </p>
                   </div>
                   <button
