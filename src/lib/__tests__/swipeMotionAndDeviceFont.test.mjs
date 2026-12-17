@@ -214,15 +214,17 @@ test('5. Timetable remote persistence resolves missing planIds, sanitizes constr
   );
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
-  const replaceIdx = pageSrc.indexOf('const handleReplaceActivePlanCourses');
-  const addSingleIdx = pageSrc.indexOf('const handleAddSingleCourse');
+  const timetableActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useTimetableActions.ts'), 'utf8');
+  assert.ok(pageSrc.includes('useTimetableActions('));
+  const replaceIdx = timetableActionsSrc.indexOf('const handleReplaceActivePlanCourses');
+  const addSingleIdx = timetableActionsSrc.indexOf('const handleAddSingleCourse');
   assert.ok(replaceIdx !== -1 && addSingleIdx !== -1);
   assert.ok(
-    pageSrc.slice(addSingleIdx, replaceIdx).includes('ensureRemoteTimetablePlanId'),
+    timetableActionsSrc.slice(addSingleIdx, replaceIdx).includes('ensureRemoteTimetablePlanId'),
     'handleAddSingleCourse must ensure remote planId when Plan B/C or initial planId is absent'
   );
   assert.ok(
-    pageSrc.slice(replaceIdx, replaceIdx + 2400).includes('ensureRemoteTimetablePlanId'),
+    timetableActionsSrc.slice(replaceIdx, replaceIdx + 2400).includes('ensureRemoteTimetablePlanId'),
     'handleReplaceActivePlanCourses must ensure remote planId before failing on missing remotePlanIds'
   );
 });

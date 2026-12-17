@@ -166,11 +166,13 @@ test('[Sprint2 Track 3] Store review risks removed: no bulk 5-permission prompt,
 test('[Sprint2 Track 4] Timetable atomic swap, AI tab gate, widget tutorial guard, Plan C switcher sync', () => {
   const ttSrc = readRepoFile('src/components/TimetableChapter.tsx');
   const pageSrc = readRepoFile('src/app/page.tsx');
+  const timetableActionsSrc = readRepoFile('src/hooks/useTimetableActions.ts');
 
   // Atomic swap prop used instead of 2 stale-closure onUpdateCourse calls
   assert.ok(ttSrc.includes('onSwapCourses?: ('));
   assert.ok(ttSrc.includes('propsRef.current.onSwapCourses('));
-  assert.ok(pageSrc.includes('onSwapCourses={(firstId, firstPatch, secondId, secondPatch) => {'));
+  assert.ok(pageSrc.includes('onSwapCourses={handleSwapCourses}'));
+  assert.ok(timetableActionsSrc.includes('void curSyncPlanCoursesToRemote(targetPlan, nextList);'));
 
   // Auto AI tips fetch only fires on detailTab === 'ai'
   assert.ok(ttSrc.includes("if (!activeCourse || detailTab !== 'ai'"));
@@ -180,7 +182,8 @@ test('[Sprint2 Track 4] Timetable atomic swap, AI tab gate, widget tutorial guar
   assert.ok(ttSrc.includes("setEnabledPlans((prev) => (prev.includes('C') ? prev : ['A', 'B', 'C']));"));
 
   // Android home widget sync skips while tutorial demo timetable is active
-  assert.ok(pageSrc.includes('if (!onboarded || tutorialLiveActive) return;'));
+  assert.ok(pageSrc.includes('useTimetableActions('));
+  assert.ok(timetableActionsSrc.includes('if (!onboarded || tutorialLiveActive) return;'));
 });
 
 test('[Sprint2 Track 4] KomaTomo unlock preserves cache on transient failure; CampusGroups fixes joined/archived display & approval push recipient', () => {

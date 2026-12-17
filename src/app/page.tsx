@@ -10,13 +10,9 @@ import dynamic from 'next/dynamic';
 import {
   formatCommunityRankLabel,
   getRankForExp,
-  hasTimetableColorConflict,
   normalizeGradeForUni,
-  normalizeTimetableColorIdx,
-  pickDistinctDayColor,
 } from '@/data/constants';
 import { type CourseCatalogItem } from '@/data/courseCatalog';
-import { saveCourseAiTipToLocalCache } from '@/lib/aiClient';
 import {
   closeAllOverlays,
   isOverlaySwipeBlocked,
@@ -35,6 +31,7 @@ import { useKomaProfileState } from '@/hooks/useKomaProfileState';
 import { useLiveNoticeAlerts } from '@/hooks/useLiveNoticeAlerts';
 import { useQaAmbientSimulation } from '@/hooks/useQaAmbientSimulation';
 import { useSupabaseSessionSync } from '@/hooks/useSupabaseSessionSync';
+import { useTimetableActions } from '@/hooks/useTimetableActions';
 import { useUniversityCatalogLoader } from '@/hooks/useUniversityCatalogLoader';
 import { useUniversityLiveSocial } from '@/hooks/useUniversityLiveSocial';
 import { useUnreadPreferencesState } from '@/hooks/useUnreadPreferencesState';
@@ -50,7 +47,6 @@ import {
 import { buildChatSystemEventText } from '@/lib/chatMessageEnvelope';
 import { sortMessagesChronologically } from '@/lib/threadSort';
 import { parseFriendInvitePayload } from '@/lib/appUrl';
-import { courseSlotsOverlap, getCourseCoveredPeriods } from '@/lib/timetableSpan';
 import { syncAndroidDeviceSystemFont } from '@/lib/nativeDeviceFont';
 import {
   applyHiddenPostIds,
@@ -80,14 +76,8 @@ import {
 import {
   applyRemoteOfficialAccount,
   saveRemoteIdentityProfile,
-  submitRemoteCourseReview,
 } from '@/lib/komanaviService';
-import { FIRST_RELEASE_FEATURE_FLAGS, getCurrentSemester, isAdsEnabled, isIapEnabled } from '@/config/appMode';
-import {
-  buildSemesterArchiveSnapshot,
-  resolveAutoSemesterRollover,
-  upsertSemesterArchive,
-} from '@/lib/academicCredits';
+import { FIRST_RELEASE_FEATURE_FLAGS, isAdsEnabled, isIapEnabled } from '@/config/appMode';
 import { getClassHours } from '@/data/classHours';
 import { requestRealOsPermission, scheduleFirstPeriodReminder } from '@/lib/native';
 import { checkRealOsPermissions, openNativeAppSettings } from '@/lib/nativePermissions';
@@ -100,11 +90,7 @@ import {
 import { deriveGradeFromAdmissionYear, getSupportedUniversity, getUniversityMeta } from '@/data/universities';
 import { normalizeFacultyForUniversity, resolveCampusForFaculty } from '@/data/universityFaculties';
 import {
-  buildScheduleNoticeCoursePatch,
-} from '@/lib/scheduleNoticeParser';
-import {
   ScheduleNoticeApplyModal,
-  type ScheduleNoticeApplyPayload,
   type ScheduleNoticeDraft,
 } from '@/components/ScheduleNoticeApplyModal';
 import {
@@ -118,7 +104,6 @@ import {
 } from '@/lib/media/mediaUploadClient';
 import { prewarmPublicImagesFromDisk } from '@/lib/media/publicImageCache';
 import {
-  addRemoteTimetableCourse,
   clearDeviceIndexedDbCaches,
   clearPersistedState,
   createRemoteChatRoom,
@@ -127,9 +112,6 @@ import {
   deleteRemoteCourseReview,
   deleteRemotePost,
   deleteRemotePostComment,
-  deleteRemoteTimetableCourse,
-  ensureRemoteTimetablePlanId,
-  replaceRemoteTimetablePlanAtomic,
   fetchRemoteDmRoomMessages,
   fetchRemoteRoomPeerReadAtMs,
   getUniversityId,
@@ -148,7 +130,6 @@ import {
   sendRemoteDmSystemEvent,
   submitRemotePostReport,
   toggleRemoteKomaLike,
-  updateRemoteTimetableCourse,
   updateRemoteUserSettings,
   upsertRemoteProfile,
   type RemoteUserAppPrefs,
@@ -181,7 +162,6 @@ import {
 } from '@/lib/miniBoardSystem';
 import {
   DEMO_DM_THREAD_IDS,
-  INITIAL_GRADUATION_SETTINGS,
   IS_DEMO_SEED_ENABLED,
   filterOutDemoDmThreads,
   filterOutDemoFriendNotes,
@@ -200,13 +180,12 @@ import {
   generateQaDmReply,
   generateQaKomaReply,
 } from '@/lib/qaLiveSimulation';
-import { atomicReplaceTimetablePlan } from '@/lib/timetableMatcher';
 import { HomeBoardChapter } from '@/components/HomeBoardChapter';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { OfflineStatusBanner } from '@/components/OfflineStatusBanner';
 import { registerKomaNaviServiceWorker } from '@/lib/pwaRegister';
-import { subscribeForegroundResume, syncTimetableWidgetSnapshot } from '@/lib/native';
+import { subscribeForegroundResume } from '@/lib/native';
 import { resolveChapterSystemBarTheme, setBaseSystemBarTheme } from '@/lib/systemBarTheme';
 import { saveTextOrBlobFile } from '@/lib/nativeFileSaver';
 import {
@@ -851,70 +830,6 @@ function KomaNaviAppPageInner() {
       capLimit: capSpec.capLimit,
     }));
   }, [faculty, year, setCampusData, setFaculty, setGraduationSettings, setSelectedCampus, setUni, setYear]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    const ctxKey = `${uni}|${faculty}|${year}`;
-    if (!lastCapContextRef.current) {
-      lastCapContextRef.current = ctxKey;
-      const capSpec = getSemesterCapForStudent(uni, faculty, year);
-      setGraduationSettings((prev) =>
-        prev.capLimit === INITIAL_GRADUATION_SETTINGS.capLimit && capSpec.capLimit !== prev.capLimit
-          ? { ...prev, capLimit: capSpec.capLimit }
-          : prev
-      );
-      return;
-    }
-    if (lastCapContextRef.current !== ctxKey) {
-      lastCapContextRef.current = ctxKey;
-      const capSpec = getSemesterCapForStudent(uni, faculty, year);
-      setGraduationSettings((prev) => ({
-        ...prev,
-        capLimit: capSpec.capLimit,
-      }));
-    }
-  }, [hydrated, uni, faculty, year, setGraduationSettings]);
-
-  // Automatic semester-end credit rollover: preserves timetable while snapshotting passed credits & real GPA
-  useEffect(() => {
-    if (!hydrated || !authBootSettled || !onboarded || tutorialLiveActive) return;
-    if (sessionUserId && !remoteSynced) return;
-    const rollover = resolveAutoSemesterRollover({
-      lastActiveSemester: graduationSettings.lastActiveSemester,
-      currentSemesterCode: getCurrentSemester(),
-      activeCourses: plans[activePlan] ?? [],
-      semesterArchives,
-      gpaScale: graduationSettings.gpaScale,
-    });
-    if (rollover.nextArchives) {
-      setSemesterArchives(rollover.nextArchives);
-      if (rollover.rolledOverLabel) {
-        showToast(`${rollover.rolledOverLabel}の取得単位を累計に自動反映しました`);
-      }
-    }
-    if (rollover.shouldUpdateLastSemester) {
-      setGraduationSettings((prev) =>
-        prev.lastActiveSemester === rollover.nextLastSemester
-          ? prev
-          : { ...prev, lastActiveSemester: rollover.nextLastSemester }
-      );
-    }
-  }, [
-    hydrated,
-    authBootSettled,
-    onboarded,
-    tutorialLiveActive,
-    sessionUserId,
-    remoteSynced,
-    graduationSettings.lastActiveSemester,
-    graduationSettings.gpaScale,
-    plans,
-    activePlan,
-    semesterArchives,
-    setSemesterArchives,
-    setGraduationSettings,
-    showToast,
-  ]);
 
   const adminUniAppliedRef = useRef<string | null>(null);
   useEffect(() => {
@@ -1603,16 +1518,6 @@ function KomaNaviAppPageInner() {
       pushEnabled: permPush,
     });
   }, [isGuest, permPush, firstPeriodReminder, academicNoticePush, conveniencePushPrefs, sessionUserId, email]);
-
-  useEffect(() => {
-    if (!onboarded || tutorialLiveActive) return;
-    syncTimetableWidgetSnapshot({
-      universityName: uni,
-      faculty,
-      activePlan,
-      courses: plans[activePlan] ?? [],
-    });
-  }, [onboarded, tutorialLiveActive, uni, faculty, activePlan, plans]);
 
   const isMasterEmail = isAdminUser;
   const allowQaLocalDemo = IS_DEMO_SEED_ENABLED;
@@ -3054,394 +2959,59 @@ function KomaNaviAppPageInner() {
     setCustomPhotoUrl(null);
   };
 
-  const handleAddSingleCourse = (course: Omit<TimetableCourse, 'id'>, targetPlan: PlanCode = activePlan) => {
-    const tempId = `tc_${crypto.randomUUID()}`;
-    const existingList = plans[targetPlan] ?? [];
-    const remainingOnDay = existingList.filter((x) => !courseSlotsOverlap(x, course));
-    const candidateColor = normalizeTimetableColorIdx(course.colorIdx);
-    const assignedColor =
-      !course.colorLocked && hasTimetableColorConflict(remainingOnDay, { ...course, colorIdx: candidateColor })
-        ? pickDistinctDayColor(remainingOnDay, course.day, [], {
-            period: course.period,
-            spanPeriods: course.spanPeriods,
-            seedKey: course.name,
-          })
-        : candidateColor;
-    const newCourse: TimetableCourse = { ...course, colorIdx: assignedColor, id: tempId };
-    setPlans((prev) => ({
-      ...prev,
-      [targetPlan]: [...(prev[targetPlan] ?? []).filter((x) => !courseSlotsOverlap(x, course)), newCourse],
-    }));
-    const remotePlanId = remotePlanIds[targetPlan];
-    if (!tutorialLiveRef.current && sessionUserId && remotePlanId) {
-      void addRemoteTimetableCourse(remotePlanId, newCourse).then((created) => {
-        if (!created) return;
-        setPlans((prev) => ({
-          ...prev,
-          [targetPlan]: (prev[targetPlan] ?? []).map((c) =>
-            c.id === tempId
-              ? { ...c, id: created.id, ...(created.remoteSlotIds ? { remoteSlotIds: created.remoteSlotIds } : {}) }
-              : c
-          ),
-        }));
-      });
-    } else if (!tutorialLiveRef.current && sessionUserId && isSupabaseConfigured && !remotePlanId) {
-      void ensureRemoteTimetablePlanId({
-        userId: sessionUserId,
-        uni,
-        planCode: targetPlan,
-      }).then((resolvedId) => {
-        if (!resolvedId) return;
-        setRemotePlanIds((prev) => (prev[targetPlan] === resolvedId ? prev : { ...prev, [targetPlan]: resolvedId }));
-        void addRemoteTimetableCourse(resolvedId, newCourse).then((created) => {
-          if (!created) return;
-          setPlans((prev) => ({
-            ...prev,
-            [targetPlan]: (prev[targetPlan] ?? []).map((c) =>
-              c.id === tempId
-                ? { ...c, id: created.id, ...(created.remoteSlotIds ? { remoteSlotIds: created.remoteSlotIds } : {}) }
-                : c
-            ),
-          }));
-        });
-      });
-    }
-    return tempId;
-  };
-
-  const handleApplyScheduleNoticePayload = (payload: ScheduleNoticeApplyPayload) => {
-    const targetPlan = payload.planCode;
-    if (targetPlan !== activePlan) {
-      setActivePlan(targetPlan);
-    }
-
-    if (payload.mode === 'create_new' && payload.newCourse) {
-      const nextStatus: TimetableCourse['status'] =
-        payload.action === 'cancelled' || payload.action === 'makeup' ? payload.action : 'normal';
-      const existingList = plans[targetPlan] ?? [];
-      const newCourseInput: Omit<TimetableCourse, 'id'> = {
-        day: payload.newCourse.day,
-        period: payload.newCourse.period,
-        name: payload.newCourse.name,
-        room: payload.newCourse.room || '未定',
-        prof: '担当教員',
-        credits: 2,
-        colorIdx: pickDistinctDayColor(existingList, payload.newCourse.day, [], {
-          period: payload.newCourse.period,
-          seedKey: payload.newCourse.name,
-        }),
-        grade: 'A+',
-        absences: 0,
-        examInfo: '期末試験・レポート',
-        status: nextStatus,
-        ...(payload.newCourse.sourceUrl ? { syllabusUrl: payload.newCourse.sourceUrl } : {}),
-        reviews: [],
-      };
-      handleAddSingleCourse(newCourseInput, targetPlan);
-      setScheduleNoticeDraft(null);
-      if (payload.closeDmOnApply) setActiveDmId(null);
-      switchChapter(1);
-      return;
-    }
-
-    const currentCourses = plans[targetPlan] ?? [];
-    const targetCourse = currentCourses.find((c) => c.id === payload.courseId);
-    if (!targetCourse) {
-      showToast('対象の講義がありません');
-      return;
-    }
-
-    const patch = buildScheduleNoticeCoursePatch({
-      course: targetCourse,
-      action: payload.action,
-      roomInput: payload.room,
-    });
-    const updatedCourse: TimetableCourse = { ...targetCourse, ...patch };
-
-    setPlans((prev) => ({
-      ...prev,
-      [targetPlan]: (prev[targetPlan] ?? []).map((c) => (c.id === targetCourse.id ? updatedCourse : c)),
-    }));
-
-    if (!tutorialLiveRef.current && sessionUserId) {
-      const targetIds = (targetCourse.remoteSlotIds ?? [targetCourse.id]).filter((id) => UUID_RE.test(id));
-      if (targetIds.length > 0) {
-        void updateRemoteTimetableCourse(targetIds, patch);
-      } else {
-        const remotePlanId = remotePlanIds[targetPlan];
-        if (remotePlanId) {
-          void addRemoteTimetableCourse(remotePlanId, updatedCourse).then((created) => {
-            if (!created) return;
-            setPlans((prev) => ({
-              ...prev,
-              [targetPlan]: (prev[targetPlan] ?? []).map((c) =>
-                c.id === targetCourse.id
-                  ? {
-                      ...c,
-                      id: created.id,
-                      ...(created.remoteSlotIds ? { remoteSlotIds: created.remoteSlotIds } : {}),
-                    }
-                  : c
-              ),
-            }));
-          });
-        }
-      }
-    }
-
-    setScheduleNoticeDraft(null);
-    if (payload.closeDmOnApply) setActiveDmId(null);
-    switchChapter(1);
-  };
-
-  const importingPlanRef = useRef(false);
-  const importContextRef = useRef({ uni, sessionUserId, activePlan });
-  importContextRef.current = { uni, sessionUserId, activePlan };
-
-  const handleReplaceActivePlanCourses = useCallback(
-    async (
-      imported: Omit<TimetableCourse, 'id'>[],
-      matchedCatalogItems?: import('@/data/courseCatalog').CourseCatalogItem[]
-    ): Promise<boolean> => {
-      if (importingPlanRef.current) return false;
-      importingPlanRef.current = true;
-      try {
-        const targetPlan = activePlan;
-        const stamped: TimetableCourse[] = imported.map((course) => ({ ...course, id: `imp_${crypto.randomUUID()}` }));
-        const tour = tourSnapshot.current;
-        const localResult = await atomicReplaceTimetablePlan({ plans, activePlan: targetPlan, nextCourses: stamped });
-        if (tourSnapshot.current !== tour) return false;
-        if (!localResult.ok) {
-          showToast(localResult.error ?? '時間割の内容を確認してください');
-          return false;
-        }
-
-        if (tutorialLiveActive) {
-          setPlans((previous) => ({ ...previous, [targetPlan]: stamped }));
-          return true;
-        }
-
-        let savedCourses = stamped;
-        if (sessionUserId && isSupabaseConfigured && !showTutorial) {
-          const planId =
-            remotePlanIds[targetPlan] ??
-            (await ensureRemoteTimetablePlanId({
-              userId: sessionUserId,
-              uni,
-              planCode: targetPlan,
-            }));
-          if (!planId) {
-            showToast('時間割を同期できませんでした。もう一度試してください');
-            return false;
-          }
-          if (planId !== remotePlanIds[targetPlan]) {
-            setRemotePlanIds((prev) => (prev[targetPlan] === planId ? prev : { ...prev, [targetPlan]: planId }));
-          }
-          const result = await replaceRemoteTimetablePlanAtomic({
-            planId,
-            nextCourses: stamped,
-            userId: sessionUserId,
-            uni,
-            planCode: targetPlan,
-          });
-          if (!result.ok) {
-            showToast(result.error);
-            return false;
-          }
-          if (result.resolvedPlanId && result.resolvedPlanId !== planId) {
-            setRemotePlanIds((prev) => ({ ...prev, [targetPlan]: result.resolvedPlanId }));
-          }
-          savedCourses = stamped.map((course) => applySyncedPlanSlotIds(course, result.idBySlot));
-        }
-
-        const current = importContextRef.current;
-        if (current.uni !== uni || current.sessionUserId !== sessionUserId) return false;
-        if (matchedCatalogItems && matchedCatalogItems.length > 0) {
-          setCourseCatalog((previous) => {
-            const existing = new Set(previous.map((course) => `${course.courseCode.trim().toUpperCase()}|${course.professor}`));
-            const additions = matchedCatalogItems.filter((item) => {
-              const key = `${item.courseCode.trim().toUpperCase()}|${item.professor}`;
-              if (existing.has(key)) return false;
-              existing.add(key);
-              return true;
-            });
-            return additions.length ? [...previous, ...additions] : previous;
-          });
-        }
-        setPlans((previous) => ({ ...previous, [targetPlan]: savedCourses }));
-        if (current.activePlan === targetPlan) {
-          syncTimetableWidgetSnapshot({ universityName: uni, activePlan: targetPlan, courses: savedCourses });
-        }
-        return true;
-      } finally {
-        importingPlanRef.current = false;
-      }
-    },
-    [activePlan, plans, uni, remotePlanIds, sessionUserId, showToast, showTutorial, tutorialLiveActive, applySyncedPlanSlotIds, setCourseCatalog, setPlans, setRemotePlanIds]
-  );
-
-  const handleAddCourseReview = (
-    courseCode: string,
-    review: {
-      overall: number;
-      easiness: number;
-      fulfillment: number;
-      workload: number;
-      attendance: string;
-      examFormat: string;
-      comment: string;
-    },
-    options?: { persistedRemotely?: boolean }
-  ) => {
-    const communityRank = formatCommunityRankLabel(exp, uni, peerDriftPts);
-    setCourseCatalog((prev) =>
-      prev.map((c) => {
-        if (c.courseCode !== courseCode && c.title !== courseCode) return c;
-        const nextReviews = [
-          {
-            id: `cr_${Date.now()}`,
-            authorLabel: `匿名 · ${communityRank}`,
-            authorUserId: sessionUserId ?? undefined,
-            isMine: true,
-            overall: review.overall,
-            easiness: review.easiness,
-            fulfillment: review.fulfillment,
-            workload: review.workload,
-            attendance: review.attendance,
-            examFormat: review.examFormat,
-            comment: review.comment,
-            createdAt: 'たった今',
-          },
-          ...c.userReviews,
-        ];
-        const avgOverall = nextReviews.reduce((s, r) => s + r.overall, 0) / nextReviews.length;
-        const avgEasy = nextReviews.reduce((s, r) => s + r.easiness, 0) / nextReviews.length;
-        const avgFulfillment = nextReviews.reduce((s, r) => s + (r.fulfillment ?? r.overall), 0) / nextReviews.length;
-        const avgWorkload = nextReviews.reduce((s, r) => s + (r.workload ?? r.easiness), 0) / nextReviews.length;
-        return {
-          ...c,
-          overallRating: Number(avgOverall.toFixed(1)),
-          easinessRating: Number(avgEasy.toFixed(1)),
-          fulfillmentRating: Number(avgFulfillment.toFixed(1)),
-          workloadRating: Number(avgWorkload.toFixed(1)),
-          userReviews: nextReviews,
-        };
-      })
-    );
-    if (sessionUserId && !options?.persistedRemotely) {
-      const matched = courseCatalog.find((c) => c.courseCode === courseCode || c.title === courseCode) as
-        | (CourseCatalogItem & { id?: string })
-        | undefined;
-      void submitRemoteCourseReview({
-        uni,
-        courseId: matched?.id,
-        userId: sessionUserId,
-        overall: review.overall,
-        easiness: review.easiness,
-        fulfillment: review.fulfillment,
-        workload: review.workload,
-        attendance: review.attendance,
-        examFormat: review.examFormat,
-        comment: review.comment,
-      }).then((res) => {
-        if (!res.ok) showToast(res.error || 'レビューを保存できませんでした');
-      });
-    }
-  };
-
-  const handleDeleteCourseReview = (courseCode: string, reviewId: string) => {
-    setCourseCatalog((prev) =>
-      prev.map((c) => {
-        if (c.courseCode !== courseCode && c.title !== courseCode) return c;
-        const nextReviews = c.userReviews.filter((r) => r.id !== reviewId);
-        if (nextReviews.length === c.userReviews.length) return c;
-        if (nextReviews.length === 0) {
-          return { ...c, userReviews: [] };
-        }
-        const avgOverall = nextReviews.reduce((s, r) => s + r.overall, 0) / nextReviews.length;
-        const avgEasy = nextReviews.reduce((s, r) => s + r.easiness, 0) / nextReviews.length;
-        const avgFulfillment = nextReviews.reduce((s, r) => s + (r.fulfillment ?? r.overall), 0) / nextReviews.length;
-        const avgWorkload = nextReviews.reduce((s, r) => s + (r.workload ?? r.easiness), 0) / nextReviews.length;
-        return {
-          ...c,
-          overallRating: Number(avgOverall.toFixed(1)),
-          easinessRating: Number(avgEasy.toFixed(1)),
-          fulfillmentRating: Number(avgFulfillment.toFixed(1)),
-          workloadRating: Number(avgWorkload.toFixed(1)),
-          userReviews: nextReviews,
-        };
-      })
-    );
-    if (sessionUserId && UUID_RE.test(reviewId)) {
-      void deleteRemoteCourseReview(reviewId, sessionUserId).then((ok) => {
-        if (!ok) enqueueOfflineMutation(offlineQueueScope, 'delete_course_review', { reviewId });
-      });
-    }
-  };
-
-  const handleUpdateCourseTips = useCallback(
-    (
-      courseCode: string,
-      aiStudyTips: string[],
-      attribution?: string,
-      extra?: {
-        summaryJp?: string;
-        tags?: string[];
-        sampleReview?: string;
-        modelName?: string;
-        qualityTier?: 'standard' | 'high';
-        billingSource?: 'cache' | 'server' | 'byok';
-      }
-    ) => {
-      const existing = courseCatalog.find((c) => c.courseCode === courseCode || c.title === courseCode);
-      setCourseCatalog((prev) =>
-        prev.map((c) =>
-          c.courseCode === courseCode || c.title === courseCode
-            ? {
-                ...c,
-                aiStudyTips,
-                ...(extra?.summaryJp ? { summary: { ...c.summary, jp: extra.summaryJp } } : {}),
-                ...(extra?.tags && extra.tags.length > 0 ? { tags: extra.tags } : {}),
-                ...(extra?.sampleReview ? { sampleReview: extra.sampleReview } : {}),
-                ...(extra?.modelName ? { aiModelUsed: extra.modelName } : {}),
-                ...(extra?.qualityTier ? { aiQualityTier: extra.qualityTier } : {}),
-                ...(attribution
-                  ? { copyrightSafeNotice: attribution, lastAiSyncedAt: 'たった今 公開更新済' }
-                  : {}),
-              }
-            : c
-        )
-      );
-      if (aiStudyTips.length >= 8) {
-        const resolvedSource: 'user-byok' | 'app-gemini' =
-          extra?.billingSource === 'byok' || (extra?.billingSource !== 'server' && byokGeminiKey.trim())
-            ? 'user-byok'
-            : 'app-gemini';
-        saveCourseAiTipToLocalCache(
-          existing?.universityName || uni,
-          existing?.courseCode || courseCode,
-          {
-            summaryJp: extra?.summaryJp || existing?.summary.jp || '',
-            tags: extra?.tags && extra.tags.length > 0 ? extra.tags : existing?.tags || [],
-            aiStudyTips,
-            ...(extra?.sampleReview || existing?.sampleReview
-              ? { sampleReview: extra?.sampleReview || existing?.sampleReview }
-              : {}),
-            modelName: extra?.modelName ?? existing?.aiModelUsed,
-            qualityTier: extra?.qualityTier ?? existing?.aiQualityTier,
-            attribution:
-              attribution ||
-              (resolvedSource === 'user-byok'
-                ? '自分のGeminiキーで生成・保存済'
-                : 'KomaNavi AI解析'),
-            source: resolvedSource,
-            updatedAt: new Date().toISOString(),
-          }
-        );
-      }
-    },
-    [courseCatalog, uni, byokGeminiKey, setCourseCatalog]
-  );
+  const {
+    handleAddSingleCourse,
+    handleApplyScheduleNoticePayload,
+    handleReplaceActivePlanCourses,
+    handleAddCourseReview,
+    handleDeleteCourseReview,
+    handleUpdateCourseTips,
+    handleSaveSemesterArchive,
+    handleDeleteSemesterArchive,
+    handleSelectPlan,
+    handleSwapCourses,
+    handleUpdateCourse,
+    handleAddTimetableReview,
+    handleDeleteCourse,
+    handleUpdateGraduationSettings,
+  } = useTimetableActions({
+    hydrated,
+    authBootSettled,
+    onboarded,
+    tutorialLiveActive,
+    showTutorial,
+    sessionUserId,
+    remoteSynced,
+    uni,
+    faculty,
+    year,
+    activePlan,
+    plans,
+    remotePlanIds,
+    courseCatalog,
+    graduationSettings,
+    semesterArchives,
+    exp,
+    peerDriftPts,
+    byokGeminiKey,
+    offlineQueueScope,
+    lastCapContextRef,
+    remotePlanIdsRef,
+    tutorialLiveRef,
+    tourSnapshot,
+    setActivePlan,
+    setPlans,
+    setRemotePlanIds,
+    setCourseCatalog,
+    setGraduationSettings,
+    setSemesterArchives,
+    setScheduleNoticeDraft,
+    setActiveDmId,
+    applySyncedPlanSlotIds,
+    syncPlanCoursesToRemote,
+    switchChapter,
+    showToast,
+  });
 
   const hasUnreadDm = unreadSummary.hasUnreadMessages;
   const hasUnreadKoma = unreadSummary.hasUnreadKoma;
@@ -3810,25 +3380,8 @@ function KomaNaviAppPageInner() {
                   accountRoleMode={accountRoleMode}
                   tutorialActive={tutorialLiveActive}
                   semesterArchives={semesterArchives}
-                  onSaveSemesterArchive={(semesterLabel) => {
-                    const currentCourses = plans[activePlan] ?? [];
-                    if (currentCourses.length === 0) return;
-                    const semCode = getCurrentSemester();
-                    const rec = buildSemesterArchiveSnapshot({
-                      semesterCode: semCode,
-                      semesterLabel,
-                      courses: currentCourses,
-                      gpaScale: graduationSettings.gpaScale,
-                    });
-                    setSemesterArchives((prev) => upsertSemesterArchive(prev, rec));
-                    setGraduationSettings((prev) =>
-                      prev.lastActiveSemester === semCode ? prev : { ...prev, lastActiveSemester: semCode }
-                    );
-                    showToast(`${rec.semesterLabel}（${rec.earnedCredits}単位）を累計に反映しました`);
-                  }}
-                  onDeleteSemesterArchive={(archiveId) => {
-                    setSemesterArchives((prev) => prev.filter((item) => item.id !== archiveId));
-                  }}
+                  onSaveSemesterArchive={handleSaveSemesterArchive}
+                  onDeleteSemesterArchive={handleDeleteSemesterArchive}
                   permCalendar={permCalendar}
                   onOpenCalendarSettings={() => setShowMyPage(true)}
                   byokAiProvider={byokAiProvider}
@@ -3856,93 +3409,15 @@ function KomaNaviAppPageInner() {
                     setShowMyPage(true);
                   }}
                   onOpenLegalReport={(target) => setLegalCenterState({ tab: 'copyright', reportTarget: target })}
-                  onSelectPlan={setActivePlan}
+                  onSelectPlan={handleSelectPlan}
                   remoteSynced={remoteSynced}
                   onImportCourses={handleReplaceActivePlanCourses}
-                  onSwapCourses={(firstId, firstPatch, secondId, secondPatch) => {
-                    const targetPlan = activePlan;
-                    const nextList = (plans[targetPlan] ?? []).map((c) => {
-                      if (c.id === firstId) return { ...c, ...firstPatch };
-                      if (c.id === secondId) return { ...c, ...secondPatch };
-                      return c;
-                    });
-                    setPlans((prev) => ({
-                      ...prev,
-                      [targetPlan]: prev[targetPlan].map((c) => {
-                        if (c.id === firstId) return { ...c, ...firstPatch };
-                        if (c.id === secondId) return { ...c, ...secondPatch };
-                        return c;
-                      }),
-                    }));
-                    if (!tutorialLiveRef.current && sessionUserId && isSupabaseConfigured) {
-                      void syncPlanCoursesToRemote(targetPlan, nextList);
-                    }
-                  }}
-                  onUpdateCourse={(courseId, patch) => {
-                    const currentCourse = (plans[activePlan] ?? []).find((c) => c.id === courseId);
-                    const nextList = (plans[activePlan] ?? []).map((c) =>
-                      c.id === courseId ? { ...c, ...patch } : c
-                    );
-                    setPlans((prev) => ({
-                      ...prev,
-                      [activePlan]: prev[activePlan].map((c) => (c.id === courseId ? { ...c, ...patch } : c)),
-                    }));
-                    const slotChanged =
-                      patch.day !== undefined || patch.period !== undefined || patch.spanPeriods !== undefined;
-                    const ids = (currentCourse?.remoteSlotIds ?? [courseId]).filter((id) => UUID_RE.test(id));
-                    if (!tutorialLiveRef.current && sessionUserId && isSupabaseConfigured && slotChanged) {
-                      const targetPlan = activePlan;
-                      const planId = remotePlanIdsRef.current[targetPlan] ?? remotePlanIds[targetPlan];
-                      if (planId) {
-                        void replaceRemoteTimetablePlanAtomic({
-                          planId,
-                          nextCourses: nextList,
-                          userId: sessionUserId,
-                          uni,
-                          planCode: targetPlan,
-                        }).then((result) => {
-                          if (!result.ok) {
-                            showToast(result.error);
-                            return;
-                          }
-                          if (result.resolvedPlanId && result.resolvedPlanId !== remotePlanIdsRef.current[targetPlan]) {
-                            setRemotePlanIds((prev) => ({ ...prev, [targetPlan]: result.resolvedPlanId }));
-                          }
-                          setPlans((prev) => ({
-                            ...prev,
-                            [targetPlan]: prev[targetPlan].map((course) =>
-                              applySyncedPlanSlotIds(course, result.idBySlot)
-                            ),
-                          }));
-                        });
-                      }
-                    } else if (!tutorialLiveRef.current && sessionUserId && UUID_RE.test(courseId)) {
-                      void updateRemoteTimetableCourse(ids.length > 1 ? ids : courseId, patch);
-                    }
-                  }}
-                  onAddReview={(courseId, text) => {
-                    setPlans((prev) => ({
-                      ...prev,
-                      [activePlan]: prev[activePlan].map((c) =>
-                        c.id === courseId ? { ...c, reviews: [...c.reviews, text] } : c
-                      ),
-                    }));
-                  }}
-                  onDeleteCourse={(courseId) => {
-                    const targetCourse = (plans[activePlan] ?? []).find((c) => c.id === courseId);
-                    const ids = (targetCourse?.remoteSlotIds ?? [courseId]).filter((id) => UUID_RE.test(id));
-                    setPlans((prev) => ({
-                      ...prev,
-                      [activePlan]: prev[activePlan].filter((c) => c.id !== courseId),
-                    }));
-                    if (!tutorialLiveRef.current && sessionUserId && UUID_RE.test(courseId)) {
-                      void deleteRemoteTimetableCourse(ids.length > 1 ? ids : courseId);
-                    }
-                  }}
+                  onSwapCourses={handleSwapCourses}
+                  onUpdateCourse={handleUpdateCourse}
+                  onAddReview={handleAddTimetableReview}
+                  onDeleteCourse={handleDeleteCourse}
                   onAddCourse={handleAddSingleCourse}
-                  onUpdateGraduationSettings={(patch) =>
-                    setGraduationSettings((prev) => ({ ...prev, ...patch }))
-                  }
+                  onUpdateGraduationSettings={handleUpdateGraduationSettings}
                   onOpenCourseSearch={(q, code) => {
                     setCourseSearchQuery(q ?? '');
                     setCourseSearchTargetCode(code ?? null);

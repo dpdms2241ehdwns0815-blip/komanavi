@@ -117,6 +117,7 @@ test('[Batch2-Timetable-Alias] University aliases, 1..14 periods, ICS Saturday e
   const nativeSrc = readSrc('lib/native.ts');
   const reviewModalSrc = readSrc('components/ReviewWriteModal.tsx');
   const pageSrc = readSrc('app/page.tsx');
+  const timetableActionsSrc = readSrc('hooks/useTimetableActions.ts');
 
   assert.match(universitiesSrc, /chibakoudai:\s*'chibatech'/);
   const { getUniversityCatalogAliasIds } = await import('../../data/universities.ts');
@@ -130,10 +131,11 @@ test('[Batch2-Timetable-Alias] University aliases, 1..14 periods, ICS Saturday e
   assert.match(serviceSrc, /pass_fail:\s*normalized\.pass_fail/);
   assert.match(serviceSrc, /color_locked:\s*normalized\.color_locked/);
   assert.match(nativeSrc, /const dayCodes = \['MO', 'TU', 'WE', 'TH', 'FR', 'SA'\];/);
-  assert.match(pageSrc, /targetCourse\.remoteSlotIds \?\? \[targetCourse\.id\]/);
+  assert.match(pageSrc, /useTimetableActions\(/);
+  assert.match(timetableActionsSrc, /targetCourse\.remoteSlotIds \?\? \[targetCourse\.id\]/);
   assert.match(reviewModalSrc, /catch \(err\)/);
   assert.match(reviewModalSrc, /persistedRemotely/);
-  assert.match(pageSrc, /if \(sessionUserId && !options\?\.persistedRemotely\)/);
+  assert.match(timetableActionsSrc, /if \(curSessionUserId && !options\?\.persistedRemotely\)/);
 });
 
 test('[Batch2-DemoSeed] With NEXT_PUBLIC_ENABLE_DEMO_SEED=false, catalog and release notifications return empty arrays', () => {

@@ -28,10 +28,12 @@ test('signup and replay share the mounted intro while device prompts wait for it
 
 test('tutorial timetable recovery opens the local course without persisting practice actions', () => {
   const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
+  const timetableActions = readFileSync(new URL('../../hooks/useTimetableActions.ts', import.meta.url), 'utf8');
   const timetable = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');
-  assert.match(page, /if \(!tutorialLiveRef\.current && sessionUserId && remotePlanId\) \{\s*void addRemoteTimetableCourse/);
-  assert.match(page, /if \(!tutorialLiveRef\.current && sessionUserId && UUID_RE\.test\(courseId\)\) \{\s*void updateRemoteTimetableCourse/);
-  assert.match(page, /if \(!tutorialLiveRef\.current && sessionUserId && UUID_RE\.test\(courseId\)\) \{\s*void deleteRemoteTimetableCourse/);
+  assert.match(page, /useTimetableActions\(/);
+  assert.match(timetableActions, /if \(!curTutorialLiveRef\.current && curSessionUserId && remotePlanId\) \{\s*void addRemoteTimetableCourse/);
+  assert.match(timetableActions, /if \(!curTutorialLiveRef\.current && curSessionUserId && UUID_RE\.test\(courseId\)\) \{\s*void updateRemoteTimetableCourse/);
+  assert.match(timetableActions, /if \(!curTutorialLiveRef\.current && curSessionUserId && UUID_RE\.test\(courseId\)\) \{\s*void deleteRemoteTimetableCourse/);
   assert.match(timetable, /const courseId = current\.onAddCourse\([\s\S]*?setDetailCourseId\(courseId\)/);
 });
 
