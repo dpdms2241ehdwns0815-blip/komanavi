@@ -101,10 +101,13 @@ test('font bundle removal and debounced flush contracts are wired cleanly', () =
   assert.ok(cssSrc.includes('@fontsource-variable/noto-serif-jp/wght.css'));
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const workspaceSyncSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useWorkspaceSync.ts'), 'utf8');
+  assert.match(pageSrc, /useWorkspaceSync\(/);
   assert.match(pageSrc, /flushPendingPersistedState/);
-  assert.match(pageSrc, /addEventListener\('pagehide'/);
-  assert.match(pageSrc, /addEventListener\('visibilitychange'/);
-  assert.match(pageSrc, /window\.setTimeout\(\(\) => \{\s*flushPendingPersistedState\(\);\s*\}, 1500\)/);
+  assert.match(workspaceSyncSrc, /flushPendingPersistedState/);
+  assert.match(workspaceSyncSrc, /addEventListener\('pagehide'/);
+  assert.match(workspaceSyncSrc, /addEventListener\('visibilitychange'/);
+  assert.match(workspaceSyncSrc, /window\.setTimeout\(\(\) => \{\s*flushPendingPersistedState\(\);\s*\}, 1500\)/);
 });
 
 test('localJsonCache serves repeated reads from memory, flushes debounced writes, and invalidates by prefix', () => {

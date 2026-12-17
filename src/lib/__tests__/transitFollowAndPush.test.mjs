@@ -170,9 +170,14 @@ test('preset transit chip confirmation and post-tutorial mandatory InitialSetupM
   assert.ok(setupSrc.includes('text-[#D22030]'));
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const workspaceSyncSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useWorkspaceSync.ts'), 'utf8');
+  const authSessionSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAuthSession.ts'), 'utf8');
   assert.ok(pageSrc.includes('InitialSetupModal'));
   assert.ok(pageSrc.includes('maybeOpenInitialSetup'));
-  assert.ok(pageSrc.includes('markInitialSetupDone'));
+  assert.ok(pageSrc.includes('useWorkspaceSync('));
+  assert.ok(pageSrc.includes('useAuthSession('));
+  assert.ok(workspaceSyncSrc.includes('markInitialSetupDone'));
+  assert.ok(authSessionSrc.includes('markInitialSetupDone'));
   assert.match(pageSrc, /endTutorialTour[\s\S]*?const openedInitialSetup = maybeOpenInitialSetup\(\)/);
   assert.match(pageSrc, /onFinish=\{\(\) => \{\s*setShowTutorial\(false\);\s*setTutorialSeen\(true\);[\s\S]{0,220}maybeOpenInitialSetup\(\)/);
 

@@ -238,10 +238,12 @@ test('fetchRemoteWorkspace restores myKomaProfile from komatomo_profiles when lo
 
 test('page.tsx and KomaTomoChapter.tsx wire remote.myKomaProfile hydration, logout cleanup, and draft sync', () => {
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const workspaceSyncSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useWorkspaceSync.ts'), 'utf8');
   const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
 
-  assert.match(pageSrc, /if \(remote\.myKomaProfile\) \{[\s\S]*?setMyPhotos\(mk\.photos\)/);
-  assert.match(pageSrc, /setMyQaAnswers\(mk\.qa\)/);
+  assert.match(pageSrc, /useWorkspaceSync\(/);
+  assert.match(workspaceSyncSrc, /if \(remote\.myKomaProfile\) \{[\s\S]*?setMyPhotos\(mk\.photos\)/);
+  assert.match(workspaceSyncSrc, /setMyQaAnswers\(mk\.qa\)/);
   assert.match(pageSrc, /プロフィールを保存できませんでした/);
   assert.match(komaSrc, /myQaAnswers\?:\s*Array<\{ q: string; a: string \}>/);
   assert.match(komaSrc, /setGatePhotos\(props\.myPhotos\.filter/);

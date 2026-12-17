@@ -45,6 +45,7 @@ test('tutorial overlay prevents input swallow, layout thrash, and chapter-change
 
 test('tutorial spotlight layering, single-target pins, KomaTomo chrome dedup, and writable DM fallback stay intact', () => {
   const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
+  const workspaceSync = readFileSync(new URL('../../hooks/useWorkspaceSync.ts', import.meta.url), 'utf8');
   const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
   const koma = readFileSync(new URL('../../components/KomaTomoChapter.tsx', import.meta.url), 'utf8');
   const messages = readFileSync(new URL('../../components/MessagesChapter.tsx', import.meta.url), 'utf8');
@@ -56,13 +57,15 @@ test('tutorial spotlight layering, single-target pins, KomaTomo chrome dedup, an
   assert.match(koma, /<TutorialLiveCoachHud[\s\S]*?chapterIdx=\{4\}[\s\S]*?onRecoverStepContext=/);
   assert.match(messages, /if \(stepId === 'messages_meetup_pin'\)[\s\S]*?setDraftThread\(/);
   assert.match(messages, /if \(draftThread\.isTutorialDemo \|\| props\.tutorialActive\)/);
-  assert.match(page, /isTutorialDemoDmThread\(staleTutorialRoom\)/);
+  assert.match(page, /useWorkspaceSync\(/);
+  assert.match(workspaceSync, /isTutorialDemoDmThread\(staleTutorialRoom\)/);
   assert.match(timetable, /c\.id === firstTutorialCourseId \? 'tutorial-timetable-course' : undefined/);
 });
 
 test('tutorial preserves smooth chapter slide, delayed cross-chapter recovery, 3-tab targets, and 120Hz rect stability', () => {
   const swipe = readFileSync(new URL('../../hooks/useChapterSwipe.ts', import.meta.url), 'utf8');
   const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
+  const workspaceSync = readFileSync(new URL('../../hooks/useWorkspaceSync.ts', import.meta.url), 'utf8');
   const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
   const timetable = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');
   const meta = readFileSync(new URL('../../data/tutorialStepMeta.ts', import.meta.url), 'utf8');
@@ -95,5 +98,6 @@ test('tutorial preserves smooth chapter slide, delayed cross-chapter recovery, 3
   assert.match(overlay, /boxRef\.current = box/);
   assert.match(overlay, /onRecoverStepContext\(step\.id, activeTargetId\)/);
   assert.match(timetable, /targetId === 'tutorial-prof-profile-btn'/);
-  assert.match(page, /if \(tutorialLiveRef\.current\) \{\s*tutorialDeferredSyncRef\.current = true;/);
+  assert.match(page, /useWorkspaceSync\(/);
+  assert.match(workspaceSync, /if \((?:p\.|cur\.|afterMig\.)?tutorialLiveRef\.current\) \{\s*(?:p\.|cur\.|afterMig\.)?tutorialDeferredSyncRef\.current = true;/);
 });
