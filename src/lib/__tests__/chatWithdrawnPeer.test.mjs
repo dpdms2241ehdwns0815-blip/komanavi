@@ -62,20 +62,23 @@ test('Client services map missing/withdrawn peers to 退会済みユーザー an
   assert.match(komaChapterSrc, /退会したユーザーとはメッセージのやり取りができません/);
   assert.match(komaInboxSrc, /kth\.peerWithdrawn/);
 
+  const chatActionsSrc = read('src/hooks/useChatAndKomaActions.ts');
   // 1:1 DMs delete silently without posting a group-leave system banner to the peer
   assert.match(messagesSrc, /activeThread && activeThread\.category === 'サークル'/);
-  const onLeaveBlock = pageSrc.slice(
-    pageSrc.indexOf('onLeaveThread={(threadId) => {'),
-    pageSrc.indexOf('onRenameThread={(threadId, nextName) => {')
+  assert.ok(pageSrc.includes('onLeaveThread={handleLeaveDmThread}'));
+  assert.ok(pageSrc.includes('onDeleteThread={handleDeleteDmThread}'));
+  const onLeaveBlock = chatActionsSrc.slice(
+    chatActionsSrc.indexOf('const handleLeaveDmThread = useCallback('),
+    chatActionsSrc.indexOf('const handleRenameDmThread = useCallback(')
   );
   assert.match(onLeaveBlock, /isGroupCircle = target\.category === 'サークル'/);
 
   // Permanent DB deletion on room delete so rooms stay cleared until peer sends a new message
-  const onDeleteBlock = pageSrc.slice(
-    pageSrc.indexOf('onDeleteThread={(threadId) => {'),
-    pageSrc.indexOf('onLeaveThread={(threadId) => {')
+  const onDeleteBlock = chatActionsSrc.slice(
+    chatActionsSrc.indexOf('const handleDeleteDmThread = useCallback('),
+    chatActionsSrc.indexOf('const handleLeaveDmThread = useCallback(')
   );
-  assert.match(onDeleteBlock, /leaveRemoteChatRoom\(resolvedThreadId, sessionUserId\)/);
+  assert.match(onDeleteBlock, /leaveRemoteChatRoom\(resolvedThreadId, curSessionUserId\)/);
   assert.match(komaChapterSrc, /deleteRemoteKomaThread\(kthId, props\.userId\)/);
 });
 

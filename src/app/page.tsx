@@ -24,6 +24,7 @@ import { useAccountCleanup } from '@/hooks/useAccountCleanup';
 import { useAppShellPreferences } from '@/hooks/useAppShellPreferences';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { useBoardAndSafetyActions } from '@/hooks/useBoardAndSafetyActions';
+import { useChatAndKomaActions } from '@/hooks/useChatAndKomaActions';
 import { useDelayedLoading } from '@/hooks/useDelayedLoading';
 import { useChapterSwipe } from '@/hooks/useChapterSwipe';
 import { subscribeVisualViewportHeight } from '@/lib/visualViewport';
@@ -40,26 +41,16 @@ import { useUserAccountStore, userAccountStore } from '@/stores/userAccountStore
 import { buildCampusDataForUniversity, useTimetableCatalogStore } from '@/stores/timetableCatalogStore';
 import { useCommunityFeedStore } from '@/stores/communityFeedStore';
 import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
-import {
-  generateClientMessageUuid,
-  mergeThreadsWithOptimisticMessages,
-} from '@/lib/chatEngine';
-import { buildChatSystemEventText } from '@/lib/chatMessageEnvelope';
-import { sortMessagesChronologically } from '@/lib/threadSort';
+import { mergeThreadsWithOptimisticMessages } from '@/lib/chatEngine';
 import { parseFriendInvitePayload } from '@/lib/appUrl';
 import { syncAndroidDeviceSystemFont } from '@/lib/nativeDeviceFont';
 import {
   applyHiddenPostIds,
-  createOrGetLiveKomaThread,
   fetchLiveBoardPosts,
   fetchLiveKomaThreads,
   loadHiddenPostIds,
-  markLiveOneTimePhotoOpenedRemote,
-  sendLiveKomaMessageRemote,
-  syncKomaPhotosToStorage,
   uploadImageToBucket,
   syncUserRankExpRemote,
-  upsertLiveKomaProfile,
   upsertMyStatusNoteRemote,
 } from '@/lib/liveSocialService';
 import {
@@ -73,16 +64,12 @@ import {
   fetchIncomingIcebreakerRequests,
   type IncomingIcebreakerRequest,
 } from '@/lib/campusFeedService';
-import {
-  applyRemoteOfficialAccount,
-  saveRemoteIdentityProfile,
-} from '@/lib/komanaviService';
+import { saveRemoteIdentityProfile } from '@/lib/komanaviService';
 import { FIRST_RELEASE_FEATURE_FLAGS, isAdsEnabled, isIapEnabled } from '@/config/appMode';
 import { getClassHours } from '@/data/classHours';
 import { requestRealOsPermission, scheduleFirstPeriodReminder } from '@/lib/native';
 import { checkRealOsPermissions, openNativeAppSettings } from '@/lib/nativePermissions';
 import {
-  consumeTalkRequestAtomic,
   fetchReviewRewardStatus,
   getActiveDailyFreeRequestLimit,
   saveLocalTalkRequestBalance,
@@ -93,10 +80,7 @@ import {
   ScheduleNoticeApplyModal,
   type ScheduleNoticeDraft,
 } from '@/components/ScheduleNoticeApplyModal';
-import {
-  isMandatoryUniversityNoticeThread,
-} from '@/lib/universityNoticeService';
-import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import {
   consumeLastMediaBlockMessage,
   markUploadedMediaAssetDeleted,
@@ -106,30 +90,18 @@ import { prewarmPublicImagesFromDisk } from '@/lib/media/publicImageCache';
 import {
   clearDeviceIndexedDbCaches,
   clearPersistedState,
-  createRemoteChatRoom,
   deleteAllInAppNotificationsRemote,
   deleteInAppNotificationRemote,
   deleteRemoteCourseReview,
   deleteRemotePost,
   deleteRemotePostComment,
-  fetchRemoteDmRoomMessages,
-  fetchRemoteRoomPeerReadAtMs,
   getUniversityId,
-  inviteRemoteChatMembers,
-  leaveRemoteChatRoom,
   loadPersistedState,
   mapLiveCoursesToCatalogItems,
   markAllInAppNotificationsReadRemote,
   markInAppNotificationReadRemote,
-  openOrCreateFleaMarketDmRemote,
-  renameRemoteChatRoom,
-  updateRemoteChatCircleBadge,
   saveMemberUserPrefs,
-  sendRemoteDmMessage,
-  subscribeRemoteDmRoomMessages,
-  sendRemoteDmSystemEvent,
   submitRemotePostReport,
-  toggleRemoteKomaLike,
   updateRemoteUserSettings,
   upsertRemoteProfile,
   type RemoteUserAppPrefs,
@@ -161,25 +133,17 @@ import {
   loadMiniBoardApplications,
 } from '@/lib/miniBoardSystem';
 import {
-  DEMO_DM_THREAD_IDS,
   IS_DEMO_SEED_ENABLED,
   filterOutDemoDmThreads,
   filterOutDemoFriendNotes,
   filterOutDemoKomaProfiles,
   filterOutDemoKomaThreads,
   filterOutDemoPosts,
-  isTutorialDemoDmThread,
   getInitialReleaseNotifications,
   mergeQaDemoById,
   shouldPreserveQaDemoData,
   stripDemoPinsFromCampusData,
 } from '@/data/seedCore';
-import {
-  computeReadDelayMs,
-  computeTypingDelayMs,
-  generateQaDmReply,
-  generateQaKomaReply,
-} from '@/lib/qaLiveSimulation';
 import { HomeBoardChapter } from '@/components/HomeBoardChapter';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
@@ -188,13 +152,7 @@ import { registerKomaNaviServiceWorker } from '@/lib/pwaRegister';
 import { subscribeForegroundResume } from '@/lib/native';
 import { resolveChapterSystemBarTheme, setBaseSystemBarTheme } from '@/lib/systemBarTheme';
 import { saveTextOrBlobFile } from '@/lib/nativeFileSaver';
-import {
-  addDeletedThreadPref,
-  reconcileThreadReadState,
-  removeDeletedThreadPrefs,
-  saveDmThreadPrefs,
-} from '@/lib/unreadState';
-import { dedupeOneTimeSystemMessages } from '@/lib/localChatMerge';
+import { reconcileThreadReadState } from '@/lib/unreadState';
 import { getSemesterCapForStudent } from '@/data/universities';
 import {
   enqueueOfflineMutation,
@@ -228,12 +186,7 @@ import {
   stopTimedLocationShare,
 } from '@/lib/timedLocationShare';
 import {
-  buildAdminExternalUrl,
-  consumePendingPushNavigation,
-  parsePushNavigatePayload,
   resolveHomeNoticeDeepLinkForPush,
-  resolveTargetChapterForPush,
-  setActiveForegroundChatRoom,
   type HomeNoticeDeepLinkTarget,
   type PushNavigatePayload,
 } from '@/lib/pushNavigation';
@@ -450,8 +403,6 @@ function KomaNaviAppPageInner() {
   const [tutorialCompleteBanner, setTutorialCompleteBanner] = useState(false);
   const [dismissedTips, setDismissedTips] = useState<string[]>([]);
   const [foregroundPushBanner, setForegroundPushBanner] = useState<PushNavigatePayload | null>(null);
-  const [pendingColdPushPayload, setPendingColdPushPayload] = useState<PushNavigatePayload | null>(null);
-  const [pendingColdDmRoomId, setPendingColdDmRoomId] = useState<string | null>(null);
   const [pendingGroupOpenMode, setPendingGroupOpenMode] = useState<'chat' | 'detail'>('detail');
   const [externalKomaTarget, setExternalKomaTarget] = useState<{
     seq: number;
@@ -1530,58 +1481,6 @@ function KomaNaviAppPageInner() {
       return true;
     }
   });
-  const [qaTypingThreadIds, setQaTypingThreadIds] = useState<Record<string, boolean>>({});
-  const [qaUnreadPendingThreadIds, setQaUnreadPendingThreadIds] = useState<Record<string, boolean>>({});
-  const qaChatTimersRef = useRef<Map<string, number[]>>(new Map());
-
-  const scheduleQaTypingFlow = useCallback(
-    (threadKey: string, incomingText: string, replyText: string, onDeliver: () => void) => {
-      if (typeof window === 'undefined') return;
-      const prevTimers = qaChatTimersRef.current.get(threadKey);
-      if (prevTimers) {
-        prevTimers.forEach((id) => window.clearTimeout(id));
-      }
-      setQaUnreadPendingThreadIds((prev) => ({ ...prev, [threadKey]: true }));
-      const readMs = computeReadDelayMs(incomingText);
-      const typingPauseMs = 260 + Math.round(Math.random() * 240);
-      const typingMs = computeTypingDelayMs(replyText);
-
-      const tRead = window.setTimeout(() => {
-        setQaUnreadPendingThreadIds((prev) => {
-          if (!prev[threadKey]) return prev;
-          const next = { ...prev };
-          delete next[threadKey];
-          return next;
-        });
-      }, readMs);
-
-      const tStartTyping = window.setTimeout(() => {
-        setQaTypingThreadIds((prev) => ({ ...prev, [threadKey]: true }));
-      }, readMs + typingPauseMs);
-
-      const tDeliver = window.setTimeout(() => {
-        setQaTypingThreadIds((prev) => {
-          if (!prev[threadKey]) return prev;
-          const next = { ...prev };
-          delete next[threadKey];
-          return next;
-        });
-        qaChatTimersRef.current.delete(threadKey);
-        onDeliver();
-      }, readMs + typingPauseMs + typingMs);
-
-      qaChatTimersRef.current.set(threadKey, [tRead, tStartTyping, tDeliver]);
-    },
-    []
-  );
-
-  useEffect(() => {
-    const timersMap = qaChatTimersRef.current;
-    return () => {
-      timersMap.forEach((list) => list.forEach((id) => window.clearTimeout(id)));
-      timersMap.clear();
-    };
-  }, []);
 
   useQaAmbientSimulation({
     onboarded,
@@ -2115,166 +2014,6 @@ function KomaNaviAppPageInner() {
     };
   }, [applyIncomingInviteUrl]);
 
-  const applyPushNavigation = useCallback(
-    (payload: PushNavigatePayload) => {
-      if (!hydrated || !onboarded) {
-        setPendingColdPushPayload(payload);
-        return;
-      }
-
-      setForegroundPushBanner(null);
-      const eventKind = payload.type || payload.kind;
-
-      if (eventKind === 'admin_alert') {
-        if (!isAdminUser) return;
-        const targetUrl = buildAdminExternalUrl(payload.adminTab ?? 'members');
-        if (typeof window !== 'undefined') {
-          if (Capacitor.isNativePlatform()) {
-            window.open(targetUrl, '_blank', 'noopener,noreferrer');
-          } else {
-            const tabQuery = payload.adminTab ? `?tab=${encodeURIComponent(payload.adminTab)}` : '';
-            window.location.href = `/admin${tabQuery}`;
-          }
-        }
-        return;
-      }
-
-      closeAllOverlays();
-      setShowNotificationInbox(false);
-      setShowRankSheet(false);
-      setLegalCenterState(null);
-      setCourseSearchOpen(false);
-      setShowAttModal(false);
-      if (eventKind !== 'support_reply') {
-        setShowMyPage(false);
-      }
-
-      const targetTab = resolveTargetChapterForPush(payload);
-      if (targetTab !== null) {
-        switchChapter(targetTab);
-      }
-
-      if (payload.postId && (eventKind === 'post_comment' || eventKind === 'post_like')) {
-        setActiveDmId(null);
-        setPendingBoardPostId(payload.postId);
-        if (!posts.some((p) => p.id === payload.postId)) {
-          if (sessionUserId) {
-            void syncFromSupabase(sessionUserId, uni);
-          } else {
-            void fetchLiveBoardPosts(getUniversityId(uni)).then((live) => {
-              if (live.length > 0) setPosts(live);
-            });
-          }
-        }
-        return;
-      }
-
-      if (
-        payload.groupId &&
-        (eventKind === 'group_chat' || eventKind === 'group_join' || eventKind === 'group_event')
-      ) {
-        setActiveDmId(null);
-        setPendingGroupOpenMode(eventKind === 'group_chat' ? 'chat' : 'detail');
-        setPendingGroupInviteId(payload.groupId);
-        return;
-      }
-
-      if (
-        eventKind === 'koma_dm' ||
-        eventKind === 'koma_match' ||
-        eventKind === 'talk_request' ||
-        eventKind === 'feed_comment'
-      ) {
-        setActiveDmId(null);
-        setExternalKomaTarget({
-          seq: Date.now(),
-          kind: eventKind,
-          threadId: payload.threadId,
-          profileId: payload.profileId,
-          postId: payload.postId,
-        });
-        return;
-      }
-
-      if (eventKind === 'support_reply') {
-        setActiveDmId(null);
-        setFocusMyPageSection('support');
-        setShowMyPage(true);
-        return;
-      }
-
-      if (
-        eventKind === 'cancel_notice' ||
-        eventKind === 'first_period' ||
-        (eventKind === 'schedule' && targetTab === 1)
-      ) {
-        setActiveDmId(null);
-        const derivedCourseName =
-          payload.courseName?.trim() ||
-          (eventKind === 'cancel_notice' && payload.title?.includes('·')
-            ? payload.title.split('·').slice(1).join('·').trim()
-            : '');
-        setPendingTimetableCourseTarget({
-          courseName: derivedCourseName || undefined,
-          token: String(Date.now()),
-        });
-        return;
-      }
-
-      const homeNoticeTarget = resolveHomeNoticeDeepLinkForPush(payload);
-      if (homeNoticeTarget) {
-        setActiveDmId(null);
-        setPendingHomeNoticeTarget({
-          ...homeNoticeTarget,
-          token: String(Date.now()),
-        });
-        return;
-      }
-
-      const rawRoom = payload.roomId || payload.threadId;
-      if (rawRoom && (!eventKind || eventKind === 'dm')) {
-        const resolvedId = dmTempIdMapRef.current.get(rawRoom) ?? rawRoom;
-        setActiveDmId(resolvedId);
-        markDmThreadRead(resolvedId);
-        if (!dmThreads.some((t) => t.id === resolvedId)) {
-          setPendingColdDmRoomId(resolvedId);
-          if (sessionUserId) {
-            void syncFromSupabase(sessionUserId, uni);
-          }
-        } else {
-          setPendingColdDmRoomId(null);
-        }
-      }
-    },
-    [
-      hydrated,
-      onboarded,
-      posts,
-      dmThreads,
-      sessionUserId,
-      isAdminUser,
-      uni,
-      switchChapter,
-      setPendingBoardPostId,
-      setPendingGroupInviteId,
-      setActiveDmId,
-      markDmThreadRead,
-      syncFromSupabase,
-      setPosts,
-      setShowNotificationInbox,
-      setShowRankSheet,
-      setLegalCenterState,
-      setCourseSearchOpen,
-      setShowAttModal,
-      setShowMyPage,
-      setFocusMyPageSection,
-    ]
-  );
-
-  useEffect(() => {
-    setActiveForegroundChatRoom(activeDmId);
-  }, [activeDmId]);
-
   useEffect(() => {
     if (!onboarded || isGuest) {
       void syncNativeAppBadge(0);
@@ -2292,217 +2031,6 @@ function KomaNaviAppPageInner() {
     unreadSummary.komaTabUnreadCount,
     unreadSummary.unreadAppNotificationCount,
   ]);
-
-  useEffect(() => {
-    if (!onboarded || isGuest || !sessionUserId || !activeDmId || !UUID_RE.test(activeDmId)) return;
-    let cancelled = false;
-    let fetching = false;
-    let refreshQueued = false;
-    const activeThread = dmThreadsRef.current.find((thread) => thread.id === activeDmId);
-    let cursorIso = activeThread?.messages.reduce<string | null>((latest, message) => {
-      const candidate = message.createdAtIso ?? null;
-      return candidate && (!latest || candidate > latest) ? candidate : latest;
-    }, null) ?? null;
-
-    const refreshRoomDelta = async () => {
-      if (fetching) {
-        refreshQueued = true;
-        return;
-      }
-      fetching = true;
-      try {
-        const [messages, peerReadAtMs] = await Promise.all([
-          fetchRemoteDmRoomMessages(activeDmId, sessionUserId, cursorIso),
-          fetchRemoteRoomPeerReadAtMs(activeDmId, sessionUserId),
-        ]);
-        if (cancelled) return;
-        if (peerReadAtMs > 0) {
-          setDmThreads((previous) =>
-            previous.map((thread) =>
-              thread.id === activeDmId && peerReadAtMs > (thread.peerLastReadAtMs ?? 0)
-                ? { ...thread, peerLastReadAtMs: peerReadAtMs }
-                : thread
-            )
-          );
-        }
-        if (messages.length === 0) return;
-        for (const message of messages) {
-          if (message.createdAtIso && (!cursorIso || message.createdAtIso > cursorIso)) {
-            cursorIso = message.createdAtIso;
-          }
-        }
-        setDmThreads((previous) => previous.map((thread) => {
-          if (thread.id !== activeDmId) return thread;
-          const byId = new Map(thread.messages.map((m) => [m.id, m]));
-          for (const incoming of messages) {
-            const existing = incoming.id ? byId.get(incoming.id) : undefined;
-            if (existing) {
-              byId.set(incoming.id, { ...existing, ...incoming });
-            } else if (incoming.id) {
-              byId.set(incoming.id, incoming);
-            }
-          }
-          const merged = dedupeOneTimeSystemMessages(
-            sortMessagesChronologically(Array.from(byId.values()))
-          );
-          const latest = merged[merged.length - 1];
-          return { ...thread, messages: merged, unread: false, ...(latest ? { time: latest.time } : {}) };
-        }));
-        if (messages.some((message) => message.from === 'them')) {
-          markDmThreadRead(activeDmId);
-        }
-      } finally {
-        fetching = false;
-        if (refreshQueued && !cancelled) {
-          refreshQueued = false;
-          void refreshRoomDelta();
-        }
-      }
-    };
-
-    const unsubscribe = subscribeRemoteDmRoomMessages(activeDmId, (insertedMsg) => {
-        if (cancelled) return;
-        if (!insertedMsg) {
-          void refreshRoomDelta();
-          return;
-        }
-        if (insertedMsg.createdAtIso && (!cursorIso || insertedMsg.createdAtIso > cursorIso)) {
-          cursorIso = insertedMsg.createdAtIso;
-        }
-        setDmThreads((previous) => {
-          let changed = false;
-          const next = previous.map((thread) => {
-            if (thread.id !== activeDmId) return thread;
-            const existingIdx = thread.messages.findIndex((m) => m.id === insertedMsg.id);
-            if (
-              existingIdx >= 0 &&
-              insertedMsg.from === 'me' &&
-              thread.messages[existingIdx].deliveryStatus === 'sent'
-            ) {
-              return thread;
-            }
-            changed = true;
-            const nextList =
-              existingIdx >= 0
-                ? thread.messages.map((m, i) => (i === existingIdx ? { ...m, ...insertedMsg } : m))
-                : [...thread.messages, insertedMsg];
-            const merged = dedupeOneTimeSystemMessages(sortMessagesChronologically(nextList));
-            const latest = merged[merged.length - 1];
-            return { ...thread, messages: merged, unread: false, ...(latest ? { time: latest.time } : {}) };
-          });
-          return changed ? next : previous;
-        });
-        if (insertedMsg.from === 'them') {
-          markDmThreadRead(activeDmId);
-        }
-      },
-      (readerId, readAtMs) => {
-        if (cancelled || readerId === sessionUserId) return;
-        setDmThreads((previous) =>
-          previous.map((thread) =>
-            thread.id === activeDmId && readAtMs > (thread.peerLastReadAtMs ?? 0)
-              ? { ...thread, peerLastReadAtMs: readAtMs }
-              : thread
-          )
-        );
-      },
-      sessionUserId
-    );
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') void refreshRoomDelta();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    void refreshRoomDelta();
-    return () => {
-      cancelled = true;
-      unsubscribe();
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [activeDmId, isGuest, markDmThreadRead, onboarded, sessionUserId, setDmThreads]);
-
-  useEffect(() => {
-    if (isGuest || !onboarded || !sessionUserId || !UUID_RE.test(sessionUserId) || !isSupabaseConfigured || !supabase) {
-      return;
-    }
-    const client = supabase;
-    let active = true;
-    const refreshIncoming = () => {
-      void fetchIncomingIcebreakerRequests(sessionUserId).then((items) => {
-        if (active) setIncomingIcebreakerRequests(items);
-      });
-    };
-    refreshIncoming();
-    const channel = client
-      .channel(`komanavi-icebreakers-${sessionUserId}-${Date.now()}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'campus_icebreaker_requests',
-          filter: `recipient_id=eq.${sessionUserId}`,
-        },
-        refreshIncoming
-      )
-      .subscribe();
-    return () => {
-      active = false;
-      void client.removeChannel(channel);
-    };
-  }, [isGuest, onboarded, sessionUserId]);
-
-  useEffect(() => {
-    if (!hydrated || !onboarded || !pendingColdPushPayload) return;
-    const queued = pendingColdPushPayload;
-    setPendingColdPushPayload(null);
-    applyPushNavigation(queued);
-  }, [hydrated, onboarded, pendingColdPushPayload, applyPushNavigation]);
-
-  useEffect(() => {
-    if (!pendingColdDmRoomId) return;
-    const matched = dmThreads.find((t) => t.id === pendingColdDmRoomId);
-    if (matched) {
-      setActiveDmId(matched.id);
-      markDmThreadRead(matched.id);
-      setPendingColdDmRoomId(null);
-      return;
-    }
-    const timer = window.setTimeout(() => setPendingColdDmRoomId(null), 6000);
-    return () => window.clearTimeout(timer);
-  }, [pendingColdDmRoomId, dmThreads, setActiveDmId, markDmThreadRead]);
-
-  const applyPushNavigationRef = useRef(applyPushNavigation);
-  applyPushNavigationRef.current = applyPushNavigation;
-
-  useEffect(() => {
-    ensureNativePushChannel();
-    const initialQueued = consumePendingPushNavigation();
-    if (initialQueued) {
-      applyPushNavigationRef.current(initialQueued);
-    }
-
-    const onForegroundPush = (ev: Event) => {
-      const custom = ev as CustomEvent<Partial<PushNavigatePayload>>;
-      const detail = custom.detail ?? {};
-      const payload = parsePushNavigatePayload(detail, detail.title, detail.body);
-      if (payload.title || payload.body) {
-        setForegroundPushBanner(payload);
-      }
-    };
-    const onPushNavigate = (ev: Event) => {
-      consumePendingPushNavigation();
-      const custom = ev as CustomEvent<Partial<PushNavigatePayload>>;
-      const detail = custom.detail ?? {};
-      const payload = parsePushNavigatePayload(detail, detail.title, detail.body);
-      applyPushNavigationRef.current(payload);
-    };
-    window.addEventListener('komanavi-foreground-push', onForegroundPush);
-    window.addEventListener('komanavi-push-navigate', onPushNavigate);
-    return () => {
-      window.removeEventListener('komanavi-foreground-push', onForegroundPush);
-      window.removeEventListener('komanavi-push-navigate', onPushNavigate);
-    };
-  }, []);
 
   const handleRefreshHomeBoards = useCallback(async () => {
     await refreshLiveTransit();
@@ -3013,6 +2541,116 @@ function KomaNaviAppPageInner() {
     showToast,
   });
 
+  const {
+    qaTypingThreadIds,
+    qaUnreadPendingThreadIds,
+    applyPushNavigation,
+    handleMessageFleaSeller,
+    handleSendMessageFromMap,
+    handleCreateDmThread,
+    handleDeleteDmThread,
+    handleLeaveDmThread,
+    handleRenameDmThread,
+    handleUpdateDmThreadCircleBadge,
+    handleInviteToDmThread,
+    handleKickDmThreadMember,
+    handleApplyOfficialAccount,
+    handleOpenDmThread,
+    handleMarkDmThreadRead,
+    handleEnsureDmRoomId,
+    handleRetryDmMessage,
+    handleSendDm,
+    handleApplyCancelNoticeToTimetable,
+    handleExitKomaChapter,
+    handleClearExternalOpenGroupId,
+    handleClearExternalOpenKomaTarget,
+    handleRespondIcebreakerRequest,
+    handleToggleKomaLike,
+    handleCreatePrivateKonomiCard,
+    handleUpdateMyKomaProfile,
+    handleStartKomaChat,
+    handleEnsureKomaThreadId,
+    handleSendKomaText,
+    handleSendKomaOneTimePhoto,
+    handleMarkKomaOneTimeOpened,
+    handleMarkKomaThreadRead,
+    handlePromoteKomaToMap,
+  } = useChatAndKomaActions({
+    hydrated,
+    onboarded,
+    isGuest,
+    isAdminUser,
+    allowQaLocalDemo,
+    sessionUserId,
+    uni,
+    email,
+    nickname,
+    faculty,
+    year,
+    doodleIdx,
+    customPhotoUrl,
+    selectedCampus,
+    activePlan,
+    plans,
+    posts,
+    dmThreads,
+    activeDmId,
+    komaProfiles,
+    komaThreads,
+    dailyLikesUsed,
+    purchasedLikes,
+    dmThreadsRef,
+    dmPrefsRef,
+    activeDmIdRef,
+    dmTempIdMapRef,
+    pendingDmCreationRef,
+    komaTempIdMapRef,
+    pendingKomaCreationRef,
+    tutorialLiveRef,
+    previousMainChapter,
+    setPosts,
+    setDmThreads,
+    setActiveDmId,
+    setKomaProfiles,
+    setKomaThreads,
+    setNickname,
+    setDailyLikesUsed,
+    setPurchasedLikes,
+    setMyKonomiCards,
+    setMySpecs,
+    setMyPhotos,
+    setKomaGenderSelf,
+    setKomaPurposeBadge,
+    setKomaShowGender,
+    setKomaShowFaculty,
+    setKomaShowGrade,
+    setMyQaAnswers,
+    setMyPrivateCustomCards,
+    setCampusData,
+    setIncomingIcebreakerRequests,
+    setForegroundPushBanner,
+    setPendingBoardPostId,
+    setPendingGroupInviteId,
+    setPendingGroupOpenMode,
+    setExternalKomaTarget,
+    setPendingTimetableCourseTarget,
+    setPendingHomeNoticeTarget,
+    setShowNotificationInbox,
+    setShowRankSheet,
+    setLegalCenterState,
+    setCourseSearchOpen,
+    setShowAttModal,
+    setShowMyPage,
+    setFocusMyPageSection,
+    setScheduleNoticeDraft,
+    markDmThreadRead,
+    markKomaThreadRead,
+    switchChapter,
+    syncFromSupabase,
+    requireAuthGate,
+    showToast,
+  });
+
   const hasUnreadDm = unreadSummary.hasUnreadMessages;
   const hasUnreadKoma = unreadSummary.hasUnreadKoma;
   const syncStatusLabel = remoteSynced
@@ -3201,127 +2839,7 @@ function KomaNaviAppPageInner() {
                     }
                   }}
                   onOpenLegalReport={(target) => setLegalCenterState({ tab: 'copyright', reportTarget: target })}
-                  onMessageFleaSeller={async (post) => {
-                    if (isGuest) {
-                      requireAuthGate(
-                        '出品者へのメッセージには在学生認証（.ac.jp）が必要です。',
-                        '在学生認証が必要です'
-                      );
-                      return false;
-                    }
-                    if (post.isMine) {
-                      showToast('自分の出品にはメッセージできません');
-                      return false;
-                    }
-                    if (sessionUserId && UUID_RE.test(post.id)) {
-                      const res = await openOrCreateFleaMarketDmRemote(post.id);
-                      if (!res.ok || !res.roomId) {
-                        const errMap: Record<string, string> = {
-                          FLEA_SELF_POST: '自分の出品にはメッセージできません',
-                          FLEA_POST_COMPLETED: 'この出品は取引完了しています',
-                          FLEA_USER_BLOCKED: 'ブロック中のユーザーとはメッセージできません',
-                          FLEA_POST_NOT_FOUND: '出品が見つかりませんでした',
-                        };
-                        const errKey = Object.keys(errMap).find((k) => (res.error ?? '').includes(k));
-                        showToast(errKey ? errMap[errKey] : 'チャットを開始できませんでした');
-                        return false;
-                      }
-                      const roomId = res.roomId;
-                      if (dmPrefsRef.current.deleted.includes(roomId)) {
-                        saveDmThreadPrefs(
-                          sessionUserId,
-                          removeDeletedThreadPrefs(dmPrefsRef.current, [roomId])
-                        );
-                      }
-                      const sellerName = res.sellerName || (post.anon ? 'フリマ出品者' : post.author);
-                      const sellerDoodle = res.sellerDoodle ?? 0;
-                      const nowIso = new Date().toISOString();
-                      setDmThreads((prev) => {
-                        if (prev.some((t) => t.id === roomId)) return prev;
-                        return [
-                          {
-                            id: roomId,
-                            ...(res.sellerId ? { profileId: res.sellerId } : {}),
-                            category: '友だち' as const,
-                            name: sellerName,
-                            sub: `フリマ: ${post.title}`,
-                            doodleIdx: sellerDoodle,
-                            unread: false,
-                            time: 'たった今',
-                            lastMessageAt: nowIso,
-                            ...(res.sellerId
-                              ? {
-                                  members: [
-                                    {
-                                      id: res.sellerId,
-                                      name: sellerName,
-                                      sub: `フリマ: ${post.title}`,
-                                      doodleIdx: sellerDoodle,
-                                      ...(res.sellerAvatarUrl ? { avatarUrl: res.sellerAvatarUrl } : {}),
-                                      role: 'member' as const,
-                                    },
-                                  ],
-                                }
-                              : {}),
-                            messages: res.created
-                              ? [
-                                  {
-                                    id: `flea_sys_${roomId}`,
-                                    from: 'system' as const,
-                                    systemKind: 'room_created' as const,
-                                    text: `フリマ「${post.title.slice(0, 32)}」についてトークを開始しました`,
-                                    time: 'たった今',
-                                    createdAtIso: nowIso,
-                                  },
-                                ]
-                              : [],
-                          },
-                          ...prev,
-                        ];
-                      });
-                      markDmThreadRead(roomId);
-                      setActiveDmId(roomId);
-                      switchChapter(2);
-                      window.setTimeout(() => setActiveDmId(roomId), 160);
-                      return true;
-                    }
-
-                    // Local / QA fallback for non-UUID Flea posts
-                    const localRoomId = `dm_flea_${post.id}`;
-                    const sellerName = post.anon ? 'フリマ出品者' : post.author;
-                    const nowIso = new Date().toISOString();
-                    setDmThreads((prev) => {
-                      if (prev.some((t) => t.id === localRoomId)) return prev;
-                      return [
-                        {
-                          id: localRoomId,
-                          category: '友だち' as const,
-                          name: sellerName,
-                          sub: `フリマ: ${post.title}`,
-                          doodleIdx: (sellerName.length * 5) % 35,
-                          unread: false,
-                          time: 'たった今',
-                          lastMessageAt: nowIso,
-                          messages: [
-                            {
-                              id: `flea_sys_${Date.now()}`,
-                              from: 'system' as const,
-                              systemKind: 'room_created' as const,
-                              text: `フリマ「${post.title.slice(0, 32)}」についてトークを開始しました`,
-                              time: 'たった今',
-                              createdAtIso: nowIso,
-                            },
-                          ],
-                        },
-                        ...prev,
-                      ];
-                    });
-                    markDmThreadRead(localRoomId);
-                    setActiveDmId(localRoomId);
-                    switchChapter(2);
-                    window.setTimeout(() => setActiveDmId(localRoomId), 160);
-                    return true;
-                  }}
+                  onMessageFleaSeller={handleMessageFleaSeller}
                   onBlockAuthor={handleBlockAuthor}
                   onUnblockAuthor={handleUnblockAuthor}
                   onOpenCourseSearch={(q) => {
@@ -3461,569 +2979,13 @@ function KomaNaviAppPageInner() {
                   blockedAuthors={blockedAuthors}
                   universityId={getUniversityId(uni)}
                   onBlockUser={handleBlockDmUser}
-                  onCreateThread={(payload: {
-                    clientTempId?: string;
-                    category: '友だち' | 'サークル';
-                    name: string;
-                    sub?: string;
-                    doodleIdx?: number;
-                    circleBadge?: CircleBadgeConfig | null;
-                    members?: DmThreadMember[];
-                    initialMessage?: string;
-                    initialExtra?: Partial<ChatMessage>;
-                  }) => {
-                    const cleanName = payload.name.trim();
-                    const initText = payload.initialMessage?.trim() ?? '';
-                    const hasAttachment = Boolean(payload.initialExtra?.mediaUrl || payload.initialExtra?.fileName);
-                    const hasInitialMsg = Boolean(initText || hasAttachment);
-                    if (!cleanName) return Promise.resolve(null);
-                    const primaryMemberId = payload.members?.[0]?.id;
-                    if (
-                      tutorialLiveRef.current ||
-                      isTutorialDemoDmThread({
-                        id: payload.clientTempId || '',
-                        name: cleanName,
-                        sub: payload.sub || '',
-                        profileId: primaryMemberId,
-                        members: payload.members,
-                      })
-                    ) {
-                      return Promise.resolve(null);
-                    }
-                    const existing =
-                      payload.category === '友だち'
-                        ? dmThreadsRef.current.find(
-                            (t) =>
-                              t.category === '友だち' &&
-                              ((payload.clientTempId && t.clientTempId === payload.clientTempId) ||
-                                t.name === cleanName ||
-                                (primaryMemberId &&
-                                  (t.profileId === primaryMemberId ||
-                                    t.members?.some((m) => m.id === primaryMemberId))))
-                          )
-                        : undefined;
-                    if (existing) {
-                      markDmThreadRead(existing.id);
-                      setActiveDmId(existing.id);
-                      if (hasInitialMsg) {
-                        const existingRoomId = dmTempIdMapRef.current.get(existing.id) ?? existing.id;
-                        const sendText = initText || 'メディアを送信しました';
-                        const msgId =
-                          payload.initialExtra?.id && UUID_RE.test(payload.initialExtra.id)
-                            ? payload.initialExtra.id
-                            : generateClientMessageUuid();
-                        const sentIso = new Date().toISOString();
-                        const isRemote = Boolean(sessionUserId && UUID_RE.test(existingRoomId));
-                        setDmThreads((prev) =>
-                          prev.map((t) =>
-                            t.id === existing.id || t.id === existingRoomId
-                              ? {
-                                  ...t,
-                                  unread: false,
-                                  time: 'たった今',
-                                  lastMessageAt: sentIso,
-                                  messages: [
-                                    ...t.messages,
-                                    {
-                                      id: msgId,
-                                      from: 'me',
-                                      text: sendText,
-                                      time: 'たった今',
-                                      createdAtIso: sentIso,
-                                      deliveryStatus: isRemote ? 'sending' : 'sent',
-                                      ...(payload.initialExtra ?? {}),
-                                    },
-                                  ],
-                                }
-                              : t
-                          )
-                        );
-                        if (isRemote && sessionUserId) {
-                          return sendRemoteDmMessage(existingRoomId, sessionUserId, sendText, {
-                            ...(payload.initialExtra ?? {}),
-                            id: msgId,
-                          }).then((res) => {
-                            setDmThreads((prev) =>
-                              prev.map((t) =>
-                                t.id === existing.id || t.id === existingRoomId
-                                  ? {
-                                      ...t,
-                                      messages: t.messages.map((m) =>
-                                        m.id === msgId
-                                          ? { ...m, deliveryStatus: res.ok ? ('sent' as const) : ('failed' as const) }
-                                          : m
-                                      ),
-                                    }
-                                  : t
-                              )
-                            );
-                            if (!res.ok && res.error) showToast(`送信同期に失敗しました: ${res.error}`);
-                            return { threadId: existing.id, remoteRoomId: existingRoomId, messageSent: res.ok };
-                          });
-                        }
-                      }
-                      const resolvedExisting = dmTempIdMapRef.current.get(existing.id) ?? existing.id;
-                      return Promise.resolve({
-                        threadId: existing.id,
-                        remoteRoomId: UUID_RE.test(resolvedExisting) ? resolvedExisting : null,
-                        messageSent: true,
-                      });
-                    }
-                    const stamp = Date.now();
-                    const tempId = payload.clientTempId || `dm_custom_${stamp}`;
-                    const sysIso = new Date(stamp - (hasInitialMsg ? 1 : 0)).toISOString();
-                    const msgIso = new Date(stamp).toISOString();
-                    const myNick = (nickname || 'あなた').trim();
-                    // KakaoTalk parity: Group/Circle chats show a creation system banner from the start;
-                    // 1:1 DMs start cleanly without injecting a post-message "joined" banner.
-                    const sysMsg: ChatMessage | null =
-                      payload.category === 'サークル'
-                        ? {
-                            id: generateClientMessageUuid(),
-                            from: 'system',
-                            sysKind: 'create',
-                            actorName: myNick,
-                            text: buildChatSystemEventText('create', myNick, cleanName),
-                            time: 'たった今',
-                            createdAtIso: sysIso,
-                          }
-                        : null;
-                    const memberUuids = (payload.members ?? [])
-                      .map((m) => m.id)
-                      .filter((id) => UUID_RE.test(id));
-                    const useRemoteRoom = Boolean(
-                      sessionUserId &&
-                        UUID_RE.test(sessionUserId) &&
-                        (!IS_DEMO_SEED_ENABLED || memberUuids.length > 0)
-                    );
-                    const initMsgUuid =
-                      payload.initialExtra?.id && UUID_RE.test(payload.initialExtra.id)
-                        ? payload.initialExtra.id
-                        : generateClientMessageUuid();
-                    const initialMessages: ChatMessage[] = [
-                      ...(sysMsg ? [sysMsg] : []),
-                      ...(hasInitialMsg
-                        ? [
-                            {
-                              id: initMsgUuid,
-                              from: 'me' as const,
-                              text: initText || 'メディアを送信しました',
-                              time: 'たった今',
-                              createdAtIso: msgIso,
-                              deliveryStatus: (useRemoteRoom ? 'sending' : 'sent') as 'sending' | 'sent',
-                              ...(payload.initialExtra ?? {}),
-                            },
-                          ]
-                        : []),
-                    ];
-                    setDmThreads((prev) => [
-                      {
-                        id: tempId,
-                        clientTempId: tempId,
-                        ...(payload.category === '友だち' && payload.members?.length === 1 && payload.members[0]?.id
-                          ? { profileId: payload.members[0].id }
-                          : {}),
-                        category: payload.category,
-                        name: cleanName,
-                        sub:
-                          payload.sub?.trim() ||
-                          payload.circleBadge?.label ||
-                          (payload.category === 'サークル' ? 'グループチャット' : '友だち'),
-                        doodleIdx: payload.doodleIdx ?? (cleanName.length * 3) % 35,
-                        unread: false,
-                        time: 'たった今',
-                        lastMessageAt: msgIso,
-                        circleBadge: payload.circleBadge ?? null,
-                        members: payload.members,
-                        managerNames: payload.category === 'サークル' ? [myNick] : undefined,
-                        messages: initialMessages,
-                      },
-                      ...prev,
-                    ]);
-                    setActiveDmId(tempId);
-                    if (useRemoteRoom && sessionUserId) {
-                      let msgSentOk = true;
-                      const roomPromise = createRemoteChatRoom({
-                        universityId: getUniversityId(uni),
-                        creatorId: sessionUserId,
-                        roomType: payload.category === 'サークル' ? 'circle' : 'friend',
-                        title: cleanName,
-                        circleBadge: payload.circleBadge,
-                        memberUserIds: memberUuids,
-                        ...(sysMsg ? { initialSystemId: sysMsg.id, initialSystemText: sysMsg.text } : {}),
-                        ...(hasInitialMsg
-                          ? {
-                              initialMessage: initText || 'メディアを送信しました',
-                              initialExtra: { ...(payload.initialExtra ?? {}), id: initMsgUuid },
-                            }
-                          : {}),
-                      }).then((res) => {
-                        if (!res.ok || !res.roomId) {
-                          msgSentOk = false;
-                          if (res.error) showToast(`リモート同期待機中: ${res.error}`);
-                          if (hasInitialMsg) {
-                            setDmThreads((prev) =>
-                              prev.map((t) =>
-                                t.id === tempId
-                                  ? {
-                                      ...t,
-                                      messages: t.messages.map((m) =>
-                                        m.id === initMsgUuid ? { ...m, deliveryStatus: 'failed' as const } : m
-                                      ),
-                                    }
-                                  : t
-                              )
-                            );
-                          }
-                          return null;
-                        }
-                        const rid = res.roomId;
-                        msgSentOk = res.messageSent !== false;
-                        dmTempIdMapRef.current.set(tempId, rid);
-                        if (dmPrefsRef.current.deleted.includes(rid) || dmPrefsRef.current.deleted.includes(tempId)) {
-                          saveDmThreadPrefs(
-                            sessionUserId,
-                            removeDeletedThreadPrefs(dmPrefsRef.current, [rid, tempId])
-                          );
-                        }
-                        markDmThreadRead(rid);
-                        setDmThreads((prev) =>
-                          prev.map((t) =>
-                            t.id === tempId
-                              ? {
-                                  ...t,
-                                  id: rid,
-                                  clientTempId: t.clientTempId ?? tempId,
-                                  messages: hasInitialMsg
-                                    ? t.messages.map((m) =>
-                                        m.id === initMsgUuid
-                                          ? { ...m, deliveryStatus: msgSentOk ? ('sent' as const) : ('failed' as const) }
-                                          : m
-                                      )
-                                    : t.messages,
-                                }
-                              : t
-                          )
-                        );
-                        setActiveDmId((cur) => (cur === tempId ? rid : cur));
-                        if (!msgSentOk && res.error) {
-                          showToast(`送信同期に失敗しました: ${res.error}`);
-                        }
-                        return rid;
-                      }).finally(() => {
-                        pendingDmCreationRef.current.delete(tempId);
-                      });
-                      pendingDmCreationRef.current.set(tempId, roomPromise);
-                      return roomPromise.then((rid) => ({
-                        threadId: rid ?? tempId,
-                        remoteRoomId: rid,
-                        messageSent: Boolean(rid && msgSentOk),
-                      }));
-                    } else if (
-                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
-                      !tutorialLiveRef.current &&
-                      initText
-                    ) {
-                      const replyText = generateQaDmReply(cleanName, initText, payload.category);
-                      scheduleQaTypingFlow(tempId, initText, replyText, () => {
-                        const replyIso = new Date().toISOString();
-                        const isViewing = activeDmIdRef.current === tempId;
-                        setDmThreads((prev) =>
-                          prev.map((t) =>
-                            t.id === tempId
-                              ? {
-                                  ...t,
-                                  unread: !isViewing,
-                                  time: 'たった今',
-                                  lastMessageAt: replyIso,
-                                  messages: [
-                                    ...t.messages,
-                                    {
-                                      id: `dm_qa_${Date.now()}`,
-                                      from: 'them',
-                                      text: replyText,
-                                      time: 'たった今',
-                                      createdAtIso: replyIso,
-                                    },
-                                  ],
-                                }
-                              : t
-                          )
-                        );
-                      });
-                    }
-                    return Promise.resolve({ threadId: tempId, remoteRoomId: null, messageSent: true });
-                  }}
-                  onDeleteThread={(threadId) => {
-                    const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
-                    const target = dmThreads.find((t) => t.id === threadId || t.id === resolvedThreadId);
-                    if (target && isMandatoryUniversityNoticeThread(target)) {
-                      showToast('大学の教務・学事通知は削除できません（長押しで通知オフ可能）');
-                      return;
-                    }
-                    const nextDeletedPrefs = addDeletedThreadPref(
-                      addDeletedThreadPref(dmPrefsRef.current, resolvedThreadId),
-                      threadId
-                    );
-                    saveDmThreadPrefs(sessionUserId, nextDeletedPrefs);
-                    markDmThreadRead(threadId);
-                    setDmThreads((prev) => prev.filter((t) => t.id !== threadId && t.id !== resolvedThreadId));
-                    if (activeDmId === threadId || activeDmId === resolvedThreadId) setActiveDmId(null);
-                    if (sessionUserId && UUID_RE.test(resolvedThreadId)) {
-                      void leaveRemoteChatRoom(resolvedThreadId, sessionUserId);
-                    }
-                  }}
-                  onLeaveThread={(threadId) => {
-                    const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
-                    const target = dmThreads.find((t) => t.id === threadId || t.id === resolvedThreadId);
-                    if (!target) return;
-                    if (isMandatoryUniversityNoticeThread(target)) {
-                      showToast('大学の教務・学事通知からは退出できません');
-                      return;
-                    }
-                    const isGroupCircle = target.category === 'サークル';
-                    const myNick = (nickname || 'あなた').trim();
-                    const nowIso = new Date().toISOString();
-                    saveDmThreadPrefs(
-                      sessionUserId,
-                      addDeletedThreadPref(
-                        addDeletedThreadPref(dmPrefsRef.current, resolvedThreadId),
-                        threadId
-                      )
-                    );
-                    markDmThreadRead(threadId);
-                    setDmThreads((prev) =>
-                      prev
-                        .map((t) =>
-                          t.id === threadId || t.id === resolvedThreadId
-                            ? {
-                                ...t,
-                                members: (t.members ?? []).filter((m) => m.name !== myNick),
-                                messages: isGroupCircle
-                                  ? [
-                                      ...t.messages,
-                                      {
-                                        id: generateClientMessageUuid(),
-                                        from: 'system' as const,
-                                        sysKind: 'leave' as const,
-                                        actorName: myNick,
-                                        text: buildChatSystemEventText('leave', myNick, 'dm'),
-                                        time: 'たった今',
-                                        createdAtIso: nowIso,
-                                      },
-                                    ]
-                                  : t.messages,
-                              }
-                            : t
-                        )
-                        .filter((t) => t.id !== threadId && t.id !== resolvedThreadId)
-                    );
-                    if (activeDmId === threadId || activeDmId === resolvedThreadId) setActiveDmId(null);
-                    if (sessionUserId && UUID_RE.test(resolvedThreadId)) {
-                      if (isGroupCircle) {
-                        void sendRemoteDmSystemEvent({
-                          roomId: resolvedThreadId,
-                          senderId: sessionUserId,
-                          kind: 'leave',
-                          actorName: myNick,
-                          detail: 'dm',
-                        }).finally(() => {
-                          void leaveRemoteChatRoom(resolvedThreadId, sessionUserId);
-                        });
-                      } else {
-                        void leaveRemoteChatRoom(resolvedThreadId, sessionUserId);
-                      }
-                    }
-                  }}
-                  onRenameThread={(threadId, nextName) => {
-                    const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
-                    const clean = nextName.trim();
-                    if (!clean) return;
-                    const myNick = (nickname || 'あなた').trim();
-                    const sysMsgId = generateClientMessageUuid();
-                    const renameText = buildChatSystemEventText('rename', myNick, clean);
-                    const nowIso = new Date().toISOString();
-                    setDmThreads((prev) =>
-                      prev.map((t) =>
-                        t.id === threadId || t.id === resolvedThreadId
-                          ? {
-                              ...t,
-                              name: clean,
-                              category: t.category === '公式・通知' ? '公式・通知' : 'サークル',
-                              messages: [
-                                ...t.messages,
-                                {
-                                  id: sysMsgId,
-                                  from: 'system' as const,
-                                  sysKind: 'rename' as const,
-                                  actorName: myNick,
-                                  text: renameText,
-                                  time: 'たった今',
-                                  createdAtIso: nowIso,
-                                },
-                              ],
-                            }
-                          : t
-                      )
-                    );
-                    if (sessionUserId && UUID_RE.test(resolvedThreadId)) {
-                      void renameRemoteChatRoom(resolvedThreadId, clean);
-                      void sendRemoteDmSystemEvent({
-                        roomId: resolvedThreadId,
-                        senderId: sessionUserId,
-                        kind: 'rename',
-                        actorName: myNick,
-                        detail: clean,
-                        messageId: sysMsgId,
-                      });
-                    }
-                  }}
-                  onUpdateThreadCircleBadge={(threadId, nextBadge) => {
-                    const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
-                    setDmThreads((prev) =>
-                      prev.map((t) => {
-                        if (t.id !== threadId && t.id !== resolvedThreadId) return t;
-                        const memberSub =
-                          t.members && t.members.length > 0
-                            ? `メンバー: ${t.members.map((m) => m.name).join('・')}`
-                            : 'グループチャット';
-                        return {
-                          ...t,
-                          circleBadge: nextBadge,
-                          sub: nextBadge?.label ?? (t.category === 'サークル' ? memberSub : t.sub),
-                        };
-                      })
-                    );
-                    if (sessionUserId && UUID_RE.test(resolvedThreadId)) {
-                      void updateRemoteChatCircleBadge(resolvedThreadId, nextBadge);
-                    }
-                  }}
-                  onInviteToThread={(threadId, members) => {
-                    if (members.length === 0) return;
-                    const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
-                    const names = members.map((m) => m.name).join('・');
-                    const nowIso = new Date().toISOString();
-                    const myNick = (nickname || 'あなた').trim();
-                    const sysMsgId = generateClientMessageUuid();
-                    const inviteText = buildChatSystemEventText('invite', names);
-                    setDmThreads((prev) =>
-                      prev.map((t) => {
-                        if (t.id !== threadId && t.id !== resolvedThreadId) return t;
-                        const isExistingGroup = t.category === 'サークル';
-                        const existingMembers: DmThreadMember[] =
-                          t.members && t.members.length > 0
-                            ? t.members
-                            : isExistingGroup
-                              ? []
-                              : [
-                                  {
-                                    id: 'self',
-                                    name: myNick,
-                                    sub: [faculty, year].filter(Boolean).join(' ') || '管理者',
-                                    doodleIdx,
-                                    role: 'manager',
-                                  },
-                                  {
-                                    id: `partner_${t.id}`,
-                                    name: t.name,
-                                    sub: t.sub || '友だち',
-                                    doodleIdx: t.doodleIdx,
-                                    role: 'member',
-                                  },
-                                ];
-                        const existingNames = new Set(existingMembers.map((m) => m.name));
-                        const addedMembers: DmThreadMember[] = members
-                          .filter((m) => !existingNames.has(m.name))
-                          .map((m) => ({ ...m, role: 'member' }));
-                        const nextMembers = [...existingMembers, ...addedMembers];
-                        const nextName = isExistingGroup ? t.name : `${t.name}・${names}`;
-                        const nextSub = `メンバー: ${nextMembers.map((m) => m.name).join('・')}`;
-                        return {
-                          ...t,
-                          category: t.category === '公式・通知' ? '公式・通知' : 'サークル',
-                          name: nextName,
-                          sub: nextSub,
-                          time: 'たった今',
-                          lastMessageAt: nowIso,
-                          members: nextMembers,
-                          managerNames: Array.from(
-                            new Set([...(t.managerNames ?? []), myNick])
-                          ),
-                          messages: [
-                            ...t.messages,
-                            {
-                              id: sysMsgId,
-                              from: 'system' as const,
-                              sysKind: 'invite' as const,
-                              actorName: names,
-                              text: inviteText,
-                              time: 'たった今',
-                              createdAtIso: nowIso,
-                            },
-                          ],
-                        };
-                      })
-                    );
-                    if (sessionUserId && UUID_RE.test(resolvedThreadId)) {
-                      const invitedUuids = members.map((m) => m.id).filter((id) => UUID_RE.test(id));
-                      if (invitedUuids.length > 0) {
-                        void inviteRemoteChatMembers(resolvedThreadId, invitedUuids);
-                      }
-                      void sendRemoteDmSystemEvent({
-                        roomId: resolvedThreadId,
-                        senderId: sessionUserId,
-                        kind: 'invite',
-                        actorName: names,
-                        text: inviteText,
-                        messageId: sysMsgId,
-                      });
-                    }
-                  }}
-                  onKickThreadMember={(threadId, memberId) => {
-                    const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
-                    let remoteKickPayload: { msgId: string; text: string; actorName: string } | null = null;
-                    setDmThreads((prev) =>
-                      prev.map((t) => {
-                        if ((t.id !== threadId && t.id !== resolvedThreadId) || !t.members) return t;
-                        const target = t.members.find((m) => m.id === memberId);
-                        if (!target) return t;
-                        const managerCount = t.members.filter((m) => m.role === 'manager').length;
-                        if (target.role === 'manager' && managerCount <= 1) return t;
-                        const nextMembers = t.members.filter((m) => m.id !== memberId);
-                        const kickText = buildChatSystemEventText('kick', target.name, 'dm');
-                        const sysMsgId = generateClientMessageUuid();
-                        remoteKickPayload = { msgId: sysMsgId, text: kickText, actorName: target.name };
-                        return {
-                          ...t,
-                          members: nextMembers,
-                          sub: `メンバー: ${nextMembers.map((m) => m.name).join('・')}`,
-                          messages: [
-                            ...t.messages,
-                            {
-                              id: sysMsgId,
-                              from: 'system' as const,
-                              sysKind: 'kick' as const,
-                              actorName: target.name,
-                              text: kickText,
-                              time: 'たった今',
-                              createdAtIso: new Date().toISOString(),
-                            },
-                          ],
-                        };
-                      })
-                    );
-                    if (remoteKickPayload && sessionUserId && UUID_RE.test(resolvedThreadId)) {
-                      const ev = remoteKickPayload as { msgId: string; text: string; actorName: string };
-                      void sendRemoteDmSystemEvent({
-                        roomId: resolvedThreadId,
-                        senderId: sessionUserId,
-                        kind: 'kick',
-                        actorName: ev.actorName,
-                        text: ev.text,
-                        messageId: ev.msgId,
-                      });
-                    }
-                  }}
+                  onCreateThread={handleCreateDmThread}
+                  onDeleteThread={handleDeleteDmThread}
+                  onLeaveThread={handleLeaveDmThread}
+                  onRenameThread={handleRenameDmThread}
+                  onUpdateThreadCircleBadge={handleUpdateDmThreadCircleBadge}
+                  onInviteToThread={handleInviteToDmThread}
+                  onKickThreadMember={handleKickDmThreadMember}
                   officialAccountVerified={officialAccountVerified}
                   showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 2 && !dismissedTips.includes('messages_modal_v1')}
                   onDismissTip={() => {
@@ -4031,415 +2993,14 @@ function KomaNaviAppPageInner() {
                       setDismissedTips((prev) => [...prev, 'messages_modal_v1']);
                     }
                   }}
-                  onApplyOfficialAccount={async (payload) => {
-                    try {
-                      await applyRemoteOfficialAccount({
-                        userId: sessionUserId,
-                        uni,
-                        organizationName: payload.organizationName,
-                        departmentRole: payload.departmentRole,
-                        officialEmail: payload.officialEmail,
-                        badgeTier: 'official_verified',
-                      });
-                    } catch {
-                      showToast('申請できませんでした。時間をおいて試してください');
-                    }
-                  }}
-                  onOpenThread={(id) => {
-                    if (id) {
-                      markDmThreadRead(id);
-                    }
-                    setActiveDmId(id);
-                  }}
-                  onMarkThreadRead={(id) => markDmThreadRead(id)}
+                  onApplyOfficialAccount={handleApplyOfficialAccount}
+                  onOpenThread={handleOpenDmThread}
+                  onMarkThreadRead={handleMarkDmThreadRead}
                   readWatermarks={dmWatermarks}
-                  onEnsureDmRoomId={async (threadId) => {
-                    const mapped = dmTempIdMapRef.current.get(threadId) ?? threadId;
-                    if (UUID_RE.test(mapped)) return mapped;
-                    const pending = pendingDmCreationRef.current.get(threadId);
-                    if (pending) {
-                      const createdId = await pending;
-                      if (createdId && UUID_RE.test(createdId)) return createdId;
-                    }
-                    if (!sessionUserId || !UUID_RE.test(sessionUserId)) return null;
-                    const targetThread = dmThreadsRef.current.find(
-                      (t) => t.id === threadId || t.id === mapped || t.clientTempId === threadId
-                    );
-                    if (!targetThread || targetThread.category === '公式・通知') return null;
-                    const peerIds = Array.from(
-                      new Set(
-                        [
-                          targetThread.profileId,
-                          ...(targetThread.members?.map((m) => m.id) ?? []),
-                        ].filter((id): id is string => Boolean(id && UUID_RE.test(id) && id !== sessionUserId))
-                      )
-                    );
-                    const promoPromise = createRemoteChatRoom({
-                      universityId: getUniversityId(uni),
-                      creatorId: sessionUserId,
-                      roomType: targetThread.category === 'サークル' ? 'circle' : 'friend',
-                      title: targetThread.name,
-                      circleBadge: targetThread.circleBadge,
-                      memberUserIds: peerIds,
-                    }).then((res) => {
-                      if (!res.ok || !res.roomId) return null;
-                      const rid = res.roomId;
-                      dmTempIdMapRef.current.set(threadId, rid);
-                      markDmThreadRead(rid);
-                      setDmThreads((prev) =>
-                        prev.map((t) =>
-                          t.id === threadId || t.clientTempId === threadId
-                            ? { ...t, id: rid, clientTempId: t.clientTempId ?? threadId }
-                            : t
-                        )
-                      );
-                      setActiveDmId((cur) => (cur === threadId ? rid : cur));
-                      return rid;
-                    }).finally(() => {
-                      pendingDmCreationRef.current.delete(threadId);
-                    });
-                    pendingDmCreationRef.current.set(threadId, promoPromise);
-                    return promoPromise;
-                  }}
-                  onRetryDmMessage={(threadId, failedMsg) => {
-                    const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
-                    const msgId = failedMsg.id;
-                    if (!msgId || !sessionUserId || !UUID_RE.test(sessionUserId)) return;
-                    setDmThreads((prev) =>
-                      prev.map((t) =>
-                        t.id === threadId || t.id === resolvedThreadId
-                          ? {
-                              ...t,
-                              messages: t.messages.map((m) =>
-                                m.id === msgId ? { ...m, deliveryStatus: 'sending' as const } : m
-                              ),
-                            }
-                          : t
-                      )
-                    );
-                    const runRetry = async () => {
-                      let targetRoomId = resolvedThreadId;
-                      if (!UUID_RE.test(targetRoomId)) {
-                        const pending = pendingDmCreationRef.current.get(threadId);
-                        if (pending) {
-                          const created = await pending;
-                          if (created) targetRoomId = created;
-                        }
-                      }
-                      if (!UUID_RE.test(targetRoomId)) {
-                        const targetThread = dmThreadsRef.current.find(
-                          (t) => t.id === threadId || t.clientTempId === threadId
-                        );
-                        if (targetThread && targetThread.category !== '公式・通知') {
-                          const peerIds = Array.from(
-                            new Set(
-                              [
-                                targetThread.profileId,
-                                ...(targetThread.members?.map((m) => m.id) ?? []),
-                              ].filter((id): id is string => Boolean(id && UUID_RE.test(id) && id !== sessionUserId))
-                            )
-                          );
-                          const createdRes = await createRemoteChatRoom({
-                            universityId: getUniversityId(uni),
-                            creatorId: sessionUserId,
-                            roomType: targetThread.category === 'サークル' ? 'circle' : 'friend',
-                            title: targetThread.name,
-                            circleBadge: targetThread.circleBadge,
-                            memberUserIds: peerIds,
-                            initialMessage: failedMsg.text,
-                            initialExtra: failedMsg,
-                          });
-                          if (createdRes.ok && createdRes.roomId) {
-                            const rid = createdRes.roomId;
-                            dmTempIdMapRef.current.set(threadId, rid);
-                            markDmThreadRead(rid);
-                            setDmThreads((prev) =>
-                              prev.map((t) =>
-                                t.id === threadId || t.clientTempId === threadId
-                                  ? {
-                                      ...t,
-                                      id: rid,
-                                      clientTempId: t.clientTempId ?? threadId,
-                                      messages: t.messages.map((m) =>
-                                        m.id === msgId
-                                          ? { ...m, deliveryStatus: createdRes.messageSent !== false ? ('sent' as const) : ('failed' as const) }
-                                          : m
-                                      ),
-                                    }
-                                  : t
-                              )
-                            );
-                            setActiveDmId((cur) => (cur === threadId ? rid : cur));
-                            if (createdRes.messageSent === false && createdRes.error) {
-                              showToast(`再送信に失敗しました: ${createdRes.error}`);
-                            }
-                            return;
-                          }
-                          setDmThreads((prev) =>
-                            prev.map((t) =>
-                              t.id === threadId
-                                ? {
-                                    ...t,
-                                    messages: t.messages.map((m) =>
-                                      m.id === msgId ? { ...m, deliveryStatus: 'failed' as const } : m
-                                    ),
-                                  }
-                                : t
-                            )
-                          );
-                          if (createdRes.error) showToast(`再送信に失敗しました: ${createdRes.error}`);
-                          return;
-                        }
-                        return;
-                      }
-                      const res = await sendRemoteDmMessage(targetRoomId, sessionUserId, failedMsg.text, failedMsg);
-                      setDmThreads((prev) =>
-                        prev.map((t) =>
-                          t.id === threadId || t.id === targetRoomId
-                            ? {
-                                ...t,
-                                messages: t.messages.map((m) =>
-                                  m.id === msgId
-                                    ? { ...m, deliveryStatus: res.ok ? ('sent' as const) : ('failed' as const) }
-                                    : m
-                                ),
-                              }
-                            : t
-                        )
-                      );
-                      if (!res.ok && res.error) {
-                        showToast(`再送信に失敗しました: ${res.error}`);
-                      }
-                    };
-                    void runRetry();
-                  }}
-                  onSendDm={(threadId, text, extra) => {
-                    if (tutorialLiveRef.current) {
-                      return Promise.resolve(false);
-                    }
-                    const resolvedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
-                    const targetCheck = dmThreadsRef.current.find(
-                      (t) => t.id === threadId || t.id === resolvedThreadId || t.clientTempId === threadId
-                    );
-                    if (targetCheck && (isMandatoryUniversityNoticeThread(targetCheck) || targetCheck.peerWithdrawn)) {
-                      return Promise.resolve(false);
-                    }
-                    const sentIso = new Date().toISOString();
-                    const needsRemotePromotion = Boolean(
-                      sessionUserId &&
-                        UUID_RE.test(sessionUserId) &&
-                        !UUID_RE.test(resolvedThreadId) &&
-                        !pendingDmCreationRef.current.has(threadId) &&
-                        targetCheck &&
-                        targetCheck.category !== '公式・通知' &&
-                        !targetCheck.id.startsWith('dm_1') &&
-                        !targetCheck.id.startsWith('dm_2') &&
-                        !targetCheck.id.startsWith('dm_3')
-                    );
-                    const promotionPeerIds = needsRemotePromotion && targetCheck
-                      ? Array.from(
-                          new Set(
-                            [
-                              targetCheck.profileId,
-                              ...(targetCheck.members?.map((m) => m.id) ?? []),
-                              komaProfiles.find(
-                                (p) => p.name.trim() === targetCheck.name.trim() && UUID_RE.test(p.id)
-                              )?.id,
-                            ].filter((id): id is string => Boolean(id && UUID_RE.test(id) && id !== sessionUserId))
-                          )
-                        )
-                      : [];
-                    const canPromoteRemote = needsRemotePromotion && promotionPeerIds.length > 0;
-                    const isRemoteTarget = Boolean(
-                      sessionUserId &&
-                        (UUID_RE.test(resolvedThreadId) ||
-                          pendingDmCreationRef.current.has(threadId) ||
-                          canPromoteRemote)
-                    );
-                    const optimisticId =
-                      extra?.id && UUID_RE.test(extra.id) ? extra.id : generateClientMessageUuid();
-                    markDmThreadRead(threadId);
-                    if (resolvedThreadId !== threadId) markDmThreadRead(resolvedThreadId);
-                    setDmThreads((prev) =>
-                      prev.map((t) =>
-                        t.id === threadId || t.id === resolvedThreadId
-                          ? {
-                              ...t,
-                              unread: false,
-                              time: 'たった今',
-                              lastMessageAt: sentIso,
-                              messages: [
-                                ...t.messages,
-                                {
-                                  id: optimisticId,
-                                  from: 'me',
-                                  text,
-                                  time: 'たった今',
-                                  createdAtIso: sentIso,
-                                  deliveryStatus: isRemoteTarget ? 'sending' : 'sent',
-                                  ...(extra ?? {}),
-                                },
-                              ],
-                            }
-                          : t
-                      )
-                    );
-                    if (canPromoteRemote && sessionUserId && targetCheck) {
-                      const promoRoomPromise = createRemoteChatRoom({
-                        universityId: getUniversityId(uni),
-                        creatorId: sessionUserId,
-                        roomType: targetCheck.category === 'サークル' ? 'circle' : 'friend',
-                        title: targetCheck.name,
-                        circleBadge: targetCheck.circleBadge,
-                        memberUserIds: promotionPeerIds,
-                        initialMessage: text,
-                        initialExtra: { ...(extra ?? {}), id: optimisticId },
-                      }).then((res) => {
-                        if (!res.ok || !res.roomId) {
-                          setDmThreads((prev) =>
-                            prev.map((t) =>
-                              t.id === threadId
-                                ? {
-                                    ...t,
-                                    messages: t.messages.map((m) =>
-                                      m.id === optimisticId ? { ...m, deliveryStatus: 'failed' as const } : m
-                                    ),
-                                  }
-                                : t
-                            )
-                          );
-                          if (res.error) showToast(`送信同期に失敗しました: ${res.error}`);
-                          return null;
-                        }
-                        const rid = res.roomId;
-                        dmTempIdMapRef.current.set(threadId, rid);
-                        markDmThreadRead(rid);
-                        setDmThreads((prev) =>
-                          prev.map((t) =>
-                            t.id === threadId
-                              ? {
-                                  ...t,
-                                  id: rid,
-                                  clientTempId: t.clientTempId ?? threadId,
-                                  messages: t.messages.map((m) =>
-                                    m.id === optimisticId
-                                      ? { ...m, deliveryStatus: res.messageSent !== false ? ('sent' as const) : ('failed' as const) }
-                                      : m
-                                  ),
-                                }
-                              : t
-                          )
-                        );
-                        setActiveDmId((cur) => (cur === threadId ? rid : cur));
-                        return res.messageSent !== false ? rid : null;
-                      }).finally(() => {
-                        pendingDmCreationRef.current.delete(threadId);
-                      });
-                      pendingDmCreationRef.current.set(threadId, promoRoomPromise);
-                      return promoRoomPromise.then(Boolean);
-                    } else if (isRemoteTarget && sessionUserId) {
-                      const dispatchRemote = async (): Promise<boolean> => {
-                        let targetRoomId = dmTempIdMapRef.current.get(threadId) ?? resolvedThreadId;
-                        if (!UUID_RE.test(targetRoomId)) {
-                          const pending = pendingDmCreationRef.current.get(threadId);
-                          if (pending) {
-                            const createdId = await pending;
-                            if (createdId) targetRoomId = createdId;
-                          }
-                        }
-                        if (!UUID_RE.test(targetRoomId)) {
-                          setDmThreads((prev) =>
-                            prev.map((t) =>
-                              t.id === threadId
-                                ? {
-                                    ...t,
-                                    messages: t.messages.map((m) =>
-                                      m.id === optimisticId ? { ...m, deliveryStatus: 'failed' as const } : m
-                                    ),
-                                  }
-                                : t
-                            )
-                          );
-                          return false;
-                        }
-                        const res = await sendRemoteDmMessage(targetRoomId, sessionUserId, text, {
-                          ...(extra ?? {}),
-                          id: optimisticId,
-                        });
-                        setDmThreads((prev) =>
-                          prev.map((t) =>
-                            t.id === threadId || t.id === targetRoomId
-                              ? {
-                                  ...t,
-                                  messages: t.messages.map((m) =>
-                                    m.id === optimisticId
-                                      ? { ...m, deliveryStatus: res.ok ? ('sent' as const) : ('failed' as const) }
-                                      : m
-                                  ),
-                                }
-                              : t
-                          )
-                        );
-                        if (!res.ok && res.error) {
-                          showToast(`送信同期に失敗しました: ${res.error}`);
-                        }
-                        return res.ok;
-                      };
-                      return dispatchRemote();
-                    } else if (
-                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
-                      !UUID_RE.test(resolvedThreadId) &&
-                      !tutorialLiveRef.current
-                    ) {
-                      const targetThread = dmThreads.find((t) => t.id === threadId || t.id === resolvedThreadId);
-                      if (targetThread && targetThread.category !== '公式・通知') {
-                        const history = targetThread.messages.slice(-5).map((m) => ({
-                          from: m.from,
-                          text: m.text,
-                        }));
-                        const replyText = generateQaDmReply(
-                          targetThread.name,
-                          text,
-                          targetThread.category,
-                          history,
-                          targetThread.sub
-                        );
-                        scheduleQaTypingFlow(targetThread.id, text, replyText, () => {
-                          const replyIso = new Date().toISOString();
-                          const isViewing = activeDmIdRef.current === targetThread.id;
-                          setDmThreads((prev) =>
-                            prev.map((t) =>
-                              t.id === targetThread.id
-                                ? {
-                                    ...t,
-                                    unread: !isViewing,
-                                    time: 'たった今',
-                                    lastMessageAt: replyIso,
-                                    messages: [
-                                      ...t.messages,
-                                      {
-                                        id: `dm_qa_${Date.now()}`,
-                                        from: 'them',
-                                        text: replyText,
-                                        time: 'たった今',
-                                        createdAtIso: replyIso,
-                                      },
-                                    ],
-                                  }
-                                : t
-                            )
-                          );
-                        });
-                      }
-                    }
-                    return Promise.resolve(true);
-                  }}
-                  onApplyCancelNoticeToTimetable={(noticeText) => {
-                    setScheduleNoticeDraft({
-                      noticeText,
-                      closeDmOnApply: true,
-                    });
-                  }}
+                  onEnsureDmRoomId={handleEnsureDmRoomId}
+                  onRetryDmMessage={handleRetryDmMessage}
+                  onSendDm={handleSendDm}
+                  onApplyCancelNoticeToTimetable={handleApplyCancelNoticeToTimetable}
                   onJumpToMap={() => switchChapter(3)}
                   onRefresh={handleRefreshHomeBoards}
                   onToast={showToast}
@@ -4499,79 +3060,14 @@ function KomaNaviAppPageInner() {
                     setCourseSearchTargetCode(null);
                     setCourseSearchOpen(true);
                   }}
-                  onSendMessageFromMap={(threadId, friendName, areaLabel) => {
-                    const cleanFriendName = (friendName || '').trim();
-                    const mappedThreadId = dmTempIdMapRef.current.get(threadId) ?? threadId;
-                    const matchedThread = dmThreads.find(
-                      (t) =>
-                        t.id === threadId ||
-                        t.id === mappedThreadId ||
-                        (UUID_RE.test(threadId) &&
-                          (t.profileId === threadId || t.members?.some((m) => m.id === threadId))) ||
-                        (cleanFriendName.length > 0 && t.name.trim() === cleanFriendName && t.category === '友だち')
-                    );
-
-                    let resolvedDmId = matchedThread?.id ?? '';
-                    if (!resolvedDmId && cleanFriendName) {
-                      const friendProfile = komaProfiles.find((p) => p.name.trim() === cleanFriendName);
-                      const isPeerUuid = UUID_RE.test(threadId);
-                      const fallbackId =
-                        !isPeerUuid &&
-                        threadId &&
-                        threadId.trim().length > 0 &&
-                        !DEMO_DM_THREAD_IDS.has(threadId)
-                          ? threadId
-                          : `dm_map_${Date.now()}`;
-                      const subLabel = friendProfile?.sub || areaLabel || '友だち';
-                      const safeDoodle = friendProfile?.doodleIdx ?? (cleanFriendName.length * 3) % 35;
-                      const newThread = {
-                        id: fallbackId,
-                        ...(isPeerUuid ? { profileId: threadId } : {}),
-                        category: '友だち' as const,
-                        name: cleanFriendName,
-                        sub: subLabel,
-                        doodleIdx: safeDoodle,
-                        unread: false,
-                        time: 'たった今',
-                        ...(isPeerUuid
-                          ? {
-                              members: [
-                                {
-                                  id: threadId,
-                                  name: cleanFriendName,
-                                  sub: subLabel,
-                                  doodleIdx: safeDoodle,
-                                  role: 'member' as const,
-                                },
-                              ],
-                            }
-                          : {}),
-                        messages: [],
-                      };
-                      setDmThreads((prev) =>
-                        prev.some((t) => t.id === fallbackId) ? prev : [newThread, ...prev]
-                      );
-                      resolvedDmId = fallbackId;
-                    }
-
-                    if (resolvedDmId) {
-                      markDmThreadRead(resolvedDmId);
-                      setActiveDmId(resolvedDmId);
-                    }
-                    switchChapter(2);
-                    if (resolvedDmId) {
-                      window.setTimeout(() => {
-                        setActiveDmId(resolvedDmId);
-                      }, 160);
-                    }
-                  }}
+                  onSendMessageFromMap={handleSendMessageFromMap}
                 />
               </section>
 
               <section className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar flex flex-col bg-[var(--kn-surface)]">
                 <KomaTomoChapter
                       onSwipeToMap={() => switchChapter(3)}
-                  onExit={() => switchChapter(previousMainChapter.current)}
+                  onExit={handleExitKomaChapter}
                   resetSignal={komaResetSignal}
                   uni={uni}
                   userId={sessionUserId}
@@ -4583,12 +3079,9 @@ function KomaNaviAppPageInner() {
                   isAdminUser={isAdminUser}
                   externalOpenGroupId={pendingGroupInviteId}
                   externalOpenGroupMode={pendingGroupOpenMode}
-                  onClearExternalOpenGroupId={() => {
-                    setPendingGroupInviteId(null);
-                    setPendingGroupOpenMode('detail');
-                  }}
+                  onClearExternalOpenGroupId={handleClearExternalOpenGroupId}
                   externalOpenKomaTarget={externalKomaTarget}
-                  onClearExternalOpenKomaTarget={() => setExternalKomaTarget(null)}
+                  onClearExternalOpenKomaTarget={handleClearExternalOpenKomaTarget}
                   accountRoleMode={accountRoleMode}
                   myName={nickname}
                   mapCenter={campusData[selectedCampus]?.center}
@@ -4629,9 +3122,7 @@ function KomaNaviAppPageInner() {
                   profiles={komaProfiles}
                   threads={unreadSummary.reconciledKomaThreads}
                   incomingIcebreakerRequests={incomingIcebreakerRequests}
-                  onRespondIcebreakerRequest={(reqId) => {
-                    setIncomingIcebreakerRequests((prev) => prev.filter((r) => r.id !== reqId));
-                  }}
+                  onRespondIcebreakerRequest={handleRespondIcebreakerRequest}
                   myKonomiCards={myKonomiCards}
                   mySpecs={mySpecs}
                   myPhotos={myPhotos}
@@ -4644,590 +3135,18 @@ function KomaNaviAppPageInner() {
                       setDismissedTips((prev) => [...prev, 'komatomo_modal_v1']);
                     }
                   }}
-                  onToggleLike={(profileId, likeMessage, isFreePick) => {
-                    if (!FIRST_RELEASE_FEATURE_FLAGS.enableKomaPersonalRequests) return;
-                    const target = komaProfiles.find((p) => p.id === profileId);
-                    if (target?.liked && !likeMessage) {
-                      showToast('送信済みのリクエストは取り消せません');
-                      return;
-                    }
-                    const nextLiked = true;
-                    const consumesQuota = Boolean(target && !target.liked && (!isFreePick || likeMessage));
-                    const isMutualMatch = Boolean(target?.receivedLike);
-                    if (consumesQuota) {
-                      void consumeTalkRequestAtomic({
-                        targetUserId: profileId,
-                        message: likeMessage,
-                        currentFreeUsed: dailyLikesUsed,
-                        currentBonusStock: purchasedLikes,
-                      }).then((res) => {
-                        if (res.ok) {
-                          setDailyLikesUsed(res.dailyFreeUsed);
-                          setPurchasedLikes(res.bonusRequestStock);
-                        }
-                      });
-                    }
-                    setKomaProfiles((prev) =>
-                      prev.map((p) => {
-                        if (p.id !== profileId) return p;
-                        return {
-                          ...p,
-                          liked: nextLiked,
-                          matched: isMutualMatch ? true : p.matched,
-                          likeMessage: likeMessage ?? p.likeMessage,
-                        };
-                      })
-                    );
-                    if (isMutualMatch && target && !komaThreads.some((t) => t.profileId === target.id)) {
-                      setKomaThreads((prev) => [
-                        {
-                          id: `kth_match_${target.id}`,
-                          profileId: target.id,
-                          name: target.name,
-                          sub: target.sub,
-                          doodleIdx: target.doodleIdx,
-                          unread: true,
-                          time: 'たった今',
-                          messages: [
-                            {
-                              id: `km_match_${Date.now()}`,
-                              from: 'them',
-                              type: 'text',
-                              text: likeMessage
-                                ? `トークリクエストありがとうございます！「${likeMessage}」よろしくお願いします！`
-                                : target.receivedMessage || 'よろしくお願いします！',
-                              time: 'たった今',
-                            },
-                          ],
-                        },
-                        ...prev,
-                      ]);
-                    }
-                    if (sessionUserId && UUID_RE.test(profileId)) {
-                      void toggleRemoteKomaLike(sessionUserId, profileId, nextLiked, likeMessage, isMutualMatch);
-                    }
-                  }}
-                  onCreatePrivateKonomiCard={(label) => {
-                    setMyPrivateCustomCards((prev) => (prev.includes(label) ? prev : [label, ...prev]));
-                  }}
-                  onUpdateMyKomaProfile={(next) => {
-                    const cleanNick = typeof next.nickname === 'string' ? next.nickname.trim().slice(0, 24) : '';
-                    const effectiveNickname = cleanNick || nickname || '学生';
-                    if (cleanNick && cleanNick !== nickname) {
-                      setNickname(cleanNick);
-                      if (sessionUserId) {
-                        void saveRemoteIdentityProfile({
-                          nickname: cleanNick,
-                          avatarType: customPhotoUrl ? 'photo' : 'doodle',
-                          customPhotoUrl,
-                          doodleIdx,
-                        }).then((result) => {
-                          if (!result.ok) showToast(result.error || 'ニックネームを同期できませんでした');
-                        });
-                      }
-                    }
-                    setMyKonomiCards(next.konomiCards);
-                    setMySpecs(next.specs);
-                    setMyPhotos(next.photos);
-                    setKomaGenderSelf('非公開');
-                    setKomaPurposeBadge(next.purposeBadge);
-                    setKomaShowGender(false);
-                    setKomaShowFaculty(next.showFaculty);
-                    setKomaShowGrade(next.showGrade);
-                    if (Array.isArray(next.qa)) setMyQaAnswers(next.qa);
-
-                    const activeUid = sessionUserId || email || 'local-student';
-                    const activeUniId = getUniversityId(uni);
-                    const yearNum = Number(year.match(/^(\d)/)?.[1] ?? '2');
-                    void syncKomaPhotosToStorage(activeUid, next.photos).then(async (uploadedPhotos) => {
-                      setMyPhotos(uploadedPhotos);
-                      if (!UUID_RE.test(activeUid)) return;
-                      const res = await upsertLiveKomaProfile({
-                        userId: activeUid,
-                        universityId: activeUniId,
-                        nickname: effectiveNickname,
-                        faculty,
-                        yearNum,
-                        showFaculty: next.showFaculty,
-                        showGrade: next.showGrade,
-                        purposeBadge: next.purposeBadge,
-                        konomiCards: next.konomiCards,
-                        specs: next.specs,
-                        photos: uploadedPhotos,
-                        freeSlots: (() => {
-                          const busy = new Set((plans[activePlan] ?? []).map((course) => `${course.day}-${course.period}`));
-                          const days = ['月曜', '火曜', '水曜', '木曜', '金曜'];
-                          const slots: string[] = [];
-                          for (let d = 0; d < 5; d += 1) for (let p = 1; p <= 5; p += 1) if (!busy.has(`${d}-${p}`)) slots.push(`${days[d]} ${p}限`);
-                          return slots;
-                        })(),
-                        qa: next.qa,
-                      });
-                      if (!res.ok) {
-                        showToast('プロフィールを保存できませんでした');
-                      }
-                    });
-                  }}
+                  onToggleLike={handleToggleKomaLike}
+                  onCreatePrivateKonomiCard={handleCreatePrivateKonomiCard}
+                  onUpdateMyKomaProfile={handleUpdateMyKomaProfile}
                   onToast={showToast}
                   onRefresh={handleRefreshHomeBoards}
-                  onStartChat={(profileId, peerFallback) => {
-                    const existing = komaThreads.find((t) => t.profileId === profileId);
-                    if (existing) {
-                      if (peerFallback?.receivedRequest) {
-                        const resolvedId = komaTempIdMapRef.current.get(existing.id) ?? existing.id;
-                        if (UUID_RE.test(resolvedId)) peerFallback.onRemoteThreadReady?.(resolvedId);
-                        return existing.id;
-                      }
-                      if (peerFallback?.initialMessage) {
-                        const initMsg = peerFallback.initialMessage;
-                        setKomaThreads((prev) =>
-                          prev.map((t) =>
-                            t.id === existing.id
-                              ? {
-                                  ...t,
-                                  time: 'たった今',
-                                  messages: [
-                                    ...t.messages,
-                                    {
-                                      id: `km_${Date.now()}`,
-                                      from: 'me',
-                                      type: 'text',
-                                      text: initMsg,
-                                      time: 'たった今',
-                                    },
-                                  ],
-                                }
-                              : t
-                          )
-                        );
-                        if (sessionUserId) {
-                          const resolvedExistingId = komaTempIdMapRef.current.get(existing.id) ?? existing.id;
-                          if (UUID_RE.test(resolvedExistingId)) {
-                            peerFallback?.onRemoteThreadReady?.(resolvedExistingId);
-                            void sendLiveKomaMessageRemote({
-                              threadId: resolvedExistingId,
-                              senderId: sessionUserId,
-                              msgType: 'text',
-                              body: initMsg,
-                            });
-                          }
-                        }
-                      }
-                      return existing.id;
-                    }
-                    const prof = komaProfiles.find((p) => p.id === profileId);
-                    const newId = `kth_${Date.now()}`;
-                    const resolvedName = prof?.name ?? peerFallback?.name ?? 'キャンパスメンバー';
-                    const resolvedSub = prof?.sub ?? peerFallback?.sub ?? '在学生';
-                    const resolvedDoodle = prof?.doodleIdx ?? peerFallback?.doodleIdx ?? 0;
-                    // A received request belongs to the peer. Never echo it back as a new message.
-                    const fromRequest = peerFallback?.receivedRequest !== undefined;
-                    const initText = peerFallback?.receivedRequest ?? peerFallback?.initialMessage ??
-                      'フィード投稿を見ました！よかったらお話ししましょう';
-
-                    setKomaThreads((prev) => [
-                      {
-                        id: newId,
-                        clientTempId: newId,
-                        profileId,
-                        name: resolvedName,
-                        sub: resolvedSub,
-                        doodleIdx: resolvedDoodle,
-                        unread: false,
-                        time: 'たった今',
-                        messages: initText
-                          ? [
-                              {
-                                id: `km_init_${Date.now()}`,
-                                from: fromRequest ? 'them' : 'me',
-                                type: 'text',
-                                text: initText,
-                                time: 'たった今',
-                              },
-                            ]
-                          : [],
-                      },
-                      ...prev,
-                    ]);
-                    if (sessionUserId && UUID_RE.test(profileId)) {
-                      const creationPromise = createOrGetLiveKomaThread({
-                        universityId: getUniversityId(uni),
-                        myUserId: sessionUserId,
-                        peerUserId: profileId,
-                      }).then(async (remoteId) => {
-                        if (!remoteId) return null;
-                        komaTempIdMapRef.current.set(newId, remoteId);
-                        setKomaThreads((prev) =>
-                          prev.map((t) =>
-                            t.id === newId || t.clientTempId === newId
-                              ? { ...t, id: remoteId, clientTempId: newId }
-                              : t
-                          )
-                        );
-                        if (!fromRequest && initText) {
-                          await sendLiveKomaMessageRemote({
-                            threadId: remoteId,
-                            senderId: sessionUserId,
-                            msgType: 'text',
-                            body: initText,
-                          });
-                        }
-                        peerFallback?.onRemoteThreadReady?.(remoteId);
-                        return remoteId;
-                      });
-                      pendingKomaCreationRef.current.set(newId, creationPromise);
-                    } else if (
-                      !fromRequest &&
-                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
-                      !UUID_RE.test(profileId) &&
-                      !tutorialLiveRef.current
-                    ) {
-                      const replyText = generateQaKomaReply(resolvedName, initText, false, [], resolvedSub);
-                      scheduleQaTypingFlow(newId, initText, replyText, () => {
-                        const replyIso = new Date().toISOString();
-                        setKomaThreads((prev) =>
-                          prev.map((t) =>
-                            t.id === newId
-                              ? {
-                                  ...t,
-                                  unread: true,
-                                  time: 'たった今',
-                                  lastMessageAt: replyIso,
-                                  messages: [
-                                    ...t.messages,
-                                    {
-                                      id: `km_qa_${Date.now()}`,
-                                      from: 'them',
-                                      type: 'text',
-                                      text: replyText,
-                                      time: 'たった今',
-                                      createdAtIso: replyIso,
-                                    },
-                                  ],
-                                }
-                              : t
-                          )
-                        );
-                      });
-                    }
-                    return newId;
-                  }}
-                  onEnsureThreadId={async (kthId) => {
-                    const mapped = komaTempIdMapRef.current.get(kthId) ?? kthId;
-                    if (UUID_RE.test(mapped)) return mapped;
-                    const pending = pendingKomaCreationRef.current.get(kthId);
-                    if (pending) {
-                      const createdId = await pending;
-                      if (createdId && UUID_RE.test(createdId)) return createdId;
-                    }
-                    return null;
-                  }}
-                  onSendText={(kthId, text, extra) => {
-                    const resolvedKthId = komaTempIdMapRef.current.get(kthId) ?? kthId;
-                    const isRemoteKoma = Boolean(
-                      sessionUserId &&
-                        (UUID_RE.test(resolvedKthId) || pendingKomaCreationRef.current.has(kthId))
-                    );
-                    const tempMsgId =
-                      extra?.id && UUID_RE.test(extra.id) ? extra.id : generateClientMessageUuid();
-                    const sentIso = new Date().toISOString();
-                    markKomaThreadRead(kthId);
-                    if (resolvedKthId !== kthId) markKomaThreadRead(resolvedKthId);
-                    setKomaThreads((prev) =>
-                      prev.map((t) =>
-                        t.id === kthId || t.id === resolvedKthId || t.clientTempId === kthId
-                          ? {
-                              ...t,
-                              unread: false,
-                              time: 'たった今',
-                              lastMessageAt: sentIso,
-                              messages: [
-                                ...t.messages,
-                                {
-                                  id: tempMsgId,
-                                  from: 'me',
-                                  type: 'text',
-                                  text,
-                                  time: 'たった今',
-                                  createdAtIso: sentIso,
-                                  deliveryStatus: isRemoteKoma ? 'sending' : 'sent',
-                                  ...(extra ?? {}),
-                                },
-                              ],
-                            }
-                          : t
-                      )
-                    );
-                    if (isRemoteKoma && sessionUserId) {
-                      const dispatchKomaMsg = async (): Promise<boolean> => {
-                        let targetThreadId = komaTempIdMapRef.current.get(kthId) ?? resolvedKthId;
-                        if (!UUID_RE.test(targetThreadId)) {
-                          const pending = pendingKomaCreationRef.current.get(kthId);
-                          if (pending) {
-                            const createdThreadId = await pending;
-                            if (createdThreadId) targetThreadId = createdThreadId;
-                          }
-                        }
-                        if (!UUID_RE.test(targetThreadId)) {
-                          setKomaThreads((prev) =>
-                            prev.map((t) =>
-                              t.id === kthId || t.clientTempId === kthId
-                                ? {
-                                    ...t,
-                                    messages: t.messages.map((m) =>
-                                      m.id === tempMsgId ? { ...m, deliveryStatus: 'failed' as const } : m
-                                    ),
-                                  }
-                                : t
-                            )
-                          );
-                          return false;
-                        }
-                        const createdId = await sendLiveKomaMessageRemote({
-                          threadId: targetThreadId,
-                          senderId: sessionUserId,
-                          msgType: 'text',
-                          clientMessageId: tempMsgId,
-                          body: text,
-                          scene: extra?.scene,
-                          photoUrl: extra?.mediaUrl,
-                          extra,
-                        });
-                        setKomaThreads((prev) =>
-                          prev.map((t) =>
-                            t.id === targetThreadId || t.clientTempId === kthId
-                              ? {
-                                  ...t,
-                                  messages: t.messages.map((m) =>
-                                    m.id === tempMsgId
-                                      ? {
-                                          ...m,
-                                          id: createdId || m.id,
-                                          deliveryStatus: createdId ? ('sent' as const) : ('failed' as const),
-                                        }
-                                      : m
-                                  ),
-                                }
-                              : t
-                          )
-                        );
-                        return Boolean(createdId);
-                      };
-                      return dispatchKomaMsg();
-                    } else if (
-                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
-                      !UUID_RE.test(resolvedKthId) &&
-                      !tutorialLiveRef.current
-                    ) {
-                      const targetThread = komaThreads.find((t) => t.id === kthId || t.id === resolvedKthId);
-                      if (targetThread) {
-                        const history = targetThread.messages.slice(-5).map((m) => ({
-                          from: m.from,
-                          text: m.text || '',
-                        }));
-                        const replyText = generateQaKomaReply(
-                          targetThread.name,
-                          text,
-                          false,
-                          history,
-                          targetThread.sub
-                        );
-                        scheduleQaTypingFlow(targetThread.id, text, replyText, () => {
-                          const replyIso = new Date().toISOString();
-                          setKomaThreads((prev) =>
-                            prev.map((t) =>
-                              t.id === targetThread.id || t.id === resolvedKthId
-                                ? {
-                                    ...t,
-                                    unread: true,
-                                    time: 'たった今',
-                                    lastMessageAt: replyIso,
-                                    messages: [
-                                      ...t.messages,
-                                      {
-                                        id: `km_qa_${Date.now()}`,
-                                        from: 'them',
-                                        type: 'text',
-                                        text: replyText,
-                                        time: 'たった今',
-                                        createdAtIso: replyIso,
-                                      },
-                                    ],
-                                  }
-                                : t
-                            )
-                          );
-                        });
-                      }
-                    }
-                    return Promise.resolve(true);
-                  }}
-                  onSendOneTimePhoto={(kthId, mediaUrl) => {
-                    const resolvedKthId = komaTempIdMapRef.current.get(kthId) ?? kthId;
-                    const tempMsgId = `km_ot_${Date.now()}`;
-                    const sentIso = new Date().toISOString();
-                    markKomaThreadRead(kthId);
-                    if (resolvedKthId !== kthId) markKomaThreadRead(resolvedKthId);
-                    setKomaThreads((prev) =>
-                      prev.map((t) =>
-                        t.id === kthId || t.id === resolvedKthId || t.clientTempId === kthId
-                          ? {
-                              ...t,
-                              unread: false,
-                              time: 'たった今',
-                              lastMessageAt: sentIso,
-                              messages: [
-                                ...t.messages,
-                                {
-                                  id: tempMsgId,
-                                  from: 'me',
-                                  type: 'onetime',
-                                  scene: 'campus_coffee',
-                                  mediaUrl,
-                                  label: '1回表示の写真 · 10秒',
-                                  opened: false,
-                                  time: 'たった今',
-                                  createdAtIso: sentIso,
-                                },
-                              ],
-                            }
-                          : t
-                      )
-                    );
-                    if (sessionUserId && UUID_RE.test(resolvedKthId)) {
-                      const persistPhotoUrl =
-                        mediaUrl && (/^https?:\/\//i.test(mediaUrl) || mediaUrl.startsWith('r2-chat://'))
-                          ? mediaUrl
-                          : undefined;
-                      const dispatchOneTime = async () => {
-                        let targetThreadId = komaTempIdMapRef.current.get(kthId) ?? resolvedKthId;
-                        if (!UUID_RE.test(targetThreadId)) {
-                          const pending = pendingKomaCreationRef.current.get(kthId);
-                          if (pending) {
-                            const createdThreadId = await pending;
-                            if (createdThreadId) targetThreadId = createdThreadId;
-                          }
-                        }
-                        if (!UUID_RE.test(targetThreadId)) return;
-                        const createdId = await sendLiveKomaMessageRemote({
-                          threadId: targetThreadId,
-                          senderId: sessionUserId,
-                          msgType: 'onetime',
-                          scene: 'campus_coffee',
-                          photoUrl: persistPhotoUrl,
-                        });
-                        if (!createdId) return;
-                        setKomaThreads((prev) =>
-                          prev.map((t) =>
-                            t.id === targetThreadId || t.clientTempId === kthId
-                              ? { ...t, messages: t.messages.map((m) => (m.id === tempMsgId ? { ...m, id: createdId } : m)) }
-                              : t
-                          )
-                        );
-                      };
-                      void dispatchOneTime();
-                    } else if (
-                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
-                      !UUID_RE.test(resolvedKthId) &&
-                      !tutorialLiveRef.current
-                    ) {
-                      const targetThread = komaThreads.find((t) => t.id === kthId || t.id === resolvedKthId);
-                      if (targetThread) {
-                        const history = targetThread.messages.slice(-5).map((m) => ({
-                          from: m.from,
-                          text: m.text || '',
-                        }));
-                        const replyText = generateQaKomaReply(targetThread.name, '[写真]', true, history, targetThread.sub);
-                        scheduleQaTypingFlow(targetThread.id, '写真を見ましたか？', replyText, () => {
-                          const replyIso = new Date().toISOString();
-                          setKomaThreads((prev) =>
-                            prev.map((t) =>
-                              t.id === targetThread.id || t.id === resolvedKthId
-                                ? {
-                                    ...t,
-                                    unread: true,
-                                    time: 'たった今',
-                                    lastMessageAt: replyIso,
-                                    messages: [
-                                      ...t.messages,
-                                      {
-                                        id: `km_qa_${Date.now()}`,
-                                        from: 'them',
-                                        type: 'text',
-                                        text: replyText,
-                                        time: 'たった今',
-                                        createdAtIso: replyIso,
-                                      },
-                                    ],
-                                  }
-                                : t
-                            )
-                          );
-                        });
-                      }
-                    }
-                  }}
-                  onMarkOneTimeOpened={(kthId, msgId) => {
-                    setKomaThreads((prev) =>
-                      prev.map((t) =>
-                        t.id === kthId
-                          ? { ...t, messages: t.messages.map((m) => (m.id === msgId ? { ...m, opened: true } : m)) }
-                          : t
-                      )
-                    );
-                    void markLiveOneTimePhotoOpenedRemote(msgId);
-                  }}
-                  onMarkThreadRead={(kthId) => markKomaThreadRead(kthId)}
-                  onPromoteToMap={(kthId) => {
-                    const kth = komaThreads.find((t) => t.id === kthId);
-                    const prof = kth ? komaProfiles.find((p) => p.id === kth.profileId) : null;
-                    if (!prof) return;
-                    if (prof.promotedToMap) {
-                      return;
-                    }
-                    const newDmId = `dm_promoted_${prof.id}`;
-                    setKomaProfiles((prev) => prev.map((p) => (p.id === prof.id ? { ...p, promotedToMap: true } : p)));
-                    setDmThreads((prev) =>
-                      prev.some((t) => t.id === newDmId)
-                        ? prev
-                        : [
-                            {
-                              id: newDmId,
-                              category: '友だち',
-                              name: prof.name,
-                              sub: prof.sub,
-                              doodleIdx: prof.doodleIdx,
-                              unread: true,
-                              time: 'たった今',
-                              messages: [{ from: 'them', text: '追加ありがとう！アプリを開いているときにキャンパス周辺で合流しよう〜', time: 'たった今' }],
-                            },
-                            ...prev,
-                          ]
-                    );
-                    setCampusData((prev) => {
-                      const cur = prev[selectedCampus];
-                      if (!cur || cur.pins.some((p) => p.threadId === newDmId)) return prev;
-                      return {
-                        ...prev,
-                        [selectedCampus]: {
-                          ...cur,
-                          pins: [
-                            ...cur.pins,
-                            {
-                              id: `mp_promoted_${prof.id}`,
-                              threadId: newDmId,
-                              name: prof.name,
-                              sub: prof.sub,
-                              doodleIdx: prof.doodleIdx,
-                              lat: cur.center[0] + 0.0014,
-                              lng: cur.center[1] + 0.0016,
-                              zoneLabel: 'キャンパス外周 1km圏内',
-                            },
-                          ],
-                        },
-                      };
-                    });
-                  }}
+                  onStartChat={handleStartKomaChat}
+                  onEnsureThreadId={handleEnsureKomaThreadId}
+                  onSendText={handleSendKomaText}
+                  onSendOneTimePhoto={handleSendKomaOneTimePhoto}
+                  onMarkOneTimeOpened={handleMarkKomaOneTimeOpened}
+                  onMarkThreadRead={handleMarkKomaThreadRead}
+                  onPromoteToMap={handlePromoteKomaToMap}
                 />
               </section>
             </div>

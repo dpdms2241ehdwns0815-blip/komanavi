@@ -126,6 +126,7 @@ test('decodeRemoteCircleBadge ignores sentinel "none"/"null" strings and preserv
 test('MessagesChapter, ChatInviteModal, and RichChatThreadView expose visible CircleBadgePicker creation and editing', () => {
   const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const chatActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatAndKomaActions.ts'), 'utf8');
   const inboxSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaInboxModal.tsx'), 'utf8');
   const inviteSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatInviteModal.tsx'), 'utf8');
   const threadSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
@@ -140,7 +141,7 @@ test('MessagesChapter, ChatInviteModal, and RichChatThreadView expose visible Ci
   assert.ok(msgSrc.includes("useState<CircleBadgeTone>('blue')"));
   assert.ok(pageSrc.includes('komaThreads={komaThreads}'));
   assert.ok(pageSrc.includes('onUpdateThreadCircleBadge'));
-  assert.ok(pageSrc.includes('updateRemoteChatCircleBadge'));
+  assert.ok(chatActionsSrc.includes('updateRemoteChatCircleBadge'));
   // Group chats without explicit circleBadge must NOT auto-attach the category "サークル" pill
   assert.equal(msgSrc.includes("th.category !== '友だち'"), false);
   // Circle badges in chat lists must never truncate with max-w-[45%] / truncate

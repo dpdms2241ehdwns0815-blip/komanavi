@@ -139,8 +139,10 @@ test('4. Push token registration syncs permPush, falls back to OS permission, av
   assert.ok(pushSrc.includes('if (!isAppHidden && typeof window !== \'undefined\')'), 'Active foreground push must show single in-app banner without duplicate local banner');
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
-  assert.ok(pageSrc.includes('applyPushNavigationRef'), 'Must keep window push listeners stably mounted across state updates');
-  assert.ok(pageSrc.includes('pendingDmCreationRef.current.has(threadId)'), 'Must await pending room creation before syncing DM & push');
+  const chatActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatAndKomaActions.ts'), 'utf8');
+  assert.ok(pageSrc.includes('useChatAndKomaActions('));
+  assert.ok(chatActionsSrc.includes('applyPushNavigationRef'), 'Must keep window push listeners stably mounted across state updates');
+  assert.ok(chatActionsSrc.includes('curPendingDmCreationRef.current.has(threadId)'), 'Must await pending room creation before syncing DM & push');
   assert.equal(
     pageSrc.includes("if (states.push !== 'prompt') setPermPush(states.push === 'granted')"),
     false,

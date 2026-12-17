@@ -262,7 +262,9 @@ test('DB migration, Edge Functions, UI, Admin Dashboard, and Legal Docs fulfill 
   assert.ok(myPageSrc.includes('管理コンソールを開く (Web)'));
   assert.ok(myPageSrc.includes('buildAdminExternalUrl'));
   assert.ok(myPageSrc.includes('管理者プレビュー大学'));
-  assert.ok(pageSrc.includes("eventKind === 'admin_alert'"));
+  assert.ok(pageSrc.includes('useChatAndKomaActions('));
+  const chatActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatAndKomaActions.ts'), 'utf8');
+  assert.ok(chatActionsSrc.includes("eventKind === 'admin_alert'"));
   assert.ok(pageSrc.includes('AcJpUpgradeModal'));
   assert.ok(adminPageSrc.includes('2027年度 新入生 合格通知書 検収キュー'));
   assert.ok(adminPageSrc.includes('reviewAdminFreshmanAdmission'));

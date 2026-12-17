@@ -120,18 +120,33 @@ test('Unread filter and dots agree on visible unmuted conversations, including p
 });
 
 test('Accepting a request preserves the sender and does not echo the text to the network', async () => {
-  const tree = ast('../../app/page.tsx');
-  const attr = findNode(tree, node => ts.isJsxAttribute(node) && node.name.getText(tree) === 'onStartChat'
-    && node.getText(tree).includes('receivedRequest'));
+  const pageTree = ast('../../app/page.tsx');
+  const pageAttr = findNode(pageTree, node => ts.isJsxAttribute(node) && node.name.getText(pageTree) === 'onStartChat'
+    && node.initializer?.expression?.getText(pageTree) === 'handleStartKomaChat');
+  assert.ok(pageAttr, 'page.tsx must wire onStartChat={handleStartKomaChat}');
+
+  const hookTree = ast('../../hooks/useChatAndKomaActions.ts');
+  const decl = findNode(hookTree, node => ts.isVariableDeclaration(node) && node.name.getText(hookTree) === 'handleStartKomaChat');
+  const cbCall = decl && ts.isCallExpression(decl.initializer) ? decl.initializer : null;
+  assert.ok(cbCall && cbCall.arguments.length >= 1, 'Expected useCallback initializer for handleStartKomaChat');
+
   const state = {
     komaThreads: [], komaProfiles: [], uni: 'test', sessionUserId: 'self',
-    getUniversityId: () => 'uni', UUID_RE: { test: () => true },
+    allowQaLocalDemo: false, isGuest: false,
+    tutorialLiveRef: { current: false },
     komaTempIdMapRef: { current: new Map() }, pendingKomaCreationRef: { current: new Map() },
-    createOrGetLiveKomaThread: async () => 'remote',
-    sendLiveKomaMessageRemote: () => assert.fail('Unexpected outgoing message'),
     setKomaThreads: update => { state.komaThreads = update(state.komaThreads); },
   };
-  const start = evaluate(attr.initializer.expression.getText(tree), state);
+  const start = evaluate(cbCall.arguments[0].getText(hookTree), {
+    latestRef: { current: state },
+    getUniversityId: () => 'uni',
+    UUID_RE: { test: () => true },
+    createOrGetLiveKomaThread: async () => 'remote',
+    sendLiveKomaMessageRemote: () => assert.fail('Unexpected outgoing message'),
+    shouldPreserveQaDemoData: () => false,
+    generateQaKomaReply: () => '',
+    scheduleQaTypingFlow: () => {},
+  });
   const received = { receivedRequest: 'こんにちは' };
   const id = start('sender', received);
   await state.pendingKomaCreationRef.current.get(id);
