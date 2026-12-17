@@ -1,0 +1,126 @@
+name: Quarterly Campus POI Bundle Sync (R2)
+
+on:
+  schedule:
+    # Every 3 months on Jan 15, Apr 15, Jul 15, Oct 15 at 03:30 JST (18:30 UTC on the 14th)
+    - cron: '30 18 14 1,4,7,10 *'
+  workflow_dispatch:
+    inputs:
+      target_univs:
+        description: Optional comma-separated university IDs (blank = all 55 universities)
+        type: string
+        default: ''
+      dry_run:
+        description: Validate catalog without Overpass fetch or R2 upload
+        type: boolean
+        default: false
+      sleep_sec:
+        description: Polite delay in seconds between Overpass requests
+        type: string
+        default: '2.5'
+
+concurrency:
+  group: quarterly-campus-poi-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUNBUFFERED: '1'
+
+jobs:
+  sync-campus-poi-bundles:
+    name: Build & Upload 55-University POI Bundles to R2
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install boto3 for R2 upload
+        run: python -m pip install --upgrade boto3
+
+      - name: Generate and upload static campus POI bundles
+        id: sync
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_CATALOG: ${{ secrets.R2_BUCKET_CATALOG || 'komanavi-catalog' }}
+          INPUT_TARGET_UNIVS: ${{ inputs.target_univs }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_SLEEP_SEC: ${{ inputs.sleep_sec }}
+        run: |
+          set -o pipefail
+          args=(--no-resume --out-dir /tmp/poi_bundles)
+
+          if [ -n "$INPUT_TARGET_UNIVS" ]; then
+            args+=(--univ "$INPUT_TARGET_UNIVS")
+          fi
+
+          if [ -n "$INPUT_SLEEP_SEC" ]; then
+            args+=(--sleep-sec "$INPUT_SLEEP_SEC")
+          else
+            args+=(--sleep-sec 2.5)
+          fi
+
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          else
+            args+=(--upload-r2)
+          fi
+
+          python scripts/generate_campus_poi_bundles.py "${args[@]}" | tee /tmp/poi_bundle_sync.log
+
+      - name: Write job summary
+        if: always()
+        run: |
+          LOG_FILE="/tmp/poi_bundle_sync.log"
+          {
+            echo "## Quarterly Campus POI Bundle Sync (R2)"
+            echo ""
+            if [ -f "$LOG_FILE" ]; then
+              OK_CNT=$(grep -c '^\[OK\]' "$LOG_FILE" || true)
+              PARTIAL_CNT=$(grep -c '^\[PARTIAL-SEED\]' "$LOG_FILE" || true)
+              NOCLOBBER_CNT=$(grep -c '^\[R2-NO-CLOBBER\]' "$LOG_FILE" || true)
+              FINAL_LINE=$(grep -E '^\[(DRY-RUN|R2-UPLOAD|LOCAL-BUILD)\] OK:' "$LOG_FILE" | tail -n 1 || true)
+              echo "- **Full Overpass OK:** \`${OK_CNT}\`"
+              echo "- **Partial / Seed fallback:** \`${PARTIAL_CNT}\`"
+              echo "- **Existing R2 preserved (NO-CLOBBER):** \`${NOCLOBBER_CNT}\`"
+              if [ -n "$FINAL_LINE" ]; then
+                echo "- **Result:** \`${FINAL_LINE}\`"
+              fi
+            else
+              echo "- Sync log file not found."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Alert owner on failure
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          SUPPORT_FROM_EMAIL: ${{ secrets.SUPPORT_FROM_EMAIL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          node scripts/notify-crawl-failure.mjs \
+            --workflow-name="${{ github.workflow }}" \
+            --run-id="${{ github.run_id }}" \
+            --run-url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --conclusion="failure" \
+            --dedupe-id="${{ github.run_id }}" \
+            --summary-file=/tmp/poi_bundle_sync.log

@@ -507,6 +507,51 @@ def _get_r2_s3_client(account_id: str, access_key: str, secret_key: str) -> Any:
     return client
 
 
+def read_existing_r2_poi_count(univ_id: str) -> int | None:
+    """Return total POI count of an existing `poi/{univ_id}.json` in R2, or None if absent/unreadable."""
+    account_id, access_key, secret_key, bucket, _ = resolve_r2_credentials()
+    object_key = f"poi/{univ_id}.json"
+    raw_bytes: bytes | None = None
+    try:
+        client = _get_r2_s3_client(account_id, access_key, secret_key)
+        resp = client.get_object(Bucket=bucket, Key=object_key)
+        body = resp.get("Body")
+        if body is not None:
+            raw_bytes = body.read()
+    except ImportError:
+        try:
+            scripts_dir = str(pathlib.Path(__file__).resolve().parent)
+            if scripts_dir not in sys.path:
+                sys.path.insert(0, scripts_dir)
+            from lib.r2_raw_archive import R2Config, R2S3Client  # type: ignore
+
+            cfg = R2Config(
+                account_id=account_id,
+                access_key_id=access_key,
+                secret_access_key=secret_key,
+                bucket_catalog=bucket,
+            )
+            raw_bytes = R2S3Client(cfg).get_object(bucket, object_key)
+        except Exception:
+            return None
+    except Exception:
+        return None
+
+    if not raw_bytes:
+        return None
+    try:
+        parsed = json.loads(raw_bytes.decode("utf-8"))
+        if not isinstance(parsed, dict) or not isinstance(parsed.get("campuses"), dict):
+            return None
+        return sum(
+            len(entry.get("pois") or [])
+            for entry in parsed["campuses"].values()
+            if isinstance(entry, dict)
+        )
+    except Exception:
+        return None
+
+
 def upload_bundle_to_r2(univ_id: str, payload_bytes: bytes) -> str:
     account_id, access_key, secret_key, bucket, _ = resolve_r2_credentials()
     object_key = f"poi/{univ_id}.json"
@@ -760,19 +805,34 @@ def main(argv: list[str] | None = None) -> int:
                 "overpassAllOk": overpass_all_ok,
                 "updatedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
             }
+            new_poi_count = sum(len(c["pois"]) for c in campus_map.values())
+            r2_skipped_no_clobber = False
             if args.upload_r2:
-                upload_bundle_to_r2(univ_id, encoded)
-                if overpass_all_ok:
-                    checkpoint_state["uploadedR2"][univ_id] = {
-                        "bucket": r2_bucket,
-                        "radius": args.radius,
-                        "uploadedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
-                    }
+                if not overpass_all_ok:
+                    existing_r2_pois = read_existing_r2_poi_count(univ_id)
+                    if existing_r2_pois is not None and existing_r2_pois >= new_poi_count:
+                        r2_skipped_no_clobber = True
+                        print(
+                            f"[R2-NO-CLOBBER] {univ_id}: keeping existing {r2_bucket}/poi/{univ_id}.json "
+                            f"({existing_r2_pois} POIs >= fallback {new_poi_count} POIs)"
+                        )
+                if not r2_skipped_no_clobber:
+                    upload_bundle_to_r2(univ_id, encoded)
+                    if overpass_all_ok:
+                        checkpoint_state["uploadedR2"][univ_id] = {
+                            "bucket": r2_bucket,
+                            "radius": args.radius,
+                            "uploadedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
+                        }
             _save_resume_checkpoint(checkpoint_path, checkpoint_state)
             print(
                 f"[{'OK' if overpass_all_ok else 'PARTIAL-SEED'}] {univ_id}: "
-                f"{len(campus_map)} campuses, {sum(len(c['pois']) for c in campus_map.values())} POIs"
-                + (f" -> {r2_bucket}/poi/{univ_id}.json" if args.upload_r2 else "")
+                f"{len(campus_map)} campuses, {new_poi_count} POIs"
+                + (
+                    f" -> {r2_bucket}/poi/{univ_id}.json"
+                    if args.upload_r2 and not r2_skipped_no_clobber
+                    else (" (R2 preserved)" if r2_skipped_no_clobber else "")
+                )
             )
 
     mode_label = "DRY-RUN" if args.dry_run else ("R2-UPLOAD" if args.upload_r2 else "LOCAL-BUILD")
