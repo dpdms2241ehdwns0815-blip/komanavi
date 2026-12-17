@@ -160,6 +160,7 @@ test('[Batch2-ChatMedia] Chat media stores up.path (r2chat:) and never returns o
 
 test('[Batch2-Security-Notifications] Official account submit stays pending, client IAP skips RPC, and notifications sync UUID + feed:/ticket:', () => {
   const pageSrc = readSrc('app/page.tsx');
+  const profileMapActionsSrc = readSrc('hooks/useProfileAndMapActions.ts');
   const iapSrc = readSrc('lib/iapService.ts');
   const alertsSrc = readSrc('hooks/useLiveNoticeAlerts.ts');
   const serviceSrc = readSrc('lib/komanaviService.ts');
@@ -173,8 +174,9 @@ test('[Batch2-Security-Notifications] Official account submit stays pending, cli
   assert.match(alertsSrc, /setNotifications\(\(prev\) => prev\.map\(\(n\) => \(n\.id === sourceRef \? inserted : n\)\)\)/);
   assert.match(serviceSrc, /sourceRef\.match\(\/\^feed:/);
   assert.match(serviceSrc, /sourceRef\.match\(\/\^ticket:/);
-  assert.match(pageSrc, /if \(item\.targetFeedId\)/);
-  assert.match(pageSrc, /if \(item\.targetTicketId\)/);
+  assert.match(pageSrc, /onSelectItem=\{handleSelectNotificationItem\}/);
+  assert.match(profileMapActionsSrc, /if \(item\.targetFeedId\)/);
+  assert.match(profileMapActionsSrc, /if \(item\.targetTicketId\)/);
 });
 
 test('[Batch2-HollowCutoffs] Unimplemented UI surfaces stay cleanly gated or removed', () => {
