@@ -286,6 +286,8 @@ export function resolveTargetChapterForPush(payload: PushNavigatePayload): numbe
 
 let pendingNavigation: PushNavigatePayload | null = null;
 let activeForegroundChatRoomId: string | null = null;
+let activeForegroundKomaThreadId: string | null = null;
+let activeForegroundGroupRoomId: string | null = null;
 
 /** Queues a push tap payload so cold-start or pre-hydration taps are never dropped. */
 export function queuePendingPushNavigation(payload: PushNavigatePayload): void {
@@ -304,9 +306,40 @@ export function setActiveForegroundChatRoom(roomId: string | null): void {
   activeForegroundChatRoomId = roomId?.trim() || null;
 }
 
+/** Tracks the currently visible KomaTomo DM thread to suppress redundant foreground banners. */
+export function setActiveForegroundKomaThread(threadId: string | null): void {
+  activeForegroundKomaThreadId = threadId?.trim() || null;
+}
+
+/** Tracks the currently visible campus group open chat room to suppress redundant foreground banners. */
+export function setActiveForegroundGroupRoom(groupId: string | null): void {
+  activeForegroundGroupRoomId = groupId?.trim() || null;
+}
+
 export function shouldSuppressForegroundBanner(payload: PushNavigatePayload): boolean {
-  if (!activeForegroundChatRoomId) return false;
-  if (payload.type === 'dm' && payload.roomId && payload.roomId === activeForegroundChatRoomId) {
+  const eventType = payload.type || payload.kind;
+  if (
+    eventType === 'dm' &&
+    activeForegroundChatRoomId &&
+    payload.roomId &&
+    payload.roomId === activeForegroundChatRoomId
+  ) {
+    return true;
+  }
+  if (
+    eventType === 'koma_dm' &&
+    activeForegroundKomaThreadId &&
+    payload.threadId &&
+    payload.threadId === activeForegroundKomaThreadId
+  ) {
+    return true;
+  }
+  if (
+    eventType === 'group_chat' &&
+    activeForegroundGroupRoomId &&
+    payload.groupId &&
+    payload.groupId === activeForegroundGroupRoomId
+  ) {
     return true;
   }
   return false;

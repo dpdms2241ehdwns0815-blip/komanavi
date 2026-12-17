@@ -17,7 +17,8 @@ const config: CapacitorConfig = {
   },
   plugins: {
     PushNotifications: {
-      presentationOptions: ['badge', 'sound', 'alert'],
+      // Suppress duplicate iOS native foreground alert banner; in-app ForegroundPushBanner renders active foreground pushes.
+      presentationOptions: ['badge', 'sound'],
     },
     LocalNotifications: {
       smallIcon: 'ic_stat_komanavi',

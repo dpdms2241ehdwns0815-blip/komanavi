@@ -85,6 +85,10 @@ ios/App/App/*
 !ios/App/App/Info.plist
 !ios/App/App/AppDelegate.swift
 !ios/App/App/CalendarSyncPlugin.swift
+!ios/App/App/AppPermissionsPlugin.swift
+!ios/App/App/FileSaverPlugin.swift
+!ios/App/App/NativeMapBoundsPlugin.swift
+!ios/App/App/MapPoiTapPlugin.swift
 !ios/App/App/Assets.xcassets/
 ios/App/App/Assets.xcassets/*
 !ios/App/App/Assets.xcassets/AppIcon.appiconset/

@@ -1601,4 +1601,124 @@ describe('NSFW first-pass moderation & immediate /media/purge-now endpoint', () 
     assert.equal(chatGet.status, 200);
     assert.equal(chatGet.headers.get('Content-Length'), String(validWebp.byteLength));
   });
+
+  it('Sprint 3: preserves takedown-reported room media during 30-day TTL purge and alerts Telegram/webhook on cron RPC failures', async () => {
+    const protectedRoomId = 'aaaa1111-2222-4333-8444-555566667777';
+    const normalGroupId = 'bbbb1111-2222-4333-8444-555566667777';
+    const deletedChatKeys = [];
+    const markedPurgedIds = [];
+    const telegramPayloads = [];
+
+    const env = {
+      SUPABASE_URL: 'https://test-proj.supabase.co',
+      SUPABASE_JWKS_URL: JWKS_URL,
+      SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
+      R2_ACCOUNT_ID: 'acc123456',
+      R2_ACCESS_KEY_ID: 'AKIA_TEST_KEY',
+      R2_SECRET_ACCESS_KEY: 'SECRET_TEST_KEY',
+      R2_BUCKET_MEDIA: 'komanavi-media',
+      R2_BUCKET_CHAT_PRIVATE: 'komanavi-chat-private',
+      CHAT_MEDIA_TTL_DAYS: '30',
+      TELEGRAM_BOT_TOKEN: 'bot-test-token',
+      TELEGRAM_CHAT_ID: '123456789',
+      R2_MEDIA: { async get() { return null; }, async delete() {} },
+      R2_CHAT_PRIVATE: {
+        async get() { return null; },
+        async delete(keys) {
+          if (Array.isArray(keys)) deletedChatKeys.push(...keys);
+          else deletedChatKeys.push(keys);
+        },
+      },
+    };
+
+    const mockFetcher = async (url, init) => {
+      const raw = String(url);
+      if (raw.startsWith('https://api.telegram.org/')) {
+        telegramPayloads.push(JSON.parse(String(init?.body ?? '{}')));
+        return Response.json({ ok: true });
+      }
+      if (raw.includes('/rest/v1/media_assets') && raw.includes('bucket_kind=eq.chat_private')) {
+        return Response.json([
+          {
+            id: 'asset_held_by_takedown',
+            owner_id: 'u1',
+            purpose: 'chat',
+            mode: 'standard',
+            bucket_kind: 'chat_private',
+            object_key: `chat/${protectedRoomId}/u1/evidence.webp`,
+            thumb_key: `chat/${protectedRoomId}/u1/evidence-thumb.webp`,
+            sha256: VALID_SHA256,
+            bytes: 12000,
+            status: 'attached',
+            thread_id: protectedRoomId,
+            created_at: '2026-10-01T00:00:00Z',
+          },
+          {
+            id: 'asset_normal_expired',
+            owner_id: 'u2',
+            purpose: 'chat',
+            mode: 'standard',
+            bucket_kind: 'chat_private',
+            object_key: `chat/group_${normalGroupId}/u2/old.webp`,
+            thumb_key: null,
+            sha256: VALID_SHA256,
+            bytes: 8000,
+            status: 'attached',
+            thread_id: `group_${normalGroupId}`,
+            created_at: '2026-10-01T00:00:00Z',
+          },
+        ]);
+      }
+      if (raw.includes('/rest/v1/content_takedown_reports')) {
+        return Response.json([{ target_ref: `dm_room:${protectedRoomId}` }]);
+      }
+      if (raw.includes('/rest/v1/media_assets') && init?.method === 'PATCH') {
+        markedPurgedIds.push(raw);
+        return Response.json([]);
+      }
+      if (raw.includes('/rest/v1/media_assets')) {
+        return Response.json([]);
+      }
+      if (raw.includes('/rest/v1/media_purge_queue')) {
+        return Response.json([]);
+      }
+      if (raw.includes('/rest/v1/rpc/purge_expired_chat_messages')) {
+        return new Response('RPC internal error', { status: 500 });
+      }
+      if (raw.includes('/rest/v1/rpc/enqueue_stale_freshman_admission_purges')) {
+        return Response.json(0);
+      }
+      if (raw.includes('/rest/v1/rpc/expire_overdue_provisional_freshmen')) {
+        return new Response('RPC failed', { status: 503 });
+      }
+      throw new Error(`Unexpected URL in Sprint 3 cron test: ${raw}`);
+    };
+
+    // 1) Store-level listExpiredChatAssets filters out takedown-protected room evidence
+    const restStore = createSupabaseRestMediaStore(env, mockFetcher);
+    const filteredExpired = await restStore.listExpiredChatAssets('2026-11-17T00:00:00Z', 100);
+    assert.deepEqual(
+      filteredExpired.map((r) => r.id),
+      ['asset_normal_expired'],
+      'Takedown-held room assets must never be returned for 30-day R2 deletion'
+    );
+
+    // 2) purgeExpiredServerMessages throws explicitly on non-2xx instead of returning 0 silently
+    await assert.rejects(
+      () => restStore.purgeExpiredServerMessages(30),
+      /PURGE_EXPIRED_MESSAGES_RPC_FAILED:500/
+    );
+
+    // 3) scheduledHandler runs cleanup, preserves takedown evidence, logs RPC errors, and alerts Telegram
+    const worker = createMediaApiHandler({ fetcher: mockFetcher });
+    await worker.scheduled({}, env);
+
+    assert.ok(deletedChatKeys.includes(`chat/group_${normalGroupId}/u2/old.webp`));
+    assert.equal(deletedChatKeys.includes(`chat/${protectedRoomId}/u1/evidence.webp`), false);
+    assert.equal(markedPurgedIds.length, 1);
+    assert.equal(telegramPayloads.length, 1, 'Telegram alert must fire when cron RPC fails');
+    assert.equal(telegramPayloads[0].chat_id, '123456789');
+    assert.match(telegramPayloads[0].text, /expire_overdue_provisional_freshmen/);
+    assert.match(telegramPayloads[0].text, /purge_expired_chat_messages/);
+  });
 });

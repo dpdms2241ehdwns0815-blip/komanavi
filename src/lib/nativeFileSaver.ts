@@ -35,6 +35,22 @@ export function isAndroidNativeApp(): boolean {
   }
 }
 
+export function isNativeFileSaverAvailable(): boolean {
+  try {
+    return Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('FileSaver');
+  } catch {
+    return false;
+  }
+}
+
+function isIosNativeWebView(): boolean {
+  try {
+    return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
+  } catch {
+    return false;
+  }
+}
+
 function triggerWebAnchorDownload(href: string, filename: string): boolean {
   if (typeof document === 'undefined' || !href) return false;
   try {
@@ -84,7 +100,7 @@ export async function saveTextOrBlobFile(params: {
 }): Promise<boolean> {
   const { content, blob, filename, mimeType, showNativeToast = false } = params;
 
-  if (isAndroidNativeApp()) {
+  if (isNativeFileSaverAvailable()) {
     try {
       if (typeof content === 'string') {
         const res = await FileSaver.saveFile({
@@ -111,6 +127,9 @@ export async function saveTextOrBlobFile(params: {
     }
   }
 
+  // WKWebView ignores <a download> silently; never return a fake true on iOS when native FileSaver is unavailable.
+  if (isIosNativeWebView()) return false;
+
   if (typeof window === 'undefined' || typeof URL === 'undefined') return false;
   const targetBlob = blob ?? (typeof content === 'string' ? new Blob([content], { type: mimeType }) : null);
   if (!targetBlob) return false;
@@ -121,7 +140,7 @@ export async function saveTextOrBlobFile(params: {
 }
 
 /**
- * Saves a remote HTTP(S), data:, or blob: media/attachment URL cleanly on Android & Web.
+ * Saves a remote HTTP(S), data:, or blob: media/attachment URL cleanly on Android, iOS & Web.
  */
 export async function saveMediaUrlFile(params: {
   url: string;
@@ -132,7 +151,7 @@ export async function saveMediaUrlFile(params: {
   const { url, filename, mimeType, showNativeToast = false } = params;
   if (!url) return false;
 
-  if (isAndroidNativeApp()) {
+  if (isNativeFileSaverAvailable()) {
     try {
       if (url.startsWith('data:')) {
         const res = await FileSaver.saveFile({
@@ -165,6 +184,9 @@ export async function saveMediaUrlFile(params: {
     }
   }
 
+  // WKWebView silently drops <a download>; fail explicitly instead of showing a false "saved" toast.
+  if (isIosNativeWebView()) return false;
+
   // On Web, cross-origin <a download> is ignored by browsers; fetch -> Blob -> ObjectURL guarantees download
   if (/^https?:\/\//i.test(url) && typeof fetch === 'function' && typeof URL !== 'undefined') {
     try {
@@ -185,7 +207,7 @@ export async function saveMediaUrlFile(params: {
 }
 
 /**
- * Opens the native Android Share Sheet (FileProvider URI) for a data URL image/file.
+ * Opens the native Android/iOS Share Sheet for a data URL image/file.
  */
 export async function shareDataUrlNative(params: {
   dataUrl: string;
@@ -194,7 +216,7 @@ export async function shareDataUrlNative(params: {
   title?: string;
   text?: string;
 }): Promise<boolean> {
-  if (!params.dataUrl || !isAndroidNativeApp()) return false;
+  if (!params.dataUrl || !isNativeFileSaverAvailable()) return false;
   try {
     const res = await FileSaver.shareFile({
       filename: params.filename,

@@ -16,6 +16,151 @@ interface FirebaseServiceAccount {
 }
 
 const cachedTokensByProject = new Map<string, { accessToken: string; expiresAtMs: number }>();
+let cachedApnsJwt: { cacheKey: string; token: string; expiresAtMs: number } | null = null;
+
+interface ApnsConfig {
+  keyId: string;
+  teamId: string;
+  privateKeyPem: string;
+  bundleId: string;
+  useSandbox: boolean;
+  allowSandboxFallback: boolean;
+}
+
+/** Raw Apple APNs device tokens emitted by UIApplication didRegisterForRemoteNotifications are 64 hex chars. */
+function isRawApnsDeviceToken(token: string): boolean {
+  return /^[0-9a-f]{64}$/i.test(token.trim());
+}
+
+function readApnsConfigFromEnv(): ApnsConfig | null {
+  const keyId = (Deno.env.get('APNS_KEY_ID') ?? '').trim();
+  const teamId = (Deno.env.get('APNS_TEAM_ID') ?? '').trim();
+  const privateKeyPem = (Deno.env.get('APNS_PRIVATE_KEY') ?? '').trim();
+  if (!keyId || !teamId || !privateKeyPem) return null;
+  const bundleId = (Deno.env.get('APNS_BUNDLE_ID') ?? 'jp.komanavi.app').trim() || 'jp.komanavi.app';
+  const useSandbox = (Deno.env.get('APNS_USE_SANDBOX') ?? '').trim().toLowerCase() === 'true';
+  const allowSandboxFallback =
+    (Deno.env.get('APNS_ALLOW_SANDBOX_FALLBACK') ?? 'true').trim().toLowerCase() !== 'false';
+  return { keyId, teamId, privateKeyPem, bundleId, useSandbox, allowSandboxFallback };
+}
+
+/** Converts DER-encoded ECDSA signature to raw IEEE P1363 (r || s, 64 bytes) if WebCrypto returns DER, or passes through 64-byte raw signature. */
+function ensureP1363EcdsaSignature(sig: Uint8Array): Uint8Array {
+  if (sig.length === 64) return sig;
+  if (sig.length < 8 || sig[0] !== 0x30) return sig;
+  let offset = 2;
+  if (sig[1] & 0x80) {
+    offset = 2 + (sig[1] & 0x7f);
+  }
+  if (sig[offset] !== 0x02) return sig;
+  const rLen = sig[offset + 1];
+  const rStart = offset + 2;
+  const rBytes = sig.slice(rStart, rStart + rLen);
+  const sTagIdx = rStart + rLen;
+  if (sig[sTagIdx] !== 0x02) return sig;
+  const sLen = sig[sTagIdx + 1];
+  const sStart = sTagIdx + 2;
+  const sBytes = sig.slice(sStart, sStart + sLen);
+
+  const out = new Uint8Array(64);
+  const rClean = rBytes.length > 32 ? rBytes.slice(rBytes.length - 32) : rBytes;
+  const sClean = sBytes.length > 32 ? sBytes.slice(sBytes.length - 32) : sBytes;
+  out.set(rClean, 32 - rClean.length);
+  out.set(sClean, 64 - sClean.length);
+  return out;
+}
+
+async function getApnsJwtToken(cfg: ApnsConfig): Promise<string> {
+  const nowMs = Date.now();
+  const cacheKey = `${cfg.teamId}:${cfg.keyId}`;
+  // Apple requires APNs provider tokens to be refreshed within 60 minutes (refresh every 45 min).
+  if (cachedApnsJwt && cachedApnsJwt.cacheKey === cacheKey && cachedApnsJwt.expiresAtMs - 60_000 > nowMs) {
+    return cachedApnsJwt.token;
+  }
+
+  const nowSec = Math.floor(nowMs / 1000);
+  const headerB64 = encodeJsonBase64Url({ alg: 'ES256', kid: cfg.keyId });
+  const claimB64 = encodeJsonBase64Url({ iss: cfg.teamId, iat: nowSec });
+  const signingInput = `${headerB64}.${claimB64}`;
+
+  const cryptoKey = await crypto.subtle.importKey(
+    'pkcs8',
+    pemToPkcs8Bytes(cfg.privateKeyPem),
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    false,
+    ['sign']
+  );
+  const sigBuf = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    cryptoKey,
+    new TextEncoder().encode(signingInput)
+  );
+  const rawSig = ensureP1363EcdsaSignature(new Uint8Array(sigBuf));
+  const token = `${signingInput}.${toBase64Url(rawSig)}`;
+  cachedApnsJwt = { cacheKey, token, expiresAtMs: nowMs + 45 * 60_000 };
+  return token;
+}
+
+async function sendApnsDirectPush(params: {
+  cfg: ApnsConfig;
+  deviceToken: string;
+  title: string;
+  message: string;
+  badgeCount: number;
+  collapseTag?: string;
+  data: Record<string, string>;
+}): Promise<{ ok: boolean; status: number; reason: string; shouldPrune: boolean }> {
+  const jwt = await getApnsJwtToken(params.cfg);
+  const payload = JSON.stringify({
+    aps: {
+      alert: { title: params.title, body: params.message },
+      sound: 'default',
+      badge: params.badgeCount,
+      ...(params.collapseTag ? { 'thread-id': params.collapseTag } : {}),
+    },
+    ...params.data,
+  });
+
+  const attemptHost = async (sandbox: boolean): Promise<{ ok: boolean; status: number; reason: string }> => {
+    const host = sandbox ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
+    const headers: Record<string, string> = {
+      authorization: `bearer ${jwt}`,
+      'apns-topic': params.cfg.bundleId,
+      'apns-push-type': 'alert',
+      'apns-priority': '10',
+      'content-type': 'application/json',
+    };
+    if (params.collapseTag) {
+      headers['apns-collapse-id'] = params.collapseTag.slice(0, 64);
+    }
+    const res = await fetch(`${host}/3/device/${encodeURIComponent(params.deviceToken)}`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(10_000),
+      headers,
+      body: payload,
+    });
+    if (res.ok) return { ok: true, status: res.status, reason: 'OK' };
+    const errBody = (await res.json().catch(() => null)) as { reason?: string } | null;
+    return { ok: false, status: res.status, reason: errBody?.reason || String(res.status) };
+  };
+
+  let first = await attemptHost(params.cfg.useSandbox);
+  if (
+    !first.ok &&
+    !params.cfg.useSandbox &&
+    params.cfg.allowSandboxFallback &&
+    (first.reason === 'BadDeviceToken' || first.reason === 'DeviceTokenNotForTopic')
+  ) {
+    const sandboxRetry = await attemptHost(true);
+    if (sandboxRetry.ok) {
+      return { ok: true, status: sandboxRetry.status, reason: 'OK_SANDBOX', shouldPrune: false };
+    }
+    first = sandboxRetry;
+  }
+
+  const shouldPrune = first.status === 410 || first.reason === 'Unregistered' || first.reason === 'BadDeviceToken';
+  return { ok: first.ok, status: first.status, reason: first.reason, shouldPrune };
+}
 
 function parseServiceAccounts(rawList: string[]): FirebaseServiceAccount[] {
   const seenProjects = new Set<string>();
@@ -137,6 +282,7 @@ type PushKind =
   | 'koma_dm'
   | 'group_chat'
   | 'group_join'
+  | 'group_approved'
   | 'group_event'
   | 'talk_request'
   | 'koma_match'
@@ -190,7 +336,10 @@ function buildAndroidCollapseTag(kind: PushKind, data: Record<string, string>): 
   if (kind === 'admin_alert') return `admin:${data.adminTab || 'alert'}`;
   if (kind === 'dm' && data.roomId) return `dm:${data.roomId}`;
   if ((kind === 'koma_dm' || kind === 'koma_match') && data.threadId) return `koma:${data.threadId}`;
-  if ((kind === 'group_chat' || kind === 'group_join' || kind === 'group_event') && data.groupId) {
+  if (
+    (kind === 'group_chat' || kind === 'group_join' || kind === 'group_approved' || kind === 'group_event') &&
+    data.groupId
+  ) {
     return `group:${data.groupId}`;
   }
   if ((kind === 'post_comment' || kind === 'post_like') && data.postId) return `post:${data.postId}`;
@@ -226,6 +375,7 @@ Deno.serve(async (req) => {
       kind?: PushKind;
       title?: string;
       message?: string;
+      badge?: number;
       data?: Record<string, unknown>;
     };
 
@@ -235,6 +385,15 @@ Deno.serve(async (req) => {
     const rawMessage = (body.message ?? '').replace(/\s+/g, ' ').trim();
     const title = rawTitle.length > 60 ? `${rawTitle.slice(0, 59)}…` : rawTitle;
     const message = rawMessage.length > 140 ? `${rawMessage.slice(0, 139)}…` : rawMessage;
+    const rawBadge =
+      typeof body.badge === 'number'
+        ? body.badge
+        : typeof body.data?.badge === 'number'
+          ? body.data.badge
+          : typeof body.data?.badge === 'string'
+            ? Number(body.data.badge)
+            : 1;
+    const badgeCount = Number.isFinite(rawBadge) ? Math.max(0, Math.min(99, Math.floor(rawBadge))) : 1;
     const fcmData = sanitizePushData(kind, body.data);
     const collapseTag = buildAndroidCollapseTag(kind, fcmData);
 
@@ -248,6 +407,7 @@ Deno.serve(async (req) => {
     const fcmQaSaRaw = Deno.env.get('FCM_QA_SERVICE_ACCOUNT_JSON') ?? '';
     const fcmServerKey = Deno.env.get('FCM_SERVER_KEY') ?? '';
     const serviceAccounts = parseServiceAccounts([fcmSaRaw, fcmQaSaRaw]);
+    const apnsConfig = readApnsConfigFromEnv();
 
     const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
     let tokens: Array<{
@@ -341,6 +501,7 @@ Deno.serve(async (req) => {
         kind === 'koma_dm' ||
         kind === 'group_chat' ||
         kind === 'group_join' ||
+        kind === 'group_approved' ||
         kind === 'group_event' ||
         kind === 'talk_request' ||
         kind === 'koma_match' ||
@@ -358,11 +519,58 @@ Deno.serve(async (req) => {
     }
 
     let sent = 0;
-    let mode: 'fcm_v1' | 'fcm_legacy' | 'unconfigured' = 'unconfigured';
+    let mode: 'fcm_v1' | 'apns_direct' | 'fcm_v1+apns_direct' | 'fcm_legacy' | 'unconfigured' = 'unconfigured';
     const errors: string[] = [];
 
-    if (serviceAccounts.length > 0) {
-      mode = 'fcm_v1';
+    // Split raw 64-hex iOS APNs device tokens from FCM registration tokens so iOS APNs tokens are NEVER
+    // rejected by FCM HTTP v1 (HTTP 400 INVALID_ARGUMENT) and erroneously pruned from push_tokens.
+    const apnsTargets = eligible.filter(
+      (item) => item.platform === 'ios' && isRawApnsDeviceToken(item.token)
+    );
+    const fcmTargets = eligible.filter(
+      (item) => !(item.platform === 'ios' && isRawApnsDeviceToken(item.token))
+    );
+
+    if (apnsTargets.length > 0) {
+      if (apnsConfig) {
+        mode = 'apns_direct';
+        const apnsResults = await Promise.allSettled(
+          apnsTargets.map(async (item) => {
+            const res = await sendApnsDirectPush({
+              cfg: apnsConfig,
+              deviceToken: item.token.trim(),
+              title,
+              message,
+              badgeCount,
+              collapseTag,
+              data: fcmData,
+            });
+            if (res.ok) {
+              sent += 1;
+              return;
+            }
+            errors.push(`ios:APNS:${res.status}:${res.reason}`);
+            if (res.shouldPrune) {
+              await admin
+                .from('push_tokens')
+                .delete()
+                .eq('user_id', targetUserId)
+                .eq('platform', item.platform)
+                .eq('token', item.token);
+            }
+          })
+        );
+        apnsResults.forEach((result) => {
+          if (result.status === 'rejected') errors.push('ios:APNS:NETWORK_ERROR');
+        });
+      } else {
+        // Keep valid iOS APNs tokens intact until APNS_KEY_ID/APNS_TEAM_ID/APNS_PRIVATE_KEY are set.
+        errors.push('ios:APNS_UNCONFIGURED');
+      }
+    }
+
+    if (fcmTargets.length > 0 && serviceAccounts.length > 0) {
+      mode = mode === 'apns_direct' ? 'fcm_v1+apns_direct' : 'fcm_v1';
       const accountContexts = await Promise.all(
         serviceAccounts.map(async (sa) => ({
           projectId: sa.project_id,
@@ -372,7 +580,7 @@ Deno.serve(async (req) => {
       );
 
       const results = await Promise.allSettled(
-        eligible.map(async (item) => {
+        fcmTargets.map(async (item) => {
           let lastStatus = 0;
           let lastErrCode = '';
           let delivered = false;
@@ -407,6 +615,7 @@ Deno.serve(async (req) => {
                     payload: {
                       aps: {
                         sound: 'default',
+                        badge: badgeCount,
                         ...(collapseTag ? { 'thread-id': collapseTag } : {}),
                       },
                     },
@@ -454,12 +663,12 @@ Deno.serve(async (req) => {
         })
       );
       results.forEach((result, index) => {
-        if (result.status === 'rejected') errors.push(`${eligible[index].platform}:NETWORK_ERROR`);
+        if (result.status === 'rejected') errors.push(`${fcmTargets[index].platform}:NETWORK_ERROR`);
       });
-    } else if (fcmServerKey) {
-      mode = 'fcm_legacy';
+    } else if (fcmTargets.length > 0 && fcmServerKey) {
+      mode = mode === 'apns_direct' ? 'fcm_v1+apns_direct' : 'fcm_legacy';
       const results = await Promise.allSettled(
-        eligible.map(async (item) => {
+        fcmTargets.map(async (item) => {
           const res = await fetch('https://fcm.googleapis.com/fcm/send', {
             method: 'POST',
             signal: AbortSignal.timeout(10_000),
@@ -481,10 +690,10 @@ Deno.serve(async (req) => {
         })
       );
       results.forEach((result, index) => {
-        if (result.status === 'rejected') errors.push(`${eligible[index].platform}:NETWORK_ERROR`);
+        if (result.status === 'rejected') errors.push(`${fcmTargets[index].platform}:NETWORK_ERROR`);
       });
-    } else {
-      return jsonResponse({ ok: false, mode, sent, eligible: eligible.length, error: 'PUSH_PROVIDER_UNAVAILABLE' }, 503);
+    } else if (mode === 'unconfigured') {
+      return jsonResponse({ ok: false, mode, sent, eligible: eligible.length, error: 'PUSH_PROVIDER_UNAVAILABLE', ...(errors.length ? { errors } : {}) }, 503);
     }
 
     return jsonResponse(

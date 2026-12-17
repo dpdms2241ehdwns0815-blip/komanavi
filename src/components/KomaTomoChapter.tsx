@@ -30,6 +30,7 @@ import { triggerLightHaptic } from '@/lib/native';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
+import { setActiveForegroundKomaThread } from '@/lib/pushNavigation';
 import {
   deleteRemoteKomaThread,
   fetchKomaRequestCooldownTimestamps,
@@ -783,6 +784,10 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     window.dispatchEvent(new CustomEvent('komanavi-koma-prefs-changed'));
   };
   const [activeKthId, setActiveKthId] = useState<string | null>(null);
+  useEffect(() => {
+    setActiveForegroundKomaThread(activeKthId);
+    return () => setActiveForegroundKomaThread(null);
+  }, [activeKthId]);
   const [viewer, setViewer] = useState<{ kthId: string; scene: KomaPhotoItem['scene'] } | null>(null);
 
   const myEditSheet = useExpandableSheet({ onClose: closeMyEdit });

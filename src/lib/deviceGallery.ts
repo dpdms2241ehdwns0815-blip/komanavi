@@ -56,9 +56,12 @@ const STORE_CACHED = 'cached_photos';
 const DIR_HANDLE_KEY = 'pc_gallery_dir';
 const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|avif|heic|heif)$/i;
 
+let galleryDbPromise: Promise<IDBDatabase | null> | null = null;
+
 function openGalleryDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
-  return new Promise((resolve) => {
+  if (galleryDbPromise) return galleryDbPromise;
+  galleryDbPromise = new Promise((resolve) => {
     try {
       const req = indexedDB.open(DB_NAME, 1);
       req.onupgradeneeded = () => {
@@ -70,12 +73,44 @@ function openGalleryDb(): Promise<IDBDatabase | null> {
           db.createObjectStore(STORE_CACHED, { keyPath: 'id' });
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onversionchange = () => {
+          db.close();
+          galleryDbPromise = null;
+        };
+        resolve(db);
+      };
+      req.onerror = () => {
+        galleryDbPromise = null;
+        resolve(null);
+      };
+      req.onblocked = () => {
+        galleryDbPromise = null;
+        resolve(null);
+      };
     } catch {
+      galleryDbPromise = null;
       resolve(null);
     }
   });
+  return galleryDbPromise;
+}
+
+/**
+ * Closes any open `komanavi_device_gallery_v1` IndexedDB handle before logout/account-deletion
+ * `indexedDB.deleteDatabase(...)` so database deletion never stalls in `onblocked`.
+ */
+export async function closeDeviceGalleryDb(): Promise<void> {
+  const pending = galleryDbPromise;
+  galleryDbPromise = null;
+  if (!pending) return;
+  try {
+    const db = await pending;
+    db?.close();
+  } catch {
+    // Ignore close errors during teardown
+  }
 }
 
 async function idbGet<T>(storeName: string, key: string): Promise<T | null> {

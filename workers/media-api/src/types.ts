@@ -35,6 +35,9 @@ export interface MediaApiEnv {
   SES_SNS_TOPIC_ARN?: string;
   INTERNAL_CRON_SECRET?: string;
   MODERATE_IMAGE_URL?: string;
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_CHAT_ID?: string;
+  CRON_ALERT_WEBHOOK_URL?: string;
   R2_MEDIA?: R2BucketLike;
   R2_CHAT_PRIVATE?: R2BucketLike;
 }

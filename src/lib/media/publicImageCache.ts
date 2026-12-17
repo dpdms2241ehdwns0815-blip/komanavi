@@ -19,6 +19,8 @@ export const PUBLIC_IMAGE_CACHE_MAX_TOTAL_BYTES = 75 * 1024 * 1024; // 75MB
 export const PUBLIC_IMAGE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 const MAX_MEMORY_OBJECT_URLS = 240;
+const TRANSIENT_FETCH_FAIL_COOLDOWN_MS = 15_000; // 15s backoff for offline / network blips
+const CLIENT_ERROR_FETCH_COOLDOWN_MS = 5 * 60_000; // 5m backoff for 4xx / non-image responses
 
 export interface PublicImageDiskRecord {
   url: string;
@@ -30,10 +32,24 @@ export interface PublicImageDiskRecord {
 
 const memoryUrlMap = new Map<string, string>();
 const inFlightTasks = new Map<string, Promise<{ url: string; fromDisk: boolean } | null>>();
-const failedFetchUrls = new Set<string>();
+const failedFetchCooldowns = new Map<string, number>();
 let cacheEpoch = 0;
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 let prewarmAllPromise: Promise<void> | null = null;
+
+function markPublicImageFetchFailed(url: string, cooldownMs: number): void {
+  failedFetchCooldowns.set(url, Date.now() + cooldownMs);
+}
+
+function isUrlInFetchCooldown(url: string): boolean {
+  const until = failedFetchCooldowns.get(url);
+  if (until === undefined) return false;
+  if (Date.now() >= until) {
+    failedFetchCooldowns.delete(url);
+    return false;
+  }
+  return true;
+}
 
 export function selectPublicImageEvictionKeys(
   records: ReadonlyArray<{ url: string; bytes: number; accessedAt: number }>,
@@ -59,7 +75,7 @@ export function isCacheablePublicImageUrl(url?: string | null): url is string {
   if (!url) return false;
   const trimmed = url.trim();
   if (!/^https?:\/\//i.test(trimmed)) return false;
-  if (failedFetchUrls.has(trimmed)) return false;
+  if (isUrlInFetchCooldown(trimmed)) return false;
   return true;
 }
 

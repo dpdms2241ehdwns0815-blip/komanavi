@@ -231,11 +231,10 @@ self.onmessage = async (event) => {
     let bestH = 0;
     let fellBackToJpeg = false;
 
+    const preferPreResize = blob && typeof blob.size === 'number' && blob.size >= 1500000;
     for (const step of steps) {
       let bitmap;
-      try {
-        bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
-      } catch (_) {
+      if (preferPreResize) {
         try {
           bitmap = await createImageBitmap(blob, {
             imageOrientation: 'from-image',
@@ -243,7 +242,25 @@ self.onmessage = async (event) => {
             resizeQuality: 'high',
           });
         } catch (_) {
-          bitmap = await createImageBitmap(blob);
+          try {
+            bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+          } catch (_) {
+            bitmap = await createImageBitmap(blob);
+          }
+        }
+      } else {
+        try {
+          bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+        } catch (_) {
+          try {
+            bitmap = await createImageBitmap(blob, {
+              imageOrientation: 'from-image',
+              resizeWidth: step.maxSide,
+              resizeQuality: 'high',
+            });
+          } catch (_) {
+            bitmap = await createImageBitmap(blob);
+          }
         }
       }
 
@@ -323,6 +340,7 @@ self.onmessage = async (event) => {
 
 let sharedWorker: Worker | null = null;
 let workerUnavailable = false;
+let consecutiveWorkerTimeouts = 0;
 let nextWorkerReqId = 1;
 
 function getOrCreateWorker(): Worker | null {
@@ -364,8 +382,13 @@ async function encodeWithWorker(
   const steps = buildAdaptiveSchedule(spec);
 
   return new Promise((resolve) => {
-    const disableWorker = () => {
-      workerUnavailable = true;
+    const recycleTimedOutWorker = () => {
+      consecutiveWorkerTimeouts += 1;
+      // Only disable the worker for the rest of the session after repeated consecutive timeouts (3+),
+      // so a single slow 48MP decode does not permanently kill offscreen encoding for the session.
+      if (consecutiveWorkerTimeouts >= 3) {
+        workerUnavailable = true;
+      }
       try {
         worker.terminate();
       } catch {
@@ -376,14 +399,15 @@ async function encodeWithWorker(
 
     const timeout = setTimeout(() => {
       worker.removeEventListener('message', onMsg);
-      disableWorker();
+      recycleTimedOutWorker();
       resolve(null);
-    }, 2_500);
+    }, 3_500);
 
     const onMsg = (ev: MessageEvent<WorkerEncodeResponse & { id?: number }>) => {
       if (ev.data?.id !== reqId) return;
       clearTimeout(timeout);
       worker.removeEventListener('message', onMsg);
+      consecutiveWorkerTimeouts = 0;
       if (!ev.data.ok || !ev.data.buffer || !ev.data.mimeType) {
         // Keep the worker alive for future standard images if only this input failed to decode (e.g. HEIC).
         resolve(null);

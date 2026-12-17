@@ -27,6 +27,7 @@ import { ChatEmojiPicker } from '@/components/chat/ChatEmojiPicker';
 import { ChatPhotoLightbox, type ChatLightboxItem } from '@/components/chat/ChatPhotoLightbox';
 import { prewarmPrivateChatThumbsFromDisk } from '@/lib/media/mediaUploadClient';
 import { getStandaloneEmojiSizeClass, isStandaloneEmojiMessage } from '@/lib/chatEmoji';
+import { setActiveForegroundGroupRoom } from '@/lib/pushNavigation';
 import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
 import { sliceProgressiveWindow } from '@/hooks/useProgressiveList';
 import { getThreadLastMessageTimestamp, sortMessagesChronologically } from '@/lib/threadSort';
@@ -613,6 +614,10 @@ export function CampusGroupsAndOpenChat({
     };
   }, []);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+  useEffect(() => {
+    setActiveForegroundGroupRoom(activeRoomId);
+    return () => setActiveForegroundGroupRoom(null);
+  }, [activeRoomId]);
   useEffect(() => {
     if (!resetSignal) return;
     setQuickFilter('all');

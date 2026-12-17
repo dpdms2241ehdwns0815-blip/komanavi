@@ -795,6 +795,33 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     return () => {
       mountedRef.current = false;
       if (inlineToastTimerRef.current) clearTimeout(inlineToastTimerRef.current);
+      if (recordTimerRef.current) {
+        clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+      const activeRec = mediaRecorderRef.current;
+      mediaRecorderRef.current = null;
+      if (activeRec) {
+        try {
+          if (activeRec.state !== 'inactive') activeRec.stop();
+        } catch {
+          // Ignore recorder stop errors on unmount
+        }
+        try {
+          activeRec.stream.getTracks().forEach((t) => t.stop());
+        } catch {
+          // Ignore mic track teardown errors
+        }
+      }
+      if (audioElRef.current) {
+        try {
+          audioElRef.current.pause();
+          audioElRef.current.src = '';
+        } catch {
+          // Ignore audio cleanup errors
+        }
+        audioElRef.current = null;
+      }
       activeTgBlobUrlsRef.current.forEach((url) => {
         if (url.startsWith('blob:')) {
           try {

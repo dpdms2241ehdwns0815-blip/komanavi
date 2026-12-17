@@ -394,9 +394,11 @@ export async function requestAllSignupPermissions(): Promise<Record<OsPermission
   return states;
 }
 
-/** Opens the OS app settings screen so permanently denied permissions can be re-enabled. */
+/** Opens the OS app settings screen so permanently denied permissions can be re-enabled (Android & iOS). */
 export async function openNativeAppSettings(): Promise<boolean> {
-  if (!hasAndroidAppPermissionsPlugin()) return false;
+  if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable('AppPermissions')) {
+    return false;
+  }
   try {
     await AppPermissions.openAppSettings();
     return true;

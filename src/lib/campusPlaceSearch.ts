@@ -115,18 +115,205 @@ interface OverpassElement {
 }
 
 const OVERPASS_ENDPOINTS = [
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
 ] as const;
 
 const CAMPUS_POI_CACHE_TTL_MS = 30 * 60 * 1000;
+const STATIC_POI_BUNDLE_TTL_MS = 24 * 60 * 60 * 1000;
+const STATIC_POI_STORAGE_PREFIX = 'komanavi_static_poi_v1_';
 const OVERPASS_FAIL_COOLDOWN_MS = 2 * 60 * 1000;
+const NOMINATIM_MIN_INTERVAL_MS = 1100;
+
+export interface CampusStaticPoiCampusEntry {
+  campusCode?: string;
+  campusName?: string;
+  center: [number, number];
+  radiusMeters: number;
+  pois: CampusBuildingPoi[];
+}
+
+export interface CampusStaticPoiBundleV1 {
+  schemaVersion: 1;
+  universityId: string;
+  generatedAt: string;
+  campuses?: Record<string, CampusStaticPoiCampusEntry>;
+  pois?: CampusBuildingPoi[];
+}
+
 const campusPoiCache = new Map<string, CampusBuildingCacheEntry>();
 const campusPoiInflight = new Map<string, Promise<CampusBuildingPoi[]>>();
+const staticPoiBundleCache = new Map<string, { fetchedAtMs: number; loaded: boolean }>();
+const staticPoiBundleInflight = new Map<string, Promise<boolean>>();
 const categoryFallbackCache = new Map<string, { fetchedAtMs: number; items: CampusPlaceResult[] }>();
 const categoryInflight = new Map<string, Promise<CampusPlaceResult[]>>();
 let overpassCooldownUntilMs = 0;
+let nominatimLastRequestAtMs = 0;
+let nominatimQueueTail: Promise<void> = Promise.resolve();
+
+/** Resolves the public R2 static POI bundle URL (`{R2_PUBLIC_CATALOG_URL}/poi/{univId}.json`). */
+export function buildStaticPoiBundleUrl(universityId: string, r2BaseUrl?: string): string | null {
+  const cleanId = universityId.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  if (!cleanId) return null;
+  const base = (
+    r2BaseUrl ??
+    (typeof process !== 'undefined' ? process.env?.NEXT_PUBLIC_R2_PUBLIC_CATALOG_URL : '') ??
+    ''
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  if (!base) return null;
+  return `${base}/poi/${encodeURIComponent(cleanId)}.json`;
+}
+
+function hydrateStaticPoiBundleIntoCache(
+  bundle: CampusStaticPoiBundleV1,
+  fallbackCenter?: [number, number],
+  fallbackRadiusMeters = 1800
+): number {
+  let insertedCount = 0;
+  const now = Date.now();
+  if (bundle.campuses && typeof bundle.campuses === 'object') {
+    for (const entry of Object.values(bundle.campuses)) {
+      if (!entry || !Array.isArray(entry.center) || entry.center.length < 2 || !Array.isArray(entry.pois)) {
+        continue;
+      }
+      const lat = Number(entry.center[0]);
+      const lng = Number(entry.center[1]);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || entry.pois.length === 0) continue;
+      const center: [number, number] = [lat, lng];
+      const radiusMeters =
+        typeof entry.radiusMeters === 'number' && Number.isFinite(entry.radiusMeters) && entry.radiusMeters > 0
+          ? entry.radiusMeters
+          : fallbackRadiusMeters;
+      campusPoiCache.set(cacheKeyForCampus(center), {
+        center,
+        radiusMeters,
+        fetchedAtMs: now,
+        pois: entry.pois,
+      });
+      insertedCount += entry.pois.length;
+    }
+  }
+  if (Array.isArray(bundle.pois) && bundle.pois.length > 0 && fallbackCenter) {
+    campusPoiCache.set(cacheKeyForCampus(fallbackCenter), {
+      center: fallbackCenter,
+      radiusMeters: fallbackRadiusMeters,
+      fetchedAtMs: now,
+      pois: bundle.pois,
+    });
+    insertedCount += bundle.pois.length;
+  }
+  return insertedCount;
+}
+
+/**
+ * Downloads the pre-built R2 static POI JSON bundle for a university at most once per 24h
+ * (cached in memory + localStorage) so campus entry makes zero live OSM/Nominatim/Overpass calls.
+ */
+export async function fetchStaticCampusPoiBundle(
+  universityId: string,
+  options?: { r2BaseUrl?: string; fallbackCenter?: [number, number]; fetcher?: typeof fetch }
+): Promise<boolean> {
+  const cleanId = universityId.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  if (!cleanId) return false;
+
+  const mem = staticPoiBundleCache.get(cleanId);
+  if (mem && Date.now() - mem.fetchedAtMs < STATIC_POI_BUNDLE_TTL_MS) {
+    return mem.loaded;
+  }
+
+  // Check localStorage 24h cache first
+  const storageKey = `${STATIC_POI_STORAGE_PREFIX}${cleanId}`;
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { savedAtMs?: number; bundle?: CampusStaticPoiBundleV1 };
+        if (
+          parsed?.bundle?.schemaVersion === 1 &&
+          typeof parsed.savedAtMs === 'number' &&
+          Date.now() - parsed.savedAtMs < STATIC_POI_BUNDLE_TTL_MS
+        ) {
+          const count = hydrateStaticPoiBundleIntoCache(parsed.bundle, options?.fallbackCenter);
+          const loaded = count > 0;
+          staticPoiBundleCache.set(cleanId, { fetchedAtMs: parsed.savedAtMs, loaded });
+          if (loaded) return true;
+        }
+      }
+    } catch {
+      // Ignore corrupt local cache and fall through to network
+    }
+  }
+
+  const url = buildStaticPoiBundleUrl(cleanId, options?.r2BaseUrl);
+  if (!url) return false;
+
+  const existingInflight = staticPoiBundleInflight.get(cleanId);
+  if (existingInflight) return existingInflight;
+
+  const fetchImpl = options?.fetcher ?? fetch;
+  const task = (async () => {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+    try {
+      const resp = await fetchImpl(url, {
+        headers: { Accept: 'application/json' },
+        signal: controller?.signal,
+      });
+      if (!resp.ok) {
+        staticPoiBundleCache.set(cleanId, { fetchedAtMs: Date.now(), loaded: false });
+        return false;
+      }
+      const bundle = (await resp.json()) as CampusStaticPoiBundleV1;
+      if (!bundle || bundle.schemaVersion !== 1) {
+        staticPoiBundleCache.set(cleanId, { fetchedAtMs: Date.now(), loaded: false });
+        return false;
+      }
+      const count = hydrateStaticPoiBundleIntoCache(bundle, options?.fallbackCenter);
+      const loaded = count > 0;
+      const now = Date.now();
+      staticPoiBundleCache.set(cleanId, { fetchedAtMs: now, loaded });
+      if (loaded && typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+        try {
+          window.localStorage.setItem(storageKey, JSON.stringify({ savedAtMs: now, bundle }));
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
+      return loaded;
+    } catch {
+      staticPoiBundleCache.set(cleanId, { fetchedAtMs: Date.now(), loaded: false });
+      return false;
+    } finally {
+      if (timer) clearTimeout(timer);
+      staticPoiBundleInflight.delete(cleanId);
+    }
+  })();
+
+  staticPoiBundleInflight.set(cleanId, task);
+  return task;
+}
+
+/** Enforces OSM Nominatim's 1 req/sec policy globally across all fallback calls. */
+async function scheduleThrottledNominatim<T>(fn: () => Promise<T>): Promise<T> {
+  const previous = nominatimQueueTail;
+  let release!: () => void;
+  nominatimQueueTail = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  try {
+    const waitMs = Math.max(0, nominatimLastRequestAtMs + NOMINATIM_MIN_INTERVAL_MS - Date.now());
+    if (waitMs > 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+    }
+    nominatimLastRequestAtMs = Date.now();
+    return await fn();
+  } finally {
+    release();
+  }
+}
 
 function calcDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const meanLat = (lat1 + lat2) / 2;
@@ -382,32 +569,50 @@ async function fetchOverpassSingle(
   }
 }
 
-async function fetchOverpassPois(query: string, timeoutMs = 3500): Promise<CampusBuildingPoi[]> {
+/**
+ * Sequential single-endpoint Overpass fallback (never fires parallel multi-endpoint bursts).
+ */
+async function fetchOverpassPois(query: string, timeoutMs = 4000): Promise<CampusBuildingPoi[]> {
   if (Date.now() < overpassCooldownUntilMs) return [];
-  try {
-    return await Promise.any(
-      OVERPASS_ENDPOINTS.map((endpoint) => fetchOverpassSingle(endpoint, query, timeoutMs))
-    );
-  } catch {
-    overpassCooldownUntilMs = Date.now() + OVERPASS_FAIL_COOLDOWN_MS;
-    return [];
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    try {
+      const pois = await fetchOverpassSingle(endpoint, query, timeoutMs);
+      if (pois.length > 0) return pois;
+    } catch {
+      // Try next fallback endpoint sequentially
+    }
   }
+  overpassCooldownUntilMs = Date.now() + OVERPASS_FAIL_COOLDOWN_MS;
+  return [];
+}
+
+function findCachedCampusEntryNear(center: [number, number]): CampusBuildingCacheEntry | null {
+  const direct = campusPoiCache.get(cacheKeyForCampus(center));
+  if (direct && direct.pois.length > 0) return direct;
+  for (const entry of campusPoiCache.values()) {
+    if (entry.pois.length > 0 && calcDistanceMeters(entry.center[0], entry.center[1], center[0], center[1]) <= 260) {
+      return entry;
+    }
+  }
+  return null;
 }
 
 /**
- * Prefetches named buildings and facilities around a campus center once per 30 min
- * so tapping any building on the map resolves instantaneously (0ms).
+ * Prefetches named buildings and facilities around a campus center.
+ * 1) Serves immediately from memory cache or 1-shot R2 static POI bundle (`{R2_CATALOG}/poi/{univId}.json`) — 0 OSM calls.
+ * 2) Only if no static bundle exists for that campus, runs a single sequential Overpass fallback.
  */
 export function prefetchCampusBuildings(
   center: [number, number],
-  radiusMeters: number
+  radiusMeters: number,
+  options?: { universityId?: string; r2BaseUrl?: string; skipRemoteFallback?: boolean }
 ): Promise<CampusBuildingPoi[]> {
   if (!Number.isFinite(center[0]) || !Number.isFinite(center[1])) {
     return Promise.resolve([]);
   }
   const effectiveRadius = Math.min(1800, Math.max(600, Math.round(radiusMeters)));
   const key = cacheKeyForCampus(center);
-  const existing = campusPoiCache.get(key);
+  const existing = findCachedCampusEntryNear(center);
   if (
     existing &&
     existing.radiusMeters >= effectiveRadius &&
@@ -418,35 +623,53 @@ export function prefetchCampusBuildings(
   const inflight = campusPoiInflight.get(key);
   if (inflight) return inflight;
 
-  const latStr = center[0].toFixed(5);
-  const lngStr = center[1].toFixed(5);
-  const ql = `[out:json][timeout:8];(
-    way["building"]["name"](around:${effectiveRadius},${latStr},${lngStr});
-    relation["building"]["name"](around:${effectiveRadius},${latStr},${lngStr});
-    nwr["amenity"]["name"](around:${effectiveRadius},${latStr},${lngStr});
-    nwr["shop"]["name"](around:${effectiveRadius},${latStr},${lngStr});
-    nwr["tourism"]["name"](around:${effectiveRadius},${latStr},${lngStr});
-    nwr["historic"]["name"](around:${effectiveRadius},${latStr},${lngStr});
-    node["railway"="station"]["name"](around:${effectiveRadius},${latStr},${lngStr});
-    node["highway"="bus_stop"]["name"](around:${effectiveRadius},${latStr},${lngStr});
-    way["leisure"]["name"](around:${effectiveRadius},${latStr},${lngStr});
-  );out bb center 450;`;
-
-  const req = fetchOverpassPois(ql, 3500)
-    .then((pois) => {
-      if (pois.length > 0) {
-        campusPoiCache.set(key, {
-          center,
-          radiusMeters: effectiveRadius,
-          fetchedAtMs: Date.now(),
-          pois,
-        });
+  const req = (async () => {
+    // 1. Static R2 POI bundle (1 GET per university per 24h; avoids OSM rate limits completely)
+    if (options?.universityId) {
+      const loaded = await fetchStaticCampusPoiBundle(options.universityId, {
+        r2BaseUrl: options.r2BaseUrl,
+        fallbackCenter: center,
+      });
+      if (loaded) {
+        const bundled = findCachedCampusEntryNear(center);
+        if (bundled && bundled.pois.length > 0) {
+          return bundled.pois;
+        }
       }
-      return pois;
-    })
-    .finally(() => {
-      campusPoiInflight.delete(key);
-    });
+    }
+
+    if (options?.skipRemoteFallback) {
+      return [];
+    }
+
+    // 2. Single sequential Overpass fallback only when static R2 bundle is absent
+    const latStr = center[0].toFixed(5);
+    const lngStr = center[1].toFixed(5);
+    const ql = `[out:json][timeout:8];(
+      way["building"]["name"](around:${effectiveRadius},${latStr},${lngStr});
+      relation["building"]["name"](around:${effectiveRadius},${latStr},${lngStr});
+      nwr["amenity"]["name"](around:${effectiveRadius},${latStr},${lngStr});
+      nwr["shop"]["name"](around:${effectiveRadius},${latStr},${lngStr});
+      nwr["tourism"]["name"](around:${effectiveRadius},${latStr},${lngStr});
+      nwr["historic"]["name"](around:${effectiveRadius},${latStr},${lngStr});
+      node["railway"="station"]["name"](around:${effectiveRadius},${latStr},${lngStr});
+      node["highway"="bus_stop"]["name"](around:${effectiveRadius},${latStr},${lngStr});
+      way["leisure"]["name"](around:${effectiveRadius},${latStr},${lngStr});
+    );out bb center 450;`;
+
+    const pois = await fetchOverpassPois(ql, 4000);
+    if (pois.length > 0) {
+      campusPoiCache.set(key, {
+        center,
+        radiusMeters: effectiveRadius,
+        fetchedAtMs: Date.now(),
+        pois,
+      });
+    }
+    return pois;
+  })().finally(() => {
+    campusPoiInflight.delete(key);
+  });
 
   campusPoiInflight.set(key, req);
   return req;
@@ -481,9 +704,12 @@ export function findCachedCampusBuildingAt(
 export function clearCampusBuildingCacheForTests(): void {
   campusPoiCache.clear();
   campusPoiInflight.clear();
+  staticPoiBundleCache.clear();
+  staticPoiBundleInflight.clear();
   categoryFallbackCache.clear();
   categoryInflight.clear();
   overpassCooldownUntilMs = 0;
+  nominatimLastRequestAtMs = 0;
 }
 
 export function seedCampusBuildingCacheForTests(
@@ -547,12 +773,14 @@ export async function resolveTappedMapSpot(
   const cachedHit = findCachedCampusBuildingAt(lat, lng, options?.campusCenter, maxSnapMeters);
   if (cachedHit) return cachedHit;
 
-  // 2. Live Overpass building query + Nominatim reverse geocode in parallel
-  const [overpassHit, nominatimRes] = await Promise.all([
-    queryNearbyBuildingOverpass(lat, lng, maxSnapMeters).catch(() => null),
-    fetchNominatimReverseDetailed(lat, lng).catch(() => null),
-  ]);
+  // 2. Single throttled Nominatim reverse geocode fallback (no parallel Overpass+Nominatim bursts)
+  const nominatimRes = await fetchNominatimReverseDetailed(lat, lng).catch(() => null);
+  if (nominatimRes && nominatimRes.snappedToBuilding) {
+    return nominatimRes;
+  }
 
+  // Only query Overpass sequentially if Nominatim returned no specific building/facility
+  const overpassHit = await queryNearbyBuildingOverpass(lat, lng, maxSnapMeters).catch(() => null);
   if (overpassHit) {
     return {
       ...overpassHit,
@@ -568,115 +796,117 @@ export async function resolveTappedMapSpot(
 }
 
 async function fetchNominatimReverseDetailed(lat: number, lng: number): Promise<ResolvedMapSpot | null> {
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
-  try {
-    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
-      lat.toFixed(6)
-    )}&lon=${encodeURIComponent(lng.toFixed(6))}&zoom=18&addressdetails=1&accept-language=ja`;
-    const resp = await fetch(url, {
-      headers: { Accept: 'application/json' },
-      signal: controller?.signal,
-    });
-    if (!resp.ok) return null;
-    const data = (await resp.json()) as {
-      name?: string;
-      category?: string;
-      type?: string;
-      lat?: string;
-      lon?: string;
-      display_name?: string;
-      address?: Record<string, string | undefined>;
-    };
-    const addr = data.address ?? {};
-    const addressLine = formatJapaneseAddress(addr);
-    const named = (
-      data.name?.trim() ||
-      addr.building?.trim() ||
-      addr.amenity?.trim() ||
-      addr.shop?.trim() ||
-      addr.tourism?.trim() ||
-      addr.leisure?.trim() ||
-      ''
-    ).slice(0, 48);
-
-    const parsedLat = Number(data.lat);
-    const parsedLng = Number(data.lon);
-    const hasExactPoint =
-      Number.isFinite(parsedLat) &&
-      Number.isFinite(parsedLng) &&
-      calcDistanceMeters(lat, lng, parsedLat, parsedLng) <= 65;
-
-    const category = (data.category ?? '').toLowerCase();
-    const type = (data.type ?? '').toLowerCase();
-    const isBuildingOrPoi = Boolean(
-      named &&
-        (category === 'building' ||
-          category === 'amenity' ||
-          category === 'shop' ||
-          category === 'railway' ||
-          category === 'leisure' ||
-          category === 'tourism' ||
-          addr.building ||
-          addr.amenity ||
-          addr.shop)
-    );
-
-    const categoryLabel =
-      type === 'library'
-        ? '図書館'
-        : type === 'cafe' || type === 'restaurant' || type === 'fast_food'
-          ? '食堂・カフェ'
-          : type === 'convenience'
-            ? 'コンビニ'
-            : type === 'station'
-              ? '駅'
-              : category === 'building' || addr.building
-                ? '建物'
-                : isBuildingOrPoi
-                  ? '施設'
-                  : null;
-
-    if (named) {
-      const targetLat = isBuildingOrPoi && hasExactPoint ? parsedLat : lat;
-      const targetLng = isBuildingOrPoi && hasExactPoint ? parsedLng : lng;
-      return {
-        name: named,
-        categoryLabel,
-        address: addressLine && addressLine !== named ? addressLine : null,
-        lat: targetLat,
-        lng: targetLng,
-        snappedToBuilding: isBuildingOrPoi,
-        distanceFromTapMeters: calcDistanceMeters(lat, lng, targetLat, targetLng),
+  return scheduleThrottledNominatim(async () => {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+    try {
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
+        lat.toFixed(6)
+      )}&lon=${encodeURIComponent(lng.toFixed(6))}&zoom=18&addressdetails=1&accept-language=ja`;
+      const resp = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: controller?.signal,
+      });
+      if (!resp.ok) return null;
+      const data = (await resp.json()) as {
+        name?: string;
+        category?: string;
+        type?: string;
+        lat?: string;
+        lon?: string;
+        display_name?: string;
+        address?: Record<string, string | undefined>;
       };
+      const addr = data.address ?? {};
+      const addressLine = formatJapaneseAddress(addr);
+      const named = (
+        data.name?.trim() ||
+        addr.building?.trim() ||
+        addr.amenity?.trim() ||
+        addr.shop?.trim() ||
+        addr.tourism?.trim() ||
+        addr.leisure?.trim() ||
+        ''
+      ).slice(0, 48);
+
+      const parsedLat = Number(data.lat);
+      const parsedLng = Number(data.lon);
+      const hasExactPoint =
+        Number.isFinite(parsedLat) &&
+        Number.isFinite(parsedLng) &&
+        calcDistanceMeters(lat, lng, parsedLat, parsedLng) <= 65;
+
+      const category = (data.category ?? '').toLowerCase();
+      const type = (data.type ?? '').toLowerCase();
+      const isBuildingOrPoi = Boolean(
+        named &&
+          (category === 'building' ||
+            category === 'amenity' ||
+            category === 'shop' ||
+            category === 'railway' ||
+            category === 'leisure' ||
+            category === 'tourism' ||
+            addr.building ||
+            addr.amenity ||
+            addr.shop)
+      );
+
+      const categoryLabel =
+        type === 'library'
+          ? '図書館'
+          : type === 'cafe' || type === 'restaurant' || type === 'fast_food'
+            ? '食堂・カフェ'
+            : type === 'convenience'
+              ? 'コンビニ'
+              : type === 'station'
+                ? '駅'
+                : category === 'building' || addr.building
+                  ? '建物'
+                  : isBuildingOrPoi
+                    ? '施設'
+                    : null;
+
+      if (named) {
+        const targetLat = isBuildingOrPoi && hasExactPoint ? parsedLat : lat;
+        const targetLng = isBuildingOrPoi && hasExactPoint ? parsedLng : lng;
+        return {
+          name: named,
+          categoryLabel,
+          address: addressLine && addressLine !== named ? addressLine : null,
+          lat: targetLat,
+          lng: targetLng,
+          snappedToBuilding: isBuildingOrPoi,
+          distanceFromTapMeters: calcDistanceMeters(lat, lng, targetLat, targetLng),
+        };
+      }
+
+      const fallbackLabel =
+        addr.road?.trim() ||
+        addressLine ||
+        (data.display_name ?? '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .slice(0, 2)
+          .join(' ')
+          .slice(0, 48);
+
+      if (!fallbackLabel) return null;
+      return {
+        name: fallbackLabel,
+        categoryLabel: null,
+        address: addressLine && addressLine !== fallbackLabel ? addressLine : null,
+        lat,
+        lng,
+        snappedToBuilding: false,
+        distanceFromTapMeters: 0,
+      };
+    } catch {
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
-
-    const fallbackLabel =
-      addr.road?.trim() ||
-      addressLine ||
-      (data.display_name ?? '')
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .slice(0, 2)
-        .join(' ')
-        .slice(0, 48);
-
-    if (!fallbackLabel) return null;
-    return {
-      name: fallbackLabel,
-      categoryLabel: null,
-      address: addressLine && addressLine !== fallbackLabel ? addressLine : null,
-      lat,
-      lng,
-      snappedToBuilding: false,
-      distanceFromTapMeters: 0,
-    };
-  } catch {
-    return null;
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
+  });
 }
 
 export function searchCachedCampusPois(
@@ -741,12 +971,12 @@ export function searchCachedCampusPois(
   return matched.slice(0, limit).map((m) => m.item);
 }
 
-const CATEGORY_NOMINATIM_QUERIES: Record<CampusQuickCategory, ReadonlyArray<string>> = {
-  building: ['university', '生協'],
-  cafeteria: ['食堂', 'cafe', 'restaurant'],
-  convenience: ['セブン', 'ローソン', 'ファミリーマート'],
-  library: ['図書館', 'library'],
-  station: ['station', 'bus_stop'],
+const CATEGORY_SINGLE_FALLBACK_QUERY: Record<CampusQuickCategory, string> = {
+  building: 'university',
+  cafeteria: '食堂',
+  convenience: 'コンビニ',
+  library: '図書館',
+  station: 'station',
 };
 
 async function fetchNominatimPlaces(params: {
@@ -758,93 +988,95 @@ async function fetchNominatimPlaces(params: {
   limit?: number;
   timeoutMs?: number;
 }): Promise<CampusPlaceResult[]> {
-  const dLat = params.biasMeters / 111_320;
-  const dLng = params.biasMeters / (111_320 * Math.max(0.25, Math.cos((params.center[0] * Math.PI) / 180)));
-  const left = (params.center[1] - dLng).toFixed(5);
-  const right = (params.center[1] + dLng).toFixed(5);
-  const top = (params.center[0] + dLat).toFixed(5);
-  const bottom = (params.center[0] - dLat).toFixed(5);
+  return scheduleThrottledNominatim(async () => {
+    const dLat = params.biasMeters / 111_320;
+    const dLng = params.biasMeters / (111_320 * Math.max(0.25, Math.cos((params.center[0] * Math.PI) / 180)));
+    const left = (params.center[1] - dLng).toFixed(5);
+    const right = (params.center[1] + dLng).toFixed(5);
+    const top = (params.center[0] + dLat).toFixed(5);
+    const bottom = (params.center[0] - dLat).toFixed(5);
 
-  const boundedParam = params.bounded ? '&bounded=1' : '';
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
-    params.query
-  )}&viewbox=${left},${top},${right},${bottom}${boundedParam}&addressdetails=1&accept-language=ja&limit=${params.limit ?? 10}`;
+    const boundedParam = params.bounded ? '&bounded=1' : '';
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
+      params.query
+    )}&viewbox=${left},${top},${right},${bottom}${boundedParam}&addressdetails=1&accept-language=ja&limit=${params.limit ?? 10}`;
 
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), params.timeoutMs ?? 6000) : null;
-  try {
-    const resp = await fetch(url, {
-      headers: { Accept: 'application/json' },
-      signal: controller?.signal,
-    });
-    if (!resp.ok) return [];
-    const rows = (await resp.json()) as {
-      place_id: number;
-      display_name?: string;
-      name?: string;
-      category?: string;
-      type?: string;
-      lat: string;
-      lon: string;
-    }[];
-    if (!Array.isArray(rows)) return [];
-    return rows
-      .map((r) => {
-        const lat = Number(r.lat);
-        const lng = Number(r.lon);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-        const dist = calcDistanceMeters(params.center[0], params.center[1], lat, lng);
-        if (typeof params.maxRadiusMeters === 'number' && params.maxRadiusMeters > 0 && dist > params.maxRadiusMeters) {
-          return null;
-        }
-        const shortName =
-          r.name?.trim() ||
-          (r.display_name ?? '')
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), params.timeoutMs ?? 6000) : null;
+    try {
+      const resp = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: controller?.signal,
+      });
+      if (!resp.ok) return [];
+      const rows = (await resp.json()) as {
+        place_id: number;
+        display_name?: string;
+        name?: string;
+        category?: string;
+        type?: string;
+        lat: string;
+        lon: string;
+      }[];
+      if (!Array.isArray(rows)) return [];
+      return rows
+        .map((r) => {
+          const lat = Number(r.lat);
+          const lng = Number(r.lon);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+          const dist = calcDistanceMeters(params.center[0], params.center[1], lat, lng);
+          if (typeof params.maxRadiusMeters === 'number' && params.maxRadiusMeters > 0 && dist > params.maxRadiusMeters) {
+            return null;
+          }
+          const shortName =
+            r.name?.trim() ||
+            (r.display_name ?? '')
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)[0] ||
+            params.query;
+          const subtitle = (r.display_name ?? '')
             .split(',')
+            .slice(1, 4)
             .map((s) => s.trim())
-            .filter(Boolean)[0] ||
-          params.query;
-        const subtitle = (r.display_name ?? '')
-          .split(',')
-          .slice(1, 4)
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .join(' · ');
-        const categoryLabel =
-          r.type === 'station' || r.category === 'railway'
-            ? '駅'
-            : r.type === 'bus_stop' || r.category === 'highway'
-              ? 'バス停'
-              : r.type === 'library'
-                ? '図書館'
-                : r.type === 'convenience'
-                  ? 'コンビニ'
-                  : r.type === 'cafe' || r.type === 'restaurant' || r.type === 'fast_food'
-                    ? '食堂・カフェ'
-                    : r.category === 'building' || r.type === 'university' || r.category === 'amenity'
-                      ? '校舎・施設'
-                      : null;
-        return {
-          id: `osm_${r.place_id}`,
-          name: shortName,
-          subtitle: subtitle || shortName,
-          categoryLabel,
-          lat,
-          lng,
-          distanceMeters: dist,
-          walkingMinutes: estimateWalkingMinutes(dist),
-          withinRadius:
-            typeof params.maxRadiusMeters === 'number' && params.maxRadiusMeters > 0
-              ? dist <= params.maxRadiusMeters
-              : dist <= 2000,
-        } as CampusPlaceResult;
-      })
-      .filter((x): x is CampusPlaceResult => Boolean(x));
-  } catch {
-    return [];
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
+            .filter(Boolean)
+            .join(' · ');
+          const categoryLabel =
+            r.type === 'station' || r.category === 'railway'
+              ? '駅'
+              : r.type === 'bus_stop' || r.category === 'highway'
+                ? 'バス停'
+                : r.type === 'library'
+                  ? '図書館'
+                  : r.type === 'convenience'
+                    ? 'コンビニ'
+                    : r.type === 'cafe' || r.type === 'restaurant' || r.type === 'fast_food'
+                      ? '食堂・カフェ'
+                      : r.category === 'building' || r.type === 'university' || r.category === 'amenity'
+                        ? '校舎・施設'
+                        : null;
+          return {
+            id: `osm_${r.place_id}`,
+            name: shortName,
+            subtitle: subtitle || shortName,
+            categoryLabel,
+            lat,
+            lng,
+            distanceMeters: dist,
+            walkingMinutes: estimateWalkingMinutes(dist),
+            withinRadius:
+              typeof params.maxRadiusMeters === 'number' && params.maxRadiusMeters > 0
+                ? dist <= params.maxRadiusMeters
+                : dist <= 2000,
+          } as CampusPlaceResult;
+        })
+        .filter((x): x is CampusPlaceResult => Boolean(x));
+    } catch {
+      return [];
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  });
 }
 
 function filterPoisForCategory(
@@ -901,21 +1133,22 @@ function filterPoisForCategory(
 /**
  * Lists nearby buildings/facilities by quick category (校舎, 食堂・カフェ, コンビニ, 図書館, 駅・バス停),
  * sorted strictly closest-first from `center`.
- * Checks memory caches synchronously (0ms), otherwise queries Nominatim bounded=1 (~120ms) and
- * Overpass in parallel so tapping a chip never stalls behind a slow Overpass timeout.
+ * Serves from the pre-bundled R2 static POI JSON (0 OSM requests). Only when the static bundle is
+ * absent/empty does it run a single rate-limited Nominatim fallback query (never 12+ parallel bursts).
  */
 export async function listCampusPlacesByCategory(
   category: CampusQuickCategory,
   center: [number, number],
-  radiusMeters: number
+  radiusMeters: number,
+  options?: { universityId?: string; r2BaseUrl?: string }
 ): Promise<CampusPlaceResult[]> {
   if (!Number.isFinite(center[0]) || !Number.isFinite(center[1])) return [];
 
-  // 1. Instant 0ms synchronous cache hit (Overpass campus cache or pre-warmed category cache)
-  const campusEntry = campusPoiCache.get(cacheKeyForCampus(center));
+  // 1. Instant 0ms synchronous cache hit (R2 static POI bundle or warm category cache)
+  const campusEntry = findCachedCampusEntryNear(center);
   if (campusEntry && campusEntry.pois.length > 0 && Date.now() - campusEntry.fetchedAtMs < CAMPUS_POI_CACHE_TTL_MS) {
-    const cachedOverpass = filterPoisForCategory(campusEntry.pois, category, center, radiusMeters);
-    if (cachedOverpass.length > 0) return cachedOverpass;
+    const cachedHits = filterPoisForCategory(campusEntry.pois, category, center, radiusMeters);
+    if (cachedHits.length > 0) return cachedHits;
   }
 
   const catCacheKey = `${cacheKeyForCampus(center)}_${category}_${Math.round(radiusMeters)}`;
@@ -928,45 +1161,37 @@ export async function listCampusPlacesByCategory(
   if (inflight) return inflight;
 
   const task = (async () => {
-    const queries = CATEGORY_NOMINATIM_QUERIES[category] ?? [];
-    const effectiveBias = Math.max(radiusMeters > 0 ? radiusMeters : 1000, 700);
     const fallbackCategoryLabel =
       CAMPUS_QUICK_CATEGORIES.find((c) => c.id === category)?.label ?? null;
 
-    // Fire fast Nominatim bounded=1 (~120ms) and Overpass prefetch in parallel — never wait serially for Overpass!
-    const nominatimPromise = Promise.all(
-      queries.map((q) =>
-        fetchNominatimPlaces({
-          query: q,
-          center,
-          biasMeters: effectiveBias,
-          bounded: true,
-          maxRadiusMeters: radiusMeters > 0 ? radiusMeters : undefined,
-          limit: 8,
-          timeoutMs: 3500,
-        })
-      )
-    ).then((batches) => batches.flat());
-
-    const overpassPromise = prefetchCampusBuildings(center, Math.max(radiusMeters, 800))
-      .then((pois) => filterPoisForCategory(pois, category, center, radiusMeters))
-      .catch(() => [] as CampusPlaceResult[]);
-
-    // Return immediately as soon as fast Nominatim finishes; merge Overpass if it also resolves quickly (<400ms)
-    const fastNominatim = await nominatimPromise;
-    let overpassHits: CampusPlaceResult[] = [];
-    if (fastNominatim.length === 0) {
-      overpassHits = await overpassPromise;
-    } else {
-      overpassHits = await Promise.race([
-        overpassPromise,
-        new Promise<CampusPlaceResult[]>((resolve) => setTimeout(() => resolve([]), 120)),
-      ]);
+    // 2. Load 1-shot static R2 POI bundle (or single sequential Overpass fallback) and filter locally
+    const pois = await prefetchCampusBuildings(center, Math.max(radiusMeters, 1000), options);
+    const localMatches = filterPoisForCategory(pois, category, center, radiusMeters);
+    if (localMatches.length > 0) {
+      categoryFallbackCache.set(catCacheKey, {
+        fetchedAtMs: Date.now(),
+        items: localMatches,
+      });
+      return localMatches;
     }
+
+    // 3. Single throttled Nominatim fallback ONLY if static bundle & building cache returned 0 matches
+    const singleQuery = CATEGORY_SINGLE_FALLBACK_QUERY[category];
+    if (!singleQuery) return [];
+    const effectiveBias = Math.max(radiusMeters > 0 ? radiusMeters : 1000, 700);
+    const nominatimHits = await fetchNominatimPlaces({
+      query: singleQuery,
+      center,
+      biasMeters: effectiveBias,
+      bounded: true,
+      maxRadiusMeters: radiusMeters > 0 ? radiusMeters : undefined,
+      limit: 10,
+      timeoutMs: 4000,
+    });
 
     const seen = new Set<string>();
     const merged: CampusPlaceResult[] = [];
-    for (const item of [...overpassHits, ...fastNominatim]) {
+    for (const item of nominatimHits) {
       const key = `${item.name}_${item.lat.toFixed(4)}_${item.lng.toFixed(4)}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -993,25 +1218,38 @@ export async function listCampusPlacesByCategory(
 }
 
 /**
- * Background pre-warms all 5 quick categories for the active campus so chip taps resolve in 0ms.
+ * Policy-safe warm-up for all 5 quick categories: downloads at most 1 static R2 POI bundle
+ * (never fires 12+ parallel Nominatim/Overpass queries) and pre-indexes categories locally in memory.
  */
 export function prefetchCampusQuickCategories(
   center: [number, number],
-  radiusMeters: number
+  radiusMeters: number,
+  options?: { universityId?: string; r2BaseUrl?: string }
 ): void {
   if (!Number.isFinite(center[0]) || !Number.isFinite(center[1])) return;
-  for (const cat of CAMPUS_QUICK_CATEGORIES) {
-    void listCampusPlacesByCategory(cat.id, center, radiusMeters).catch(() => {});
-  }
+  void prefetchCampusBuildings(center, Math.max(radiusMeters, 1000), {
+    ...options,
+    skipRemoteFallback: Boolean(options?.universityId),
+  })
+    .then((pois) => {
+      if (pois.length === 0) return;
+      const now = Date.now();
+      for (const cat of CAMPUS_QUICK_CATEGORIES) {
+        const items = filterPoisForCategory(pois, cat.id, center, radiusMeters);
+        if (items.length > 0) {
+          const catCacheKey = `${cacheKeyForCampus(center)}_${cat.id}_${Math.round(radiusMeters)}`;
+          categoryFallbackCache.set(catCacheKey, { fetchedAtMs: now, items });
+        }
+      }
+    })
+    .catch(() => undefined);
 }
 
 /**
  * Proximity-prioritized worldwide place search.
- * 1) Instantly merges matching cached campus buildings/POIs around `center`.
- * 2) When `maxRadiusMeters` is set (campus-scoped search), uses `bounded=1` so Nominatim returns
- *    places strictly within the campus radius instead of distant global matches.
- *    When `maxRadiusMeters` is omitted (worldwide picker), passes a soft `viewbox` without `bounded=1`.
- * 3) Deduplicates and sorts nearest places first.
+ * 1) Instantly searches cached / R2 static campus buildings/POIs around `center`.
+ * 2) When campus-scoped search already finds >= 5 strong local matches, skips live Nominatim calls.
+ * 3) Otherwise runs a single rate-limited Nominatim fallback query and merges nearest-first.
  */
 export async function searchCampusNearbyPlaces(
   query: string,
@@ -1019,21 +1257,30 @@ export async function searchCampusNearbyPlaces(
   options?: {
     maxRadiusMeters?: number;
     preferCampusCache?: boolean;
+    universityId?: string;
   }
 ): Promise<CampusPlaceResult[]> {
   const clean = query.trim();
   if (!clean) return [];
+
+  if (options?.universityId && !findCachedCampusEntryNear(center)) {
+    await fetchStaticCampusPoiBundle(options.universityId, { fallbackCenter: center });
+  }
 
   const maxRadius = options?.maxRadiusMeters;
   const cachedHits =
     options?.preferCampusCache !== false
       ? searchCachedCampusPois(clean, center, {
           maxRadiusMeters: maxRadius,
-          limit: 6,
+          limit: 8,
         })
       : [];
 
   const isCampusScoped = typeof maxRadius === 'number' && maxRadius > 0;
+  if (isCampusScoped && cachedHits.length >= 5) {
+    return cachedHits;
+  }
+
   const biasMeters = isCampusScoped ? Math.max(maxRadius, 600) : 2500;
   const remoteHits = await fetchNominatimPlaces({
     query: clean,

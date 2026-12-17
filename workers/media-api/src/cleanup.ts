@@ -4,6 +4,7 @@ import type { BucketKind, MediaApiEnv, MediaAssetRow, MediaPurgeQueueRow } from 
 export interface CleanupStoreAdapter {
   listOrphanAndDeletedAssets(cutoffIso: string, limit: number): Promise<MediaAssetRow[]>;
   listExpiredChatAssets?(chatCutoffIso: string, limit: number): Promise<MediaAssetRow[]>;
+  listPreservedTakedownTargetRefs?(): Promise<string[]>;
   markAssetsPurged(ids: string[]): Promise<void>;
   listQueuedAccountPurges?(limit: number): Promise<MediaPurgeQueueRow[]>;
   deleteQueuedAccountPurges?(ids: string[]): Promise<void>;
@@ -15,7 +16,9 @@ export interface CleanupSummary {
   purgedIds: number;
   queuedPurgedIds: number;
   expiredChatAssetsPurged?: number;
+  takedownProtectedSkipped?: number;
   expiredMessagesPurged?: number;
+  messagePurgeError?: string;
   publicKeysDeleted: number;
   privateKeysDeleted: number;
   batches: number;
@@ -29,10 +32,130 @@ export interface CleanupSummary {
 
 export const DEFAULT_CHAT_MEDIA_TTL_DAYS = 30;
 
+const UUID_FRAGMENT_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+/**
+ * Returns true if a chat media asset belongs to a room/thread/group referenced in
+ * `content_takedown_reports.target_ref`, ensuring reported evidence is excluded from 30-day TTL purge.
+ */
+export function isAssetProtectedByTakedownReports(
+  row: Pick<MediaAssetRow, 'thread_id' | 'object_key'>,
+  preservedTargetRefs: ReadonlyArray<string>
+): boolean {
+  if (!preservedTargetRefs || preservedTargetRefs.length === 0) return false;
+  const candidateTokens = new Set<string>();
+  const rawThread = (row.thread_id ?? '').trim().toLowerCase();
+  if (rawThread) {
+    candidateTokens.add(rawThread);
+    const stripped = rawThread.replace(/^(?:group_|dm_|koma_|room_|thread_)/, '');
+    if (stripped) candidateTokens.add(stripped);
+  }
+  const keyMatches = (row.object_key ?? '').match(UUID_FRAGMENT_RE);
+  if (keyMatches) {
+    // Only the room/group scope segment (first directory after `chat/`) identifies the thread.
+    const threadSegment = (row.object_key ?? '').split('/')[1] ?? '';
+    const cleanSeg = threadSegment.trim().toLowerCase();
+    if (cleanSeg) {
+      candidateTokens.add(cleanSeg);
+      const strippedSeg = cleanSeg.replace(/^(?:group_|dm_|koma_|room_|thread_)/, '');
+      if (strippedSeg) candidateTokens.add(strippedSeg);
+    }
+  }
+  if (candidateTokens.size === 0) return false;
+  for (const rawRef of preservedTargetRefs) {
+    const ref = (rawRef ?? '').trim().toLowerCase();
+    if (!ref) continue;
+    for (const token of candidateTokens) {
+      if (ref.includes(token)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Dispatches an operational alert to Telegram (when TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID are set)
+ * and/or an optional CRON_ALERT_WEBHOOK_URL whenever a scheduled cleanup/RPC fails.
+ */
+export async function sendCronFailureAlert(
+  env: MediaApiEnv,
+  fetcher: typeof fetch,
+  details: {
+    event: string;
+    message: string;
+    errors?: string[];
+  }
+): Promise<boolean> {
+  let delivered = false;
+  const botToken = (env.TELEGRAM_BOT_TOKEN ?? '').trim();
+  const chatId = (env.TELEGRAM_CHAT_ID ?? '').trim();
+  const webhookUrl = (env.CRON_ALERT_WEBHOOK_URL ?? '').trim();
+
+  const textLines = [
+    `[KomaNavi Media Cron Alert] ${details.event}`,
+    details.message,
+    ...(details.errors && details.errors.length > 0 ? [`Errors: ${details.errors.slice(0, 6).join(', ')}`] : []),
+  ];
+  const text = textLines.join('\n').slice(0, 3500);
+
+  if (botToken && chatId) {
+    try {
+      const resp = await fetcher(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text,
+          disable_web_page_preview: true,
+        }),
+      });
+      if (resp.ok) {
+        delivered = true;
+      } else {
+        console.error(JSON.stringify({ event: 'cron_alert_telegram_failed', status: resp.status }));
+      }
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          event: 'cron_alert_telegram_error',
+          error: err instanceof Error ? err.message : String(err),
+        })
+      );
+    }
+  }
+
+  if (webhookUrl) {
+    try {
+      const resp = await fetcher(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          service: 'komanavi-media-api',
+          timestamp: new Date().toISOString(),
+          ...details,
+        }),
+      });
+      if (resp.ok) {
+        delivered = true;
+      } else {
+        console.error(JSON.stringify({ event: 'cron_alert_webhook_failed', status: resp.status }));
+      }
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          event: 'cron_alert_webhook_error',
+          error: err instanceof Error ? err.message : String(err),
+        })
+      );
+    }
+  }
+
+  return delivered;
+}
+
 /**
  * Scheduled cleanup handler (KakaoTalk-style TTL + orphan/account deletion purge):
  * 1) Finds `media_assets` where `(status = 'pending' AND created_at < now() - 24h) OR status = 'deleted'`
- *    AND expired `chat_private` assets older than `CHAT_MEDIA_TTL_DAYS` (default 30d)
+ *    AND expired `chat_private` assets older than `CHAT_MEDIA_TTL_DAYS` (default 30d), excluding takedown-held rooms
  *    AND queued entries from `media_purge_queue` (enqueued during user account deletion)
  * 2) Groups object_key + thumb_key by bucket (`public` -> R2_MEDIA, `chat_private` -> R2_CHAT_PRIVATE)
  * 3) Deletes objects in batches up to 1,000 keys (native R2 binding or S3 DeleteObjects API)
@@ -49,11 +172,17 @@ export async function runWeeklyMediaCleanup(
   const chatTtlDays = Number.isFinite(parsedChatTtl) ? Math.max(7, Math.floor(parsedChatTtl)) : DEFAULT_CHAT_MEDIA_TTL_DAYS;
   const cutoffIso = new Date(nowMs - 24 * 3_600_000).toISOString();
   const chatCutoffIso = new Date(nowMs - chatTtlDays * 24 * 3_600_000).toISOString();
-  const [orphanRows, expiredChatRows, queuedRows] = await Promise.all([
+  const [orphanRows, rawExpiredChatRows, preservedTakedownRefs, queuedRows] = await Promise.all([
     store.listOrphanAndDeletedAssets(cutoffIso, batchLimit),
     store.listExpiredChatAssets ? store.listExpiredChatAssets(chatCutoffIso, batchLimit) : Promise.resolve([]),
+    store.listPreservedTakedownTargetRefs ? store.listPreservedTakedownTargetRefs() : Promise.resolve([]),
     store.listQueuedAccountPurges ? store.listQueuedAccountPurges(batchLimit) : Promise.resolve([]),
   ]);
+  const expiredChatRows =
+    preservedTakedownRefs.length > 0
+      ? rawExpiredChatRows.filter((row) => !isAssetProtectedByTakedownReports(row, preservedTakedownRefs))
+      : rawExpiredChatRows;
+  const takedownProtectedSkipped = rawExpiredChatRows.length - expiredChatRows.length;
   const expiredChatIdSet = new Set(expiredChatRows.map((r) => r.id));
   const rowById = new Map<string, MediaAssetRow>();
   for (const r of orphanRows) rowById.set(r.id, r);
@@ -68,28 +197,39 @@ export async function runWeeklyMediaCleanup(
   const lastSuccessAt = new Date(nowMs).toISOString();
 
   let expiredMessagesPurged = 0;
+  let messagePurgeError: string | undefined;
   if (store.purgeExpiredServerMessages) {
     try {
       expiredMessagesPurged = await store.purgeExpiredServerMessages(chatTtlDays);
-    } catch {
+    } catch (err) {
+      messagePurgeError = err instanceof Error ? err.message : String(err);
       expiredMessagesPurged = 0;
+      console.error(
+        JSON.stringify({
+          event: 'purge_expired_messages_failed',
+          retentionDays: chatTtlDays,
+          error: messagePurgeError,
+        })
+      );
     }
   }
 
   if (rows.length === 0 && queuedRows.length === 0) {
-    const emptySummary = {
+    const emptySummary: CleanupSummary = {
       scanned: 0,
       purgedIds: 0,
       queuedPurgedIds: 0,
       expiredChatAssetsPurged: 0,
+      takedownProtectedSkipped,
       expiredMessagesPurged,
+      ...(messagePurgeError ? { messagePurgeError } : {}),
       publicKeysDeleted: 0,
       privateKeysDeleted: 0,
       batches: 0,
       storageObjectsDeleted: 0,
       processedCount: 0,
       successCount: 0,
-      failureCount: 0,
+      failureCount: messagePurgeError ? 1 : 0,
       maxWaitMs: 0,
       lastSuccessAt,
     };
@@ -198,19 +338,21 @@ export async function runWeeklyMediaCleanup(
     await store.deleteQueuedAccountPurges(queuedIds);
     successCount += queuedIds.length;
   }
-  const summary = {
+  const summary: CleanupSummary = {
     scanned: rows.length + queuedRows.length,
     purgedIds: ids.length,
     queuedPurgedIds: queuedIds.length,
     expiredChatAssetsPurged: ids.filter((id) => expiredChatIdSet.has(id)).length,
+    takedownProtectedSkipped,
     expiredMessagesPurged,
+    ...(messagePurgeError ? { messagePurgeError } : {}),
     publicKeysDeleted,
     privateKeysDeleted,
     batches,
     storageObjectsDeleted,
     processedCount: rows.length + queuedRows.length,
     successCount,
-    failureCount: rows.length + queuedRows.length - successCount,
+    failureCount: rows.length + queuedRows.length - successCount + (messagePurgeError ? 1 : 0),
     maxWaitMs,
     lastSuccessAt,
   };

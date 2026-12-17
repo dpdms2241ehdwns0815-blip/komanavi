@@ -502,13 +502,13 @@ function MapChapterInner(props: MapChapterProps) {
   const watchCenterLat = outerCircle?.center[0] ?? null;
   const watchCenterLng = outerCircle?.center[1] ?? null;
 
-  // Prefetch named buildings & quick categories around the active campus so taps resolve in 0ms.
+  // Prefetch named buildings & quick categories around the active campus from 1-shot R2 static POI bundle.
   useEffect(() => {
     if (props.isActive === false || watchCenterLat === null || watchCenterLng === null) return;
     const center: [number, number] = [watchCenterLat, watchCenterLng];
-    void prefetchCampusBuildings(center, Math.max(props.radiusMeters, 1000));
-    prefetchCampusQuickCategories(center, props.radiusMeters);
-  }, [props.isActive, watchCenterLat, watchCenterLng, props.radiusMeters]);
+    void prefetchCampusBuildings(center, Math.max(props.radiusMeters, 1000), { universityId: ownUniId });
+    prefetchCampusQuickCategories(center, props.radiusMeters, { universityId: ownUniId });
+  }, [props.isActive, watchCenterLat, watchCenterLng, props.radiusMeters, ownUniId]);
 
   const mapSearchOrigin = useMemo<[number, number] | null>(() => {
     if (!outerCircle) return null;
@@ -565,6 +565,7 @@ function MapChapterInner(props: MapChapterProps) {
       const results = await searchCampusNearbyPlaces(q, origin, {
         maxRadiusMeters: props.radiusMeters,
         preferCampusCache: true,
+        universityId: ownUniId,
       });
       setMapSearchResults(results);
       setMapSearchEmpty(results.length === 0);
@@ -588,7 +589,9 @@ function MapChapterInner(props: MapChapterProps) {
     setMapSearching(true);
     setMapSearchEmpty(false);
     try {
-      const list = await listCampusPlacesByCategory(category, origin, props.radiusMeters);
+      const list = await listCampusPlacesByCategory(category, origin, props.radiusMeters, {
+        universityId: ownUniId,
+      });
       // Filter strictly within campus radius around campus center, sorted closest to user/campus
       const insideCampus = list
         .filter((p) => distanceMetersBetween(outerCircle.center, [p.lat, p.lng]) <= props.radiusMeters)

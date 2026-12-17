@@ -18,7 +18,12 @@
  * 4) Weekly Cron Trigger purges orphan `pending > 24h` & `deleted` assets in batches up to 1,000
  */
 
-import { runWeeklyMediaCleanup, type CleanupStoreAdapter } from './cleanup.ts';
+import {
+  isAssetProtectedByTakedownReports,
+  runWeeklyMediaCleanup,
+  sendCronFailureAlert,
+  type CleanupStoreAdapter,
+} from './cleanup.ts';
 import { verifySupabaseJwt } from './jwks.ts';
 import { createR2PresignedPutUrl } from './r2Presign.ts';
 import { UserUploadRateLimiter } from './rateLimit.ts';
@@ -498,14 +503,29 @@ export function createSupabaseRestMediaStore(
       return (await resp.json()) as MediaAssetRow[];
     },
 
+    async listPreservedTakedownTargetRefs() {
+      const url = `${baseUrl}/rest/v1/content_takedown_reports?select=target_ref&limit=5000`;
+      const resp = await fetcher(url, { headers: authHeaders });
+      if (!resp.ok) throw new Error(`LIST_TAKEDOWN_REPORTS_FAILED:${resp.status}`);
+      const rows = (await resp.json()) as Array<{ target_ref?: string | null }>;
+      return rows
+        .map((r) => (typeof r.target_ref === 'string' ? r.target_ref.trim() : ''))
+        .filter(Boolean);
+    },
+
     async listExpiredChatAssets(chatCutoffIso, limit) {
       const url =
         `${baseUrl}/rest/v1/media_assets` +
         `?select=id,owner_id,purpose,mode,bucket_kind,object_key,thumb_key,sha256,bytes,width,height,status,thread_id,created_at` +
         `&bucket_kind=eq.chat_private&status=eq.attached&created_at=lt.${encodeURIComponent(chatCutoffIso)}&limit=${limit}`;
       const resp = await fetcher(url, { headers: authHeaders });
-      if (!resp.ok) return [];
-      return (await resp.json()) as MediaAssetRow[];
+      if (!resp.ok) throw new Error(`LIST_EXPIRED_CHAT_ASSETS_FAILED:${resp.status}`);
+      const candidates = (await resp.json()) as MediaAssetRow[];
+      if (candidates.length === 0) return [];
+      // Fail-safe: verify moderation takedown holds before returning any expired chat assets for R2 deletion.
+      const preservedRefs = await this.listPreservedTakedownTargetRefs!();
+      if (preservedRefs.length === 0) return candidates;
+      return candidates.filter((row) => !isAssetProtectedByTakedownReports(row, preservedRefs));
     },
 
     async purgeExpiredServerMessages(retentionDays) {
@@ -514,7 +534,9 @@ export function createSupabaseRestMediaStore(
         headers: authHeaders,
         body: JSON.stringify({ p_retention_days: retentionDays }),
       });
-      if (!resp.ok) return 0;
+      if (!resp.ok) {
+        throw new Error(`PURGE_EXPIRED_MESSAGES_RPC_FAILED:${resp.status}`);
+      }
       const body = await resp.json().catch(() => 0);
       return typeof body === 'number' && Number.isFinite(body) ? body : 0;
     },
@@ -1235,40 +1257,86 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
       : createSupabaseRestMediaStore(env, fetcher);
     const rawBaseUrl = (env.SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
     const serviceRoleKey = (env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
+    const rpcErrors: string[] = [];
+
     if (!deps.storeFactory && rawBaseUrl && serviceRoleKey) {
       const rpcHeaders = {
         apikey: serviceRoleKey,
         Authorization: `Bearer ${serviceRoleKey}`,
         'Content-Type': 'application/json',
       };
-      await Promise.allSettled([
-        fetcher(`${rawBaseUrl}/rest/v1/rpc/enqueue_stale_freshman_admission_purges`, {
-          method: 'POST',
-          headers: rpcHeaders,
+      const preCleanupRpcs = [
+        {
+          name: 'enqueue_stale_freshman_admission_purges',
           body: JSON.stringify({ p_older_than_hours: 72 }),
-        }),
-        fetcher(`${rawBaseUrl}/rest/v1/rpc/expire_overdue_provisional_freshmen`, {
-          method: 'POST',
-          headers: rpcHeaders,
+        },
+        {
+          name: 'expire_overdue_provisional_freshmen',
           body: '{}',
-        }),
-      ]);
+        },
+      ];
+      const rpcSettled = await Promise.allSettled(
+        preCleanupRpcs.map((rpc) =>
+          fetcher(`${rawBaseUrl}/rest/v1/rpc/${rpc.name}`, {
+            method: 'POST',
+            headers: rpcHeaders,
+            body: rpc.body,
+          })
+        )
+      );
+      rpcSettled.forEach((result, idx) => {
+        const rpcName = preCleanupRpcs[idx].name;
+        if (result.status === 'rejected') {
+          const reason = result.reason instanceof Error ? result.reason.message : String(result.reason);
+          rpcErrors.push(`${rpcName}:${reason}`);
+          console.error(
+            JSON.stringify({
+              event: 'scheduled_rpc_failed',
+              rpc: rpcName,
+              error: reason,
+            })
+          );
+        } else if (!result.value.ok) {
+          rpcErrors.push(`${rpcName}:HTTP_${result.value.status}`);
+          console.error(
+            JSON.stringify({
+              event: 'scheduled_rpc_failed',
+              rpc: rpcName,
+              status: result.value.status,
+            })
+          );
+        }
+      });
     }
     try {
       const summary = await runWeeklyMediaCleanup(env, store, { fetcher });
+      if (summary.messagePurgeError) {
+        rpcErrors.push(`purge_expired_chat_messages:${summary.messagePurgeError}`);
+      }
       console.info(JSON.stringify({
         event: 'media_purge_batch',
         requestType: 'scheduled_cleanup',
-        outcome: 'complete',
+        outcome: rpcErrors.length > 0 ? 'partial_error' : 'complete',
         count: summary.scanned,
         processedCount: summary.processedCount,
         successCount: summary.successCount,
-        failureCount: summary.failureCount,
+        failureCount: summary.failureCount + rpcErrors.length,
+        takedownProtectedSkipped: summary.takedownProtectedSkipped ?? 0,
+        expiredMessagesPurged: summary.expiredMessagesPurged ?? 0,
+        ...(rpcErrors.length > 0 ? { rpcErrors } : {}),
         maxWaitMs: summary.maxWaitMs,
         lastSuccessAt: summary.lastSuccessAt,
       }));
+      if (rpcErrors.length > 0) {
+        await sendCronFailureAlert(env, fetcher, {
+          event: 'scheduled_rpc_failed',
+          message: 'One or more Supabase cleanup RPC calls failed during media-api cron execution.',
+          errors: rpcErrors,
+        });
+      }
     } catch (error) {
-      const failure = error as { scanned?: unknown; processedCount?: unknown; successCount?: unknown; maxWaitMs?: unknown; failureCount?: unknown };
+      const failure = error as { scanned?: unknown; processedCount?: unknown; successCount?: unknown; maxWaitMs?: unknown; failureCount?: unknown; message?: unknown };
+      const errMsg = typeof failure.message === 'string' ? failure.message : 'MEDIA_PURGE_BATCH_FAILED';
       console.error(JSON.stringify({
         event: 'media_purge_batch',
         requestType: 'scheduled_cleanup',
@@ -1278,7 +1346,14 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
         successCount: typeof failure.successCount === 'number' ? failure.successCount : 0,
         failureCount: typeof failure.failureCount === 'number' ? failure.failureCount : 1,
         maxWaitMs: typeof failure.maxWaitMs === 'number' ? failure.maxWaitMs : 0,
+        error: errMsg,
+        ...(rpcErrors.length > 0 ? { rpcErrors } : {}),
       }));
+      await sendCronFailureAlert(env, fetcher, {
+        event: 'media_purge_batch_failed',
+        message: `Scheduled media cleanup failed: ${errMsg}`,
+        errors: [...rpcErrors, errMsg],
+      });
       throw new Error('MEDIA_PURGE_BATCH_FAILED');
     }
   }

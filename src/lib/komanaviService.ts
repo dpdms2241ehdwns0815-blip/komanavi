@@ -28,6 +28,7 @@ import { OFFICIAL_BOARDS, TT_COLORS } from '@/data/constants';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { dispatchSocialPushEvent, unregisterNativePushToken } from '@/lib/liveLocationAndPush';
 import { clearPublicImageCache } from '@/lib/media/publicImageCache';
+import { closeDeviceGalleryDb } from '@/lib/deviceGallery';
 import type { CafeteriaUserPrefs } from '@/lib/cafeteriaPayload';
 import { formatSocialChatPushPreview } from '@/lib/pushNavigation';
 import { classifyQualityTier } from '@/lib/aiModelPolicy';

@@ -1,6 +1,11 @@
 import UIKit
 import WebKit
+import UserNotifications
 import Capacitor
+#if canImport(FirebaseCore) && canImport(FirebaseMessaging)
+import FirebaseCore
+import FirebaseMessaging
+#endif
 
 final class KomaNaviBridgeViewController: CAPBridgeViewController, WKScriptMessageHandler {
     private var isDarkTheme = false
@@ -15,6 +20,10 @@ final class KomaNaviBridgeViewController: CAPBridgeViewController, WKScriptMessa
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(CalendarSyncPlugin())
+        bridge?.registerPluginInstance(AppPermissionsPlugin())
+        bridge?.registerPluginInstance(FileSaverPlugin())
+        bridge?.registerPluginInstance(NativeMapBoundsPlugin())
+        bridge?.registerPluginInstance(MapPoiTapPlugin())
         webView?.configuration.userContentController.add(self, name: "komaSystemBars")
         if let webView = webView {
             bottomBarFillView.translatesAutoresizingMaskIntoConstraints = false
@@ -28,6 +37,11 @@ final class KomaNaviBridgeViewController: CAPBridgeViewController, WKScriptMessa
             ])
         }
         applyContainerColors(isDark: false, topHex: "#F2F4F6", bottomHex: "#F2F4F6")
+    }
+
+    func applySystemBarThemeFromPlugin(dark: Bool, topHex: String?, bottomHex: String?) {
+        applyContainerColors(isDark: dark, topHex: topHex, bottomHex: bottomHex)
+        setNeedsStatusBarAppearanceUpdate()
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -91,11 +105,30 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        #if canImport(FirebaseCore) && canImport(FirebaseMessaging)
+        if Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil,
+           FirebaseApp.app() == nil {
+            FirebaseApp.configure()
+        }
+        #endif
         return true
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        #if canImport(FirebaseCore) && canImport(FirebaseMessaging)
+        if FirebaseApp.app() != nil {
+            Messaging.messaging().apnsToken = deviceToken
+            Messaging.messaging().token { fcmToken, error in
+                if let error = error {
+                    NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications, object: error)
+                } else if let fcmToken = fcmToken {
+                    NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: fcmToken)
+                }
+            }
+            return
+        }
+        #endif
+        // Direct APNs HTTP/2 token delivery (handled natively by send-push-notification Edge Function).
         NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: deviceToken)
     }
 
@@ -118,7 +151,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
-        // Restart any tasks that were paused (or not yet started) while the application was inactive. If the application was previously in the background, optionally refresh the user interface.
+        // Clear stale delivered notifications on foreground resume; JS syncNativeAppBadge updates exact badge count.
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
     }
 
     func applicationWillTerminate(_ application: UIApplication) {

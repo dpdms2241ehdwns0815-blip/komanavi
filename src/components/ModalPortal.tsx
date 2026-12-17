@@ -102,7 +102,7 @@ export function SheetGrabberBar({
         className="min-w-[84px] min-h-[28px] px-8 py-1.5 kn-control flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--kn-border-focus)]"
       >
         <span
-          className={`h-1 rounded-full block transition-all ${
+          className={`h-1 rounded-full block transition-colors ${
             isFullscreen ? 'w-12 bg-[#8B95A1]' : 'w-10 bg-[#D1D6DB]'
           }`}
         />

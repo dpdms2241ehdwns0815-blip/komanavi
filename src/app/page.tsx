@@ -281,6 +281,7 @@ import {
   setAcademicNoticePushPreference,
   setConveniencePushPreferences,
   syncCafeteriaPrefsToPushTokens,
+  syncNativeAppBadge,
   syncPushPreferences,
 } from '@/lib/liveLocationAndPush';
 import {
@@ -3500,6 +3501,24 @@ function KomaNaviAppPageInner() {
   useEffect(() => {
     setActiveForegroundChatRoom(activeDmId);
   }, [activeDmId]);
+
+  useEffect(() => {
+    if (!onboarded || isGuest) {
+      void syncNativeAppBadge(0);
+      return;
+    }
+    const totalBadge =
+      unreadSummary.messageTabUnreadCount +
+      unreadSummary.komaTabUnreadCount +
+      unreadSummary.unreadAppNotificationCount;
+    void syncNativeAppBadge(totalBadge);
+  }, [
+    onboarded,
+    isGuest,
+    unreadSummary.messageTabUnreadCount,
+    unreadSummary.komaTabUnreadCount,
+    unreadSummary.unreadAppNotificationCount,
+  ]);
 
   useEffect(() => {
     if (!onboarded || isGuest || !sessionUserId || !activeDmId || !UUID_RE.test(activeDmId)) return;

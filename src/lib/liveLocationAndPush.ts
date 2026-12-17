@@ -42,6 +42,29 @@ export interface LiveLocationPingRow {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FirebaseRuntime = registerPlugin<{ isInitialized(): Promise<{ initialized: boolean }> }>('FirebaseRuntime');
+const AppBadgeBridge = registerPlugin<{
+  setBadgeCount?(options: { count: number }): Promise<void>;
+}>('AppPermissions');
+
+let lastSyncedNativeBadgeCount: number | null = null;
+
+/** Synchronizes the native OS app icon badge count (APNs/iOS & supported launchers) and clears delivered notifications at 0. */
+export async function syncNativeAppBadge(count: number): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  const clamped = Number.isFinite(count) ? Math.max(0, Math.min(99, Math.floor(count))) : 0;
+  if (lastSyncedNativeBadgeCount === clamped) return;
+  lastSyncedNativeBadgeCount = clamped;
+  try {
+    if (Capacitor.isPluginAvailable('AppPermissions') && typeof AppBadgeBridge.setBadgeCount === 'function') {
+      await AppBadgeBridge.setBadgeCount({ count: clamped });
+    }
+    if (clamped === 0 && Capacitor.isPluginAvailable('PushNotifications')) {
+      await PushNotifications.removeAllDeliveredNotifications();
+    }
+  } catch {
+    // Badge APIs are best-effort across OS versions
+  }
+}
 
 export async function upsertCampusLocationPing(params: {
   userId: string;
