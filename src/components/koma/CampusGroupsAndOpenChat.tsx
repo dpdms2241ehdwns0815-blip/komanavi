@@ -3898,6 +3898,8 @@ export function CampusGroupsAndOpenChat({
                           <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">募集停止 ·</span>
                         ) : room.joined ? (
                           <span className="text-[12px] font-semibold text-[var(--kn-status-danger)]">参加中 ·</span>
+                        ) : archived ? (
+                          <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">募集終了 ·</span>
                         ) : isFull ? (
                           <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">満員 ·</span>
                         ) : (
@@ -6152,7 +6154,7 @@ export function CampusGroupsAndOpenChat({
                     const selfIsInMembership = chatParticipants.some(
                       (member) => selfAliases.has(member.name) || (remoteUserId && member.id === remoteUserId)
                     );
-                    if (!selfIsInMembership && !activeRoom.joined) {
+                    if (!selfIsInMembership && activeRoom.joined) {
                       chatParticipants.unshift({
                         id: 'chat_self',
                         name: roomMyName,

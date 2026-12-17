@@ -547,6 +547,77 @@ export async function uploadImageToBucket(
   }
 }
 
+export const HIDDEN_POSTS_STORAGE_PREFIX = 'komanavi_hidden_posts_v1_';
+
+export function buildHiddenPostsStorageKey(scope?: string | null): string {
+  const clean = (scope || 'local').trim().replace(/[^a-zA-Z0-9._@-]/g, '_') || 'local';
+  return `${HIDDEN_POSTS_STORAGE_PREFIX}${clean}`;
+}
+
+export function loadHiddenPostIds(scope?: string | null): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(buildHiddenPostsStorageKey(scope));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return Array.from(new Set(parsed.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)));
+  } catch {
+    return [];
+  }
+}
+
+export function saveHiddenPostIds(scope: string | null | undefined, ids: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const unique = Array.from(new Set(ids.filter((v) => typeof v === 'string' && v.trim().length > 0))).slice(-300);
+    const key = buildHiddenPostsStorageKey(scope);
+    if (unique.length === 0) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, JSON.stringify(unique));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function applyHiddenPostIds<T extends { id: string; hidden?: boolean }>(
+  posts: T[],
+  hiddenIds: Iterable<string>
+): T[] {
+  const set = hiddenIds instanceof Set ? hiddenIds : new Set(hiddenIds);
+  if (set.size === 0) return posts;
+  let changed = false;
+  const next = posts.map((p) => {
+    if (set.has(p.id) && !p.hidden) {
+      changed = true;
+      return { ...p, hidden: true };
+    }
+    return p;
+  });
+  return changed ? next : posts;
+}
+
+export function normalizeBlockedAuthorsFromRows(
+  rows: Array<{ blocked_label?: unknown; blocked_user_id?: unknown }>,
+  rpcUuids: unknown[] = []
+): string[] {
+  const rowUuids = rows
+    .map((r) => (typeof r.blocked_user_id === 'string' ? r.blocked_user_id.trim() : ''))
+    .filter((id) => UUID_RE.test(id));
+  const cleanRpcUuids = rpcUuids
+    .map((id) => String(id ?? '').trim())
+    .filter((id) => UUID_RE.test(id));
+  // Only retain legacy nickname labels from rows that have NO canonical blocked_user_id UUID,
+  // preventing duplicate [nickname, uuid] entries for the same blocked user.
+  const legacyOnlyLabels = rows
+    .filter((r) => !(typeof r.blocked_user_id === 'string' && UUID_RE.test(r.blocked_user_id.trim())))
+    .map((r) => String(r.blocked_label ?? '').trim())
+    .filter((label) => label.length > 0 && label !== '匿名' && !label.startsWith('anon_post:'));
+  return [...new Set([...rowUuids, ...cleanRpcUuids, ...legacyOnlyLabels])];
+}
+
 export async function fetchBlockedAuthorsRemote(userId: string): Promise<string[]> {
   if (!isSupabaseConfigured || !supabase || !UUID_RE.test(userId)) return [];
   try {
@@ -558,16 +629,10 @@ export async function fetchBlockedAuthorsRemote(userId: string): Promise<string[
       supabase.rpc('get_my_blocked_user_ids'),
     ]);
     if (error && idsError) throw error;
-    const labels = (data ?? [])
-      .map((r) => String(r.blocked_label ?? '').trim())
-      .filter((label) => label.length > 0 && label !== '匿名' && !label.startsWith('anon_post:'));
-    const rowUuids = (data ?? [])
-      .map((r) => (typeof r.blocked_user_id === 'string' ? r.blocked_user_id.trim() : ''))
-      .filter((id) => UUID_RE.test(id));
-    const rpcUuids = Array.isArray(blockedIds)
-      ? (blockedIds as unknown[]).map((id) => String(id ?? '').trim()).filter((id) => UUID_RE.test(id))
-      : [];
-    return [...new Set([...labels, ...rowUuids, ...rpcUuids])];
+    return normalizeBlockedAuthorsFromRows(
+      (data ?? []) as Array<{ blocked_label?: unknown; blocked_user_id?: unknown }>,
+      Array.isArray(blockedIds) ? (blockedIds as unknown[]) : []
+    );
   } catch {
     return [];
   }
@@ -616,13 +681,26 @@ export async function blockPostAuthorRemote(postId: string): Promise<void> {
   }
 }
 
-export async function unblockUserRemote(blockedUserId: string): Promise<boolean> {
-  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(blockedUserId)) return false;
+export async function unblockUserRemote(blockedUserIdOrLabel: string, blockerUserId?: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase) return false;
+  const clean = blockedUserIdOrLabel.trim();
+  if (!clean) return false;
   try {
-    const { error } = await supabase.rpc('unblock_user', {
-      p_blocked_user_id: blockedUserId,
-    });
-    return !error;
+    if (UUID_RE.test(clean)) {
+      const { error } = await supabase.rpc('unblock_user', {
+        p_blocked_user_id: clean,
+      });
+      return !error;
+    }
+    if (blockerUserId && UUID_RE.test(blockerUserId)) {
+      const { error } = await supabase
+        .from('user_blocks')
+        .delete()
+        .eq('blocker_id', blockerUserId)
+        .eq('blocked_label', clean);
+      return !error;
+    }
+    return false;
   } catch {
     return false;
   }

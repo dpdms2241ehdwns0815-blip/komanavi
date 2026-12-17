@@ -192,8 +192,9 @@ export async function fetchKomatomoUnlockStatus(
         p_university_id: canonicalId,
       });
       if (error) {
-        const fallback = buildKomatomoUnlockFallback(canonicalId);
-        return fallback;
+        const previous = sessionUnlockCache.get(canonicalId);
+        if (previous) return previous;
+        return buildKomatomoUnlockFallback(canonicalId);
       }
       const row = Array.isArray(data)
         ? ((data[0] as KomatomoUnlockRpcRow | undefined) ?? null)
@@ -202,6 +203,8 @@ export async function fetchKomatomoUnlockStatus(
       sessionUnlockCache.set(canonicalId, status);
       return status;
     } catch {
+      const previous = sessionUnlockCache.get(canonicalId);
+      if (previous) return previous;
       return buildKomatomoUnlockFallback(canonicalId);
     } finally {
       inFlightUnlockFetches.delete(canonicalId);

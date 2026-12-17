@@ -55,14 +55,20 @@ test('upload verification checks actual metadata, declared size, magic bytes and
   assert.equal(cancelled, true);
 });
 
-test('presign enforces exact Standard/HD/Thumbnail boundaries and main dimensions', () => {
+test('presign enforces exact Standard/HD/Thumbnail boundaries and main/thumb dimensions (640px non-avatar, 160px avatar)', () => {
   const base = { purpose: 'board', mode: 'standard', contentType: 'image/webp', sha256: 'a'.repeat(64) };
   for (const [mode, cap] of [['standard', 409600], ['hd', 1572864]]) {
-    assert.equal(validatePresignPayload({ ...base, mode, bytes: cap, thumbBytes: 98304 }).ok, true);
+    assert.equal(validatePresignPayload({ ...base, mode, bytes: cap, thumbBytes: 98304, thumbWidth: 640, thumbHeight: 480 }).ok, true);
     assert.equal(validatePresignPayload({ ...base, mode, bytes: cap + 1 }).ok, false);
     assert.equal(validatePresignPayload({ ...base, mode, bytes: cap, thumbBytes: 98305 }).ok, false);
   }
   assert.equal(validatePresignPayload({ ...base, bytes: 12, width: 1601 }).ok, false);
+  assert.equal(validatePresignPayload({ ...base, bytes: 12, thumbBytes: 1024, thumbWidth: 640, thumbHeight: 640 }).ok, true);
+  assert.equal(validatePresignPayload({ ...base, bytes: 12, thumbBytes: 1024, thumbWidth: 641, thumbHeight: 480 }).ok, false);
+  assert.equal(validatePresignPayload({ ...base, purpose: 'chat', threadId: 'room_1', bytes: 12, thumbBytes: 1024, thumbWidth: 640, thumbHeight: 640 }).ok, true);
+  assert.equal(validatePresignPayload({ ...base, purpose: 'course_note', bytes: 12, thumbBytes: 1024, thumbWidth: 640, thumbHeight: 640 }).ok, true);
+  assert.equal(validatePresignPayload({ ...base, purpose: 'avatar', bytes: 12, thumbBytes: 1024, thumbWidth: 160, thumbHeight: 160 }).ok, true);
+  assert.equal(validatePresignPayload({ ...base, purpose: 'avatar', bytes: 12, thumbBytes: 1024, thumbWidth: 161, thumbHeight: 160 }).ok, false);
 });
 
 test('DeleteObjects parses explicit success, errors, missing results and escaped keys', async () => {

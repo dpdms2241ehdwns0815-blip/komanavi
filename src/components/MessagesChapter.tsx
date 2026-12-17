@@ -1497,9 +1497,23 @@ function MessagesChapterInner(props: MessagesChapterProps) {
               </div>
               <div ref={partnerProfileSheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-5 space-y-3.5">
               {(() => {
-                const matchedProf = (props.komaProfiles ?? []).find(
-                  (p) => p.name === activeThread.name || p.doodleIdx === activeThread.doodleIdx
-                );
+                const matchedProf =
+                  activeThread.isAnonymousPeer || activeThread.sub === 'フリマ取引'
+                    ? undefined
+                    : (props.komaProfiles ?? []).find((p) => {
+                      if (activeThread.profileId && p.id === activeThread.profileId) return true;
+                      if (
+                        Array.isArray(activeThread.members) &&
+                        activeThread.members.some((m) => m.id && m.id !== 'self' && m.id === p.id)
+                      ) {
+                        return true;
+                      }
+                      return Boolean(
+                        !activeThread.profileId &&
+                          activeThread.name.trim() &&
+                          p.name.trim() === activeThread.name.trim()
+                      );
+                    });
                 return (
                   <>
                     {matchedProf ? (

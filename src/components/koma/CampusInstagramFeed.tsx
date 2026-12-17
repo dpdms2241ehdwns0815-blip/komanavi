@@ -159,7 +159,7 @@ interface CampusInstagramFeedProps {
   myGroupRooms?: CampusGroupRoom[];
   blockedUserIds?: string[];
   onBlockUser?: (profileId: string, name: string) => Promise<void> | void;
-  onUnblockUser?: (profileId: string) => Promise<void> | void;
+  onUnblockUser?: (profileId: string) => Promise<boolean | void> | boolean | void;
   followingIds?: string[];
   onToggleFollow?: (targetUserId: string) => Promise<void> | void;
   onRequireAuthGate?: (reasonText: string, title?: string) => void;
@@ -3323,8 +3323,10 @@ export function CampusInstagramFeed({
                             type="button"
                             onClick={() => {
                               if (isPeerBlocked) {
-                                void Promise.resolve(onUnblockUser?.(resolvedProfileTarget.userId)).then(() => {
-                                  onToast?.(`${resolvedProfileTarget.name}さんのブロックを解除しました`);
+                                void Promise.resolve(onUnblockUser?.(resolvedProfileTarget.userId)).then((ok) => {
+                                  if (ok !== false) {
+                                    onToast?.(`${resolvedProfileTarget.name}さんのブロックを解除しました`);
+                                  }
                                 });
                                 return;
                               }
@@ -4458,8 +4460,10 @@ export function CampusInstagramFeed({
                         <button
                           type="button"
                           onClick={() => {
-                            void Promise.resolve(onUnblockUser(id)).then(() => {
-                              onToast?.('ブロックを解除しました');
+                            void Promise.resolve(onUnblockUser(id)).then((ok) => {
+                              if (ok !== false) {
+                                onToast?.('ブロックを解除しました');
+                              }
                             });
                           }}
                           className="px-3 py-1.5 rounded-[12px] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[12px] font-bold text-[var(--kn-text-primary)] shrink-0 smooth-tap"

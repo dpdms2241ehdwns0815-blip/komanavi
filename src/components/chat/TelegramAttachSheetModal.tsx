@@ -28,6 +28,7 @@ import {
   triggerGalleryCameraCapture,
 } from '@/lib/media/chatCameraHelper';
 import { generateClientMessageUuid } from '@/lib/chatEngine';
+import { MAX_CHAT_MULTI_PHOTOS } from '@/lib/chatMessageEnvelope';
 import { ChatLocationPicker } from '@/components/chat/ChatLocationPicker';
 import { buildMeetupText } from '@/lib/meetupMessage';
 import type { MediaQualityMode } from '@/lib/media/imageProcessor';
@@ -184,7 +185,7 @@ export function TelegramAttachSheetModal({
       const staged = await prepareStagedChatPhoto(file, 'dev');
       void cacheDeviceGalleryFile(staged.file, userId || 'local');
       setStagedPhotos((prev) =>
-        [...prev, { ...staged, id: targetId }].slice(0, 8)
+        [...prev, { ...staged, id: targetId }].slice(0, MAX_CHAT_MULTI_PHOTOS)
       );
     } catch {
       onToast?.('この写真は読み込めませんでした。別の写真を選んでください');
@@ -204,7 +205,7 @@ export function TelegramAttachSheetModal({
           void sendPhotoBatch([item]);
           return;
         }
-        setStagedPhotos((prev) => [...prev, item].slice(0, 8));
+        setStagedPhotos((prev) => [...prev, item].slice(0, MAX_CHAT_MULTI_PHOTOS));
       },
       onDeniedOrError: (message) => {
         onToast?.(message);
@@ -213,7 +214,7 @@ export function TelegramAttachSheetModal({
   };
 
   const handleStageGalleryFiles = async (e: React.ChangeEvent<HTMLInputElement>, fromCamera = false) => {
-    const files = Array.from(e.target.files ?? []).slice(0, 6);
+    const files = Array.from(e.target.files ?? []).slice(0, MAX_CHAT_MULTI_PHOTOS);
     e.target.value = '';
     if (files.length === 0) return;
     setStagedUploadError(null);
@@ -261,7 +262,7 @@ export function TelegramAttachSheetModal({
         await sendPhotoBatch(nextPhotos);
         return;
       }
-      setStagedPhotos((prev) => [...prev, ...nextPhotos].slice(0, 8));
+      setStagedPhotos((prev) => [...prev, ...nextPhotos].slice(0, MAX_CHAT_MULTI_PHOTOS));
     }
   };
 
@@ -270,7 +271,7 @@ export function TelegramAttachSheetModal({
   ) => {
     if (rawBatch.length === 0 || uploading) return;
     const captionTrim = caption.trim();
-    const batch = [...rawBatch];
+    const batch = rawBatch.slice(0, MAX_CHAT_MULTI_PHOTOS);
     const qMode = pendingQualityMode;
     const bundlePhotos = groupStagedPhotos && batch.length >= 2;
     if (onBeginPhotoUploads) {
@@ -325,16 +326,7 @@ export function TelegramAttachSheetModal({
                 mimeType: item.file.type || 'image/jpeg',
                 qualityMode: qMode,
                 onProgress: (pct) => {
-                  if (failedItems.length > 0) {
-          const errMsg = firstErr ?? '送信できませんでした。もう一度試してください';
-          setStagedPhotos(failedItems.map((it) => ({ ...it, previewUrl: URL.createObjectURL(it.file) })));
-          if (captionTrim) setCaption(captionTrim);
-          setStagedUploadError(errMsg);
-          onChangeTab('gallery');
-          onToast?.(errMsg);
-        }
-
-        if (bundlePhotos) {
+                  if (bundlePhotos) {
                     itemPcts[i] = Math.max(itemPcts[i], pct);
                     const avg = itemPcts.reduce((sum, v) => sum + v, 0) / batch.length;
                     onPhotoUploadProgress?.(bundleUploadId, scaleChatUploadProgress(avg));

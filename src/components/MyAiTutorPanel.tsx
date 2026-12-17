@@ -29,7 +29,6 @@ import type { ByokAiProvider } from '@/types/komanavi';
 
 const MAX_TUTOR_ATTACHMENTS = 4;
 const MAX_TUTOR_MEDIA_BYTES = 12 * 1024 * 1024; // 12MB
-const TUTOR_LOADING_DOTS = ['.', '..', '...', '..'] as const;
 
 function readBlobAsDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -119,7 +118,6 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
   // Always-open question input (never collapsible / never closable)
   const [qaInput, setQaInput] = useDraftText(tutorialActive ? '' : 'komanavi.tutor.' + (userId || 'local') + '.' + uni + '.' + courseCodeOrTitle);
   const [qaLoading, setQaLoading] = useState(false);
-  const [loadingDotIdx, setLoadingDotIdx] = useState(0);
   const [qaAnswer, setQaAnswer] = useState<string | null>(null);
   const [qaIsError, setQaIsError] = useState(false);
   const [apiKeyGateOpen, setApiKeyGateOpen] = useState(false);
@@ -198,17 +196,6 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
       showTransientHandoffNotice(`${res.app.label}を開きました`, false);
     }
   };
-
-  useEffect(() => {
-    if (!qaLoading) {
-      setLoadingDotIdx(0);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setLoadingDotIdx((prev) => (prev + 1) % TUTOR_LOADING_DOTS.length);
-    }, 280);
-    return () => window.clearInterval(timer);
-  }, [qaLoading]);
 
   // Multimodal attachments + Real-time voice recording
   const [attachments, setAttachments] = useState<TutorAttachmentItem[]>([]);
@@ -418,6 +405,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
 
     if (!hasUserApiKey && isMasterUser) {
       setQaIsError(false);
+      setQaAnswer(null);
       setQaLoading(true);
       setAttachError(null);
       const tipsContext = pastTips.slice(0, 4).join(' / ');
@@ -426,13 +414,15 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
           ? `\n添付資料: ${activeAttachments.map((a) => `${a.name} (${a.mimeType})`).join(', ')}`
           : '';
       const serverRes = await callMasterTutorServerFallback({
-        systemPrompt: `${uni}の講義学習をサポートする大学チューターです。簡潔な箇条書きと論理的な構成で回答してください。`,
+        systemPrompt: `${uni}の講義学習をサポートする大学チューターです。簡潔な箇条書きと論理的な構成で即座に回答してください。`,
         userPrompt:
           `科目: ${courseTitle}（担当: ${professor}）\n` +
           `評価基準: ${evalBreakdown}\n` +
           `試験・課題情報: ${examInfo}\n` +
           (tipsContext ? `対策傾向メモ: ${tipsContext}\n` : '') +
           `${attachmentSummary}\n受講生の質問: ${q}`,
+        fastTier: true,
+        maxOutputTokens: 1024,
       });
       setQaLoading(false);
       if (serverRes.ok && serverRes.text) {
@@ -449,6 +439,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
     const provider: ByokAiProvider = detected ?? byokProvider ?? cachedByokProvider ?? 'gemini';
 
     setQaIsError(false);
+    setQaAnswer(null);
     setQaLoading(true);
     setAttachError(null);
     const tipsContext = pastTips.slice(0, 4).join(' / ');
@@ -469,6 +460,14 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
         mediaType: att.mediaType,
         durationSec: att.durationSec,
       })),
+      fastTier: true,
+      maxOutputTokens: 1024,
+      onDelta: (partialText) => {
+        if (partialText) {
+          setQaIsError(false);
+          setQaAnswer(partialText);
+        }
+      },
     });
     setQaLoading(false);
 
@@ -670,7 +669,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
             }}
             className="px-3 py-1.5 kn-control bg-brand hover:bg-brand-hover text-white text-[11px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
           >
-            {qaLoading ? `応答中${TUTOR_LOADING_DOTS[loadingDotIdx]}` : '質問する'}
+            {qaLoading ? '応答中' : '質問する'}
           </button>
         </div>
       )}
@@ -714,15 +713,19 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
 
       {(hasUserApiKey || tutorialActive || isMasterUser) && (qaLoading || qaAnswer) && (
         <div className="kn-chat-grid-bg rounded-2xl p-3 anim-fade">
-          {qaLoading ? (
+          {qaLoading && !qaAnswer ? (
             <div
               role="status"
               aria-live="polite"
               aria-label="回答を生成中"
-              className="kn-chat-peer inline-flex items-center rounded-2xl rounded-tl-md px-3.5 py-2.5 min-w-[48px]"
+              className="kn-chat-peer inline-flex items-center gap-2 rounded-2xl rounded-tl-md px-3.5 py-2.5"
             >
-              <span className="font-num text-[16px] font-bold tracking-[0.14em] leading-none text-ink-primary">
-                {TUTOR_LOADING_DOTS[loadingDotIdx]}
+              <span
+                aria-hidden="true"
+                className="w-3.5 h-3.5 rounded-full border-2 border-[var(--kn-brand)] border-t-transparent animate-spin shrink-0"
+              />
+              <span className="text-[12.5px] font-semibold text-ink-secondary">
+                回答を作成しています
               </span>
             </div>
           ) : (

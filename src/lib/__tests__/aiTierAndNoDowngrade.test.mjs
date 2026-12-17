@@ -209,14 +209,17 @@ test('Static security & model contracts: zero save_byok_tips, CORS header presen
   const aiClientTs = fs.readFileSync(path.join(REPO_ROOT, 'src/lib/aiClient.ts'), 'utf8');
   assert.doesNotMatch(aiClientTs, /persistCourseTipsToSupabase|save_byok_tips|gemini-4-argon|gemini-2\.5-flash/);
 
-  // Verify BYOK Gemini thinking parts extraction, public model fallback, parameterized audio data URLs, and tutor . .. ... .. . animation
+  // Verify BYOK Gemini thinking parts extraction, public model fallback, streaming/fastTier speed optimizations, and no animated dots
   assert.match(aiClientTs, /gemini-3\.5-flash/);
   assert.match(aiClientTs, /gemini-flash-latest/);
+  assert.match(aiClientTs, /streamGenerateContent\?alt=sse/);
   assert.match(aiClientTs, /!p\?\.thought/);
   assert.match(aiClientTs, /\(\?:;\[\^;,=\]\+=\[\^;,\]\+\)\*;base64/);
 
   const tutorTsx = fs.readFileSync(path.join(REPO_ROOT, 'src/components/MyAiTutorPanel.tsx'), 'utf8');
-  assert.match(tutorTsx, /TUTOR_LOADING_DOTS\s*=\s*\['\.', '\.\.', '\.\.\.', '\.\.'\]/);
+  assert.equal(tutorTsx.includes('TUTOR_LOADING_DOTS'), false);
+  assert.match(tutorTsx, /fastTier:\s*true/);
+  assert.match(tutorTsx, /onDelta:/);
   assert.match(tutorTsx, /readCachedByokApiKey/);
   assert.match(tutorTsx, /aria-label="回答を生成中"/);
 });
@@ -303,4 +306,97 @@ test('callUserByokAi skips Gemini thought parts, falls back on 404 model, and pa
   assert.equal(calledUrls.length, 2);
   assert.equal(sentBody.contents[0].parts[1].inlineData.mimeType, 'audio/webm');
   assert.equal(sentBody.contents[0].parts[1].inlineData.data, 'SGVsbG8=');
+});
+
+test('callUserByokAi streams SSE deltas in fastTier and caches working model across calls', async () => {
+  const ts = (await import('typescript')).default;
+  const vm = (await import('node:vm')).default;
+  const source = fs.readFileSync(path.join(REPO_ROOT, 'src/lib/aiClient.ts'), 'utf8');
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  });
+  const calledUrls = [];
+  const mod = { exports: {} };
+  const encoder = new TextEncoder();
+
+  const makeSseStream = (chunks) =>
+    new ReadableStream({
+      start(controller) {
+        for (const c of chunks) {
+          controller.enqueue(encoder.encode(c));
+        }
+        controller.close();
+      },
+    });
+
+  vm.runInNewContext(outputText, {
+    module: mod,
+    exports: mod.exports,
+    require: (name) => {
+      if (name === '@/lib/supabase') return { isSupabaseConfigured: false, supabase: null };
+      if (name === './timetableMatcherCore') return { extractCoursesArrayFromJsonText: () => [] };
+      if (name === '@/lib/aiModelPolicy') {
+        return {
+          classifyQualityTier: () => 'standard',
+          evaluateCacheWriteGuard: () => ({ allowWrite: true, reason: 'no_ready_cache' }),
+          extractEdgeFunctionError: async () => ({ error: 'err' }),
+        };
+      }
+      if (name === './guestSession') return { buildGuestAiHeaders: async () => ({}) };
+      return {};
+    },
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    TextDecoder,
+    fetch: async (url) => {
+      calledUrls.push(String(url));
+      if (String(url).includes('gemini-3.1-flash-lite')) {
+        return {
+          ok: false,
+          status: 404,
+          json: async () => ({ error: { message: 'Model not found' } }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        body: makeSseStream([
+          'data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"secret"}]}}]}\n\n',
+          'data: {"candidates":[{"content":{"parts":[{"text":"重要"}]}}]}\n\n',
+          'data: {"candidates":[{"content":{"parts":[{"text":"ポイントです"}]}}]}\n\n',
+        ]),
+      };
+    },
+  });
+
+  const deltas = [];
+  const first = await mod.exports.callUserByokAi({
+    provider: 'gemini',
+    apiKey: 'AIzaSyStreamFastKey1234567890',
+    systemPrompt: 'sys',
+    userPrompt: 'hello',
+    fastTier: true,
+    onDelta: (acc) => deltas.push(acc),
+  });
+  assert.equal(first.ok, true);
+  assert.equal(first.modelUsed, 'gemini-3.5-flash-lite');
+  assert.equal(first.text, '重要ポイントです');
+  assert.deepEqual(deltas, ['重要', '重要ポイントです']);
+  assert.equal(calledUrls.length, 2);
+  assert.ok(calledUrls[1].includes('streamGenerateContent?alt=sse'));
+
+  // Second call with same key must immediately jump to cached working model in 1 request
+  calledUrls.length = 0;
+  const second = await mod.exports.callUserByokAi({
+    provider: 'gemini',
+    apiKey: 'AIzaSyStreamFastKey1234567890',
+    systemPrompt: 'sys',
+    userPrompt: 'follow up',
+    fastTier: true,
+    onDelta: () => {},
+  });
+  assert.equal(second.ok, true);
+  assert.equal(calledUrls.length, 1);
+  assert.ok(calledUrls[0].includes('gemini-3.5-flash-lite'));
 });

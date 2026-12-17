@@ -8,6 +8,8 @@ import { getGradeLabelsForUni } from '@/data/constants';
 import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
+import { TimedLocationShareModal } from '@/components/map/TimedLocationShareModal';
+import { type TimedLocationDurationMinutes } from '@/lib/timedLocationShare';
 import type { CampusMapData, UniversityName } from '@/types/komanavi';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 
@@ -48,7 +50,10 @@ interface InitialSetupModalProps {
   onReplaceTransitFavorites?: (stations: string[], lines: string[]) => void;
   onSetFirstPeriodReminder: (enabled: boolean) => void;
   onSetAcademicNoticePush: (enabled: boolean) => void;
-  onSetLocationSharing: (enabled: boolean) => void | Promise<void>;
+  onSetLocationSharing: (
+    enabled: boolean,
+    durationMinutes?: TimedLocationDurationMinutes
+  ) => boolean | void | Promise<boolean | void>;
   onCompleteSetup: (payload?: InitialSetupCompletionPayload) => void | Promise<void>;
   onToast?: (msg: string) => void;
 }
@@ -93,13 +98,20 @@ export function InitialSetupModal({
   const [draftYear, setDraftYear] = useState('');
   const [draftFirstPeriodReminder, setDraftFirstPeriodReminder] = useState(true);
   const [draftLocationSharing, setDraftLocationSharing] = useState(locationSharing);
+  const [locationDisclosureOpen, setLocationDisclosureOpen] = useState(false);
+  const [locationDuration, setLocationDuration] = useState<TimedLocationDurationMinutes>(60);
+  const [locationStarting, setLocationStarting] = useState(false);
   const [step1Error, setStep1Error] = useState<string | null>(null);
   const [step2Error, setStep2Error] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const initialized = useRef(false);
   useEffect(() => {
-    if (!open) { initialized.current = false; return; }
+    if (!open) {
+      initialized.current = false;
+      setLocationDisclosureOpen(false);
+      return;
+    }
     if (initialized.current) return;
     initialized.current = true;
     setStep(1);
@@ -111,6 +123,8 @@ export function InitialSetupModal({
     setDraftYear('');
     setDraftFirstPeriodReminder(true);
     setDraftLocationSharing(locationSharing);
+    setLocationDisclosureOpen(false);
+    setLocationStarting(false);
     setStep1Error(null);
     setStep2Error(null);
     setSaving(false);
@@ -226,8 +240,13 @@ export function InitialSetupModal({
     }
     setSaving(true);
     try {
+      let effectiveLocationSharing = draftLocationSharing;
       if (!isGuest && FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation && draftLocationSharing !== locationSharing) {
-        await onSetLocationSharing(draftLocationSharing);
+        const result = await onSetLocationSharing(draftLocationSharing, locationDuration);
+        if (draftLocationSharing && result === false) {
+          effectiveLocationSharing = false;
+          setDraftLocationSharing(false);
+        }
       }
       await onCompleteSetup({
         faculty: draftFaculty,
@@ -237,7 +256,7 @@ export function InitialSetupModal({
         favoriteLines: draftLines,
         firstPeriodReminder: draftFirstPeriodReminder,
         academicNoticePush,
-        locationSharing: draftLocationSharing,
+        locationSharing: effectiveLocationSharing,
       });
     } finally {
       setSaving(false);
@@ -606,7 +625,14 @@ export function InitialSetupModal({
                         role="switch"
                         aria-checked={draftLocationSharing}
                         aria-label="近くの友だち表示・位置共有"
-                        onClick={() => setDraftLocationSharing((v) => !v)}
+                        disabled={locationStarting}
+                        onClick={() => {
+                          if (!draftLocationSharing) {
+                            setLocationDisclosureOpen(true);
+                            return;
+                          }
+                          setDraftLocationSharing(false);
+                        }}
                         className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
                           draftLocationSharing ? 'bg-[var(--kn-status-success)]' : 'bg-[var(--kn-border-strong)]'
                         }`}
@@ -687,6 +713,32 @@ export function InitialSetupModal({
           </div>
         </div>
       </div>
+
+      <TimedLocationShareModal
+        open={locationDisclosureOpen}
+        campusLabel={activeCampusName || selectedCampus || assignedCampus || uni}
+        radiusLabel="500m"
+        selectedDuration={locationDuration}
+        onSelectDuration={setLocationDuration}
+        starting={locationStarting}
+        onClose={() => {
+          if (!locationStarting) setLocationDisclosureOpen(false);
+        }}
+        onConfirm={async (duration) => {
+          setLocationStarting(true);
+          try {
+            const granted = await onSetLocationSharing(true, duration);
+            if (granted !== false) {
+              setDraftLocationSharing(true);
+            } else {
+              setDraftLocationSharing(false);
+            }
+          } finally {
+            setLocationStarting(false);
+            setLocationDisclosureOpen(false);
+          }
+        }}
+      />
 
     </ModalPortal>
   );

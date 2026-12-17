@@ -219,7 +219,14 @@ interface TimetableChapterProps {
     courses: Omit<TimetableCourse, 'id'>[],
     matchedCatalogItems?: CourseCatalogItem[]
   ) => Promise<boolean>;
+  remoteSynced?: boolean;
   onUpdateCourse: (courseId: string, patch: Partial<TimetableCourse>) => void;
+  onSwapCourses?: (
+    firstId: string,
+    firstPatch: Partial<TimetableCourse>,
+    secondId: string,
+    secondPatch: Partial<TimetableCourse>
+  ) => void;
   onAddReview: (courseId: string, text: string) => void;
   onAddCourseReview?: (
     courseCode: string,
@@ -379,6 +386,11 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   const [enabledPlans, setEnabledPlans] = useState<PlanCode[]>(() =>
     (props.plans.C ?? []).length > 0 || props.activePlan === 'C' ? ['A', 'B', 'C'] : ['A', 'B']
   );
+  useEffect(() => {
+    if ((props.plans.C ?? []).length > 0 || props.activePlan === 'C') {
+      setEnabledPlans((prev) => (prev.includes('C') ? prev : ['A', 'B', 'C']));
+    }
+  }, [props.plans.C, props.activePlan]);
   const [detailCourseId, setDetailCourseId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<CourseDetailTab>('manage');
   const pendingTutorialTabRef = useRef<CourseDetailTab | null>(null);
@@ -412,6 +424,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     plans: props.plans,
     activePlan: props.activePlan,
     tutorialActive: props.tutorialActive,
+    remoteSynced: props.isGuest ? true : props.remoteSynced !== false,
     onSyncCourseAbsence: props.onUpdateCourse,
   });
   const [reviewWriteOpen, setReviewWriteOpen] = useState(false);
@@ -612,9 +625,18 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         }
 
         void hapticLight();
-        propsRef.current.onUpdateCourse(dragged.id, { day: targetDay, period: targetPeriod });
-        if (occupant) {
-          propsRef.current.onUpdateCourse(occupant.id, { day: dragged.day, period: dragged.period });
+        if (occupant && propsRef.current.onSwapCourses) {
+          propsRef.current.onSwapCourses(
+            dragged.id,
+            { day: targetDay, period: targetPeriod },
+            occupant.id,
+            { day: dragged.day, period: dragged.period }
+          );
+        } else {
+          propsRef.current.onUpdateCourse(dragged.id, { day: targetDay, period: targetPeriod });
+          if (occupant) {
+            propsRef.current.onUpdateCourse(occupant.id, { day: dragged.day, period: dragged.period });
+          }
         }
 
         setTtDropBounceId(dragged.id);
@@ -1600,10 +1622,10 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   };
 
   useEffect(() => {
-    if (!activeCourse || resolvedExamTips.length >= 8 || examTipsRefreshing) return;
+    if (!activeCourse || detailTab !== 'ai' || resolvedExamTips.length >= 8 || examTipsRefreshing) return;
     void handleRefreshLinkedExamTips(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeCourse?.id, activeCourseCacheKey]);
+  }, [activeCourse?.id, activeCourseCacheKey, detailTab]);
 
   const summaryCourseTitle = linkedCatalog?.title ?? activeCourse?.name;
   const summaryProfessor = linkedCatalog?.professor ?? activeCourse?.prof;

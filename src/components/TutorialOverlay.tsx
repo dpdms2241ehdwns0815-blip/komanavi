@@ -5,6 +5,7 @@ import { DOODLE_LIST } from '@/data/constants';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
 import { GUEST_TUTORIAL_STEP_META } from '@/data/tutorialStepMeta';
+import { useOverlayLock } from '@/lib/overlayNavigation';
 import { getTutorialChapterDirection } from '@/lib/tutorialTransitionMachine';
 
 export interface TutorialSubAction {
@@ -1090,6 +1091,7 @@ export function TutorialLiveCoachHud({
   onRecoverStepContext,
   onSkip,
 }: TutorialLiveCoachHudProps) {
+  useOverlayLock(true, onSkip, { blockSwipe: false });
   const effectiveSteps = useMemo(
     () => steps ?? getInteractiveTutorialSteps(isGuest),
     [steps, isGuest]

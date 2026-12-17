@@ -325,6 +325,8 @@ export function OnboardingView(props: OnboardingViewProps) {
   useOverlayLock(forgotPwOpen, () => setForgotPwOpen(false));
   useOverlayLock(permModalOpen, () => setPermModalOpen(false));
   useOverlayLock(Boolean(legalModalTab), () => setLegalModalTab(null));
+  useOverlayLock(otpVerifiedPopupOpen, () => setOtpVerifiedPopupOpen(false));
+  useOverlayLock(defaultIconNoticeIdx !== null, () => setDefaultIconNoticeIdx(null));
 
   const setAppPermValue = useCallback(
     (k: OsPermissionKey, allow: boolean) => {
@@ -1076,6 +1078,10 @@ export function OnboardingView(props: OnboardingViewProps) {
               onClick={() => {
                 if (!isFreshmanTrack) return;
                 setSignupTrack('current_student');
+                setAdmissionYear((prev) => (prev === String(PROVISIONAL_INTAKE_YEAR) ? '' : prev));
+                setAdmissionYearError(null);
+                setCertImageDataUrl(null);
+                setCertImageName(null);
                 setOtpSent(false);
                 setOtpVerified(false);
                 setOtp('');
@@ -2258,7 +2264,9 @@ export function OnboardingView(props: OnboardingViewProps) {
                 メール認証が完了しました
               </h3>
               <p className="mt-2 text-[13px] text-[var(--kn-text-secondary)] leading-relaxed">
-                パスワードを設定して登録を完了してください
+                {isFreshmanTrack
+                  ? 'パスワードと合格通知書を設定して仮登録を完了してください'
+                  : 'パスワードを設定して登録を完了してください'}
               </p>
               <button
                 type="button"

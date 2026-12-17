@@ -268,7 +268,8 @@ interface HomeBoardChapterProps {
     authorLabel: string,
     meta?: { postId?: string; authorId?: string | null; isAnon?: boolean }
   ) => void;
-  onUnblockAuthor?: (authorKey: string) => Promise<void> | void;
+  blockedPostIds?: string[];
+  onUnblockAuthor?: (authorKey: string) => Promise<boolean | void> | boolean | void;
   onDeletePost?: (postId: string) => void;
   onDeleteComment?: (postId: string, commentId: string) => void;
   onVoteComment?: (postId: string, commentId: string, dir: 'up' | 'down') => void;
@@ -951,6 +952,16 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const { externalOpenPostId, onClearExternalOpenPostId, externalOpenNoticeTarget, onClearExternalOpenNoticeTarget } = props;
 
   useEffect(() => {
+    const onPostIdResolved = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ tempId?: string; realId?: string }>).detail;
+      if (!detail?.tempId || !detail?.realId) return;
+      setDetailPostId((cur) => (cur === detail.tempId ? detail.realId! : cur));
+    };
+    window.addEventListener('komanavi-post-id-resolved', onPostIdResolved);
+    return () => window.removeEventListener('komanavi-post-id-resolved', onPostIdResolved);
+  }, []);
+
+  useEffect(() => {
     if (!externalOpenPostId) return;
     setActiveNotice(null);
     setShowCompose(false);
@@ -1334,9 +1345,16 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     () => new Set((props.blockedAuthors ?? []).filter((b) => b && b !== '匿名')),
     [props.blockedAuthors]
   );
+  const blockedPostIdSet = useMemo(
+    () => new Set((props.blockedPostIds ?? []).filter(Boolean)),
+    [props.blockedPostIds]
+  );
   const isPostAuthorBlocked = useCallback(
-    (p: PostItem) => blockedSet.has(p.author) || Boolean(p.authorId && blockedSet.has(p.authorId)),
-    [blockedSet]
+    (p: PostItem) =>
+      blockedPostIdSet.has(p.id) ||
+      blockedSet.has(p.author) ||
+      Boolean(p.authorId && blockedSet.has(p.authorId)),
+    [blockedPostIdSet, blockedSet]
   );
   const officialBoardSet = useMemo(() => new Set<string>(OFFICIAL_BOARDS), []);
   const isMinorBoardName = (boardName: string): boolean => {
@@ -5342,7 +5360,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                   onClick: () => {
                     setCardActionMenuId(null);
                     setPendingConfirm({
-                      title: `${p.author}さんをブロックしますか？`,
+                      title:
+                        p.anon || p.author === '匿名'
+                          ? 'この投稿者をブロックしますか？'
+                          : `${p.author}さんをブロックしますか？`,
                       message: '今後この投稿者の投稿は表示されなくなります。',
                       confirmLabel: 'ブロックする',
                       danger: true,
@@ -5513,8 +5534,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         <button
                           type="button"
                           onClick={() => {
-                            void props.onUnblockAuthor?.(key);
-                            props.onToast('ブロックを解除しました');
+                            void Promise.resolve(props.onUnblockAuthor?.(key)).then((ok) => {
+                              if (ok !== false) {
+                                props.onToast('ブロックを解除しました');
+                              }
+                            });
                           }}
                           className="px-3 py-1.5 rounded-[12px] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[12px] font-bold text-[var(--kn-text-primary)] shrink-0 smooth-tap"
                         >

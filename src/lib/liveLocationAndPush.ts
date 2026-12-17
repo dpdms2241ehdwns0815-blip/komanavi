@@ -435,6 +435,7 @@ export type SocialPushEventType =
   | 'post_comment'
   | 'feed_comment'
   | 'group_join'
+  | 'group_approved'
   | 'group_event'
   | 'post_like'
   | 'support_reply';

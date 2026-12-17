@@ -877,7 +877,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
       const staged = await prepareStagedChatPhoto(file, 'dev');
       void cacheDeviceGalleryFile(staged.file, props.userId || 'local');
       setTgStagedPhotos((prev) =>
-        [...prev, { ...staged, id: targetId }].slice(0, 8)
+        [...prev, { ...staged, id: targetId }].slice(0, 6)
       );
     } catch {
       props.onToast?.('画像の形式変換に失敗しました（別の写真をお試しください）');
@@ -897,7 +897,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
           void sendTgPhotoBatch([item]);
           return;
         }
-        setTgStagedPhotos((prev) => [...prev, item].slice(0, 8));
+        setTgStagedPhotos((prev) => [...prev, item].slice(0, 6));
       },
       onDeniedOrError: (message) => {
         notifyChatToast(message);
@@ -1476,7 +1476,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         await sendTgPhotoBatch(valid);
         return;
       }
-      setTgStagedPhotos((prev) => [...prev, ...valid].slice(0, 8));
+      setTgStagedPhotos((prev) => [...prev, ...valid].slice(0, 6));
       setTgAttachTab('gallery');
     }
   };

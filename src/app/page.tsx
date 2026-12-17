@@ -49,6 +49,7 @@ import { cycleFleaPostStatus } from '@/lib/boardPostMeta';
 import { syncAndroidDeviceSystemFont } from '@/lib/nativeDeviceFont';
 import { clearAppInstallAnchor, setAppInstallAnchorIso } from '@/lib/universityNoticeService';
 import {
+  applyHiddenPostIds,
   blockAuthorRemote,
   blockPostAuthorRemote,
   clearBlockedAuthorsRemote,
@@ -57,7 +58,9 @@ import {
   fetchBlockedAuthorsRemote,
   fetchLiveKomaThreads,
   fetchMyStatusNoteRemote,
+  loadHiddenPostIds,
   markLiveOneTimePhotoOpenedRemote,
+  saveHiddenPostIds,
   sendLiveKomaMessageRemote,
   syncKomaPhotosToStorage,
   uploadImageToBucket,
@@ -94,7 +97,7 @@ import {
 import { getClassHours } from '@/data/classHours';
 import { clearTimetableWidgetSnapshot, requestRealOsPermission, scheduleFirstPeriodReminder } from '@/lib/native';
 import { cancelAllTaskReminderNotifications } from '@/lib/taskNotifications';
-import { checkRealOsPermissions, openNativeAppSettings, requestAllSignupPermissions } from '@/lib/nativePermissions';
+import { checkRealOsPermissions, openNativeAppSettings } from '@/lib/nativePermissions';
 import {
   consumeTalkRequestAtomic,
   fetchReviewRewardStatus,
@@ -434,6 +437,10 @@ function KomaNaviAppPageInner() {
   const [acJpUpgradeDeadline, setAcJpUpgradeDeadline] = useState<string | null>(null);
   const [acJpUpgradeModalOpen, setAcJpUpgradeModalOpen] = useState(false);
   const [acJpUpgradeReason, setAcJpUpgradeReason] = useState<string | null>(null);
+  const [hiddenPostIds, setHiddenPostIds] = useState<string[]>([]);
+  const [blockedAnonPostIds, setBlockedAnonPostIds] = useState<string[]>([]);
+  const hiddenPostIdsRef = useRef<string[]>(hiddenPostIds);
+  hiddenPostIdsRef.current = hiddenPostIds;
   const provisionalReadOnly = useMemo(
     () => isProvisionalReadOnly(verificationTier, provisionalStatus, acJpUpgradeDeadline),
     [verificationTier, provisionalStatus, acJpUpgradeDeadline]
@@ -1325,15 +1332,21 @@ function KomaNaviAppPageInner() {
     const qaSeedMod = IS_DEMO_SEED_ENABLED ? await import('@/data/seed') : null;
     if (remote.boardDirectory.length > 0) setBoardDirectory(remote.boardDirectory);
     setRemoteNotices(remote.notices);
+    const persistedHiddenIds = loadHiddenPostIds(uid);
+    hiddenPostIdsRef.current = persistedHiddenIds;
+    setHiddenPostIds(persistedHiddenIds);
     setPosts((prev) =>
-      mergeBoardPostsState({
-        incoming: remote.posts,
-        previous: prev,
-        source: 'remote',
-        hasSession: true,
-        allowDemoSeed: false,
-        blockedAuthors: normalizedBlocked,
-      })
+      applyHiddenPostIds(
+        mergeBoardPostsState({
+          incoming: remote.posts,
+          previous: prev,
+          source: 'remote',
+          hasSession: true,
+          allowDemoSeed: false,
+          blockedAuthors: normalizedBlocked,
+        }),
+        persistedHiddenIds
+      )
     );
     if (IS_DEMO_SEED_ENABLED && qaSeedMod) {
       setFriendNotes((prev) => mergeQaDemoById(prev, qaSeedMod.INITIAL_FRIEND_NOTES));
@@ -2535,14 +2548,14 @@ function KomaNaviAppPageInner() {
   }, [isGuest, permPush, firstPeriodReminder, academicNoticePush, conveniencePushPrefs, sessionUserId, email]);
 
   useEffect(() => {
-    if (!onboarded) return;
+    if (!onboarded || tutorialLiveActive) return;
     syncTimetableWidgetSnapshot({
       universityName: uni,
       faculty,
       activePlan,
       courses: plans[activePlan] ?? [],
     });
-  }, [onboarded, uni, faculty, activePlan, plans]);
+  }, [onboarded, tutorialLiveActive, uni, faculty, activePlan, plans]);
 
   const isMasterEmail = isAdminUser;
   const allowQaLocalDemo = IS_DEMO_SEED_ENABLED;
@@ -2689,6 +2702,184 @@ function KomaNaviAppPageInner() {
     if (!sessionUserId) return;
     void prewarmRecentPrivateChatThumbsFromDisk(sessionUserId, 240);
   }, [sessionUserId]);
+  const hiddenPostsScope = isGuest ? 'guest' : sessionUserId || email || 'local';
+  useEffect(() => {
+    const loaded = loadHiddenPostIds(hiddenPostsScope);
+    hiddenPostIdsRef.current = loaded;
+    setHiddenPostIds(loaded);
+    if (loaded.length > 0) {
+      setPosts((prev) => applyHiddenPostIds(prev, loaded));
+    }
+  }, [hiddenPostsScope, setPosts]);
+
+  const pendingPersistedRef = useRef<{
+    snapshot: import('@/lib/komanaviService').PersistedAppState;
+    scope: string | null;
+  } | null>(null);
+  const persistTimerRef = useRef<number | null>(null);
+  const suppressEntryPopupOnLogoutRef = useRef(false);
+
+  const cancelPendingPersistedState = useCallback(() => {
+    if (persistTimerRef.current !== null) {
+      window.clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = null;
+    }
+    pendingPersistedRef.current = null;
+  }, []);
+
+  // Unified account-exit reset shared across logout, forced session expiration, and account deletion.
+  // Guarantees no authenticated shell, profile/timetable state, or native 1st-period reminder leaks across sessions.
+  const resetAllUserState = useCallback(
+    (reason: 'logout' | 'session_expired' | 'delete_account') => {
+      if (remotePrefsSyncTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(remotePrefsSyncTimerRef.current);
+        remotePrefsSyncTimerRef.current = null;
+        pendingRemotePrefsRef.current = null;
+      }
+      lastSyncedRemotePrefsJsonRef.current = '';
+      explicitCampusOverrideRef.current = false;
+      remoteUserRowExistsRef.current = false;
+      lastSyncedProfileUidRef.current = null;
+      pendingProfileFieldLockRef.current = { uid: '' };
+      adminPreviewUniRef.current = null;
+      cancelPendingPersistedState();
+      void scheduleFirstPeriodReminder(false);
+
+      setShowMyPage(false);
+      setOnboarded(false);
+      setIsGuest(false);
+      isGuestRef.current = false;
+      setSessionUserId(null);
+      setIsAdminUser(false);
+      setEmail('');
+      setNickname('');
+      setDoodleIdx(0);
+      setCustomPhotoUrl(null);
+      setFaculty('');
+      setYear('');
+      setAccountRoleMode('student');
+      setActivePlan('A');
+      setActiveChapter(0);
+      setActiveDmId(null);
+      setTutorialSeen(false);
+      setTutorialCompletedSteps([]);
+      setDismissedTips([]);
+      setRemoteSynced(false);
+      setRemotePlanIds({});
+      setSemesterArchives([]);
+      setGraduationSettings(INITIAL_GRADUATION_SETTINGS);
+      setVerificationTier('verified_student');
+      setProvisionalStatus('approved');
+      setAcJpUpgradeDeadline(null);
+      setOfficialAccountVerified(false);
+      setExp(0);
+      setPeerDriftPts(0);
+      setPurchasedLikes(0);
+      setWelcomePackPurchased(false);
+      setLastRankDelta('steady');
+      setDailyLikesUsed(0);
+      setMySpecs({
+        birthplace: '',
+        mbti: '未設定',
+        holiday: '',
+        meetPref: '',
+        bio: '',
+      });
+      setMyPrivateCustomCards([]);
+      setMyPhotos([]);
+      setMyKonomiCards([]);
+      setMyQaAnswers([]);
+      setKomaGenderSelf('非公開');
+      setKomaPurposeBadge('学内交流');
+      setKomaShowGender(true);
+      setKomaShowFaculty(true);
+      setKomaShowGrade(true);
+      setCafeteriaPrefs({ ...DEFAULT_CAFETERIA_USER_PREFS });
+      setConveniencePushPrefs({ ...DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS });
+      setPosts([]);
+      setPlans({ A: [], B: [], C: [] });
+      setKomaProfiles([]);
+      setKomaThreads([]);
+      setIncomingIcebreakerRequests([]);
+      setMyNote('');
+      setMyNoteRemaining(0);
+      setMyNoteExpiresAt(null);
+      setReadNoteIds([]);
+      setFriendNotes([]);
+      setDmThreads([]);
+      setBlockedAuthors([]);
+      setBlockedAnonPostIds([]);
+      setHiddenPostIds([]);
+      hiddenPostIdsRef.current = [];
+      setRemoteNotices([]);
+      setLiveCancelNoticeRows([]);
+      setNotifications(getInitialReleaseNotifications());
+      setPermLocation(false);
+      setSharingAccount(null);
+      saveByokApiKey('');
+      guestPlansBeforeAuthRef.current.wasGuest = false;
+      if (reason === 'logout' || reason === 'session_expired') {
+        suppressEntryPopupOnLogoutRef.current = true;
+        setAuthPrefill((prev) => ({ seq: prev.seq + 1, mode: 'login', signupStep: 1 }));
+      }
+    },
+    [
+      setShowMyPage,
+      setOnboarded,
+      setIsGuest,
+      setSessionUserId,
+      setIsAdminUser,
+      setEmail,
+      setNickname,
+      setDoodleIdx,
+      setCustomPhotoUrl,
+      setFaculty,
+      setYear,
+      setAccountRoleMode,
+      setActivePlan,
+      setActiveDmId,
+      setRemotePlanIds,
+      setSemesterArchives,
+      setGraduationSettings,
+      setOfficialAccountVerified,
+      setExp,
+      setPeerDriftPts,
+      setPurchasedLikes,
+      setWelcomePackPurchased,
+      setLastRankDelta,
+      setDailyLikesUsed,
+      setMySpecs,
+      setMyPrivateCustomCards,
+      setMyPhotos,
+      setMyKonomiCards,
+      setMyQaAnswers,
+      setKomaGenderSelf,
+      setKomaPurposeBadge,
+      setKomaShowGender,
+      setKomaShowFaculty,
+      setKomaShowGrade,
+      setPosts,
+      setPlans,
+      setKomaProfiles,
+      setKomaThreads,
+      setMyNote,
+      setMyNoteRemaining,
+      setMyNoteExpiresAt,
+      setReadNoteIds,
+      setFriendNotes,
+      setDmThreads,
+      setBlockedAuthors,
+      setRemoteNotices,
+      setLiveCancelNoticeRows,
+      setNotifications,
+      setPermLocation,
+      setCafeteriaPrefs,
+      setConveniencePushPrefs,
+      cancelPendingPersistedState,
+      saveByokApiKey,
+    ]
+  );
+
   useSupabaseSessionSync({
     uni,
     isGuest,
@@ -2709,6 +2900,7 @@ function KomaNaviAppPageInner() {
     setRemotePlanIds,
     setBlockedAuthors,
     setIsAdminUser,
+    onSessionExpiredReset: () => resetAllUserState('session_expired'),
   });
 
   useEffect(() => {
@@ -2787,21 +2979,6 @@ function KomaNaviAppPageInner() {
     setNickname,
     setPlans,
   ]);
-
-  const pendingPersistedRef = useRef<{
-    snapshot: import('@/lib/komanaviService').PersistedAppState;
-    scope: string | null;
-  } | null>(null);
-  const persistTimerRef = useRef<number | null>(null);
-  const suppressEntryPopupOnLogoutRef = useRef(false);
-
-  const cancelPendingPersistedState = useCallback(() => {
-    if (persistTimerRef.current !== null) {
-      window.clearTimeout(persistTimerRef.current);
-      persistTimerRef.current = null;
-    }
-    pendingPersistedRef.current = null;
-  }, []);
 
   const flushPendingPersistedState = useCallback(() => {
     if (persistTimerRef.current !== null) {
@@ -3527,10 +3704,11 @@ function KomaNaviAppPageInner() {
 
   const handleRefreshHomeBoards = useCallback(async () => {
     await refreshLiveTransit();
+    const persistedHidden = hiddenPostIdsRef.current;
     if (isGuest) {
       const guestPosts = await fetchGuestBoardList(getUniversityId(uni));
       if (guestPosts.length > 0) {
-        setPosts(guestPosts);
+        setPosts(applyHiddenPostIds(guestPosts, persistedHidden));
       }
       return;
     }
@@ -3540,9 +3718,9 @@ function KomaNaviAppPageInner() {
       const livePosts = await fetchLiveBoardPosts(getUniversityId(uni));
       if (IS_DEMO_SEED_ENABLED) {
         const seedMod = await import('@/data/seed');
-        setPosts(mergeQaDemoById(livePosts, seedMod.INITIAL_POSTS));
+        setPosts(applyHiddenPostIds(mergeQaDemoById(livePosts, seedMod.INITIAL_POSTS), persistedHidden));
       } else if (livePosts.length > 0) {
-        setPosts(livePosts);
+        setPosts(applyHiddenPostIds(livePosts, persistedHidden));
       }
     }
   }, [isGuest, refreshLiveTransit, sessionUserId, syncFromSupabase, uni, setPosts]);
@@ -4468,6 +4646,7 @@ function KomaNaviAppPageInner() {
                   posts={posts}
                   isLoadingFeed={remoteSyncInFlight && posts.length === 0}
                   blockedAuthors={blockedAuthors}
+                  blockedPostIds={blockedAnonPostIds}
                   showDelayedTip={!showTutorial && !tutorialLiveActive && onboarded && activeChapter === 0 && !dismissedTips.includes('board_modal_v1')}
                   onDismissTip={() => {
                     if (!dismissedTips.includes('board_modal_v1')) {
@@ -4655,7 +4834,8 @@ function KomaNaviAppPageInner() {
                       if (IS_DEMO_SEED_ENABLED && !isGuest) {
                         if (meta?.isAnon || authorLabel === '匿名') {
                           if (meta?.postId) {
-                            setPosts((prev) => prev.map((p) => (p.id === meta.postId ? { ...p, hidden: true } : p)));
+                            const targetId = meta.postId;
+                            setBlockedAnonPostIds((prev) => (prev.includes(targetId) ? prev : [...prev, targetId]));
                           }
                           return;
                         }
@@ -4669,12 +4849,21 @@ function KomaNaviAppPageInner() {
                     if (meta?.isAnon || authorLabel === '匿名') {
                       const targetPostId = meta?.postId;
                       if (!targetPostId) return;
-                      setPosts((prev) => prev.map((p) => (p.id === targetPostId ? { ...p, hidden: true } : p)));
+                      const captureUid = sessionUserId;
+                      setBlockedAnonPostIds((prev) => (prev.includes(targetPostId) ? prev : [...prev, targetPostId]));
                       if (UUID_RE.test(targetPostId)) {
-                        void blockPostAuthorRemote(targetPostId).catch((error) => {
-                          setPosts((prev) => prev.map((p) => (p.id === targetPostId ? { ...p, hidden: false } : p)));
-                          showToast(error instanceof Error ? error.message : 'ブロックを保存できませんでした');
-                        });
+                        void blockPostAuthorRemote(targetPostId)
+                          .then(async () => {
+                            if (sessionUserIdRef.current !== captureUid) return;
+                            const latestBlocked = await fetchBlockedAuthorsRemote(captureUid);
+                            if (sessionUserIdRef.current === captureUid && latestBlocked.length > 0) {
+                              setBlockedAuthors((prev) => Array.from(new Set([...prev, ...latestBlocked])));
+                            }
+                          })
+                          .catch((error) => {
+                            setBlockedAnonPostIds((prev) => prev.filter((id) => id !== targetPostId));
+                            showToast(error instanceof Error ? error.message : 'ブロックを保存できませんでした');
+                          });
                       }
                       return;
                     }
@@ -4691,19 +4880,21 @@ function KomaNaviAppPageInner() {
                     });
                   }}
                   onUnblockAuthor={async (authorKey) => {
-                    const prevBlocked = blockedAuthors;
-                    setBlockedAuthors((prev) => prev.filter((id) => id !== authorKey));
-                    setPosts((prev) =>
-                      prev.map((p) =>
-                        p.authorId === authorKey || p.author === authorKey ? { ...p, hidden: false } : p
-                      )
-                    );
-                    if (!sessionUserId || !UUID_RE.test(authorKey)) return;
-                    const ok = await unblockUserRemote(authorKey);
+                    let removed = false;
+                    setBlockedAuthors((prev) => {
+                      removed = prev.includes(authorKey);
+                      return prev.filter((id) => id !== authorKey);
+                    });
+                    if (!sessionUserId) return true;
+                    const ok = await unblockUserRemote(authorKey, sessionUserId);
                     if (!ok) {
-                      setBlockedAuthors(prevBlocked);
+                      if (removed) {
+                        setBlockedAuthors((prev) => (prev.includes(authorKey) ? prev : [...prev, authorKey]));
+                      }
                       showToast('ブロック解除に失敗しました。もう一度試してください');
+                      return false;
                     }
+                    return true;
                   }}
                   onOpenCourseSearch={(q) => {
                     setCourseSearchQuery(q ?? '');
@@ -4916,12 +5107,22 @@ function KomaNaviAppPageInner() {
                       return;
                     }
                     const tempId = `c_${Date.now()}`;
-                    let computedIsOp = false;
-                    let computedLabel = '匿名';
                     const formattedBody = replyToLabel ? `@${replyToLabel} ${text}` : text;
                     const myRankLabel = formatCommunityRankLabel(exp, uni, peerDriftPts);
                     const targetPost = posts.find((x) => x.id === postId);
                     const nowIso = new Date().toISOString();
+                    // Compute OP/anonymous index synchronously from current posts snapshot
+                    // before calling setPosts (avoids React 19 batched updater mutation race).
+                    const computedIsOp = Boolean(targetPost?.isMine);
+                    const prevMyAnonIndex = targetPost?.myAnonIndex;
+                    const maxAnon = (targetPost?.comments ?? []).reduce(
+                      (mx, c) => Math.max(mx, c.anonNum ?? 0),
+                      0
+                    );
+                    const computedAnonNum = computedIsOp ? undefined : (prevMyAnonIndex ?? maxAnon + 1);
+                    const computedLabel = computedIsOp ? '匿名 · 主' : `匿名${computedAnonNum}`;
+                    const remoteAnonLabel = computedIsOp ? '主' : computedLabel;
+                    const captureUserId = sessionUserId;
                     if (targetPost && !targetPost.isMine) {
                       setNotifications((prev) => [
                         {
@@ -4941,10 +5142,7 @@ function KomaNaviAppPageInner() {
                     setPosts((prev) =>
                       prev.map((p) => {
                         if (p.id !== postId) return p;
-                        const isOp = Boolean(p.isMine);
-                        computedIsOp = isOp;
-                        if (isOp) {
-                          computedLabel = '匿名 · 主';
+                        if (computedIsOp) {
                           return {
                             ...p,
                             comments: [
@@ -4963,19 +5161,16 @@ function KomaNaviAppPageInner() {
                             ],
                           };
                         }
-                        const maxAnon = p.comments.reduce((mx, c) => Math.max(mx, c.anonNum ?? 0), 0);
-                        const myNum = p.myAnonIndex ?? maxAnon + 1;
-                        computedLabel = `匿名${myNum}`;
                         return {
                           ...p,
-                          myAnonIndex: myNum,
+                          myAnonIndex: computedAnonNum,
                           comments: [
                             ...p.comments,
                             {
                               id: tempId,
                               author: computedLabel,
                               authorRankBadge: myRankLabel,
-                              anonNum: myNum,
+                              anonNum: computedAnonNum,
                               isMine: true,
                               ...(replyToLabel ? { replyToLabel } : {}),
                               text,
@@ -4987,28 +5182,52 @@ function KomaNaviAppPageInner() {
                       })
                     );
                     setExp((v) => v + 5);
-                    if (sessionUserId && UUID_RE.test(postId)) {
-                      void addRemotePostComment({
-                        postId,
-                        userId: sessionUserId,
-                        isAnonymous: true,
-                        anonLabel: computedIsOp ? '主' : computedLabel,
-                        body: formattedBody,
-                      }).then((created) => {
-                        if (!created) return;
+                    if (captureUserId && UUID_RE.test(postId)) {
+                      const rollbackOptimisticComment = () => {
                         setPosts((prev) =>
                           prev.map((p) =>
                             p.id === postId
                               ? {
                                   ...p,
-                                  comments: p.comments.map((c) =>
-                                    c.id === tempId ? { ...c, id: created.id } : c
-                                  ),
+                                  myAnonIndex: prevMyAnonIndex,
+                                  comments: p.comments.filter((c) => c.id !== tempId),
                                 }
                               : p
                           )
                         );
-                      });
+                        setExp((v) => Math.max(0, v - 5));
+                        if (sessionUserIdRef.current === captureUserId) {
+                          showToast('コメントを送信できませんでした。もう一度試してください');
+                        }
+                      };
+                      void addRemotePostComment({
+                        postId,
+                        userId: captureUserId,
+                        isAnonymous: true,
+                        anonLabel: remoteAnonLabel,
+                        body: formattedBody,
+                      })
+                        .then((created) => {
+                          if (!created || sessionUserIdRef.current !== captureUserId) {
+                            rollbackOptimisticComment();
+                            return;
+                          }
+                          setPosts((prev) =>
+                            prev.map((p) =>
+                              p.id === postId
+                                ? {
+                                    ...p,
+                                    comments: p.comments.map((c) =>
+                                      c.id === tempId ? { ...c, id: created.id } : c
+                                    ),
+                                  }
+                                : p
+                            )
+                          );
+                        })
+                        .catch(() => {
+                          rollbackOptimisticComment();
+                        });
                     } else if (
                       shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
                       !UUID_RE.test(postId) &&
@@ -5132,49 +5351,56 @@ function KomaNaviAppPageInner() {
                       },
                       ...prev.filter((post) => post.id !== tempId),
                     ]);
+                    let resolvedQaPostId = tempId;
                     setExp((v) => v + 20);
                     if (shouldPersistRemote && captureUserId && targetBoard) {
-                      void createRemotePost({
-                        uni,
-                        userId: captureUserId,
-                        boardId: targetBoard.id,
-                        isAnonymous: anon,
-                        title,
-                        body,
-                        ...(cleanCourseTag ? { courseTag: cleanCourseTag } : {}),
-                        images: cleanImages,
-                        embedUrl: cleanEmbedUrl,
-                        ...(isFleaBoard
-                          ? {
-                              fleaStatus: '募集中' as const,
-                              fleaSpot: resolvedFleaSpot ?? '正門前',
-                              fleaSpotCoords: resolvedFleaCoords,
-                              fleaPrice: resolvedFleaPrice,
-                            }
-                          : {}),
-                      })
-                        .then((created) => {
-                          if (!created || sessionUserIdRef.current !== captureUserId) {
-                            setPosts((prev) => prev.filter((post) => post.id !== tempId));
-                            if (sessionUserIdRef.current === captureUserId) {
-                              showToast('投稿を保存できませんでした。もう一度試してください');
-                            }
-                            return;
-                          }
-                          setPosts((prev) => {
-                            const hasDup = prev.some((post) => post.id === created.id);
-                            if (hasDup) return prev.filter((post) => post.id !== tempId);
-                            return prev.map((post) => (post.id === tempId ? { ...post, id: created.id } : post));
-                          });
-                        })
-                        .catch(() => {
-                          setPosts((prev) => prev.filter((post) => post.id !== tempId));
-                          if (sessionUserIdRef.current === captureUserId) {
-                            showToast('投稿を保存できませんでした。もう一度試してください');
-                          }
+                      let created: { id: string } | null = null;
+                      try {
+                        created = await createRemotePost({
+                          uni,
+                          userId: captureUserId,
+                          boardId: targetBoard.id,
+                          isAnonymous: anon,
+                          title,
+                          body,
+                          ...(cleanCourseTag ? { courseTag: cleanCourseTag } : {}),
+                          images: cleanImages,
+                          embedUrl: cleanEmbedUrl,
+                          ...(isFleaBoard
+                            ? {
+                                fleaStatus: '募集中' as const,
+                                fleaSpot: resolvedFleaSpot ?? '正門前',
+                                fleaSpotCoords: resolvedFleaCoords,
+                                fleaPrice: resolvedFleaPrice,
+                              }
+                            : {}),
                         });
+                      } catch {
+                        created = null;
+                      }
+                      if (!created || sessionUserIdRef.current !== captureUserId) {
+                        setPosts((prev) => prev.filter((post) => post.id !== tempId));
+                        setExp((v) => Math.max(0, v - 20));
+                        if (sessionUserIdRef.current === captureUserId) {
+                          showToast('投稿を保存できませんでした。もう一度試してください');
+                        }
+                        return false;
+                      }
+                      const createdId = created.id;
+                      resolvedQaPostId = createdId;
+                      setPosts((prev) => {
+                        const hasDup = prev.some((post) => post.id === createdId);
+                        if (hasDup) return prev.filter((post) => post.id !== tempId);
+                        return prev.map((post) => (post.id === tempId ? { ...post, id: createdId } : post));
+                      });
+                      if (typeof window !== 'undefined') {
+                        window.dispatchEvent(
+                          new CustomEvent('komanavi-post-id-resolved', {
+                            detail: { tempId, realId: createdId },
+                          })
+                        );
+                      }
                     }
-                    const resolvedQaPostId = tempId;
 
                     if (shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) && !tutorialLiveRef.current) {
                       window.setTimeout(() => {
@@ -5254,6 +5480,12 @@ function KomaNaviAppPageInner() {
                     return true;
                   }}
                   onHidePost={(id) => {
+                    const nextHidden = hiddenPostIdsRef.current.includes(id)
+                      ? hiddenPostIdsRef.current
+                      : [...hiddenPostIdsRef.current, id];
+                    hiddenPostIdsRef.current = nextHidden;
+                    setHiddenPostIds(nextHidden);
+                    saveHiddenPostIds(hiddenPostsScope, nextHidden);
                     setPosts((prev) => prev.map((p) => (p.id === id ? { ...p, hidden: true } : p)));
                   }}
                   onDeletePost={(postId) => {
@@ -5342,7 +5574,12 @@ function KomaNaviAppPageInner() {
                       });
                     }
                   }}
-                  onRestoreHiddenPosts={() => setPosts((prev) => prev.map((p) => ({ ...p, hidden: false })))}
+                  onRestoreHiddenPosts={() => {
+                    hiddenPostIdsRef.current = [];
+                    setHiddenPostIds([]);
+                    saveHiddenPostIds(hiddenPostsScope, []);
+                    setPosts((prev) => prev.map((p) => ({ ...p, hidden: false })));
+                  }}
                   onToast={showToast}
                 />
               </section>
@@ -5411,7 +5648,27 @@ function KomaNaviAppPageInner() {
                   }}
                   onOpenLegalReport={(target) => setLegalCenterState({ tab: 'copyright', reportTarget: target })}
                   onSelectPlan={setActivePlan}
+                  remoteSynced={remoteSynced}
                   onImportCourses={handleReplaceActivePlanCourses}
+                  onSwapCourses={(firstId, firstPatch, secondId, secondPatch) => {
+                    const targetPlan = activePlan;
+                    const nextList = (plans[targetPlan] ?? []).map((c) => {
+                      if (c.id === firstId) return { ...c, ...firstPatch };
+                      if (c.id === secondId) return { ...c, ...secondPatch };
+                      return c;
+                    });
+                    setPlans((prev) => ({
+                      ...prev,
+                      [targetPlan]: prev[targetPlan].map((c) => {
+                        if (c.id === firstId) return { ...c, ...firstPatch };
+                        if (c.id === secondId) return { ...c, ...secondPatch };
+                        return c;
+                      }),
+                    }));
+                    if (!tutorialLiveRef.current && sessionUserId && isSupabaseConfigured) {
+                      void syncPlanCoursesToRemote(targetPlan, nextList);
+                    }
+                  }}
                   onUpdateCourse={(courseId, patch) => {
                     const currentCourse = (plans[activePlan] ?? []).find((c) => c.id === courseId);
                     const nextList = (plans[activePlan] ?? []).map((c) =>
@@ -6687,14 +6944,21 @@ function KomaNaviAppPageInner() {
                       });
                   }}
                   onUnblockProfile={async (profileId) => {
-                    const prevBlocked = blockedAuthors;
-                    setBlockedAuthors((prev) => prev.filter((id) => id !== profileId));
-                    if (!sessionUserId || !UUID_RE.test(profileId)) return;
-                    const ok = await unblockUserRemote(profileId);
+                    let removed = false;
+                    setBlockedAuthors((prev) => {
+                      removed = prev.includes(profileId);
+                      return prev.filter((id) => id !== profileId);
+                    });
+                    if (!sessionUserId) return true;
+                    const ok = await unblockUserRemote(profileId, sessionUserId);
                     if (!ok) {
-                      setBlockedAuthors(prevBlocked);
+                      if (removed) {
+                        setBlockedAuthors((prev) => (prev.includes(profileId) ? prev : [...prev, profileId]));
+                      }
                       showToast('ブロック解除に失敗しました。もう一度試してください');
+                      return false;
                     }
+                    return true;
                   }}
                   onSafetyReport={async (profileId, name) => {
                     if (!sessionUserId) throw new Error('ログイン状態を確認できません。再ログインしてください。');
@@ -8083,68 +8347,22 @@ function KomaNaviAppPageInner() {
             if (!wasGuestMode && prevUid) {
               saveMemberUserPrefs(prevUid, currentUserPrefsSnapshot);
               flushPendingRemoteUserPrefs(prevUid);
-            } else if (remotePrefsSyncTimerRef.current !== null && typeof window !== 'undefined') {
-              window.clearTimeout(remotePrefsSyncTimerRef.current);
-              remotePrefsSyncTimerRef.current = null;
-              pendingRemotePrefsRef.current = null;
             }
-            lastSyncedRemotePrefsJsonRef.current = '';
-            explicitCampusOverrideRef.current = false;
-            remoteUserRowExistsRef.current = false;
-            lastSyncedProfileUidRef.current = null;
-            pendingProfileFieldLockRef.current = { uid: '' };
             cancelPendingPersistedState();
-            suppressEntryPopupOnLogoutRef.current = true;
-            setShowMyPage(false);
-            setOnboarded(false);
-            setIsGuest(false);
-            setEmail('');
-            setNickname('');
-            setDoodleIdx(0);
-            setCustomPhotoUrl(null);
-            setFaculty('');
-            setYear('');
             clearGuestSessionFlagsAfterAuth();
             saveGuestSessionState({ isGuest: false, entryPopupSeen: true });
             setGuestEntryPopup((prev) => ({ ...prev, open: false }));
             if (wasGuestMode) {
               clearInitialSetupDone(`guest_${getOrCreateGuestDeviceId()}`);
             }
-            guestPlansBeforeAuthRef.current.wasGuest = false;
-            setTutorialSeen(false);
-            setTutorialCompletedSteps([]);
-            setRemoteSynced(false);
-            setRemotePlanIds({});
-            setSemesterArchives([]);
-            setPosts([]);
-            setPlans({ A: [], B: [], C: [] });
-            setKomaProfiles([]);
-            setKomaThreads([]);
-            setMyPhotos([]);
-            setMyKonomiCards([]);
-            setMyQaAnswers([]);
-            setKomaGenderSelf('非公開');
-            setKomaPurposeBadge('学内交流');
-            setKomaShowGender(true);
-            setKomaShowFaculty(true);
-            setKomaShowGrade(true);
-            setFriendNotes([]);
-            setDmThreads([]);
-            setBlockedAuthors([]);
-            setRemoteNotices([]);
-            setLiveCancelNoticeRows([]);
-            setNotifications(getInitialReleaseNotifications());
-            setPermLocation(false);
-            setSharingAccount(null);
-            setEmail('');
-            setAuthPrefill((prev) => ({ seq: prev.seq + 1, mode: 'login', signupStep: 1 }));
+            resetAllUserState('logout');
+            setNickname('');
             saveByokApiKey('');
             void runAccountExitCleanup({
               prevUserId: prevUid,
               reason: 'logout',
             });
             if (prevUid) {
-              setSessionUserId(null);
               void Promise.allSettled([
                 stopTimedLocationShare('logout'),
                 clearCampusLocationPing(prevUid),
@@ -8156,16 +8374,12 @@ function KomaNaviAppPageInner() {
           onDeleteAccount={async () => {
             if (isGuestRef.current) return;
             const prevUid = sessionUserId;
-            if (remotePrefsSyncTimerRef.current !== null && typeof window !== 'undefined') {
-              window.clearTimeout(remotePrefsSyncTimerRef.current);
-              remotePrefsSyncTimerRef.current = null;
-              pendingRemotePrefsRef.current = null;
+            const prevEmail = email;
+            const wasAdminUser = isAdminUser;
+            // Execute remote account deletion FIRST so failed RPC never destroys local/device data prematurely.
+            if (prevUid) {
+              await deleteRemoteUserAccount(prevUid, prevEmail);
             }
-            lastSyncedRemotePrefsJsonRef.current = '';
-            explicitCampusOverrideRef.current = false;
-            remoteUserRowExistsRef.current = false;
-            lastSyncedProfileUidRef.current = null;
-            pendingProfileFieldLockRef.current = { uid: '' };
             cancelPendingPersistedState();
             await Promise.allSettled([
               stopTimedLocationShare('account_delete'),
@@ -8175,40 +8389,21 @@ function KomaNaviAppPageInner() {
             ]);
             clearPrivateChatMediaUrlCache();
             clearRecentChatFiles();
-            if (prevUid) {
-              await deleteRemoteUserAccount(prevUid, email);
-              setSessionUserId(null);
-            }
-            setSharingAccount(null);
-            setIsGuest(false);
             clearGuestSessionFlagsAfterAuth();
             clearInitialSetupDone(`guest_${getOrCreateGuestDeviceId()}`);
-            if (prevUid || email) {
-              clearInitialSetupDone(prevUid || email, [email, email.trim().toLowerCase()]);
+            if (prevUid || prevEmail) {
+              clearInitialSetupDone(prevUid || prevEmail, [prevEmail, prevEmail.trim().toLowerCase()]);
             }
             clearMemberPreservedLocalState();
-            guestPlansBeforeAuthRef.current.wasGuest = false;
             saveByokApiKey('');
             await runAccountExitCleanup({
               prevUserId: prevUid,
               reason: 'delete_account',
             });
             clearAppInstallAnchor();
-            setExp(0);
-            setPeerDriftPts(0);
-            setPurchasedLikes(0);
-            setWelcomePackPurchased(false);
-            setLastRankDelta('steady');
-            setEmail('');
-            setNickname('');
+            resetAllUserState('delete_account');
             setUni('立命館大学');
-            setFaculty('');
-            setYear('');
-            setDoodleIdx(0);
-            setCustomPhotoUrl(null);
-            setAccountRoleMode('student');
             setPermCalendar(false);
-            setPermLocation(false);
             setPermPush(false);
             setPermStorage(false);
             setPermClipboard(false);
@@ -8217,28 +8412,7 @@ function KomaNaviAppPageInner() {
             setFirstPeriodReminder(true);
             setAcademicNoticePush(true);
             setAcademicNoticePushPreference(true);
-            setConveniencePushPrefs({ ...DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS });
             setConveniencePushPreferences(DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS);
-            setCafeteriaPrefs({ ...DEFAULT_CAFETERIA_USER_PREFS });
-            setKomaGenderSelf('非公開');
-            setKomaPurposeBadge('学内交流');
-            setMyPrivateCustomCards([]);
-            setDailyLikesUsed(0);
-            setKomaShowGender(true);
-            setKomaShowFaculty(true);
-            setKomaShowGrade(true);
-            setMyPhotos([]);
-            setMyKonomiCards([]);
-            setMyQaAnswers([]);
-            setMySpecs({
-              birthplace: '',
-              mbti: '未設定',
-              holiday: '',
-              meetPref: '',
-              bio: '',
-            });
-            setKomaProfiles([]);
-            setKomaThreads([]);
             setBoardDirectory(INITIAL_BOARD_DIRECTORY);
             invalidateCachedStoragePrefix('komanavi_recent_boards_v1_');
             invalidateCachedStoragePrefix('komanavi_recent_pinned_boards_v1_');
@@ -8254,23 +8428,9 @@ function KomaNaviAppPageInner() {
                   .forEach((k) => window.localStorage.removeItem(k));
               } catch {}
             }
-            setGraduationSettings(INITIAL_GRADUATION_SETTINGS);
-            setSemesterArchives([]);
-            setPosts([]);
-            setPlans({ A: [], B: [], C: [] });
-            setMyNote('');
-            setMyNoteRemaining(0);
-            setMyNoteExpiresAt(null);
-            setFriendNotes([]);
-            setReadNoteIds([]);
-            setDmThreads([]);
             setCampusData(buildCampusDataForUniversity('立命館大学', IS_DEMO_SEED_ENABLED));
-            setBlockedAuthors([]);
-            setRemoteNotices([]);
-            setLiveCancelNoticeRows([]);
             localAlertedRefsRef.current.clear();
             persistedAlertRefsRef.current.clear();
-            setNotifications(getInitialReleaseNotifications());
             if (IS_DEMO_SEED_ENABLED) {
               void import('@/data/seed').then((seedMod) => {
                 setKomaProfiles(seedMod.getInitialDemoKomaProfiles(true));
@@ -8280,25 +8440,19 @@ function KomaNaviAppPageInner() {
                 setNotifications(seedMod.getInitialDemoNotifications(true));
               });
             }
-            setOfficialAccountVerified(false);
             officialAccountVerifiedRef.current = false;
-            setDismissedTips([]);
             setMapRadiusMeters(500);
-            setTutorialSeen(false);
             setTutorialIntroPending(null);
             tutorialLiveRef.current = false;
             tourSnapshot.current = null;
             tutorialDeferredSyncRef.current = false;
             setTutorialLiveActive(false);
-            setTutorialCompletedSteps([]);
             setShowTutorial(false);
-            setShowMyPage(false);
-            setOnboarded(false);
-            if (email && !isAdminUser) {
-              void recordAccountDeletionCooldown(email);
+            if (prevEmail && !wasAdminUser) {
+              void recordAccountDeletionCooldown(prevEmail);
             }
             showToast(
-              isAdminUser
+              wasAdminUser
                 ? '管理者初期化：全データを初期状態に戻しました'
                 : 'アカウントデータを即時削除しました（30日間は再登録できません）'
             );
@@ -8625,7 +8779,10 @@ function KomaNaviAppPageInner() {
           setOnboarded(true);
           setActiveChapter(1);
           const existingGuest = loadPersistedState('guest');
+          const sameGuestUni = existingGuest?.uni === selected.uni;
           const guestNickname = 'ゲストユーザー';
+          const nextGuestPlans = sameGuestUni && existingGuest?.plans ? existingGuest.plans : { A: [], B: [], C: [] };
+          const nextGuestActivePlan = sameGuestUni && existingGuest?.activePlan ? existingGuest.activePlan : 'A';
           const guestMeta = getUniversityMeta(selected.uni);
           const capSpec = getSemesterCapForStudent(selected.uni, '', selected.grade);
           const nextGuestGradSettings: GraduationSettings = {
@@ -8634,22 +8791,18 @@ function KomaNaviAppPageInner() {
             capLimit: capSpec.capLimit,
             lastActiveSemester: existingGuest?.graduationSettings?.lastActiveSemester ?? getCurrentSemester(),
           };
-          const nextGuestArchives = Array.isArray(existingGuest?.semesterArchives)
-            ? existingGuest.semesterArchives
-            : [];
+          const nextGuestArchives = Array.isArray(existingGuest?.semesterArchives) ? existingGuest.semesterArchives : [];
           setNickname(guestNickname);
           setCustomPhotoUrl(null);
-          setGraduationSettings(nextGuestGradSettings);
-          setSemesterArchives(nextGuestArchives);
           savePersistedState(
             {
               ...(existingGuest ?? {}),
               onboarded: true,
+              nickname: guestNickname,
               uni: selected.uni,
               email: '',
               doodleIdx,
               customPhotoUrl: null,
-              nickname: guestNickname,
               faculty: '',
               year: selected.grade,
               permPush,
@@ -8672,14 +8825,8 @@ function KomaNaviAppPageInner() {
               byokAiProvider,
               boardDirectory,
               posts: filterOutDemoPosts(posts),
-              activePlan:
-                existingGuest?.uni === selected.uni && existingGuest?.activePlan
-                  ? existingGuest.activePlan
-                  : activePlan,
-              plans:
-                existingGuest?.uni === selected.uni && existingGuest?.plans
-                  ? existingGuest.plans
-                  : plans,
+              activePlan: nextGuestActivePlan,
+              plans: nextGuestPlans,
               graduationSettings: nextGuestGradSettings,
               semesterArchives: nextGuestArchives,
               myNote,
@@ -8708,6 +8855,10 @@ function KomaNaviAppPageInner() {
             },
             'guest'
           );
+          setPlans(nextGuestPlans);
+          setActivePlan(nextGuestActivePlan);
+          setGraduationSettings(nextGuestGradSettings);
+          setSemesterArchives(nextGuestArchives);
           void fetchGuestBoardList(uniId).then((guestPosts) => {
             if (guestPosts.length > 0) setPosts(guestPosts);
           });
@@ -8752,10 +8903,10 @@ function KomaNaviAppPageInner() {
         onSetFirstPeriodReminder={setFirstPeriodReminder}
         onSetAcademicNoticePush={setAcademicNoticePush}
         onSetLocationSharing={async (enabled) => {
-          await changeSharing(enabled);
+          return await changeSharing(enabled);
         }}
         onCompleteSetup={async (payload?: InitialSetupCompletionPayload) => {
-          // Persist completion before native permission dialogs can background the app.
+          // Persist completion before closing setup; permissions are requested contextually per feature.
           const resolvedFaculty = (payload?.faculty ?? faculty).trim();
           const rawResolvedYear = (payload?.year ?? year).trim();
           const resolvedYear = rawResolvedYear ? normalizeGradeForUni(rawResolvedYear, uni) : '';
@@ -8855,17 +9006,6 @@ function KomaNaviAppPageInner() {
                 }
               }
             }
-          }
-          try {
-            const permissions = await requestAllSignupPermissions();
-            if (permissions.push !== 'prompt') setPermPush(permissions.push === 'granted');
-            if (permissions.location !== 'prompt') setDeviceLocationAllowed(permissions.location === 'granted');
-            if (permissions.storage !== 'prompt') setPermStorage(permissions.storage === 'granted');
-            if (permissions.camera !== 'prompt') setPermCamera(permissions.camera === 'granted');
-            if (permissions.microphone !== 'prompt') setPermMicrophone(permissions.microphone === 'granted');
-            if (permissions.clipboard !== 'prompt') setPermClipboard(permissions.clipboard === 'granted');
-          } catch {
-            // Setup still completes if the operating system cannot show permission prompts.
           }
           setShowInitialSetup(false);
           maybeOpenPostTutorialGuestPopup();

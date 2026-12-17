@@ -2,7 +2,7 @@ import { mergeClubExtras, type CampusGroupRoom, type CampusOpenChatMessage, type
 import {
   buildChatSystemEventText,
   decodeRemoteChatBody,
-  encodeRemoteChatBody,
+  partitionMediaUrlsForEnvelopeLimit,
 } from '@/lib/chatMessageEnvelope';
 import { formatChatBubbleTime } from '@/lib/chatTimestamp';
 import { prepareBrowserRenderableImageFile, verifyAndResolveImageBlob } from '@/lib/media/imageFileSupport';
@@ -377,11 +377,23 @@ export async function updateCampusGroup(action: GroupAction, groupId: string, in
         fallback: '',
       }),
     });
-  } else if (action === 'join' || action === 'approve_request') {
+  } else if (action === 'join') {
     void dispatchSocialPushEvent({
       eventType: 'group_join',
       groupId,
     });
+  } else if (action === 'approve_request') {
+    const targetUserId =
+      typeof input.target_user_id === 'string' && UUID_RE.test(input.target_user_id.trim())
+        ? input.target_user_id.trim()
+        : undefined;
+    if (targetUserId) {
+      void dispatchSocialPushEvent({
+        eventType: 'group_approved',
+        groupId,
+        targetUserId,
+      });
+    }
   }
 }
 
@@ -425,14 +437,19 @@ export async function sendCampusGroupMessage(params: {
     replyPreview?: string;
   };
 }): Promise<{ ok: boolean; error?: string }> {
-  const encodedBody = encodeRemoteChatBody(params.text.trim(), params.extra, {
-    maxEnvelopeLength: OPEN_CHAT_BODY_LIMIT,
-  });
+  const chunks = partitionMediaUrlsForEnvelopeLimit(
+    params.text.trim(),
+    params.extra,
+    OPEN_CHAT_BODY_LIMIT
+  );
   try {
-    await updateCampusGroup('send', params.groupId, {
-      body: encodedBody,
-      message_id: params.messageId,
-    });
+    for (let i = 0; i < chunks.length; i++) {
+      const msgId = i === 0 ? params.messageId : crypto.randomUUID();
+      await updateCampusGroup('send', params.groupId, {
+        body: chunks[i].encoded,
+        message_id: msgId,
+      });
+    }
     return { ok: true };
   } catch (err) {
     return { ok: false, error: campusGroupError(err) };

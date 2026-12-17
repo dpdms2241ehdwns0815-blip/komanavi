@@ -41,7 +41,21 @@ interface UseCourseRoutineOptions {
   plans: Record<PlanCode, TimetableCourse[]>;
   activePlan: PlanCode;
   tutorialActive?: boolean;
+  /** Gates orphan routine pruning until remote timetable plans have synced after login. */
+  remoteSynced?: boolean;
   onSyncCourseAbsence?: (courseId: string, patch: Partial<TimetableCourse>) => void;
+}
+
+export function cloneCourseRoutineStore(source: CourseRoutineStore): CourseRoutineStore {
+  const attendanceByCourse: Record<string, CourseAttendanceRecord> = {};
+  for (const [key, rec] of Object.entries(source.attendanceByCourse)) {
+    attendanceByCourse[key] = { ...rec };
+  }
+  return {
+    version: source.version,
+    attendanceByCourse,
+    tasks: source.tasks.map((t) => ({ ...t })),
+  };
 }
 
 /** Manages per-user/semester attendance & task routines, orphan cleanup, and native reminder sync. */
@@ -51,13 +65,19 @@ export function useCourseRoutine({
   plans,
   activePlan,
   tutorialActive = false,
+  remoteSynced = true,
   onSyncCourseAbsence,
 }: UseCourseRoutineOptions) {
   const [store, setStore] = useState<CourseRoutineStore>(createEmptyCourseRoutineStore);
+  const [practiceStore, setPracticeStore] = useState<CourseRoutineStore | null>(null);
   const [hydratedScope, setHydratedScope] = useState<string | null>(null);
   const scopeKey = `${userScope}::${uni}`;
   const tutorialRef = useRef(tutorialActive);
   tutorialRef.current = tutorialActive;
+  const storeRef = useRef(store);
+  storeRef.current = store;
+  const practiceStoreRef = useRef(practiceStore);
+  practiceStoreRef.current = practiceStore;
 
   useEffect(() => {
     const loaded = loadCourseRoutineStore(userScope);
@@ -65,15 +85,28 @@ export function useCourseRoutine({
     setHydratedScope(scopeKey);
   }, [userScope, scopeKey]);
 
-  // Persist changes when hydrated and outside tutorial practice mode
+  // Isolate all tutorial Step 4 practice mutations in an ephemeral clone so real attendance/tasks
+  // are never overwritten or lost regardless of how the tutorial ends or is skipped.
   useEffect(() => {
-    if (hydratedScope !== scopeKey || tutorialRef.current) return;
-    saveCourseRoutineStore(store, userScope);
-  }, [store, userScope, hydratedScope, scopeKey]);
+    if (tutorialActive) {
+      setPracticeStore((prev) => prev ?? cloneCourseRoutineStore(storeRef.current));
+    } else {
+      setPracticeStore(null);
+    }
+  }, [tutorialActive]);
 
-  // Prune orphan routine entries whenever courses across Plans A/B/C are removed or replaced
+  const effectiveStore = tutorialActive ? (practiceStore ?? store) : store;
+
+  // Persist real user changes only when hydrated and outside tutorial practice mode
   useEffect(() => {
     if (hydratedScope !== scopeKey || tutorialActive) return;
+    saveCourseRoutineStore(store, userScope);
+  }, [store, userScope, hydratedScope, scopeKey, tutorialActive]);
+
+  // Prune orphan routine entries whenever courses across Plans A/B/C are removed or replaced
+  // Wait for `remoteSynced` so post-login empty initial plans never wipe saved attendance/tasks.
+  useEffect(() => {
+    if (hydratedScope !== scopeKey || tutorialActive || !remoteSynced) return;
     const retainedKeys = collectRetainedCourseKeys(plans, uni);
     setStore((prev) => {
       const pruned = pruneOrphanRoutineEntries(prev, retainedKeys);
@@ -83,16 +116,16 @@ export function useCourseRoutine({
       }
       return pruned.store;
     });
-  }, [plans, uni, hydratedScope, scopeKey, tutorialActive]);
+  }, [plans, uni, hydratedScope, scopeKey, tutorialActive, remoteSynced]);
 
   const getAttendanceRecord = useCallback(
     (course: TimetableCourse): CourseAttendanceRecord => {
       const courseKey = buildCourseRoutineKey(course, uni);
-      const existing = store.attendanceByCourse[courseKey];
+      const existing = effectiveStore.attendanceByCourse[courseKey];
       if (existing) return existing;
       return createDefaultAttendanceRecord(course, uni);
     },
-    [store.attendanceByCourse, uni]
+    [effectiveStore.attendanceByCourse, uni]
   );
 
   const updateCourseAttendance = useCallback(
@@ -101,7 +134,10 @@ export function useCourseRoutine({
       updater: (prev: CourseAttendanceRecord) => CourseAttendanceRecord
     ) => {
       const courseKey = buildCourseRoutineKey(course, uni);
-      const currentRec = store.attendanceByCourse[courseKey] ?? createDefaultAttendanceRecord(course, uni);
+      const currentBase = tutorialRef.current
+        ? (practiceStoreRef.current ?? storeRef.current)
+        : storeRef.current;
+      const currentRec = currentBase.attendanceByCourse[courseKey] ?? createDefaultAttendanceRecord(course, uni);
       const prevEval = evaluateAttendanceState(currentRec);
       const nextRaw = updater(currentRec);
       const nextRec: CourseAttendanceRecord = {
@@ -114,13 +150,26 @@ export function useCourseRoutine({
         latePerAbsence: nextRaw.latePerAbsence > 0 ? 3 : 0,
         updatedAt: new Date().toISOString(),
       };
-      setStore((prev) => ({
-        ...prev,
-        attendanceByCourse: {
-          ...prev.attendanceByCourse,
-          [courseKey]: nextRec,
-        },
-      }));
+      if (tutorialRef.current) {
+        setPracticeStore((prev) => {
+          const base = prev ?? cloneCourseRoutineStore(storeRef.current);
+          return {
+            ...base,
+            attendanceByCourse: {
+              ...base.attendanceByCourse,
+              [courseKey]: nextRec,
+            },
+          };
+        });
+      } else {
+        setStore((prev) => ({
+          ...prev,
+          attendanceByCourse: {
+            ...prev.attendanceByCourse,
+            [courseKey]: nextRec,
+          },
+        }));
+      }
       const evalNext = evaluateAttendanceState(nextRec);
       onSyncCourseAbsence?.(course.id, {
         absences: evalNext.effectiveAbsences,
@@ -152,7 +201,7 @@ export function useCourseRoutine({
       }
       return evalNext;
     },
-    [store.attendanceByCourse, uni, onSyncCourseAbsence]
+    [uni, onSyncCourseAbsence]
   );
 
   const addTask = useCallback(
@@ -174,11 +223,19 @@ export function useCourseRoutine({
         createdAt: nowIso,
         updatedAt: nowIso,
       };
-      setStore((prev) => ({
-        ...prev,
-        tasks: [item, ...prev.tasks],
-      }));
-      if (!tutorialRef.current) {
+      if (tutorialRef.current) {
+        setPracticeStore((prev) => {
+          const base = prev ?? cloneCourseRoutineStore(storeRef.current);
+          return {
+            ...base,
+            tasks: [item, ...base.tasks],
+          };
+        });
+      } else {
+        setStore((prev) => ({
+          ...prev,
+          tasks: [item, ...prev.tasks],
+        }));
         void syncTaskReminderNotification(item);
       }
       return item;
@@ -188,7 +245,10 @@ export function useCourseRoutine({
 
   const toggleTaskCompleted = useCallback(
     (taskId: string) => {
-      const target = store.tasks.find((t) => t.id === taskId);
+      const currentBase = tutorialRef.current
+        ? (practiceStoreRef.current ?? storeRef.current)
+        : storeRef.current;
+      const target = currentBase.tasks.find((t) => t.id === taskId);
       if (!target) return;
       const nowIso = new Date().toISOString();
       const nextCompleted = !target.completed;
@@ -198,25 +258,41 @@ export function useCourseRoutine({
         completedAt: nextCompleted ? nowIso : null,
         updatedAt: nowIso,
       };
-      setStore((prev) => ({
-        ...prev,
-        tasks: prev.tasks.map((t) => (t.id === taskId ? updated : t)),
-      }));
-      if (!tutorialRef.current) {
+      if (tutorialRef.current) {
+        setPracticeStore((prev) => {
+          const base = prev ?? cloneCourseRoutineStore(storeRef.current);
+          return {
+            ...base,
+            tasks: base.tasks.map((t) => (t.id === taskId ? updated : t)),
+          };
+        });
+      } else {
+        setStore((prev) => ({
+          ...prev,
+          tasks: prev.tasks.map((t) => (t.id === taskId ? updated : t)),
+        }));
         void syncTaskReminderNotification(updated);
       }
     },
-    [store.tasks]
+    []
   );
 
   const deleteTask = useCallback((taskId: string) => {
+    if (tutorialRef.current) {
+      setPracticeStore((prev) => {
+        const base = prev ?? cloneCourseRoutineStore(storeRef.current);
+        return {
+          ...base,
+          tasks: base.tasks.filter((t) => t.id !== taskId),
+        };
+      });
+      return;
+    }
     setStore((prev) => ({
       ...prev,
       tasks: prev.tasks.filter((t) => t.id !== taskId),
     }));
-    if (!tutorialRef.current) {
-      void cancelTaskReminderNotification(taskId);
-    }
+    void cancelTaskReminderNotification(taskId);
   }, []);
 
   const activeCourses = useMemo(() => plans[activePlan] ?? [], [plans, activePlan]);
@@ -229,9 +305,9 @@ export function useCourseRoutine({
   }, [activeCourses, uni]);
 
   const activePlanTasks = useMemo(() => {
-    const filtered = store.tasks.filter((t) => activeCourseByKey.has(t.courseKey));
+    const filtered = effectiveStore.tasks.filter((t) => activeCourseByKey.has(t.courseKey));
     return sortCourseTasks(filtered);
-  }, [store.tasks, activeCourseByKey]);
+  }, [effectiveStore.tasks, activeCourseByKey]);
 
   const incompleteTaskCount = useMemo(
     () => activePlanTasks.filter((t) => !t.completed).length,
@@ -239,7 +315,7 @@ export function useCourseRoutine({
   );
 
   return {
-    routineStore: store,
+    routineStore: effectiveStore,
     activePlanTasks,
     activeCourseByKey,
     incompleteTaskCount,

@@ -17,6 +17,7 @@ type SocialPushEventType =
   | 'koma_dm'
   | 'group_chat'
   | 'group_join'
+  | 'group_approved'
   | 'group_event'
   | 'talk_request'
   | 'koma_match'
@@ -30,6 +31,7 @@ const VALID_SOCIAL_EVENT_TYPES = new Set<SocialPushEventType>([
   'koma_dm',
   'group_chat',
   'group_join',
+  'group_approved',
   'group_event',
   'talk_request',
   'koma_match',
@@ -113,18 +115,22 @@ async function resolveVerifiedRecipients(params: {
     if (!roomId || !UUID_RE.test(roomId)) {
       return { ok: false, code: 'INVALID_ROOM_ID', recipients: [], title: '', body: '', data: {} };
     }
-    const { data: members } = await admin
-      .from('chat_members')
-      .select('user_id')
-      .eq('room_id', roomId);
+    const [{ data: members }, { data: roomRow }] = await Promise.all([
+      admin.from('chat_members').select('user_id').eq('room_id', roomId),
+      admin.from('chat_rooms').select('is_anonymous_peer, title, flea_post_id').eq('id', roomId).maybeSingle(),
+    ]);
     const ids = (members ?? []).map((m) => String(m.user_id));
     if (!ids.includes(senderId)) {
       return { ok: false, code: 'FORBIDDEN_NOT_MEMBER', recipients: [], title: '', body: '', data: {} };
     }
+    const isAnonPeer = Boolean(roomRow?.is_anonymous_peer);
+    const dmTitle = isAnonPeer
+      ? clipPreview((roomRow?.title ?? '').trim() || 'フリマ出品者', 28)
+      : senderName;
     return {
       ok: true,
       recipients: ids.filter((id) => id !== senderId),
-      title: senderName,
+      title: dmTitle,
       body: preview || 'メッセージを送信しました',
       data: { type: 'dm', targetTab: '2', roomId },
     };
@@ -152,24 +158,52 @@ async function resolveVerifiedRecipients(params: {
     };
   }
 
-  if (eventType === 'group_chat' || eventType === 'group_join' || eventType === 'group_event') {
+  if (
+    eventType === 'group_chat' ||
+    eventType === 'group_join' ||
+    eventType === 'group_approved' ||
+    eventType === 'group_event'
+  ) {
     if (!groupId || !UUID_RE.test(groupId)) {
       return { ok: false, code: 'INVALID_GROUP_ID', recipients: [], title: '', body: '', data: {} };
     }
     const [{ data: groupRow }, { data: members }] = await Promise.all([
       admin.from('campus_groups').select('id, host_user_id, title').eq('id', groupId).maybeSingle(),
-      admin.from('campus_group_members').select('user_id, is_active').eq('group_id', groupId).eq('is_active', true),
+      admin.from('campus_group_members').select('user_id, role, is_active').eq('group_id', groupId).eq('is_active', true),
     ]);
     if (!groupRow) {
       return { ok: false, code: 'GROUP_NOT_FOUND', recipients: [], title: '', body: '', data: {} };
     }
-    const memberIds = (members ?? []).map((m) => String(m.user_id));
+    const memberRows = (members ?? []) as Array<{ user_id: string; role?: string | null }>;
+    const memberIds = memberRows.map((m) => String(m.user_id));
     const isHost = groupRow.host_user_id === senderId;
     const isMember = memberIds.includes(senderId);
+    const isManager =
+      isHost ||
+      memberRows.some(
+        (m) =>
+          String(m.user_id) === senderId &&
+          (m.role === 'manager' || m.role === 'sub_manager')
+      );
     if (!isHost && !isMember) {
       return { ok: false, code: 'FORBIDDEN_NOT_GROUP_MEMBER', recipients: [], title: '', body: '', data: {} };
     }
     const groupTitle = clipPreview(groupRow.title || 'グループチャット', 28);
+    if (eventType === 'group_approved') {
+      if (!isManager) {
+        return { ok: false, code: 'FORBIDDEN_NOT_GROUP_MANAGER', recipients: [], title: '', body: '', data: {} };
+      }
+      if (!targetUserId || !UUID_RE.test(targetUserId) || targetUserId === senderId) {
+        return { ok: false, code: 'INVALID_TARGET_USER_ID', recipients: [], title: '', body: '', data: {} };
+      }
+      return {
+        ok: true,
+        recipients: [targetUserId],
+        title: groupTitle,
+        body: '参加リクエストが承認されました',
+        data: { type: 'group_approved', targetTab: '4', groupId },
+      };
+    }
     if (eventType === 'group_join') {
       const hostId = String(groupRow.host_user_id ?? '');
       return {
@@ -192,9 +226,12 @@ async function resolveVerifiedRecipients(params: {
         data: { type: 'group_event', targetTab: '4', groupId },
       };
     }
+    const allChatUsers = Array.from(new Set([String(groupRow.host_user_id ?? ''), ...memberIds])).filter(
+      (id) => UUID_RE.test(id) && id !== senderId
+    );
     return {
       ok: true,
-      recipients: memberIds.filter((id) => id !== senderId),
+      recipients: allChatUsers,
       title: groupTitle,
       body: preview ? `${senderName}: ${preview}` : `${senderName}さんがメッセージを送信`,
       data: { type: 'group_chat', targetTab: '4', groupId },
@@ -540,10 +577,10 @@ Deno.serve(async (req) => {
 
     let unblockedIds = candidateIds;
     if (!resolved.isAdminSystem) {
-      // Respect bidirectional blocks (user_blocks matches by userId or nickname)
+      // Respect bidirectional blocks (user_blocks matches by blocked_user_id UUID or legacy nickname)
       const { data: blocks } = await admin
         .from('user_blocks')
-        .select('blocker_id, blocked_label')
+        .select('blocker_id, blocked_user_id, blocked_label')
         .in('blocker_id', [authRes.userId, ...candidateIds]);
 
       const { data: candidateUsers } = await admin
@@ -559,9 +596,16 @@ Deno.serve(async (req) => {
       const blockersOfSender = new Set<string>();
       for (const b of blocks ?? []) {
         const blocker = String(b.blocker_id ?? '');
+        const blockedUid = String((b as { blocked_user_id?: unknown }).blocked_user_id ?? '').trim();
         const label = String(b.blocked_label ?? '').trim();
-        if (blocker === authRes.userId && label) blockedBySender.add(label);
-        if (blocker !== authRes.userId && (label === authRes.userId || (senderName && label === senderName))) {
+        if (blocker === authRes.userId) {
+          if (blockedUid) blockedBySender.add(blockedUid);
+          if (label) blockedBySender.add(label);
+        }
+        if (
+          blocker !== authRes.userId &&
+          (blockedUid === authRes.userId || label === authRes.userId || (senderName && label === senderName))
+        ) {
           blockersOfSender.add(blocker);
         }
       }

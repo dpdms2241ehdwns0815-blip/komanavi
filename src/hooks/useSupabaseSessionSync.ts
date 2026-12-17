@@ -48,6 +48,8 @@ interface UseSupabaseSessionSyncOptions {
   setRemotePlanIds: React.Dispatch<React.SetStateAction<Partial<Record<PlanCode, string>>>>;
   setBlockedAuthors?: React.Dispatch<React.SetStateAction<string[]>>;
   setIsAdminUser?: (isAdmin: boolean) => void;
+  /** Full user-state reset callback invoked on forced session expiration to prevent zombie shell re-persistence. */
+  onSessionExpiredReset?: () => void;
 }
 
 /** Handles Supabase Auth session bootstrap, auth state transitions, demo-seed stripping, and realtime sync. */
@@ -71,6 +73,7 @@ export function useSupabaseSessionSync({
   setRemotePlanIds,
   setBlockedAuthors,
   setIsAdminUser,
+  onSessionExpiredReset,
 }: UseSupabaseSessionSyncOptions): void {
   useEffect(() => {
     uniRef.current = uni;
@@ -80,6 +83,8 @@ export function useSupabaseSessionSync({
   syncFromSupabaseRef.current = syncFromSupabase;
   const setIsAdminUserRef = useRef(setIsAdminUser);
   setIsAdminUserRef.current = setIsAdminUser;
+  const onSessionExpiredResetRef = useRef(onSessionExpiredReset);
+  onSessionExpiredResetRef.current = onSessionExpiredReset;
   const prevAuthUserIdRef = useRef<string | null>(sessionUserId);
 
   useEffect(() => {
@@ -151,6 +156,11 @@ export function useSupabaseSessionSync({
             prevUserId: expiredUid,
             reason: 'session_expired',
             onResetState: () => {
+              if (onSessionExpiredResetRef.current) {
+                onSessionExpiredResetRef.current();
+                return;
+              }
+              setEmail('');
               setPosts([]);
               setFriendNotes([]);
               setDmThreads([]);

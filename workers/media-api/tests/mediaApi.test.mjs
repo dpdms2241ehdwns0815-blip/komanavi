@@ -858,7 +858,8 @@ it('authorizes active campus group / open-chat members (group_ prefix and bare U
       return Response.json([]);
     }
     if (parsed.pathname.endsWith('/user_blocks')) {
-      return Response.json(blockedPairs.has('user_koma_a:user_koma_b') ? [{ id: 'blk-1' }] : []);
+      assert.equal(sp.get('select'), 'blocker_id');
+      return Response.json(blockedPairs.has('user_koma_a:user_koma_b') ? [{ blocker_id: 'user_koma_a' }] : []);
     }
     if (parsed.pathname.endsWith('/campus_group_members')) {
       const gid = sp.get('group_id')?.replace(/^eq\./, '');
@@ -1031,11 +1032,9 @@ it('purges 30-day expired chat_private assets (KakaoTalk-style TTL) and invokes 
   assert.equal(summary.privateKeysDeleted, 2);
 });
 
-it('allows strictly capped guest board standard uploads via POST /media/guest-upload and blocks HD, >160KB, non-board, and rate-limited requests', async () => {
+it('rejects unauthenticated POST /media/guest-upload with 403 GUEST_UPLOAD_DISABLED without writing to R2', async () => {
   const uploadedKeys = [];
-  let insertedRow = null;
-  let rateLimitCalls = 0;
-  let forceRateLimitBlock = false;
+  let storeCalls = 0;
 
   const env = {
     SUPABASE_URL: 'https://test-proj.supabase.co',
@@ -1056,23 +1055,12 @@ it('allows strictly capped guest board standard uploads via POST /media/guest-up
   };
 
   const mockFetcher = async (url) => {
-    if (String(url).includes('/rpc/check_rate_limit_v10')) {
-      rateLimitCalls += 1;
-      return Response.json(
-        forceRateLimitBlock
-          ? { allowed: false, count: 5, retry_after_sec: 120 }
-          : { allowed: true, count: 1 }
-      );
-    }
-    throw new Error(`Unexpected fetch in guest upload test: ${url}`);
+    throw new Error(`Unexpected fetch when guest-upload is disabled: ${url}`);
   };
 
   const store = {
-    async findReusableAsset() { return null; },
-    async insertPendingAsset(row) {
-      insertedRow = row;
-      return { ...row, id: 'guest_asset_1', created_at: new Date().toISOString() };
-    },
+    async findReusableAsset() { storeCalls += 1; return null; },
+    async insertPendingAsset() { storeCalls += 1; throw new Error('must not insert'); },
     async confirmAsset() { return true; },
     async getPendingAsset() { return null; },
     async markAssetDeleted() { return true; },
@@ -1082,73 +1070,26 @@ it('allows strictly capped guest board standard uploads via POST /media/guest-up
   };
 
   const worker = createMediaApiHandler({ fetcher: mockFetcher, storeFactory: () => store });
-  // Minimal valid WebP RIFF header (RIFF....WEBP)
   const validWebp = new Uint8Array(64);
   validWebp.set([0x52, 0x49, 0x46, 0x46, 0x38, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50], 0);
-  const deviceId = 'guest-device-test-1234567890';
+  const fd = new FormData();
+  fd.append('main', new Blob([validWebp], { type: 'image/webp' }), 'main.webp');
+  fd.append('purpose', 'board');
+  fd.append('mode', 'standard');
+  fd.append('sha256', VALID_SHA256);
 
-  const makeForm = (opts = {}) => {
-    const fd = new FormData();
-    fd.append('main', new Blob([opts.bytes ?? validWebp], { type: 'image/webp' }), 'main.webp');
-    fd.append('purpose', opts.purpose ?? 'board');
-    fd.append('mode', opts.mode ?? 'standard');
-    fd.append('sha256', VALID_SHA256);
-    fd.append('width', '800');
-    fd.append('height', '600');
-    return fd;
-  };
-
-  // 1) Reject non-board purpose (403)
-  const chatDenied = await worker.fetch(new Request('https://worker.test/media/guest-upload', {
+  const res = await worker.fetch(new Request('https://worker.test/media/guest-upload', {
     method: 'POST',
-    headers: { 'X-Guest-Device-Id': deviceId },
-    body: makeForm({ purpose: 'chat' }),
+    headers: { 'X-Guest-Device-Id': 'guest-device-test-1234567890' },
+    body: fd,
   }), env);
-  assert.equal(chatDenied.status, 403);
-
-  // 2) Reject HD mode (400)
-  const hdDenied = await worker.fetch(new Request('https://worker.test/media/guest-upload', {
-    method: 'POST',
-    headers: { 'X-Guest-Device-Id': deviceId },
-    body: makeForm({ mode: 'hd' }),
-  }), env);
-  assert.equal(hdDenied.status, 400);
-
-  // 3) Reject >160KB payload (400)
-  const oversized = new Uint8Array(170_000);
-  oversized.set([0x52, 0x49, 0x46, 0x46, 0x38, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50], 0);
-  const sizeDenied = await worker.fetch(new Request('https://worker.test/media/guest-upload', {
-    method: 'POST',
-    headers: { 'X-Guest-Device-Id': deviceId },
-    body: makeForm({ bytes: oversized }),
-  }), env);
-  assert.equal(sizeDenied.status, 400);
-
-  // 4) Accept valid Standard WebP <= 160KB
-  const okRes = await worker.fetch(new Request('https://worker.test/media/guest-upload', {
-    method: 'POST',
-    headers: { 'X-Guest-Device-Id': deviceId },
-    body: makeForm(),
-  }), env);
-  assert.equal(okRes.status, 200);
-  const okJson = await okRes.json();
-  assert.equal(okJson.ok, true);
-  assert.equal(okJson.assetId, 'guest_asset_1');
-  assert.match(okJson.objectKey, /^board\/guest\/[0-9a-f]{16}\/.+\.webp$/);
-  assert.equal(insertedRow.owner_id, null);
-  assert.equal(insertedRow.status, 'pending');
-  assert.ok(typeof insertedRow.guest_device_hash === 'string' && insertedRow.guest_device_hash.length === 64);
-  assert.equal(uploadedKeys.length, 1);
-  assert.equal(rateLimitCalls, 3);
-
-  // 5) Rate limit returns 429
-  forceRateLimitBlock = true;
-  const rlRes = await worker.fetch(new Request('https://worker.test/media/guest-upload', {
-    method: 'POST',
-    headers: { 'X-Guest-Device-Id': deviceId },
-    body: makeForm(),
-  }), env);
-  assert.equal(rlRes.status, 429);
+  assert.equal(res.status, 403);
+  const json = await res.json();
+  assert.equal(json.ok, false);
+  assert.equal(json.code, 'GUEST_READ_ONLY');
+  assert.equal(json.error, 'GUEST_UPLOAD_DISABLED');
+  assert.equal(uploadedKeys.length, 0);
+  assert.equal(storeCalls, 0);
 });
 
 describe('NSFW first-pass moderation & immediate /media/purge-now endpoint', () => {
@@ -1418,5 +1359,246 @@ describe('NSFW first-pass moderation & immediate /media/purge-now endpoint', () 
     );
     assert.equal(authPurge.status, 200);
     assert.ok(purgedIds.includes('asset_confirm_nsfw'));
+  });
+
+  it('reads ReadableStream R2 objects once in /media/confirm for validation + NSFW scan, enforces Content-Length on private chat, and fails closed when INTERNAL_CRON_SECRET is missing', async () => {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const jwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+    jwk.kid = 'sprint1-p0-kid';
+    jwk.alg = 'ES256';
+    jwk.use = 'sig';
+    clearJwksCacheForTests();
+
+    const validWebp = new Uint8Array(128);
+    validWebp.set([0x52, 0x49, 0x46, 0x46, 0x78, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50], 0);
+    for (let i = 12; i < validWebp.length; i++) validWebp[i] = (i * 7) & 0xff;
+
+    const makeChunkedStream = (bytes) =>
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.subarray(0, 32));
+          controller.enqueue(bytes.subarray(32));
+          controller.close();
+        },
+      });
+
+    const assets = new Map();
+    const deletedPublicKeys = [];
+    const scannedPayloads = [];
+    let forceNsfw = false;
+
+    const baseEnv = {
+      SUPABASE_URL: 'https://test-proj.supabase.co',
+      SUPABASE_JWKS_URL: JWKS_URL,
+      SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
+      INTERNAL_CRON_SECRET: 'cron-secret-sprint1',
+      R2_ACCOUNT_ID: 'acc123456',
+      R2_ACCESS_KEY_ID: 'AKIA_TEST_KEY',
+      R2_SECRET_ACCESS_KEY: 'SECRET_TEST_KEY',
+      R2_BUCKET_MEDIA: 'komanavi-media',
+      R2_BUCKET_CHAT_PRIVATE: 'komanavi-chat-private',
+      R2_PUBLIC_MEDIA_URL: 'https://media.komanavi.app',
+      R2_MEDIA: {
+        async get(key) {
+          if (key === 'board/2026-12/stream_ok.webp' || key === 'board/2026-12/stream_nsfw.webp' || key === 'board/2026-12/stream_nosecret.webp') {
+            return {
+              body: makeChunkedStream(validWebp),
+              size: validWebp.byteLength,
+              httpMetadata: { contentType: 'image/webp' },
+            };
+          }
+          return null;
+        },
+        async put() {},
+        async delete(keys) {
+          deletedPublicKeys.push(...(Array.isArray(keys) ? keys : [keys]));
+        },
+      },
+      R2_CHAT_PRIVATE: {
+        async get(key) {
+          if (key === 'chat/koma_room_1/user_1/pic.webp') {
+            return {
+              body: makeChunkedStream(validWebp),
+              size: validWebp.byteLength,
+              httpMetadata: { contentType: 'image/webp' },
+            };
+          }
+          return null;
+        },
+        async put() {},
+        async delete() {},
+      },
+    };
+
+    const store = {
+      async findReusableAsset() { return null; },
+      async insertPendingAsset(row) {
+        const id = `ins_${assets.size + 1}`;
+        const full = { ...row, id, created_at: new Date().toISOString() };
+        assets.set(id, full);
+        return full;
+      },
+      async getPendingAsset(id, ownerId) {
+        const a = assets.get(id);
+        return a && a.owner_id === ownerId && a.status === 'pending' ? a : null;
+      },
+      async confirmAsset(id, ownerId) {
+        const a = assets.get(id);
+        if (!a || a.owner_id !== ownerId || a.status !== 'pending') return false;
+        a.status = 'attached';
+        return true;
+      },
+      async markAssetDeleted(id, ownerId) {
+        const a = assets.get(id);
+        if (!a || a.owner_id !== ownerId) return false;
+        a.status = 'deleted';
+        return true;
+      },
+      async isThreadParticipant(threadId, userId) {
+        return threadId === 'koma_room_1' && userId === 'user_1';
+      },
+      async listOrphanAndDeletedAssets() { return []; },
+      async markAssetsPurged() {},
+    };
+
+    const fetcher = async (url, init) => {
+      const s = String(url);
+      if (s === JWKS_URL) return Response.json({ keys: [jwk] });
+      if (s.includes('/rpc/check_rate_limit_v10')) return Response.json({ allowed: true, count: 1 });
+      if (s.endsWith('/functions/v1/moderate-image')) {
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        scannedPayloads.push(body);
+        if (forceNsfw) {
+          return Response.json({ ok: false, is_nsfw: true, code: 'NSFW_IMAGE_BLOCKED' }, { status: 422 });
+        }
+        return Response.json({ ok: true, is_nsfw: false }, { status: 200 });
+      }
+      throw new Error(`Unexpected fetch: ${s}`);
+    };
+
+    const worker = createMediaApiHandler({ fetcher, storeFactory: () => store });
+    const jwt = await signEs256Jwt(kp.privateKey, 'sprint1-p0-kid', {
+      sub: 'user_1',
+      iss: ISSUER,
+      aud: 'authenticated',
+      exp: Math.floor(Date.now() / 1000) + 300,
+    });
+
+    // 1) ReadableStream /media/confirm -> validates once & passes full 128-byte payload to moderate-image (200)
+    assets.set('asset_stream_ok', {
+      id: 'asset_stream_ok',
+      owner_id: 'user_1',
+      purpose: 'board',
+      mode: 'standard',
+      bucket_kind: 'public',
+      object_key: 'board/2026-12/stream_ok.webp',
+      thumb_key: null,
+      bytes: validWebp.byteLength,
+      content_type: 'image/webp',
+      status: 'pending',
+      thread_id: null,
+    });
+    const okConfirm = await worker.fetch(
+      new Request('https://worker.test/media/confirm', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assetId: 'asset_stream_ok' }),
+      }),
+      baseEnv
+    );
+    assert.equal(okConfirm.status, 200);
+    assert.equal(assets.get('asset_stream_ok')?.status, 'attached');
+    assert.equal(scannedPayloads.length, 1);
+    const decoded = Uint8Array.from(atob(scannedPayloads[0].imageBase64), (c) => c.charCodeAt(0));
+    assert.equal(decoded.byteLength, validWebp.byteLength);
+    assert.deepEqual(decoded, validWebp);
+
+    // 2) ReadableStream /media/confirm NSFW -> 422 and R2 deletion
+    forceNsfw = true;
+    assets.set('asset_stream_nsfw', {
+      id: 'asset_stream_nsfw',
+      owner_id: 'user_1',
+      purpose: 'board',
+      mode: 'standard',
+      bucket_kind: 'public',
+      object_key: 'board/2026-12/stream_nsfw.webp',
+      thumb_key: null,
+      bytes: validWebp.byteLength,
+      content_type: 'image/webp',
+      status: 'pending',
+      thread_id: null,
+    });
+    const nsfwConfirm = await worker.fetch(
+      new Request('https://worker.test/media/confirm', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assetId: 'asset_stream_nsfw' }),
+      }),
+      baseEnv
+    );
+    assert.equal(nsfwConfirm.status, 422);
+    assert.ok(deletedPublicKeys.includes('board/2026-12/stream_nsfw.webp'));
+
+    // 3) Missing INTERNAL_CRON_SECRET fails closed (500) on /media/purge-now, /media/confirm, and /media/upload (board)
+    const noSecretEnv = { ...baseEnv, INTERNAL_CRON_SECRET: '' };
+    const purgeNoSecret = await worker.fetch(
+      new Request('https://worker.test/media/purge-now', { method: 'POST' }),
+      noSecretEnv
+    );
+    assert.equal(purgeNoSecret.status, 500);
+    assert.equal((await purgeNoSecret.json()).error, 'INTERNAL_CRON_SECRET_MISSING');
+
+    assets.set('asset_stream_nosecret', {
+      id: 'asset_stream_nosecret',
+      owner_id: 'user_1',
+      purpose: 'board',
+      mode: 'standard',
+      bucket_kind: 'public',
+      object_key: 'board/2026-12/stream_nosecret.webp',
+      thumb_key: null,
+      bytes: validWebp.byteLength,
+      content_type: 'image/webp',
+      status: 'pending',
+      thread_id: null,
+    });
+    const confirmNoSecret = await worker.fetch(
+      new Request('https://worker.test/media/confirm', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assetId: 'asset_stream_nosecret' }),
+      }),
+      noSecretEnv
+    );
+    assert.equal(confirmNoSecret.status, 500);
+    assert.equal(assets.get('asset_stream_nosecret')?.status, 'deleted');
+    assert.ok(deletedPublicKeys.includes('board/2026-12/stream_nosecret.webp'));
+
+    const fd = new FormData();
+    fd.append('main', new Blob([validWebp], { type: 'image/webp' }), 'main.webp');
+    fd.append('purpose', 'board');
+    fd.append('mode', 'standard');
+    fd.append('sha256', VALID_SHA256);
+    fd.append('width', '800');
+    fd.append('height', '600');
+    const uploadNoSecret = await worker.fetch(
+      new Request('https://worker.test/media/upload', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jwt}` },
+        body: fd,
+      }),
+      noSecretEnv
+    );
+    assert.equal(uploadNoSecret.status, 500);
+
+    // 4) GET /media/chat/{key} includes Content-Length header
+    const chatGet = await worker.fetch(
+      new Request('https://worker.test/media/chat/chat%2Fkoma_room_1%2Fuser_1%2Fpic.webp', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${jwt}` },
+      }),
+      baseEnv
+    );
+    assert.equal(chatGet.status, 200);
+    assert.equal(chatGet.headers.get('Content-Length'), String(validWebp.byteLength));
   });
 });

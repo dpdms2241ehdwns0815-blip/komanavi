@@ -15,6 +15,83 @@ export function detectImageMime(bytes: Uint8Array): string | null {
   return null;
 }
 
+export type ReadValidatedObjectResult =
+  | { ok: true; bytes: Uint8Array }
+  | { ok: false };
+
+/**
+ * Reads an R2 object body ONCE (bounded strictly by `declaredBytes` <= `cap`),
+ * verifies metadata, exact byte size, and image magic bytes, and returns the
+ * single reusable byte buffer so callers (e.g. `/media/confirm` NSFW scan)
+ * never disturb or re-read a `ReadableStream`.
+ */
+export async function readAndValidateUploadedObject(
+  object: R2ObjectLike | null,
+  declaredMime: string | null | undefined,
+  declaredBytes: number | null | undefined,
+  cap: number
+): Promise<ReadValidatedObjectResult> {
+  if (!object?.body) return { ok: false };
+  const reject = async (): Promise<ReadValidatedObjectResult> => {
+    if (object.body instanceof ReadableStream) {
+      await object.body.cancel().catch(() => {});
+    }
+    return { ok: false };
+  };
+  if (
+    !declaredMime ||
+    !declaredBytes ||
+    !Number.isSafeInteger(declaredBytes) ||
+    declaredBytes <= 0 ||
+    !Number.isSafeInteger(object.size) ||
+    object.size !== declaredBytes ||
+    object.size! > cap ||
+    object.httpMetadata?.contentType?.split(';')[0].trim().toLowerCase() !== declaredMime
+  ) {
+    return reject();
+  }
+
+  let bytes: Uint8Array;
+  if (object.body instanceof ReadableStream) {
+    const reader = object.body.getReader();
+    const out = new Uint8Array(declaredBytes);
+    let offset = 0;
+    let overflowed = false;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || value.byteLength === 0) continue;
+        if (offset + value.byteLength > declaredBytes) {
+          overflowed = true;
+          break;
+        }
+        out.set(value, offset);
+        offset += value.byteLength;
+      }
+    } finally {
+      if (overflowed) {
+        await reader.cancel().catch(() => {});
+      }
+      reader.releaseLock();
+    }
+    if (overflowed || offset !== declaredBytes) {
+      return { ok: false };
+    }
+    bytes = out;
+  } else {
+    bytes = object.body instanceof Uint8Array ? object.body : new Uint8Array(object.body);
+    if (bytes.byteLength !== declaredBytes) {
+      return { ok: false };
+    }
+  }
+
+  if (detectImageMime(bytes.subarray(0, 64)) !== declaredMime) {
+    return { ok: false };
+  }
+  return { ok: true, bytes };
+}
+
 export async function validateUploadedObject(object: R2ObjectLike | null, declaredMime: string | null | undefined,
   declaredBytes: number | null | undefined, cap: number): Promise<boolean> {
   if (!object?.body) return false;

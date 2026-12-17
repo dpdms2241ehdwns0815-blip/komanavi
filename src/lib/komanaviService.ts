@@ -271,6 +271,8 @@ const MEMBER_PRESERVED_LOCAL_PREFIXES = [
   'komanavi_initial_setup_done_v1_',
   'komanavi_tutorial_done_v1_',
   'komanavi_transit_follow_v1_',
+  'komanavi_course_routine_v1_',
+  'komanavi_hidden_posts_v1_',
   USER_PREFS_STORAGE_PREFIX,
 ];
 
@@ -279,6 +281,7 @@ function isPersistentMemberScope(scope?: string | null): boolean {
   if (!normalized) return false;
   if (
     normalized === 'local' ||
+    normalized.startsWith('local_') ||
     normalized === 'local-student' ||
     normalized === 'member_local' ||
     normalized.startsWith('guest')
@@ -1919,6 +1922,7 @@ export async function fetchRemoteWorkspace(
                 : cat),
         doodleIdx: isWithdrawnDm ? 0 : (directPeer?.doodleIdx ?? (idx * 5) % 35),
         unread: Boolean(latestIncomingMs > 0 && latestIncomingMs > myReadAtMs),
+        ...(isAnonFleaRoom ? { isAnonymousPeer: true } : {}),
         ...(isWithdrawnDm ? { peerWithdrawn: true } : {}),
         ...(peerReadAtMs > 0 ? { peerLastReadAtMs: peerReadAtMs } : {}),
         ...(myClearedAtMs > 0 ? { historyClearedAtMs: myClearedAtMs } : {}),
@@ -3784,6 +3788,9 @@ export interface LiveV6DirectorySnapshot {
   error?: string;
 }
 
+export const LIVE_COURSE_V6_SELECT_COLUMNS =
+  'id, university_id, academic_year, semester, course_code, title, faculty_name, campus_name, professor_name, day, period, room, credits, category, eval_breakdown, exam_info, attendance_policy, overall_rating, easiness_rating, fulfillment_rating, workload_rating, syllabus_url';
+
 export async function fetchLiveV6DirectoryData(universityId = 'utokyo'): Promise<LiveV6DirectorySnapshot> {
   if (!isSupabaseConfigured || !supabase) {
     return { universities: [], campuses: [], courses: [], coursesCount: 0, error: 'Supabase not configured' };
@@ -3809,10 +3816,7 @@ export async function fetchLiveV6DirectoryData(universityId = 'utokyo'): Promise
       .range(0, 999),
     supabase
       .from('courses')
-      .select(
-        'id, university_id, academic_year, semester, course_code, title, faculty_name, campus_name, professor_name, day, period, room, credits, category, eval_breakdown, exam_info, attendance_policy, overall_rating, easiness_rating, fulfillment_rating, workload_rating, syllabus_url, course_ai_tips(summary_jp, tags, ai_study_tips, sample_review, model_name, copyright_safe_notice, last_ai_synced_at, status)',
-        { count: 'exact' }
-      )
+      .select(LIVE_COURSE_V6_SELECT_COLUMNS, { count: 'exact' })
       .in('university_id', courseAliasIds.length > 0 ? courseAliasIds : [university.id])
       .order('course_code', { ascending: true })
       .range(0, 999),
@@ -3872,15 +3876,15 @@ export async function fetchLiveV6CoursesByUniversity(
     };
   }
 
-  const selectCols =
-    'id, university_id, academic_year, semester, course_code, title, faculty_name, campus_name, professor_name, day, period, room, credits, category, eval_breakdown, exam_info, attendance_policy, overall_rating, easiness_rating, fulfillment_rating, workload_rating, syllabus_url, course_ai_tips(summary_jp, tags, ai_study_tips, sample_review, model_name, copyright_safe_notice, last_ai_synced_at, status)';
+  // R2-First decoupled schema: never embed `course_ai_tips` in `.from('courses')`
+  // because `course_ai_tips_course_id_fkey` was dropped (embedded join throws PostgREST PGRST200).
   const courses: LiveCourseV6[] = [];
   let totalCount: number | null = null;
   let lastError: string | undefined;
   for (let offset = 0; offset < MAX_COURSES; offset += PAGE_SIZE) {
     const { data, count, error } = await sb
       .from('courses')
-      .select(selectCols, offset === 0 ? { count: 'exact' } : undefined)
+      .select(LIVE_COURSE_V6_SELECT_COLUMNS, offset === 0 ? { count: 'exact' } : undefined)
       .in('university_id', aliasIds)
       .order('course_code', { ascending: true })
       .range(offset, offset + PAGE_SIZE - 1);
@@ -3896,14 +3900,34 @@ export async function fetchLiveV6CoursesByUniversity(
 
   if (!lastError && courses.length) {
     const reviewRows: Record<string, unknown>[] = [];
+    const tipsByCourseId = new Map<string, LiveCourseAiTipsV6>();
     for (let i = 0; i < courses.length; i += 500) {
       const idBatch = courses.slice(i, i + 500).map((course) => course.id);
-      const reviews = await sb.rpc('list_public_course_reviews', { p_course_ids: idBatch });
+      const [reviews, tips] = await Promise.all([
+        sb.rpc('list_public_course_reviews', { p_course_ids: idBatch }),
+        sb
+          .from('course_ai_tips')
+          .select(
+            'course_id, summary_jp, tags, ai_study_tips, sample_review, model_name, copyright_safe_notice, last_ai_synced_at, status'
+          )
+          .in('course_id', idBatch),
+      ]);
       if (!reviews.error && Array.isArray(reviews.data)) {
         reviewRows.push(...(reviews.data as Record<string, unknown>[]));
       }
+      if (!tips.error && Array.isArray(tips.data)) {
+        for (const row of tips.data as Array<LiveCourseAiTipsV6 & { course_id?: string }>) {
+          if (row.course_id) {
+            tipsByCourseId.set(row.course_id, row);
+          }
+        }
+      }
     }
     for (const course of courses) {
+      const matchedTip = tipsByCourseId.get(course.id);
+      if (matchedTip) {
+        course.course_ai_tips = matchedTip;
+      }
       course.public_reviews = reviewRows
         .filter((row) => row.course_id === course.id)
         .map((row): CourseUserReview => ({

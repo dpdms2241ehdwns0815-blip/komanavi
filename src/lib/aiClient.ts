@@ -59,12 +59,52 @@ const CLIENT_GEMINI_MODELS = [
   'gemini-flash-latest',
 ] as const;
 
-// Ultrafast Gemini Vision/text order: 3.1 / 3.5 flash-lite (minimal thinking)
+// Ultrafast Gemini Vision/text order: 3.1 / 3.5 flash-lite (minimal thinking) with flash fallback
 const FAST_GEMINI_MODELS = [
   'gemini-3.1-flash-lite',
   'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
   'gemini-flash-lite-latest',
+  'gemini-flash-latest',
 ] as const;
+
+// In-memory per-key working model & 404 skip caches so repeated tutor turns never stall on dead models
+const preferredGeminiModelCache = new Map<string, string>();
+const unavailableGeminiModels = new Map<string, Set<string>>();
+
+function getGeminiKeyCacheScope(apiKey: string, fastTier: boolean): string {
+  return `${apiKey.slice(0, 12)}:${fastTier ? 'fast' : 'std'}`;
+}
+
+function getOrderedGeminiModels(apiKey: string, fastTier: boolean): string[] {
+  const base: readonly string[] = fastTier ? FAST_GEMINI_MODELS : CLIENT_GEMINI_MODELS;
+  const scope = getGeminiKeyCacheScope(apiKey, fastTier);
+  const preferred = preferredGeminiModelCache.get(scope);
+  const dead = unavailableGeminiModels.get(scope);
+  const filtered = base.filter((m) => !dead?.has(m));
+  const pool = filtered.length > 0 ? filtered : [...base];
+  if (preferred && pool.includes(preferred)) {
+    return [preferred, ...pool.filter((m) => m !== preferred)];
+  }
+  return pool;
+}
+
+function extractGeminiCandidateText(json: Record<string, unknown> | undefined): string {
+  const geminiJson = json as {
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+    }>;
+  } | undefined;
+  const candidateParts = geminiJson?.candidates?.[0]?.content?.parts ?? [];
+  const nonThoughtText = candidateParts
+    .filter((p) => !p?.thought && typeof p?.text === 'string')
+    .map((p) => p.text)
+    .join('');
+  if (nonThoughtText) return nonThoughtText;
+  return candidateParts
+    .map((p) => (p?.thought ? '' : typeof p?.text === 'string' ? p.text : ''))
+    .join('');
+}
 
 function isInvalidApiKeyError(status: number, msg: string): boolean {
   if (status === 401 || status === 403) return true;
@@ -103,21 +143,144 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 2800
   }
 }
 
+async function readGeminiSseStream(
+  resp: Response,
+  onDelta: (accumulatedText: string) => void
+): Promise<{ text: string; lastJson?: Record<string, unknown> }> {
+  const reader = resp.body?.getReader();
+  if (!reader) {
+    throw new Error('SSE_READER_UNAVAILABLE');
+  }
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let accumulated = '';
+  let lastJson: Record<string, unknown> | undefined;
+
+  const handleEventBlock = (rawBlock: string) => {
+    const lines = rawBlock.split(/\r?\n/);
+    const dataLines: string[] = [];
+    for (const line of lines) {
+      if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trimStart());
+      }
+    }
+    if (dataLines.length === 0) return;
+    const rawPayload = dataLines.join('\n').trim();
+    if (!rawPayload || rawPayload === '[DONE]') return;
+    try {
+      const parsed = JSON.parse(rawPayload) as Record<string, unknown>;
+      lastJson = parsed;
+      const chunkText = extractGeminiCandidateText(parsed);
+      if (chunkText) {
+        accumulated += chunkText;
+        onDelta(accumulated);
+      }
+    } catch {
+      // Ignore partial / heartbeat SSE frames
+    }
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const events = buffer.split(/\r?\n\r?\n/);
+      buffer = events.pop() ?? '';
+      for (const ev of events) {
+        handleEventBlock(ev);
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      handleEventBlock(buffer);
+    }
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // ignore
+    }
+  }
+
+  return { text: accumulated.trim(), lastJson };
+}
+
+async function readOpenAiSseStream(
+  resp: Response,
+  onDelta: (accumulatedText: string) => void
+): Promise<string> {
+  const reader = resp.body?.getReader();
+  if (!reader) {
+    throw new Error('SSE_READER_UNAVAILABLE');
+  }
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let accumulated = '';
+
+  const handleLine = (line: string) => {
+    if (!line.startsWith('data:')) return;
+    const raw = line.slice(5).trim();
+    if (!raw || raw === '[DONE]') return;
+    try {
+      const parsed = JSON.parse(raw) as {
+        choices?: Array<{ delta?: { content?: string } }>;
+      };
+      const delta = parsed.choices?.[0]?.delta?.content;
+      if (typeof delta === 'string' && delta.length > 0) {
+        accumulated += delta;
+        onDelta(accumulated);
+      }
+    } catch {
+      // Ignore incomplete JSON frames
+    }
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+      for (const line of lines) handleLine(line);
+    }
+    if (buffer.trim()) handleLine(buffer);
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // ignore
+    }
+  }
+
+  return accumulated.trim();
+}
+
 async function postGeminiWithFallback(
   apiKey: string,
   payload: Record<string, unknown>,
   fastTier = false,
-  timeoutOverrideMs?: number
+  timeoutOverrideMs?: number,
+  onDelta?: (accumulatedText: string) => void
 ): Promise<{ ok: boolean; json?: Record<string, unknown>; model?: string; error?: string }> {
   let lastError = 'Gemini APIから有効な応答を取得できませんでした';
-  const models = fastTier ? FAST_GEMINI_MODELS : CLIENT_GEMINI_MODELS;
+  const scope = getGeminiKeyCacheScope(apiKey, fastTier);
+  const models = getOrderedGeminiModels(apiKey, fastTier);
+
   for (let i = 0; i < models.length; i++) {
     const model = models[i];
     const timeoutMs = timeoutOverrideMs ?? (fastTier ? (i === 0 ? 7500 : 6500) : 28000);
+    const canStream = Boolean(onDelta);
+    const buildUrl = (streaming: boolean) =>
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${
+        streaming ? 'streamGenerateContent?alt=sse' : 'generateContent'
+      }`;
+
     try {
       const requestBody = buildModelPayload(model, payload, fastTier);
       let resp = await fetchWithTimeout(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        buildUrl(canStream),
         {
           method: 'POST',
           headers: {
@@ -128,16 +291,47 @@ async function postGeminiWithFallback(
         },
         timeoutMs
       );
-      let json = (await resp.json().catch(() => ({}))) as Record<string, unknown> & {
-        error?: { message?: string };
-      };
+
       if (resp.ok) {
+        if (canStream && onDelta && typeof resp.body?.getReader === 'function') {
+          const streamed = await readGeminiSseStream(resp, onDelta);
+          if (streamed.text) {
+            preferredGeminiModelCache.set(scope, model);
+          }
+          if (!streamed.text && !(streamed.lastJson as { promptFeedback?: { blockReason?: string } } | undefined)?.promptFeedback?.blockReason) {
+            lastError = 'Gemini APIから有効な応答を取得できませんでした';
+            continue;
+          }
+          return {
+            ok: true,
+            model,
+            json: {
+              ...(streamed.lastJson ?? {}),
+              candidates: [
+                {
+                  content: {
+                    parts: streamed.text ? [{ text: streamed.text }] : [],
+                  },
+                },
+              ],
+            },
+          };
+        }
+        const json = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
+        if (extractGeminiCandidateText(json).trim()) {
+          preferredGeminiModelCache.set(scope, model);
+        }
         return { ok: true, json, model };
       }
-      lastError = json.error?.message ?? `Gemini HTTP ${resp.status}`;
+
+      const errJson = (await resp.json().catch(() => ({}))) as Record<string, unknown> & {
+        error?: { message?: string };
+      };
+      lastError = errJson.error?.message ?? `Gemini HTTP ${resp.status}`;
+
       if (resp.status === 400 && fastTier && /thinking/i.test(lastError)) {
         resp = await fetchWithTimeout(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+          buildUrl(canStream),
           {
             method: 'POST',
             headers: {
@@ -148,13 +342,42 @@ async function postGeminiWithFallback(
           },
           timeoutMs
         );
-        json = (await resp.json().catch(() => ({}))) as Record<string, unknown> & {
+        if (resp.ok) {
+          if (canStream && onDelta && typeof resp.body?.getReader === 'function') {
+            const streamed = await readGeminiSseStream(resp, onDelta);
+            preferredGeminiModelCache.set(scope, model);
+            return {
+              ok: true,
+              model,
+              json: {
+                ...(streamed.lastJson ?? {}),
+                candidates: [
+                  {
+                    content: {
+                      parts: streamed.text ? [{ text: streamed.text }] : [],
+                    },
+                  },
+                ],
+              },
+            };
+          }
+          const retryJson = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
+          preferredGeminiModelCache.set(scope, model);
+          return { ok: true, json: retryJson, model };
+        }
+        const retryErrJson = (await resp.json().catch(() => ({}))) as Record<string, unknown> & {
           error?: { message?: string };
         };
-        if (resp.ok) {
-          return { ok: true, json, model };
+        lastError = retryErrJson.error?.message ?? `Gemini HTTP ${resp.status}`;
+      }
+
+      if (resp.status === 404) {
+        let deadSet = unavailableGeminiModels.get(scope);
+        if (!deadSet) {
+          deadSet = new Set<string>();
+          unavailableGeminiModels.set(scope, deadSet);
         }
-        lastError = json.error?.message ?? `Gemini HTTP ${resp.status}`;
+        deadSet.add(model);
       }
       if (isInvalidApiKeyError(resp.status, lastError)) {
         break;
@@ -250,6 +473,7 @@ export async function callUserByokAi(params: {
   jsonMode?: boolean;
   fastTier?: boolean;
   maxOutputTokens?: number;
+  onDelta?: (accumulatedText: string) => void;
 }): Promise<{ ok: boolean; text?: string; modelUsed?: string; error?: string }> {
   const key = params.apiKey.trim();
   if (!key) {
@@ -258,7 +482,7 @@ export async function callUserByokAi(params: {
 
   const attachments = params.attachments ?? [];
   const hasAttachments = attachments.length > 0;
-  const timeoutMs = hasAttachments ? 40000 : params.fastTier ? 8000 : 28000;
+  const timeoutMs = hasAttachments ? 24000 : params.fastTier ? 8000 : 22000;
 
   try {
     if (params.provider === 'openai') {
@@ -300,6 +524,7 @@ export async function callUserByokAi(params: {
           ? [{ type: 'text', text: combinedPrompt }, ...imageParts]
           : combinedPrompt;
 
+      const canStreamOpenAi = Boolean(params.onDelta && !params.jsonMode);
       const resp = await fetchWithTimeout(
         'https://api.openai.com/v1/chat/completions',
         {
@@ -312,6 +537,7 @@ export async function callUserByokAi(params: {
             model: 'gpt-4o-mini',
             ...(params.jsonMode ? { response_format: { type: 'json_object' } } : {}),
             ...(params.maxOutputTokens ? { max_tokens: params.maxOutputTokens } : {}),
+            ...(canStreamOpenAi ? { stream: true } : {}),
             messages: [
               { role: 'system', content: params.systemPrompt },
               { role: 'user', content: userContent },
@@ -321,6 +547,12 @@ export async function callUserByokAi(params: {
         },
         timeoutMs
       );
+      if (resp.ok && canStreamOpenAi && params.onDelta && typeof resp.body?.getReader === 'function') {
+        const streamedText = await readOpenAiSseStream(resp, params.onDelta);
+        if (streamedText) {
+          return { ok: true, text: streamedText, modelUsed: 'OpenAI GPT-4o-mini' };
+        }
+      }
       const json = (await resp.json().catch(() => ({}))) as {
         choices?: { message?: { content?: string } }[];
         error?: { message?: string };
@@ -372,7 +604,8 @@ export async function callUserByokAi(params: {
         },
       },
       Boolean(params.fastTier),
-      hasAttachments ? timeoutMs : undefined
+      hasAttachments ? timeoutMs : undefined,
+      !params.jsonMode ? params.onDelta : undefined
     );
     const geminiJson = res.json as {
       candidates?: Array<{

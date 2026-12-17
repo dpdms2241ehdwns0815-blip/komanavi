@@ -407,6 +407,7 @@ export interface DmThread {
   sub: string;
   doodleIdx: number;
   unread: boolean;
+  isAnonymousPeer?: boolean;
   peerWithdrawn?: boolean;
   peerLastReadAtMs?: number;
   historyClearedAtMs?: number;
@@ -550,6 +551,7 @@ export interface KomaThread {
   sub: string;
   doodleIdx: number;
   unread: boolean;
+  isAnonymousPeer?: boolean;
   peerWithdrawn?: boolean;
   peerLastReadAtMs?: number;
   historyClearedAtMs?: number;

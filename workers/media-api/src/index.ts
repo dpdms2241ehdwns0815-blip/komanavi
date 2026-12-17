@@ -22,7 +22,11 @@ import { runWeeklyMediaCleanup, type CleanupStoreAdapter } from './cleanup.ts';
 import { verifySupabaseJwt } from './jwks.ts';
 import { createR2PresignedPutUrl } from './r2Presign.ts';
 import { UserUploadRateLimiter } from './rateLimit.ts';
-import { detectImageMime, validateUploadedObject } from './uploadValidation.ts';
+import {
+  detectImageMime,
+  readAndValidateUploadedObject,
+  validateUploadedObject,
+} from './uploadValidation.ts';
 import { parseSesSnsWebhookPayload, recordSesSuppressionsToSupabase } from './sesWebhook.ts';
 import type {
   BucketKind,
@@ -43,15 +47,12 @@ export const STRICT_BYTE_CAPS = {
 } as const;
 
 export const GUEST_BOARD_UPLOAD_CAPS = {
-  mainBytes: 163_840, // 160 KB strict cap for unauthenticated guests
+  mainBytes: 163_840, // 160 KB strict cap (legacy reference; guest uploads disabled)
   thumbBytes: 32_768, // 32 KB strict thumb cap
   maxPerHour: 4,
   maxPerDay: 8,
   maxIpPerHour: 8,
 } as const;
-
-const GUEST_DEVICE_ID_RE = /^[A-Za-z0-9._:-]{16,128}$/;
-const GUEST_ALLOWED_MIMES = new Set(['image/webp', 'image/jpeg', 'image/png']);
 
 async function sha256HexWorker(input: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
@@ -95,18 +96,30 @@ async function runEdgeNsfwImageCheck(params: {
   ownerId?: string | null;
   imageBytes: Uint8Array;
   contentType: string;
-}): Promise<{ checked: boolean; isNsfw: boolean; error?: string }> {
-  const secret = (params.env.INTERNAL_CRON_SECRET ?? '').trim();
-  const explicitUrl = (params.env.MODERATE_IMAGE_URL ?? '').trim();
-  if (!secret && !explicitUrl) {
-    return { checked: false, isNsfw: false };
-  }
+}): Promise<{ checked: boolean; isNsfw: boolean; misconfigured?: boolean; error?: string }> {
   if (!shouldModerationScanPurpose(params.purpose, params.threadId)) {
     return { checked: false, isNsfw: false };
   }
+  const secret = (params.env.INTERNAL_CRON_SECRET ?? '').trim();
+  const explicitUrl = (params.env.MODERATE_IMAGE_URL ?? '').trim();
+  if (!secret) {
+    return {
+      checked: false,
+      isNsfw: false,
+      misconfigured: true,
+      error: 'INTERNAL_CRON_SECRET_MISSING',
+    };
+  }
   const baseUrl = (params.env.SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
   const endpoint = explicitUrl || (baseUrl ? `${baseUrl}/functions/v1/moderate-image` : '');
-  if (!endpoint) return { checked: false, isNsfw: false };
+  if (!endpoint) {
+    return {
+      checked: false,
+      isNsfw: false,
+      misconfigured: true,
+      error: 'MODERATION_ENDPOINT_MISSING',
+    };
+  }
 
   try {
     const resp = await params.fetcher(endpoint, {
@@ -281,7 +294,7 @@ export function validatePresignPayload(
   }
 
   if (body.thumbBytes !== undefined) {
-    const thumbMaxSide = body.purpose === 'avatar' ? 160 : 320;
+    const thumbMaxSide = body.purpose === 'avatar' ? 160 : 640;
     if ([body.thumbWidth, body.thumbHeight].some((value) => value !== undefined && (!Number.isSafeInteger(value) || value <= 0 || value > thumbMaxSide))) {
       return { ok: false, error: 'THUMB_DIMENSIONS_EXCEED_CAP' };
     }
@@ -457,13 +470,14 @@ export function createSupabaseRestMediaStore(
           const peerId = row.user_a === userId ? row.user_b : row.user_a;
           if (peerId) {
             const blockResp = await fetcher(
-              `${baseUrl}/rest/v1/user_blocks?select=id&or=(and(blocker_id.eq.${encodeURIComponent(userId)},blocked_user_id.eq.${encodeURIComponent(peerId)}),and(blocker_id.eq.${encodeURIComponent(peerId)},blocked_user_id.eq.${encodeURIComponent(userId)}))&limit=1`,
+              `${baseUrl}/rest/v1/user_blocks?select=blocker_id&or=(and(blocker_id.eq.${encodeURIComponent(userId)},blocked_user_id.eq.${encodeURIComponent(peerId)}),and(blocker_id.eq.${encodeURIComponent(peerId)},blocked_user_id.eq.${encodeURIComponent(userId)}))&limit=1`,
               { headers: authHeaders }
             );
-            if (blockResp.ok) {
-              const blockRows = (await blockResp.json()) as Array<{ id: string }>;
-              if (blockRows.length > 0) return false;
+            if (!blockResp.ok) {
+              return false;
             }
+            const blockRows = (await blockResp.json()) as Array<{ blocker_id: string }>;
+            if (blockRows.length > 0) return false;
           }
           return true;
         }
@@ -662,8 +676,11 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
     // -------------------------------------------------------------------------
     if (req.method === 'POST' && pathname === '/media/purge-now') {
       const secret = (env.INTERNAL_CRON_SECRET ?? '').trim();
+      if (!secret) {
+        return jsonResponse({ ok: false, error: 'INTERNAL_CRON_SECRET_MISSING' }, 500, cors);
+      }
       const header = (req.headers.get('X-Internal-Secret') ?? '').trim();
-      if (!secret || !(await timingSafeSecretMatch(header, secret))) {
+      if (!(await timingSafeSecretMatch(header, secret))) {
         return jsonResponse({ ok: false, error: 'FORBIDDEN' }, 403, cors);
       }
       const summary = await runWeeklyMediaCleanup(env, store, { fetcher });
@@ -712,11 +729,16 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
         'video/mp4', 'video/webm',
       ]);
       const contentType = safeContentTypes.has(rawContentType) ? rawContentType : 'application/octet-stream';
+      const contentLengthHeader: Record<string, string> =
+        typeof obj.size === 'number' && Number.isFinite(obj.size) && obj.size >= 0
+          ? { 'Content-Length': String(obj.size) }
+          : {};
       return new Response(obj.body as BodyInit, {
         status: 200,
         headers: {
           ...cors,
           'Content-Type': contentType,
+          ...contentLengthHeader,
           'Cache-Control': 'private, no-store',
           'X-Content-Type-Options': 'nosniff',
         },
@@ -724,203 +746,12 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
     }
 
     // -------------------------------------------------------------------------
-    // POST /media/guest-upload — Strictly Capped Guest Board Image Upload
-    //   * Public `board` Standard images ONLY (never chat_private / HD / avatar)
-    //   * Max 160KB main / 32KB thumb, magic-byte verified WebP/JPEG/PNG
-    //   * Strict rate limits: 4/hr & 8/day per guest device, 8/hr per IP
-    //   * Stored `status='pending'` under `board/guest/{hash}/...` (auto-purged
-    //     in 24h if not confirmed by `guest-board-action` post publish)
+    // POST /media/guest-upload — Disabled (boards are read-only for guests)
     // -------------------------------------------------------------------------
     if (req.method === 'POST' && pathname === '/media/guest-upload') {
-      const rawDeviceId = (req.headers.get('X-Guest-Device-Id') ?? '').trim();
-      if (!GUEST_DEVICE_ID_RE.test(rawDeviceId)) {
-        return jsonResponse({ ok: false, error: 'INVALID_GUEST_DEVICE' }, 400, cors);
-      }
-
-      const contentTypeHeader = (req.headers.get('Content-Type') ?? '').toLowerCase();
-      if (!contentTypeHeader.includes('multipart/form-data')) {
-        return jsonResponse({ ok: false, error: 'MULTIPART_REQUIRED' }, 400, cors);
-      }
-
-      let form: FormData;
-      try {
-        form = await req.formData();
-      } catch {
-        return jsonResponse({ ok: false, error: 'INVALID_FORM_DATA' }, 400, cors);
-      }
-
-      const purpose = String(form.get('purpose') ?? 'board');
-      const mode = String(form.get('mode') ?? 'standard');
-      if (purpose !== 'board') {
-        return jsonResponse({ ok: false, error: 'GUEST_BOARD_ONLY' }, 403, cors);
-      }
-      if (mode !== 'standard') {
-        return jsonResponse({ ok: false, error: 'GUEST_STANDARD_ONLY' }, 400, cors);
-      }
-
-      const mainPart = form.get('main');
-      if (!(mainPart instanceof Blob) || mainPart.size <= 0) {
-        return jsonResponse({ ok: false, error: 'MISSING_MAIN_FILE' }, 400, cors);
-      }
-      if (mainPart.size > GUEST_BOARD_UPLOAD_CAPS.mainBytes) {
-        return jsonResponse(
-          { ok: false, error: `GUEST_BYTES_EXCEED_CAP:${GUEST_BOARD_UPLOAD_CAPS.mainBytes}` },
-          400,
-          cors
-        );
-      }
-
-      const thumbPart = form.get('thumb');
-      const thumbBlob = thumbPart instanceof Blob && thumbPart.size > 0 ? thumbPart : null;
-      if (thumbBlob && thumbBlob.size > GUEST_BOARD_UPLOAD_CAPS.thumbBytes) {
-        return jsonResponse(
-          { ok: false, error: `GUEST_THUMB_BYTES_EXCEED_CAP:${GUEST_BOARD_UPLOAD_CAPS.thumbBytes}` },
-          400,
-          cors
-        );
-      }
-
-      const sha256 = String(form.get('sha256') ?? '').trim().toLowerCase();
-      if (!SHA256_RE.test(sha256)) {
-        return jsonResponse({ ok: false, error: 'INVALID_SHA256' }, 400, cors);
-      }
-      const width = Number(form.get('width') ?? '') || undefined;
-      const height = Number(form.get('height') ?? '') || undefined;
-      if ([width, height].some((v) => v !== undefined && (!Number.isSafeInteger(v) || v <= 0 || v > 1600))) {
-        return jsonResponse({ ok: false, error: 'DIMENSIONS_EXCEED_CAP' }, 400, cors);
-      }
-
-      const mainMime = (mainPart.type || String(form.get('contentType') ?? '')).split(';')[0].trim().toLowerCase();
-      if (!GUEST_ALLOWED_MIMES.has(mainMime)) {
-        return jsonResponse({ ok: false, error: 'UNSUPPORTED_CONTENT_TYPE' }, 400, cors);
-      }
-      const thumbMime = thumbBlob
-        ? (thumbBlob.type || String(form.get('thumbContentType') ?? mainMime)).split(';')[0].trim().toLowerCase()
-        : undefined;
-      if (thumbMime && !GUEST_ALLOWED_MIMES.has(thumbMime)) {
-        return jsonResponse({ ok: false, error: 'UNSUPPORTED_THUMB_CONTENT_TYPE' }, 400, cors);
-      }
-
-      const deviceHash = await sha256HexWorker(`komanavi-guest:${rawDeviceId}`);
-      const clientIp =
-        req.headers.get('cf-connecting-ip')?.trim() ||
-        (req.headers.get('x-forwarded-for') ?? '').split(',')[0]?.trim() ||
-        'unknown';
-      const ipHash = await sha256HexWorker(`komanavi-guest-ip:${clientIp}`);
-
-      // Strict server-side guest upload rate limits (fail-closed)
-      const guestBuckets: Array<[string, number, number]> = [
-        [`guest_media:dev:${deviceHash}:1h`, GUEST_BOARD_UPLOAD_CAPS.maxPerHour, 3600],
-        [`guest_media:dev:${deviceHash}:24h`, GUEST_BOARD_UPLOAD_CAPS.maxPerDay, 86400],
-        [`guest_media:ip:${ipHash}:1h`, GUEST_BOARD_UPLOAD_CAPS.maxIpPerHour, 3600],
-      ];
-      try {
-        for (const [key, maxHits, windowSec] of guestBuckets) {
-          const rl = await checkUploadRateLimitRpc(env, fetcher, key, maxHits, windowSec);
-          if (!rl.allowed) {
-            const retryAfterSec = Math.max(1, rl.retry_after_sec ?? windowSec);
-            return jsonResponse(
-              { ok: false, error: 'GUEST_UPLOAD_RATE_LIMIT_EXCEEDED', retryAfterSec },
-              429,
-              cors,
-              { 'Retry-After': String(retryAfterSec) }
-            );
-          }
-        }
-      } catch {
-        return jsonResponse({ ok: false, error: 'UPLOAD_RATE_LIMIT_UNAVAILABLE' }, 503, cors);
-      }
-
-      const mainBytes = new Uint8Array(await mainPart.arrayBuffer());
-      if (mainBytes.byteLength !== mainPart.size || detectImageMime(mainBytes.subarray(0, 64)) !== mainMime) {
-        return jsonResponse({ ok: false, error: 'UPLOAD_VALIDATION_FAILED' }, 400, cors);
-      }
-
-      let thumbBytesArr: Uint8Array | null = null;
-      if (thumbBlob) {
-        thumbBytesArr = new Uint8Array(await thumbBlob.arrayBuffer());
-        const expectedThumbMime = thumbMime || mainMime;
-        if (
-          thumbBytesArr.byteLength !== thumbBlob.size ||
-          detectImageMime(thumbBytesArr.subarray(0, 64)) !== expectedThumbMime
-        ) {
-          return jsonResponse({ ok: false, error: 'THUMB_VALIDATION_FAILED' }, 400, cors);
-        }
-      }
-
-      if (!env.R2_MEDIA?.put) {
-        return jsonResponse({ ok: false, error: 'R2_BINDING_UNAVAILABLE' }, 503, cors);
-      }
-
-      const ext = mainMime === 'image/jpeg' ? 'jpg' : mainMime === 'image/png' ? 'png' : 'webp';
-      const uuid = crypto.randomUUID();
-      const baseKey = `board/guest/${deviceHash.slice(0, 16)}/${uuid}`;
-      const objectKey = `${baseKey}.${ext}`;
-      const thumbKey = `${baseKey}_thumb.${ext}`;
-      const cacheControl = 'public, max-age=31536000, immutable';
-
-      await env.R2_MEDIA.put(objectKey, mainBytes, {
-        httpMetadata: { contentType: mainMime, cacheControl },
-      });
-      if (thumbBytesArr) {
-        await env.R2_MEDIA.put(thumbKey, thumbBytesArr, {
-          httpMetadata: { contentType: thumbMime || mainMime, cacheControl },
-        });
-      }
-
-      const inserted = await store.insertPendingAsset({
-        owner_id: null,
-        guest_device_hash: deviceHash,
-        purpose: 'board',
-        mode: 'standard',
-        bucket_kind: 'public',
-        object_key: objectKey,
-        thumb_key: thumbBytesArr ? thumbKey : null,
-        sha256,
-        bytes: mainBytes.byteLength,
-        content_type: mainMime,
-        thumb_content_type: thumbBytesArr ? thumbMime || mainMime : null,
-        thumb_bytes: thumbBytesArr ? thumbBytesArr.byteLength : null,
-        width: width ?? null,
-        height: height ?? null,
-        status: 'pending',
-        thread_id: null,
-      });
-
-      const nsfwCheck = await runEdgeNsfwImageCheck({
-        env,
-        fetcher,
-        purpose: 'board',
-        assetId: inserted.id,
-        bucketKind: 'public',
-        objectKey,
-        thumbKey: thumbBytesArr ? thumbKey : null,
-        imageBytes: mainBytes,
-        contentType: mainMime,
-      });
-      if (nsfwCheck.isNsfw) {
-        await env.R2_MEDIA.delete([objectKey, ...(thumbBytesArr ? [thumbKey] : [])]);
-        return jsonResponse(
-          { ok: false, is_nsfw: true, code: 'NSFW_IMAGE_BLOCKED', error: nsfwCheck.error },
-          422,
-          cors
-        );
-      }
-
-      const publicBase = (env.R2_PUBLIC_MEDIA_URL ?? '').replace(/\/+$/, '');
       return jsonResponse(
-        {
-          ok: true,
-          deduplicated: false,
-          moderationChecked: nsfwCheck.checked,
-          assetId: inserted.id,
-          bucketKind: 'public',
-          objectKey,
-          thumbKey: thumbBytesArr ? thumbKey : undefined,
-          publicUrl: publicBase ? `${publicBase}/${objectKey}` : undefined,
-          thumbUrl: publicBase && thumbBytesArr ? `${publicBase}/${thumbKey}` : undefined,
-        },
-        200,
+        { ok: false, code: 'GUEST_READ_ONLY', error: 'GUEST_UPLOAD_DISABLED' },
+        403,
         cors
       );
     }
@@ -1098,6 +929,15 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
         imageBytes: mainBytes,
         contentType: data.contentType,
       });
+      if (nsfwCheck.misconfigured) {
+        await bucket.delete([objectKey, ...(thumbBytesArr ? [thumbKey] : [])]);
+        await store.markAssetDeleted(inserted.id, auth.userId);
+        return jsonResponse(
+          { ok: false, error: nsfwCheck.error ?? 'INTERNAL_CRON_SECRET_MISSING' },
+          500,
+          cors
+        );
+      }
       if (nsfwCheck.isNsfw) {
         await bucket.delete([objectKey, ...(thumbBytesArr ? [thumbKey] : [])]);
         await store.markAssetDeleted(inserted.id, auth.userId);
@@ -1290,21 +1130,15 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
       const cap = asset.purpose === 'avatar' ? STRICT_BYTE_CAPS.avatar : asset.mode === 'hd' ? STRICT_BYTE_CAPS.hd : STRICT_BYTE_CAPS.standard;
       const mainObj = await bucket.get(asset.object_key);
       const thumbObj = asset.thumb_key ? await bucket.get(asset.thumb_key) : null;
-      const mainValid = await validateUploadedObject(mainObj, asset.content_type, asset.bytes, cap);
+      const mainResult = await readAndValidateUploadedObject(mainObj, asset.content_type, asset.bytes, cap);
       const thumbValid = !asset.thumb_key || await validateUploadedObject(thumbObj, asset.thumb_content_type,
         asset.thumb_bytes, asset.purpose === 'avatar' ? STRICT_BYTE_CAPS.thumbAvatar : STRICT_BYTE_CAPS.thumbDefault);
-      if (!mainValid || !thumbValid) {
+      if (!mainResult.ok || !thumbValid) {
         await bucket.delete([asset.object_key, ...(asset.thumb_key ? [asset.thumb_key] : [])]);
         await store.markAssetDeleted(asset.id, auth.userId);
         return jsonResponse({ ok: false, error: 'UPLOAD_CONTENT_MISMATCH' }, 400, cors);
       }
-      if (mainObj?.body && shouldModerationScanPurpose(asset.purpose, asset.thread_id ?? undefined)) {
-        const buf =
-          mainObj.body instanceof ArrayBuffer
-            ? new Uint8Array(mainObj.body)
-            : mainObj.body instanceof Uint8Array
-              ? mainObj.body
-              : new Uint8Array(await new Response(mainObj.body).arrayBuffer());
+      if (shouldModerationScanPurpose(asset.purpose, asset.thread_id ?? undefined)) {
         const nsfwCheck = await runEdgeNsfwImageCheck({
           env,
           fetcher,
@@ -1315,9 +1149,18 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
           objectKey: asset.object_key,
           thumbKey: asset.thumb_key,
           ownerId: auth.userId,
-          imageBytes: buf,
+          imageBytes: mainResult.bytes,
           contentType: asset.content_type || 'image/webp',
         });
+        if (nsfwCheck.misconfigured) {
+          await bucket.delete([asset.object_key, ...(asset.thumb_key ? [asset.thumb_key] : [])]);
+          await store.markAssetDeleted(asset.id, auth.userId);
+          return jsonResponse(
+            { ok: false, error: nsfwCheck.error ?? 'INTERNAL_CRON_SECRET_MISSING' },
+            500,
+            cors
+          );
+        }
         if (nsfwCheck.isNsfw) {
           await bucket.delete([asset.object_key, ...(asset.thumb_key ? [asset.thumb_key] : [])]);
           await store.markAssetDeleted(asset.id, auth.userId);

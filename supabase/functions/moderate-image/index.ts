@@ -112,6 +112,28 @@ export function evaluateGeminiNsfwResponse(json: Record<string, unknown>): {
   return { isNsfw: false, reason: 'safe' };
 }
 
+export function isAllowedPublicMediaUrl(candidateUrl: string, configuredBaseUrl: string): boolean {
+  const cleanCandidate = candidateUrl.trim();
+  const cleanBase = configuredBaseUrl.trim().replace(/\/+$/, '');
+  if (!cleanCandidate || !cleanBase) return false;
+  let candidate: URL;
+  let base: URL;
+  try {
+    candidate = new URL(cleanCandidate);
+    base = new URL(cleanBase);
+  } catch {
+    return false;
+  }
+  if (base.protocol !== 'https:' || candidate.protocol !== 'https:') return false;
+  if (candidate.username || candidate.password) return false;
+  if (candidate.origin !== base.origin) return false;
+  const basePath = base.pathname.replace(/\/+$/, '');
+  if (basePath && candidate.pathname !== basePath && !candidate.pathname.startsWith(`${basePath}/`)) {
+    return false;
+  }
+  return true;
+}
+
 async function resolveImageBase64ForScan(params: {
   inlineBase64?: string;
   mimeType?: string;
@@ -143,8 +165,11 @@ async function resolveImageBase64ForScan(params: {
     params.bucketKind === 'public'
       ? (params.objectKey && publicBase ? `${publicBase}/${params.objectKey.replace(/^\/+/, '')}` : params.publicUrl ?? '')
       : '';
-  if (fetchUrl && /^https:\/\//i.test(fetchUrl)) {
-    const resp = await fetch(fetchUrl, { signal: AbortSignal.timeout(8_000) }).catch(() => null);
+  if (fetchUrl && isAllowedPublicMediaUrl(fetchUrl, publicBase)) {
+    const resp = await fetch(fetchUrl, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(8_000),
+    }).catch(() => null);
     if (resp?.ok) {
       const buf = new Uint8Array(await resp.arrayBuffer());
       if (buf.byteLength > 0 && buf.byteLength <= 4_500_000) {
@@ -227,12 +252,20 @@ Deno.serve(async (req) => {
     const bucketKind: 'public' | 'chat_private' =
       body.bucketKind === 'chat_private' || rawPurpose === 'chat' ? 'chat_private' : 'public';
 
+    const trimmedPublicUrl = (body.publicUrl ?? '').trim();
+    if (trimmedPublicUrl) {
+      const configuredPublicBase = (Deno.env.get('R2_PUBLIC_MEDIA_URL') ?? '').trim();
+      if (!isAllowedPublicMediaUrl(trimmedPublicUrl, configuredPublicBase)) {
+        return jsonResponse({ ok: false, error: 'FORBIDDEN_PUBLIC_URL_ORIGIN' }, 403);
+      }
+    }
+
     const imageInput = await resolveImageBase64ForScan({
       inlineBase64: body.imageBase64,
       mimeType: body.mimeType,
       bucketKind,
       objectKey: body.objectKey?.trim(),
-      publicUrl: body.publicUrl?.trim(),
+      publicUrl: trimmedPublicUrl || undefined,
     });
     if (!imageInput) {
       return jsonResponse({ ok: false, error: 'IMAGE_DATA_REQUIRED' }, 400);

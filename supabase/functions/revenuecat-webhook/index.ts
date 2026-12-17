@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { timingSafeEqualStr } from '../_shared/security.ts';
 
 const PACK_LIKE_COUNTS: Record<string, number> = {
   komanavi_iine_welcome_15: 15,
@@ -18,15 +19,24 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const expectedSecret = Deno.env.get('REVENUECAT_WEBHOOK_AUTH');
-    if (expectedSecret) {
-      const auth = req.headers.get('authorization') ?? '';
-      if (auth !== expectedSecret && auth !== `Bearer ${expectedSecret}`) {
-        return new Response(JSON.stringify({ ok: false, error: 'Unauthorized' }), {
-          status: 401,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
-      }
+    const expectedSecret = (Deno.env.get('REVENUECAT_WEBHOOK_AUTH') ?? '').trim();
+    if (!expectedSecret) {
+      return new Response(JSON.stringify({ ok: false, error: 'REVENUECAT_WEBHOOK_AUTH_MISSING' }), {
+        status: 500,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const auth = (req.headers.get('authorization') ?? '').trim();
+    const [rawMatch, bearerMatch] = await Promise.all([
+      timingSafeEqualStr(auth, expectedSecret),
+      timingSafeEqualStr(auth, `Bearer ${expectedSecret}`),
+    ]);
+    if (!rawMatch && !bearerMatch) {
+      return new Response(JSON.stringify({ ok: false, error: 'Unauthorized' }), {
+        status: 401,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
     }
 
     const body = (await req.json()) as {
@@ -47,6 +57,13 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (ev.type === 'TEST') {
+      return new Response(JSON.stringify({ ok: true, ignored: 'TEST' }), {
+        status: 200,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     const productId = ev.product_id ?? '';
     const userId = ev.app_user_id ?? '';
     const delta = PACK_LIKE_COUNTS[productId];
@@ -61,8 +78,7 @@ Deno.serve(async (req) => {
 
     if (
       ev.type === 'NON_RENEWING_PURCHASE' ||
-      ev.type === 'INITIAL_PURCHASE' ||
-      ev.type === 'TEST'
+      ev.type === 'INITIAL_PURCHASE'
     ) {
       const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
       const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';

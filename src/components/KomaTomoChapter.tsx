@@ -172,7 +172,7 @@ interface KomaTomoChapterProps {
   mapCenter?: [number, number];
   blockedUserIds?: string[];
   onBlockProfile?: (profileId: string, name: string) => Promise<void> | void;
-  onUnblockProfile?: (profileId: string) => Promise<void> | void;
+  onUnblockProfile?: (profileId: string) => Promise<boolean | void> | boolean | void;
   onSafetyReport?: (profileId: string, name: string) => Promise<void>;
   dailyLikesUsed: number;
   dailyLikeLimit?: number;
@@ -2601,7 +2601,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           onCloseSearch={() => setSearchTab(null)}
           onSwipeTab={selectCommunityTab}
           renderChrome={(close, part) => renderCommunityChrome('talk', close, part)}
-          threads={props.threads.filter((t) => !deletedKthIds.includes(t.id))}
+          threads={props.threads.filter((t) => !deletedKthIds.includes(t.id) && !blockedSet.has(t.profileId))}
           groupRooms={joinedGroupRooms}
           groupUnreadIds={unreadGroupIds}
           myName={props.myName || 'キャンパスメンバー'}
