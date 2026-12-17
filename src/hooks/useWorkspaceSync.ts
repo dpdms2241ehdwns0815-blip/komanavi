@@ -73,6 +73,10 @@ import {
   type DmThreadPrefs,
   type RoomReadWatermark,
 } from '@/lib/unreadState';
+import {
+  createWorkspaceSyncGuard,
+  resolveEffectiveSyncSessionUid,
+} from '@/lib/workspaceSyncGuard';
 import { buildCampusDataForUniversity } from '@/stores/timetableCatalogStore';
 import { userAccountStore } from '@/stores/userAccountStore';
 import {
@@ -443,17 +447,37 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
     [applySyncedPlanSlotIds, remotePlanIdsRef, sessionUserIdRef, setPlans, setRemotePlanIds, syncUniRef]
   );
 
+  const syncGuardRef = useRef(createWorkspaceSyncGuard());
+  const prevObservedSessionUidRef = useRef<string | null>(sessionUserId);
+  if (prevObservedSessionUidRef.current !== sessionUserId) {
+    const prevUid = prevObservedSessionUidRef.current;
+    prevObservedSessionUidRef.current = sessionUserId;
+    if (!sessionUserId) {
+      syncGuardRef.current.invalidate();
+    } else if (prevUid && prevUid !== sessionUserId && syncGuardRef.current.getTargetUid() !== sessionUserId) {
+      syncGuardRef.current.invalidate();
+    }
+  }
+
   // Stable reference via latestRef prevents spurious effect resubscriptions across auth/profile updates.
   const syncFromSupabase = useCallback(async (uid: string, fallbackUni: UniversityName) => {
     const p = latestRef.current;
-    const generation = ++p.remoteSyncGenerationRef.current;
-    const isCurrentSync = () =>
-      generation === latestRef.current.remoteSyncGenerationRef.current &&
-      latestRef.current.sessionUserIdRef.current === uid;
+    if (!uid.trim()) return;
     if (p.tutorialLiveRef.current) {
       p.tutorialDeferredSyncRef.current = true;
       return;
     }
+    const wasCommittedAtEntry = p.sessionUserIdRef.current === uid;
+    const reqSeq = syncGuardRef.current.begin(uid);
+    p.remoteSyncGenerationRef.current = reqSeq;
+    const isCurrentSync = () => {
+      const effectiveActiveUid = resolveEffectiveSyncSessionUid({
+        activeRefUid: latestRef.current.sessionUserIdRef.current,
+        wasCommittedAtEntry,
+        guardTargetUid: syncGuardRef.current.getTargetUid(),
+      });
+      return syncGuardRef.current.isCurrent(reqSeq, uid, effectiveActiveUid);
+    };
     p.setRemoteSyncInFlight(true);
     try {
       const [remote, remoteBlockedIds, remoteIncomingIce] = await Promise.all([
@@ -686,6 +710,7 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
       }
 
       const qaSeedMod = IS_DEMO_SEED_ENABLED ? await import('@/data/seed') : null;
+      if (!isCurrentSync()) return;
       if (remote.boardDirectory.length > 0) cur.setBoardDirectory(remote.boardDirectory);
       cur.setRemoteNotices(remote.notices);
       const persistedHiddenIds = loadHiddenPostIds(uid);
@@ -899,7 +924,12 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
 
       afterMig.setRemoteSynced(true);
     } finally {
-      latestRef.current.setRemoteSyncInFlight(false);
+      if (
+        syncGuardRef.current.getSeq() === reqSeq ||
+        syncGuardRef.current.getTargetUid() === null
+      ) {
+        latestRef.current.setRemoteSyncInFlight(false);
+      }
     }
   }, []);
 
@@ -1332,6 +1362,7 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
   const persistTimerRef = useRef<number | null>(null);
 
   const cancelPendingPersistedState = useCallback(() => {
+    syncGuardRef.current.invalidate();
     if (persistTimerRef.current !== null) {
       window.clearTimeout(persistTimerRef.current);
       persistTimerRef.current = null;
