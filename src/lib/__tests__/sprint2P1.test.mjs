@@ -62,13 +62,15 @@ test('[Sprint2 Track 1] onDeleteAccount executes deleteRemoteUserAccount BEFORE 
 
 test('[Sprint2 Track 1] Guest re-entry restores existingGuest.plans into React state and useCourseRoutine guards pruning with remoteSynced', () => {
   const pageSrc = readRepoFile('src/app/page.tsx');
+  const authHookSrc = readRepoFile('src/hooks/useAuthSession.ts');
   const routineSrc = readRepoFile('src/hooks/useCourseRoutine.ts');
   const svcSrc = readRepoFile('src/lib/komanaviService.ts');
 
   // Guest re-entry hydrates React plans & activePlan
-  assert.ok(pageSrc.includes('const nextGuestPlans ='));
-  assert.ok(pageSrc.includes('setPlans(nextGuestPlans);'));
-  assert.ok(pageSrc.includes('setActivePlan(nextGuestActivePlan);'));
+  assert.ok(pageSrc.includes('onEnterGuest={handleEnterGuest}'));
+  assert.ok(authHookSrc.includes('const nextGuestPlans ='));
+  assert.ok(authHookSrc.includes('p.setPlans(nextGuestPlans);'));
+  assert.ok(authHookSrc.includes('p.setActivePlan(nextGuestActivePlan);'));
 
   // useCourseRoutine skips orphan pruning until remoteSynced is true
   assert.ok(routineSrc.includes('remoteSynced?: boolean;'));

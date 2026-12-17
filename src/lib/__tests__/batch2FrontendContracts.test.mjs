@@ -19,18 +19,22 @@ function walkFiles(dir) {
 
 test('[Batch2-Auth] Onboarding resolves latest uid via getUser(), uploads data: avatar before upsert/identity save, and limits nickname to 12 chars', () => {
   const pageSrc = readSrc('app/page.tsx');
+  const authHookSrc = readSrc('hooks/useAuthSession.ts');
   const onboardingSrc = readSrc('components/OnboardingView.tsx');
   const serviceSrc = readSrc('lib/komanaviService.ts');
 
-  assert.match(pageSrc, /supabase\.auth\.getUser\(\)/);
-  assert.match(pageSrc, /customPhotoUrl\s*&&\s*customPhotoUrl\.startsWith\('data:'\)/);
-  assert.match(pageSrc, /uploadImageToBucket\('avatars',\s*latestUid,\s*customPhotoUrl,\s*'profile'\)/);
+  assert.match(pageSrc, /useAuthSession\(/);
+  assert.match(pageSrc, /onComplete=\{handleOnboardingComplete\}/);
+  assert.match(authHookSrc, /supabase\.auth\.getUser\(\)/);
+  assert.match(authHookSrc, /customPhotoUrl\s*&&\s*customPhotoUrl\.startsWith\('data:'\)/);
+  assert.match(authHookSrc, /uploadImageToBucket\('avatars',\s*latestUid,\s*customPhotoUrl,\s*'profile'\)/);
 
-  const onCompleteIdx = pageSrc.indexOf('const latestUid =');
-  const uploadIdx = pageSrc.indexOf("uploadImageToBucket('avatars', latestUid", onCompleteIdx);
-  const upsertIdx = pageSrc.indexOf('void upsertRemoteProfile({', onCompleteIdx);
-  const identityIdx = pageSrc.indexOf('const identity = await saveRemoteIdentityProfile({', onCompleteIdx);
-  assert.ok(onCompleteIdx !== -1 && uploadIdx !== -1 && upsertIdx !== -1 && identityIdx !== -1);
+  const onCompleteStart = authHookSrc.indexOf('const handleOnboardingComplete = useCallback(');
+  const onCompleteIdx = authHookSrc.indexOf('const latestUid =', onCompleteStart);
+  const uploadIdx = authHookSrc.indexOf("uploadImageToBucket('avatars', latestUid", onCompleteIdx);
+  const upsertIdx = authHookSrc.indexOf('void upsertRemoteProfile({', onCompleteIdx);
+  const identityIdx = authHookSrc.indexOf('const identity = await saveRemoteIdentityProfile({', onCompleteIdx);
+  assert.ok(onCompleteStart !== -1 && onCompleteIdx !== -1 && uploadIdx !== -1 && upsertIdx !== -1 && identityIdx !== -1);
   assert.ok(uploadIdx < upsertIdx && upsertIdx < identityIdx);
 
   assert.match(onboardingSrc, /maxLength=\{12\}/);

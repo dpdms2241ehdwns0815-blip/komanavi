@@ -27,6 +27,7 @@ import {
 } from '@/lib/overlayNavigation';
 import { useAccountCleanup } from '@/hooks/useAccountCleanup';
 import { useAppShellPreferences } from '@/hooks/useAppShellPreferences';
+import { useAuthSession } from '@/hooks/useAuthSession';
 import { useDelayedLoading } from '@/hooks/useDelayedLoading';
 import { useChapterSwipe } from '@/hooks/useChapterSwipe';
 import { subscribeVisualViewportHeight } from '@/lib/visualViewport';
@@ -52,7 +53,6 @@ import { parseFriendInvitePayload } from '@/lib/appUrl';
 import { courseSlotsOverlap, getCourseCoveredPeriods } from '@/lib/timetableSpan';
 import { cycleFleaPostStatus } from '@/lib/boardPostMeta';
 import { syncAndroidDeviceSystemFont } from '@/lib/nativeDeviceFont';
-import { setAppInstallAnchorIso } from '@/lib/universityNoticeService';
 import {
   applyHiddenPostIds,
   blockAuthorRemote,
@@ -201,7 +201,6 @@ import {
 import { GuestEntryPopup, type GuestEntryPopupVariant } from '@/components/GuestEntryPopup';
 import { AuthGateSheet, GuestMigrationConflictModal, GuestTurnstileHost } from '@/components/AuthGateSheet';
 import {
-  clearInitialSetupDone,
   InitialSetupModal,
   isInitialSetupDone,
   markInitialSetupDone,
@@ -219,7 +218,6 @@ import {
   INITIAL_BOARD_DIRECTORY,
   INITIAL_GRADUATION_SETTINGS,
   IS_DEMO_SEED_ENABLED,
-  getInitialGraduationSettings,
   filterOutDemoDmThreads,
   filterOutDemoFriendNotes,
   filterOutDemoKomaProfiles,
@@ -845,60 +843,6 @@ function KomaNaviAppPageInner() {
   const requireAuthGate = useCallback((reasonText: string, title?: string) => {
     setAuthGate({ open: true, title, reasonText });
   }, []);
-
-  const openAuthFromGuest = useCallback(
-    (opts?: {
-      mode?: 'login' | 'signup';
-      signupStep?: 1 | 2;
-      uniOverride?: UniversityName;
-      admissionYearOverride?: number;
-    }) => {
-      const targetUni = opts?.uniOverride ?? uni;
-      const targetYear = opts?.admissionYearOverride ?? guestAdmissionYear;
-      if ((opts?.mode ?? 'signup') === 'signup' && ((opts?.signupStep ?? 2) === 2 || nickname === 'ゲストユーザー')) {
-        setNickname('');
-      }
-      if (isGuestRef.current || loadGuestSessionState().isGuest) {
-        const persistedGuestPlans = loadPersistedState('guest')?.plans;
-        const sourcePlans = tourSnapshot.current?.plans ?? (isGuestRef.current ? plans : persistedGuestPlans ?? plans);
-        guestPlansBeforeAuthRef.current = {
-          wasGuest: true,
-          plans: {
-            A: (sourcePlans.A ?? []).map((c) => ({ ...c })),
-            B: (sourcePlans.B ?? []).map((c) => ({ ...c })),
-            C: (sourcePlans.C ?? []).map((c) => ({ ...c })),
-          },
-          activePlan: tourSnapshot.current?.activePlan ?? activePlan,
-          uni: targetUni,
-        };
-      }
-      saveGuestSessionState({
-        hasCompletedGuestTutorial: true,
-        hasDismissedPostTutorialPopup: true,
-      });
-      setAuthGate({ open: false, reasonText: null });
-      setGuestEntryPopup((prev) => ({ ...prev, open: false }));
-      setShowTutorial(false);
-      setTutorialLiveActive(false);
-      if (tourSnapshot.current) {
-        setPlans(tourSnapshot.current.plans);
-        setActivePlan(tourSnapshot.current.activePlan);
-        tourSnapshot.current = null;
-      }
-      tutorialLiveRef.current = false;
-      setShowMyPage(false);
-      setIsGuest(false);
-      setOnboarded(false);
-      setAuthPrefill((prev) => ({
-        seq: prev.seq + 1,
-        mode: opts?.mode ?? 'signup',
-        signupStep: opts?.signupStep ?? 2,
-        uniPreselected: targetUni,
-        admissionYear: targetYear,
-      }));
-    },
-    [activePlan, guestAdmissionYear, nickname, plans, setActivePlan, setNickname, setPlans, setShowMyPage, uni]
-  );
 
   const explicitCampusOverrideRef = useRef(false);
   const hydrateRemoteTransitFavoritesRef = useRef<(stations: string[], lines: string[]) => void>(() => {});
@@ -3841,6 +3785,116 @@ function KomaNaviAppPageInner() {
     return true;
   }, [hydrated, authBootSettled, sessionUserId, email, remoteSynced]);
 
+  const {
+    openAuthFromGuest,
+    handleChooseAuthFromGuest,
+    handleEnterGuest,
+    handleContinueGuest,
+    handleOnboardingUploadPhoto,
+    handleOnboardingComplete,
+    handleCompleteInitialSetup,
+  } = useAuthSession({
+    sessionUserId,
+    uni,
+    email,
+    nickname,
+    faculty,
+    year,
+    doodleIdx,
+    customPhotoUrl,
+    guestAdmissionYear,
+    isMasterEmail,
+    permPush,
+    permLocation,
+    permStorage,
+    permClipboard,
+    permCamera,
+    permMicrophone,
+    permCalendar,
+    firstPeriodReminder,
+    academicNoticePush,
+    conveniencePushPrefs,
+    mapRadiusMeters,
+    fontId,
+    themeMode,
+    accountRoleMode,
+    exp,
+    peerDriftPts,
+    purchasedLikes,
+    byokAiProvider,
+    boardDirectory,
+    posts,
+    myNote,
+    myNoteRemaining,
+    myNoteExpiresAt,
+    readNoteIds,
+    dismissedTips,
+    blockedAuthors,
+    officialAccountVerified,
+    komaPurposeBadge,
+    myPrivateCustomCards,
+    dailyLikesUsed,
+    komaGenderSelf,
+    komaShowGender,
+    komaShowFaculty,
+    komaShowGrade,
+    dmThreads,
+    myKonomiCards,
+    mySpecs,
+    myPhotos,
+    tutorialSeen,
+    plans,
+    activePlan,
+    campusData,
+    selectedCampus,
+    favoriteStations,
+    favoriteLines,
+    guestEntryPopup,
+    currentUserPrefsSnapshot,
+    isGuestRef,
+    tourSnapshot,
+    tutorialLiveRef,
+    guestPlansBeforeAuthRef,
+    remoteUserRowExistsRef,
+    pendingProfileFieldLockRef,
+    lastSyncedRemotePrefsJsonRef,
+    applyUniversityContext,
+    requestTutorialIntro,
+    syncFromSupabase,
+    flushPendingPersistedState,
+    maybeOpenInitialSetup,
+    maybeOpenPostTutorialGuestPopup,
+    showToast,
+    setSessionUserId,
+    setIsGuest,
+    setGuestAdmissionYear,
+    setOnboarded,
+    setActiveChapter,
+    setNickname,
+    setCustomPhotoUrl,
+    setFaculty,
+    setYear,
+    setSelectedCampus,
+    setPosts,
+    setFriendNotes,
+    setDmThreads,
+    setKomaProfiles,
+    setKomaThreads,
+    setCampusData,
+    setNotifications,
+    setPlans,
+    setActivePlan,
+    setGraduationSettings,
+    setSemesterArchives,
+    setShowTutorial,
+    setTutorialLiveActive,
+    setShowMyPage,
+    setShowInitialSetup,
+    setAuthGate,
+    setGuestEntryPopup,
+    setAuthPrefill,
+  });
+
   useEffect(() => {
     if (
       !onboarded ||
@@ -4464,20 +4518,7 @@ function KomaNaviAppPageInner() {
               setCustomPhotoUrl(null);
             }}
             onRollRandomDoodle={rollRandomDoodle}
-            onUploadPhoto={(url) => {
-              const previousPhotoUrl = customPhotoUrl;
-              setCustomPhotoUrl(url);
-              if (sessionUserId) void uploadImageToBucket('avatars', sessionUserId, url, 'profile').then((publicUrl) => {
-                if (!publicUrl) {
-                  setCustomPhotoUrl(previousPhotoUrl);
-                  return showToast(consumeLastMediaBlockMessage() || 'プロフィール写真の同期に失敗しました');
-                }
-                setCustomPhotoUrl(publicUrl);
-                void saveRemoteIdentityProfile({ nickname, avatarType: 'photo', customPhotoUrl: publicUrl, doodleIdx })
-                  .then((result) => { if (!result.ok) showToast(result.error || 'プロフィール写真を同期できませんでした'); })
-                  .catch(() => showToast('プロフィール写真を同期できませんでした'));
-              });
-            }}
+            onUploadPhoto={handleOnboardingUploadPhoto}
             onChangeNickname={setNickname}
             onChangeFaculty={setFaculty}
             onChangeYear={setYear}
@@ -4497,78 +4538,7 @@ function KomaNaviAppPageInner() {
               else if (key === 'clipboard') setPermClipboard(allow);
               else if (key === 'calendar') setPermCalendar(allow);
             }}
-            onComplete={() => {
-              setOnboarded(true);
-              requestTutorialIntro('signup');
-              setAppInstallAnchorIso(new Date().toISOString());
-              const mappedCamp = resolveCampusForFaculty(uni, faculty, Object.keys(campusData), year);
-              if (mappedCamp && campusData[mappedCamp]) {
-                setSelectedCampus(mappedCamp);
-              }
-              if (IS_DEMO_SEED_ENABLED && !sessionUserId && isMasterEmail) {
-                void import('@/data/seed').then((seedMod) => {
-                  setPosts((prev) => (prev.length > 0 ? prev : seedMod.getInitialDemoPosts(true)));
-                  setFriendNotes((prev) => (prev.length > 0 ? prev : ensureFriendNotesExpiresAt(seedMod.getInitialDemoFriendNotes(true))));
-                  setKomaProfiles((prev) => (prev.length > 0 ? prev : seedMod.getInitialDemoKomaProfiles(true)));
-                  setKomaThreads((prev) => (prev.length > 0 ? prev : seedMod.getInitialDemoKomaThreads(true)));
-                });
-                setCampusData((prev) => {
-                  const totalPins = Object.values(prev).reduce((sum, entry) => sum + (entry.pins?.length ?? 0), 0);
-                  return totalPins > 0 ? prev : buildCampusDataForUniversity(uni, true);
-                });
-              }
-              void (async () => {
-                const latestUid =
-                  (isSupabaseConfigured && supabase
-                    ? (await supabase.auth.getUser().catch(() => null))?.data?.user?.id
-                    : null) || sessionUserId;
-                if (latestUid) {
-                  if (latestUid !== sessionUserId) setSessionUserId(latestUid);
-                  let resolvedAvatarUrl = customPhotoUrl;
-                  let resolvedAvatarType: 'photo' | 'doodle' = customPhotoUrl ? 'photo' : 'doodle';
-                  if (customPhotoUrl && customPhotoUrl.startsWith('data:')) {
-                    const uploadedUrl = await uploadImageToBucket('avatars', latestUid, customPhotoUrl, 'profile').catch(() => null);
-                    if (uploadedUrl) {
-                      resolvedAvatarUrl = uploadedUrl;
-                      setCustomPhotoUrl(uploadedUrl);
-                    } else {
-                      resolvedAvatarUrl = null;
-                      resolvedAvatarType = 'doodle';
-                      showToast('プロフィール画像のアップロードに失敗しました。あとからマイページで再設定できます');
-                    }
-                  }
-                  const latestAcc = userAccountStore.getState();
-                  const signupUni = latestAcc.uni;
-                  const signupNickname = latestAcc.nickname;
-                  const signupFaculty = latestAcc.faculty;
-                  const signupYear = latestAcc.year ? normalizeGradeForUni(latestAcc.year, signupUni) : '';
-                  const signupDoodle = latestAcc.doodleIdx;
-                  if (signupYear && signupYear !== latestAcc.year) {
-                    setYear(signupYear);
-                  }
-                  void upsertRemoteProfile({
-                    uni: signupUni,
-                    nickname: signupNickname,
-                    faculty: signupFaculty,
-                    year: signupYear,
-                    doodleIdx: signupDoodle,
-                    permLocation,
-                    permPush,
-                  }).then(async (res) => {
-                    if (!res.ok) return showToast(res.error || 'プロフィール同期に失敗しました');
-                    remoteUserRowExistsRef.current = true;
-                    const identity = await saveRemoteIdentityProfile({
-                      nickname: signupNickname,
-                      avatarType: resolvedAvatarType,
-                      customPhotoUrl: resolvedAvatarUrl,
-                      doodleIdx: signupDoodle,
-                    });
-                    if (!identity.ok) showToast(identity.error || 'プロフィール同期に失敗しました');
-                    else void syncFromSupabase(latestUid, signupUni);
-                  }).catch(() => showToast('プロフィールを同期できませんでした'));
-                }
-              })();
-            }}
+            onComplete={handleOnboardingComplete}
             onLoginSuccess={() => setOnboarded(true)}
             onToast={showToast}
           />
@@ -8599,148 +8569,9 @@ function KomaNaviAppPageInner() {
           saveGuestSessionState({ entryPopupSeen: true });
           setGuestEntryPopup((prev) => ({ ...prev, open: false }));
         }}
-        onChooseAuth={(prefill) => {
-          if (guestEntryPopup.variant === 'entry') {
-            saveGuestSessionState({ entryPopupSeen: true });
-            setGuestEntryPopup((prev) => ({ ...prev, open: false }));
-            setAuthPrefill((prev) => ({
-              seq: prev.seq + 1,
-              mode: 'login',
-              signupStep: 1,
-              uniPreselected: prefill?.uni,
-              admissionYear: prefill?.admissionYear,
-            }));
-          } else {
-            openAuthFromGuest({
-              mode: 'signup',
-              signupStep: 2,
-              uniOverride: prefill?.uni ?? uni,
-              admissionYearOverride: prefill?.admissionYear ?? guestAdmissionYear,
-            });
-          }
-        }}
-        onEnterGuest={(selected) => {
-          const uniId = getUniversityId(selected.uni);
-          saveGuestSessionState({
-            isGuest: true,
-            universityId: uniId,
-            admissionYear: selected.admissionYear,
-            grade: selected.grade,
-            entryPopupSeen: true,
-          });
-          isGuestRef.current = true;
-          setIsGuest(true);
-          setGuestAdmissionYear(selected.admissionYear);
-          setGuestEntryPopup((prev) => ({ ...prev, open: false }));
-          const nextCampuses = buildCampusDataForUniversity(selected.uni, false);
-          const nextCampus = resolveCampusForFaculty(selected.uni, '', Object.keys(nextCampuses), selected.grade);
-          setPosts(filterOutDemoPosts);
-          setFriendNotes(filterOutDemoFriendNotes);
-          setDmThreads((prev) => filterOutDemoDmThreads(prev));
-          setKomaProfiles(filterOutDemoKomaProfiles);
-          setKomaThreads(filterOutDemoKomaThreads);
-          setCampusData(nextCampuses);
-          setNotifications(getInitialReleaseNotifications());
-          applyUniversityContext(selected.uni, '', selected.grade);
-          setOnboarded(true);
-          setActiveChapter(1);
-          const existingGuest = loadPersistedState('guest');
-          const sameGuestUni = existingGuest?.uni === selected.uni;
-          const guestNickname = 'ゲストユーザー';
-          const nextGuestPlans = sameGuestUni && existingGuest?.plans ? existingGuest.plans : { A: [], B: [], C: [] };
-          const nextGuestActivePlan = sameGuestUni && existingGuest?.activePlan ? existingGuest.activePlan : 'A';
-          const guestMeta = getUniversityMeta(selected.uni);
-          const capSpec = getSemesterCapForStudent(selected.uni, '', selected.grade);
-          const nextGuestGradSettings: GraduationSettings = {
-            ...(existingGuest?.graduationSettings ?? getInitialGraduationSettings(false)),
-            gpaScale: guestMeta.gpaScale,
-            capLimit: capSpec.capLimit,
-            lastActiveSemester: existingGuest?.graduationSettings?.lastActiveSemester ?? getCurrentSemester(),
-          };
-          const nextGuestArchives = Array.isArray(existingGuest?.semesterArchives) ? existingGuest.semesterArchives : [];
-          setNickname(guestNickname);
-          setCustomPhotoUrl(null);
-          savePersistedState(
-            {
-              ...(existingGuest ?? {}),
-              onboarded: true,
-              nickname: guestNickname,
-              uni: selected.uni,
-              email: '',
-              doodleIdx,
-              customPhotoUrl: null,
-              faculty: '',
-              year: selected.grade,
-              permPush,
-              permLocation,
-              permStorage,
-              permClipboard,
-              permCamera,
-              permMicrophone,
-              permCalendar,
-              firstPeriodReminder,
-              academicNoticePush,
-              convenienceNoticePush: conveniencePushPrefs,
-              mapRadiusMeters,
-              fontId,
-              themeMode,
-              accountRoleMode,
-              exp,
-              peerDriftPts,
-              purchasedLikes,
-              byokAiProvider,
-              boardDirectory,
-              posts: filterOutDemoPosts(posts),
-              activePlan: nextGuestActivePlan,
-              plans: nextGuestPlans,
-              graduationSettings: nextGuestGradSettings,
-              semesterArchives: nextGuestArchives,
-              myNote,
-              myNoteRemaining,
-              myNoteExpiresAt,
-              readNoteIds,
-              dismissedTips,
-              blockedAuthors,
-              officialAccountVerified,
-              komaPurposeBadge,
-              myPrivateCustomCards,
-              dailyLikesUsed,
-              komaGenderSelf,
-              komaShowGender,
-              komaShowFaculty,
-              komaShowGrade,
-              dmThreads: filterOutDemoDmThreads(dmThreads),
-              selectedCampus: nextCampus,
-              campusData: nextCampuses,
-              komaProfiles: [],
-              komaThreads: [],
-              myKonomiCards,
-              mySpecs,
-              myPhotos,
-              tutorialSeen,
-            },
-            'guest'
-          );
-          setPlans(nextGuestPlans);
-          setActivePlan(nextGuestActivePlan);
-          setGraduationSettings(nextGuestGradSettings);
-          setSemesterArchives(nextGuestArchives);
-          void fetchGuestBoardList(uniId).then((guestPosts) => {
-            if (guestPosts.length > 0) setPosts(guestPosts);
-          });
-          if (!loadGuestSessionState().hasCompletedGuestTutorial) {
-            clearInitialSetupDone(`guest_${getOrCreateGuestDeviceId()}`);
-            requestTutorialIntro('guest');
-          }
-        }}
-        onContinueGuest={() => {
-          saveGuestSessionState({
-            hasCompletedGuestTutorial: true,
-            hasDismissedPostTutorialPopup: true,
-          });
-          setGuestEntryPopup((prev) => ({ ...prev, open: false }));
-          maybeOpenInitialSetup();
-        }}
+        onChooseAuth={handleChooseAuthFromGuest}
+        onEnterGuest={handleEnterGuest}
+        onContinueGuest={handleContinueGuest}
       />
       <InitialSetupModal
         open={showInitialSetup}
@@ -8771,111 +8602,7 @@ function KomaNaviAppPageInner() {
         onSetLocationSharing={async (enabled) => {
           return await changeSharing(enabled);
         }}
-        onCompleteSetup={async (payload?: InitialSetupCompletionPayload) => {
-          // Persist completion before closing setup; permissions are requested contextually per feature.
-          const resolvedFaculty = (payload?.faculty ?? faculty).trim();
-          const rawResolvedYear = (payload?.year ?? year).trim();
-          const resolvedYear = rawResolvedYear ? normalizeGradeForUni(rawResolvedYear, uni) : '';
-          const resolvedCampus = (payload?.selectedCampus ?? selectedCampus).trim();
-          const resolvedStations = payload?.favoriteStations ?? favoriteStations;
-          const resolvedLines = payload?.favoriteLines ?? favoriteLines;
-          const resolvedFirstPeriod = payload?.firstPeriodReminder ?? firstPeriodReminder;
-          const resolvedAcademicPush = payload?.academicNoticePush ?? academicNoticePush;
-          const resolvedLocation = payload?.locationSharing ?? permLocation;
-          if (resolvedFaculty) setFaculty(resolvedFaculty);
-          if (resolvedYear) setYear(resolvedYear);
-          const scope = isGuestRef.current
-            ? `guest_${getOrCreateGuestDeviceId()}`
-            : sessionUserId || email || 'member_local';
-          const aliases = isGuestRef.current ? [] : [email, email.trim().toLowerCase()].filter(Boolean);
-          markInitialSetupDone(scope, aliases);
-          if (isGuestRef.current) {
-            if (resolvedYear) {
-              saveGuestSessionState({
-                universityId: getUniversityId(uni),
-                grade: resolvedYear,
-              });
-            }
-            if (typeof window !== 'undefined') {
-              window.setTimeout(() => flushPendingPersistedState(), 0);
-            }
-          } else {
-            const activeUid =
-              (isSupabaseConfigured && supabase
-                ? (await supabase.auth.getUser().catch(() => null))?.data?.user?.id
-                : null) || sessionUserId;
-            if (activeUid) {
-              pendingProfileFieldLockRef.current = {
-                uid: activeUid,
-                ...(resolvedFaculty ? { faculty: { value: resolvedFaculty, updatedAt: Date.now() } } : {}),
-                ...(resolvedYear ? { year: { value: resolvedYear, updatedAt: Date.now() } } : {}),
-              };
-              const nextAppPrefs: RemoteUserAppPrefs = {
-                ...currentUserPrefsSnapshot,
-                ...(resolvedFaculty ? { faculty: resolvedFaculty } : {}),
-                ...(resolvedYear ? { year: resolvedYear } : {}),
-                selectedCampus: (resolvedCampus || selectedCampus) as CampusName,
-                firstPeriodReminder: resolvedFirstPeriod,
-                academicNoticePush: resolvedAcademicPush,
-                tutorialSeen: true,
-              };
-              saveMemberUserPrefs(activeUid, nextAppPrefs);
-              if (typeof window !== 'undefined') {
-                window.setTimeout(() => flushPendingPersistedState(), 0);
-              }
-              if (isSupabaseConfigured) {
-                const remotePayload = {
-                  selected_campus: resolvedCampus || selectedCampus,
-                  first_period_reminder: resolvedFirstPeriod,
-                  academic_notice_push: resolvedAcademicPush,
-                  app_prefs: nextAppPrefs,
-                };
-                lastSyncedRemotePrefsJsonRef.current = JSON.stringify(remotePayload);
-                const latestSnap = userAccountStore.getState();
-                if (!remoteUserRowExistsRef.current) {
-                  const upRes = await upsertRemoteProfile({
-                    uni: latestSnap.uni,
-                    nickname: latestSnap.nickname,
-                    faculty: resolvedFaculty || latestSnap.faculty,
-                    year: resolvedYear || latestSnap.year,
-                    doodleIdx: latestSnap.doodleIdx,
-                    permLocation: resolvedLocation,
-                    permPush,
-                  });
-                  if (upRes.ok) {
-                    remoteUserRowExistsRef.current = true;
-                  }
-                }
-                const settingsRes = await updateRemoteUserSettings(activeUid, {
-                  ...(resolvedFaculty ? { faculty: resolvedFaculty } : {}),
-                  ...(resolvedYear ? { grade: resolvedYear } : {}),
-                  ...(resolvedCampus ? { selected_campus: resolvedCampus } : {}),
-                  favorite_stations: resolvedStations,
-                  favorite_lines: resolvedLines,
-                  first_period_reminder: resolvedFirstPeriod,
-                  academic_notice_push: resolvedAcademicPush,
-                  push_enabled: resolvedAcademicPush,
-                  location_sharing_enabled: resolvedLocation,
-                  initial_setup_done: true,
-                  app_prefs: nextAppPrefs,
-                });
-                if (!settingsRes.ok) {
-                  await upsertRemoteProfile({
-                    uni: latestSnap.uni,
-                    nickname: latestSnap.nickname,
-                    faculty: resolvedFaculty || latestSnap.faculty,
-                    year: resolvedYear || latestSnap.year,
-                    doodleIdx: latestSnap.doodleIdx,
-                    permLocation: resolvedLocation,
-                    permPush,
-                  });
-                }
-              }
-            }
-          }
-          setShowInitialSetup(false);
-          maybeOpenPostTutorialGuestPopup();
-        }}
+        onCompleteSetup={handleCompleteInitialSetup}
         onToast={showToast}
       />
       <AuthGateSheet

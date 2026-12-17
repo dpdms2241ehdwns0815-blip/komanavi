@@ -195,12 +195,14 @@ test('Guest tutorial curation, pastel badges, matte-black CTAs, and post-tutoria
   assert.equal(tutorialSrc.includes('同性空きコマメイト'), false, 'removes 同性空きコマメイト from TutorialOverlay');
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
-  const enterGuestStart = pageSrc.indexOf('onEnterGuest={(selected) => {');
-  const enterGuestSlice = pageSrc.slice(enterGuestStart, enterGuestStart + 2500);
+  const authHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAuthSession.ts'), 'utf8');
+  const enterGuestStart = authHookSrc.indexOf('const handleEnterGuest = useCallback(');
+  const enterGuestSlice = authHookSrc.slice(enterGuestStart, enterGuestStart + 2500);
   assert.ok(
-    enterGuestStart >= 0 &&
+    pageSrc.includes('onEnterGuest={handleEnterGuest}') &&
+      enterGuestStart >= 0 &&
       enterGuestSlice.includes("const guestNickname = 'ゲストユーザー';") &&
-      enterGuestSlice.includes('setNickname(guestNickname);') &&
+      enterGuestSlice.includes('p.setNickname(guestNickname);') &&
       enterGuestSlice.includes('nickname: guestNickname,'),
     'onEnterGuest sets guest nickname explicitly to ゲストユーザー without inheriting prior account nickname'
   );

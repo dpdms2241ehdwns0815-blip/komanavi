@@ -75,6 +75,7 @@ test('OnboardingView defaults to Login, splits Signup into 3 steps with profile 
   const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
   const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const authHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAuthSession.ts'), 'utf8');
 
   assert.ok(onboardingSrc.includes("useState<'login' | 'signup'>(initialAuthMode ?? 'login')"));
   assert.ok(onboardingSrc.includes('パスワードをお忘れですか？'));
@@ -83,7 +84,8 @@ test('OnboardingView defaults to Login, splits Signup into 3 steps with profile 
   assert.ok(onboardingSrc.includes('プロフィール設定'));
   assert.ok(onboardingSrc.includes('登録を完了する'));
   assert.ok(onboardingSrc.includes("initialAuthMode === 'signup' && initialSignupStep === 2"));
-  assert.ok(pageSrc.includes("(opts?.mode ?? 'signup') === 'signup' && ((opts?.signupStep ?? 2) === 2"));
+  assert.ok(pageSrc.includes('useAuthSession('));
+  assert.ok(authHookSrc.includes("(opts?.mode ?? 'signup') === 'signup' && ((opts?.signupStep ?? 2) === 2"));
   assert.ok(onboardingSrc.includes('placeholder="ニックネームを入力"'));
   assert.ok(onboardingSrc.includes('匿名投稿では表示されません'));
   assert.ok(onboardingSrc.includes('ライブラリから写真を選ぶ'));
