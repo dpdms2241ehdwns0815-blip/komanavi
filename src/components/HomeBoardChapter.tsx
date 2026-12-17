@@ -776,7 +776,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         await Promise.all(queued.map((item) => runSingleBoardImageUpload(item.localId, item.file, item.mode)));
       },
       {
-        title: '掲示板画像のサイズ・切り抜き設定',
+        title: '写真の調整',
         defaultAspect: 'original',
         defaultMaxSide: qualityMode === 'hd' ? 1920 : 1280,
         maxSideCap: props.isGuest ? 1280 : undefined,

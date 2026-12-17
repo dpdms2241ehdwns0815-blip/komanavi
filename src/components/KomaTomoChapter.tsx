@@ -1213,7 +1213,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         ]);
       },
       {
-        title: 'コマ友写真のサイズ・切り抜き',
+        title: '写真の調整',
         defaultAspect: '4:5',
         allowAspectPresets: ['4:5', '1:1', 'original'],
         defaultMaxSide: 1280,
@@ -1284,7 +1284,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         }
       },
       {
-        title: 'コマ友写真のサイズ・切り抜き',
+        title: '写真の調整',
         defaultAspect: '4:5',
         allowAspectPresets: ['4:5', '1:1', 'original'],
         defaultMaxSide: 1280,

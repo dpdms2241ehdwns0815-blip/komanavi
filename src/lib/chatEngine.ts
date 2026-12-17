@@ -41,6 +41,7 @@ export interface MessageClusterFlags {
 }
 
 export const MESSAGE_CLUSTER_WINDOW_MS = 120_000;
+const UUID_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /** Generates a valid RFC4122 v4 UUID when `crypto.randomUUID` is available, with deterministic fallback. */
 export function generateClientMessageUuid(): string {
@@ -174,8 +175,19 @@ export function reconcileOptimisticChatMessages<T extends EngineChatMessageLike>
       continue;
     }
 
+    const localIsUuid = typeof local.id === 'string' && UUID_ID_RE.test(local.id);
     const duplicateInRemote = ordered.some((r) => {
       if (r.from !== local.from) return false;
+      // Distinct RFC4122 UUIDs on non-system messages represent independent sends
+      // (never drop consecutive identical messages such as "ok" or emojis).
+      if (
+        local.from !== 'system' &&
+        localIsUuid &&
+        typeof r.id === 'string' &&
+        UUID_ID_RE.test(r.id)
+      ) {
+        return false;
+      }
       if ((r.text || '').trim() !== (local.text || '').trim()) return false;
       const rKey = (r.mediaUrls && r.mediaUrls.length >= 2 ? r.mediaUrls.join('|') : r.mediaUrl || '');
       const lKey = (local.mediaUrls && local.mediaUrls.length >= 2 ? local.mediaUrls.join('|') : local.mediaUrl || '');

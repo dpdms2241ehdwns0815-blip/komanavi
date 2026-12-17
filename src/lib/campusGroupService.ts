@@ -500,7 +500,7 @@ export async function reportCampusGroup(
 export function subscribeCampusGroupRealtime(params: {
   groupId: string;
   userId?: string | null;
-  onMessagesChanged: () => void;
+  onMessagesChanged: (senderId?: string) => void;
   onGroupChanged?: () => void;
   onTypingChange?: (peerName: string, isTyping: boolean) => void;
 }): { sendTyping: (senderName: string, isTyping: boolean) => void; unsubscribe: () => void } {
@@ -517,7 +517,10 @@ export function subscribeCampusGroupRealtime(params: {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'campus_group_messages', filter: `group_id=eq.${params.groupId}` },
-        () => params.onMessagesChanged()
+        (payload) => {
+          const senderId = (payload?.new as { sender_id?: string } | undefined)?.sender_id;
+          params.onMessagesChanged(senderId);
+        }
       )
       .on(
         'postgres_changes',
@@ -550,9 +553,16 @@ export function subscribeCampusGroupRealtime(params: {
     };
   });
 
+  let lastTypingSentAt = 0;
+  let lastTypingState = false;
   return {
     sendTyping: (senderName: string, isTyping: boolean) => {
       if (!activeChannel) return;
+      const now = Date.now();
+      if (isTyping && lastTypingState && now - lastTypingSentAt < 1500) return;
+      if (!isTyping && !lastTypingState) return;
+      lastTypingState = isTyping;
+      lastTypingSentAt = now;
       void activeChannel.send({
         type: 'broadcast',
         event: 'typing',

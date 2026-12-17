@@ -71,7 +71,6 @@ async function createOrientedPreviewUrl(
       return { url, width: dims.width, height: dims.height, isObjectUrl: true };
     } catch {
       URL.revokeObjectURL(url);
-      // Fallback via canvas render for exotic formats
     }
   }
   const rendered = await renderEditedImageFile({
@@ -121,6 +120,8 @@ export function ImageUploadPreviewModal({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [completedFiles, setCompletedFiles] = useState<File[]>([]);
   const [transform, setTransform] = useState<ImageEditTransform>(() => defaultTransform());
+  const [showAdvancedSize, setShowAdvancedSize] = useState(false);
+  const [isDraggingCrop, setIsDraggingCrop] = useState(false);
   const [previewState, setPreviewState] = useState<{
     url: string;
     naturalWidth: number;
@@ -134,12 +135,10 @@ export function ImageUploadPreviewModal({
     loading: true,
     error: null,
   });
-  const [baseDims, setBaseDims] = useState<{ width: number; height: number } | null>(null);
   const [estimatedOutput, setEstimatedOutput] = useState<{
     width: number;
     height: number;
     bytes: number;
-    contentType: string;
   } | null>(null);
   const [applying, setApplying] = useState(false);
 
@@ -155,7 +154,7 @@ export function ImageUploadPreviewModal({
   } | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const [stageBox, setStageBox] = useState<{ w: number; h: number }>({ w: 300, h: 260 });
+  const [stageBox, setStageBox] = useState<{ w: number; h: number }>({ w: 300, h: 320 });
 
   useEffect(() => {
     const el = stageRef.current;
@@ -164,8 +163,8 @@ export function ImageUploadPreviewModal({
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
         setStageBox({
-          w: Math.max(120, Math.floor(rect.width - 24)),
-          h: Math.max(120, Math.floor(rect.height - 44)),
+          w: Math.max(120, Math.floor(rect.width - 32)),
+          h: Math.max(140, Math.floor(rect.height - 32)),
         });
       }
     };
@@ -173,20 +172,18 @@ export function ImageUploadPreviewModal({
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [active]);
+  }, [active, showAdvancedSize]);
 
   const currentFile = files[currentIndex] ?? null;
 
-  // Reset queue whenever a brand new file list opens
   useEffect(() => {
     setCurrentIndex(0);
     setCompletedFiles([]);
     setTransform(defaultTransform());
-    setBaseDims(null);
     setEstimatedOutput(null);
+    setShowAdvancedSize(false);
   }, [files, defaultTransform]);
 
-  // Decode + orient current image whenever file or rotation changes
   useEffect(() => {
     if (!currentFile) return;
     let cancelled = false;
@@ -214,11 +211,6 @@ export function ImageUploadPreviewModal({
           loading: false,
           error: null,
         });
-        if (transform.rotationDeg === 0) {
-          setBaseDims({ width: res.width, height: res.height });
-        } else {
-          setBaseDims((prev) => prev ?? { width: res.width, height: res.height });
-        }
       } catch (err) {
         if (cancelled) return;
         setPreviewState({
@@ -229,7 +221,7 @@ export function ImageUploadPreviewModal({
           error:
             err instanceof Error && err.message
               ? err.message
-              : 'この画像形式を読み込めませんでした。別の画像をお試しください。',
+              : '画像を読み込めませんでした',
         });
       }
     })();
@@ -239,7 +231,6 @@ export function ImageUploadPreviewModal({
     };
   }, [currentFile, transform.rotationDeg]);
 
-  // Revoke last preview object URL on unmount
   useEffect(() => {
     return () => {
       if (previewUrlRef.current && previewUrlRef.current.startsWith('blob:')) {
@@ -252,8 +243,6 @@ export function ImageUploadPreviewModal({
     };
   }, []);
 
-  // Because previewUrl already has rotationDeg baked into pixels, crop metrics for the preview stage
-  // use rotationDeg = 0 against previewState dimensions, while final render uses baseDims + full transform.
   const previewMetrics = useMemo(() => {
     if (!previewState.naturalWidth || !previewState.naturalHeight) return null;
     return computeCropAndOutputMetrics({
@@ -263,10 +252,9 @@ export function ImageUploadPreviewModal({
     });
   }, [previewState.naturalWidth, previewState.naturalHeight, transform]);
 
-  // Debounced live output file size & pixel estimate
+  // Only compute output byte size estimate when the user opens the size/quality tray
   useEffect(() => {
-    if (!currentFile || previewState.loading || previewState.error || !previewMetrics) {
-      setEstimatedOutput(null);
+    if (!showAdvancedSize || !currentFile || previewState.loading || previewState.error || !previewMetrics) {
       return;
     }
     let cancelled = false;
@@ -282,18 +270,17 @@ export function ImageUploadPreviewModal({
             width: res.width,
             height: res.height,
             bytes: res.bytes,
-            contentType: res.contentType,
           });
         })
         .catch(() => {
           if (!cancelled) setEstimatedOutput(null);
         });
-    }, 160);
+    }, 140);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [currentFile, previewState.loading, previewState.error, previewMetrics, transform]);
+  }, [showAdvancedSize, currentFile, previewState.loading, previewState.error, previewMetrics, transform]);
 
   const allowedAspects: ImageAspectPreset[] = options?.allowAspectPresets ?? [
     'original',
@@ -307,6 +294,16 @@ export function ImageUploadPreviewModal({
     if (!cap || cap <= 0) return MAX_SIDE_PRESETS;
     return MAX_SIDE_PRESETS.filter((p) => p.value > 0 && p.value <= cap);
   }, [options?.maxSideCap]);
+
+  const baseDef = useMemo(() => defaultTransform(), [defaultTransform]);
+  const isEdited =
+    transform.aspect !== baseDef.aspect ||
+    transform.rotationDeg !== 0 ||
+    Math.abs(transform.zoom - 1) > 0.01 ||
+    Math.abs(transform.panX) > 0.01 ||
+    Math.abs(transform.panY) > 0.01 ||
+    transform.maxSide !== baseDef.maxSide ||
+    Math.abs(transform.quality - baseDef.quality) > 0.01;
 
   const handleReset = () => {
     setTransform(defaultTransform());
@@ -362,7 +359,7 @@ export function ImageUploadPreviewModal({
         error:
           err instanceof Error && err.message
             ? err.message
-            : '画像の処理に失敗しました。別の画像をお試しください。',
+            : '画像の処理に失敗しました',
       }));
     } finally {
       setApplying(false);
@@ -374,6 +371,7 @@ export function ImageUploadPreviewModal({
     const rect = frameRef.current.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    setIsDraggingCrop(true);
     dragStateRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -408,6 +406,7 @@ export function ImageUploadPreviewModal({
   const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
     if (dragStateRef.current?.pointerId === e.pointerId) {
       dragStateRef.current = null;
+      setIsDraggingCrop(false);
     }
   };
 
@@ -415,72 +414,71 @@ export function ImageUploadPreviewModal({
 
   const isMulti = files.length > 1;
   const remainingCount = files.length - currentIndex - 1;
-  const formatBadge = estimatedOutput?.contentType
-    ? estimatedOutput.contentType.replace('image/', '').toUpperCase()
-    : 'WEBP';
+  const sizeLabel =
+    visibleMaxSides.find((p) => p.value === transform.maxSide)?.label ?? '標準';
+  const qualityLabel =
+    QUALITY_PRESETS.find((q) => Math.abs(q.value - transform.quality) < 0.03)?.label ?? '標準';
 
   return (
     <ModalPortal>
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={options?.title ?? '画像のプレビュー・サイズ設定'}
-        className="fixed inset-0 z-[130] bg-[var(--kn-bg)] text-[var(--kn-text-primary)] flex flex-col overflow-hidden anim-slide"
+        aria-label={options?.title ?? '写真の調整'}
+        className="fixed inset-0 z-[130] bg-[#FFFFFF] text-[var(--kn-text-primary)] flex flex-col overflow-hidden anim-slide"
       >
-        {/* Top Bar */}
-        <header className="px-4 pt-[max(0.75rem,var(--sat))] pb-3 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 shrink-0">
+        {/* Minimal Native Header */}
+        <header className="px-4 pt-[max(0.65rem,var(--sat))] pb-2.5 bg-[#FFFFFF] border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             onClick={onCancel}
             disabled={applying}
             aria-label="閉じる"
-            className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] flex items-center justify-center transition-colors smooth-tap shrink-0"
+            className="w-9 h-9 -ml-1.5 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center transition-colors smooth-tap shrink-0"
           >
-            <AppIcon name="close" className="w-4 h-4" />
+            <AppIcon name="close" className="w-5 h-5" />
           </button>
 
-          <div className="min-w-0 text-center">
-            <div className="text-[15px] font-bold tracking-[-0.015em] truncate">
-              {options?.title ?? '画像のプレビュー・サイズ設定'}
-            </div>
+          <div className="min-w-0 flex items-center justify-center gap-1.5">
+            <span className="text-[15px] font-bold tracking-[-0.01em] truncate">
+              {options?.title ?? '写真の調整'}
+            </span>
             {isMulti && (
-              <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)] font-num">
-                {currentIndex + 1} / {files.length} 枚目
-              </div>
+              <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-secondary)] font-num shrink-0">
+                {currentIndex + 1}/{files.length}
+              </span>
             )}
           </div>
 
           <button
             type="button"
             onClick={handleReset}
-            disabled={applying}
-            className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11.5px] font-bold text-[var(--kn-text-secondary)] transition-colors smooth-tap shrink-0"
+            disabled={applying || !isEdited}
+            className="px-2 py-1 text-[13px] font-semibold text-[var(--kn-brand)] disabled:text-[var(--kn-text-muted)] disabled:opacity-45 transition-colors smooth-tap shrink-0"
           >
             リセット
           </button>
         </header>
 
-        {/* Scrollable Body (Stage + Controls) */}
-        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-3.5 space-y-3">
-          {/* Crop & Preview Frame Stage */}
-          <div
-            ref={stageRef}
-            className="rounded-[22px] bg-[#12161E] p-3 flex flex-col items-center justify-center h-[38dvh] min-h-[220px] max-h-[340px] relative overflow-hidden"
-          >
-            {previewState.loading ? (
-              <div className="py-12 text-[13px] font-semibold text-[#D1D6DB]">
-                画像を読み込み中...
-              </div>
-            ) : previewState.error ? (
-              <div role="alert" className="py-8 px-4 text-center space-y-2 max-w-[280px]">
-                <div className="text-[13px] font-bold text-[#FF8A93]">画像を読み込めませんでした</div>
-                <p className="text-[12px] text-[#D1D6DB] leading-relaxed">{previewState.error}</p>
-              </div>
-            ) : previewMetrics && previewState.url ? (() => {
-              const cropAspect = Math.max(0.1, previewMetrics.cropWidth / previewMetrics.cropHeight);
-              const frameW = Math.max(80, Math.floor(Math.min(stageBox.w, stageBox.h * cropAspect)));
-              const frameH = Math.max(80, Math.floor(frameW / cropAspect));
-              return (
+        {/* Hero Crop Stage */}
+        <div
+          ref={stageRef}
+          className="flex-1 min-h-[240px] bg-[#111318] px-4 py-4 flex items-center justify-center relative overflow-hidden"
+        >
+          {previewState.loading ? (
+            <div className="text-[13px] font-medium text-[#9CA3AF]">
+              読み込み中...
+            </div>
+          ) : previewState.error ? (
+            <div role="alert" className="px-4 text-center space-y-1.5 max-w-[280px]">
+              <div className="text-[13px] font-bold text-[#F87171]">画像を読み込めませんでした</div>
+              <p className="text-[12px] text-[#D1D5DB] leading-relaxed">{previewState.error}</p>
+            </div>
+          ) : previewMetrics && previewState.url ? (() => {
+            const cropAspect = Math.max(0.1, previewMetrics.cropWidth / previewMetrics.cropHeight);
+            const frameW = Math.max(80, Math.floor(Math.min(stageBox.w, stageBox.h * cropAspect)));
+            const frameH = Math.max(80, Math.floor(frameW / cropAspect));
+            return (
               <div
                 ref={frameRef}
                 onPointerDown={handlePointerDown}
@@ -491,12 +489,12 @@ export function ImageUploadPreviewModal({
                   width: `${frameW}px`,
                   height: `${frameH}px`,
                 }}
-                className="relative overflow-hidden rounded-[14px] bg-[#1F2530] touch-none select-none cursor-grab active:cursor-grabbing ring-1 ring-[#FFFFFF]"
+                className="relative overflow-hidden rounded-[8px] bg-[#1D2028] touch-none select-none cursor-grab active:cursor-grabbing ring-1 ring-[#FFFFFF]/80"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={previewState.url}
-                  alt="登録画像のプレビュー"
+                  alt="プレビュー"
                   draggable={false}
                   style={{
                     position: 'absolute',
@@ -510,71 +508,47 @@ export function ImageUploadPreviewModal({
                   className="pointer-events-none select-none"
                 />
 
-                {/* Rule-of-thirds / Circle avatar framing guide */}
                 {options?.circleMask && transform.aspect === '1:1' ? (
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#FFFFFF] shadow-[0_0_0_9999px_rgba(0,0,0,0.42)]"
+                    className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#FFFFFF] shadow-[0_0_0_9999px_rgba(0,0,0,0.48)]"
                   />
-                ) : (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 border border-[#FFFFFF]"
-                  />
-                )}
+                ) : isDraggingCrop ? (
+                  <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
+                    <span className="border-r border-b border-[#FFFFFF]/35" />
+                    <span className="border-r border-b border-[#FFFFFF]/35" />
+                    <span className="border-b border-[#FFFFFF]/35" />
+                    <span className="border-r border-b border-[#FFFFFF]/35" />
+                    <span className="border-r border-b border-[#FFFFFF]/35" />
+                    <span className="border-b border-[#FFFFFF]/35" />
+                    <span className="border-r border-[#FFFFFF]/35" />
+                    <span className="border-r border-[#FFFFFF]/35" />
+                    <span />
+                  </div>
+                ) : null}
               </div>
-              );
-            })() : null}
+            );
+          })() : null}
 
-            {!previewState.loading && !previewState.error && (
-              <div className="mt-2 text-[11px] font-medium text-[#B0B8C1]">
-                ドラッグで位置調整 · スライダーで拡大縮小
-              </div>
-            )}
-          </div>
+          {/* Floating Rotate Button on Stage Corner */}
+          {!previewState.loading && !previewState.error && (
+            <button
+              type="button"
+              onClick={handleRotate}
+              aria-label="90度回転"
+              className="absolute right-3.5 bottom-3.5 h-8 px-2.5 rounded-full bg-[#1F242D] border border-[#FFFFFF]/20 text-[12px] font-semibold text-[#FFFFFF] inline-flex items-center gap-1 smooth-tap"
+            >
+              <span>↻</span>
+              <span>回転</span>
+            </button>
+          )}
+        </div>
 
-          {/* Live Size Readout Pill */}
-          <div className="kn-section-card p-3 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold text-[var(--kn-text-muted)]">元画像</div>
-              <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] font-num truncate">
-                {baseDims ? `${baseDims.width} × ${baseDims.height} px` : '計測中...'} ·{' '}
-                {formatImageByteSize(currentFile.size)}
-              </div>
-            </div>
-            <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-            <div className="min-w-0 text-right">
-              <div className="text-[11px] font-semibold text-[var(--kn-brand)]">
-                登録サイズ ({formatBadge})
-              </div>
-              <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] font-num truncate">
-                {estimatedOutput
-                  ? `${estimatedOutput.width} × ${estimatedOutput.height} px · 約 ${formatImageByteSize(estimatedOutput.bytes)}`
-                  : previewMetrics
-                    ? `${previewMetrics.outWidth} × ${previewMetrics.outHeight} px · 計算中...`
-                    : '—'}
-              </div>
-            </div>
-          </div>
-
-          {/* Framing & Rotation Controls */}
-          <div className="kn-section-card p-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">比率・回転</span>
-              <button
-                type="button"
-                onClick={handleRotate}
-                disabled={previewState.loading || Boolean(previewState.error)}
-                className="px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11.5px] font-bold text-[var(--kn-text-primary)] inline-flex items-center gap-1.5 transition-colors smooth-tap disabled:opacity-45"
-              >
-                <span>↻ 90°回転</span>
-                {transform.rotationDeg > 0 && (
-                  <span className="font-num text-[var(--kn-brand)]">{transform.rotationDeg}°</span>
-                )}
-              </button>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
+        {/* Clean Single-Surface Editor Controls */}
+        <div className="bg-[#FFFFFF] border-t border-[var(--kn-border-subtle)] px-4 pt-3 pb-2 space-y-3 shrink-0">
+          {/* Aspect Ratio Row + Quality Toggle */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
               {allowedAspects.map((aspect) => {
                 const selected = transform.aspect === aspect;
                 return (
@@ -589,10 +563,10 @@ export function ImageUploadPreviewModal({
                         panY: 0,
                       }))
                     }
-                    className={`px-3 py-1.5 rounded-full text-[12px] font-bold transition-colors smooth-tap ${
+                    className={`h-8 px-3 rounded-full text-[12px] font-semibold whitespace-nowrap transition-colors smooth-tap ${
                       selected
                         ? 'bg-[#191F28] text-[#FFFFFF]'
-                        : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                        : 'bg-[#F3F5F8] text-[#4E5968] hover:bg-[#EAECEF]'
                     }`}
                   >
                     {ASPECT_LABELS[aspect]}
@@ -601,100 +575,114 @@ export function ImageUploadPreviewModal({
               })}
             </div>
 
-            {/* Zoom Slider */}
-            <div className="pt-1 flex items-center gap-3">
-              <span className="text-[12px] font-bold text-[var(--kn-text-secondary)] shrink-0">拡大</span>
-              <input
-                type="range"
-                min={1}
-                max={3}
-                step={0.05}
-                value={transform.zoom}
-                disabled={previewState.loading || Boolean(previewState.error)}
-                aria-label="拡大率"
-                onChange={(e) => {
-                  const nextZoom = Number.parseFloat(e.target.value);
-                  setTransform((prev) => ({
-                    ...prev,
-                    zoom: Number.isFinite(nextZoom) ? nextZoom : 1,
-                  }));
-                }}
-                className="flex-1 accent-[var(--kn-brand)] cursor-pointer"
-              />
-              <span className="w-11 text-right font-num text-[12px] font-bold text-[var(--kn-text-primary)]">
-                {transform.zoom.toFixed(1)}x
-              </span>
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowAdvancedSize((v) => !v)}
+              aria-expanded={showAdvancedSize}
+              className={`h-8 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors smooth-tap ${
+                showAdvancedSize
+                  ? 'bg-[#EEF4FF] text-[var(--kn-brand)]'
+                  : 'bg-[#F3F5F8] text-[#4E5968]'
+              }`}
+            >
+              <span>{sizeLabel} · {qualityLabel}</span>
+              <AppIcon name="chevronDown" className={`w-3.5 h-3.5 transition-transform ${showAdvancedSize ? 'rotate-180' : ''}`} />
+            </button>
           </div>
 
-          {/* Resolution & Compression Controls */}
-          <div className="kn-section-card p-3.5 space-y-3">
-            <div className="space-y-1.5">
+          {/* Minimal Zoom Slider */}
+          <div className="flex items-center gap-3">
+            <span className="text-[11.5px] font-semibold text-[#6B7684] shrink-0">ズーム</span>
+            <input
+              type="range"
+              min={1}
+              max={3}
+              step={0.05}
+              value={transform.zoom}
+              disabled={previewState.loading || Boolean(previewState.error)}
+              aria-label="拡大率"
+              onChange={(e) => {
+                const nextZoom = Number.parseFloat(e.target.value);
+                setTransform((prev) => ({
+                  ...prev,
+                  zoom: Number.isFinite(nextZoom) ? nextZoom : 1,
+                }));
+              }}
+              className="flex-1 h-1.5 rounded-full accent-[var(--kn-brand)] cursor-pointer"
+            />
+            <span className="w-10 text-right font-num text-[12px] font-semibold text-[#4E5968]">
+              {transform.zoom.toFixed(1)}x
+            </span>
+          </div>
+
+          {/* Expandable Size & Quality Options (Hidden by default for clean UI) */}
+          {showAdvancedSize && (
+            <div className="pt-2.5 border-t border-[var(--kn-border-subtle)] space-y-2.5 anim-fade">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">画像サイズ</span>
-                {options?.maxSideCap ? (
-                  <span className="text-[11px] font-semibold text-[var(--kn-text-muted)]">
-                    最大 {options.maxSideCap}px 最適化
-                  </span>
-                ) : null}
+                <span className="text-[12px] font-semibold text-[#4E5968] shrink-0">サイズ</span>
+                <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                  {visibleMaxSides.map((preset) => {
+                    const selected = transform.maxSide === preset.value;
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        onClick={() => setTransform((prev) => ({ ...prev, maxSide: preset.value }))}
+                        className={`h-7 px-2.5 rounded-lg text-[11.5px] font-semibold transition-colors smooth-tap ${
+                          selected
+                            ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                            : 'bg-[#F3F5F8] text-[#4E5968]'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className={`grid gap-1.5 ${visibleMaxSides.length <= 2 ? 'grid-cols-2' : 'grid-cols-4'}`}>
-                {visibleMaxSides.map((preset) => {
-                  const selected = transform.maxSide === preset.value;
-                  return (
-                    <button
-                      key={preset.value}
-                      type="button"
-                      onClick={() => setTransform((prev) => ({ ...prev, maxSide: preset.value }))}
-                      className={`py-2 px-2 rounded-xl text-center transition-colors smooth-tap ${
-                        selected
-                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] shadow-xs'
-                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                      }`}
-                    >
-                      <div className="text-[12px] font-bold leading-tight">{preset.label}</div>
-                      <div className="text-[10.5px] font-num opacity-85 mt-0.5">{preset.sub}</div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
 
-            <div className="pt-2.5 border-t border-[var(--kn-border-subtle)] flex items-center justify-between gap-2">
-              <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)] shrink-0">画質</span>
-              <div className="flex items-center gap-1.5">
-                {QUALITY_PRESETS.map((q) => {
-                  const selected = Math.abs(transform.quality - q.value) < 0.03;
-                  return (
-                    <button
-                      key={q.value}
-                      type="button"
-                      onClick={() => setTransform((prev) => ({ ...prev, quality: q.value }))}
-                      className={`px-3 py-1.5 rounded-full text-[11.5px] font-bold transition-colors smooth-tap ${
-                        selected
-                          ? 'bg-[#191F28] text-[#FFFFFF]'
-                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
-                      }`}
-                    >
-                      {q.label}
-                    </button>
-                  );
-                })}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-semibold text-[#4E5968] shrink-0">画質</span>
+                <div className="flex items-center gap-1.5">
+                  {QUALITY_PRESETS.map((q) => {
+                    const selected = Math.abs(transform.quality - q.value) < 0.03;
+                    return (
+                      <button
+                        key={q.value}
+                        type="button"
+                        onClick={() => setTransform((prev) => ({ ...prev, quality: q.value }))}
+                        className={`h-7 px-2.5 rounded-lg text-[11.5px] font-semibold transition-colors smooth-tap ${
+                          selected
+                            ? 'bg-[#191F28] text-[#FFFFFF]'
+                            : 'bg-[#F3F5F8] text-[#4E5968]'
+                        }`}
+                      >
+                        {q.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+
+              {estimatedOutput && (
+                <div className="text-right text-[11px] text-[#8B95A1] font-num">
+                  出力目安 {estimatedOutput.width} × {estimatedOutput.height} · 約 {formatImageByteSize(estimatedOutput.bytes)}
+                </div>
+              )}
             </div>
-          </div>
+          )}
         </div>
 
-        {/* Bottom Action Bar */}
-        <footer className="px-4 pt-2.5 pb-[max(0.85rem,var(--sab))] bg-[var(--kn-surface)] border-t border-[var(--kn-border-subtle)] space-y-2 shrink-0">
+        {/* Clean Bottom Action Footer */}
+        <footer className="px-4 pt-2 pb-[max(0.85rem,var(--sab))] bg-[#FFFFFF] space-y-2 shrink-0">
           {isMulti && remainingCount > 0 && (
             <button
               type="button"
               disabled={applying || previewState.loading || Boolean(previewState.error)}
               onClick={() => void handleConfirmCurrent(true)}
-              className="w-full h-10 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12.5px] font-bold text-[var(--kn-text-primary)] disabled:opacity-45 transition-colors smooth-tap"
+              className="w-full h-10 rounded-xl bg-[#F3F5F8] hover:bg-[#EAECEF] text-[12.5px] font-semibold text-[#191F28] disabled:opacity-45 transition-colors smooth-tap"
             >
-              現在のサイズ設定で残り{remainingCount + 1}枚を一括登録
+              残り{remainingCount + 1}枚をすべて適用
             </button>
           )}
           <div className="flex items-center gap-2">
@@ -702,7 +690,7 @@ export function ImageUploadPreviewModal({
               type="button"
               disabled={applying}
               onClick={onCancel}
-              className="h-12 px-5 rounded-[16px] bg-[var(--kn-surface-subtle)] text-[14px] font-bold text-[var(--kn-text-secondary)] disabled:opacity-45 smooth-tap shrink-0"
+              className="h-12 px-5 rounded-[14px] bg-[#F3F5F8] text-[14px] font-semibold text-[#4E5968] disabled:opacity-45 smooth-tap shrink-0"
             >
               キャンセル
             </button>
@@ -710,13 +698,13 @@ export function ImageUploadPreviewModal({
               type="button"
               disabled={applying || previewState.loading || Boolean(previewState.error)}
               onClick={() => void handleConfirmCurrent(false)}
-              className="flex-1 h-12 rounded-[16px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold disabled:opacity-45 transition-colors smooth-tap"
+              className="flex-1 h-12 rounded-[14px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold disabled:opacity-45 transition-colors smooth-tap"
             >
               {applying
                 ? '処理中...'
                 : isMulti && remainingCount > 0
-                  ? `決定して次へ（残り${remainingCount}枚）`
-                  : options?.confirmLabel ?? 'この設定で登録する'}
+                  ? `次へ (${currentIndex + 1}/${files.length})`
+                  : options?.confirmLabel ?? '完了'}
             </button>
           </div>
         </footer>

@@ -9,6 +9,7 @@ on:
       - KomaNavi Transit Notice Sync
       - KomaNavi Campus Convenience Sync
       - Keep Dev Supabase Alive
+      - Quarterly Campus POI Bundle Sync (R2)
     types:
       - completed
   schedule:

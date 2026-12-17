@@ -15,10 +15,18 @@ export function useDraftText(key: string) {
       return;
     }
     if (!key) return;
-    try {
-      if (draft.text) localStorage.setItem(key, draft.text);
-      else localStorage.removeItem(key);
-    } catch { /* Keep the in-memory draft if storage is full. */ }
+    const write = () => {
+      try {
+        if (draft.text) localStorage.setItem(key, draft.text);
+        else localStorage.removeItem(key);
+      } catch { /* Keep the in-memory draft if storage is full. */ }
+    };
+    if (!draft.text) {
+      write();
+      return;
+    }
+    const timer = window.setTimeout(write, 250);
+    return () => window.clearTimeout(timer);
   }, [key, draft]);
   const change = useCallback((update: SetStateAction<string>) => {
     setDraft(current => {

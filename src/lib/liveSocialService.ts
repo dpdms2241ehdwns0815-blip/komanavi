@@ -458,7 +458,9 @@ export function subscribeUniversityRealtime(params: UniversityRealtimeParams): (
         .on(
           'postgres_changes',
           { event: 'INSERT', schema: 'public', table: 'komatomo_messages' },
-          () => {
+          (payload) => {
+            const senderId = (payload?.new as { sender_id?: string } | undefined)?.sender_id;
+            if (senderId && senderId === params.myUserId) return;
             params.onKomaThreadChanged?.();
           }
         )

@@ -1765,7 +1765,7 @@ export function OnboardingView(props: OnboardingViewProps) {
                             }
                           },
                           {
-                            title: '証明書画像のサイズ・向き調整',
+                            title: '画像の調整',
                             defaultAspect: 'original',
                             defaultMaxSide: 1920,
                           }

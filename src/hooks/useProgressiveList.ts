@@ -338,13 +338,26 @@ export function useProgressiveList<T>(
   const [visibleCount, setVisibleCount] = useState(initialCount);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const prevResetKeyRef = useRef(resetKey);
+  const prevItemsLengthRef = useRef(items.length);
 
   useEffect(() => {
     if (prevResetKeyRef.current !== resetKey) {
       prevResetKeyRef.current = resetKey;
+      prevItemsLengthRef.current = items.length;
       setVisibleCount(initialCount);
+      return;
     }
-  }, [resetKey, initialCount]);
+    const prevLen = prevItemsLengthRef.current;
+    prevItemsLengthRef.current = items.length;
+    // For reverse chat lists, sending or receiving new messages must grow the window
+    // instead of pushing older currently-visible messages out of the top of the thread.
+    if (direction === 'reverse' && prevLen > 0 && items.length > prevLen) {
+      const delta = items.length - prevLen;
+      if (delta <= 20) {
+        setVisibleCount((prev) => Math.min(items.length, prev + delta));
+      }
+    }
+  }, [resetKey, initialCount, direction, items.length]);
 
   const loadMore = useCallback(() => {
     setVisibleCount((prev) => Math.min(items.length, prev + step));

@@ -310,10 +310,9 @@ const OpenChatComposer = React.memo(function OpenChatComposer({
       typingTimerRef.current = null;
     }
     onTypingChange?.(false);
-    onSend(clean, () => {
-      setChatDraft((current) => (current.trim() === clean ? '' : current));
-      setEmojiOpen(false);
-    });
+    setChatDraft((current) => (current.trim() === clean ? '' : current));
+    setEmojiOpen(false);
+    onSend(clean, () => {});
   };
 
   return (
@@ -1153,11 +1152,7 @@ export function CampusGroupsAndOpenChat({
             const remaining = pendingList.filter(
               (p) =>
                 p.deliveryStatus === 'failed' ||
-                !messages.some(
-                  (m) =>
-                    m.id === p.id ||
-                    (m.isMe && m.text.trim() === p.text.trim())
-                )
+                !messages.some((m) => m.id === p.id)
             );
             if (remaining.length === pendingList.length) return prev;
             const next = { ...prev };
@@ -1178,7 +1173,10 @@ export function CampusGroupsAndOpenChat({
     const rt = subscribeCampusGroupRealtime({
       groupId: currentRemoteRoomId,
       userId: readRemoteUserId,
-      onMessagesChanged: () => void refresh(true),
+      onMessagesChanged: (senderId) => {
+        if (senderId && senderId === readRemoteUserId) return;
+        void refresh(true);
+      },
       onGroupChanged: () => setRefreshKey((key) => key + 1),
       onTypingChange: (peerName, isTyping) => {
         setRemoteTypingPeers((prev) => {
@@ -1611,6 +1609,26 @@ export function CampusGroupsAndOpenChat({
     { topColor: '#191F28', bottomColor: '#191F28', dark: true }
   );
 
+  const prevOpenChatCountRef = useRef(0);
+  const prevOpenChatRoomIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (prevOpenChatRoomIdRef.current !== activeRoomKey) {
+      prevOpenChatRoomIdRef.current = activeRoomKey;
+      prevOpenChatCountRef.current = activeRoomSortedMessages.length;
+      setOpenChatVisibleLimit(50);
+      return;
+    }
+    const prevCount = prevOpenChatCountRef.current;
+    prevOpenChatCountRef.current = activeRoomSortedMessages.length;
+    // Grow the reverse window on new outgoing/incoming messages so older visible messages don't vanish.
+    if (prevCount > 0 && activeRoomSortedMessages.length > prevCount) {
+      const delta = activeRoomSortedMessages.length - prevCount;
+      if (delta <= 20) {
+        setOpenChatVisibleLimit((prev) => Math.max(prev + delta, 50));
+      }
+    }
+  }, [activeRoomKey, activeRoomSortedMessages.length]);
+
   useLayoutEffect(() => {
     const scroller = chatScrollRef.current;
     if (!scroller || !activeRoomKey) return;
@@ -1652,8 +1670,10 @@ export function CampusGroupsAndOpenChat({
     if (tailChanged && activeRoomTailId && !chatSearchQuery.trim()) {
       if (activeRoomTailIsMe || isOpenChatNearBottomRef.current) {
         if (activeRoomTailIsMe) openChatUserScrolledUpRef.current = false;
-        const alreadyTightBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 28;
-        const raf = window.requestAnimationFrame(() => scrollOpenChatToBottom(alreadyTightBottom ? 'auto' : 'smooth'));
+        const useAutoScroll =
+          activeRoomTailIsMe ||
+          scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 28;
+        const raf = window.requestAnimationFrame(() => scrollOpenChatToBottom(useAutoScroll ? 'auto' : 'smooth'));
         return () => window.cancelAnimationFrame(raf);
       }
       if (!activeRoomTailIsSystem) {

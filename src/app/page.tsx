@@ -3596,10 +3596,19 @@ function KomaNaviAppPageInner() {
         if (insertedMsg.createdAtIso && (!cursorIso || insertedMsg.createdAtIso > cursorIso)) {
           cursorIso = insertedMsg.createdAtIso;
         }
-        setDmThreads((previous) =>
-          previous.map((thread) => {
+        setDmThreads((previous) => {
+          let changed = false;
+          const next = previous.map((thread) => {
             if (thread.id !== activeDmId) return thread;
             const existingIdx = thread.messages.findIndex((m) => m.id === insertedMsg.id);
+            if (
+              existingIdx >= 0 &&
+              insertedMsg.from === 'me' &&
+              thread.messages[existingIdx].deliveryStatus === 'sent'
+            ) {
+              return thread;
+            }
+            changed = true;
             const nextList =
               existingIdx >= 0
                 ? thread.messages.map((m, i) => (i === existingIdx ? { ...m, ...insertedMsg } : m))
@@ -3607,8 +3616,9 @@ function KomaNaviAppPageInner() {
             const merged = dedupeOneTimeSystemMessages(sortMessagesChronologically(nextList));
             const latest = merged[merged.length - 1];
             return { ...thread, messages: merged, unread: false, ...(latest ? { time: latest.time } : {}) };
-          })
-        );
+          });
+          return changed ? next : previous;
+        });
         if (insertedMsg.from === 'them') {
           markDmThreadRead(activeDmId);
         }

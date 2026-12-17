@@ -153,6 +153,45 @@ async function idbPut<T>(storeName: string, key: string, payload: T): Promise<vo
   });
 }
 
+const pendingIdbPuts = new Map<string, { storeName: string; key: string; payload: unknown; timer: ReturnType<typeof setTimeout> | null }>();
+let idbLifecycleBound = false;
+
+function flushPendingIdbPuts(): void {
+  if (pendingIdbPuts.size === 0) return;
+  const entries = Array.from(pendingIdbPuts.values());
+  pendingIdbPuts.clear();
+  for (const entry of entries) {
+    if (entry.timer !== null) clearTimeout(entry.timer);
+    void idbPut(entry.storeName, entry.key, entry.payload);
+  }
+}
+
+function scheduleIdbPut<T>(storeName: string, key: string, payload: T, debounceMs = 450): void {
+  if (typeof window === 'undefined') {
+    void idbPut(storeName, key, payload);
+    return;
+  }
+  if (!idbLifecycleBound) {
+    idbLifecycleBound = true;
+    window.addEventListener('pagehide', flushPendingIdbPuts);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushPendingIdbPuts();
+      });
+    }
+  }
+  const compositeKey = `${storeName}::${key}`;
+  const existing = pendingIdbPuts.get(compositeKey);
+  if (existing?.timer !== null && existing?.timer !== undefined) {
+    clearTimeout(existing.timer);
+  }
+  const timer = setTimeout(() => {
+    pendingIdbPuts.delete(compositeKey);
+    void idbPut(storeName, key, payload);
+  }, debounceMs);
+  pendingIdbPuts.set(compositeKey, { storeName, key, payload, timer });
+}
+
 async function idbDelete(storeName: string, key: string): Promise<void> {
   const db = await openLocalChatDb();
   if (!db) return;
@@ -217,8 +256,8 @@ export function saveCachedDmThreads(scopeId: string | null | undefined, threads:
         ? t.messages.slice(-MAX_IDB_MESSAGES_PER_ROOM)
         : t.messages,
   }));
-  writeCachedJson(dmHotKey(scopeId), compactDmThreadsForHotCache(trimmed), { debounceMs: 120 });
-  void idbPut(STORE_DM_THREADS, sanitizeScope(scopeId), trimmed);
+  writeCachedJson(dmHotKey(scopeId), compactDmThreadsForHotCache(trimmed), { debounceMs: 250 });
+  scheduleIdbPut(STORE_DM_THREADS, sanitizeScope(scopeId), trimmed, 500);
 }
 
 // ── KomaTomo 1:1 Threads ───────────────────────────────────────────────────
@@ -242,8 +281,8 @@ export function saveCachedKomaThreads(scopeId: string | null | undefined, thread
         ? t.messages.slice(-MAX_IDB_MESSAGES_PER_ROOM)
         : t.messages,
   }));
-  writeCachedJson(komaHotKey(scopeId), compactKomaThreadsForHotCache(trimmed), { debounceMs: 120 });
-  void idbPut(STORE_KOMA_THREADS, sanitizeScope(scopeId), trimmed);
+  writeCachedJson(komaHotKey(scopeId), compactKomaThreadsForHotCache(trimmed), { debounceMs: 250 });
+  scheduleIdbPut(STORE_KOMA_THREADS, sanitizeScope(scopeId), trimmed, 500);
 }
 
 // ── Group OpenChat Rooms & Per-Room Messages ──────────────────────────────
@@ -305,8 +344,8 @@ export function saveCachedGroupMessages(
     trimmed.length > MAX_HOT_GROUP_MESSAGES
       ? trimmed.slice(-MAX_HOT_GROUP_MESSAGES)
       : trimmed;
-  writeCachedJson(groupMsgsHotKey(scopeId, groupId), hot, { debounceMs: 80 });
-  void idbPut(STORE_GROUP_MESSAGES, groupMsgsIdbKey(scopeId, groupId), trimmed);
+  writeCachedJson(groupMsgsHotKey(scopeId, groupId), hot, { debounceMs: 200 });
+  scheduleIdbPut(STORE_GROUP_MESSAGES, groupMsgsIdbKey(scopeId, groupId), trimmed, 450);
 }
 
 export function removeCachedGroupRoom(

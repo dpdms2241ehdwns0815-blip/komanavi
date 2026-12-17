@@ -47,6 +47,35 @@ interface ClubManagerModalProps {
   onDeleteClub: () => void;
 }
 
+function ManagerSwitch({
+  checked,
+  label,
+  onToggle,
+}: {
+  checked: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onToggle}
+      className={`relative inline-flex h-[26px] w-[46px] shrink-0 items-center rounded-full p-[2px] transition-colors smooth-tap ${
+        checked ? 'bg-[#34C759]' : 'bg-[#D1D6DB]'
+      }`}
+    >
+      <span
+        className={`inline-block h-[22px] w-[22px] rounded-full bg-[#FFFFFF] shadow-sm transition-transform duration-200 ${
+          checked ? 'translate-x-[20px]' : 'translate-x-0'
+        }`}
+      />
+    </button>
+  );
+}
+
 export function ClubManagerModal({
   room,
   myUserId,
@@ -112,19 +141,19 @@ export function ClubManagerModal({
   return (
     <ModalPortal>
       <div className="absolute inset-0 z-[65] bg-[var(--kn-bg)] flex flex-col anim-slide">
-        <header className="px-4 pt-[max(0.75rem,var(--sat))] pb-3 bg-[var(--kn-surface)] flex items-center justify-between gap-2 shrink-0">
+        {/* Clean Native Header */}
+        <header className="px-4 pt-[max(0.65rem,var(--sat))] pb-2.5 bg-[var(--kn-surface)] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={onClose}
               aria-label="戻る"
-              className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] flex items-center justify-center transition-colors smooth-tap"
+              className="w-8 h-8 -ml-1 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center transition-colors smooth-tap"
             >
-              <AppIcon name="chevronLeft" className="w-4 h-4" />
+              <AppIcon name="chevronLeft" className="w-5 h-5" />
             </button>
             <div className="min-w-0">
-              <h2 className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate">マネージャー管理</h2>
-              <p className="text-[11px] text-[var(--kn-text-muted)] truncate">{room.title}</p>
+              <h2 className="text-[16px] font-bold text-[var(--kn-text-primary)] truncate">グループ管理</h2>
             </div>
           </div>
           {tab === 'settings' && !isArchived && (
@@ -132,124 +161,65 @@ export function ClubManagerModal({
               type="button"
               disabled={saving || title.trim().length < 4 || description.trim().length < 8}
               onClick={handleSave}
-              className="px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold disabled:opacity-40 transition-colors smooth-tap"
+              className="px-4 py-1.5 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold disabled:opacity-40 transition-colors smooth-tap"
             >
               保存
             </button>
           )}
         </header>
 
-        {/* Sub Tabs */}
+        {/* Clean Tab Bar */}
         <div className="grid grid-cols-2 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] shrink-0">
           <button
             type="button"
             onClick={() => setTab('settings')}
-            className={`relative py-2.5 text-[12.5px] transition-colors ${
+            className={`relative py-2.5 text-[13px] transition-colors ${
               tab === 'settings' ? 'font-bold text-[var(--kn-text-primary)]' : 'font-medium text-[var(--kn-text-muted)]'
             }`}
           >
-            グループ設定・お知らせ
-            {tab === 'settings' && <span className="absolute bottom-0 inset-x-8 h-[2px] rounded-full bg-[var(--kn-text-primary)]" />}
+            設定
+            {tab === 'settings' && <span className="absolute bottom-0 inset-x-10 h-[2px] rounded-full bg-[var(--kn-text-primary)]" />}
           </button>
           <button
             type="button"
             onClick={() => setTab('members')}
-            className={`relative py-2.5 text-[12.5px] inline-flex items-center justify-center gap-1.5 transition-colors ${
+            className={`relative py-2.5 text-[13px] inline-flex items-center justify-center gap-1.5 transition-colors ${
               tab === 'members' ? 'font-bold text-[var(--kn-text-primary)]' : 'font-medium text-[var(--kn-text-muted)]'
             }`}
           >
-            <span>メンバー管理 ({members.length})</span>
+            <span>メンバー ({members.length})</span>
             {pendingRequests.length > 0 && (
-              <span className="px-1.5 py-0.5 kn-tag bg-[#F04452] text-[#FFFFFF] leading-none">
+              <span className="px-1.5 py-0.5 rounded-full bg-[#F04452] text-[10.5px] font-bold text-[#FFFFFF] leading-none">
                 {pendingRequests.length}
               </span>
             )}
-            {tab === 'members' && <span className="absolute bottom-0 inset-x-8 h-[2px] rounded-full bg-[var(--kn-text-primary)]" />}
+            {tab === 'members' && <span className="absolute bottom-0 inset-x-10 h-[2px] rounded-full bg-[var(--kn-text-primary)]" />}
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto no-scrollbar px-3.5 py-3.5 space-y-3 pb-10">
+        <div className="flex-1 overflow-y-auto no-scrollbar px-4 py-4 space-y-4 pb-12">
           {tab === 'settings' ? (
             <>
-              <div className="kn-section-card p-4 space-y-3.5">
-                <div className="space-y-1.5">
-                  <label className="text-[11.5px] font-bold text-[var(--kn-text-primary)]">グループ名（4〜48字）</label>
-                  <input
-                    type="text"
-                    maxLength={48}
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="kn-input w-full px-3.5 py-2.5 text-[13px]"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[11.5px] font-bold text-[var(--kn-text-primary)]">紹介・ルール（8〜260字）</label>
-                  <textarea
-                    rows={3}
-                    maxLength={260}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    className="kn-input w-full px-3.5 py-2.5 text-[12.5px] resize-none"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[11.5px] font-bold text-[var(--kn-text-primary)]">マネージャーお知らせ（グループ＆トーク上部固定）</label>
-                  <textarea
-                    rows={2}
-                    maxLength={200}
-                    value={pinnedAnnouncement}
-                    onChange={(e) => setPinnedAnnouncement(e.target.value)}
-                    placeholder="お知らせを入力"
-                    className="kn-input w-full px-3.5 py-2.5 text-[12.5px] resize-none"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="space-y-1.5">
-                    <label className="text-[11.5px] font-bold text-[var(--kn-text-primary)]">活動場所</label>
-                    <input
-                      type="text"
-                      value={campusSpot}
-                      onChange={(e) => setCampusSpot(e.target.value)}
-                      placeholder="場所を入力"
-                      className="kn-input w-full px-3 py-2 text-[12px]"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[11.5px] font-bold text-[var(--kn-text-primary)]">対象・条件メモ</label>
-                    <input
-                      type="text"
-                      value={targetConditionLabel}
-                      onChange={(e) => setTargetConditionLabel(e.target.value)}
-                      placeholder="対象・条件"
-                      className="kn-input w-full px-3 py-2 text-[12px]"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Cover Image (optional) */}
-              <div className="kn-section-card p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-3">
+              {/* Profile / Cover + Group Name (LINE / iOS Settings Style) */}
+              <div className="bg-[var(--kn-surface)] rounded-[18px] overflow-hidden divide-y divide-[var(--kn-border-subtle)]">
+                <div className="p-4 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     {room.coverImageUrl ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
                         src={room.coverImageUrl}
                         alt={`${room.title} の代表画像`}
-                        className="w-12 h-12 rounded-xl object-cover shrink-0 border border-[var(--kn-border-subtle)] bg-[var(--kn-surface-subtle)]"
+                        className="w-13 h-13 rounded-2xl object-cover shrink-0 bg-[var(--kn-surface-subtle)]"
                       />
                     ) : (
-                      <div className="w-12 h-12 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] flex items-center justify-center text-[var(--kn-text-muted)] shrink-0">
+                      <div className="w-13 h-13 rounded-2xl bg-[var(--kn-surface-subtle)] flex items-center justify-center text-[var(--kn-text-muted)] shrink-0">
                         <AppIcon name="camera" className="w-5 h-5" />
                       </div>
                     )}
                     <div className="min-w-0">
-                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">代表画像</div>
-                      <div className="text-[11px] text-[var(--kn-text-muted)] mt-0.5 truncate">
-                        {room.coverImageUrl ? '設定済み · サイズ/切り抜き調整可' : '未設定の場合はメンバーアイコンタイル'}
+                      <div className="text-[14px] font-semibold text-[var(--kn-text-primary)]">カバー画像</div>
+                      <div className="text-[12px] text-[var(--kn-text-muted)] mt-0.5">
+                        {room.coverImageUrl ? '設定済み' : '未設定'}
                       </div>
                     </div>
                   </div>
@@ -259,13 +229,13 @@ export function ClubManagerModal({
                         type="button"
                         disabled={coverUploading || saving}
                         onClick={() => onUpdateCoverFile(null)}
-                        className="px-2.5 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[#FFEEEE] text-[11.5px] font-bold text-[var(--kn-text-secondary)] hover:text-[#BC1B2A] disabled:opacity-45 transition-colors smooth-tap"
+                        className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] text-[12px] font-semibold text-[#DC2626] disabled:opacity-45 transition-colors smooth-tap"
                       >
                         削除
                       </button>
                     )}
-                    <label className="px-3.5 py-1.5 kn-control bg-[#191F28] text-[#FFFFFF] text-[11.5px] font-bold cursor-pointer smooth-tap">
-                      {coverUploading ? '保存中...' : room.coverImageUrl ? '変更' : '設定'}
+                    <label className="px-3.5 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] cursor-pointer transition-colors smooth-tap">
+                      {coverUploading ? '保存中...' : room.coverImageUrl ? '変更' : '選択'}
                       <input
                         type="file"
                         accept={UNIVERSAL_IMAGE_ACCEPT}
@@ -281,13 +251,77 @@ export function ClubManagerModal({
                   </div>
                 </div>
                 {coverError && (
-                  <p role="alert" className="text-[11.5px] font-semibold text-[#BC1B2A]">
-                    {coverError}
-                  </p>
+                  <div className="px-4 py-2.5 bg-[#FFF5F5]">
+                    <p role="alert" className="text-[12px] font-semibold text-[#DC2626]">
+                      {coverError}
+                    </p>
+                  </div>
                 )}
+
+                <label className="px-4 py-3 flex items-center justify-between gap-3">
+                  <span className="text-[14px] font-medium text-[var(--kn-text-primary)] shrink-0">グループ名</span>
+                  <input
+                    type="text"
+                    maxLength={48}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="グループ名"
+                    className="flex-1 min-w-0 bg-transparent text-right text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
+                  />
+                </label>
+
+                <label className="px-4 py-3 flex items-center justify-between gap-3">
+                  <span className="text-[14px] font-medium text-[var(--kn-text-primary)] shrink-0">活動場所</span>
+                  <input
+                    type="text"
+                    value={campusSpot}
+                    onChange={(e) => setCampusSpot(e.target.value)}
+                    placeholder="キャンパス内"
+                    className="flex-1 min-w-0 bg-transparent text-right text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
+                  />
+                </label>
+
+                <label className="px-4 py-3 flex items-center justify-between gap-3">
+                  <span className="text-[14px] font-medium text-[var(--kn-text-primary)] shrink-0">参加対象</span>
+                  <input
+                    type="text"
+                    value={targetConditionLabel}
+                    onChange={(e) => setTargetConditionLabel(e.target.value)}
+                    placeholder="全学部歓迎"
+                    className="flex-1 min-w-0 bg-transparent text-right text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
+                  />
+                </label>
               </div>
 
-              <div className="kn-section-card p-4">
+              {/* Description & Pinned Announcement */}
+              <div className="bg-[var(--kn-surface)] rounded-[18px] overflow-hidden divide-y divide-[var(--kn-border-subtle)]">
+                <div className="px-4 py-3 space-y-1.5">
+                  <label className="block text-[12px] font-semibold text-[var(--kn-text-muted)]">紹介・ルール</label>
+                  <textarea
+                    rows={3}
+                    maxLength={260}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="活動内容やルールを入力"
+                    className="w-full bg-transparent text-[14px] leading-relaxed text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] resize-none outline-none"
+                  />
+                </div>
+
+                <div className="px-4 py-3 space-y-1.5">
+                  <label className="block text-[12px] font-semibold text-[var(--kn-text-muted)]">お知らせ</label>
+                  <textarea
+                    rows={2}
+                    maxLength={200}
+                    value={pinnedAnnouncement}
+                    onChange={(e) => setPinnedAnnouncement(e.target.value)}
+                    placeholder="メンバーへの連絡事項"
+                    className="w-full bg-transparent text-[14px] leading-relaxed text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] resize-none outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Circle Badge */}
+              <div className="bg-[var(--kn-surface)] rounded-[18px] p-4">
                 <CircleBadgePicker
                   enabled={circleBadgeEnabled}
                   onToggleEnabled={setCircleBadgeEnabled}
@@ -298,97 +332,70 @@ export function ClubManagerModal({
                 />
               </div>
 
-              {/* Capacity & Approval & Recruitment Toggles */}
-              <div className="kn-section-card p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">定員（上限なし可）</div>
-                    <div className="text-[11px] text-[var(--kn-text-muted)]">グループメンバーの上限人数</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsUnlimited((v) => !v)}
-                    className={`px-3 py-1.5 kn-control text-[11.5px] font-bold transition-colors smooth-tap ${
-                      isUnlimited
-                        ? 'bg-[#191F28] text-[#FFFFFF]'
-                        : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
-                    }`}
-                  >
-                    {isUnlimited ? '無制限 ON' : '上限あり'}
-                  </button>
-                </div>
-                {!isUnlimited && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11.5px] text-[var(--kn-text-secondary)]">最大</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      maxLength={4}
-                      value={maxMembersInput}
-                      onChange={(e) => {
-                        setMaxMembersInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 4));
-                      }}
-                      onBlur={() => {
-                        const parsed = Number.parseInt(maxMembersInput, 10);
-                        const clamped = Math.min(
-                          999,
-                          Math.max(minMaxMembers, Number.isFinite(parsed) ? parsed : minMaxMembers)
-                        );
-                        setMaxMembersInput(String(clamped));
-                      }}
-                      aria-label="最大メンバー数"
-                      className="kn-input w-20 px-2.5 py-1.5 font-num text-[12px] font-bold text-center"
+              {/* iOS-style Recruitment & Capacity Toggles */}
+              <div className="bg-[var(--kn-surface)] rounded-[18px] overflow-hidden divide-y divide-[var(--kn-border-subtle)]">
+                <div className="px-4 py-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[14px] font-medium text-[var(--kn-text-primary)]">定員なし</span>
+                    <ManagerSwitch
+                      checked={isUnlimited}
+                      label="定員なし"
+                      onToggle={() => setIsUnlimited((v) => !v)}
                     />
-                    <span className="text-[11.5px] text-[var(--kn-text-secondary)]">名</span>
-                    <span className="text-[11px] text-[var(--kn-text-muted)]">（{minMaxMembers}名〜）</span>
                   </div>
-                )}
-
-                <div className="pt-2.5 border-t border-[var(--kn-border-subtle)] flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">参加承認制</div>
-                    <div className="text-[11px] text-[var(--kn-text-muted)]">
-                      {joinApprovalRequired ? 'マネージャー確認後にトーク参加' : '申請なしですぐ参加'}
+                  {!isUnlimited && (
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--kn-border-subtle)]">
+                      <span className="text-[13px] text-[var(--kn-text-secondary)]">最大人数</span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          maxLength={4}
+                          value={maxMembersInput}
+                          onChange={(e) => {
+                            setMaxMembersInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 4));
+                          }}
+                          onBlur={() => {
+                            const parsed = Number.parseInt(maxMembersInput, 10);
+                            const clamped = Math.min(
+                              999,
+                              Math.max(minMaxMembers, Number.isFinite(parsed) ? parsed : minMaxMembers)
+                            );
+                            setMaxMembersInput(String(clamped));
+                          }}
+                          aria-label="最大メンバー数"
+                          className="w-16 rounded-lg bg-[var(--kn-surface-subtle)] px-2 py-1 font-num text-[14px] font-bold text-center text-[var(--kn-text-primary)] outline-none focus:ring-1 focus:ring-[var(--kn-brand)]"
+                        />
+                        <span className="text-[13px] text-[var(--kn-text-secondary)]">名</span>
+                      </div>
                     </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setJoinApprovalRequired((v) => !v)}
-                    className={`px-3 py-1.5 kn-control text-[11.5px] font-bold transition-colors smooth-tap ${
-                      joinApprovalRequired
-                        ? 'bg-[#191F28] text-[#FFFFFF]'
-                        : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
-                    }`}
-                  >
-                    {joinApprovalRequired ? '承認制 ON' : '即参加'}
-                  </button>
+                  )}
                 </div>
 
-                <div className="pt-2.5 border-t border-[var(--kn-border-subtle)] flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">新規参加募集</div>
-                    <div className="text-[11px] text-[var(--kn-text-muted)]">
-                      {recruitmentClosed ? '新規入室を一時停止中' : '新しいメンバーを受付中'}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setRecruitmentClosed((v) => !v)}
-                    className={`px-3 py-1.5 kn-control text-[11.5px] font-bold transition-colors smooth-tap ${
-                      recruitmentClosed
-                        ? 'bg-[#FFEEEE] text-[#BC1B2A]'
-                        : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
-                    }`}
-                  >
-                    {recruitmentClosed ? '募集停止中' : '募集中'}
-                  </button>
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                  <span className="text-[14px] font-medium text-[var(--kn-text-primary)]">参加承認制</span>
+                  <ManagerSwitch
+                    checked={joinApprovalRequired}
+                    label="参加承認制"
+                    onToggle={() => setJoinApprovalRequired((v) => !v)}
+                  />
+                </div>
+
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                  <span className="text-[14px] font-medium text-[var(--kn-text-primary)]">新規メンバー募集</span>
+                  <ManagerSwitch
+                    checked={!recruitmentClosed}
+                    label="新規メンバー募集"
+                    onToggle={() => setRecruitmentClosed((v) => !v)}
+                  />
                 </div>
               </div>
 
-              <div className="kn-section-card p-3.5 space-y-2.5">
+              {/* Quiet iOS Grouped Destructive Actions */}
+              <div className="bg-[var(--kn-surface)] rounded-[18px] overflow-hidden divide-y divide-[var(--kn-border-subtle)]">
                 {isArchived ? (
-                  <div className="w-full py-2.5 px-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] text-[12px] font-semibold text-[var(--kn-text-secondary)] text-center">
+                  <div className="py-3.5 px-4 text-[13px] font-medium text-[var(--kn-text-muted)] text-center">
                     このグループは終了済みです
                   </div>
                 ) : (
@@ -396,7 +403,7 @@ export function ClubManagerModal({
                     type="button"
                     disabled={saving}
                     onClick={onArchiveClub}
-                    className="w-full py-2.5 rounded-2xl bg-[#FFEEEE] hover:bg-[#FFE0E2] text-[12.5px] font-bold text-[#BC1B2A] disabled:opacity-45 transition-colors smooth-tap"
+                    className="w-full py-3.5 px-4 text-[14px] font-semibold text-[#DC2626] hover:bg-[#FFF5F5] disabled:opacity-45 transition-colors smooth-tap"
                   >
                     このグループを終了する
                   </button>
@@ -406,7 +413,7 @@ export function ClubManagerModal({
                   type="button"
                   disabled={saving}
                   onClick={onDeleteClub}
-                  className="w-full py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[#FFEEEE] text-[12.5px] font-bold text-[#D22030] disabled:opacity-45 transition-colors smooth-tap"
+                  className="w-full py-3.5 px-4 text-[14px] font-semibold text-[#DC2626] hover:bg-[#FFF5F5] disabled:opacity-45 transition-colors smooth-tap"
                 >
                   このグループを完全に削除する
                 </button>
@@ -417,64 +424,63 @@ export function ClubManagerModal({
               {/* Pending Approval Queue */}
               {pendingRequests.length > 0 && (
                 <div className="space-y-2">
-                  <div className="px-1 text-[12px] font-bold text-[var(--kn-text-secondary)]">
-                    承認待ちの参加申請 ({pendingRequests.length}件)
+                  <div className="px-1 text-[12px] font-semibold text-[var(--kn-text-muted)]">
+                    参加申請 ({pendingRequests.length})
                   </div>
-                  {pendingRequests.map((req) => {
-                    const reqAv = resolveKomaMemberAvatar(
-                      req.name,
-                      myName,
-                      myDoodleIdx,
-                      myAvatarUrl,
-                      undefined,
-                      { id: req.userId, doodleIdx: req.doodleIdx, avatarUrl: req.avatarUrl }
-                    );
-                    return (
-                    <div
-                      key={req.id}
-                      className="kn-section-card p-3.5 space-y-2"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <UserAvatar doodleIdx={reqAv.doodleIdx} customPhotoUrl={reqAv.photoUrl} sizeClass="w-8 h-8 shrink-0" />
-                          <div className="min-w-0">
-                            <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">{req.name}</div>
-                            <div className="text-[11px] text-[var(--kn-text-muted)]">
-                              {req.campusMeta} · {req.preferredTime}
-                              {req.attributeSummary ? ` · ${req.attributeSummary}` : ''}
+                  <div className="bg-[var(--kn-surface)] rounded-[18px] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                    {pendingRequests.map((req) => {
+                      const reqAv = resolveKomaMemberAvatar(
+                        req.name,
+                        myName,
+                        myDoodleIdx,
+                        myAvatarUrl,
+                        undefined,
+                        { id: req.userId, doodleIdx: req.doodleIdx, avatarUrl: req.avatarUrl }
+                      );
+                      return (
+                        <div key={req.id} className="p-3.5 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <UserAvatar doodleIdx={reqAv.doodleIdx} customPhotoUrl={reqAv.photoUrl} sizeClass="w-9 h-9 shrink-0" />
+                              <div className="min-w-0">
+                                <div className="text-[14px] font-semibold text-[var(--kn-text-primary)] truncate">{req.name}</div>
+                                <div className="text-[11.5px] text-[var(--kn-text-muted)] truncate">
+                                  {req.campusMeta} · {req.preferredTime}
+                                  {req.attributeSummary ? ` · ${req.attributeSummary}` : ''}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => onRejectJoinRequest(req.id)}
+                                className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-secondary)] transition-colors smooth-tap"
+                              >
+                                却下
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onApproveJoinRequest(req.id)}
+                                className="px-3 py-1.5 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold transition-colors smooth-tap"
+                              >
+                                承認
+                              </button>
                             </div>
                           </div>
+                          {req.intro && <p className="text-[12.5px] text-[var(--kn-text-secondary)]">{req.intro}</p>}
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => onRejectJoinRequest(req.id)}
-                            className="px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-bold text-[var(--kn-text-secondary)] transition-colors smooth-tap"
-                          >
-                            却下
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onApproveJoinRequest(req.id)}
-                            className="px-3 py-1 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[11px] font-bold transition-colors smooth-tap"
-                          >
-                            承認
-                          </button>
-                        </div>
-                      </div>
-                      {req.intro && <p className="text-[12px] text-[var(--kn-text-secondary)]">{req.intro}</p>}
-                    </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
               {/* Active Member Management */}
               <div className="space-y-2">
-                <div className="px-1 text-[12px] font-bold text-[var(--kn-text-secondary)]">
-                  メンバー管理 ({members.length}名)
+                <div className="px-1 text-[12px] font-semibold text-[var(--kn-text-muted)]">
+                  メンバー ({members.length})
                 </div>
-                <div className="kn-section-card divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                <div className="bg-[var(--kn-surface)] rounded-[18px] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
                   {members.map((m) => {
                     const av = resolveKomaMemberAvatar(
                       m.name,
@@ -489,63 +495,57 @@ export function ClubManagerModal({
                     const canDemoteManager = m.role === 'manager' && managerCount > 1 && !isSelf;
                     const canModerate = !isSelf && (m.role !== 'manager' || managerCount > 1);
                     return (
-                      <div key={m.id} className="p-3 space-y-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-start gap-2.5 min-w-0">
-                            <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={av.photoUrl} sizeClass="w-9 h-9" />
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="text-[13px] font-bold text-ink-primary">{m.name}</span>
-                                <span className="px-1.5 py-[1px] rounded bg-surface-subtle text-[11px] font-bold text-ink-primary">
-                                  {m.role === 'manager'
-                                    ? 'マネージャー'
-                                    : m.role === 'sub_manager'
-                                      ? '副マネージャー'
-                                      : 'メンバー'}
+                      <div key={m.id} className="p-3.5 space-y-2.5">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={av.photoUrl} sizeClass="w-9 h-9 shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[14px] font-semibold text-[var(--kn-text-primary)]">{m.name}</span>
+                              {m.role !== 'member' && (
+                                <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)]">
+                                  {m.role === 'manager' ? 'マネージャー' : '副マネージャー'}
                                 </span>
-                              </div>
-                              <div className="text-[11px] text-[var(--kn-text-muted)]">
-                                {m.campusMeta}
-                                {m.attributeSummary ? ` · ${m.attributeSummary}` : ''}
-                                {m.preferredTime ? ` · ${m.preferredTime}` : ''}
-                              </div>
-                              {m.intro && <p className="text-[11px] text-ink-secondary mt-0.5">{m.intro}</p>}
+                              )}
                             </div>
+                            <div className="text-[11.5px] text-[var(--kn-text-muted)] truncate">
+                              {m.campusMeta}
+                              {m.attributeSummary ? ` · ${m.attributeSummary}` : ''}
+                              {m.preferredTime ? ` · ${m.preferredTime}` : ''}
+                            </div>
+                            {m.intro && <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1">{m.intro}</p>}
                           </div>
                         </div>
 
                         {canModerate && (
                           <div className="flex items-center justify-end gap-1.5 flex-wrap">
                             {m.role !== 'manager' ? (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onChangeMemberRole(
-                                      m.id,
-                                      m.role === 'sub_manager' ? 'member' : 'sub_manager'
-                                    )
-                                  }
-                                  className="px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] border border-line-subtle text-[11px] font-bold text-ink-primary"
-                                >
-                                  {m.role === 'sub_manager' ? '権限を解除' : '副マネージャー任命'}
-                                </button>
-                              </>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeMemberRole(
+                                    m.id,
+                                    m.role === 'sub_manager' ? 'member' : 'sub_manager'
+                                  )
+                                }
+                                className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11.5px] font-semibold text-[var(--kn-text-primary)] transition-colors smooth-tap"
+                              >
+                                {m.role === 'sub_manager' ? '副マネージャー解除' : '副マネージャーにする'}
+                              </button>
                             ) : (
                               canDemoteManager && (
                                 <button
                                   type="button"
                                   onClick={() => onChangeMemberRole(m.id, 'member')}
-                                  className="px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] border border-line-subtle text-[11px] font-bold text-ink-primary"
+                                  className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11.5px] font-semibold text-[var(--kn-text-primary)] transition-colors smooth-tap"
                                 >
-                                  マネージャー解除
+                                  権限を解除
                                 </button>
                               )
                             )}
                             <button
                               type="button"
                               onClick={() => onRemoveMember(m.id)}
-                              className="px-2.5 py-1 kn-control bg-[#FFEEEE] border border-[#FFD4D6] text-[11px] font-bold text-[#BC1B2A]"
+                              className="px-3 py-1.5 rounded-full bg-[#FFF5F5] text-[11.5px] font-semibold text-[#DC2626] transition-colors smooth-tap"
                             >
                               退出させる
                             </button>

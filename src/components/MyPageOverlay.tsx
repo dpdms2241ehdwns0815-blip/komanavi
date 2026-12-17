@@ -10,8 +10,7 @@ import {
   useExpandableSheet,
 } from '@/lib/useSwipeToClose';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
-import { CachedNativeImg } from '@/components/CachedImage';
-import { ZoomablePhotoStage } from '@/components/ZoomablePhotoStage';
+import { PhotoLightbox } from '@/components/PhotoLightbox';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
 import { processImageForUpload } from '@/lib/media/imageProcessor';
 import { blobToDataUrl, clearPrivateChatMediaUrlCache } from '@/lib/media/mediaUploadClient';
@@ -2025,67 +2024,37 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         </div>
       )}
 
-      {avatarLightboxOpen && (
-        <ModalPortal>
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="プロフィール写真の拡大表示"
-            onClick={() => setAvatarLightboxOpen(false)}
-            className="absolute inset-0 z-[80] bg-black/95 text-white flex flex-col justify-between anim-fade"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-2 flex items-center justify-between gap-2 shrink-0"
-            >
-              <span className="text-[13px] font-bold truncate">
-                {props.nickname || 'プロフィール写真'}
-              </span>
-              <button
-                type="button"
-                aria-label="閉じる"
-                onClick={() => setAvatarLightboxOpen(false)}
-                className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center smooth-tap"
-              >
-                <AppIcon name="close" className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex-1 min-h-0 flex items-center justify-center p-4">
-              <ZoomablePhotoStage
-                resetKey={props.customPhotoUrl ?? curDoodle.no}
-                onVerticalDismissEnd={() => setAvatarLightboxOpen(false)}
-              >
-                {props.customPhotoUrl && !isDefaultDoodleAssetUrl(props.customPhotoUrl) ? (
-                  <div className="relative max-w-[92vw] max-h-[82dvh] flex items-center justify-center pointer-events-none">
-                    <CachedNativeImg
-                      src={props.customPhotoUrl}
-                      alt="プロフィール写真"
-                      draggable={false}
-                      className="max-w-full max-h-[82dvh] w-auto h-auto object-contain rounded-2xl shadow-2xl select-none"
-                    />
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center gap-3 pointer-events-none">
-                    <div className="w-[240px] h-[240px] sm:w-[280px] sm:h-[280px] rounded-full bg-[#FFFFFF] border-4 border-white/20 shadow-2xl flex items-center justify-center overflow-hidden p-5">
-                      <NextImage
-                        src={props.customPhotoUrl && isDefaultDoodleAssetUrl(props.customPhotoUrl) ? props.customPhotoUrl : `/assets/doodles/doodle_${curDoodle.no}.png`}
-                        alt={`No.${curDoodle.no} ${curDoodle.name}`}
-                        width={260}
-                        height={260}
-                        className="w-full h-full object-contain select-none"
-                      />
-                    </div>
-                    <span className="px-3 py-1 kn-tag bg-white/15 text-white/90 text-[12px]">
-                      No.{curDoodle.no} {curDoodle.name}
-                    </span>
-                  </div>
-                )}
-              </ZoomablePhotoStage>
-            </div>
-            <div className="pb-[max(1rem,env(safe-area-inset-bottom,0px))]" />
-          </div>
-        </ModalPortal>
-      )}
+      <PhotoLightbox
+        open={avatarLightboxOpen}
+        onClose={() => setAvatarLightboxOpen(false)}
+        ariaLabel="プロフィール写真の拡大表示"
+        chromeMode="bar"
+        indicatorMode="none"
+        stagePadding="md"
+        backdropTone="translucent"
+        imageClassName="rounded-2xl shadow-2xl"
+        registerOverlayLock={false}
+        items={[
+          props.customPhotoUrl && !isDefaultDoodleAssetUrl(props.customPhotoUrl)
+            ? {
+                id: `mypage-avatar-${props.customPhotoUrl}`,
+                url: props.customPhotoUrl,
+                alt: 'プロフィール写真',
+                title: props.nickname || 'プロフィール写真',
+              }
+            : {
+                id: `mypage-doodle-${curDoodle.no}`,
+                doodleSrc:
+                  props.customPhotoUrl && isDefaultDoodleAssetUrl(props.customPhotoUrl)
+                    ? props.customPhotoUrl
+                    : `/assets/doodles/doodle_${curDoodle.no}.png`,
+                doodleAlt: `No.${curDoodle.no} ${curDoodle.name}`,
+                doodleBadge: `No.${curDoodle.no} ${curDoodle.name}`,
+                alt: `No.${curDoodle.no} ${curDoodle.name}`,
+                title: props.nickname || 'プロフィール写真',
+              },
+        ]}
+      />
 
       <TimedLocationShareModal
         open={timed.timedPickerOpen}

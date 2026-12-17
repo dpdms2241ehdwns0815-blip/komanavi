@@ -109,7 +109,7 @@ test('all nested drawers and sub-modals register useOverlayLock so Back/Escape s
   }
 });
 
-test('KomaAvatarLightbox arrow controls do not trigger backdrop close or hitbox shift on tap', () => {
+test('PhotoLightbox arrow controls do not trigger backdrop close or hitbox shift on tap', () => {
   const cssSrc = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
   const tapMatch = cssSrc.match(/\.smooth-tap:active\s*\{[\s\S]*?\}/);
   assert.ok(tapMatch, '.smooth-tap:active rule must exist in globals.css');
@@ -121,7 +121,7 @@ test('KomaAvatarLightbox arrow controls do not trigger backdrop close or hitbox 
   assert.ok(tapMatch[0].includes('scale:'), '.smooth-tap:active must use CSS scale property');
 
   const lightboxSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/koma/KomaAvatarLightbox.tsx'),
+    path.join(repoRoot, 'src/components/PhotoLightbox.tsx'),
     'utf8'
   );
   assert.ok(

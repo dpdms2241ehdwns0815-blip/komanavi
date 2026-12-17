@@ -1016,7 +1016,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const onSendMessageRef = useRef(props.onSendMessage);
   onSendMessageRef.current = props.onSendMessage;
 
-  // Mark room read on enter, when new messages arrive while open, and on exit/unmount (closing enter/exit race)
+  const incomingMsgCount = useMemo(
+    () => props.messages.reduce((acc, m) => (m.from === 'them' ? acc + 1 : acc), 0),
+    [props.messages]
+  );
+
+  // Mark room read on thread enter/exit and when new incoming messages arrive (never on outgoing sends)
   useEffect(() => {
     const tid = props.threadId;
     if (!tid) return;
@@ -1024,14 +1029,19 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     return () => {
       onMarkReadRef.current?.(tid);
     };
-  }, [props.threadId, props.messages.length]);
+  }, [props.threadId, incomingMsgCount]);
 
   useEffect(() => {
-    setLocalMessages(sortMessagesChronologically(
+    const normalized = sortMessagesChronologically(
       (props.isOfficialNoticeChannel ? normalizeOfficialNoticeMessages(props.messages) : props.messages).map(
         normalizeStoredChatMessage
       )
-    ));
+    );
+    setLocalMessages((prev) => {
+      const incomingIds = new Set(normalized.map((m) => m.id));
+      const pendingLocal = prev.filter((m) => m.deliveryStatus === 'sending' && !incomingIds.has(m.id));
+      return pendingLocal.length > 0 ? [...normalized, ...pendingLocal] : normalized;
+    });
   }, [props.messages, props.isOfficialNoticeChannel]);
 
   useEffect(() => {
@@ -1061,8 +1071,14 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     };
   }, [props.threadId, props.userId, refreshThreadReactions]);
 
+  const lastTypingBroadcastRef = useRef<{ typing: boolean; at: number }>({ typing: false, at: 0 });
   const broadcastTyping = (isTyping: boolean) => {
     if (!typingChannelRef.current) return;
+    const now = Date.now();
+    const prev = lastTypingBroadcastRef.current;
+    if (isTyping && prev.typing && now - prev.at < 1500) return;
+    if (!isTyping && !prev.typing) return;
+    lastTypingBroadcastRef.current = { typing: isTyping, at: now };
     void typingChannelRef.current.send({
       type: 'broadcast',
       event: 'typing',
@@ -1294,14 +1310,36 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const isEarlyChat = localMessages.filter((m) => m.from === 'me').length < 2;
 
   const handleSendCleanText = (clean: string) => {
+    const clientMsgId = generateClientMessageUuid();
+    const nowIso = new Date().toISOString();
+    const replySnapshot = replyTarget;
+    const replyPreview = replySnapshot ? getReplyPreviewText(replySnapshot) : undefined;
+    userScrolledUpRef.current = false;
+    isNearBottomRef.current = true;
+    setLocalMessages((prev) => [
+      ...prev,
+      {
+        id: clientMsgId,
+        senderId: props.userId ?? undefined,
+        from: 'me',
+        text: clean,
+        time: 'たった今',
+        createdAtIso: nowIso,
+        deliveryStatus: 'sending',
+        mediaType: 'text',
+        replyToId: replySnapshot?.id,
+        replyPreview,
+      },
+    ]);
+    setReplyTarget(null);
     props.onSendMessage({
+      id: clientMsgId,
       from: 'me',
       text: clean,
       mediaType: 'text',
-      replyToId: replyTarget?.id,
-      replyPreview: replyTarget ? getReplyPreviewText(replyTarget) : undefined,
+      replyToId: replySnapshot?.id,
+      replyPreview,
     });
-    setReplyTarget(null);
   };
 
   const handlePickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2198,9 +2236,11 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     if (tailChanged && tailMessageId && !chatSearchQuery.trim()) {
       if (tailMessageFrom === 'me' || isNearBottomRef.current) {
         if (tailMessageFrom === 'me') userScrolledUpRef.current = false;
-        const alreadyTightBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 28;
+        const useAutoScroll =
+          tailMessageFrom === 'me' ||
+          scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 28;
         const raf = window.requestAnimationFrame(() => {
-          scrollThreadToBottom(alreadyTightBottom ? 'auto' : 'smooth');
+          scrollThreadToBottom(useAutoScroll ? 'auto' : 'smooth');
         });
         return () => window.cancelAnimationFrame(raf);
       }
@@ -3481,10 +3521,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                       });
                     },
                     {
-                      title: '送信写真のサイズ・切り抜き調整',
+                      title: '写真の調整',
                       defaultAspect: 'original',
                       defaultMaxSide: pendingQualityMode === 'hd' ? 1920 : 1280,
-                      confirmLabel: '調整を反映する',
+                      confirmLabel: '適用',
                     }
                   )
                 }

@@ -84,10 +84,9 @@ import { TossActionPopup } from '@/components/TossActionPopup';
 import { KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { UserAvatar } from '@/components/UserAvatar';
 import { KomaAvatarLightbox } from '@/components/koma/KomaAvatarLightbox';
+import { PhotoLightbox } from '@/components/PhotoLightbox';
 import { CachedNativeImg, CachedNextImage } from '@/components/CachedImage';
-import { ZoomablePhotoStage } from '@/components/ZoomablePhotoStage';
 import { prefetchPublicImages } from '@/lib/media/publicImageCache';
-import { saveMediaUrlFile } from '@/lib/nativeFileSaver';
 import {
   resolveKomaMemberAvatar as resolveFeedAvatar,
   type KomaAvatarPeerHint,
@@ -933,8 +932,6 @@ export function CampusInstagramFeed({
   // Post detail and photo viewer
   const [detailPostId, setDetailPostId] = useState<string | null>(null);
   const [fullscreenMedia, setFullscreenMedia] = useState<{ post: CampusFeedPost; index: number } | null>(null);
-  const [feedSaveState, setFeedSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const feedSaveTimerRef = useRef<number | null>(null);
 
   // Comment sheet and nested replies
   const [commentSheetPostId, setCommentSheetPostId] = useState<string | null>(null);
@@ -1915,7 +1912,7 @@ export function CampusInstagramFeed({
         }
       },
       {
-        title: '投稿写真のサイズ・切り抜き調整',
+        title: '写真の調整',
         defaultAspect: 'original',
         defaultMaxSide: 1600,
       }
@@ -3828,149 +3825,40 @@ export function CampusInstagramFeed({
         if (fsPhotos.length === 0) return null;
         const safeIdx = Math.max(0, Math.min(fsPhotos.length - 1, fullscreenMedia.index));
         const fsFilter = FILTER_CSS[fullscreenMedia.post.filterPreset ?? 'none'];
+        const captionNode = fullscreenMedia.post.caption
+          ? renderFeedPostText(formatInlineBodyPreviewText(fullscreenMedia.post.caption))
+          : undefined;
+        const metaText = [
+          fullscreenMedia.post.spotLabel || '',
+          formatNoticeRelativeDate(fullscreenMedia.post.createdAtIso || fullscreenMedia.post.createdAt, { now: feedNowMs }),
+        ]
+          .filter(Boolean)
+          .join(' · ');
         return (
-          <ModalPortal>
-            <div
-              onClick={() => setFullscreenMedia(null)}
-              className="absolute inset-0 z-[75] bg-black text-white flex flex-col justify-between anim-fade"
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-2 flex items-center justify-between gap-2 shrink-0"
-              >
-                <div className="min-w-0">
-                  <div className="text-xs font-bold truncate">{fullscreenMedia.post.authorName}</div>
-                  {fsPhotos.length > 1 && (
-                    <div className="font-num text-[11px] text-white/70">
-                      {safeIdx + 1} / {fsPhotos.length}
-                    </div>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    aria-label="画像を保存"
-                    disabled={feedSaveState === 'saving'}
-                    onClick={() => {
-                      if (feedSaveState === 'saving') return;
-                      setFeedSaveState('saving');
-                      void saveMediaUrlFile({
-                        url: fsPhotos[safeIdx],
-                        filename: `komanavi-feed-${safeIdx + 1}.webp`,
-                        showNativeToast: true,
-                      }).then((ok) => {
-                        setFeedSaveState(ok ? 'saved' : 'error');
-                        if (feedSaveTimerRef.current !== null) window.clearTimeout(feedSaveTimerRef.current);
-                        feedSaveTimerRef.current = window.setTimeout(() => setFeedSaveState('idle'), 2200);
-                      });
-                    }}
-                    className="h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 text-white text-[12px] font-bold inline-flex items-center gap-1 disabled:opacity-50 smooth-tap"
-                  >
-                    <span>
-                      {feedSaveState === 'saving'
-                        ? '保存中'
-                        : feedSaveState === 'saved'
-                          ? '保存済'
-                          : feedSaveState === 'error'
-                            ? '失敗'
-                            : '保存'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="全画面を閉じる"
-                    onClick={() => setFullscreenMedia(null)}
-                    className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center smooth-tap"
-                  >
-                    <CampusIcon name="close" className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="relative flex-1 min-h-0 w-full flex items-center justify-center select-none">
-                <ZoomablePhotoStage
-                  resetKey={`${fullscreenMedia.post.id}:${safeIdx}`}
-                  onHorizontalSwipe={(dir) => {
-                    if (dir === 'next' && safeIdx < fsPhotos.length - 1) {
-                      setFullscreenMedia({ ...fullscreenMedia, index: safeIdx + 1 });
-                    } else if (dir === 'prev' && safeIdx > 0) {
-                      setFullscreenMedia({ ...fullscreenMedia, index: safeIdx - 1 });
-                    }
-                  }}
-                  onVerticalDismissEnd={() => setFullscreenMedia(null)}
-                >
-                  <CachedNextImage
-                    src={fsPhotos[safeIdx]}
-                    alt={fullscreenMedia.post.caption.slice(0, 32) || '投稿写真'}
-                    fill
-                    sizes="100vw"
-                    className={`object-contain pointer-events-none ${fsFilter}`}
-                  />
-                </ZoomablePhotoStage>
-                {fsPhotos.length > 1 && safeIdx > 0 && (
-                  <button
-                    type="button"
-                    aria-label="前の写真"
-                    onTouchStart={(e) => e.stopPropagation()}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setFullscreenMedia({ ...fullscreenMedia, index: safeIdx - 1 });
-                    }}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/55 text-white flex items-center justify-center"
-                  >
-                    <CampusIcon name="chevronLeft" className="w-5 h-5" />
-                  </button>
-                )}
-                {fsPhotos.length > 1 && safeIdx < fsPhotos.length - 1 && (
-                  <button
-                    type="button"
-                    aria-label="次の写真"
-                    onTouchStart={(e) => e.stopPropagation()}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setFullscreenMedia({ ...fullscreenMedia, index: safeIdx + 1 });
-                    }}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/55 text-white flex items-center justify-center"
-                  >
-                    <CampusIcon name="chevronRight" className="w-5 h-5" />
-                  </button>
-                )}
-              </div>
-
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom,0px))] space-y-2 shrink-0 bg-gradient-to-t from-black/80 to-transparent"
-              >
-                {(feedSaveState === 'saved' || feedSaveState === 'error') && (
-                  <div className="flex justify-center">
-                    <div
-                      role="status"
-                      aria-live="polite"
-                      className="px-4 py-2 rounded-full bg-[#191F28]/95 border border-white/15 text-white text-[13px] font-semibold inline-flex items-center gap-1.5 shadow-[0_6px_20px_rgba(0,0,0,0.4)] anim-fade"
-                    >
-                      {feedSaveState === 'saved' && (
-                        <svg className="w-4 h-4 text-[#4ADE80] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <polyline points="20 6 9 17 4 12" />
-                        </svg>
-                      )}
-                      <span>{feedSaveState === 'saved' ? '画像を保存しました' : '画像を保存できませんでした'}</span>
-                    </div>
-                  </div>
-                )}
-                {fullscreenMedia.post.caption && (
-                  <p className="text-xs text-white/90 line-clamp-2 leading-relaxed">
-                    {renderFeedPostText(formatInlineBodyPreviewText(fullscreenMedia.post.caption))}
-                  </p>
-                )}
-                <div className="text-[11px] text-white/60">
-                  {fullscreenMedia.post.spotLabel ? `${fullscreenMedia.post.spotLabel} · ` : ''}
-                  {formatNoticeRelativeDate(fullscreenMedia.post.createdAtIso || fullscreenMedia.post.createdAt, { now: feedNowMs })}
-                </div>
-              </div>
-            </div>
-          </ModalPortal>
+          <PhotoLightbox
+            open
+            items={fsPhotos.map((photoUrl, idx) => ({
+              id: `${fullscreenMedia.post.id}:${idx}:${photoUrl}`,
+              url: photoUrl,
+              alt: fullscreenMedia.post.caption.slice(0, 32) || '投稿写真',
+              title: fullscreenMedia.post.authorName,
+              subtitle: fsPhotos.length > 1 ? `${idx + 1} / ${fsPhotos.length}` : undefined,
+              caption: captionNode,
+              metaText: metaText || undefined,
+              filterClassName: fsFilter,
+              fileName: `komanavi-feed-${idx + 1}.webp`,
+            }))}
+            index={safeIdx}
+            onChangeIndex={(nextIdx) =>
+              setFullscreenMedia({ ...fullscreenMedia, index: nextIdx })
+            }
+            onClose={() => setFullscreenMedia(null)}
+            ariaLabel={`${fullscreenMedia.post.authorName}の投稿写真`}
+            chromeMode="bar"
+            allowSave
+            indicatorMode="dots"
+            stagePadding="none"
+          />
         );
       })()}
 

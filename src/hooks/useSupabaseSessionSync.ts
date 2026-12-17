@@ -199,7 +199,11 @@ export function useSupabaseSessionSync({
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     let lastResumeSyncAt = 0;
 
-    const triggerDebouncedSync = () => {
+    const triggerDebouncedSync = (info?: { table?: string; senderId?: string; roomId?: string }) => {
+      // Skip redundant full 16-table workspace fetch for our own outgoing DM insert
+      if (info?.table === 'messages' && info.senderId && info.senderId === sessionUserId) {
+        return;
+      }
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         lastResumeSyncAt = Date.now();

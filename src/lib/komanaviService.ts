@@ -1715,7 +1715,12 @@ export async function fetchRemoteWorkspace(
             .from('messages')
             .select('id, room_id, sender_id, body, created_at')
             .in('room_id', roomIds)
-            .order('created_at', { ascending: true }),
+            .order('created_at', { ascending: false })
+            .limit(1000)
+            .then((res) => ({
+              ...res,
+              data: Array.isArray(res.data) ? [...res.data].reverse() : res.data,
+            })),
           fetchRoomMembersRows(),
           supabase
             .rpc('get_my_dm_room_peer_states', { p_room_ids: roomIds })
@@ -3201,9 +3206,15 @@ export async function updateSupportTicketStatus(params: {
 
 let realtimeChannelSeq = 0;
 
+export interface RemoteUpdateEventInfo {
+  table?: string;
+  senderId?: string;
+  roomId?: string;
+}
+
 export function subscribeRemoteUpdates(
   uni: UniversityName,
-  onRefreshNeeded: () => void,
+  onRefreshNeeded: (info?: RemoteUpdateEventInfo) => void,
   userId?: string | null
 ): () => void {
   if (!isSupabaseConfigured || !supabase) return () => {};
@@ -3265,7 +3276,10 @@ export function subscribeRemoteUpdates(
         { event: 'INSERT', schema: 'public', table: 'chat_invitations', filter: `user_id=eq.${safeUid}` },
         () => onRefreshNeeded()
       )
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => onRefreshNeeded())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
+        const row = payload?.new as { sender_id?: string; room_id?: string } | undefined;
+        onRefreshNeeded({ table: 'messages', senderId: row?.sender_id, roomId: row?.room_id });
+      })
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'users', filter: `id=eq.${safeUid}` },
@@ -3294,12 +3308,13 @@ export async function fetchRemoteDmRoomMessages(
     .from('messages')
     .select('id, room_id, sender_id, body, created_at')
     .eq('room_id', roomId)
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: Boolean(afterIso) })
     .limit(500);
   if (afterIso) query = query.gte('created_at', afterIso);
   const { data, error } = await query;
   if (error || !data) return [];
-  return data.map((row) => {
+  const rows = afterIso ? data : [...data].reverse();
+  return rows.map((row) => {
     const decoded = decodeRemoteChatBody(row.body);
     const isSystem = decoded.extra.from === 'system';
     return {
