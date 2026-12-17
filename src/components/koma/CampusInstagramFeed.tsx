@@ -54,8 +54,12 @@ import {
   reportLiveCampusFeedPost,
   savePersonalFeedPrefs,
   sendLiveIcebreakerRequest,
+  toggleLiveCampusFeedBookmark,
+  toggleLiveCampusFeedLike,
+  updateLiveCampusFeedPost,
+  uploadCampusFeedImage,
 } from '@/lib/campusFeedService';
-import { uploadGroupCoverImage } from '@/lib/campusGroupService';
+import { fetchPublicUsersByIds } from '@/lib/komanaviService';
 import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
 import { InlineBodyComposer, type InlineBodyComposerHandle } from '@/components/InlineBodyComposer';
 import { InlineRichBody } from '@/components/InlineRichBody';
@@ -196,6 +200,7 @@ function FeedCommentsThread({
   peerHints,
   nowMs,
   onReply,
+  onOpenAuthorProfile,
 }: {
   post: CampusFeedPost;
   myName: string;
@@ -204,6 +209,7 @@ function FeedCommentsThread({
   peerHints?: readonly KomaAvatarPeerHint[];
   nowMs?: number;
   onReply: (commentId: string, parentId: string, authorName: string) => void;
+  onOpenAuthorProfile?: (comment: CampusFeedPost['comments'][number]) => void;
 }) {
   if (post.comments.length === 0) {
     return (
@@ -233,16 +239,42 @@ function FeedCommentsThread({
       peerHints,
       { id: c.authorId, doodleIdx: c.authorDoodleIdx, avatarUrl: c.authorAvatarUrl }
     );
+    const canOpenProfile = Boolean(onOpenAuthorProfile && (c.authorId || c.authorName));
     return (
       <div key={c.id} className="flex items-start gap-2.5">
-        <UserAvatar
-          doodleIdx={commentAv.doodleIdx}
-          customPhotoUrl={commentAv.photoUrl}
-          sizeClass={isReply ? 'w-6 h-6 shrink-0 mt-0.5' : 'w-7 h-7 shrink-0 mt-0.5'}
-        />
+        {canOpenProfile ? (
+          <button
+            type="button"
+            onClick={() => onOpenAuthorProfile?.(c)}
+            aria-label={`${c.authorName}のプロフィールを開く`}
+            className="shrink-0 mt-0.5 rounded-full smooth-tap"
+          >
+            <UserAvatar
+              doodleIdx={commentAv.doodleIdx}
+              customPhotoUrl={commentAv.photoUrl}
+              sizeClass={isReply ? 'w-6 h-6 shrink-0' : 'w-7 h-7 shrink-0'}
+            />
+          </button>
+        ) : (
+          <UserAvatar
+            doodleIdx={commentAv.doodleIdx}
+            customPhotoUrl={commentAv.photoUrl}
+            sizeClass={isReply ? 'w-6 h-6 shrink-0 mt-0.5' : 'w-7 h-7 shrink-0 mt-0.5'}
+          />
+        )}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">{c.authorName}</span>
+            {canOpenProfile ? (
+              <button
+                type="button"
+                onClick={() => onOpenAuthorProfile?.(c)}
+                className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate hover:underline text-left"
+              >
+                {c.authorName}
+              </button>
+            ) : (
+              <span className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">{c.authorName}</span>
+            )}
             <span className="text-[11px] text-[var(--kn-text-secondary)] shrink-0">{c.authorMeta}</span>
             <span className="text-[11px] text-[var(--kn-text-muted)] ml-auto shrink-0">
               {formatNoticeRelativeDate(c.createdAtIso || c.time, { now: nowMs })}
@@ -1034,6 +1066,12 @@ export function CampusInstagramFeed({
   const [iceMessage, setIceMessage] = useState('');
   const [iceError, setIceError] = useState<string | null>(null);
 
+  const [editingPostId, setEditingPostId] = useState<string | null>(null);
+  const [editCaption, setEditCaption] = useState('');
+  const [editSpotLabel, setEditSpotLabel] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
   useEffect(() => {
     const controller = new AbortController();
     if (isRemoteFeed) {
@@ -1044,21 +1082,34 @@ export function CampusInstagramFeed({
       return () => controller.abort();
     }
     const client = supabase;
+    let refreshTimer: number | null = null;
+    const scheduleRefresh = () => {
+      if (controller.signal.aborted) return;
+      if (refreshTimer !== null && typeof window !== 'undefined') {
+        window.clearTimeout(refreshTimer);
+      }
+      if (typeof window !== 'undefined') {
+        refreshTimer = window.setTimeout(() => {
+          refreshTimer = null;
+          if (!controller.signal.aborted) {
+            void loadFeedPosts(controller.signal);
+          }
+        }, 350);
+      } else {
+        void loadFeedPosts(controller.signal);
+      }
+    };
     const channel = client
       .channel(`komanavi-campus-feed-${uni}-${userId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'campus_feed_posts' }, () => {
-        if (!controller.signal.aborted) {
-          void loadFeedPosts(controller.signal);
-        }
-      })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'campus_feed_comments' }, () => {
-        if (!controller.signal.aborted) {
-          void loadFeedPosts(controller.signal);
-        }
-      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'campus_feed_posts' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'campus_feed_comments' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'campus_feed_likes' }, scheduleRefresh)
       .subscribe();
     return () => {
       controller.abort();
+      if (refreshTimer !== null && typeof window !== 'undefined') {
+        window.clearTimeout(refreshTimer);
+      }
       void client.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1273,6 +1324,34 @@ export function CampusInstagramFeed({
     setIcebreakerTarget({ authorId, authorName });
   };
 
+  const enrichPeerProfileTarget = (peerId: string) => {
+    if (!isRemoteFeed || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(peerId)) return;
+    void fetchPublicUsersByIds([peerId])
+      .then((rows) => {
+        const fetched = rows[0];
+        if (!fetched) return;
+        const nextDoodleIdx =
+          typeof fetched.doodle_no === 'number' && Number.isFinite(fetched.doodle_no)
+            ? Math.max(0, Math.min(34, Math.round(fetched.doodle_no) - 1))
+            : undefined;
+        setProfileTarget((prev) =>
+          prev && prev.userId === peerId
+            ? {
+                ...prev,
+                name: fetched.nickname || prev.name,
+                faculty: fetched.faculty || prev.faculty,
+                year: fetched.grade || prev.year,
+                ...(typeof nextDoodleIdx === 'number' && !prev.avatarUrl ? { doodleIdx: nextDoodleIdx } : {}),
+                avatarUrl: prev.avatarUrl || fetched.custom_photo_key || null,
+              }
+            : prev
+        );
+      })
+      .catch(() => {
+        // ignore optional profile enrichment failure
+      });
+  };
+
   const openPeerProfile = (post: CampusFeedPost) => {
     if (post.authorId === userId) {
       openMyProfile();
@@ -1280,19 +1359,57 @@ export function CampusInstagramFeed({
     }
     setProfileTab('grid');
     setProfileAvatarPhotoIdx(0);
-    setProfileTarget(
-      buildPeerProfileTarget(
-        post.authorId,
-        post.authorName,
-        post.authorFaculty,
-        post.authorYear,
-        post.authorDoodleIdx ?? 0,
-        post.authorAvatarUrl ?? null,
-        post.authorLifeStyle,
-        post.tags,
-        post.authorBio
-      )
+    const target = buildPeerProfileTarget(
+      post.authorId,
+      post.authorName,
+      post.authorFaculty,
+      post.authorYear,
+      post.authorDoodleIdx ?? 0,
+      post.authorAvatarUrl ?? null,
+      post.authorLifeStyle,
+      post.tags,
+      post.authorBio
     );
+    setProfileTarget(target);
+    if (!target.avatarUrl || target.faculty === '在学生') {
+      enrichPeerProfileTarget(post.authorId);
+    }
+  };
+
+  const openCommenterProfile = (comment: CampusFeedPost['comments'][number]) => {
+    const peerId = comment.authorId?.trim();
+    if (peerId && peerId === userId) {
+      openMyProfile();
+      return;
+    }
+    if (!peerId && comment.authorName.trim() === myName.trim()) {
+      openMyProfile();
+      return;
+    }
+    const existingPost = posts.find(
+      (p) => (peerId && p.authorId === peerId) || p.authorName.trim() === comment.authorName.trim()
+    );
+    if (existingPost) {
+      setCommentSheetPostId(null);
+      setDetailPostId(null);
+      openPeerProfile(existingPost);
+      return;
+    }
+    const targetId = peerId || comment.authorName;
+    setCommentSheetPostId(null);
+    setDetailPostId(null);
+    setProfileTab('grid');
+    setProfileAvatarPhotoIdx(0);
+    const target = buildPeerProfileTarget(
+      targetId,
+      comment.authorName,
+      comment.authorMeta || '在学生',
+      '',
+      comment.authorDoodleIdx ?? 0,
+      comment.authorAvatarUrl ?? null
+    );
+    setProfileTarget(target);
+    enrichPeerProfileTarget(targetId);
   };
 
   const directoryPeople = useMemo<KomaProfileTarget[]>(() => {
@@ -1556,22 +1673,126 @@ export function CampusInstagramFeed({
     }
   };
 
+  const toggleLike = (postId: string) => {
+    void hapticLight();
+    const target = posts.find((p) => p.id === postId);
+    if (!target) return;
+    const prevLiked = Boolean(target.likedByMe);
+    const prevCount = typeof target.likeCount === 'number' ? target.likeCount : 0;
+    const nextLiked = !prevLiked;
+    const nextCount = Math.max(0, prevCount + (nextLiked ? 1 : -1));
+    setPosts((prev) =>
+      prev.map((p) =>
+        p.id === postId ? { ...p, likedByMe: nextLiked, likeCount: nextCount } : p
+      )
+    );
+    if (isRemoteFeed && /^[0-9a-f-]{36}$/i.test(postId)) {
+      void toggleLiveCampusFeedLike(postId)
+        .then((res) => {
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === postId
+                ? { ...p, likedByMe: res.likedByMe, likeCount: res.likeCount }
+                : p
+            )
+          );
+        })
+        .catch((err) => {
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === postId ? { ...p, likedByMe: prevLiked, likeCount: prevCount } : p
+            )
+          );
+          onToast?.(campusFeedError(err));
+        });
+    }
+  };
+
   const toggleBookmark = (postId: string, _silent = false) => {
     void hapticLight();
-    let nextSavedState = false;
-    const next = posts.map((p) => {
-      if (p.id !== postId) return p;
-      nextSavedState = !p.bookmarked;
-      return { ...p, bookmarked: nextSavedState };
-    });
+    const prevPost = posts.find((p) => p.id === postId);
+    const prevSaved = Boolean(prevPost?.bookmarked);
+    const nextSavedState = !prevSaved;
+    const next = posts.map((p) => (p.id === postId ? { ...p, bookmarked: nextSavedState } : p));
     persistPosts(next);
-    if (isRemoteFeed) {
+    const syncPrefs = (saved: boolean) => {
       const prefs = loadPersonalFeedPrefs(userId);
-      const bookmarkedIds = nextSavedState
+      const bookmarkedIds = saved
         ? Array.from(new Set([...prefs.bookmarkedIds, postId]))
         : prefs.bookmarkedIds.filter((id) => id !== postId);
       savePersonalFeedPrefs(userId, { ...prefs, bookmarkedIds });
+    };
+    if (isRemoteFeed) {
+      syncPrefs(nextSavedState);
+      if (/^[0-9a-f-]{36}$/i.test(postId)) {
+        void toggleLiveCampusFeedBookmark(postId)
+          .then((confirmed) => {
+            syncPrefs(confirmed);
+            setPosts((prev) =>
+              prev.map((p) => (p.id === postId ? { ...p, bookmarked: confirmed } : p))
+            );
+          })
+          .catch((err) => {
+            syncPrefs(prevSaved);
+            setPosts((prev) =>
+              prev.map((p) => (p.id === postId ? { ...p, bookmarked: prevSaved } : p))
+            );
+            onToast?.(campusFeedError(err));
+          });
+      }
     }
+  };
+
+  const openEditPostModal = (post: CampusFeedPost) => {
+    setEditingPostId(post.id);
+    setEditCaption(post.caption);
+    setEditSpotLabel(post.spotLabel ?? '');
+    setEditError(null);
+  };
+
+  const handleSaveEditPost = async () => {
+    if (!editingPostId || editSaving) return;
+    const trimmed = editCaption.trim();
+    if (!trimmed || trimmed.length > 500) {
+      setEditError('本文は1〜500文字で入力してください。');
+      return;
+    }
+    const safety = checkCampusFeedSafety(trimmed);
+    if (!safety.ok) {
+      setEditError(safety.error);
+      return;
+    }
+    const spot = editSpotLabel.trim().slice(0, 40) || undefined;
+    if (isRemoteFeed && /^[0-9a-f-]{36}$/i.test(editingPostId)) {
+      setEditSaving(true);
+      setEditError(null);
+      try {
+        const updated = await updateLiveCampusFeedPost(editingPostId, {
+          caption: trimmed,
+          spotLabel: spot ?? '',
+        });
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === editingPostId
+              ? { ...p, caption: updated.caption, spotLabel: updated.spotLabel }
+              : p
+          )
+        );
+        setEditingPostId(null);
+        onToast?.('投稿を更新しました');
+      } catch (err) {
+        setEditError(campusFeedError(err));
+      } finally {
+        setEditSaving(false);
+      }
+      return;
+    }
+    const updatedPosts = posts.map((p) =>
+      p.id === editingPostId ? { ...p, caption: trimmed, spotLabel: spot } : p
+    );
+    persistPosts(updatedPosts);
+    setEditingPostId(null);
+    onToast?.('投稿を更新しました');
   };
 
   const handleHidePost = (postId: string) => {
@@ -1656,9 +1877,8 @@ export function CampusInstagramFeed({
         try {
           const results = await Promise.all(
             editedFiles.map((file) =>
-              uploadGroupCoverImage(file, userId, isRemoteFeed, {
+              uploadCampusFeedImage(file, userId, isRemoteFeed, {
                 label: '写真',
-                purpose: 'board',
                 pathPrefix: 'feed_photo',
               })
             )
@@ -1898,17 +2118,18 @@ export function CampusInstagramFeed({
       setCommentDraft('');
       setReplyTargetComment(null);
       try {
-        const comment = await addLiveCampusFeedComment(postId, text);
-        if (activeReply) {
+        const comment = await addLiveCampusFeedComment(postId, text, activeReply?.parentId);
+        if (activeReply && !comment.parentCommentId) {
           saveReplyLink(comment.id, activeReply.parentId, activeReply.authorName);
         }
-        const enrichedComment = activeReply
-          ? {
-              ...comment,
-              parentCommentId: activeReply.parentId,
-              replyToAuthorName: activeReply.authorName,
-            }
-          : comment;
+        const enrichedComment =
+          activeReply && !comment.parentCommentId
+            ? {
+                ...comment,
+                parentCommentId: activeReply.parentId,
+                replyToAuthorName: activeReply.authorName,
+              }
+            : comment;
         setPosts((prev) =>
           prev.map((p) =>
             p.id === postId
@@ -2212,6 +2433,29 @@ export function CampusInstagramFeed({
             </button>
           )}
           <div className="mt-1 flex items-center gap-5 text-[13px] font-medium text-[var(--kn-text-secondary)]">
+            <button
+              type="button"
+              aria-label="いいね"
+              aria-pressed={Boolean(post.likedByMe)}
+              onClick={() => toggleLike(post.id)}
+              className={`kn-press inline-flex h-11 items-center gap-1.5 ${
+                post.likedByMe ? 'text-[var(--kn-link)] font-semibold' : ''
+              }`}
+            >
+              <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M7 10v11M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  fill={post.likedByMe ? 'currentColor' : 'none'}
+                  fillOpacity={post.likedByMe ? 0.16 : 0}
+                />
+              </svg>
+              <span>いいね</span>
+              {(post.likeCount ?? 0) > 0 && <span className="font-num">{post.likeCount}</span>}
+            </button>
             <button type="button" className="kn-press inline-flex h-11 items-center gap-1.5"
               onClick={() => {
                 setCommentDraft('');
@@ -3459,9 +3703,36 @@ export function CampusInstagramFeed({
                   </button>
                 )}
 
-                <div className="pt-1 flex items-center justify-between text-[12px] text-[var(--kn-text-muted)] border-t border-black/[0.05]">
+                <div className="pt-1 flex items-center justify-between gap-2 text-[12px] text-[var(--kn-text-muted)] border-t border-black/[0.05]">
                   <span>{formatNoticeRelativeDate(detailPost.createdAtIso || detailPost.createdAt, { now: feedNowMs })} · {detailPost.category}</span>
-                  <span className="font-num font-semibold text-ink-secondary">コメント {detailPost.comments.length}件</span>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      aria-label="いいね"
+                      aria-pressed={Boolean(detailPost.likedByMe)}
+                      onClick={() => toggleLike(detailPost.id)}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-full smooth-tap ${
+                        detailPost.likedByMe
+                          ? 'text-[var(--kn-link)] bg-[var(--kn-surface-subtle)] font-semibold'
+                          : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                      }`}
+                    >
+                      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none">
+                        <path
+                          d="M7 10v11M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"
+                          stroke="currentColor"
+                          strokeWidth="1.9"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          fill={detailPost.likedByMe ? 'currentColor' : 'none'}
+                          fillOpacity={detailPost.likedByMe ? 0.16 : 0}
+                        />
+                      </svg>
+                      <span>いいね</span>
+                      {(detailPost.likeCount ?? 0) > 0 && <span className="font-num">{detailPost.likeCount}</span>}
+                    </button>
+                    <span className="font-num font-semibold text-ink-secondary">コメント {detailPost.comments.length}件</span>
+                  </div>
                 </div>
               </div>
 
@@ -3487,6 +3758,7 @@ export function CampusInstagramFeed({
                   onReply={(commentId, parentId, authorName) =>
                     setReplyTargetComment({ postId: detailPost.id, commentId, parentId, authorName })
                   }
+                  onOpenAuthorProfile={openCommenterProfile}
                 />
               </div>
             </div>
@@ -3872,6 +4144,7 @@ export function CampusInstagramFeed({
                   onReply={(commentId, parentId, authorName) =>
                     setReplyTargetComment({ postId: commentSheetPost.id, commentId, parentId, authorName })
                   }
+                  onOpenAuthorProfile={openCommenterProfile}
                 />
               </div>
 
@@ -3942,6 +4215,18 @@ export function CampusInstagramFeed({
             subtitle={subtitle}
             dataAttr={{ 'data-feed-menu': 'true' }}
             actions={[
+              ...(isMineMenu
+                ? [
+                    {
+                      key: 'edit',
+                      label: '投稿を編集',
+                      onClick: () => {
+                        setPostMenuId(null);
+                        openEditPostModal(menuPost);
+                      },
+                    },
+                  ]
+                : []),
               ...(isMineMenu || isMasterUser
                 ? [
                     {
@@ -4036,6 +4321,87 @@ export function CampusInstagramFeed({
           />
         );
       })()}
+
+      {editingPostId && (
+        <ModalPortal>
+          <div className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div
+              onClick={() => {
+                if (!editSaving) setEditingPostId(null);
+              }}
+              className="absolute inset-0 bg-[#191F28]/40 anim-fade"
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="投稿を編集"
+              className="relative w-full sm:max-w-[420px] bg-[var(--kn-surface)] rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-[var(--kn-shadow-lg)] anim-fade-up pb-[calc(1.25rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[16px] font-bold text-[var(--kn-text-primary)]">投稿を編集</h3>
+                <button
+                  type="button"
+                  aria-label="閉じる"
+                  disabled={editSaving}
+                  onClick={() => setEditingPostId(null)}
+                  className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
+                >
+                  <CampusIcon name="close" className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-[12px] font-semibold text-[var(--kn-text-secondary)] mb-1">
+                    本文
+                  </label>
+                  <textarea
+                    value={editCaption}
+                    onChange={(e) => setEditCaption(e.target.value)}
+                    rows={5}
+                    maxLength={500}
+                    placeholder="いまのキャンパスでの出来事を書こう..."
+                    className="w-full rounded-2xl bg-[var(--kn-surface-subtle)] px-3.5 py-2.5 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-[1.5px] focus:ring-[#3182F6] resize-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-semibold text-[var(--kn-text-secondary)] mb-1">
+                    場所・スポット（任意）
+                  </label>
+                  <input
+                    type="text"
+                    value={editSpotLabel}
+                    onChange={(e) => setEditSpotLabel(e.target.value)}
+                    maxLength={40}
+                    placeholder="例: 安田講堂前・図書館"
+                    className="w-full rounded-xl bg-[var(--kn-surface-subtle)] px-3.5 py-2 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-[1.5px] focus:ring-[#3182F6]"
+                  />
+                </div>
+                {editError && (
+                  <p className="text-[12px] font-medium text-[#F04452]">{editError}</p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={editSaving}
+                  onClick={() => setEditingPostId(null)}
+                  className="flex-1 h-11 rounded-2xl bg-[var(--kn-surface-subtle)] text-[14px] font-semibold text-[var(--kn-text-secondary)] smooth-tap"
+                >
+                  キャンセル
+                </button>
+                <button
+                  type="button"
+                  disabled={editSaving || !editCaption.trim()}
+                  onClick={() => void handleSaveEditPost()}
+                  className="flex-1 h-11 rounded-2xl bg-[#3182F6] text-white text-[14px] font-bold disabled:opacity-40 smooth-tap"
+                >
+                  {editSaving ? '保存中...' : '保存する'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
 
       {blockedListOpen && onUnblockUser && (
         <ModalPortal>

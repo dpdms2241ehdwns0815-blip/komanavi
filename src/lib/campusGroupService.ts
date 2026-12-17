@@ -275,8 +275,41 @@ export async function fetchCampusGroupMessages(groupId: string, userId: string, 
       // keep message fallback names/doodles when profile enrichment is unavailable
     }
   }
+  const reactionMap = new Map<string, { counts: Record<string, number>; myReaction?: string }>();
+  if (rows.length > 0 && UUID_RE.test(groupId)) {
+    try {
+      const rxRes = await client
+        .from('message_reactions')
+        .select('user_id, message_id, emoji')
+        .eq('thread_id', groupId);
+      if (!rxRes.error && Array.isArray(rxRes.data)) {
+        for (const rx of rxRes.data as Array<{ user_id?: string | null; message_id?: string | null; emoji?: string | null }>) {
+          const mid = rx.message_id ? String(rx.message_id) : '';
+          const emoji = rx.emoji ? String(rx.emoji) : '';
+          if (!mid || !emoji) continue;
+          const entry = reactionMap.get(mid) ?? { counts: {} };
+          entry.counts[emoji] = (entry.counts[emoji] ?? 0) + 1;
+          if (rx.user_id === userId) {
+            entry.myReaction = emoji;
+          }
+          reactionMap.set(mid, entry);
+        }
+      }
+    } catch {
+      // ignore reaction lookup fallback
+    }
+  }
   return sortMessagesChronologically(
-    rows.reverse().map((row): CampusOpenChatMessage => mapMessageRow(row, userId, profilesById))
+    rows.reverse().map((row): CampusOpenChatMessage => {
+      const mapped = mapMessageRow(row, userId, profilesById);
+      const rx = reactionMap.get(mapped.id);
+      if (!rx) return mapped;
+      return {
+        ...mapped,
+        ...(Object.keys(rx.counts).length > 0 ? { reactions: rx.counts } : {}),
+        ...(rx.myReaction ? { myReaction: rx.myReaction } : {}),
+      };
+    })
   );
 }
 
@@ -344,7 +377,7 @@ export async function updateCampusGroup(action: GroupAction, groupId: string, in
         fallback: '',
       }),
     });
-  } else if (action === 'join') {
+  } else if (action === 'join' || action === 'approve_request') {
     void dispatchSocialPushEvent({
       eventType: 'group_join',
       groupId,
@@ -478,6 +511,11 @@ export function subscribeCampusGroupRealtime(params: {
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'campus_groups', filter: `id=eq.${params.groupId}` },
         () => params.onGroupChanged?.()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'message_reactions', filter: `thread_id=eq.${params.groupId}` },
+        () => params.onMessagesChanged()
       )
       .on('broadcast', { event: 'typing' }, (payload) => {
         const senderId = typeof payload?.payload?.userId === 'string' ? payload.payload.userId : '';
@@ -672,13 +710,18 @@ const GROUP_ERRORS: Record<string, string> = {
   GROUP_AUTH_REQUIRED: '大学アカウントでログインし、大学プロフィール設定を完了してください。',
   GROUP_NOT_FOUND: 'この募集は見つかりませんでした。',
   GROUP_GENDER_REQUIRED: '同性限定の募集にはマイコマ友プロフィールで性別の設定が必要です。',
+  GROUP_GENDER_MISMATCH: 'この募集は同性限定のため参加条件が一致しません。',
+  GROUP_APPROVAL_REQUIRED: 'このグループは承認制です。参加申請を送信してください。',
+  GROUP_RECRUITMENT_CLOSED: '現在このグループは新規募集を停止しています。',
+  GROUP_MEMBER_NOT_FOUND: '対象のメンバーまたは申請が見つかりませんでした。',
+  GROUP_CANNOT_KICK_HOST: 'グループ作成者は退出させることができません。',
   GROUP_JOIN_FORBIDDEN: 'この募集の参加条件を満たしていません。',
   GROUP_ARCHIVED: 'この募集はアーカイブ済みです。',
   GROUP_FULL: 'この募集は定員に達しています。',
   GROUP_JOIN_REQUIRED: '先に募集に参加してください。',
   GROUP_SELF_RATING: 'ご自身の募集は評価できません。',
   GROUP_INVALID_FEEDBACK: '評価内容を確認して、もう一度お試しください。',
-  GROUP_HOST_ONLY: '代表画像の変更は作成者（ホスト）のみ行えます。',
+  GROUP_HOST_ONLY: 'この操作はマネージャー（作成者）のみ行えます。',
   GROUP_INVALID_COVER: '代表画像のURL形式が正しくありません。',
   GROUP_INVALID_ACTION: 'グループ機能のサーバー設定が未完了です。管理者にお知らせください。',
 };

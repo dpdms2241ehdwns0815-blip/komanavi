@@ -1028,19 +1028,31 @@ function MessagesChapterInner(props: MessagesChapterProps) {
             ? currentView.sub.replace(/^メンバー:\s*/, '').split('・').map((s) => s.trim()).filter(Boolean)
             : [];
           const mgrSet = new Set(currentView.managerNames ?? []);
-          const baseList: DmThreadMember[] = rawNames.map((nm, idx) => ({
-            id: `mem_${idx}_${nm}`,
-            name: nm,
-            sub: mgrSet.has(nm) ? 'マネージャー' : 'メンバー',
-            doodleIdx: (nm.length * 5 + idx) % 35,
-            role: mgrSet.has(nm) ? 'manager' : 'member',
-          }));
-          if (!baseList.some((m) => m.name === myNick)) {
+          const baseList: DmThreadMember[] = rawNames.map((nm, idx) => {
+            const cleanNm = nm.replace(/（.*$/, '').trim() || nm;
+            const profMatch = remoteCampusProfiles.find((p) => (p.nickname || '').trim() === cleanNm);
+            const komaMatch = props.komaProfiles?.find((p) => p.name.trim() === cleanNm);
+            const subFromProf = profMatch
+              ? [profMatch.faculty, profMatch.grade].filter(Boolean).join(' ')
+              : komaMatch?.sub;
+            return {
+              id: profMatch?.id || komaMatch?.id || `mem_${idx}_${nm}`,
+              name: nm,
+              sub: mgrSet.has(nm) ? 'マネージャー' : (subFromProf || 'メンバー'),
+              doodleIdx: profMatch?.doodle_no
+                ? Math.max(0, Math.min(34, profMatch.doodle_no - 1))
+                : (komaMatch?.doodleIdx ?? (nm.length * 5 + idx) % 35),
+              avatarUrl: profMatch?.custom_photo_key ?? komaMatch?.avatarUrl ?? null,
+              role: mgrSet.has(nm) ? 'manager' : 'member',
+            };
+          });
+          if (!baseList.some((m) => m.name === myNick || (props.userId && m.id === props.userId))) {
             baseList.unshift({
               id: 'self',
               name: myNick,
               sub: [props.myFaculty, props.myYear].filter(Boolean).join(' ') || '在学生',
               doodleIdx: props.myDoodleIdx,
+              avatarUrl: props.myCustomPhotoUrl ?? null,
               role: mgrSet.has(myNick) ? 'manager' : 'member',
             });
           }

@@ -9,6 +9,7 @@ import {
   type PhotoFilterPreset,
 } from '@/lib/campusFeed';
 import { triggerAdminAlertPush } from '@/lib/freshmanAdmission';
+import { uploadGroupCoverImage } from '@/lib/campusGroupService';
 import { fetchPublicUsersByIds, getUniversityId } from '@/lib/komanaviService';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
@@ -22,6 +23,8 @@ type FeedCommentRow = {
   author_meta?: string | null;
   author_doodle_no?: number | null;
   author_avatar_url?: string | null;
+  parent_comment_id?: string | null;
+  reply_to_author_name?: string | null;
   text: string;
   created_at: string;
 };
@@ -47,6 +50,9 @@ type FeedPostRow = {
   linked_group_title?: string | null;
   tags?: string[] | null;
   report_count?: number | null;
+  like_count?: number | null;
+  liked_by_me?: boolean | null;
+  bookmarked_by_me?: boolean | null;
   created_at: string;
   comments?: FeedCommentRow[] | null;
 };
@@ -91,6 +97,8 @@ export function mapRemoteFeedComment(row: FeedCommentRow): CampusFeedComment {
     authorMeta: row.author_meta || '在学生',
     ...(typeof doodleIdx === 'number' ? { authorDoodleIdx: doodleIdx } : {}),
     ...(row.author_avatar_url ? { authorAvatarUrl: row.author_avatar_url } : {}),
+    ...(row.parent_comment_id ? { parentCommentId: row.parent_comment_id } : {}),
+    ...(row.reply_to_author_name ? { replyToAuthorName: row.reply_to_author_name } : {}),
     text: row.text,
     time: formatFeedRelativeJa(row.created_at),
     createdAtIso: row.created_at,
@@ -139,6 +147,9 @@ export function mapRemoteFeedPost(row: FeedPostRow, universityName: string): Cam
     tags: parsedFreeTags.tags,
     createdAt: formatFeedRelativeJa(row.created_at),
     createdAtIso: row.created_at,
+    likeCount: typeof row.like_count === 'number' ? row.like_count : 0,
+    likedByMe: Boolean(row.liked_by_me),
+    ...(typeof row.bookmarked_by_me === 'boolean' ? { bookmarked: row.bookmarked_by_me } : {}),
     reportCount: row.report_count ?? 0,
     comments: Array.isArray(row.comments) ? row.comments.map(mapRemoteFeedComment) : [],
   };
@@ -241,20 +252,105 @@ export async function createLiveCampusFeedPost(
   return mapRemoteFeedPost(data as FeedPostRow, universityName);
 }
 
-export async function addLiveCampusFeedComment(postId: string, body: string): Promise<CampusFeedComment> {
+export async function addLiveCampusFeedComment(
+  postId: string,
+  body: string,
+  parentCommentId?: string | null
+): Promise<CampusFeedComment> {
   const client = supabase;
   if (!client) throw new Error('FEED_AUTH_REQUIRED');
-  const { data, error } = await withRequestTimeout(12_000, (signal) =>
-    client.rpc('add_campus_feed_comment', { p_post_id: postId, p_body: body.trim() }).abortSignal(signal)
+  const trimmed = body.trim();
+  let { data, error } = await withRequestTimeout(12_000, (signal) =>
+    client
+      .rpc('add_campus_feed_comment_v2', {
+        p_post_id: postId,
+        p_body: trimmed,
+        p_parent_comment_id: parentCommentId ?? null,
+      })
+      .abortSignal(signal)
   );
+  if (error && /add_campus_feed_comment_v2|Could not find the function|42883|PGRST202/i.test(error.message ?? '')) {
+    ({ data, error } = await withRequestTimeout(12_000, (signal) =>
+      client.rpc('add_campus_feed_comment', { p_post_id: postId, p_body: trimmed }).abortSignal(signal)
+    ));
+  }
   if (error) throw error;
   if (!data) throw new Error('FEED_COMMENT_FAILED');
   void dispatchSocialPushEvent({
     eventType: 'feed_comment',
     postId,
-    previewText: body.trim(),
+    previewText: trimmed,
   });
   return mapRemoteFeedComment(data as FeedCommentRow);
+}
+
+export async function toggleLiveCampusFeedLike(
+  postId: string
+): Promise<{ likeCount: number; likedByMe: boolean }> {
+  const client = supabase;
+  if (!client) throw new Error('FEED_AUTH_REQUIRED');
+  const { data, error } = await withRequestTimeout(12_000, (signal) =>
+    client.rpc('toggle_campus_feed_like', { p_post_id: postId }).abortSignal(signal)
+  );
+  if (error) throw error;
+  const row = (data ?? {}) as { like_count?: number; liked_by_me?: boolean };
+  return {
+    likeCount: Number(row.like_count ?? 0),
+    likedByMe: Boolean(row.liked_by_me),
+  };
+}
+
+export async function toggleLiveCampusFeedBookmark(postId: string): Promise<boolean> {
+  const client = supabase;
+  if (!client) throw new Error('FEED_AUTH_REQUIRED');
+  const { data, error } = await withRequestTimeout(12_000, (signal) =>
+    client.rpc('toggle_campus_feed_bookmark', { p_post_id: postId }).abortSignal(signal)
+  );
+  if (error) throw error;
+  return Boolean(data);
+}
+
+export async function updateLiveCampusFeedPost(
+  postId: string,
+  input: { caption: string; spotLabel?: string }
+): Promise<{ id: string; caption: string; spotLabel?: string }> {
+  const client = supabase;
+  if (!client) throw new Error('FEED_AUTH_REQUIRED');
+  const { data, error } = await withRequestTimeout(12_000, (signal) =>
+    client
+      .rpc('update_campus_feed_post', {
+        p_post_id: postId,
+        p_input: {
+          caption: input.caption.trim(),
+          spot_label: input.spotLabel?.trim() ?? '',
+        },
+      })
+      .abortSignal(signal)
+  );
+  if (error) throw error;
+  const row = (data ?? {}) as { id?: string; caption?: string; spot_label?: string | null };
+  return {
+    id: row.id || postId,
+    caption: row.caption ?? input.caption.trim(),
+    spotLabel: row.spot_label || undefined,
+  };
+}
+
+export async function uploadCampusFeedImage(
+  file: File,
+  userId?: string | null,
+  requireRemoteUrl = false,
+  options?: {
+    label?: string;
+    pathPrefix?: string;
+  }
+): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  return uploadGroupCoverImage(file, userId, requireRemoteUrl, {
+    label: options?.label ?? 'フィード写真',
+    purpose: 'board',
+    mode: 'standard',
+    pathPrefix: options?.pathPrefix ?? 'feed_photo',
+  });
 }
 
 export async function deleteLiveCampusFeedPost(postId: string): Promise<void> {

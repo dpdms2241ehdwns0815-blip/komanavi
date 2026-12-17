@@ -11,11 +11,20 @@ const repoRoot = path.resolve(__dirname, '../../..');
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (!specifier.startsWith('@/')) return nextResolve(specifier, context);
-    const base = path.join(repoRoot, 'src', specifier.slice(2));
-    for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) {
-      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-        return nextResolve(new URL(`file:///${candidate.replace(/\\/g, '/')}`).href, context);
+    let base = null;
+    if (specifier.startsWith('@/')) {
+      base = path.join(repoRoot, 'src', specifier.slice(2));
+    } else if (
+      (specifier.startsWith('./') || specifier.startsWith('../')) &&
+      context.parentURL?.startsWith('file:')
+    ) {
+      base = path.resolve(path.dirname(fileURLToPath(context.parentURL)), specifier);
+    }
+    if (base) {
+      for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) {
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+          return nextResolve(new URL(`file:///${candidate.replace(/\\/g, '/')}`).href, context);
+        }
       }
     }
     return nextResolve(specifier, context);
@@ -194,4 +203,90 @@ test('Group UI and Supabase migration enforce chat membership and peer avatars c
   assert.match(migration, /p_action = 'approve_request'/);
   assert.match(migration, /p_action = 'kick_member'/);
   assert.match(migration, /'member_profiles', coalesce\(members\.profiles/);
+});
+
+test('mapRemoteFeedPost preserves likes, bookmarks, and nested reply metadata', async () => {
+  const { mapRemoteFeedPost } = await import('../campusFeedService.ts');
+
+  const post = mapRemoteFeedPost(
+    {
+      id: 'feed-2',
+      university_id: 'ritsumei',
+      author_id: 'author-uuid-2',
+      author_name: 'ゆうき',
+      category: '交流',
+      caption: '昼休み一緒に食べませんか？',
+      like_count: 7,
+      liked_by_me: true,
+      bookmarked_by_me: true,
+      created_at: '2026-12-17T09:00:00Z',
+      comments: [
+        {
+          id: 'c-root',
+          author_id: 'u-1',
+          author_name: 'みさ',
+          text: '行けます！',
+          created_at: '2026-12-17T09:01:00Z',
+        },
+        {
+          id: 'c-child',
+          author_id: 'u-2',
+          author_name: 'はる',
+          parent_comment_id: 'c-root',
+          reply_to_author_name: 'みさ',
+          text: '私も参加したいです',
+          created_at: '2026-12-17T09:02:00Z',
+        },
+      ],
+    },
+    '立命館大学'
+  );
+
+  assert.equal(post.likeCount, 7);
+  assert.equal(post.likedByMe, true);
+  assert.equal(post.bookmarked, true);
+  assert.equal(post.comments[1]?.parentCommentId, 'c-root');
+  assert.equal(post.comments[1]?.replyToAuthorName, 'みさ');
+});
+
+test('Messages, Groups, and Feed sync reactions, unreads, likes, bookmarks, replies, and post edits', () => {
+  const richChat = readRepoFile('src/components/RichChatThreadView.tsx');
+  assert.match(richChat, /serverReactionCounts/);
+  assert.match(richChat, /table:\s*'message_reactions'/);
+
+  const inbox = readRepoFile('src/components/koma/KomaInboxModal.tsx');
+  assert.match(inbox, /members=\{room\.members\}/);
+  assert.match(inbox, /myAvatarUrl=\{myAvatarUrl\}/);
+  assert.match(inbox, /groupUnreadIds/);
+
+  const groupsUi = readRepoFile('src/components/koma/CampusGroupsAndOpenChat.tsx');
+  assert.match(groupsUi, /\.from\('message_reactions'\)/);
+  assert.match(groupsUi, /pinnedMessageId/);
+  assert.match(groupsUi, /onOpenMemberProfile/);
+  assert.doesNotMatch(groupsUi, /kick_member'[\s\S]{0,200}\.catch\(\(\) => \{\}\)/);
+
+  const groupService = readRepoFile('src/lib/campusGroupService.ts');
+  assert.match(groupService, /GROUP_GENDER_MISMATCH/);
+  assert.match(groupService, /GROUP_APPROVAL_REQUIRED/);
+  assert.match(groupService, /GROUP_CANNOT_KICK_HOST/);
+  assert.match(groupService, /eventType:\s*'group_join'/);
+
+  const feedUi = readRepoFile('src/components/koma/CampusInstagramFeed.tsx');
+  assert.match(feedUi, /toggleLiveCampusFeedLike/);
+  assert.match(feedUi, /toggleLiveCampusFeedBookmark/);
+  assert.match(feedUi, /updateLiveCampusFeedPost/);
+  assert.match(feedUi, /uploadCampusFeedImage/);
+  assert.match(feedUi, /addLiveCampusFeedComment\(postId, text, activeReply\?\.parentId\)/);
+  assert.match(feedUi, /table:\s*'campus_feed_comments'\s*\},\s*scheduleRefresh/);
+  assert.match(feedUi, /table:\s*'campus_feed_likes'\s*\},\s*scheduleRefresh/);
+  assert.match(feedUi, /onOpenAuthorProfile=\{openCommenterProfile\}/);
+  assert.doesNotMatch(feedUi, /HeartSvg|♥/);
+
+  const migration04 = readRepoFile('supabase/migrations/20261217040000_sync_reactions_replies_likes_bookmarks_and_realtime.sql');
+  assert.match(migration04, /message_reactions_member_select/);
+  assert.match(migration04, /add_campus_feed_comment_v2/);
+  assert.match(migration04, /toggle_campus_feed_like/);
+  assert.match(migration04, /toggle_campus_feed_bookmark/);
+  assert.match(migration04, /update_campus_feed_post/);
+  assert.match(migration04, /alter publication supabase_realtime add table public\.campus_feed_likes/);
 });

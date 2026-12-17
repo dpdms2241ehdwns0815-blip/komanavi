@@ -39,6 +39,7 @@ interface ClubDetailViewProps {
   onShareClub?: () => void;
   onReportClub?: () => void;
   onRefresh?: () => Promise<void>;
+  onOpenMemberProfile?: (memberId: string, memberName: string) => void;
   onCreateSchedule: (input: {
     title: string;
     dateMonth: string;
@@ -70,6 +71,7 @@ export function ClubDetailView({
   onShareClub,
   onReportClub,
   onRefresh,
+  onOpenMemberProfile,
   onCreateSchedule,
   onToggleJoinSchedule,
   onToggleEndSchedule,
@@ -349,7 +351,13 @@ export function ClubDetailView({
                   { id: m.id, doodleIdx: m.doodleIdx, avatarUrl: m.avatarUrl }
                 );
                 return (
-                  <div key={m.id} className="flex items-start gap-2.5">
+                  <button
+                    key={m.id}
+                    type="button"
+                    disabled={!onOpenMemberProfile || !m.id}
+                    onClick={() => onOpenMemberProfile?.(m.id, m.name)}
+                    className="w-full flex items-start gap-2.5 text-left rounded-xl p-1 -m-1 hover:bg-[var(--kn-surface-subtle)] disabled:hover:bg-transparent transition-colors"
+                  >
                     <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={av.photoUrl} sizeClass="w-9 h-9 mt-0.5" />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -370,7 +378,7 @@ export function ClubDetailView({
                         <p className="text-[12px] text-ink-secondary line-clamp-1 mt-0.5">{m.intro}</p>
                       )}
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -605,7 +613,16 @@ export function ClubDetailView({
                     { id: m.id, doodleIdx: m.doodleIdx, avatarUrl: m.avatarUrl }
                   );
                   return (
-                    <div key={m.id} className="flex items-start gap-2.5">
+                    <button
+                      key={m.id}
+                      type="button"
+                      disabled={!onOpenMemberProfile || !m.id}
+                      onClick={() => {
+                        membersSheet.animateClose();
+                        onOpenMemberProfile?.(m.id, m.name);
+                      }}
+                      className="w-full flex items-start gap-2.5 text-left rounded-xl p-1 -m-1 hover:bg-[var(--kn-surface-subtle)] disabled:hover:bg-transparent transition-colors"
+                    >
                       <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={av.photoUrl} sizeClass="w-9 h-9" />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -624,7 +641,7 @@ export function ClubDetailView({
                         </div>
                         {m.intro && <p className="text-[12px] text-ink-secondary mt-0.5">{m.intro}</p>}
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>

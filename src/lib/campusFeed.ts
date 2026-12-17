@@ -83,6 +83,8 @@ export interface CampusFeedPost {
   tags: string[];
   createdAt: string;
   createdAtIso?: string;
+  likeCount?: number;
+  likedByMe?: boolean;
   bookmarked?: boolean;
   hiddenByMe?: boolean;
   reportCount?: number;

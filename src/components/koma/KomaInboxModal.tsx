@@ -46,8 +46,10 @@ interface KomaInboxModalProps {
   onToggleMuteThread?: (kthId: string) => void;
   onDeleteThread?: (kthId: string) => void;
   groupRooms?: CampusGroupRoom[];
+  groupUnreadIds?: readonly string[] | Set<string>;
   myName?: string;
   myDoodleIdx?: number;
+  myAvatarUrl?: string | null;
   pinnedGroupRoomIds?: string[];
   mutedGroupRoomIds?: string[];
   onTogglePinGroupRoom?: (roomId: string) => void;
@@ -82,8 +84,10 @@ export function KomaInboxModal({
   onToggleMuteThread,
   onDeleteThread,
   groupRooms = [],
+  groupUnreadIds,
   myName = 'あなた',
   myDoodleIdx = 0,
+  myAvatarUrl = null,
   pinnedGroupRoomIds = [],
   mutedGroupRoomIds = [],
   onTogglePinGroupRoom,
@@ -507,10 +511,12 @@ export function KomaInboxModal({
                     >
                       <GroupAvatarTile
                         memberNames={room.memberNames}
+                        members={room.members}
                         category={room.category}
                         coverImageUrl={room.coverImageUrl}
                         myName={myName}
                         myDoodleIdx={myDoodleIdx}
+                        myAvatarUrl={myAvatarUrl}
                         sizeClass="w-12 h-12 rounded-[18px] bg-[var(--kn-surface-subtle)]"
                       />
                       <div className="min-w-0 flex-1">
@@ -554,6 +560,9 @@ export function KomaInboxModal({
                             <p className="text-[13px] text-[var(--kn-text-secondary)] truncate">
                               {room.scheduleLabel || room.campusSpot || room.category}
                             </p>
+                          )}
+                          {!isMuted && (groupUnreadIds instanceof Set ? groupUnreadIds.has(room.id) : Array.isArray(groupUnreadIds) && groupUnreadIds.includes(room.id)) && (
+                            <span className="w-[7px] h-[7px] rounded-full bg-[var(--kn-brand)] shrink-0" aria-label="未読" />
                           )}
                         </div>
                       </div>

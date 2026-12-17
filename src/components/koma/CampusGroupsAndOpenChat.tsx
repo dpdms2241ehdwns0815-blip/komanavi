@@ -239,6 +239,9 @@ interface CampusGroupsAndOpenChatProps {
   onJoinedRoomsChange?: (rooms: CampusGroupRoom[]) => void;
   pinnedGroupRoomIds?: string[];
   mutedGroupRoomIds?: string[];
+  unreadGroupIds?: Set<string> | readonly string[];
+  onRoomRead?: (groupId: string, latestIso?: string) => void;
+  onOpenMemberProfile?: (memberId: string, memberName: string) => void;
   onTogglePinGroupRoom?: (roomId: string) => void;
   onToggleMuteGroupRoom?: (roomId: string) => void;
   onToast?: (msg: string) => void;
@@ -507,6 +510,9 @@ export function CampusGroupsAndOpenChat({
   onJoinedRoomsChange,
   pinnedGroupRoomIds: controlledPinnedIds,
   mutedGroupRoomIds: controlledMutedIds,
+  unreadGroupIds,
+  onRoomRead,
+  onOpenMemberProfile,
   onTogglePinGroupRoom,
   onToggleMuteGroupRoom,
   onToast,
@@ -1459,8 +1465,8 @@ export function CampusGroupsAndOpenChat({
         setRemoteGroups((prev) =>
           prev.map((r) => (r.id === groupId ? mergeClubExtras(r, sharedPatch) : r))
         );
-        void updateCampusGroup('update_extras', groupId, sharedPatch as Record<string, unknown>).catch(() => {
-          // Non-fatal: local clubExtrasMap retains state & next sync reconciles remote state
+        void updateCampusGroup('update_extras', groupId, sharedPatch as Record<string, unknown>).catch((err) => {
+          onToast?.(campusGroupError(err));
         });
       }
     }
@@ -2542,7 +2548,9 @@ export function CampusGroupsAndOpenChat({
               actorName: target.name,
               text: kickEv.text,
             }).catch(() => false);
-            await updateCampusGroup('kick_member', room.id, { target_user_id: memberId }).catch(() => {});
+            await updateCampusGroup('kick_member', room.id, { target_user_id: memberId }).catch((err) => {
+              onToast?.(campusGroupError(err));
+            });
             setRefreshKey((k) => k + 1);
           })();
         }
@@ -3291,7 +3299,7 @@ export function CampusGroupsAndOpenChat({
   };
 
   const toggleOpenChatReaction = (msgId: string, emoji: string) => {
-    if (!activeRoom) return;
+    if (!activeRoom || !activeRoom.joined) return;
     void hapticLight();
     const target = activeRoom.messages.find((m) => m.id === msgId);
     if (!target) return;
@@ -3311,6 +3319,32 @@ export function CampusGroupsAndOpenChat({
       m.id === msgId ? { ...m, reactions: baseReactions, myReaction: nextMine } : m;
 
     if (isRemoteGroupUuid(activeRoom.id)) {
+      if (remoteUserId && supabase) {
+        if (nextMine) {
+          void supabase
+            .from('message_reactions')
+            .upsert({
+              user_id: remoteUserId,
+              thread_id: activeRoom.id,
+              message_id: msgId,
+              emoji: nextMine,
+              updated_at: new Date().toISOString(),
+            })
+            .then(({ error }) => {
+              if (error) onToast?.('リアクションの保存に失敗しました');
+            });
+        } else {
+          void supabase
+            .from('message_reactions')
+            .delete()
+            .eq('user_id', remoteUserId)
+            .eq('thread_id', activeRoom.id)
+            .eq('message_id', msgId)
+            .then(({ error }) => {
+              if (error) onToast?.('リアクションの削除に失敗しました');
+            });
+        }
+      }
       updateClubExtras(activeRoom.id, (prev) => ({
         ...prev,
         extraMessages: (prev.extraMessages ?? []).map(patchMsg),
@@ -3328,6 +3362,12 @@ export function CampusGroupsAndOpenChat({
     }
     setOpenChatContextMenuMsgId(null);
   };
+
+  useEffect(() => {
+    if (!activeRoom || !activeRoom.joined) return;
+    const latestMsg = activeRoom.messages[activeRoom.messages.length - 1];
+    onRoomRead?.(activeRoom.id, latestMsg?.createdAtIso || new Date().toISOString());
+  }, [activeRoom, onRoomRead]);
 
   const pinOpenChatMessageAsAnnouncement = (msg: CampusOpenChatMessage) => {
     if (!activeRoom) return;
@@ -3355,6 +3395,7 @@ export function CampusGroupsAndOpenChat({
     updateClubExtras(activeRoom.id, (prev) => ({
       ...prev,
       pinnedAnnouncement: cleanNotice,
+      pinnedMessageId: msg.id,
     }));
     setOpenChatContextMenuMsgId(null);
   };
@@ -3835,9 +3876,14 @@ export function CampusGroupsAndOpenChat({
                           {room.title}
                         </button>
                       </h3>
-                      <span className="font-num text-[11px] font-medium text-[var(--kn-text-secondary)] shrink-0 pt-0.5">
-                        {formatLastConversationLabel(room, chatNowMs)}
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                        {room.joined && !mutedGroupRoomIds.includes(room.id) && (unreadGroupIds instanceof Set ? unreadGroupIds.has(room.id) : Array.isArray(unreadGroupIds) && unreadGroupIds.includes(room.id)) && (
+                          <span className="w-[7px] h-[7px] rounded-full bg-[var(--kn-brand)] shrink-0" aria-label="未読" />
+                        )}
+                        <span className="font-num text-[11px] font-medium text-[var(--kn-text-secondary)]">
+                          {formatLastConversationLabel(room, chatNowMs)}
+                        </span>
+                      </div>
                     </div>
 
                     {descriptionText && (
@@ -4423,7 +4469,7 @@ export function CampusGroupsAndOpenChat({
                 <button
                   type="button"
                   onClick={() => {
-                    const storedPinId = pinnedOpenChatMsgIdsRef.current[activeRoom.id];
+                    const storedPinId = activeRoom.pinnedMessageId ?? pinnedOpenChatMsgIdsRef.current[activeRoom.id];
                     let targetMsgId: string | null =
                       storedPinId && activeRoomSortedMessages.some((m) => m.id === storedPinId)
                         ? storedPinId
@@ -6139,7 +6185,18 @@ export function CampusGroupsAndOpenChat({
                                   { id: member.id, doodleIdx: member.doodleIdx, avatarUrl: member.avatarUrl }
                                 );
                             return (
-                              <div key={member.id} className="flex items-center gap-2.5 px-2.5 py-2.5">
+                              <button
+                                key={member.id}
+                                type="button"
+                                disabled={isSelf || !onOpenMemberProfile || !member.id}
+                                onClick={() => {
+                                  if (!isSelf && onOpenMemberProfile) {
+                                    setChatDrawerOpen(false);
+                                    onOpenMemberProfile(member.id, member.name);
+                                  }
+                                }}
+                                className="w-full flex items-center gap-2.5 px-2.5 py-2.5 text-left hover:bg-[var(--kn-surface-subtle)] disabled:hover:bg-transparent transition-colors"
+                              >
                                 <UserAvatar doodleIdx={avatar.doodleIdx} customPhotoUrl={member.avatarUrl ?? avatar.photoUrl} sizeClass="w-9 h-9" />
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-1.5">
@@ -6150,7 +6207,7 @@ export function CampusGroupsAndOpenChat({
                                   </div>
                                   <div className="truncate text-[11px] text-[var(--kn-text-muted)]">{member.campusMeta}</div>
                                 </div>
-                              </div>
+                              </button>
                             );
                           })}
                         </div>
@@ -6464,6 +6521,7 @@ export function CampusGroupsAndOpenChat({
             onCreateSchedule={(input) => handleCreateScheduleOrLightning(detailRoom, input, true)}
             onToggleJoinSchedule={(scheduleId) => handleToggleJoinSchedule(detailRoom, scheduleId)}
             onToggleEndSchedule={(scheduleId) => handleToggleEndSchedule(detailRoom, scheduleId)}
+            onOpenMemberProfile={onOpenMemberProfile}
             onRefresh={manualRefreshGroups}
           />
         </ModalPortal>

@@ -231,6 +231,7 @@ export interface ClubExtrasData {
   aiSummaryBody?: string;
   hostIntro?: string;
   pinnedAnnouncement?: string | null;
+  pinnedMessageId?: string | null;
   members?: ClubMemberProfile[];
   pendingRequests?: ClubJoinRequest[];
   schedules?: ClubMeetupSchedule[];
@@ -299,6 +300,7 @@ export interface CampusGroupRoom {
   aiSummaryBody?: string;
   hostIntro?: string;
   pinnedAnnouncement?: string | null;
+  pinnedMessageId?: string | null;
   members?: ClubMemberProfile[];
   pendingRequests?: ClubJoinRequest[];
   schedules?: ClubMeetupSchedule[];
@@ -1237,6 +1239,7 @@ export function mergeClubExtras(room: CampusGroupRoom, extras?: ClubExtrasData |
     hostIntro:
       extras?.hostIntro ?? room.hostIntro ?? `${room.hostName}です！空きコマや放課後に気軽に集まれる場として運営しています。`,
     pinnedAnnouncement: extras?.pinnedAnnouncement !== undefined ? extras.pinnedAnnouncement : (room.pinnedAnnouncement ?? null),
+    pinnedMessageId: extras?.pinnedMessageId !== undefined ? extras.pinnedMessageId : (room.pinnedMessageId ?? null),
     members: authoritativeMembers ?? baseMembers,
     pendingRequests: extras?.pendingRequests ?? room.pendingRequests ?? [],
     schedules: extras?.schedules ?? room.schedules ?? [],

@@ -941,36 +941,45 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   });
   useOverlayLock(mapPickerOpen, () => setMapPickerOpen(false));
   useOverlayLock(Boolean(viewingMeetupPin), () => setViewingMeetupPin(null));
+  const [serverReactionCounts, setServerReactionCounts] = useState<Record<string, Record<string, number>>>({});
   const [myReactions, setMyReactions] = useState<Record<string, string>>(() => {
     const scoped = readCachedJson<Record<string, string> | null>(rxStorageKey, null);
     if (scoped && Object.keys(scoped).length > 0) return scoped;
     return readCachedJson<Record<string, string>>(`komanavi_dm_my_rx_${props.threadId}`, {});
   });
 
-  useEffect(() => {
+  const refreshThreadReactions = useCallback(async () => {
     const uid = props.userId;
     if (!isSupabaseConfigured || !supabase || !uid || !/^[0-9a-f-]{36}$/i.test(uid) || !props.threadId) return;
-    let cancelled = false;
-    void supabase
+    const { data, error } = await supabase
       .from('message_reactions')
-      .select('message_id, emoji')
-      .eq('user_id', uid)
-      .eq('thread_id', props.threadId)
-      .then(({ data }) => {
-        if (cancelled || !data || data.length === 0) return;
-        setMyReactions((prev) => {
-          const next = { ...prev };
-          for (const r of data) {
-            if (r.message_id && r.emoji) next[String(r.message_id)] = String(r.emoji);
-          }
-          writeCachedJson(rxStorageKey, next, { debounceMs: 250 });
-          return next;
-        });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [props.userId, props.threadId, rxStorageKey]);
+      .select('user_id, message_id, emoji')
+      .eq('thread_id', props.threadId);
+    if (error || !data) return;
+    const countsByMsg: Record<string, Record<string, number>> = {};
+    const mine: Record<string, string> = {};
+    for (const r of data as Array<{ user_id?: string | null; message_id?: string | null; emoji?: string | null }>) {
+      const mid = r.message_id ? String(r.message_id) : '';
+      const emoji = r.emoji ? String(r.emoji) : '';
+      if (!mid || !emoji) continue;
+      if (!countsByMsg[mid]) countsByMsg[mid] = {};
+      countsByMsg[mid][emoji] = (countsByMsg[mid][emoji] ?? 0) + 1;
+      if (r.user_id === uid) {
+        mine[mid] = emoji;
+      }
+    }
+    setServerReactionCounts(countsByMsg);
+    setMyReactions((prev) => {
+      const merged = { ...prev, ...mine };
+      writeCachedJson(rxStorageKey, merged, { debounceMs: 250 });
+      return merged;
+    });
+  }, [props.threadId, props.userId, rxStorageKey]);
+
+  useEffect(() => {
+    setServerReactionCounts({});
+    void refreshThreadReactions();
+  }, [refreshThreadReactions]);
   const typingChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
 
   const onMarkReadRef = useRef(props.onMarkThreadRead);
@@ -1008,13 +1017,22 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         setPartnerTyping(Boolean(payload?.payload?.typing));
       }
     });
+    if (/^[0-9a-f-]{36}$/i.test(props.threadId)) {
+      ch.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'message_reactions', filter: `thread_id=eq.${props.threadId}` },
+        () => {
+          void refreshThreadReactions();
+        }
+      );
+    }
     ch.subscribe();
     typingChannelRef.current = ch;
     return () => {
       void supabase?.removeChannel(ch);
       typingChannelRef.current = null;
     };
-  }, [props.threadId, props.userId]);
+  }, [props.threadId, props.userId, refreshThreadReactions]);
 
   const broadcastTyping = (isTyping: boolean) => {
     if (!typingChannelRef.current) return;
@@ -1159,6 +1177,25 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
         });
       }
     }
+
+    setServerReactionCounts((prev) => {
+      const next = { ...prev };
+      const msgRx = { ...(next[msgId] ?? {}) };
+      if (prevMineRaw && msgRx[prevMineRaw]) {
+        const dec = msgRx[prevMineRaw] - 1;
+        if (dec <= 0) delete msgRx[prevMineRaw];
+        else msgRx[prevMineRaw] = dec;
+      } else if (prevMine && msgRx[prevMine]) {
+        const dec = msgRx[prevMine] - 1;
+        if (dec <= 0) delete msgRx[prevMine];
+        else msgRx[prevMine] = dec;
+      }
+      if (prevMine !== emoji) {
+        msgRx[emoji] = (msgRx[emoji] ?? 0) + 1;
+      }
+      next[msgId] = msgRx;
+      return next;
+    });
 
     setLocalMessages((prev) =>
       prev.map((m) => {
@@ -2661,7 +2698,9 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             );
           }
           const isMe = m.from === 'me';
-          const rxEntries = Object.entries(m.reactions ?? {}).filter(([, c]) => c > 0);
+          const effectiveReactions =
+            serverReactionCounts[m.id] !== undefined ? serverReactionCounts[m.id] : (m.reactions ?? {});
+          const rxEntries = Object.entries(effectiveReactions).filter(([, c]) => c > 0);
           const incomingLabel = m.actorName || m.senderName;
 
           return (

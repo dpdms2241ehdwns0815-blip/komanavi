@@ -424,11 +424,15 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const [joinedGroupRooms, setJoinedGroupRooms] = useState<CampusGroupRoom[]>([]);
   const groupMuteStorageKey = `komanavi_group_chat_mutes_v1_${props.uni}_${props.userId || 'guest'}`;
   const groupPinStorageKey = `komanavi_group_chat_pins_v1_${props.uni}_${props.userId || 'guest'}`;
+  const groupReadStorageKey = `komanavi_group_chat_reads_v1_${props.uni}_${props.userId || 'guest'}`;
   const [mutedGroupRoomIds, setMutedGroupRoomIds] = useState<string[]>(() =>
     readCachedJson<string[]>(groupMuteStorageKey, [])
   );
   const [pinnedGroupRoomIds, setPinnedGroupRoomIds] = useState<string[]>(() =>
     readCachedJson<string[]>(groupPinStorageKey, [])
+  );
+  const [groupReadAtMap, setGroupReadAtMap] = useState<Record<string, string>>(() =>
+    readCachedJson<Record<string, string>>(groupReadStorageKey, {})
   );
   useEffect(() => {
     setMutedGroupRoomIds(readCachedJson<string[]>(groupMuteStorageKey, []));
@@ -436,6 +440,42 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   useEffect(() => {
     setPinnedGroupRoomIds(readCachedJson<string[]>(groupPinStorageKey, []));
   }, [groupPinStorageKey]);
+  useEffect(() => {
+    setGroupReadAtMap(readCachedJson<Record<string, string>>(groupReadStorageKey, {}));
+  }, [groupReadStorageKey]);
+  const markGroupRoomRead = React.useCallback(
+    (roomId: string, latestIso?: string) => {
+      const nextIso = latestIso || new Date().toISOString();
+      setGroupReadAtMap((prev) => {
+        const curMs = prev[roomId] ? Date.parse(prev[roomId]) : 0;
+        const nextMs = Date.parse(nextIso);
+        if (!Number.isFinite(nextMs) || (Number.isFinite(curMs) && curMs >= nextMs)) return prev;
+        const next = { ...prev, [roomId]: nextIso };
+        writeCachedJson(groupReadStorageKey, next);
+        return next;
+      });
+    },
+    [groupReadStorageKey]
+  );
+  const unreadGroupIds = React.useMemo(() => {
+    const set = new Set<string>();
+    for (const room of joinedGroupRooms) {
+      if (!room.joined) continue;
+      const last = room.messages[room.messages.length - 1];
+      if (!last || last.isMe || last.msgType === 'system' || !last.createdAtIso) continue;
+      const msgMs = Date.parse(last.createdAtIso);
+      if (!Number.isFinite(msgMs)) continue;
+      const readMs = groupReadAtMap[room.id] ? Date.parse(groupReadAtMap[room.id]) : 0;
+      if (!Number.isFinite(readMs) || msgMs > readMs) {
+        set.add(room.id);
+      }
+    }
+    return set;
+  }, [groupReadAtMap, joinedGroupRooms]);
+  const hasUnreadGroups = React.useMemo(
+    () => Array.from(unreadGroupIds).some((id) => !mutedGroupRoomIds.includes(id)),
+    [mutedGroupRoomIds, unreadGroupIds]
+  );
   const toggleGroupRoomPin = (roomId: string) => {
     const nextPinned = pinnedGroupRoomIds.includes(roomId)
       ? pinnedGroupRoomIds.filter((id) => id !== roomId)
@@ -1544,7 +1584,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         <>
           <span className="relative">
             <CampusIcon name={communityIcons[id]} className={tab === id ? 'w-6 h-6 text-[var(--kn-brand)]' : 'w-6 h-6'} />
-            {id === 'talk' && (unreadCount > 0 || incomingRequests.some((r) => !seenRequestIds.includes(r.id))) && (
+            {id === 'talk' && (unreadCount > 0 || hasUnreadGroups || incomingRequests.some((r) => !seenRequestIds.includes(r.id))) && (
               <span aria-label="未読メッセージあり" className="absolute -right-1 top-0 w-2 h-2 rounded-full bg-[#F04452]" />
             )}
           </span>
@@ -1900,6 +1940,18 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             onJoinedRoomsChange={setJoinedGroupRooms}
             pinnedGroupRoomIds={pinnedGroupRoomIds}
             mutedGroupRoomIds={mutedGroupRoomIds}
+            unreadGroupIds={unreadGroupIds}
+            onRoomRead={markGroupRoomRead}
+            onOpenMemberProfile={(memberId, memberName) => {
+              const matched = props.profiles.find(
+                (p) => p.id === memberId || p.name.trim() === memberName.trim()
+              );
+              if (matched) {
+                openProfileSheet(matched);
+              } else {
+                props.onToast?.('このメンバーのコマ友プロフィールはまだ公開されていません');
+              }
+            }}
             onTogglePinGroupRoom={toggleGroupRoomPin}
             onToggleMuteGroupRoom={toggleGroupRoomMute}
             onRegisterRefresh={(fn) => {
@@ -2551,13 +2603,18 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           renderChrome={(close, part) => renderCommunityChrome('talk', close, part)}
           threads={props.threads.filter((t) => !deletedKthIds.includes(t.id))}
           groupRooms={joinedGroupRooms}
+          groupUnreadIds={unreadGroupIds}
           myName={props.myName || 'キャンパスメンバー'}
           myDoodleIdx={props.doodleIdx ?? 0}
+          myAvatarUrl={props.customPhotoUrl ?? props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
           pinnedGroupRoomIds={pinnedGroupRoomIds}
           mutedGroupRoomIds={mutedGroupRoomIds}
           onTogglePinGroupRoom={toggleGroupRoomPin}
           onToggleMuteGroupRoom={toggleGroupRoomMute}
           onOpenGroupRoom={(roomId) => {
+            const targetRoom = joinedGroupRooms.find((r) => r.id === roomId);
+            const last = targetRoom?.messages[targetRoom.messages.length - 1];
+            markGroupRoomRead(roomId, last?.createdAtIso);
             setInboxOpen(false);
             setActiveKthId(null);
             setKomaMainView('groups');
