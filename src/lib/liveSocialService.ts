@@ -26,6 +26,10 @@ import {
 import { formatChatBubbleTime } from '@/lib/chatTimestamp';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+
+// Tracks thread IDs whose updated_at we just touched in sendLiveKomaMessageRemote
+// so the resulting komatomo_threads UPDATE realtime echo does not trigger a full thread refetch.
+const recentlyTouchedKomaThreadUpdates = new Map<string, number>();
 import {
   computeStatusNoteRemainingMinutes,
   createStatusNoteExpiresAt,
@@ -467,7 +471,14 @@ export function subscribeUniversityRealtime(params: UniversityRealtimeParams): (
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'komatomo_threads', filter: `university_id=eq.${params.universityId}` },
-          () => {
+          (payload) => {
+            if (payload?.eventType === 'UPDATE') {
+              const updatedId = (payload?.new as { id?: string } | undefined)?.id;
+              const touchedAt = updatedId ? recentlyTouchedKomaThreadUpdates.get(updatedId) : undefined;
+              if (touchedAt && Date.now() - touchedAt < 3500) {
+                return;
+              }
+            }
             params.onKomaThreadChanged?.();
           }
         );
@@ -859,6 +870,13 @@ export async function sendLiveKomaMessageRemote(params: {
       .insert(insertPayload)
       .select('id')
       .single();
+    const touchNow = Date.now();
+    recentlyTouchedKomaThreadUpdates.set(params.threadId, touchNow);
+    if (recentlyTouchedKomaThreadUpdates.size > 40) {
+      for (const [tid, ts] of recentlyTouchedKomaThreadUpdates) {
+        if (touchNow - ts > 10_000) recentlyTouchedKomaThreadUpdates.delete(tid);
+      }
+    }
     void supabase
       .from('komatomo_threads')
       .update({ updated_at: new Date().toISOString() })

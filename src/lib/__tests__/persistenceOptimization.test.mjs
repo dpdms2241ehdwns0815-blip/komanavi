@@ -104,7 +104,7 @@ test('font bundle removal and debounced flush contracts are wired cleanly', () =
   assert.match(pageSrc, /flushPendingPersistedState/);
   assert.match(pageSrc, /addEventListener\('pagehide'/);
   assert.match(pageSrc, /addEventListener\('visibilitychange'/);
-  assert.match(pageSrc, /window\.setTimeout\(\(\) => \{\s*flushPendingPersistedState\(\);\s*\}, 500\)/);
+  assert.match(pageSrc, /window\.setTimeout\(\(\) => \{\s*flushPendingPersistedState\(\);\s*\}, 1500\)/);
 });
 
 test('localJsonCache serves repeated reads from memory, flushes debounced writes, and invalidates by prefix', () => {

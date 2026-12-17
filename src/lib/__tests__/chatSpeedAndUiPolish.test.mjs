@@ -106,3 +106,54 @@ test('ImageUploadPreviewModal, ClubManagerModal, and CircleBadgePicker maintain 
   const managerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/ClubManagerModal.tsx'), 'utf8');
   assert.ok(managerSrc.includes('role="switch"') && managerSrc.includes('#34C759'));
 });
+
+test('mergeThreadsWithOptimisticMessages preserves pending KomaTomo sends and avoids own-send refetch loop', async () => {
+  const { mergeThreadsWithOptimisticMessages } = await import('../chatEngine.ts');
+  const nowIso = new Date().toISOString();
+  const threadId = '33333333-3333-4333-8333-333333333333';
+  const confirmedId = '44444444-4444-4444-8444-444444444444';
+  const pendingId = '55555555-5555-4555-8555-555555555555';
+
+  const incoming = [
+    {
+      id: threadId,
+      messages: [
+        {
+          id: confirmedId,
+          from: 'them',
+          type: 'text',
+          text: 'hello',
+          time: 'たった今',
+          createdAtIso: nowIso,
+        },
+      ],
+    },
+  ];
+  const previous = [
+    {
+      id: threadId,
+      messages: [
+        ...incoming[0].messages,
+        {
+          id: pendingId,
+          from: 'me',
+          type: 'text',
+          text: 'my reply',
+          time: '送信中',
+          createdAtIso: nowIso,
+          deliveryStatus: 'sending',
+        },
+      ],
+    },
+  ];
+
+  const merged = mergeThreadsWithOptimisticMessages(incoming, previous);
+  assert.equal(merged[0].messages.length, 2, 'Optimistic KomaTomo message must not be wiped by stale refetch');
+  assert.equal(merged[0].messages[1].id, pendingId);
+
+  const liveHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useUniversityLiveSocial.ts'), 'utf8');
+  assert.ok(liveHookSrc.includes('mergeThreadsWithOptimisticMessages'));
+
+  const liveSocialSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/liveSocialService.ts'), 'utf8');
+  assert.ok(liveSocialSrc.includes('recentlyTouchedKomaThreadUpdates'));
+});

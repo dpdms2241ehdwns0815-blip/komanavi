@@ -22,6 +22,7 @@ import {
   mergeKomaProfilesState,
 } from '@/lib/socialStateMerge';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { mergeThreadsWithOptimisticMessages } from '@/lib/chatEngine';
 import { reconcileThreadReadState, type DmThreadPrefs, type RoomReadWatermark } from '@/lib/unreadState';
 import type { FriendNote, KomaProfile, KomaThread, PostItem, UniversityName } from '@/types/komanavi';
 
@@ -68,16 +69,17 @@ export function useUniversityLiveSocial({
       ? import('@/data/seed')
       : Promise.resolve(null);
 
+    const mergeAndReconcileKomaThreads = (threads: KomaThread[], previousThreads: KomaThread[]) =>
+      reconcileThreadReadState({
+        threads: mergeThreadsWithOptimisticMessages(threads, previousThreads),
+        watermarks: komaWatermarksRef.current,
+        deletedIds: komaPrefsRef.current.deleted,
+        mutedIds: komaPrefsRef.current.muted,
+        blockedIds: blockedAuthorsRef.current,
+      });
+
     const applyKomaThreads = (threads: KomaThread[]) => {
-      setKomaThreads(
-        reconcileThreadReadState({
-          threads,
-          watermarks: komaWatermarksRef.current,
-          deletedIds: komaPrefsRef.current.deleted,
-          mutedIds: komaPrefsRef.current.muted,
-          blockedIds: blockedAuthorsRef.current,
-        })
-      );
+      setKomaThreads((prev) => mergeAndReconcileKomaThreads(threads, prev));
     };
 
     const refreshLiveSocial = async () => {
@@ -181,13 +183,7 @@ export function useUniversityLiveSocial({
           if (preserveQaDemo && seedMod) {
             setKomaThreads((prev) => {
               const merged = mergeQaDemoById(liveThreads, prev.length > 0 ? prev : seedMod.INITIAL_KOMA_THREADS);
-              return reconcileThreadReadState({
-                threads: merged,
-                watermarks: komaWatermarksRef.current,
-                deletedIds: komaPrefsRef.current.deleted,
-                mutedIds: komaPrefsRef.current.muted,
-                blockedIds: blockedAuthorsRef.current,
-              });
+              return mergeAndReconcileKomaThreads(merged, prev);
             });
             return;
           }

@@ -40,7 +40,11 @@ import { useUserAccountStore, userAccountStore } from '@/stores/userAccountStore
 import { buildCampusDataForUniversity, useTimetableCatalogStore } from '@/stores/timetableCatalogStore';
 import { useCommunityFeedStore } from '@/stores/communityFeedStore';
 import { readCachedJson, invalidateCachedStoragePrefix, writeCachedJson } from '@/lib/localJsonCache';
-import { generateClientMessageUuid, reconcileOptimisticChatMessages } from '@/lib/chatEngine';
+import {
+  generateClientMessageUuid,
+  mergeThreadsWithOptimisticMessages,
+  reconcileOptimisticChatMessages,
+} from '@/lib/chatEngine';
 import { buildChatSystemEventText } from '@/lib/chatMessageEnvelope';
 import { sortMessagesChronologically } from '@/lib/threadSort';
 import { parseFriendInvitePayload } from '@/lib/appUrl';
@@ -2420,9 +2424,9 @@ function KomaNaviAppPageInner() {
         void fetchIncomingIcebreakerRequests(sessionUserId).then(setIncomingIcebreakerRequests);
         void fetchLiveKomaThreads(getUniversityId(uni), sessionUserId).then((liveThreads) => {
           if (liveThreads.length === 0) return;
-          setKomaThreads(
+          setKomaThreads((prev) =>
             reconcileThreadReadState({
-              threads: liveThreads,
+              threads: mergeThreadsWithOptimisticMessages(liveThreads, prev),
               watermarks: komaWatermarksRef.current,
               deletedIds: komaPrefsRef.current.deleted,
               mutedIds: komaPrefsRef.current.muted,
@@ -3122,11 +3126,11 @@ function KomaNaviAppPageInner() {
         komaShowGender,
         komaShowFaculty,
         komaShowGrade,
-        dmThreads,
+        dmThreads: dmThreads.map((t) => (t.messages.length > 25 ? { ...t, messages: t.messages.slice(-25) } : t)),
         selectedCampus,
         campusData,
         komaProfiles,
-        komaThreads,
+        komaThreads: komaThreads.map((t) => (t.messages.length > 25 ? { ...t, messages: t.messages.slice(-25) } : t)),
         myKonomiCards,
         mySpecs,
         myPhotos,
@@ -3138,7 +3142,7 @@ function KomaNaviAppPageInner() {
     }
     persistTimerRef.current = window.setTimeout(() => {
       flushPendingPersistedState();
-    }, 500);
+    }, 1500);
     return () => {
       if (persistTimerRef.current !== null) {
         window.clearTimeout(persistTimerRef.current);

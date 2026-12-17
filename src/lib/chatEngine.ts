@@ -18,7 +18,7 @@ export interface EngineChatMessageLike {
   id?: string;
   from: 'me' | 'them' | 'system';
   senderName?: string;
-  text: string;
+  text?: string;
   time?: string;
   createdAtIso?: string | null;
   deliveryStatus?: ChatDeliveryStatus;
@@ -225,10 +225,32 @@ export function hasRecentSystemNotice(
 
   return tail.some((m) => {
     const isSys = m.from === 'system' || m.msgType === 'system';
-    if (!isSys || m.text.trim() !== clean) return false;
+    if (!isSys || (m.text ?? '').trim() !== clean) return false;
     const ts = getChatMessageTimestampMs(m, refNowMs);
     if (ts > 0 && refNowMs - ts > withinMs) return false;
     return true;
+  });
+}
+
+/**
+ * Reconciles incoming thread snapshots against existing local threads so
+ * recently sent optimistic messages (`'sending'` / recent `'sent'`) are never
+ * wiped out when a realtime refetch resolves before server catch-up.
+ */
+export function mergeThreadsWithOptimisticMessages<
+  T extends { id: string; messages: readonly M[] },
+  M extends EngineChatMessageLike,
+>(incomingThreads: readonly T[], previousThreads: readonly T[]): T[] {
+  if (previousThreads.length === 0) return incomingThreads as T[];
+  const prevById = new Map(previousThreads.map((t) => [t.id, t]));
+  return incomingThreads.map((incoming) => {
+    const existing = prevById.get(incoming.id);
+    if (!existing || existing.messages.length === 0) return incoming;
+    const mergedMessages = reconcileOptimisticChatMessages(incoming.messages, existing.messages);
+    return {
+      ...incoming,
+      messages: mergedMessages,
+    };
   });
 }
 
