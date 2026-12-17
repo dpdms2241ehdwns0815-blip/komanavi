@@ -13,7 +13,6 @@ import {
   hasTimetableColorConflict,
   normalizeGradeForUni,
   normalizeTimetableColorIdx,
-  OFFICIAL_BOARDS,
   pickDistinctDayColor,
 } from '@/data/constants';
 import { type CourseCatalogItem } from '@/data/courseCatalog';
@@ -28,6 +27,7 @@ import {
 import { useAccountCleanup } from '@/hooks/useAccountCleanup';
 import { useAppShellPreferences } from '@/hooks/useAppShellPreferences';
 import { useAuthSession } from '@/hooks/useAuthSession';
+import { useBoardAndSafetyActions } from '@/hooks/useBoardAndSafetyActions';
 import { useDelayedLoading } from '@/hooks/useDelayedLoading';
 import { useChapterSwipe } from '@/hooks/useChapterSwipe';
 import { subscribeVisualViewportHeight } from '@/lib/visualViewport';
@@ -51,26 +51,18 @@ import { buildChatSystemEventText } from '@/lib/chatMessageEnvelope';
 import { sortMessagesChronologically } from '@/lib/threadSort';
 import { parseFriendInvitePayload } from '@/lib/appUrl';
 import { courseSlotsOverlap, getCourseCoveredPeriods } from '@/lib/timetableSpan';
-import { cycleFleaPostStatus } from '@/lib/boardPostMeta';
 import { syncAndroidDeviceSystemFont } from '@/lib/nativeDeviceFont';
 import {
   applyHiddenPostIds,
-  blockAuthorRemote,
-  blockPostAuthorRemote,
-  clearBlockedAuthorsRemote,
   createOrGetLiveKomaThread,
   fetchLiveBoardPosts,
-  fetchBlockedAuthorsRemote,
   fetchLiveKomaThreads,
   loadHiddenPostIds,
   markLiveOneTimePhotoOpenedRemote,
-  saveHiddenPostIds,
   sendLiveKomaMessageRemote,
   syncKomaPhotosToStorage,
   uploadImageToBucket,
   syncUserRankExpRemote,
-  unblockUserRemote,
-  updatePostFleaStatusRemote,
   upsertLiveKomaProfile,
   upsertMyStatusNoteRemote,
 } from '@/lib/liveSocialService';
@@ -89,7 +81,6 @@ import {
   applyRemoteOfficialAccount,
   saveRemoteIdentityProfile,
   submitRemoteCourseReview,
-  submitRemoteTakedownReport,
 } from '@/lib/komanaviService';
 import { FIRST_RELEASE_FEATURE_FLAGS, getCurrentSemester, isAdsEnabled, isIapEnabled } from '@/config/appMode';
 import {
@@ -127,13 +118,10 @@ import {
 } from '@/lib/media/mediaUploadClient';
 import { prewarmPublicImagesFromDisk } from '@/lib/media/publicImageCache';
 import {
-  addRemotePostComment,
   addRemoteTimetableCourse,
   clearDeviceIndexedDbCaches,
   clearPersistedState,
   createRemoteChatRoom,
-  createRemoteMinorBoard,
-  createRemotePost,
   deleteAllInAppNotificationsRemote,
   deleteInAppNotificationRemote,
   deleteRemoteCourseReview,
@@ -158,10 +146,7 @@ import {
   sendRemoteDmMessage,
   subscribeRemoteDmRoomMessages,
   sendRemoteDmSystemEvent,
-  setRemoteBoardFavorite,
-  setRemotePostLike,
   submitRemotePostReport,
-  submitSupportTicket,
   toggleRemoteKomaLike,
   updateRemoteTimetableCourse,
   updateRemoteUserSettings,
@@ -181,8 +166,6 @@ import {
   saveGuestSessionState,
 } from '@/lib/guestSession';
 import {
-  deleteGuestBoardComment,
-  deleteGuestBoardPost,
   fetchGuestBoardList,
 } from '@/lib/guestBoardService';
 import { GuestEntryPopup, type GuestEntryPopupVariant } from '@/components/GuestEntryPopup';
@@ -194,9 +177,7 @@ import {
 import { useGuestMigration } from '@/hooks/useGuestMigration';
 import {
   MINI_BOARD_SYNC_EVENT,
-  encodeMiniBoardTicketDetail,
   loadMiniBoardApplications,
-  type MiniBoardMetaRecord,
 } from '@/lib/miniBoardSystem';
 import {
   DEMO_DM_THREAD_IDS,
@@ -214,10 +195,8 @@ import {
   stripDemoPinsFromCampusData,
 } from '@/data/seedCore';
 import {
-  computeBoardReplyDelayMs,
   computeReadDelayMs,
   computeTypingDelayMs,
-  generateQaBoardComment,
   generateQaDmReply,
   generateQaKomaReply,
 } from '@/lib/qaLiveSimulation';
@@ -1788,6 +1767,61 @@ function KomaNaviAppPageInner() {
       setPosts((prev) => applyHiddenPostIds(prev, loaded));
     }
   }, [hiddenPostsScope, setPosts]);
+
+  const {
+    handleBlockAuthor,
+    handleUnblockAuthor,
+    handleBlockDmUser,
+    handleBlockKomaProfile,
+    handleUnblockKomaProfile,
+    handleKomaSafetyReport,
+    handleClearBlockedAuthors,
+    handleSubmitTakedownReport,
+    handleSelectBoardFromDrawer,
+    handleToggleBoardFav,
+    handleCreateMiniBoard,
+    handleSubmitMiniBoardRequest,
+    handleRenameMiniBoard,
+    handleTogglePostLike,
+    handleCycleFleaStatus,
+    handleReportPost,
+    handleOpenPostView,
+    handleVoteComment,
+    handleAddComment,
+    handleCreatePost,
+    handleHidePost,
+    handleDeletePost,
+    handleDeleteComment,
+    handleRestoreHiddenPosts,
+  } = useBoardAndSafetyActions({
+    sessionUserId,
+    isGuest,
+    uni,
+    email,
+    nickname,
+    exp,
+    peerDriftPts,
+    userStrikes,
+    accountRoleMode,
+    allowQaLocalDemo,
+    offlineQueueScope,
+    hiddenPostsScope,
+    posts,
+    boardDirectory,
+    blockedAuthors,
+    sessionUserIdRef,
+    hiddenPostIdsRef,
+    tutorialLiveRef,
+    requireAuthGate,
+    showToast,
+    setPosts,
+    setBoardDirectory,
+    setBlockedAuthors,
+    setBlockedAnonPostIds,
+    setHiddenPostIds,
+    setExp,
+    setNotifications,
+  });
 
   const suppressEntryPopupOnLogoutRef = useRef(false);
 
@@ -3718,73 +3752,8 @@ function KomaNaviAppPageInner() {
                     window.setTimeout(() => setActiveDmId(localRoomId), 160);
                     return true;
                   }}
-                  onBlockAuthor={(authorLabel, meta) => {
-                    if (!sessionUserId) {
-                      if (IS_DEMO_SEED_ENABLED && !isGuest) {
-                        if (meta?.isAnon || authorLabel === '匿名') {
-                          if (meta?.postId) {
-                            const targetId = meta.postId;
-                            setBlockedAnonPostIds((prev) => (prev.includes(targetId) ? prev : [...prev, targetId]));
-                          }
-                          return;
-                        }
-                        const localKey = meta?.authorId || authorLabel;
-                        setBlockedAuthors((prev) => (prev.includes(localKey) ? prev : [...prev, localKey]));
-                        return;
-                      }
-                      showToast('ログイン状態を確認できません。再ログインしてからブロックしてください。');
-                      return;
-                    }
-                    if (meta?.isAnon || authorLabel === '匿名') {
-                      const targetPostId = meta?.postId;
-                      if (!targetPostId) return;
-                      const captureUid = sessionUserId;
-                      setBlockedAnonPostIds((prev) => (prev.includes(targetPostId) ? prev : [...prev, targetPostId]));
-                      if (UUID_RE.test(targetPostId)) {
-                        void blockPostAuthorRemote(targetPostId)
-                          .then(async () => {
-                            if (sessionUserIdRef.current !== captureUid) return;
-                            const latestBlocked = await fetchBlockedAuthorsRemote(captureUid);
-                            if (sessionUserIdRef.current === captureUid && latestBlocked.length > 0) {
-                              setBlockedAuthors((prev) => Array.from(new Set([...prev, ...latestBlocked])));
-                            }
-                          })
-                          .catch((error) => {
-                            setBlockedAnonPostIds((prev) => prev.filter((id) => id !== targetPostId));
-                            showToast(error instanceof Error ? error.message : 'ブロックを保存できませんでした');
-                          });
-                      }
-                      return;
-                    }
-                    const blockKey = meta?.authorId && UUID_RE.test(meta.authorId) ? meta.authorId : authorLabel;
-                    setBlockedAuthors((prev) => (prev.includes(blockKey) ? prev : [...prev, blockKey]));
-                    void blockAuthorRemote(
-                      sessionUserId,
-                      getUniversityId(uni),
-                      authorLabel,
-                      meta?.authorId ?? undefined
-                    ).catch((error) => {
-                      setBlockedAuthors((prev) => prev.filter((label) => label !== blockKey));
-                      showToast(error instanceof Error ? error.message : 'ブロックを保存できませんでした');
-                    });
-                  }}
-                  onUnblockAuthor={async (authorKey) => {
-                    let removed = false;
-                    setBlockedAuthors((prev) => {
-                      removed = prev.includes(authorKey);
-                      return prev.filter((id) => id !== authorKey);
-                    });
-                    if (!sessionUserId) return true;
-                    const ok = await unblockUserRemote(authorKey, sessionUserId);
-                    if (!ok) {
-                      if (removed) {
-                        setBlockedAuthors((prev) => (prev.includes(authorKey) ? prev : [...prev, authorKey]));
-                      }
-                      showToast('ブロック解除に失敗しました。もう一度試してください');
-                      return false;
-                    }
-                    return true;
-                  }}
+                  onBlockAuthor={handleBlockAuthor}
+                  onUnblockAuthor={handleUnblockAuthor}
                   onOpenCourseSearch={(q) => {
                     setCourseSearchQuery(q ?? '');
                     setCourseSearchTargetCode(null);
@@ -3804,671 +3773,22 @@ function KomaNaviAppPageInner() {
                     setCourseSearchTargetProfessor(profName);
                     setCourseSearchOpen(true);
                   }}
-                  onSelectBoardFromDrawer={(name) => {
-                    setBoardDirectory((prev) => {
-                      const idx = prev.findIndex((b) => b.name === name);
-                      if (idx <= 0) return prev;
-                      const copy = [...prev];
-                      const [moved] = copy.splice(idx, 1);
-                      copy.unshift(moved);
-                      return copy;
-                    });
-                  }}
-                  onToggleBoardFav={(id) => {
-                    if (typeof window !== 'undefined') {
-                      try {
-                        window.localStorage.setItem('komanavi_board_fav_touched_v1', '1');
-                      } catch {}
-                    }
-                    const target = boardDirectory.find((b) => b.id === id);
-                    const nextFav = target ? !target.fav : true;
-                    setBoardDirectory((prev) => {
-                      if (prev.some((b) => b.id === id)) {
-                        return prev.map((b) => (b.id === id ? { ...b, fav: nextFav } : b));
-                      }
-                      const fallbackName = id.startsWith('official_')
-                        ? id.slice('official_'.length)
-                        : id.startsWith('board_')
-                          ? id.slice('board_'.length)
-                          : '';
-                      if (!fallbackName) return prev;
-                      return [
-                        ...prev,
-                        {
-                          id,
-                          name: fallbackName,
-                          minor: !(OFFICIAL_BOARDS as readonly string[]).includes(fallbackName),
-                          fav: nextFav,
-                        },
-                      ];
-                    });
-                    if (sessionUserId && UUID_RE.test(id)) {
-                      void setRemoteBoardFavorite(sessionUserId, id, nextFav);
-                    }
-                  }}
-                  onCreateMiniBoard={(name, meta?: MiniBoardMetaRecord) => {
-                    const tempId = meta?.boardId || `bm_${Date.now()}`;
-                    setBoardDirectory((prev) => [
-                      {
-                        id: tempId,
-                        name,
-                        minor: true,
-                        fav: true,
-                        ...(meta ? {
-                          slug: meta.slug,
-                          description: meta.description,
-                          category: meta.category,
-                          visibility: meta.visibility,
-                          memberOnly: meta.memberOnly,
-                          privateMemberView: meta.privateMemberView,
-                          managerId: meta.managerId,
-                          managerName: meta.managerName,
-                          createdAt: meta.createdAt,
-                        } : {}),
-                      },
-                      ...prev.filter((b) => b.name !== name),
-                    ]);
-                    setExp((v) => v + 15);
-                    if (sessionUserId) {
-                      void createRemoteMinorBoard(uni, sessionUserId, name, meta?.slug).then((created) => {
-                        if (!created) return;
-                        setBoardDirectory((prev) => prev.map((b) => (b.id === tempId ? { ...b, ...created } : b)));
-                      });
-                    }
-                  }}
-                  onSubmitMiniBoardRequest={(appRecord) => {
-                    void submitSupportTicket({
-                      userId: sessionUserId,
-                      uni,
-                      email: email || null,
-                      category: 'feature',
-                      subject: `[ミニ板開設] ${appRecord.name} (/mini/${appRecord.slug})`,
-                      detail: encodeMiniBoardTicketDetail(appRecord),
-                    });
-                  }}
-                  onRenameMiniBoard={(oldName, newName) => {
-                    setBoardDirectory((prev) =>
-                      prev.map((b) => (b.name === oldName ? { ...b, name: newName } : b))
-                    );
-                    setPosts((prev) =>
-                      prev.map((p) => (p.board === oldName ? { ...p, board: newName } : p))
-                    );
-                  }}
-                  onTogglePostLike={(id) => {
-                    const existing = posts.find((p) => p.id === id);
-                    const nextLiked = existing ? !existing.liked : true;
-                    setPosts((prev) =>
-                      prev.map((p) => {
-                        if (p.id !== id) return p;
-                        if (nextLiked) setExp((v) => v + 2);
-                        return { ...p, liked: nextLiked, likes: Math.max(0, p.likes + (nextLiked ? 1 : -1)) };
-                      })
-                    );
-                    if (sessionUserId && UUID_RE.test(id)) {
-                      void setRemotePostLike(id, sessionUserId, nextLiked);
-                    }
-                  }}
-                  onCycleFleaStatus={(postId) => {
-                    const target = posts.find((p) => p.id === postId);
-                    if (!target || !target.isMine) return;
-                    const prevStatus = target.fleaStatus ?? '募集中';
-                    const nextFlea = cycleFleaPostStatus(prevStatus);
-                    setPosts((prev) =>
-                      prev.map((p) => (p.id === postId ? { ...p, fleaStatus: nextFlea } : p))
-                    );
-                    if (sessionUserId && UUID_RE.test(postId)) {
-                      void updatePostFleaStatusRemote(postId, nextFlea).then((ok) => {
-                        if (ok) return;
-                        setPosts((prev) =>
-                          prev.map((p) => (p.id === postId ? { ...p, fleaStatus: prevStatus } : p))
-                        );
-                        showToast('ステータスを更新できませんでした');
-                      });
-                    }
-                  }}
-                  onReportPost={(id) => {
-                    const previousPost = posts.find((post) => post.id === id);
-                    if (previousPost?.isMine) return;
-                    if (!sessionUserId) {
-                      showToast('ログイン状態を確認できません。再ログインしてから通報してください。');
-                      return;
-                    }
-                    setPosts((prev) =>
-                      prev.map((p) => {
-                        if (p.id !== id || p.reportedByMe || p.isMine) return p;
-                        const nextRep = p.reports + 1;
-                        const blinded = nextRep >= 3;
-                        return { ...p, reportedByMe: true, reports: nextRep, blinded };
-                      })
-                    );
-                    if (UUID_RE.test(id)) {
-                      void submitRemotePostReport(id, sessionUserId).then((res) => {
-                        if (!res) throw new Error('通報を保存できませんでした。再試行してください。');
-                        setPosts((prev) =>
-                          prev.map((p) =>
-                            p.id === id ? { ...p, reports: res.reportCount, blinded: res.blinded } : p
-                          )
-                        );
-                      }).catch((error) => {
-                        setPosts((prev) => prev.map((post) => post.id === id ? {
-                          ...post,
-                          reportedByMe: previousPost?.reportedByMe ?? false,
-                          reports: previousPost?.reports ?? Math.max(0, post.reports - 1),
-                          blinded: previousPost?.blinded ?? false,
-                        } : post));
-                        showToast(error instanceof Error ? error.message : '通報を保存できませんでした。もう一度試してください');
-                      });
-                    }
-                  }}
-                  onOpenPostView={(postId) => {
-                    setPosts((prev) =>
-                      prev.map((p) => (p.id === postId ? { ...p, views: (p.views ?? p.likes * 10 + p.comments.length * 14) + 1 } : p))
-                    );
-                  }}
-                  onVoteComment={(postId, commentId, dir) => {
-                    setPosts((prev) =>
-                      prev.map((p) => {
-                        if (p.id !== postId) return p;
-                        return {
-                          ...p,
-                          comments: p.comments.map((c) => {
-                            if (c.id !== commentId) return c;
-                            const prevVote = c.myVote ?? null;
-                            let up = c.upvotes ?? 0;
-                            let down = c.downvotes ?? 0;
-                            if (prevVote === 'up') up = Math.max(0, up - 1);
-                            if (prevVote === 'down') down = Math.max(0, down - 1);
-                            const nextVote = prevVote === dir ? null : dir;
-                            if (nextVote === 'up') up += 1;
-                            if (nextVote === 'down') down += 1;
-                            return { ...c, upvotes: up, downvotes: down, myVote: nextVote };
-                          }),
-                        };
-                      })
-                    );
-                  }}
-                  onAddComment={(postId, text, replyToLabel) => {
-                    if (!sessionUserId && isGuest) {
-                      requireAuthGate(
-                        '掲示板へのコメントには在学生認証（.ac.jp）が必要です。',
-                        '在学生認証が必要です'
-                      );
-                      return;
-                    }
-                    const tempId = `c_${Date.now()}`;
-                    const formattedBody = replyToLabel ? `@${replyToLabel} ${text}` : text;
-                    const myRankLabel = formatCommunityRankLabel(exp, uni, peerDriftPts);
-                    const targetPost = posts.find((x) => x.id === postId);
-                    const nowIso = new Date().toISOString();
-                    // Compute OP/anonymous index synchronously from current posts snapshot
-                    // before calling setPosts (avoids React 19 batched updater mutation race).
-                    const computedIsOp = Boolean(targetPost?.isMine);
-                    const prevMyAnonIndex = targetPost?.myAnonIndex;
-                    const maxAnon = (targetPost?.comments ?? []).reduce(
-                      (mx, c) => Math.max(mx, c.anonNum ?? 0),
-                      0
-                    );
-                    const computedAnonNum = computedIsOp ? undefined : (prevMyAnonIndex ?? maxAnon + 1);
-                    const computedLabel = computedIsOp ? '匿名 · 主' : `匿名${computedAnonNum}`;
-                    const remoteAnonLabel = computedIsOp ? '主' : computedLabel;
-                    const captureUserId = sessionUserId;
-                    if (targetPost && !targetPost.isMine) {
-                      setNotifications((prev) => [
-                        {
-                          id: `notif_comment_${Date.now()}`,
-                          kind: 'reply',
-                          title: `「${targetPost.board}」の投稿にコメントしました`,
-                          body: text.slice(0, 60),
-                          time: 'たった今',
-                          createdAtIso: nowIso,
-                          read: true,
-                          targetTab: 0,
-                          targetPostId: postId,
-                        },
-                        ...prev.slice(0, 29),
-                      ]);
-                    }
-                    setPosts((prev) =>
-                      prev.map((p) => {
-                        if (p.id !== postId) return p;
-                        if (computedIsOp) {
-                          return {
-                            ...p,
-                            comments: [
-                              ...p.comments,
-                              {
-                                id: tempId,
-                                author: '匿名 · 主',
-                                authorRankBadge: myRankLabel,
-                                isOp: true,
-                                isMine: true,
-                                ...(replyToLabel ? { replyToLabel } : {}),
-                                text,
-                                time: 'たった今',
-                                createdAtIso: nowIso,
-                              },
-                            ],
-                          };
-                        }
-                        return {
-                          ...p,
-                          myAnonIndex: computedAnonNum,
-                          comments: [
-                            ...p.comments,
-                            {
-                              id: tempId,
-                              author: computedLabel,
-                              authorRankBadge: myRankLabel,
-                              anonNum: computedAnonNum,
-                              isMine: true,
-                              ...(replyToLabel ? { replyToLabel } : {}),
-                              text,
-                              time: 'たった今',
-                              createdAtIso: nowIso,
-                            },
-                          ],
-                        };
-                      })
-                    );
-                    setExp((v) => v + 5);
-                    if (captureUserId && UUID_RE.test(postId)) {
-                      const rollbackOptimisticComment = () => {
-                        setPosts((prev) =>
-                          prev.map((p) =>
-                            p.id === postId
-                              ? {
-                                  ...p,
-                                  myAnonIndex: prevMyAnonIndex,
-                                  comments: p.comments.filter((c) => c.id !== tempId),
-                                }
-                              : p
-                          )
-                        );
-                        setExp((v) => Math.max(0, v - 5));
-                        if (sessionUserIdRef.current === captureUserId) {
-                          showToast('コメントを送信できませんでした。もう一度試してください');
-                        }
-                      };
-                      void addRemotePostComment({
-                        postId,
-                        userId: captureUserId,
-                        isAnonymous: true,
-                        anonLabel: remoteAnonLabel,
-                        body: formattedBody,
-                      })
-                        .then((created) => {
-                          if (!created || sessionUserIdRef.current !== captureUserId) {
-                            rollbackOptimisticComment();
-                            return;
-                          }
-                          setPosts((prev) =>
-                            prev.map((p) =>
-                              p.id === postId
-                                ? {
-                                    ...p,
-                                    comments: p.comments.map((c) =>
-                                      c.id === tempId ? { ...c, id: created.id } : c
-                                    ),
-                                  }
-                                : p
-                            )
-                          );
-                        })
-                        .catch(() => {
-                          rollbackOptimisticComment();
-                        });
-                    } else if (
-                      shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) &&
-                      !UUID_RE.test(postId) &&
-                      !tutorialLiveRef.current &&
-                      targetPost &&
-                      !targetPost.isMine
-                    ) {
-                      window.setTimeout(() => {
-                        const sim = generateQaBoardComment(
-                          targetPost.title,
-                          text,
-                          false,
-                          targetPost.comments
-                        );
-                        setPosts((prev) =>
-                          prev.map((p) =>
-                            p.id === postId
-                              ? {
-                                  ...p,
-                                  comments: [
-                                    ...p.comments,
-                                    {
-                                      id: `c_qa_${Date.now()}`,
-                                      author: sim.isOp ? '主' : (sim.replyAuthor || `匿名${p.comments.length + 1}`),
-                                      authorRankBadge: sim.isOp ? targetPost.authorRankBadge : (sim.replyBadge || 'Lv.8 3回生'),
-                                      isOp: sim.isOp,
-                                      text: sim.text,
-                                      time: 'たった今',
-                                      createdAtIso: new Date().toISOString(),
-                                      upvotes: 1,
-                                      downvotes: 0,
-                                    },
-                                  ],
-                                }
-                              : p
-                          )
-                        );
-                        setNotifications((prev) => [
-                          {
-                            id: `notif_qa_c_${Date.now()}`,
-                            kind: 'reply',
-                            title: `「${targetPost.title.slice(0, 18)}…」に${sim.isOp ? '主' : (sim.replyAuthor || '学内メンバー')}から返信`,
-                            body: sim.text.slice(0, 60),
-                            time: 'たった今',
-                            createdAtIso: new Date().toISOString(),
-                            read: false,
-                            targetTab: 0,
-                            targetPostId: postId,
-                          },
-                          ...prev.slice(0, 29),
-                        ]);
-                      }, computeBoardReplyDelayMs());
-                    }
-                  }}
-                  onCreatePost={async (board, anon, title, body, fleaSpot, media, fleaSpotCoords) => {
-                    if (userStrikes >= 3) {
-                      showToast('規約違反の警告が3回に達したため、一時的に投稿できません');
-                      return false;
-                    }
-                    const rankLabel = formatCommunityRankLabel(exp, uni, peerDriftPts);
-                    const tempId = `p_${Date.now()}`;
-                    const postCreatedIso = new Date().toISOString();
-                    const cleanImages = media?.images && media.images.length > 0 ? media.images : undefined;
-                    const cleanEmbedUrl = media?.embedUrl ?? null;
-                    const cleanCourseTag = media?.courseTag?.trim() || undefined;
-                    const isFleaBoard = board === 'フリマ・譲ります';
-                    const resolvedFleaSpot = isFleaBoard ? (fleaSpot?.trim() || '正門前') : undefined;
-                    const resolvedFleaCoords = isFleaBoard ? (fleaSpotCoords ?? null) : null;
-                    const resolvedFleaPrice =
-                      isFleaBoard && typeof media?.fleaPrice === 'number' && Number.isFinite(media.fleaPrice) && media.fleaPrice >= 0
-                        ? Math.floor(media.fleaPrice)
-                        : null;
-                    const effectiveAnon = !sessionUserId && isGuest ? true : anon;
-                    if (!sessionUserId && isGuest) {
-                      requireAuthGate(
-                        isFleaBoard
-                          ? 'フリマ・譲りますの利用には在学生認証（.ac.jp）が必要です。'
-                          : '掲示板への投稿には在学生認証（.ac.jp）が必要です。',
-                        '在学生認証が必要です'
-                      );
-                      return false;
-                    }
-                    const targetBoard = boardDirectory.find((b) => b.name === board);
-                    if (sessionUserId && isSupabaseConfigured && !allowQaLocalDemo && (!targetBoard || !UUID_RE.test(targetBoard.id))) {
-                      return false;
-                    }
-                    const shouldPersistRemote = Boolean(sessionUserId && targetBoard && UUID_RE.test(targetBoard.id));
-                    const captureUserId = sessionUserId;
-                    setPosts((prev) => [
-                      {
-                        id: tempId,
-                        board,
-                        author: effectiveAnon ? '匿名' : `${nickname || (isGuest ? 'ゲストユーザー' : 'ゲスト')}`,
-                        authorRankBadge: rankLabel,
-                        isObOg: accountRoleMode === 'obog',
-                        anon: effectiveAnon,
-                        isMine: true,
-                        time: 'たった今',
-                        createdAtIso: postCreatedIso,
-                        createdMinutesAgo: 0,
-                        title,
-                        body,
-                        ...(cleanCourseTag ? { courseTag: cleanCourseTag } : {}),
-                        ...(cleanImages ? { images: cleanImages } : {}),
-                        ...(cleanEmbedUrl ? { embedUrl: cleanEmbedUrl } : {}),
-                        likes: 0,
-                        liked: false,
-                        reports: 0,
-                        reportedByMe: false,
-                        blinded: false,
-                        hidden: false,
-                        ...(isFleaBoard
-                          ? {
-                              fleaStatus: '募集中' as const,
-                              fleaSpot: resolvedFleaSpot ?? '正門前',
-                              ...(resolvedFleaCoords ? { fleaSpotCoords: resolvedFleaCoords } : {}),
-                              ...(resolvedFleaPrice !== null ? { fleaPrice: resolvedFleaPrice } : {}),
-                            }
-                          : {}),
-                        comments: [],
-                      },
-                      ...prev.filter((post) => post.id !== tempId),
-                    ]);
-                    let resolvedQaPostId = tempId;
-                    setExp((v) => v + 20);
-                    if (shouldPersistRemote && captureUserId && targetBoard) {
-                      let created: { id: string } | null = null;
-                      try {
-                        created = await createRemotePost({
-                          uni,
-                          userId: captureUserId,
-                          boardId: targetBoard.id,
-                          isAnonymous: anon,
-                          title,
-                          body,
-                          ...(cleanCourseTag ? { courseTag: cleanCourseTag } : {}),
-                          images: cleanImages,
-                          embedUrl: cleanEmbedUrl,
-                          ...(isFleaBoard
-                            ? {
-                                fleaStatus: '募集中' as const,
-                                fleaSpot: resolvedFleaSpot ?? '正門前',
-                                fleaSpotCoords: resolvedFleaCoords,
-                                fleaPrice: resolvedFleaPrice,
-                              }
-                            : {}),
-                        });
-                      } catch {
-                        created = null;
-                      }
-                      if (!created || sessionUserIdRef.current !== captureUserId) {
-                        setPosts((prev) => prev.filter((post) => post.id !== tempId));
-                        setExp((v) => Math.max(0, v - 20));
-                        if (sessionUserIdRef.current === captureUserId) {
-                          showToast('投稿を保存できませんでした。もう一度試してください');
-                        }
-                        return false;
-                      }
-                      const createdId = created.id;
-                      resolvedQaPostId = createdId;
-                      setPosts((prev) => {
-                        const hasDup = prev.some((post) => post.id === createdId);
-                        if (hasDup) return prev.filter((post) => post.id !== tempId);
-                        return prev.map((post) => (post.id === tempId ? { ...post, id: createdId } : post));
-                      });
-                      if (typeof window !== 'undefined') {
-                        window.dispatchEvent(
-                          new CustomEvent('komanavi-post-id-resolved', {
-                            detail: { tempId, realId: createdId },
-                          })
-                        );
-                      }
-                    }
-
-                    if (shouldPreserveQaDemoData(allowQaLocalDemo, isGuest, sessionUserId) && !tutorialLiveRef.current) {
-                      window.setTimeout(() => {
-                        setPosts((prev) =>
-                          prev.map((p) => (p.id === resolvedQaPostId || p.id === tempId ? { ...p, likes: p.likes + 1 } : p))
-                        );
-                      }, 1800 + Math.round(Math.random() * 900));
-                      const delay1 = computeBoardReplyDelayMs();
-                      window.setTimeout(() => {
-                        const sim = generateQaBoardComment(title, body, true, []);
-                        const c1 = {
-                          id: `c_qa_${Date.now()}`,
-                          author: '匿名1',
-                          authorRankBadge: sim.replyBadge || 'Lv.9 4回生',
-                          anonNum: 1,
-                          text: sim.text,
-                          time: 'たった今',
-                          createdAtIso: new Date().toISOString(),
-                          upvotes: 1,
-                          downvotes: 0,
-                        };
-                        setPosts((prev) =>
-                          prev.map((p) =>
-                            p.id === resolvedQaPostId || p.id === tempId
-                              ? {
-                                  ...p,
-                                  likes: p.likes + 1,
-                                  comments: [...p.comments, c1],
-                                }
-                              : p
-                          )
-                        );
-                        setNotifications((prev) => [
-                          {
-                            id: `notif_qa_post_${Date.now()}`,
-                            kind: 'reply',
-                            title: `投稿「${title.slice(0, 18)}」にコメントがつきました`,
-                            body: sim.text.slice(0, 60),
-                            time: 'たった今',
-                            createdAtIso: new Date().toISOString(),
-                            read: false,
-                            targetTab: 0,
-                            targetPostId: resolvedQaPostId,
-                          },
-                          ...prev.slice(0, 29),
-                        ]);
-                        // Second peer joins the thread naturally a few seconds later
-                        window.setTimeout(() => {
-                          const sim2 = generateQaBoardComment(title, sim.text, true, [c1]);
-                          setPosts((prev) =>
-                            prev.map((p) =>
-                              p.id === resolvedQaPostId || p.id === tempId
-                                ? {
-                                    ...p,
-                                    likes: p.likes + 1,
-                                    comments: [
-                                      ...p.comments,
-                                      {
-                                        id: `c_qa2_${Date.now()}`,
-                                        author: '匿名2',
-                                        authorRankBadge: sim2.replyBadge || 'Lv.8 3回生',
-                                        anonNum: 2,
-                                        text: sim2.text,
-                                        time: 'たった今',
-                                        createdAtIso: new Date().toISOString(),
-                                        upvotes: 1,
-                                        downvotes: 0,
-                                      },
-                                    ],
-                                  }
-                                : p
-                            )
-                          );
-                        }, computeBoardReplyDelayMs() + 1200);
-                      }, delay1);
-                    }
-                    return true;
-                  }}
-                  onHidePost={(id) => {
-                    const nextHidden = hiddenPostIdsRef.current.includes(id)
-                      ? hiddenPostIdsRef.current
-                      : [...hiddenPostIdsRef.current, id];
-                    hiddenPostIdsRef.current = nextHidden;
-                    setHiddenPostIds(nextHidden);
-                    saveHiddenPostIds(hiddenPostsScope, nextHidden);
-                    setPosts((prev) => prev.map((p) => (p.id === id ? { ...p, hidden: true } : p)));
-                  }}
-                  onDeletePost={(postId) => {
-                    const targetPost = posts.find((p) => p.id === postId);
-                    const orphanAssetIds = (targetPost?.images ?? [])
-                      .map((img) => img.assetId)
-                      .filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
-                    setPosts((prev) => prev.filter((p) => p.id !== postId));
-                    if (sessionUserId && UUID_RE.test(postId)) {
-                      void deleteRemotePost(postId, sessionUserId).then((ok) => {
-                        if (ok) {
-                          for (const assetId of orphanAssetIds) {
-                            void markUploadedMediaAssetDeleted(assetId);
-                          }
-                          return;
-                        }
-                        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-                          enqueueOfflineMutation(offlineQueueScope, 'delete_post', {
-                            postId,
-                            assetIds: orphanAssetIds,
-                          });
-                          return;
-                        }
-                        if (targetPost) {
-                          setPosts((prev) => (prev.some((p) => p.id === postId) ? prev : [targetPost, ...prev]));
-                        }
-                        showToast('投稿を削除できませんでした');
-                      });
-                    } else if (!sessionUserId && isGuest && UUID_RE.test(postId)) {
-                      void deleteGuestBoardPost(postId).then((ok) => {
-                        if (!ok) {
-                          if (targetPost) {
-                            setPosts((prev) => (prev.some((p) => p.id === postId) ? prev : [targetPost, ...prev]));
-                          }
-                          showToast('投稿を削除できませんでした');
-                        }
-                      });
-                    } else {
-                      for (const assetId of orphanAssetIds) {
-                        void markUploadedMediaAssetDeleted(assetId);
-                      }
-                    }
-                  }}
-                  onDeleteComment={(postId, commentId) => {
-                    const targetPost = posts.find((p) => p.id === postId);
-                    const targetComment = targetPost?.comments.find((c) => c.id === commentId);
-                    setPosts((prev) =>
-                      prev.map((p) =>
-                        p.id === postId
-                          ? { ...p, comments: p.comments.filter((c) => c.id !== commentId) }
-                          : p
-                      )
-                    );
-                    if (sessionUserId && UUID_RE.test(commentId)) {
-                      void deleteRemotePostComment(commentId, sessionUserId).then((ok) => {
-                        if (ok) {
-                          return;
-                        }
-                        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-                          enqueueOfflineMutation(offlineQueueScope, 'delete_comment', { commentId });
-                          return;
-                        }
-                        if (targetComment) {
-                          setPosts((prev) =>
-                            prev.map((p) =>
-                              p.id === postId && !p.comments.some((c) => c.id === commentId)
-                                ? { ...p, comments: [...p.comments, targetComment] }
-                                : p
-                            )
-                          );
-                        }
-                        showToast('コメントを削除できませんでした');
-                      });
-                    } else if (!sessionUserId && isGuest && UUID_RE.test(commentId)) {
-                      void deleteGuestBoardComment(postId, commentId).then((ok) => {
-                        if (!ok && targetComment) {
-                          setPosts((prev) =>
-                            prev.map((p) =>
-                              p.id === postId && !p.comments.some((c) => c.id === commentId)
-                                ? { ...p, comments: [...p.comments, targetComment] }
-                                : p
-                            )
-                          );
-                          showToast('コメントを削除できませんでした');
-                        }
-                      });
-                    }
-                  }}
-                  onRestoreHiddenPosts={() => {
-                    hiddenPostIdsRef.current = [];
-                    setHiddenPostIds([]);
-                    saveHiddenPostIds(hiddenPostsScope, []);
-                    setPosts((prev) => prev.map((p) => ({ ...p, hidden: false })));
-                  }}
+                  onSelectBoardFromDrawer={handleSelectBoardFromDrawer}
+                  onToggleBoardFav={handleToggleBoardFav}
+                  onCreateMiniBoard={handleCreateMiniBoard}
+                  onSubmitMiniBoardRequest={handleSubmitMiniBoardRequest}
+                  onRenameMiniBoard={handleRenameMiniBoard}
+                  onTogglePostLike={handleTogglePostLike}
+                  onCycleFleaStatus={handleCycleFleaStatus}
+                  onReportPost={handleReportPost}
+                  onOpenPostView={handleOpenPostView}
+                  onVoteComment={handleVoteComment}
+                  onAddComment={handleAddComment}
+                  onCreatePost={handleCreatePost}
+                  onHidePost={handleHidePost}
+                  onDeletePost={handleDeletePost}
+                  onDeleteComment={handleDeleteComment}
+                  onRestoreHiddenPosts={handleRestoreHiddenPosts}
                   onToast={showToast}
                 />
               </section>
@@ -4665,11 +3985,7 @@ function KomaNaviAppPageInner() {
                   activeThreadId={activeDmId}
                   blockedAuthors={blockedAuthors}
                   universityId={getUniversityId(uni)}
-                  onBlockUser={async (blockedId, blockedName) => {
-                    if (!sessionUserId) throw new Error('ログイン状態を確認できません。再ログインしてください。');
-                    await blockAuthorRemote(sessionUserId, getUniversityId(uni), blockedName, blockedId);
-                    setBlockedAuthors((prev) => prev.includes(blockedId) ? prev : [...prev, blockedId]);
-                  }}
+                  onBlockUser={handleBlockDmUser}
                   onCreateThread={(payload: {
                     clientTempId?: string;
                     category: '友だち' | 'サークル';
@@ -5816,49 +5132,9 @@ function KomaNaviAppPageInner() {
                   )}
                   myCourses={plans[activePlan] ?? []}
                   blockedUserIds={blockedAuthors}
-                  onBlockProfile={(profileId, name) => {
-                    setBlockedAuthors((prev) => (prev.includes(profileId) ? prev : [...prev, profileId]));
-                    if (!sessionUserId) {
-                      if (IS_DEMO_SEED_ENABLED && !isGuest) {
-                        return;
-                      }
-                      setBlockedAuthors((prev) => prev.filter((id) => id !== profileId));
-                      showToast('ログイン状態を確認できません。再ログインしてからブロックしてください。');
-                      return;
-                    }
-                    return blockAuthorRemote(sessionUserId, getUniversityId(uni), name, profileId)
-                      .catch((error) => {
-                        setBlockedAuthors((prev) => prev.filter((id) => id !== profileId));
-                        throw error;
-                      });
-                  }}
-                  onUnblockProfile={async (profileId) => {
-                    let removed = false;
-                    setBlockedAuthors((prev) => {
-                      removed = prev.includes(profileId);
-                      return prev.filter((id) => id !== profileId);
-                    });
-                    if (!sessionUserId) return true;
-                    const ok = await unblockUserRemote(profileId, sessionUserId);
-                    if (!ok) {
-                      if (removed) {
-                        setBlockedAuthors((prev) => (prev.includes(profileId) ? prev : [...prev, profileId]));
-                      }
-                      showToast('ブロック解除に失敗しました。もう一度試してください');
-                      return false;
-                    }
-                    return true;
-                  }}
-                  onSafetyReport={async (profileId, name) => {
-                    if (!sessionUserId) throw new Error('ログイン状態を確認できません。再ログインしてください。');
-                    await submitRemoteTakedownReport({
-                      userId: sessionUserId,
-                      uni,
-                      category: 'コマ友ユーザー安全報告',
-                      target: profileId,
-                      detail: `${name}さんについてユーザーから安全報告が送信されました。`,
-                    });
-                  }}
+                  onBlockProfile={handleBlockKomaProfile}
+                  onUnblockProfile={handleUnblockKomaProfile}
+                  onSafetyReport={handleKomaSafetyReport}
                   myFreeSlotLabels={(() => {
                     const busy = new Set((plans[activePlan] ?? []).map((c) => `${c.day}-${c.period}`));
                     const orderedDays = ['月曜', '火曜', '水曜', '木曜', '金曜'];
@@ -7218,18 +6494,7 @@ function KomaNaviAppPageInner() {
               showToast('バックアップファイルの形式が正しくありません');
             }
           }}
-          onClearBlockedAuthors={() => {
-            const prevBlocked = blockedAuthors;
-            setBlockedAuthors([]);
-            if (sessionUserId) {
-              void clearBlockedAuthorsRemote(sessionUserId).then((ok) => {
-                if (!ok) {
-                  setBlockedAuthors(prevBlocked);
-                  showToast('ブロック解除を保存できませんでした');
-                }
-              });
-            }
-          }}
+          onClearBlockedAuthors={handleClearBlockedAuthors}
           onLogout={handleLogout}
           onDeleteAccount={handleDeleteAccount}
           onStartInteractiveTutorial={() => requestTutorialIntro('manual')}
@@ -7478,17 +6743,7 @@ function KomaNaviAppPageInner() {
           initialTab={legalCenterState.tab}
           initialReportTarget={legalCenterState.reportTarget ?? null}
           onClose={() => setLegalCenterState(null)}
-          onSubmitTakedown={async (payload) => {
-            const id = await submitRemoteTakedownReport({
-              userId: sessionUserId,
-              uni,
-              category: payload.category,
-              target: payload.target,
-              detail: payload.detail,
-              contactEmail: payload.contactEmail,
-            });
-            return id;
-          }}
+          onSubmitTakedown={handleSubmitTakedownReport}
         />
       )}
       <ScheduleNoticeApplyModal

@@ -126,21 +126,26 @@ test('[P0-08] komanaviService removes broken courses->course_ai_tips PostgREST e
   assert.ok(svcSrc.includes(".from('course_ai_tips')"));
 });
 
-test('[P0-09] page.tsx awaits createRemotePost with rollback/ID-sync and eliminates React 19 onAddComment updater race', () => {
+test('[P0-09] page.tsx & useBoardAndSafetyActions await createRemotePost with rollback/ID-sync and eliminate React 19 onAddComment updater race', () => {
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const boardHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useBoardAndSafetyActions.ts'), 'utf8');
   const boardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
 
+  assert.ok(pageSrc.includes('useBoardAndSafetyActions('));
+  assert.ok(pageSrc.includes('onCreatePost={handleCreatePost}'));
+  assert.ok(pageSrc.includes('onAddComment={handleAddComment}'));
+
   // onCreatePost must await createRemotePost (no fire-and-forget `void createRemotePost`)
-  assert.equal(pageSrc.includes('void createRemotePost('), false, 'onCreatePost must await createRemotePost');
-  assert.ok(pageSrc.includes('created = await createRemotePost('));
-  assert.ok(pageSrc.includes("new CustomEvent('komanavi-post-id-resolved'"));
+  assert.equal(boardHookSrc.includes('void createRemotePost('), false, 'onCreatePost must await createRemotePost');
+  assert.ok(boardHookSrc.includes('created = await createRemotePost('));
+  assert.ok(boardHookSrc.includes("new CustomEvent('komanavi-post-id-resolved'"));
   assert.ok(boardSrc.includes("window.addEventListener('komanavi-post-id-resolved', onPostIdResolved)"));
 
   // onAddComment must NOT mutate outer computedIsOp/computedLabel inside setPosts updater
-  assert.equal(pageSrc.includes('let computedIsOp = false;'), false);
-  assert.equal(pageSrc.includes('let computedLabel = '), false);
-  assert.ok(pageSrc.includes('const rollbackOptimisticComment = () => {'));
-  assert.ok(pageSrc.includes('anonLabel: remoteAnonLabel,'));
+  assert.equal(boardHookSrc.includes('let computedIsOp = false;'), false);
+  assert.equal(boardHookSrc.includes('let computedLabel = '), false);
+  assert.ok(boardHookSrc.includes('const rollbackOptimisticComment = () => {'));
+  assert.ok(boardHookSrc.includes('anonLabel: remoteAnonLabel,'));
 });
 
 test('[P0-10] useCourseRoutine isolates tutorial attendance edits in ephemeral practiceStore so real counts survive tutorial exit', () => {

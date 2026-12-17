@@ -89,6 +89,7 @@ test('[Sprint2 Track 1] Guest re-entry restores existingGuest.plans into React s
 test('[Sprint2 Track 2] Block/Hide SSOT separates UUID blocks, anonymous post blocks, and persisted hidden posts', () => {
   const liveSocialSrc = readRepoFile('src/lib/liveSocialService.ts');
   const pageSrc = readRepoFile('src/app/page.tsx');
+  const boardHookSrc = readRepoFile('src/hooks/useBoardAndSafetyActions.ts');
   const boardSrc = readRepoFile('src/components/HomeBoardChapter.tsx');
   const komaSrc = readRepoFile('src/components/KomaTomoChapter.tsx');
   const feedSrc = readRepoFile('src/components/koma/CampusInstagramFeed.tsx');
@@ -99,7 +100,8 @@ test('[Sprint2 Track 2] Block/Hide SSOT separates UUID blocks, anonymous post bl
   assert.ok(liveSocialSrc.includes('export function applyHiddenPostIds<'));
 
   // Page persists hidden post IDs and passes blockedPostIds separately
-  assert.ok(pageSrc.includes('saveHiddenPostIds(hiddenPostsScope, nextHidden)'));
+  assert.ok(pageSrc.includes('onHidePost={handleHidePost}'));
+  assert.ok(boardHookSrc.includes('saveHiddenPostIds(p.hiddenPostsScope, nextHidden)'));
   assert.ok(pageSrc.includes('blockedPostIds={blockedAnonPostIds}'));
   assert.ok(boardSrc.includes('blockedPostIds?: string[];'));
   assert.ok(boardSrc.includes('blockedPostIdSet.has(p.id)'));

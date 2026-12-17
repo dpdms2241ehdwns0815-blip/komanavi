@@ -196,11 +196,13 @@ test('Board media lifecycle & feed thumbnail optimization contracts hold', () =>
   const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
   const mediaCompSrc = fs.readFileSync(path.join(repoRoot, 'src/components/BoardMediaComponents.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const boardHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useBoardAndSafetyActions.ts'), 'utf8');
 
   assert.ok(homeSrc.includes('deferConfirm: true'), 'compose upload must defer confirm until publish');
   assert.ok(homeSrc.includes('confirmUploadedMediaAsset'), 'publish must transition pending -> attached');
   assert.ok(homeSrc.includes('markUploadedMediaAssetDeleted'), 'cancel/remove must mark pending assets deleted');
-  assert.ok(pageSrc.includes('markUploadedMediaAssetDeleted'), 'post deletion must mark attached assets deleted');
+  assert.ok(pageSrc.includes('onDeletePost={handleDeletePost}'));
+  assert.ok(boardHookSrc.includes('markUploadedMediaAssetDeleted'), 'post deletion must mark attached assets deleted');
 
   assert.ok(mediaCompSrc.includes('img.thumbUrl'), 'feed strip must load 320px thumbUrl');
   const feedStripSection = mediaCompSrc.slice(
@@ -213,7 +215,7 @@ test('Board media lifecycle & feed thumbnail optimization contracts hold', () =>
     mediaCompSrc.indexOf('export function BoardExternalEmbedCard')
   );
   assert.ok(detailGallerySection.includes('src={img.url || img.thumbUrl}'), 'BoardDetailImageGallery must load full img.url');
-  assert.ok(pageSrc.includes('assetIds: orphanAssetIds'), 'offline delete_post must retain assetIds for purge marking');
+  assert.ok(boardHookSrc.includes('assetIds: orphanAssetIds'), 'offline delete_post must retain assetIds for purge marking');
   assert.ok(mediaCompSrc.includes('loading="lazy"'), 'images must lazy-load');
   assert.ok(mediaCompSrc.includes('decoding="async"'), 'images must decode async');
   assert.ok(mediaCompSrc.includes('youtube-nocookie.com/embed/') === false || mediaCompSrc.includes('iframeActive'), 'YouTube iframe must use click-to-play Facade');

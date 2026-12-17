@@ -43,19 +43,23 @@ test('Client board, tutorial, and legal docs enforce guest read-only general off
   assert.match(boardSrc, /isGuestReadableBoardName/);
   assert.match(boardSrc, /コメントには在学生認証が必要です/);
 
-  // Page handlers block unauthenticated guest board writes at entry
-  const onAddCommentBlock = pageSrc.slice(
-    pageSrc.indexOf('onAddComment={(postId, text, replyToLabel) => {'),
-    pageSrc.indexOf('onCreatePost={async')
+  // Page handlers block unauthenticated guest board writes at entry (wired via useBoardAndSafetyActions)
+  const boardHookSrc = read('src/hooks/useBoardAndSafetyActions.ts');
+  assert.ok(pageSrc.includes('onAddComment={handleAddComment}'));
+  assert.ok(pageSrc.includes('onCreatePost={handleCreatePost}'));
+
+  const onAddCommentBlock = boardHookSrc.slice(
+    boardHookSrc.indexOf('const handleAddComment = useCallback('),
+    boardHookSrc.indexOf('const handleCreatePost = useCallback(')
   );
-  assert.match(onAddCommentBlock, /if \(!sessionUserId && isGuest\)\s*\{[\s\S]*?requireAuthGate/);
+  assert.match(onAddCommentBlock, /if \(!p\.sessionUserId && p\.isGuest\)\s*\{[\s\S]*?requireAuthGate/);
   assert.doesNotMatch(onAddCommentBlock, /addGuestBoardComment/);
 
-  const createStart = pageSrc.indexOf('onCreatePost={async');
+  const createStart = boardHookSrc.indexOf('const handleCreatePost = useCallback(');
   assert.ok(createStart > 0);
-  const createEnd = pageSrc.indexOf('\n                  on', createStart + 20);
-  const onCreatePostBlock = pageSrc.slice(createStart, createEnd > createStart ? createEnd : createStart + 1500);
-  assert.match(onCreatePostBlock, /if \(!sessionUserId && isGuest\)\s*\{[\s\S]*?requireAuthGate[\s\S]*?return false/);
+  const createEnd = boardHookSrc.indexOf('const handleHidePost = useCallback(', createStart + 20);
+  const onCreatePostBlock = boardHookSrc.slice(createStart, createEnd > createStart ? createEnd : createStart + 1500);
+  assert.match(onCreatePostBlock, /if \(!p\.sessionUserId && p\.isGuest\)\s*\{[\s\S]*?requireAuthGate[\s\S]*?return false/);
   assert.doesNotMatch(onCreatePostBlock, /createGuestBoardPost/);
 
   // Guest tutorial and legal docs describe read-only guest experience accurately
