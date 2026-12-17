@@ -149,6 +149,7 @@ data/r2_manifest.lock
 data/retry_queue.json.lock
 data/*.lock
 data/diagnostics/
+data/poi_bundles/
 
 .env.development
 .env.production

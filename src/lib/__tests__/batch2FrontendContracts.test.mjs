@@ -48,10 +48,10 @@ test('[Batch2-Auth] Onboarding resolves latest uid via getUser(), uploads data: 
 test('[Batch2-Takedown] content_takedown_reports consistently uses reporter_user_id and target_ref', () => {
   const serviceSrc = readSrc('lib/komanaviService.ts');
   const takedownMatch = serviceSrc.match(
-    /export async function submitRemoteTakedownReport[\s\S]*?return String\(data\.id\);\s*\}/
+    /export async function submitRemoteTakedownReport[\s\S]*?return reportId;\s*\}/
   );
   const chatSafetyMatch = serviceSrc.match(
-    /export async function submitChatSafetyReport[\s\S]*?return String\(data\.id\);\s*\}/
+    /export async function submitChatSafetyReport[\s\S]*?return reportId;\s*\}/
   );
   assert.ok(takedownMatch && chatSafetyMatch);
   for (const fn of [takedownMatch[0], chatSafetyMatch[0]]) {

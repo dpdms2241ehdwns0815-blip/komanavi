@@ -1567,7 +1567,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
 
       await Promise.all(
         batch.map(async (item, i) => {
-          let succeeded = false;
           try {
             const up = await uploadChatMediaFile({
               threadId: targetThreadId,
@@ -1615,18 +1614,22 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
               height: up.height ?? item.height,
               mimeType: up.mimeType || item.file.type || 'image/webp',
             };
-            succeeded = true;
-          } finally {
-            if (!succeeded && !bundlePhotos && mountedRef.current) {
-              setLocalUploadingPhotos((prev) => prev.filter((p) => p.id !== item.id));
-            }
+          } catch {
+            if (!firstUploadErr) firstUploadErr = '送信できませんでした。もう一度試してください';
+            failedItems.push(item);
           }
         })
       );
 
       if (failedItems.length > 0 && mountedRef.current) {
         const errMsg = firstUploadErr ?? '送信できませんでした。もう一度試してください';
+        // Restore failed items to tgStagedPhotos in the SAME synchronous tick as removing them from
+        // localUploadingPhotos so activeTgBlobUrlsRef never prematurely revokes retry preview ObjectURLs.
         setTgStagedPhotos(failedItems);
+        if (!bundlePhotos) {
+          const failedIdSet = new Set(failedItems.map((fi) => fi.id));
+          setLocalUploadingPhotos((prev) => prev.filter((p) => !failedIdSet.has(p.id)));
+        }
         if (captionTrim) setTgCaption(captionTrim);
         setTgStagedUploadError(errMsg);
         setTgAttachTab('gallery');
@@ -1806,6 +1809,10 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     try {
       if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (!mountedRef.current) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
         const rec = new MediaRecorder(stream);
         rec.ondataavailable = (ev) => {
           if (ev.data.size > 0) audioChunksRef.current.push(ev.data);

@@ -104,13 +104,17 @@ test('Unread filter and dots agree on visible unmuted conversations, including p
   const tree = ast('../../components/MessagesChapter.tsx');
   const selected = (name, globals) => evaluate(findNode(tree, node =>
     ts.isVariableDeclaration(node) && node.name.getText(tree) === name).initializer.getText(tree), globals);
-  const hasReadableUnread = selected('hasReadableUnread', {
-    threadPrefs: { muted: ['muted'] }, props: { activeThreadId: 'active' },
-  });
+  const React = { useMemo: (fn) => fn() };
+  const threadPrefs = { muted: ['muted'] };
+  const props = { activeThreadId: 'active' };
+  const hasReadableUnread = selected('hasReadableUnread', { threadPrefs, props });
   const allThreads = ['photo', 'muted', 'active', 'read'].map(id =>
     ({ id, unread: id !== 'read', messages: [{ mediaType: 'image', text: '' }] }));
-  const unreadThreads = selected('unreadThreads', { allThreads, hasReadableUnread });
-  const filter = threadFilter => selected('filtered', { allThreads, unreadThreads, threadFilter });
+  const unreadThreads = selected('unreadThreads', { React, allThreads, hasReadableUnread, threadPrefs, props });
+  const filter = threadFilter => {
+    const scopedThreads = selected('scopedThreads', { threadFilter, unreadThreads, allThreads });
+    return selected('filtered', { React, scopedThreads, normalizedInboxSearch: '', props });
+  };
   assert.deepEqual(filter('unread').map(t => t.id), ['photo']);
   assert.equal(filter('all'), allThreads);
 });

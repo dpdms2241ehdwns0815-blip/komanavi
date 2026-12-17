@@ -391,7 +391,7 @@ export function clearPersistedState(): void {
 }
 
 export async function clearDeviceIndexedDbCaches(): Promise<void> {
-  void clearPublicImageCache();
+  await Promise.allSettled([clearPublicImageCache(), closeDeviceGalleryDb()]);
   if (typeof indexedDB === 'undefined') return;
   const dbNames = [
     LOCAL_CHAT_DB_NAME,

@@ -83,7 +83,7 @@ test('OnboardingView defaults to Login, splits Signup into 3 steps with profile 
   assert.ok(onboardingSrc.includes('プロフィール設定'));
   assert.ok(onboardingSrc.includes('登録を完了する'));
   assert.ok(onboardingSrc.includes("initialAuthMode === 'signup' && initialSignupStep === 2"));
-  assert.ok(pageSrc.includes("(opts?.mode ?? 'signup') === 'signup' && (opts?.signupStep ?? 2) === 2"));
+  assert.ok(pageSrc.includes("(opts?.mode ?? 'signup') === 'signup' && ((opts?.signupStep ?? 2) === 2"));
   assert.ok(onboardingSrc.includes('placeholder="ニックネームを入力"'));
   assert.ok(onboardingSrc.includes('匿名投稿では表示されません'));
   assert.ok(onboardingSrc.includes('ライブラリから写真を選ぶ'));
@@ -123,7 +123,7 @@ test('OnboardingView defaults to Login, splits Signup into 3 steps with profile 
 
 test('MessagesChapter removes left avatar only on official university notice row and renders full-width 2-line editorial layout', () => {
   const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
-  const branchMatch = msgSrc.match(/\{isUniOfficial \? \(([\s\S]*?)\) : \(\s*<>\s*<UserAvatar/);
+  const branchMatch = msgSrc.match(/\{isUniOfficial \? \(([\s\S]*?)\) : \(\s*<>[\s\S]{0,400}<UserAvatar/);
   assert.ok(branchMatch, 'isUniOfficial row branch must exist cleanly before UserAvatar branch');
 
   const officialBranch = branchMatch[1];

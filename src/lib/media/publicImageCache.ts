@@ -394,23 +394,27 @@ export async function resolveCachedPublicImageUrl(
       });
       if (!resp.ok || epoch !== cacheEpoch) {
         if (resp.status >= 400 && resp.status < 500) {
-          failedFetchUrls.add(trimmed);
+          markPublicImageFetchFailed(trimmed, CLIENT_ERROR_FETCH_COOLDOWN_MS);
+        } else if (resp.status >= 500) {
+          markPublicImageFetchFailed(trimmed, TRANSIENT_FETCH_FAIL_COOLDOWN_MS);
         }
         return null;
       }
       const ctype = (resp.headers?.get?.('content-type') || '').toLowerCase();
       if (ctype && !ctype.startsWith('image/') && !ctype.includes('octet-stream')) {
-        failedFetchUrls.add(trimmed);
+        markPublicImageFetchFailed(trimmed, CLIENT_ERROR_FETCH_COOLDOWN_MS);
         return null;
       }
       const blob = await resp.blob();
       if (epoch !== cacheEpoch || !(blob instanceof Blob) || blob.size <= 0) return null;
+      failedFetchCooldowns.delete(trimmed);
       const objUrl = URL.createObjectURL(blob);
       storeMemoryUrl(trimmed, objUrl);
       void putBlobToDisk(trimmed, blob);
       return { url: objUrl, fromDisk: false };
     } catch {
-      failedFetchUrls.add(trimmed);
+      // Transient offline / network errors use a short cooldown so reconnection recovers caching cleanly.
+      markPublicImageFetchFailed(trimmed, TRANSIENT_FETCH_FAIL_COOLDOWN_MS);
       return null;
     }
   })();
@@ -465,7 +469,7 @@ export function prefetchPublicImages(
 export async function clearPublicImageCache(): Promise<void> {
   cacheEpoch += 1;
   inFlightTasks.clear();
-  failedFetchUrls.clear();
+  failedFetchCooldowns.clear();
   for (const objUrl of memoryUrlMap.values()) {
     if (objUrl.startsWith('blob:')) {
       try {
@@ -491,4 +495,10 @@ export async function clearPublicImageCache(): Promise<void> {
       resolve();
     }
   });
+  try {
+    db.close();
+  } catch {
+    // Ignore close errors
+  }
+  dbPromise = null;
 }

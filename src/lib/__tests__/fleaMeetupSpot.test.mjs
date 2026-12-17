@@ -150,7 +150,7 @@ test('HomeBoardChapter and KomaNaviSpotMapModals wire worldwide Furima map picke
   const fleaEditorIdx = boardSrc.indexOf('data-editor="flea"');
   const titleIdx = boardSrc.indexOf('aria-label="タイトル"', fleaEditorIdx);
   const priceIdx = boardSrc.indexOf('aria-label="価格"', fleaEditorIdx);
-  const bodyIdx = boardSrc.indexOf('aria-label="本文"', fleaEditorIdx);
+  const bodyIdx = boardSrc.indexOf('ariaLabel="本文"', fleaEditorIdx);
   const spotIdx = boardSrc.indexOf('手渡し場所', fleaEditorIdx);
   assert.ok(fleaEditorIdx > 0 && titleIdx > fleaEditorIdx && priceIdx > titleIdx && bodyIdx > priceIdx && spotIdx > bodyIdx);
   assert.ok(!boardSrc.includes('fleaSpotEditorOpen'));

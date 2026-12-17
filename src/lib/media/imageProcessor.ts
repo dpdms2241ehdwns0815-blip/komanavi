@@ -496,14 +496,13 @@ async function encodeWithMainThreadCanvas(
   let fellBackToJpeg = false;
 
   const canBitmap = typeof createImageBitmap === 'function';
+  const preferPreResize = sourceBlob.size >= 1_500_000;
   let fallbackImg: HTMLImageElement | null = null;
 
   for (const step of steps) {
     let bitmap: ImageBitmap | null = null;
     if (canBitmap) {
-      try {
-        bitmap = await createImageBitmap(sourceBlob, { imageOrientation: 'from-image' });
-      } catch {
+      if (preferPreResize) {
         try {
           bitmap = await createImageBitmap(sourceBlob, {
             imageOrientation: 'from-image',
@@ -511,7 +510,25 @@ async function encodeWithMainThreadCanvas(
             resizeQuality: 'high',
           });
         } catch {
-          bitmap = null;
+          try {
+            bitmap = await createImageBitmap(sourceBlob, { imageOrientation: 'from-image' });
+          } catch {
+            bitmap = null;
+          }
+        }
+      } else {
+        try {
+          bitmap = await createImageBitmap(sourceBlob, { imageOrientation: 'from-image' });
+        } catch {
+          try {
+            bitmap = await createImageBitmap(sourceBlob, {
+              imageOrientation: 'from-image',
+              resizeWidth: step.maxSide,
+              resizeQuality: 'high',
+            });
+          } catch {
+            bitmap = null;
+          }
         }
       }
     }

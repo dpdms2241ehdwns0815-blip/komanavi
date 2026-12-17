@@ -136,7 +136,7 @@ test('SQL migration, UI gate component, and KomaTomoChapter preserve security an
   assert.ok(gate.includes('同期にシェアしてあと1人集める'));
   assert.ok(gate.includes('.ac.jp認証して+1人カウントする'));
   assert.ok(gate.includes('https://komanavi.app'));
-  assert.ok(gate.includes('bg-[#111111]'));
+  assert.ok(gate.includes('kn-toss-btn-gradient'));
   assert.ok(chapter.includes('<KomaTomoUnlockGate'));
   assert.ok(chapter.includes('fetchKomatomoUnlockStatus'));
 

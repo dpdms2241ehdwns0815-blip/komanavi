@@ -711,7 +711,7 @@ test('KomaTomo chrome forwarding and touch lockup guards stay intact', () => {
   assert.match(komaTomo, /renderMyChrome=\{\(close, part\) => renderCommunityChrome\('my', close, part\)\}/);
 
   const chapterSwipe = fs.readFileSync(new URL('../../hooks/useChapterSwipe.ts', import.meta.url), 'utf8');
-  assert.match(chapterSwipe, /onTouchCancel:\s*\(\)\s*=>\s*\{[\s\S]{0,160}didSwipeDragRef\.current = false;/);
+  assert.match(chapterSwipe, /onTouchCancel:\s*\(\)\s*=>\s*\{[\s\S]{0,220}st\.mode = 'idle';/);
 
   const swipeClose = fs.readFileSync(new URL('../useSwipeToClose.ts', import.meta.url), 'utf8');
   assert.match(swipeClose, /onLostPointerCapture:\s*\(e: React\.PointerEvent<HTMLDivElement>\)\s*=>\s*finishHeaderDrag\(e, true\)/);

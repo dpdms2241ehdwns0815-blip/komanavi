@@ -282,7 +282,7 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.ok(tutorialOverlay.includes('tutorial-fade-layer') && tutorialOverlay.includes('requestAnimationFrame(measure)'), 'Tutorial spotlight geometry updates once per frame');
   assert.equal(tutorialOverlay.includes('ここをタップ'), false, 'Tap pill badge ここをタップ must be removed');
   assert.equal(tutorialOverlay.includes('tutorial-aura-glow'), false, 'Spotlight halo glow must be removed');
-  assert.ok(tutorialOverlay.includes('tutorial-sparkle-twinkle') && tutorialOverlay.includes('tutorial-orbit-dot'), 'Corner sparkles and orbit dots must remain active');
+  assert.ok(tutorialOverlay.includes('tutorial-ring-static') && tutorialOverlay.includes('tutorial-ring-halo'), 'Crisp spotlight ring and halo must remain active');
   assert.ok(tutorialOverlay.includes('tutorial-next-bounce'), 'Tutorial must keep Next button indicator');
   assert.ok(tutorialOverlay.includes('home_board_sort') && tutorialOverlay.includes('SequentialLineReveal') && tutorialOverlay.includes('onBlockPointerOrClick') && tutorialOverlay.includes('tutorial-import-sample-read'), 'Tutorial must keep guided input and a separate sample reading action');
   assert.equal(tutorialOverlay.includes('tutorial-spotlight-morph'), false, 'Slide/morph transition must be completely removed');

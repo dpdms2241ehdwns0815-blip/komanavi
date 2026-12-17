@@ -522,13 +522,11 @@ test('Task 4: 120fps Graceful Motion Tokens, 0 transition-all / 0 backdrop-blur 
   assert.match(globalsCss, /animation: tutorialChapterSweep [\d.]+ms/);
 
   const tutorialOverlaySrc = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
-  const sparkleDelays = [...tutorialOverlaySrc.matchAll(/animationDelay: '(\d+)ms, \1ms'/g)].map((match) => Number(match[1]));
-  assert.equal(sparkleDelays.length, 3);
-  assert.ok(sparkleDelays[0] < sparkleDelays[1] && sparkleDelays[1] < sparkleDelays[2]);
+  assert.ok(tutorialOverlaySrc.includes('tutorial-ring-static') && tutorialOverlaySrc.includes('tutorial-ring-halo'));
   assert.ok(tutorialOverlaySrc.includes('waitRectStable') && tutorialOverlaySrc.includes('ResizeObserver'));
 
   const importModalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableImportModal.tsx'), 'utf8');
-  assert.ok(importModalSrc.includes('現在の時間割を削除して新しい時間割を登録する'));
+  assert.ok(importModalSrc.includes('今の時間割を入れ替えて登録'));
   assert.ok(importModalSrc.includes('サンプルで試す') && importModalSrc.includes('aria-label="サンプル時間割"'), 'Sample flow must expose a named preview');
   assert.ok(importModalSrc.includes('Promise.all([visionPromise, catalogPromise])'), 'Image preprocessing/Vision and catalog load must execute in parallel');
   assert.equal(importModalSrc.includes('[TIMETABLE_PERF]'), false, 'Detailed timetable workflow timing logs must not be retained');
@@ -557,8 +555,17 @@ test('Problem 1/2/3 Regression Suite: Hi-DPI 2x-3x Scale, Resilient Vision JSON,
 
   const resolveAppImports = registerHooks({
     resolve(specifier, context, nextResolve) {
-      if (!specifier.startsWith('@/')) return nextResolve(specifier, context);
-      return nextResolve(new URL(`../../${specifier.slice(2)}.ts`, import.meta.url).href, context);
+      if (specifier.startsWith('@/')) {
+        return nextResolve(new URL(`../../${specifier.slice(2)}.ts`, import.meta.url).href, context);
+      }
+      if (
+        (specifier.startsWith('./') || specifier.startsWith('../')) &&
+        !/\.[a-z0-9]+$/i.test(specifier) &&
+        context.parentURL?.endsWith('.ts')
+      ) {
+        return nextResolve(`${specifier}.ts`, context);
+      }
+      return nextResolve(specifier, context);
     },
   });
   try {
@@ -584,8 +591,17 @@ test('Problem 1/2/3 Regression Suite: Hi-DPI 2x-3x Scale, Resilient Vision JSON,
 test('Campus Feed Supabase Linked Group Persistence & Red Indicator Integration', async () => {
   const resolveAppImports = registerHooks({
     resolve(specifier, context, nextResolve) {
-      if (!specifier.startsWith('@/')) return nextResolve(specifier, context);
-      return nextResolve(new URL(`../../${specifier.slice(2)}.ts`, import.meta.url).href, context);
+      if (specifier.startsWith('@/')) {
+        return nextResolve(new URL(`../../${specifier.slice(2)}.ts`, import.meta.url).href, context);
+      }
+      if (
+        (specifier.startsWith('./') || specifier.startsWith('../')) &&
+        !/\.[a-z0-9]+$/i.test(specifier) &&
+        context.parentURL?.endsWith('.ts')
+      ) {
+        return nextResolve(`${specifier}.ts`, context);
+      }
+      return nextResolve(specifier, context);
     },
   });
   try {

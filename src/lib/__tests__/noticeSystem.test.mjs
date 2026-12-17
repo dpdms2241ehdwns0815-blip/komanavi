@@ -1012,7 +1012,7 @@ test('14. Home horizontal summary cards format 交通フォロー & 履修中 wi
   assert.deepEqual(courseCard.subtitleLines, ['履修科目の講義・教室情報', '時間割を確認する']);
 
   const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
-  assert.ok(homeSrc.includes('w-[276px] sm:w-[308px]'));
+  assert.ok(homeSrc.includes('w-[272px] sm:w-[300px]'));
   assert.ok(homeSrc.includes('formatHomeNoticeSummaryCard'));
   assert.ok(homeSrc.includes('resolveNoticeCardLineBudget'));
 

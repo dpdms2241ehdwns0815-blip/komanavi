@@ -194,6 +194,7 @@ test('Chapter direction lock survives a vertical gesture turning horizontal, the
       useMemo: (fn) => fn(), useEffect() {},
     },
     '@/lib/gesturePhysics': physics,
+    '@/lib/nativeGoogleMaps': { setNativeMapChapterSliding() {} },
     '@/lib/overlayNavigation': { isOverlaySwipeBlocked: () => false },
   }, globals);
   const api = useChapterSwipe({
@@ -250,6 +251,7 @@ test('Swiping left past the last campus notice card transitions from Home to Tim
       useMemo: (fn) => fn(), useEffect() {},
     },
     '@/lib/gesturePhysics': physics,
+    '@/lib/nativeGoogleMaps': { setNativeMapChapterSliding() {} },
     '@/lib/overlayNavigation': { isOverlaySwipeBlocked: () => false },
   }, globals);
 

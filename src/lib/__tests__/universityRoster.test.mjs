@@ -20,16 +20,16 @@ const overseas = [
   'tmu', 'sophia', 'meiji', 'aoyama', 'rikkyo', 'chuo', 'hosei', 'kansai', 'kwansei',
   'doshisha', 'ritsumeikan', 'icu', 'nihon', 'komazawa', 'senshu', 'kindai', 'ryukoku',
   'kyotosangyo', 'konan', 'meijigakuin', 'teikyo', 'fukuoka', 'chibatech',
-  'gakushuin', 'kokugakuin', 'seikei', 'shibaura', 'meijo', 'chukyo', 'tohokugakuin', 'kagoshima',
+  'gakushuin', 'kokugakuin', 'seikei', 'shibaura', 'meijo', 'chukyo', 'tohokugakuin', 'kagoshima', 'kyushu',
 ];
-const jpOnly = ['ynu', 'ocha', 'waseda', 'kyushu', 'tus', 'toyo', 'kumamoto'];
+const jpOnly = ['ynu', 'ocha', 'waseda', 'tus', 'toyo', 'kumamoto'];
 const blocked = ['keio', 'omu', 'tokai', 'kanagawa', 'kansaigaidai', 'dokkyo', 'nodai', 'saitama'];
 
 test('the app, crawler compatibility file and SQL use the same 55 supported IDs', () => {
   assert.deepEqual(compatibility, manifest);
   assert.equal(UNIVERSITIES.length, 55);
-  assert.equal(manifest.universities.filter((u) => u.track === 'track_a_overseas').length, 47);
-  assert.equal(manifest.universities.filter((u) => u.track === 'track_b_jp_ip').length, 7);
+  assert.equal(manifest.universities.filter((u) => u.track === 'track_a_overseas').length, 48);
+  assert.equal(manifest.universities.filter((u) => u.track === 'track_b_jp_ip').length, 6);
   assert.equal(manifest.universities.filter((u) => u.track === 'tier0_csv').length, 1);
   assert.deepEqual(
     Object.groupBy(manifest.universities, (u) => u.track).track_a_overseas.map((u) => u.id),
