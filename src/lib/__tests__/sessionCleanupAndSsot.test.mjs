@@ -77,10 +77,12 @@ test('Patch 1: runAccountExitCleanup purges storage, chat caches, IndexedDB, wid
 
   // Verify all 3 exit paths (logout, delete_account, session_expired) and IndexedDB thumb store are wired
   const pageSrc = fs.readFileSync(path.join(ROOT, 'src/app/page.tsx'), 'utf8');
+  const cleanupHookSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/useAccountCleanup.ts'), 'utf8');
   const syncSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/useSupabaseSessionSync.ts'), 'utf8');
   const serviceSrc = fs.readFileSync(path.join(ROOT, 'src/lib/komanaviService.ts'), 'utf8');
-  assert.match(pageSrc, /reason:\s*'logout'/);
-  assert.match(pageSrc, /reason:\s*'delete_account'/);
+  assert.ok(pageSrc.includes('useAccountCleanup('));
+  assert.match(cleanupHookSrc, /reason:\s*'logout'/);
+  assert.match(cleanupHookSrc, /reason:\s*'delete_account'/);
   assert.match(syncSrc, /reason:\s*'session_expired'/);
   assert.match(serviceSrc, /komanavi_chat_thumb_cache_v1/);
 });

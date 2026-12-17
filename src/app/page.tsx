@@ -25,6 +25,7 @@ import {
   subscribeOverlayChange,
   useOverlayLock,
 } from '@/lib/overlayNavigation';
+import { useAccountCleanup } from '@/hooks/useAccountCleanup';
 import { useAppShellPreferences } from '@/hooks/useAppShellPreferences';
 import { useDelayedLoading } from '@/hooks/useDelayedLoading';
 import { useChapterSwipe } from '@/hooks/useChapterSwipe';
@@ -39,7 +40,7 @@ import { useUnreadPreferencesState } from '@/hooks/useUnreadPreferencesState';
 import { useUserAccountStore, userAccountStore } from '@/stores/userAccountStore';
 import { buildCampusDataForUniversity, useTimetableCatalogStore } from '@/stores/timetableCatalogStore';
 import { useCommunityFeedStore } from '@/stores/communityFeedStore';
-import { readCachedJson, invalidateCachedStoragePrefix, writeCachedJson } from '@/lib/localJsonCache';
+import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
 import {
   generateClientMessageUuid,
   mergeThreadsWithOptimisticMessages,
@@ -51,7 +52,7 @@ import { parseFriendInvitePayload } from '@/lib/appUrl';
 import { courseSlotsOverlap, getCourseCoveredPeriods } from '@/lib/timetableSpan';
 import { cycleFleaPostStatus } from '@/lib/boardPostMeta';
 import { syncAndroidDeviceSystemFont } from '@/lib/nativeDeviceFont';
-import { clearAppInstallAnchor, setAppInstallAnchorIso } from '@/lib/universityNoticeService';
+import { setAppInstallAnchorIso } from '@/lib/universityNoticeService';
 import {
   applyHiddenPostIds,
   blockAuthorRemote,
@@ -87,7 +88,6 @@ import {
 } from '@/lib/campusFeedService';
 import {
   applyRemoteOfficialAccount,
-  recordAccountDeletionCooldown,
   saveRemoteIdentityProfile,
   submitRemoteCourseReview,
   submitRemoteTakedownReport,
@@ -99,8 +99,7 @@ import {
   upsertSemesterArchive,
 } from '@/lib/academicCredits';
 import { getClassHours } from '@/data/classHours';
-import { clearTimetableWidgetSnapshot, requestRealOsPermission, scheduleFirstPeriodReminder } from '@/lib/native';
-import { cancelAllTaskReminderNotifications } from '@/lib/taskNotifications';
+import { requestRealOsPermission, scheduleFirstPeriodReminder } from '@/lib/native';
 import { checkRealOsPermissions, openNativeAppSettings } from '@/lib/nativePermissions';
 import {
   consumeTalkRequestAtomic,
@@ -126,24 +125,20 @@ import {
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { logSafeError } from '@/lib/safeLogger';
 import {
-  clearPrivateChatMediaUrlCache,
   consumeLastMediaBlockMessage,
   markUploadedMediaAssetDeleted,
   prewarmRecentPrivateChatThumbsFromDisk,
 } from '@/lib/media/mediaUploadClient';
 import { prewarmPublicImagesFromDisk } from '@/lib/media/publicImageCache';
-import { runAccountExitCleanup } from '@/lib/sessionCleanup';
 import {
   mergeBlockedAuthorsState,
   mergeBoardPostsState,
   mergeKomaProfilesState,
 } from '@/lib/socialStateMerge';
-import { clearRecentChatFiles } from '@/lib/recentChatFiles';
 import {
   addRemotePostComment,
   addRemoteTimetableCourse,
   clearDeviceIndexedDbCaches,
-  clearMemberPreservedLocalState,
   clearPersistedState,
   createRemoteChatRoom,
   createRemoteMinorBoard,
@@ -156,7 +151,6 @@ import {
   deleteRemoteTimetableCourse,
   ensureRemoteTimetablePlanId,
   replaceRemoteTimetablePlanAtomic,
-  deleteRemoteUserAccount,
   fetchInAppNotifications,
   fetchRemoteWorkspace,
   fetchRemoteDmRoomMessages,
@@ -179,7 +173,6 @@ import {
   sendRemoteDmSystemEvent,
   setRemoteBoardFavorite,
   setRemotePostLike,
-  signOutSupabase,
   submitRemotePostReport,
   submitSupportTicket,
   toggleRemoteKomaLike,
@@ -196,7 +189,6 @@ import {
   saveCachedKomaThreads,
 } from '@/lib/localChatStore';
 import {
-  clearGuestSessionFlagsAfterAuth,
   getOrCreateGuestDeviceId,
   loadGuestSessionState,
   saveGuestSessionState,
@@ -289,7 +281,6 @@ import {
   syncPushPreferences,
 } from '@/lib/liveLocationAndPush';
 import {
-  DEFAULT_CAFETERIA_USER_PREFS,
   normalizeCafeteriaUserPrefs,
   type CafeteriaUserPrefs,
 } from '@/lib/cafeteriaPayload';
@@ -2732,158 +2723,114 @@ function KomaNaviAppPageInner() {
     pendingPersistedRef.current = null;
   }, []);
 
-  // Unified account-exit reset shared across logout, forced session expiration, and account deletion.
-  // Guarantees no authenticated shell, profile/timetable state, or native 1st-period reminder leaks across sessions.
-  const resetAllUserState = useCallback(
-    (reason: 'logout' | 'session_expired' | 'delete_account') => {
-      if (remotePrefsSyncTimerRef.current !== null && typeof window !== 'undefined') {
-        window.clearTimeout(remotePrefsSyncTimerRef.current);
-        remotePrefsSyncTimerRef.current = null;
-        pendingRemotePrefsRef.current = null;
-      }
-      lastSyncedRemotePrefsJsonRef.current = '';
-      explicitCampusOverrideRef.current = false;
-      remoteUserRowExistsRef.current = false;
-      lastSyncedProfileUidRef.current = null;
-      pendingProfileFieldLockRef.current = { uid: '' };
-      adminPreviewUniRef.current = null;
-      cancelPendingPersistedState();
-      void scheduleFirstPeriodReminder(false);
-
-      setShowMyPage(false);
-      setOnboarded(false);
-      setIsGuest(false);
-      isGuestRef.current = false;
-      setSessionUserId(null);
-      setIsAdminUser(false);
-      setEmail('');
-      setNickname('');
-      setDoodleIdx(0);
-      setCustomPhotoUrl(null);
-      setFaculty('');
-      setYear('');
-      setAccountRoleMode('student');
-      setActivePlan('A');
-      setActiveChapter(0);
-      setActiveDmId(null);
-      setTutorialSeen(false);
-      setTutorialCompletedSteps([]);
-      setDismissedTips([]);
-      setRemoteSynced(false);
-      setRemotePlanIds({});
-      setSemesterArchives([]);
-      setGraduationSettings(INITIAL_GRADUATION_SETTINGS);
-      setVerificationTier('verified_student');
-      setProvisionalStatus('approved');
-      setAcJpUpgradeDeadline(null);
-      setOfficialAccountVerified(false);
-      setExp(0);
-      setPeerDriftPts(0);
-      setPurchasedLikes(0);
-      setWelcomePackPurchased(false);
-      setLastRankDelta('steady');
-      setDailyLikesUsed(0);
-      setMySpecs({
-        birthplace: '',
-        mbti: '未設定',
-        holiday: '',
-        meetPref: '',
-        bio: '',
-      });
-      setMyPrivateCustomCards([]);
-      setMyPhotos([]);
-      setMyKonomiCards([]);
-      setMyQaAnswers([]);
-      setKomaGenderSelf('非公開');
-      setKomaPurposeBadge('学内交流');
-      setKomaShowGender(true);
-      setKomaShowFaculty(true);
-      setKomaShowGrade(true);
-      setCafeteriaPrefs({ ...DEFAULT_CAFETERIA_USER_PREFS });
-      setConveniencePushPrefs({ ...DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS });
-      setPosts([]);
-      setPlans({ A: [], B: [], C: [] });
-      setKomaProfiles([]);
-      setKomaThreads([]);
-      setIncomingIcebreakerRequests([]);
-      setMyNote('');
-      setMyNoteRemaining(0);
-      setMyNoteExpiresAt(null);
-      setReadNoteIds([]);
-      setFriendNotes([]);
-      setDmThreads([]);
-      setBlockedAuthors([]);
-      setBlockedAnonPostIds([]);
-      setHiddenPostIds([]);
-      hiddenPostIdsRef.current = [];
-      setRemoteNotices([]);
-      setLiveCancelNoticeRows([]);
-      setNotifications(getInitialReleaseNotifications());
-      setPermLocation(false);
-      setSharingAccount(null);
-      saveByokApiKey('');
-      guestPlansBeforeAuthRef.current.wasGuest = false;
-      if (reason === 'logout' || reason === 'session_expired') {
-        suppressEntryPopupOnLogoutRef.current = true;
-        setAuthPrefill((prev) => ({ seq: prev.seq + 1, mode: 'login', signupStep: 1 }));
-      }
-    },
-    [
-      setShowMyPage,
-      setOnboarded,
-      setIsGuest,
-      setSessionUserId,
-      setIsAdminUser,
-      setEmail,
-      setNickname,
-      setDoodleIdx,
-      setCustomPhotoUrl,
-      setFaculty,
-      setYear,
-      setAccountRoleMode,
-      setActivePlan,
-      setActiveDmId,
-      setRemotePlanIds,
-      setSemesterArchives,
-      setGraduationSettings,
-      setOfficialAccountVerified,
-      setExp,
-      setPeerDriftPts,
-      setPurchasedLikes,
-      setWelcomePackPurchased,
-      setLastRankDelta,
-      setDailyLikesUsed,
-      setMySpecs,
-      setMyPrivateCustomCards,
-      setMyPhotos,
-      setMyKonomiCards,
-      setMyQaAnswers,
-      setKomaGenderSelf,
-      setKomaPurposeBadge,
-      setKomaShowGender,
-      setKomaShowFaculty,
-      setKomaShowGrade,
-      setPosts,
-      setPlans,
-      setKomaProfiles,
-      setKomaThreads,
-      setMyNote,
-      setMyNoteRemaining,
-      setMyNoteExpiresAt,
-      setReadNoteIds,
-      setFriendNotes,
-      setDmThreads,
-      setBlockedAuthors,
-      setRemoteNotices,
-      setLiveCancelNoticeRows,
-      setNotifications,
-      setPermLocation,
-      setCafeteriaPrefs,
-      setConveniencePushPrefs,
-      cancelPendingPersistedState,
-      saveByokApiKey,
-    ]
-  );
+  const { resetAllUserState, handleLogout, handleDeleteAccount } = useAccountCleanup({
+    sessionUserId,
+    email,
+    isAdminUser,
+    currentUserPrefsSnapshot,
+    flushPendingRemoteUserPrefs,
+    cancelPendingPersistedState,
+    saveByokApiKey,
+    showToast,
+    remotePrefsSyncTimerRef,
+    pendingRemotePrefsRef,
+    lastSyncedRemotePrefsJsonRef,
+    explicitCampusOverrideRef,
+    remoteUserRowExistsRef,
+    lastSyncedProfileUidRef,
+    pendingProfileFieldLockRef,
+    adminPreviewUniRef,
+    isGuestRef,
+    hiddenPostIdsRef,
+    guestPlansBeforeAuthRef,
+    suppressEntryPopupOnLogoutRef,
+    localAlertedRefsRef,
+    persistedAlertRefsRef,
+    officialAccountVerifiedRef,
+    tutorialLiveRef,
+    tourSnapshot,
+    tutorialDeferredSyncRef,
+    setShowMyPage,
+    setOnboarded,
+    setIsGuest,
+    setSessionUserId,
+    setIsAdminUser,
+    setEmail,
+    setNickname,
+    setDoodleIdx,
+    setCustomPhotoUrl,
+    setFaculty,
+    setYear,
+    setAccountRoleMode,
+    setActivePlan,
+    setActiveChapter,
+    setActiveDmId,
+    setTutorialSeen,
+    setTutorialCompletedSteps,
+    setDismissedTips,
+    setRemoteSynced,
+    setRemotePlanIds,
+    setSemesterArchives,
+    setGraduationSettings,
+    setVerificationTier,
+    setProvisionalStatus,
+    setAcJpUpgradeDeadline,
+    setOfficialAccountVerified,
+    setExp,
+    setPeerDriftPts,
+    setPurchasedLikes,
+    setWelcomePackPurchased,
+    setLastRankDelta,
+    setDailyLikesUsed,
+    setMySpecs,
+    setMyPrivateCustomCards,
+    setMyPhotos,
+    setMyKonomiCards,
+    setMyQaAnswers,
+    setKomaGenderSelf,
+    setKomaPurposeBadge,
+    setKomaShowGender,
+    setKomaShowFaculty,
+    setKomaShowGrade,
+    setCafeteriaPrefs,
+    setConveniencePushPrefs,
+    setPosts,
+    setPlans,
+    setKomaProfiles,
+    setKomaThreads,
+    setIncomingIcebreakerRequests,
+    setMyNote,
+    setMyNoteRemaining,
+    setMyNoteExpiresAt,
+    setReadNoteIds,
+    setFriendNotes,
+    setDmThreads,
+    setBlockedAuthors,
+    setBlockedAnonPostIds,
+    setHiddenPostIds,
+    setRemoteNotices,
+    setLiveCancelNoticeRows,
+    setNotifications,
+    setPermLocation,
+    setSharingAccount,
+    setAuthPrefill,
+    setGuestEntryPopup,
+    setUni,
+    setPermCalendar,
+    setPermPush,
+    setPermStorage,
+    setPermClipboard,
+    setPermCamera,
+    setPermMicrophone,
+    setFirstPeriodReminder,
+    setAcademicNoticePush,
+    setBoardDirectory,
+    setCampusData,
+    setMapRadiusMeters,
+    setTutorialIntroPending,
+    setTutorialLiveActive,
+    setShowTutorial,
+  });
 
   useSupabaseSessionSync({
     uni,
@@ -8374,122 +8321,8 @@ function KomaNaviAppPageInner() {
               });
             }
           }}
-          onLogout={() => {
-            const wasGuestMode = isGuestRef.current;
-            const prevUid = sessionUserId;
-            if (!wasGuestMode && prevUid) {
-              saveMemberUserPrefs(prevUid, currentUserPrefsSnapshot);
-              flushPendingRemoteUserPrefs(prevUid);
-            }
-            cancelPendingPersistedState();
-            clearGuestSessionFlagsAfterAuth();
-            saveGuestSessionState({ isGuest: false, entryPopupSeen: true });
-            setGuestEntryPopup((prev) => ({ ...prev, open: false }));
-            if (wasGuestMode) {
-              clearInitialSetupDone(`guest_${getOrCreateGuestDeviceId()}`);
-            }
-            resetAllUserState('logout');
-            setNickname('');
-            saveByokApiKey('');
-            void runAccountExitCleanup({
-              prevUserId: prevUid,
-              reason: 'logout',
-            });
-            if (prevUid) {
-              void Promise.allSettled([
-                stopTimedLocationShare('logout'),
-                clearCampusLocationPing(prevUid),
-                cancelAllTaskReminderNotifications(),
-              ]);
-              void signOutSupabase();
-            }
-          }}
-          onDeleteAccount={async () => {
-            if (isGuestRef.current) return;
-            const prevUid = sessionUserId;
-            const prevEmail = email;
-            const wasAdminUser = isAdminUser;
-            // Execute remote account deletion FIRST so failed RPC never destroys local/device data prematurely.
-            if (prevUid) {
-              await deleteRemoteUserAccount(prevUid, prevEmail);
-            }
-            cancelPendingPersistedState();
-            await Promise.allSettled([
-              stopTimedLocationShare('account_delete'),
-              ...(prevUid ? [clearCampusLocationPing(prevUid)] : []),
-              clearTimetableWidgetSnapshot(),
-              cancelAllTaskReminderNotifications(),
-            ]);
-            clearPrivateChatMediaUrlCache();
-            clearRecentChatFiles();
-            clearGuestSessionFlagsAfterAuth();
-            clearInitialSetupDone(`guest_${getOrCreateGuestDeviceId()}`);
-            if (prevUid || prevEmail) {
-              clearInitialSetupDone(prevUid || prevEmail, [prevEmail, prevEmail.trim().toLowerCase()]);
-            }
-            clearMemberPreservedLocalState();
-            saveByokApiKey('');
-            await runAccountExitCleanup({
-              prevUserId: prevUid,
-              reason: 'delete_account',
-            });
-            clearAppInstallAnchor();
-            resetAllUserState('delete_account');
-            setUni('立命館大学');
-            setPermCalendar(false);
-            setPermPush(false);
-            setPermStorage(false);
-            setPermClipboard(false);
-            setPermCamera(false);
-            setPermMicrophone(false);
-            setFirstPeriodReminder(true);
-            setAcademicNoticePush(true);
-            setAcademicNoticePushPreference(true);
-            setConveniencePushPreferences(DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS);
-            setBoardDirectory(INITIAL_BOARD_DIRECTORY);
-            invalidateCachedStoragePrefix('komanavi_recent_boards_v1_');
-            invalidateCachedStoragePrefix('komanavi_recent_pinned_boards_v1_');
-            if (typeof window !== 'undefined') {
-              try {
-                window.localStorage.removeItem('komanavi_board_fav_touched_v1');
-                Object.keys(window.localStorage)
-                  .filter(
-                    (k) =>
-                      k.startsWith('komanavi_recent_boards_v1_') ||
-                      k.startsWith('komanavi_recent_pinned_boards_v1_')
-                  )
-                  .forEach((k) => window.localStorage.removeItem(k));
-              } catch {}
-            }
-            setCampusData(buildCampusDataForUniversity('立命館大学', IS_DEMO_SEED_ENABLED));
-            localAlertedRefsRef.current.clear();
-            persistedAlertRefsRef.current.clear();
-            if (IS_DEMO_SEED_ENABLED) {
-              void import('@/data/seed').then((seedMod) => {
-                setKomaProfiles(seedMod.getInitialDemoKomaProfiles(true));
-                setKomaThreads(seedMod.getInitialDemoKomaThreads(true));
-                setPosts(seedMod.getInitialDemoPosts(true));
-                setFriendNotes(ensureFriendNotesExpiresAt(seedMod.getInitialDemoFriendNotes(true)));
-                setNotifications(seedMod.getInitialDemoNotifications(true));
-              });
-            }
-            officialAccountVerifiedRef.current = false;
-            setMapRadiusMeters(500);
-            setTutorialIntroPending(null);
-            tutorialLiveRef.current = false;
-            tourSnapshot.current = null;
-            tutorialDeferredSyncRef.current = false;
-            setTutorialLiveActive(false);
-            setShowTutorial(false);
-            if (prevEmail && !wasAdminUser) {
-              void recordAccountDeletionCooldown(prevEmail);
-            }
-            showToast(
-              wasAdminUser
-                ? '管理者初期化：全データを初期状態に戻しました'
-                : 'アカウントデータを即時削除しました（30日間は再登録できません）'
-            );
-          }}
+          onLogout={handleLogout}
+          onDeleteAccount={handleDeleteAccount}
           onStartInteractiveTutorial={() => requestTutorialIntro('manual')}
           onReplayTutorial={() => requestTutorialIntro('manual')}
           onQrFriendAdded={(friendInfo) => {

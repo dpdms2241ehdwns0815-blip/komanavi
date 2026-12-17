@@ -16,19 +16,23 @@ function readRepoFile(relPath) {
 // Track 1: Account exit single reset, zombie shell fix, delete order, guest & routine protection
 // ============================================================================
 
-test('[Sprint2 Track 1] page.tsx & useSupabaseSessionSync unify logout / session-expiry / delete reset and cancel 1st-period reminder', () => {
+test('[Sprint2 Track 1] page.tsx & useAccountCleanup & useSupabaseSessionSync unify logout / session-expiry / delete reset and cancel 1st-period reminder', () => {
   const pageSrc = readRepoFile('src/app/page.tsx');
+  const cleanupHookSrc = readRepoFile('src/hooks/useAccountCleanup.ts');
   const syncSrc = readRepoFile('src/hooks/useSupabaseSessionSync.ts');
 
   // Unified resetAllUserState covers logout, session_expired, delete_account
-  assert.ok(pageSrc.includes("const resetAllUserState = useCallback("));
-  assert.ok(pageSrc.includes("void scheduleFirstPeriodReminder(false);"));
-  assert.ok(pageSrc.includes("setVerificationTier('verified_student');"));
-  assert.ok(pageSrc.includes("setActivePlan('A');"));
-  assert.ok(pageSrc.includes("setActiveChapter(0);"));
+  assert.ok(pageSrc.includes('useAccountCleanup('));
   assert.ok(pageSrc.includes("onSessionExpiredReset: () => resetAllUserState('session_expired')"));
-  assert.ok(pageSrc.includes("resetAllUserState('logout');"));
-  assert.ok(pageSrc.includes("resetAllUserState('delete_account');"));
+  assert.ok(pageSrc.includes('onLogout={handleLogout}'));
+  assert.ok(pageSrc.includes('onDeleteAccount={handleDeleteAccount}'));
+  assert.ok(cleanupHookSrc.includes("const resetAllUserState = useCallback("));
+  assert.ok(cleanupHookSrc.includes("void scheduleFirstPeriodReminder(false);"));
+  assert.ok(cleanupHookSrc.includes("setVerificationTier('verified_student');"));
+  assert.ok(cleanupHookSrc.includes("setActivePlan('A');"));
+  assert.ok(cleanupHookSrc.includes("setActiveChapter(0);"));
+  assert.ok(cleanupHookSrc.includes("resetAllUserState('logout');"));
+  assert.ok(cleanupHookSrc.includes("resetAllUserState('delete_account');"));
 
   // useSupabaseSessionSync wires onSessionExpiredReset into runAccountExitCleanup.onResetState
   assert.ok(syncSrc.includes('onSessionExpiredReset?: () => void;'));
@@ -37,11 +41,13 @@ test('[Sprint2 Track 1] page.tsx & useSupabaseSessionSync unify logout / session
 
 test('[Sprint2 Track 1] onDeleteAccount executes deleteRemoteUserAccount BEFORE wiping widget/reminders/caches', () => {
   const pageSrc = readRepoFile('src/app/page.tsx');
-  const deleteStart = pageSrc.indexOf('onDeleteAccount={async () => {');
+  const cleanupHookSrc = readRepoFile('src/hooks/useAccountCleanup.ts');
+  assert.ok(pageSrc.includes('onDeleteAccount={handleDeleteAccount}'));
+  const deleteStart = cleanupHookSrc.indexOf('const handleDeleteAccount = useCallback(async () => {');
   assert.ok(deleteStart > 0);
-  const deleteEnd = pageSrc.indexOf('onStartInteractiveTutorial=', deleteStart);
+  const deleteEnd = cleanupHookSrc.indexOf('  return {', deleteStart);
   assert.ok(deleteEnd > deleteStart);
-  const deleteBlock = pageSrc.slice(deleteStart, deleteEnd);
+  const deleteBlock = cleanupHookSrc.slice(deleteStart, deleteEnd);
 
   const remoteDeleteIdx = deleteBlock.indexOf('await deleteRemoteUserAccount(');
   const widgetClearIdx = deleteBlock.indexOf('clearTimetableWidgetSnapshot()');

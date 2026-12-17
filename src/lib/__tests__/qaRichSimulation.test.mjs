@@ -204,8 +204,10 @@ test('Guest tutorial curation, pastel badges, matte-black CTAs, and post-tutoria
       enterGuestSlice.includes('nickname: guestNickname,'),
     'onEnterGuest sets guest nickname explicitly to ゲストユーザー without inheriting prior account nickname'
   );
+  const cleanupHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAccountCleanup.ts'), 'utf8');
   assert.ok(
-    /onLogout=\{\(\) => \{[\s\S]{0,1200}setNickname\(''\);/.test(pageSrc),
+    pageSrc.includes('onLogout={handleLogout}') &&
+      /const handleLogout = useCallback\(\(\) => \{[\s\S]{0,1200}setNickname\(''\);/.test(cleanupHookSrc),
     'onLogout resets nickname so prior account nickname never leaks into guest sessions'
   );
 });

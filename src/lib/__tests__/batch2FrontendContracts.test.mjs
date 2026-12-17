@@ -78,6 +78,7 @@ test('[Batch2-Privacy] Zero dummy personal email is0482kr remains anywhere in sr
 
 test('[Batch2-Cleanup] Logout and account deletion clear active scope, opt-in keys, IndexedDB caches, and BYOK key', () => {
   const pageSrc = readSrc('app/page.tsx');
+  const cleanupHookSrc = readSrc('hooks/useAccountCleanup.ts');
   const serviceSrc = readSrc('lib/komanaviService.ts');
 
   assert.match(serviceSrc, /ACTIVE_SCOPE_STORAGE_KEY/);
@@ -90,12 +91,16 @@ test('[Batch2-Cleanup] Logout and account deletion clear active scope, opt-in ke
   assert.match(cleanupSrc, /clearDeviceIndexedDbCaches\(\)/);
   assert.match(cleanupSrc, /clearTimetableWidgetSnapshot\(\)/);
 
-  const logoutStart = pageSrc.indexOf('onLogout={() => {');
-  const deleteStart = pageSrc.indexOf('onDeleteAccount={async () => {');
-  const deleteEnd = pageSrc.indexOf('void recordAccountDeletionCooldown', deleteStart);
+  assert.match(pageSrc, /useAccountCleanup\(/);
+  assert.match(pageSrc, /onLogout=\{handleLogout\}/);
+  assert.match(pageSrc, /onDeleteAccount=\{handleDeleteAccount\}/);
+
+  const logoutStart = cleanupHookSrc.indexOf('const handleLogout = useCallback(() => {');
+  const deleteStart = cleanupHookSrc.indexOf('const handleDeleteAccount = useCallback(async () => {');
+  const deleteEnd = cleanupHookSrc.indexOf('void recordAccountDeletionCooldown', deleteStart);
   assert.ok(logoutStart !== -1 && deleteStart !== -1 && deleteEnd > deleteStart);
-  const logoutBlock = pageSrc.slice(logoutStart, deleteStart);
-  const deleteBlock = pageSrc.slice(deleteStart, deleteEnd);
+  const logoutBlock = cleanupHookSrc.slice(logoutStart, deleteStart);
+  const deleteBlock = cleanupHookSrc.slice(deleteStart, deleteEnd);
   for (const block of [logoutBlock, deleteBlock]) {
     assert.match(block, /saveByokApiKey\(''\)/);
     assert.match(block, /runAccountExitCleanup\(/);
