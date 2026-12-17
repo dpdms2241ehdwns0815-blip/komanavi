@@ -15,7 +15,8 @@ export const BOARD_MAX_EMBED_URL_LEN = 2048;
 export const BOARD_MAX_EMBED_LINKS = 2;
 
 const VIDEO_EXT_RE = /\.(mp4|mov|m4v|webm|mkv|avi|wmv|flv|3gp|ogv)$/i;
-const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i;
+const IMAGE_EXT_RE = /\.(jpe?g|jpe|jfif|pjpeg|pjp|png|webp|gif|heic|heif|hif|avif|bmp|ico|tiff?)$/i;
+const SVG_EXT_RE = /\.svgz?$/i;
 const YOUTUBE_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
 export interface BoardFileLike {
@@ -40,14 +41,19 @@ export function isVideoLikeFile(file: BoardFileLike): boolean {
 
 export function isSupportedImageLikeFile(file: BoardFileLike): boolean {
   if (isVideoLikeFile(file)) return false;
-  const mime = (file.type ?? '').trim().toLowerCase();
+  const mime = (file.type ?? '').split(';', 1)[0].trim().toLowerCase();
   const name = (file.name ?? '').trim();
-  if (mime.startsWith('image/')) {
+  if (mime === 'image/svg+xml' || SVG_EXT_RE.test(name)) {
     // Disallow SVG uploads on public board posts for XSS hygiene
-    if (mime === 'image/svg+xml') return false;
+    return false;
+  }
+  if (mime.startsWith('image/')) {
     return true;
   }
-  if (!mime && IMAGE_EXT_RE.test(name)) {
+  if (
+    (!mime || mime === 'application/octet-stream' || mime === 'binary/octet-stream' || mime === 'application/image') &&
+    IMAGE_EXT_RE.test(name)
+  ) {
     return true;
   }
   return false;
@@ -267,10 +273,11 @@ function getEmbedDedupeKey(embed: ExternalMediaEmbed): string {
  * - Deduplicates identical URLs / YouTube video IDs and caps output to `maxCount`.
  */
 export function extractExternalMediaUrls(
-  text: string | null | undefined,
+  rawText: string | null | undefined,
   options: ExtractExternalMediaOptions = {}
 ): string[] {
-  if (typeof text !== 'string' || !text.includes('https://')) return [];
+  if (typeof rawText !== 'string' || !rawText.includes('https://')) return [];
+  const text = rawText.replace(/\[\[img:\d+\]\]/g, ' ');
   const onlyCompleted = options.onlyCompleted ?? false;
   const maxCount = Math.max(0, options.maxCount ?? BOARD_MAX_EMBED_LINKS);
   const prioritizeMedia = options.prioritizeMedia ?? true;

@@ -46,8 +46,11 @@ export const MAX_DAILY_ICEBREAKERS = 3;
 
 export interface CampusFeedComment {
   id: string;
+  authorId?: string;
   authorName: string;
   authorMeta: string;
+  authorDoodleIdx?: number;
+  authorAvatarUrl?: string | null;
   text: string;
   time: string;
   createdAtIso?: string;
@@ -141,9 +144,10 @@ export function validateCampusFeedPostDraft(input: {
   maxLength?: number;
 }): { ok: true } | { ok: false; code: string; error: string } {
   const caption = (input.caption ?? '').trim();
+  const visibleCaption = caption.replace(/\r?\n?\[\[img:\d+\]\]\r?\n?/g, '\n').trim();
   const minLen = input.hasPhoto ? 1 : 2;
   const maxLen = Math.max(20, input.maxLength ?? 500);
-  if (caption.length < minLen || caption.length > maxLen) {
+  if (caption.length < minLen || visibleCaption.length > maxLen || caption.length > 500) {
     return {
       ok: false,
       code: 'INVALID_CAPTION_LENGTH',
@@ -152,7 +156,7 @@ export function validateCampusFeedPostDraft(input: {
         : `本文は2〜${maxLen}文字で入力してください。`,
     };
   }
-  const combined = `${caption} ${(input.tags ?? []).join(' ')}`;
+  const combined = `${visibleCaption} ${(input.tags ?? []).join(' ')}`;
   const safety = checkCampusFeedSafety(combined);
   if (!safety.ok) {
     return { ok: false, code: 'SAFETY_POLICY_VIOLATION', error: safety.error };

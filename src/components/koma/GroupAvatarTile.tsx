@@ -3,20 +3,26 @@
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { UserAvatar } from '@/components/UserAvatar';
-import { resolveKomaMemberAvatar as resolveCampusMemberAvatar } from '@/components/koma/komaShared';
+import {
+  resolveKomaMemberAvatar as resolveCampusMemberAvatar,
+  type KomaAvatarPeerHint,
+} from '@/components/koma/komaShared';
 import { useCachedImageSrc } from '@/hooks/useCachedImageSrc';
 import type { CampusGroupCategory } from '@/lib/campusGroups';
 
 export function GroupAvatarTile({
   memberNames,
+  members,
   category,
   coverImageUrl,
   myName,
   myDoodleIdx,
+  myAvatarUrl,
   compact = false,
   sizeClass,
 }: {
   memberNames: string[];
+  members?: readonly KomaAvatarPeerHint[];
   category: CampusGroupCategory;
   coverImageUrl?: string | null;
   myName: string;
@@ -32,10 +38,9 @@ export function GroupAvatarTile({
     setCoverFailed(false);
   }, [coverImageUrl]);
 
-  // Never use a member's uploaded profile photo as a group's default cover thumbnail
   const avatars = memberNames
     .slice(0, 4)
-    .map((m) => resolveCampusMemberAvatar(m, myName, myDoodleIdx, null));
+    .map((m) => resolveCampusMemberAvatar(m, myName, myDoodleIdx, myAvatarUrl, members));
   const hasCover = Boolean(coverImageUrl && !coverFailed);
 
   const frameCls = compact

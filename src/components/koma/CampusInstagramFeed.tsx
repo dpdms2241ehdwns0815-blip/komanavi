@@ -56,6 +56,19 @@ import {
   sendLiveIcebreakerRequest,
 } from '@/lib/campusFeedService';
 import { uploadGroupCoverImage } from '@/lib/campusGroupService';
+import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
+import { InlineBodyComposer, type InlineBodyComposerHandle } from '@/components/InlineBodyComposer';
+import { InlineRichBody } from '@/components/InlineRichBody';
+import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
+import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
+import {
+  applyInlineImageInsertionToBody,
+  formatInlineBodyPreviewText,
+  hasInlineImageMarkers,
+  parseInlineBodySegments,
+  remapInlineBodyMarkers,
+  stripInlineImageMarkers,
+} from '@/lib/inlineBodyImages';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { hapticLight } from '@/lib/haptics';
 import { useCommunitySwipe } from './useCommunitySwipe';
@@ -71,7 +84,10 @@ import { CachedNativeImg, CachedNextImage } from '@/components/CachedImage';
 import { ZoomablePhotoStage } from '@/components/ZoomablePhotoStage';
 import { prefetchPublicImages } from '@/lib/media/publicImageCache';
 import { saveMediaUrlFile } from '@/lib/nativeFileSaver';
-import { resolveKomaMemberAvatar as resolveFeedAvatar } from '@/components/koma/komaShared';
+import {
+  resolveKomaMemberAvatar as resolveFeedAvatar,
+  type KomaAvatarPeerHint,
+} from '@/components/koma/komaShared';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
@@ -177,6 +193,7 @@ function FeedCommentsThread({
   myName,
   myDoodleIdx,
   myAvatarUrl,
+  peerHints,
   nowMs,
   onReply,
 }: {
@@ -184,6 +201,7 @@ function FeedCommentsThread({
   myName: string;
   myDoodleIdx: number;
   myAvatarUrl: string | null;
+  peerHints?: readonly KomaAvatarPeerHint[];
   nowMs?: number;
   onReply: (commentId: string, parentId: string, authorName: string) => void;
 }) {
@@ -207,7 +225,14 @@ function FeedCommentsThread({
   }
 
   const renderItem = (c: CampusFeedPost['comments'][number], rootId: string, isReply: boolean) => {
-    const commentAv = resolveFeedAvatar(c.authorName, myName, myDoodleIdx, myAvatarUrl);
+    const commentAv = resolveFeedAvatar(
+      c.authorName,
+      myName,
+      myDoodleIdx,
+      myAvatarUrl,
+      peerHints,
+      { id: c.authorId, doodleIdx: c.authorDoodleIdx, avatarUrl: c.authorAvatarUrl }
+    );
     return (
       <div key={c.id} className="flex items-start gap-2.5">
         <UserAvatar
@@ -856,10 +881,22 @@ export function CampusInstagramFeed({
   const photoInput = useRef<HTMLInputElement>(null);
   const spotInput = useRef<HTMLInputElement>(null);
   const tagsInput = useRef<HTMLInputElement>(null);
+  const feedInlineComposerRef = useRef<InlineBodyComposerHandle | null>(null);
   const [newPhotos, setNewPhotos] = useState<string[]>([]);
+  const newPhotosRef = useRef<string[]>(newPhotos);
+  newPhotosRef.current = newPhotos;
   const [photosUploading, setPhotosUploading] = useState(false);
   const [newFilter, setNewFilter] = useState<PhotoFilterPreset>('none');
   const [composerError, setComposerError] = useState<string | null>(null);
+  const {
+    imagePreviewTask,
+    openImagePreview,
+    closeImagePreview,
+    confirmImagePreview,
+  } = useImageUploadPreview((msg) => {
+    setComposerError(msg);
+    onToast?.(msg);
+  });
 
   // Post detail and photo viewer
   const [detailPostId, setDetailPostId] = useState<string | null>(null);
@@ -876,6 +913,10 @@ export function CampusInstagramFeed({
     parentId: string;
     authorName: string;
   } | null>(null);
+  useEffect(() => {
+    setCommentDraft('');
+    setReplyTargetComment(null);
+  }, [commentSheetPostId]);
   const commentSheet = useExpandableSheet({
     onClose: () => {
       setReplyTargetComment(null);
@@ -930,7 +971,7 @@ export function CampusInstagramFeed({
       faculty: myFaculty || '在学生',
       year: myYear || '',
       doodleIdx: myDoodleIdx,
-      avatarUrl: myPhotos[0]?.customUrl ?? myAvatarUrl,
+      avatarUrl: myAvatarUrl ?? myPhotos.find((p) => Boolean(p.customUrl))?.customUrl ?? null,
       photos: myPhotos,
       gender: myGender,
       showFaculty: myShowFaculty,
@@ -1050,13 +1091,14 @@ export function CampusInstagramFeed({
     doodleIdx: number,
     avatarUrl?: string | null,
     lifeStyle?: string,
-    tags: string[] = []
+    tags: string[] = [],
+    authorBio?: string
   ): KomaProfileTarget => {
     const matched = komaProfiles.find(
       (kp) => kp.id === peerId || kp.name.trim() === peerName.trim()
     );
     const peerPhotos = matched?.photos ?? [];
-    const primaryPhoto = peerPhotos[0]?.customUrl ?? avatarUrl ?? null;
+    const primaryPhoto = matched?.avatarUrl ?? peerPhotos.find((p) => Boolean(p.customUrl))?.customUrl ?? avatarUrl ?? null;
     const focusAreas = (matched?.specs.holiday ?? '')
       .split(/\s*\|\|\s*/)
       .map((s) => s.trim())
@@ -1074,7 +1116,7 @@ export function CampusInstagramFeed({
       showGrade: matched?.showGrade ?? true,
       age: matched?.specs.age,
       birthplace: matched?.specs.birthplace,
-      bio: '',
+      bio: authorBio?.trim() || matched?.specs.bio || '',
       lifeStyle: matched?.specs.meetPref || lifeStyle,
       purposeBadge: matched?.purposeBadge,
       tags,
@@ -1094,7 +1136,7 @@ export function CampusInstagramFeed({
       faculty: myFaculty || '在学生',
       year: myYear || '',
       doodleIdx: myDoodleIdx,
-      avatarUrl: myPhotos[0]?.customUrl ?? myAvatarUrl,
+      avatarUrl: myAvatarUrl ?? myPhotos.find((p) => Boolean(p.customUrl))?.customUrl ?? null,
       photos: myPhotos,
       gender: myGender,
       showFaculty: myShowFaculty,
@@ -1247,7 +1289,8 @@ export function CampusInstagramFeed({
         post.authorDoodleIdx ?? 0,
         post.authorAvatarUrl ?? null,
         post.authorLifeStyle,
-        post.tags
+        post.tags,
+        post.authorBio
       )
     );
   };
@@ -1260,7 +1303,7 @@ export function CampusInstagramFeed({
       faculty: myFaculty || '在学生',
       year: myYear || '',
       doodleIdx: myDoodleIdx,
-      avatarUrl: myPhotos[0]?.customUrl ?? myAvatarUrl,
+      avatarUrl: myAvatarUrl ?? myPhotos.find((p) => Boolean(p.customUrl))?.customUrl ?? null,
       photos: myPhotos,
       gender: myGender,
       showFaculty: myShowFaculty,
@@ -1288,7 +1331,8 @@ export function CampusInstagramFeed({
             p.authorDoodleIdx ?? 0,
             p.authorAvatarUrl ?? null,
             p.authorLifeStyle,
-            p.tags
+            p.tags,
+            p.authorBio
           )
         );
       }
@@ -1392,6 +1436,39 @@ export function CampusInstagramFeed({
       });
     }
     return Array.from(byId.values());
+  }, [komaProfiles, posts]);
+
+  const feedPeerHints = useMemo<KomaAvatarPeerHint[]>(() => {
+    const hints: KomaAvatarPeerHint[] = [];
+    for (const kp of komaProfiles) {
+      hints.push({
+        id: kp.id,
+        name: kp.name,
+        doodleIdx: kp.doodleIdx,
+        avatarUrl: kp.avatarUrl ?? kp.photos.find((ph) => Boolean(ph.customUrl))?.customUrl ?? null,
+      });
+    }
+    for (const p of posts) {
+      if (p.authorAvatarUrl || typeof p.authorDoodleIdx === 'number') {
+        hints.push({
+          id: p.authorId,
+          name: p.authorName,
+          doodleIdx: p.authorDoodleIdx,
+          avatarUrl: p.authorAvatarUrl ?? null,
+        });
+      }
+      for (const c of p.comments) {
+        if (c.authorAvatarUrl || typeof c.authorDoodleIdx === 'number') {
+          hints.push({
+            id: c.authorId,
+            name: c.authorName,
+            doodleIdx: c.authorDoodleIdx,
+            avatarUrl: c.authorAvatarUrl ?? null,
+          });
+        }
+      }
+    }
+    return hints;
   }, [komaProfiles, posts]);
 
   const handleToggleFollowUser = useCallback(
@@ -1565,29 +1642,64 @@ export function CampusInstagramFeed({
     if (detailPostId === postId) setDetailPostId(null);
   };
 
-  const handleComposerPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleComposerPhotos = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []).slice(0, Math.max(0, 4 - newPhotos.length));
     e.target.value = '';
     if (files.length === 0) return;
-    setPhotosUploading(true);
     setComposerError(null);
-    try {
-      const results = await Promise.all(files.map((file) => uploadGroupCoverImage(file, userId, isRemoteFeed)));
-      const loaded: string[] = [];
-      let firstError: string | null = null;
-      for (const res of results) {
-        if (res.ok) loaded.push(res.url);
-        else if (!firstError) firstError = res.error;
+    const cursorSnapshot = feedInlineComposerRef.current?.getCursorSnapshot() ?? null;
+    void openImagePreview(
+      files,
+      async (editedFiles) => {
+        setPhotosUploading(true);
+        setComposerError(null);
+        try {
+          const results = await Promise.all(
+            editedFiles.map((file) =>
+              uploadGroupCoverImage(file, userId, isRemoteFeed, {
+                label: '写真',
+                purpose: 'board',
+                pathPrefix: 'feed_photo',
+              })
+            )
+          );
+          const loaded: string[] = [];
+          let firstError: string | null = null;
+          for (const res of results) {
+            if (res.ok) loaded.push(res.url);
+            else if (!firstError) firstError = res.error;
+          }
+          if (loaded.length > 0) {
+            const prevPhotos = newPhotosRef.current;
+            const nextPhotos = [...prevPhotos, ...loaded].slice(0, 4);
+            const insertedKeys = nextPhotos.slice(prevPhotos.length);
+            setNewPhotos(nextPhotos);
+            if (insertedKeys.length > 0) {
+              setNewCaption((prevCaption) =>
+                applyInlineImageInsertionToBody({
+                  currentBody: prevCaption,
+                  prevKeys: prevPhotos,
+                  nextKeys: nextPhotos,
+                  insertedKeys,
+                  cursorSnapshot,
+                })
+              );
+            }
+          }
+          if (firstError) {
+            setComposerError(firstError);
+            onToast?.(firstError);
+          }
+        } finally {
+          setPhotosUploading(false);
+        }
+      },
+      {
+        title: '投稿写真のサイズ・切り抜き調整',
+        defaultAspect: 'original',
+        defaultMaxSide: 1600,
       }
-      if (loaded.length > 0) {
-        setNewPhotos((prev) => [...prev, ...loaded].slice(0, 4));
-      }
-      if (firstError) {
-        setComposerError(firstError);
-      }
-    } finally {
-      setPhotosUploading(false);
-    }
+    );
   };
 
   const handlePublishPost = async () => {
@@ -1827,8 +1939,11 @@ export function CampusInstagramFeed({
               ...p.comments,
               {
                 id: `fc_${Date.now()}`,
+                authorId: userId,
                 authorName: myName.trim() || 'あなた',
                 authorMeta: `${myFaculty ? myFaculty.slice(0, 4) : '在学生'}${myYear ? myYear.slice(0, 2) : ''}`,
+                authorDoodleIdx: myDoodleIdx,
+                ...(myAvatarUrl ? { authorAvatarUrl: myAvatarUrl } : {}),
                 text,
                 time: 'たった今',
                 createdAtIso: localCommentIso,
@@ -1967,22 +2082,26 @@ export function CampusInstagramFeed({
     const curSlide = slideIndices[post.id] ?? 0;
     const hasPhotos = Boolean((post.photoUrls && post.photoUrls.length > 0) || post.photoUrl);
     const lastComment = post.comments.length > 0 ? post.comments[post.comments.length - 1] : null;
-    const lastCommentBase = lastComment
-      ? resolveFeedAvatar(lastComment.authorName, myName, myDoodleIdx, myAvatarUrl)
-      : null;
-    const matchedCommentProfile = lastCommentBase
-      ? komaProfiles.find((kp) => kp.name.trim() === lastCommentBase.baseName.trim())
+    const matchedCommentProfile = lastComment
+      ? komaProfiles.find(
+          (kp) =>
+            (lastComment.authorId && kp.id === lastComment.authorId) ||
+            kp.name.trim() === lastComment.authorName.trim()
+        )
       : undefined;
-    const lastCommentAv = lastCommentBase
-      ? {
-          ...lastCommentBase,
-          doodleIdx: matchedCommentProfile?.doodleIdx ?? lastCommentBase.doodleIdx,
-          photoUrl:
-            matchedCommentProfile?.avatarUrl ??
-            lastCommentBase.photoUrl ??
-            matchedCommentProfile?.photos.find((p) => Boolean(p.customUrl))?.customUrl ??
-            null,
-        }
+    const lastCommentAv = lastComment
+      ? resolveFeedAvatar(
+          lastComment.authorName,
+          myName,
+          myDoodleIdx,
+          myAvatarUrl,
+          feedPeerHints,
+          {
+            id: lastComment.authorId,
+            doodleIdx: matchedCommentProfile?.doodleIdx ?? lastComment.authorDoodleIdx,
+            avatarUrl: matchedCommentProfile?.avatarUrl ?? lastComment.authorAvatarUrl,
+          }
+        )
       : null;
 
     const openPost = () => {
@@ -2064,7 +2183,7 @@ export function CampusInstagramFeed({
                 ? 'mt-2.5 text-[15px] leading-[1.6]'
                 : 'mt-1.5 py-2.5 text-[16px] leading-[1.8] tracking-[-0.01em] text-[var(--kn-text-primary)]'
             }`}>
-            <span className={hasPhotos ? 'line-clamp-4' : 'line-clamp-6'}>{renderFeedPostText(post.caption)}</span>
+            <span className={hasPhotos ? 'line-clamp-4' : 'line-clamp-6'}>{renderFeedPostText(formatInlineBodyPreviewText(post.caption))}</span>
           </button>
           {(post.spotLabel || post.tags.length > 0) && (
             <div className="mt-1 flex flex-wrap gap-x-3 text-[12px] font-medium">
@@ -2391,9 +2510,32 @@ export function CampusInstagramFeed({
                 </div>
               )}
                 <div className="kn-feed-writing">
-                  <textarea rows={4} maxLength={140}
-                    value={newCaption} onChange={e => { setComposerError(null); setNewCaption(e.target.value); }}
-                    aria-label="投稿本文" placeholder="本文を入力" className="w-full flex-1 resize-none outline-none bg-transparent text-[16px] leading-[1.7]" />
+                  <InlineBodyComposer
+                    composerRef={feedInlineComposerRef}
+                    value={newCaption}
+                    onChange={(nextVal) => {
+                      setComposerError(null);
+                      setNewCaption(nextVal);
+                    }}
+                    images={newPhotos.map((src) => ({
+                      key: src,
+                      url: src,
+                      filterClassName: FILTER_CSS[newFilter],
+                    }))}
+                    maxImages={4}
+                    ariaLabel="投稿本文"
+                    minRows={4}
+                    maxVisibleChars={140}
+                    textareaClassName="text-[16px] leading-[1.7]"
+                    placeholder="本文を入力（カーソル位置に画像を挿入できます）"
+                    onRemoveImage={(key) => {
+                      const prevPhotos = newPhotosRef.current;
+                      const nextPhotos = prevPhotos.filter((p) => p !== key);
+                      setNewPhotos(nextPhotos);
+                      setNewCaption((cap) => remapInlineBodyMarkers(cap, prevPhotos, nextPhotos));
+                    }}
+                    onRequestPickInlineImage={() => photoInput.current?.click()}
+                  />
                 </div>
                 {newPhotos.length > 0 && (
                   <div className="space-y-2.5">
@@ -2403,7 +2545,12 @@ export function CampusInstagramFeed({
                           <Image src={src} alt="" fill sizes="100px" className={`object-cover ${FILTER_CSS[newFilter]}`} />
                           <button
                             type="button"
-                            onClick={() => setNewPhotos((prev) => prev.filter((_, idx) => idx !== i))}
+                            onClick={() => {
+                              const prevPhotos = newPhotosRef.current;
+                              const nextPhotos = prevPhotos.filter((_, idx) => idx !== i);
+                              setNewPhotos(nextPhotos);
+                              setNewCaption((cap) => remapInlineBodyMarkers(cap, prevPhotos, nextPhotos));
+                            }}
                             aria-label="写真を削除"
                             className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-black/75 text-white flex items-center justify-center"
                           >
@@ -2414,7 +2561,7 @@ export function CampusInstagramFeed({
                       {newPhotos.length < 4 && (
                         <label className="aspect-square rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] flex flex-col items-center justify-center text-[20px] text-[var(--kn-text-secondary)] cursor-pointer transition">
                           +
-                          <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => void handleComposerPhotos(e)} />
+                          <input type="file" accept={UNIVERSAL_IMAGE_ACCEPT} multiple className="hidden" onChange={(e) => handleComposerPhotos(e)} />
                         </label>
                       )}
                     </div>
@@ -2460,7 +2607,7 @@ export function CampusInstagramFeed({
                 </label>}
                 <div className="kn-write-meta">
                   <span>{newPhotos.length ? '写真 ' + newPhotos.length + '/4 · 位置情報は自動削除' : ''}</span>
-                  <span className="kn-count">{Math.max(0, 140 - newCaption.length)}</span>
+                  <span className="kn-count">{Math.max(0, 140 - stripInlineImageMarkers(newCaption).length)}</span>
                 </div>
                 {composeTool === 'group' && eligibleGroupRooms.length > 0 && (
                   <div className="px-4 pb-2 space-y-1.5">
@@ -2494,7 +2641,7 @@ export function CampusInstagramFeed({
                   </div>
                 )}
                 <div className="kn-tool-row">
-                  <input ref={photoInput} type="file" accept="image/*" multiple hidden onChange={e => void handleComposerPhotos(e)} />
+                  <input ref={photoInput} type="file" accept={UNIVERSAL_IMAGE_ACCEPT} multiple hidden onChange={e => handleComposerPhotos(e)} />
                   <button type="button" disabled={newPhotos.length >= 4 || photosUploading} onClick={() => photoInput.current?.click()}>
                     <CampusIcon name="camera" className="w-5 h-5" />写真
                   </button>
@@ -3175,27 +3322,93 @@ export function CampusInstagramFeed({
                 )}
               </div>
 
-              <KomaEditorialVisual
-                post={detailPost}
-                slideIdx={slideIndices[detailPost.id] ?? 0}
-                edgeToEdge
-                onChangeSlide={(next) => setSlideIndices((prev) => ({ ...prev, [detailPost.id]: next }))}
-                onOpenFullscreen={(idx) => setFullscreenMedia({ post: detailPost, index: idx })}
-                onDoubleTapSave={() => {
-                  if (!detailPost.bookmarked) toggleBookmark(detailPost.id);
-                }}
-              />
+              {(() => {
+                const detailPhotos = detailPost.photoUrls && detailPost.photoUrls.length > 0
+                  ? detailPost.photoUrls
+                  : detailPost.photoUrl
+                    ? [detailPost.photoUrl]
+                    : [];
+                const filterCls = FILTER_CSS[detailPost.filterPreset ?? 'none'];
+                const detailImageItems = detailPhotos.map((url, idx) => ({
+                  url,
+                  thumbUrl: url,
+                  alt: `写真 ${idx + 1}`,
+                  filterClassName: filterCls,
+                }));
+                const hasInline = hasInlineImageMarkers(detailPost.caption) && detailImageItems.length > 0;
+                const { trailingImages } = parseInlineBodySegments(detailPost.caption, detailImageItems);
+
+                return (
+                  <>
+                    {(!hasInline || trailingImages.length > 0) && (
+                      <KomaEditorialVisual
+                        post={
+                          hasInline && trailingImages.length > 0
+                            ? {
+                                ...detailPost,
+                                photoUrl: trailingImages[0].item.url,
+                                photoUrls: trailingImages.map((t) => t.item.url),
+                              }
+                            : detailPost
+                        }
+                        slideIdx={slideIndices[detailPost.id] ?? 0}
+                        edgeToEdge
+                        onChangeSlide={(next) => setSlideIndices((prev) => ({ ...prev, [detailPost.id]: next }))}
+                        onOpenFullscreen={(idx) =>
+                          setFullscreenMedia({
+                            post: detailPost,
+                            index: hasInline && trailingImages.length > 0
+                              ? (trailingImages[idx]?.imageIndex ?? 0)
+                              : idx,
+                          })
+                        }
+                        onDoubleTapSave={() => {
+                          if (!detailPost.bookmarked) toggleBookmark(detailPost.id);
+                        }}
+                      />
+                    )}
+                  </>
+                );
+              })()}
 
               <div className="px-4 py-3 space-y-3 border-b border-[#F2F4F6]">
-                <p
-                  className={
-                    (detailPost.photoUrls && detailPost.photoUrls.length > 0) || detailPost.photoUrl
-                      ? 'text-[14px] text-ink-primary leading-[1.65] whitespace-pre-wrap'
-                      : 'text-[16px] text-ink-primary leading-[1.68] tracking-[-0.005em] whitespace-pre-wrap'
+                {(() => {
+                  const detailPhotos = detailPost.photoUrls && detailPost.photoUrls.length > 0
+                    ? detailPost.photoUrls
+                    : detailPost.photoUrl
+                      ? [detailPost.photoUrl]
+                      : [];
+                  const filterCls = FILTER_CSS[detailPost.filterPreset ?? 'none'];
+                  const detailImageItems = detailPhotos.map((url, idx) => ({
+                    url,
+                    thumbUrl: url,
+                    alt: `写真 ${idx + 1}`,
+                    filterClassName: filterCls,
+                  }));
+                  const hasInline = hasInlineImageMarkers(detailPost.caption) && detailImageItems.length > 0;
+                  if (hasInline) {
+                    return (
+                      <InlineRichBody
+                        text={detailPost.caption}
+                        images={detailImageItems}
+                        textClassName="text-[15px] text-ink-primary leading-[1.7] whitespace-pre-wrap"
+                        renderTextSegment={(seg) => renderFeedPostText(seg)}
+                        onSelectImage={(idx) => setFullscreenMedia({ post: detailPost, index: idx })}
+                      />
+                    );
                   }
-                >
-                  {renderFeedPostText(detailPost.caption)}
-                </p>
+                  return (
+                    <p
+                      className={
+                        detailPhotos.length > 0
+                          ? 'text-[14px] text-ink-primary leading-[1.65] whitespace-pre-wrap'
+                          : 'text-[16px] text-ink-primary leading-[1.68] tracking-[-0.005em] whitespace-pre-wrap'
+                      }
+                    >
+                      {renderFeedPostText(detailPost.caption)}
+                    </p>
+                  );
+                })()}
 
                 {(detailPost.spotLabel || detailPost.tags.length > 0) && (
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -3269,6 +3482,7 @@ export function CampusInstagramFeed({
                   myName={myName}
                   myDoodleIdx={myDoodleIdx}
                   myAvatarUrl={myAvatarUrl}
+                  peerHints={feedPeerHints}
                   nowMs={feedNowMs}
                   onReply={(commentId, parentId, authorName) =>
                     setReplyTargetComment({ postId: detailPost.id, commentId, parentId, authorName })
@@ -3473,7 +3687,7 @@ export function CampusInstagramFeed({
                 )}
                 {fullscreenMedia.post.caption && (
                   <p className="text-xs text-white/90 line-clamp-2 leading-relaxed">
-                    {renderFeedPostText(fullscreenMedia.post.caption)}
+                    {renderFeedPostText(formatInlineBodyPreviewText(fullscreenMedia.post.caption))}
                   </p>
                 )}
                 <div className="text-[11px] text-white/60">
@@ -3607,22 +3821,41 @@ export function CampusInstagramFeed({
               </div>
 
               {/* Post Mini Context Header */}
-              <div className="px-4 py-2.5 bg-[var(--kn-surface-subtle)] border-b border-[var(--kn-border-subtle)] flex items-center gap-2.5 shrink-0">
-                <UserAvatar
-                  doodleIdx={commentSheetPost.authorDoodleIdx}
-                  customPhotoUrl={commentSheetPost.authorAvatarUrl}
-                  sizeClass="w-8 h-8 shrink-0"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">
-                    {commentSheetPost.authorName}
-                    <span className="font-normal text-[var(--kn-text-secondary)] ml-1.5">
-                      {formatNoticeRelativeDate(commentSheetPost.createdAtIso || commentSheetPost.createdAt, { now: feedNowMs })}
-                    </span>
+              {(() => {
+                const isSheetMine = commentSheetPost.authorId === userId;
+                const sheetAv = isSheetMine
+                  ? { doodleIdx: myDoodleIdx, photoUrl: myAvatarUrl }
+                  : resolveFeedAvatar(
+                      commentSheetPost.authorName,
+                      myName,
+                      myDoodleIdx,
+                      myAvatarUrl,
+                      feedPeerHints,
+                      {
+                        id: commentSheetPost.authorId,
+                        doodleIdx: commentSheetPost.authorDoodleIdx,
+                        avatarUrl: commentSheetPost.authorAvatarUrl,
+                      }
+                    );
+                return (
+                  <div className="px-4 py-2.5 bg-[var(--kn-surface-subtle)] border-b border-[var(--kn-border-subtle)] flex items-center gap-2.5 shrink-0">
+                    <UserAvatar
+                      doodleIdx={sheetAv.doodleIdx}
+                      customPhotoUrl={sheetAv.photoUrl}
+                      sizeClass="w-8 h-8 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">
+                        {commentSheetPost.authorName}
+                        <span className="font-normal text-[var(--kn-text-secondary)] ml-1.5">
+                          {formatNoticeRelativeDate(commentSheetPost.createdAtIso || commentSheetPost.createdAt, { now: feedNowMs })}
+                        </span>
+                      </div>
+                      <p className="text-[12px] text-[var(--kn-text-secondary)] truncate">{commentSheetPost.caption}</p>
+                    </div>
                   </div>
-                  <p className="text-[12px] text-[var(--kn-text-secondary)] truncate">{commentSheetPost.caption}</p>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Scrollable Comment Stream with Nested Replies */}
               <div
@@ -3634,6 +3867,7 @@ export function CampusInstagramFeed({
                   myName={myName}
                   myDoodleIdx={myDoodleIdx}
                   myAvatarUrl={myAvatarUrl}
+                  peerHints={feedPeerHints}
                   nowMs={feedNowMs}
                   onReply={(commentId, parentId, authorName) =>
                     setReplyTargetComment({ postId: commentSheetPost.id, commentId, parentId, authorName })
@@ -3700,7 +3934,7 @@ export function CampusInstagramFeed({
         const menuPost = posts.find((item) => item.id === postMenuId);
         if (!menuPost) return null;
         const isMineMenu = menuPost.authorId === userId;
-        const subtitle = menuPost.caption.trim().split(/\r?\n/)[0]?.slice(0, 60) || undefined;
+        const subtitle = formatInlineBodyPreviewText(menuPost.caption).split(/\r?\n/)[0]?.slice(0, 60) || undefined;
         return (
           <TossActionPopup
             open
@@ -3900,6 +4134,15 @@ export function CampusInstagramFeed({
         onToggleFollow={handleToggleFollowUser}
         onClose={() => setFollowSheetState((prev) => ({ ...prev, open: false }))}
       />
+
+      {imagePreviewTask && (
+        <ImageUploadPreviewModal
+          files={imagePreviewTask.files}
+          options={imagePreviewTask.options}
+          onConfirm={confirmImagePreview}
+          onCancel={closeImagePreview}
+        />
+      )}
     </div>
   );
 }

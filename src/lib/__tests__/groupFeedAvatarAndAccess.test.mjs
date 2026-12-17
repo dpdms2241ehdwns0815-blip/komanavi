@@ -1,0 +1,197 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { registerHooks } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const repoRoot = path.resolve(__dirname, '../../..');
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (!specifier.startsWith('@/')) return nextResolve(specifier, context);
+    const base = path.join(repoRoot, 'src', specifier.slice(2));
+    for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return nextResolve(new URL(`file:///${candidate.replace(/\\/g, '/')}`).href, context);
+      }
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const readRepoFile = (relPath) => fs.readFileSync(path.join(repoRoot, relPath), 'utf8');
+
+test('mergeClubExtras prevents leaked joinedOverride from granting membership on authoritative server groups', async () => {
+  const { mergeClubExtras } = await import('../campusGroups.ts');
+
+  const serverRoomNotJoined = {
+    id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    universityName: '立命館大学',
+    category: '勉強・試験',
+    title: '期末対策グループ',
+    description: '図書館で勉強するグループです。',
+    campusSpot: '衣笠図書館',
+    scheduleLabel: '水曜3限',
+    genderPolicy: 'mixed_3plus',
+    minMembers: 3,
+    maxMembers: 6,
+    memberNames: ['はるか（法3）', 'けんた（経済2）'],
+    hasAuthoritativeMembership: true,
+    hostName: 'はるか',
+    hostUserId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    hostTrustTemp: 82,
+    joined: false,
+    autoArchiveHours: 0,
+    messages: [],
+    createdAt: '2026-12-17T00:00:00Z',
+    members: [
+      {
+        id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        name: 'はるか',
+        doodleIdx: 4,
+        avatarUrl: 'https://cdn.example/haruka.webp',
+        campusMeta: '法学部 3回生',
+        role: 'manager',
+        joinedAt: '2026-12-17',
+      },
+      {
+        id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        name: 'けんた',
+        doodleIdx: 9,
+        avatarUrl: 'https://cdn.example/kenta.webp',
+        campusMeta: '経済学部 2回生',
+        role: 'member',
+        joinedAt: '2026-12-17',
+      },
+    ],
+  };
+
+  const mergedNotJoined = mergeClubExtras(serverRoomNotJoined, {
+    joinedOverride: true,
+    members: [
+      {
+        id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        name: 'はるか',
+        campusMeta: '法学部 3回生',
+        intro: 'よろしくお願いします',
+        role: 'manager',
+        joinedAt: '2026-12-17',
+      },
+    ],
+  });
+
+  assert.equal(mergedNotJoined.joined, false);
+  assert.equal(mergedNotJoined.members?.length, 2);
+  assert.equal(mergedNotJoined.members?.[0]?.avatarUrl, 'https://cdn.example/haruka.webp');
+  assert.equal(mergedNotJoined.members?.[0]?.intro, 'よろしくお願いします');
+  assert.equal(mergedNotJoined.members?.[1]?.avatarUrl, 'https://cdn.example/kenta.webp');
+  assert.equal(mergedNotJoined.members?.[1]?.doodleIdx, 9);
+
+  const serverRoomJoined = { ...serverRoomNotJoined, joined: true };
+  const mergedOptimisticLeave = mergeClubExtras(serverRoomJoined, { joinedOverride: false });
+  assert.equal(mergedOptimisticLeave.joined, false);
+});
+
+test('resolveKomaMemberAvatar resolves peer photos and avoids self collision on duplicate nicknames', async () => {
+  const { resolveKomaMemberAvatar } = await import('../komaAvatarResolver.ts');
+
+  const peers = [
+    { id: 'peer-1', name: 'みお', doodleIdx: 12, avatarUrl: 'https://cdn.example/mio.webp' },
+    { id: 'peer-2', name: 'たろう', doodleIdx: 7, avatarUrl: 'https://cdn.example/taro-peer.webp' },
+  ];
+
+  const mioByPeer = resolveKomaMemberAvatar('みお（文2）', 'たろう', 2, 'https://cdn.example/my.webp', peers);
+  assert.equal(mioByPeer.baseName, 'みお');
+  assert.equal(mioByPeer.doodleIdx, 12);
+  assert.equal(mioByPeer.photoUrl, 'https://cdn.example/mio.webp');
+
+  const dupNickPeer = resolveKomaMemberAvatar(
+    'たろう',
+    'たろう',
+    2,
+    'https://cdn.example/my.webp',
+    peers,
+    { id: 'peer-2', doodleIdx: 7, avatarUrl: 'https://cdn.example/taro-peer.webp' }
+  );
+  assert.equal(dupNickPeer.doodleIdx, 7);
+  assert.equal(dupNickPeer.photoUrl, 'https://cdn.example/taro-peer.webp');
+
+  const selfAv = resolveKomaMemberAvatar('たろう', 'たろう', 2, 'https://cdn.example/my.webp', peers);
+  assert.equal(selfAv.doodleIdx, 2);
+  assert.equal(selfAv.photoUrl, 'https://cdn.example/my.webp');
+});
+
+test('mapRemoteFeedPost preserves post and comment avatars and bio', async () => {
+  const { mapRemoteFeedPost } = await import('../campusFeedService.ts');
+
+  const post = mapRemoteFeedPost(
+    {
+      id: 'feed-1',
+      university_id: 'ritsumei',
+      author_id: 'author-uuid-1',
+      author_name: 'あおい',
+      author_faculty: '国際関係学部',
+      author_year: '3回生',
+      author_doodle_no: 6,
+      author_avatar_url: 'https://cdn.example/aoi.webp',
+      author_bio: '留学とカフェ巡りが好きです',
+      category: '日常・スナップ',
+      caption: '今日のキャンパス夕焼け',
+      created_at: '2026-12-17T08:00:00Z',
+      comments: [
+        {
+          id: 'c-1',
+          author_id: 'commenter-uuid-1',
+          author_name: 'りく',
+          author_meta: '理工 2回生',
+          author_doodle_no: 11,
+          author_avatar_url: 'https://cdn.example/riku.webp',
+          text: 'きれいですね！',
+          created_at: '2026-12-17T08:05:00Z',
+        },
+      ],
+    },
+    '立命館大学'
+  );
+
+  assert.equal(post.authorAvatarUrl, 'https://cdn.example/aoi.webp');
+  assert.equal(post.authorDoodleIdx, 5);
+  assert.equal(post.authorBio, '留学とカフェ巡りが好きです');
+  assert.equal(post.comments.length, 1);
+  assert.equal(post.comments[0]?.authorId, 'commenter-uuid-1');
+  assert.equal(post.comments[0]?.authorDoodleIdx, 10);
+  assert.equal(post.comments[0]?.authorAvatarUrl, 'https://cdn.example/riku.webp');
+});
+
+test('Group UI and Supabase migration enforce chat membership and peer avatars consistently', () => {
+  const groupsUi = readRepoFile('src/components/koma/CampusGroupsAndOpenChat.tsx');
+  assert.match(groupsUi, /if \(!selectedRoom \|\| !selectedRoom\.joined\) return null;/);
+  assert.match(groupsUi, /\{activeRoom && activeRoom\.joined && \(/);
+  assert.doesNotMatch(groupsUi, /msg\.isMe \? myAvatarUrl : null,\r?\n\s*\)/);
+  assert.match(groupsUi, /openRoomChat = \(room: CampusGroupRoom\)/);
+  assert.match(groupsUi, /coverImageUrl: newCoverImageUrl === GROUP_DEFAULT_COVER \? null : newCoverImageUrl/);
+
+  const detailUi = readRepoFile('src/components/koma/ClubDetailView.tsx');
+  assert.match(detailUi, /customPhotoUrl=\{hostAv\.photoUrl\}/);
+  assert.doesNotMatch(detailUi, /customPhotoUrl=\{null\}/);
+
+  const tileUi = readRepoFile('src/components/koma/GroupAvatarTile.tsx');
+  assert.match(tileUi, /resolveCampusMemberAvatar\(m, myName, myDoodleIdx, myAvatarUrl, members\)/);
+
+  const feedUi = readRepoFile('src/components/koma/CampusInstagramFeed.tsx');
+  assert.match(feedUi, /setCommentDraft\(''\);\s*\r?\n\s*setReplyTargetComment\(null\);\s*\r?\n\s*\}, \[commentSheetPostId\]\);/);
+  assert.match(feedUi, /bio: authorBio\?\.trim\(\) \|\| matched\?\.specs\.bio \|\| ''/);
+
+  const komaChapter = readRepoFile('src/components/KomaTomoChapter.tsx');
+  assert.match(komaChapter, /onOpenLinkedGroup=\{\(gid\) => \{\s*setKomaMainView\('groups'\);\s*setOpenLinkedGroupMode\('detail'\);/);
+
+  const migration = readRepoFile('supabase/migrations/20261217030000_fix_groups_feed_avatars_and_membership.sql');
+  assert.match(migration, /campus_group_messages_select_member_only/);
+  assert.match(migration, /GROUP_APPROVAL_REQUIRED/);
+  assert.match(migration, /p_action = 'approve_request'/);
+  assert.match(migration, /p_action = 'kick_member'/);
+  assert.match(migration, /'member_profiles', coalesce\(members\.profiles/);
+});

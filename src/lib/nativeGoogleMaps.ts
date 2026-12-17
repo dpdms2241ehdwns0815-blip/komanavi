@@ -12,6 +12,13 @@ interface NativeMapBoundsPluginInterface {
     edgeSwipeInsetDp?: number;
     clear?: boolean;
   }): Promise<void>;
+  setMapVisible(options: { mapId: string; visible: boolean }): Promise<void>;
+  captureSnapshot(options: {
+    mapId: string;
+    maxWidthPx?: number;
+    quality?: number;
+  }): Promise<{ dataUrl?: string }>;
+  waitForMapLoaded(options: { mapId: string; timeoutMs?: number }): Promise<{ loaded?: boolean }>;
 }
 
 const NativeMapBounds = registerPlugin<NativeMapBoundsPluginInterface>('NativeMapBounds');
@@ -40,6 +47,136 @@ export async function applyNativeMapCameraConstraints(options: {
   } catch {
     // Graceful fallback to JS camera idle clamping on iOS / older APK builds
   }
+}
+
+export async function setNativeMapVisible(mapId: string, visible: boolean): Promise<void> {
+  if (typeof window === 'undefined' || !Capacitor.isNativePlatform() || !mapId) return;
+  try {
+    await NativeMapBounds.setMapVisible({ mapId, visible });
+  } catch {
+    // Graceful no-op on iOS or pre-snapshot APK builds
+  }
+}
+
+export async function captureNativeMapSnapshot(
+  mapId: string,
+  options?: { maxWidthPx?: number; quality?: number }
+): Promise<string> {
+  if (typeof window === 'undefined' || !Capacitor.isNativePlatform() || !mapId) return '';
+  try {
+    const res = await NativeMapBounds.captureSnapshot({
+      mapId,
+      maxWidthPx: options?.maxWidthPx ?? 540,
+      quality: options?.quality ?? 80,
+    });
+    const url = typeof res?.dataUrl === 'string' ? res.dataUrl : '';
+    return url.startsWith('data:image/') ? url : '';
+  } catch {
+    return '';
+  }
+}
+
+export async function waitForNativeMapLoaded(mapId: string, timeoutMs = 450): Promise<void> {
+  if (typeof window === 'undefined' || !Capacitor.isNativePlatform() || !mapId) return;
+  try {
+    await NativeMapBounds.waitForMapLoaded({ mapId, timeoutMs });
+  } catch {
+    // Fallback settle delay handled cleanly on unsupported platforms
+  }
+}
+
+// In-memory cache of the latest native map snapshot per campus/radius so chapter slides show the map instead of a blank box.
+const MAX_SNAPSHOT_CACHE_SIZE = 12;
+const chapterMapSnapshotCache = new Map<string, string>();
+let lastChapterMapSnapshotUrl = '';
+
+export function buildNativeMapSnapshotKey(center: [number, number], radiusMeters: number): string {
+  const lat = Number.isFinite(center[0]) ? center[0].toFixed(4) : '0';
+  const lng = Number.isFinite(center[1]) ? center[1].toFixed(4) : '0';
+  const r = Number.isFinite(radiusMeters) ? Math.round(radiusMeters) : 0;
+  return `${lat}:${lng}:${r}`;
+}
+
+export function getCachedNativeMapSnapshot(key: string, allowLastFallback = false): string {
+  return chapterMapSnapshotCache.get(key) ?? (allowLastFallback ? lastChapterMapSnapshotUrl : '') ?? '';
+}
+
+export function setCachedNativeMapSnapshot(key: string, dataUrl: string): void {
+  if (!dataUrl || !dataUrl.startsWith('data:image/')) return;
+  lastChapterMapSnapshotUrl = dataUrl;
+  if (chapterMapSnapshotCache.has(key)) {
+    chapterMapSnapshotCache.delete(key);
+  }
+  chapterMapSnapshotCache.set(key, dataUrl);
+  if (chapterMapSnapshotCache.size > MAX_SNAPSHOT_CACHE_SIZE) {
+    const oldestKey = chapterMapSnapshotCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      chapterMapSnapshotCache.delete(oldestKey);
+    }
+  }
+}
+
+export function clearNativeMapSnapshotsForTests(): void {
+  chapterMapSnapshotCache.clear();
+  lastChapterMapSnapshotUrl = '';
+}
+
+// Zero-page-rerender chapter slide bus: notifies CampusMapAdapter immediately when horizontal chapter swipe/slide runs.
+let nativeMapChapterSliding = false;
+const chapterSlideListeners = new Set<(sliding: boolean) => void>();
+
+export function getNativeMapChapterSliding(): boolean {
+  return nativeMapChapterSliding;
+}
+
+export function setNativeMapChapterSliding(sliding: boolean): void {
+  const next = Boolean(sliding);
+  if (nativeMapChapterSliding === next) return;
+  nativeMapChapterSliding = next;
+  for (const listener of chapterSlideListeners) {
+    try {
+      listener(next);
+    } catch {
+      // Never let a listener failure break chapter gesture tracking
+    }
+  }
+}
+
+export function subscribeNativeMapChapterSliding(listener: (sliding: boolean) => void): () => void {
+  chapterSlideListeners.add(listener);
+  return () => {
+    chapterSlideListeners.delete(listener);
+  };
+}
+
+export function waitForNativeChapterSlideIdle(
+  maxWaitMs = 520,
+  isCancelled?: () => boolean
+): Promise<void> {
+  if (!nativeMapChapterSliding) {
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    let unsubscribe = () => {};
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      unsubscribe();
+      if (timer !== null) globalThis.clearTimeout(timer);
+      resolve();
+    };
+    unsubscribe = subscribeNativeMapChapterSliding((sliding) => {
+      if (!sliding || isCancelled?.()) {
+        finish();
+      }
+    });
+    timer = globalThis.setTimeout(finish, maxWaitMs);
+    if (!nativeMapChapterSliding || isCancelled?.()) {
+      finish();
+    }
+  });
 }
 
 export type NativeMapTransparencyMode = 'chapter' | 'modal';

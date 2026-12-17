@@ -7,13 +7,21 @@ import { fileURLToPath } from 'node:url';
 import {
   acquireNativeMapTransparency,
   buildNativeGoogleMapCreateConfig,
+  buildNativeMapSnapshotKey,
   canUseNativeGoogleMaps,
+  clearNativeMapSnapshotsForTests,
   clearNativeMapTransparencyForTests,
+  getCachedNativeMapSnapshot,
+  getNativeMapChapterSliding,
   getNativeMapTransparencyState,
   isRectSettledOnScreen,
   isValidGoogleMapsApiKey,
   releaseNativeMapTransparency,
   resolveNativeGoogleMapsApiKey,
+  setCachedNativeMapSnapshot,
+  setNativeMapChapterSliding,
+  subscribeNativeMapChapterSliding,
+  waitForNativeChapterSlideIdle,
 } from '../nativeGoogleMaps.ts';
 import { clampCoordinateToRadius, computeRadiusBoundingBox, distanceMetersBetween } from '../geo.ts';
 import {
@@ -569,4 +577,93 @@ test('listCampusPlacesByCategory and campus-scoped searchCampusNearbyPlaces fall
     globalThis.fetch = originalFetch;
     clearCampusBuildingCacheForTests();
   }
+});
+
+test('native map snapshot cache and chapter slide bus coordinate clean chapter transitions', async () => {
+  clearNativeMapSnapshotsForTests();
+  setNativeMapChapterSliding(false);
+
+  const keyA = buildNativeMapSnapshotKey([35.03241, 135.72432], 500);
+  const keyB = buildNativeMapSnapshotKey([34.98111, 135.96321], 1000);
+  assert.equal(keyA, '35.0324:135.7243:500');
+  assert.equal(getCachedNativeMapSnapshot(keyA), '');
+
+  setCachedNativeMapSnapshot(keyA, 'data:image/jpeg;base64,AAA=');
+  assert.equal(getCachedNativeMapSnapshot(keyA), 'data:image/jpeg;base64,AAA=');
+  assert.equal(getCachedNativeMapSnapshot(keyB, false), '');
+  assert.equal(getCachedNativeMapSnapshot(keyB, true), 'data:image/jpeg;base64,AAA=');
+
+  // Ignores non-data-image URLs
+  setCachedNativeMapSnapshot(keyB, 'https://example.com/not-data.jpg');
+  assert.equal(getCachedNativeMapSnapshot(keyB, false), '');
+
+  const events = [];
+  const unsubscribe = subscribeNativeMapChapterSliding((sliding) => {
+    events.push(sliding);
+  });
+  setNativeMapChapterSliding(true);
+  assert.equal(getNativeMapChapterSliding(), true);
+
+  let idleResolved = false;
+  const idlePromise = waitForNativeChapterSlideIdle(250).then(() => {
+    idleResolved = true;
+  });
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(idleResolved, false);
+
+  setNativeMapChapterSliding(false);
+  await idlePromise;
+  assert.equal(idleResolved, true);
+  assert.deepEqual(events, [true, false]);
+
+  unsubscribe();
+  clearNativeMapSnapshotsForTests();
+});
+
+test('native Android snapshot bridge, proguard keep rules, swipe hook, and CampusMapAdapter snapshot overlay are wired', () => {
+  const boundsPluginSrc = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/NativeMapBoundsPlugin.java'),
+    'utf8'
+  );
+  const touchGuardSrc = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/NativeMapTouchGuard.java'),
+    'utf8'
+  );
+  const proguardSrc = fs.readFileSync(
+    path.join(repoRoot, 'android/app/proguard-rules.pro'),
+    'utf8'
+  );
+  const swipeHookSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/hooks/useChapterSwipe.ts'),
+    'utf8'
+  );
+  const adapterSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'),
+    'utf8'
+  );
+
+  // Android native plugin exposes visibility toggle, loaded callback, and compressed snapshot capture
+  assert.ok(boundsPluginSrc.includes('public void setMapVisible(PluginCall call)'));
+  assert.ok(boundsPluginSrc.includes('public void waitForMapLoaded(PluginCall call)'));
+  assert.ok(boundsPluginSrc.includes('public void captureSnapshot(PluginCall call)'));
+  assert.ok(boundsPluginSrc.includes('googleMap.snapshot('));
+  assert.ok(boundsPluginSrc.includes('setOnMapLoadedCallback'));
+
+  // Touch guard skips hidden native map views
+  assert.ok(touchGuardSrc.includes('container.getVisibility() != View.VISIBLE'));
+  assert.ok(touchGuardSrc.includes('targetMapView.isShown()'));
+
+  // ProGuard keeps GoogleMap snapshot & map-loaded callback interfaces
+  assert.ok(proguardSrc.includes('GoogleMap$SnapshotReadyCallback'));
+  assert.ok(proguardSrc.includes('GoogleMap$OnMapLoadedCallback'));
+
+  // Chapter swipe hook drives zero-rerender bus; CampusMapAdapter waits for idle, hides MapView, and overlays snapshot img
+  assert.ok(swipeHookSrc.includes('setNativeMapChapterSliding'));
+  assert.ok(swipeHookSrc.includes('beginChapterSlide('));
+  assert.ok(adapterSrc.includes('subscribeNativeMapChapterSliding'));
+  assert.ok(adapterSrc.includes('waitForNativeChapterSlideIdle'));
+  assert.ok(adapterSrc.includes('waitForNativeMapLoaded'));
+  assert.ok(adapterSrc.includes('setNativeMapVisible'));
+  assert.ok(adapterSrc.includes('captureNativeMapSnapshot'));
+  assert.ok(adapterSrc.includes('showSnapshotCover'));
 });

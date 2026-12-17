@@ -9,6 +9,7 @@ import {
   computeSpringSnapDuration,
   prefersReducedMotion,
 } from '@/lib/gesturePhysics';
+import { setNativeMapChapterSliding } from '@/lib/nativeGoogleMaps';
 import { isOverlaySwipeBlocked } from '@/lib/overlayNavigation';
 
 interface UseChapterSwipeOptions {
@@ -91,6 +92,7 @@ export function useChapterSwipe({
   const suppressClickUntilRef = useRef(0);
   const moveRafRef = useRef<number | null>(null);
   const pendingTrackXRef = useRef<number | null>(null);
+  const slideIdleTimerRef = useRef<number | null>(null);
   const wheelSwipeRef = useRef<{ dx: number; lastTs: number; cooldownUntil: number }>({
     dx: 0,
     lastTs: 0,
@@ -105,7 +107,30 @@ export function useChapterSwipe({
     pendingTrackXRef.current = null;
   }, []);
 
-  useEffect(() => () => cancelPendingMoveRaf(), [cancelPendingMoveRaf]);
+  const beginChapterSlide = useCallback((clearAfterMs?: number) => {
+    if (slideIdleTimerRef.current !== null) {
+      window.clearTimeout(slideIdleTimerRef.current);
+      slideIdleTimerRef.current = null;
+    }
+    setNativeMapChapterSliding(true);
+    if (typeof clearAfterMs === 'number') {
+      slideIdleTimerRef.current = window.setTimeout(() => {
+        slideIdleTimerRef.current = null;
+        setNativeMapChapterSliding(false);
+      }, Math.max(0, clearAfterMs));
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cancelPendingMoveRaf();
+      if (slideIdleTimerRef.current !== null) {
+        window.clearTimeout(slideIdleTimerRef.current);
+        slideIdleTimerRef.current = null;
+      }
+      setNativeMapChapterSliding(false);
+    };
+  }, [cancelPendingMoveRaf]);
 
   const scheduleTrackTranslate = useCallback((pct: number) => {
     pendingTrackXRef.current = pct;
@@ -126,6 +151,15 @@ export function useChapterSwipe({
     if (!track) return;
     const shouldAnimate = animate && !prefersReducedMotion();
     const safeDur = Math.max(150, Math.min(420, Math.round(durationMs)));
+    if (shouldAnimate) {
+      beginChapterSlide(safeDur + 30);
+    } else {
+      if (slideIdleTimerRef.current !== null) {
+        window.clearTimeout(slideIdleTimerRef.current);
+        slideIdleTimerRef.current = null;
+      }
+      setNativeMapChapterSliding(false);
+    }
     track.style.willChange = shouldAnimate ? 'transform' : '';
     track.style.transition = shouldAnimate ? `transform ${safeDur}ms ${SPRING_CURVE}` : 'none';
     track.style.transform = `translate3d(${-idx * 20}%, 0, 0)`;
@@ -136,7 +170,7 @@ export function useChapterSwipe({
         }
       }, safeDur + 40);
     }
-  }, [cancelPendingMoveRaf]);
+  }, [beginChapterSlide, cancelPendingMoveRaf]);
 
   const resetSwipeGesture = useCallback(
     (fallbackChapter: number) => {
@@ -289,6 +323,7 @@ export function useChapterSwipe({
               return;
             }
             st.mode = 'horizontal';
+            beginChapterSlide();
             suppressClickUntilRef.current = Date.now() + 260;
             if (trackRef.current) {
               trackRef.current.style.transition = 'none';
@@ -408,6 +443,7 @@ export function useChapterSwipe({
               return;
             }
             st.mode = 'horizontal';
+            beginChapterSlide();
             suppressClickUntilRef.current = Date.now() + 260;
             if (trackRef.current) {
               trackRef.current.style.transition = 'none';
@@ -471,7 +507,7 @@ export function useChapterSwipe({
         switchChapter(activeChapter);
       },
     }),
-    [activeChapter, overlayBlocked, scheduleTrackTranslate, snapTrack, switchChapter]
+    [activeChapter, beginChapterSlide, overlayBlocked, scheduleTrackTranslate, snapTrack, switchChapter]
   );
 
   return {

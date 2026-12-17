@@ -107,7 +107,30 @@ export function ClubDetailView({
   const status = closed ? '募集終了' : remaining === 0 ? '満員' : remaining === null ? '募集中' : 'あと' + remaining + '名';
   const schedules = room.schedules ?? [];
   const interestCount = room.interestCount ?? 0;
-  const hostAv = resolveKomaMemberAvatar(room.hostName, myName, myDoodleIdx, myAvatarUrl);
+  const peerHints = [
+    ...(room.hostUserId || room.hostAvatarUrl || typeof room.hostDoodleIdx === 'number'
+      ? [{
+          id: room.hostUserId,
+          name: room.hostName,
+          doodleIdx: room.hostDoodleIdx,
+          avatarUrl: room.hostAvatarUrl,
+        }]
+      : []),
+    ...members.map((m) => ({
+      id: m.id,
+      name: m.name,
+      doodleIdx: m.doodleIdx,
+      avatarUrl: m.avatarUrl,
+    })),
+  ];
+  const hostAv = resolveKomaMemberAvatar(
+    room.hostName,
+    myName,
+    myDoodleIdx,
+    myAvatarUrl,
+    peerHints,
+    { id: room.hostUserId, doodleIdx: room.hostDoodleIdx, avatarUrl: room.hostAvatarUrl }
+  );
   const myCleanName = (myName || room.myClubProfile?.nickname || 'あなた').trim();
 
   const submitSchedule = () => {
@@ -225,7 +248,7 @@ export function ClubDetailView({
                 ) : (
                   <UserAvatar
                     doodleIdx={hostAv.doodleIdx}
-                    customPhotoUrl={null}
+                    customPhotoUrl={hostAv.photoUrl}
                     sizeClass="w-11 h-11"
                   />
                 )}
@@ -317,7 +340,14 @@ export function ClubDetailView({
             </div>
             <div className="space-y-2.5">
               {members.slice(0, 5).map((m) => {
-                const av = resolveKomaMemberAvatar(m.name, myName, myDoodleIdx, myAvatarUrl);
+                const av = resolveKomaMemberAvatar(
+                  m.name,
+                  myName,
+                  myDoodleIdx,
+                  myAvatarUrl,
+                  peerHints,
+                  { id: m.id, doodleIdx: m.doodleIdx, avatarUrl: m.avatarUrl }
+                );
                 return (
                   <div key={m.id} className="flex items-start gap-2.5">
                     <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={av.photoUrl} sizeClass="w-9 h-9 mt-0.5" />
@@ -566,7 +596,14 @@ export function ClubDetailView({
                 className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 pb-[calc(1rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] space-y-3"
               >
                 {members.map((m) => {
-                  const av = resolveKomaMemberAvatar(m.name, myName, myDoodleIdx, myAvatarUrl);
+                  const av = resolveKomaMemberAvatar(
+                    m.name,
+                    myName,
+                    myDoodleIdx,
+                    myAvatarUrl,
+                    peerHints,
+                    { id: m.id, doodleIdx: m.doodleIdx, avatarUrl: m.avatarUrl }
+                  );
                   return (
                     <div key={m.id} className="flex items-start gap-2.5">
                       <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={av.photoUrl} sizeClass="w-9 h-9" />

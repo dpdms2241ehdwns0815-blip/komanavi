@@ -17,7 +17,7 @@ import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { saveMediaUrlFile } from '@/lib/nativeFileSaver';
 import type { BoardPostImage } from '@/types/komanavi';
 
-function ShimmerBoardImg({
+export function ShimmerBoardImg({
   src,
   alt,
   width,

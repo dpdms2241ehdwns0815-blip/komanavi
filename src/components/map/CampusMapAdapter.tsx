@@ -9,12 +9,21 @@ import {
   acquireNativeMapTransparency,
   applyNativeMapCameraConstraints,
   buildNativeGoogleMapCreateConfig,
+  buildNativeMapSnapshotKey,
   canUseNativeGoogleMaps,
+  captureNativeMapSnapshot,
+  getCachedNativeMapSnapshot,
+  getNativeMapChapterSliding,
   isRectSettledOnScreen,
   releaseNativeMapTransparency,
   renderFriendPinPngDataUrl,
   renderSpotPinPngDataUrl,
   resolveNativeGoogleMapsApiKey,
+  setCachedNativeMapSnapshot,
+  setNativeMapVisible,
+  subscribeNativeMapChapterSliding,
+  waitForNativeChapterSlideIdle,
+  waitForNativeMapLoaded,
   waitForStableOnScreenBounds,
   type NativeMapTransparencyMode,
 } from '@/lib/nativeGoogleMaps';
@@ -190,6 +199,91 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
         ? 'google-native'
         : 'osm';
     const transparencyMode: NativeMapTransparencyMode = props.transparencyMode ?? 'chapter';
+
+    const snapshotKey = buildNativeMapSnapshotKey(props.center, props.radiusMeters);
+    const snapshotKeyRef = useRef(snapshotKey);
+    snapshotKeyRef.current = snapshotKey;
+
+    const [chapterSliding, setChapterSliding] = useState<boolean>(
+      () => transparencyMode === 'chapter' && getNativeMapChapterSliding()
+    );
+    const effectiveChapterSliding = transparencyMode === 'chapter' && chapterSliding;
+    const [snapshotUrl, setSnapshotUrl] = useState<string>(() =>
+      transparencyMode === 'chapter' ? getCachedNativeMapSnapshot(snapshotKey, true) : ''
+    );
+    const [liveMapReadyToReveal, setLiveMapReadyToReveal] = useState<boolean>(false);
+
+    const snapshotTimerRef = useRef<number | null>(null);
+    const effectiveChapterSlidingRef = useRef(effectiveChapterSliding);
+    effectiveChapterSlidingRef.current = effectiveChapterSliding;
+    const liveMapReadyToRevealRef = useRef(liveMapReadyToReveal);
+    liveMapReadyToRevealRef.current = liveMapReadyToReveal;
+
+    useEffect(() => {
+      if (activeEngine !== 'google-native' || transparencyMode !== 'chapter') {
+        setChapterSliding(false);
+        return;
+      }
+      setChapterSliding(getNativeMapChapterSliding());
+      return subscribeNativeMapChapterSliding((sliding) => {
+        setChapterSliding(sliding);
+      });
+    }, [activeEngine, transparencyMode]);
+
+    useEffect(() => {
+      if (activeEngine !== 'google-native' || transparencyMode !== 'chapter') {
+        setSnapshotUrl('');
+        return;
+      }
+      const cached = getCachedNativeMapSnapshot(snapshotKey, false);
+      if (cached) {
+        setSnapshotUrl(cached);
+      } else {
+        const fallback = getCachedNativeMapSnapshot(snapshotKey, true);
+        if (fallback) {
+          setSnapshotUrl((prev) => prev || fallback);
+        }
+      }
+    }, [activeEngine, transparencyMode, snapshotKey]);
+
+    const scheduleSnapshotCapture = useCallback(
+      (delayMs = 200) => {
+        if (activeEngine !== 'google-native' || transparencyMode !== 'chapter') return;
+        if (snapshotTimerRef.current !== null) {
+          window.clearTimeout(snapshotTimerRef.current);
+          snapshotTimerRef.current = null;
+        }
+        snapshotTimerRef.current = window.setTimeout(() => {
+          snapshotTimerRef.current = null;
+          if (
+            latestPropsRef.current.active === false ||
+            effectiveChapterSlidingRef.current ||
+            !liveMapReadyToRevealRef.current ||
+            !nativeMapRef.current
+          ) {
+            return;
+          }
+          const keyAtStart = snapshotKeyRef.current;
+          void captureNativeMapSnapshot(mapInstanceId, { maxWidthPx: 540, quality: 78 }).then((dataUrl) => {
+            if (!dataUrl) return;
+            setCachedNativeMapSnapshot(keyAtStart, dataUrl);
+            if (snapshotKeyRef.current === keyAtStart) {
+              setSnapshotUrl(dataUrl);
+            }
+          });
+        }, delayMs);
+      },
+      [activeEngine, transparencyMode, mapInstanceId]
+    );
+
+    useEffect(() => {
+      return () => {
+        if (snapshotTimerRef.current !== null) {
+          window.clearTimeout(snapshotTimerRef.current);
+          snapshotTimerRef.current = null;
+        }
+      };
+    }, []);
 
     useEffect(() => {
       onEngineChangeRef.current?.(activeEngine);
@@ -474,6 +568,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
     // strict transparency acquisition only while active.
     useEffect(() => {
       if (activeEngine !== 'google-native' || !isActive) {
+        setLiveMapReadyToReveal(false);
         releaseNativeMapTransparency(transparencyOwnerId);
         return;
       }
@@ -489,6 +584,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       let hostResizeObserver: ResizeObserver | null = null;
       let poiListenerHandle: PluginListenerHandle | null = null;
 
+      setLiveMapReadyToReveal(false);
       acquireNativeMapTransparency(transparencyOwnerId, transparencyMode);
 
       const mountNativeGoogleMap = async () => {
@@ -502,6 +598,11 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
 
           const { GoogleMap } = await import('@capacitor/google-maps');
           if (disposed || !nativeHostRef.current) return;
+
+          if (transparencyMode === 'chapter') {
+            await waitForNativeChapterSlideIdle(520, () => disposed);
+            if (disposed || !nativeHostRef.current) return;
+          }
 
           // Wait until horizontal chapter slide / modal entrance settles on-screen so
           // @capacitor/google-maps never locks native MapView margins to an off-screen x/y.
@@ -584,7 +685,11 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             hostResizeObserver.observe(nativeHostRef.current);
           }
 
-          if (latestPropsRef.current.touchDisabled) {
+          if (effectiveChapterSlidingRef.current) {
+            void setNativeMapVisible(mapInstanceId, false);
+          }
+
+          if (latestPropsRef.current.touchDisabled || effectiveChapterSlidingRef.current) {
             await map.disableTouch().catch(() => {});
           } else {
             await map.enableTouch().catch(() => {});
@@ -688,6 +793,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
               const norm = normalizeWorldCoordinates(ev.latitude, ev.longitude);
               onCenterChangeRef.current(norm?.lat ?? ev.latitude, norm?.lng ?? ev.longitude);
             }
+            scheduleSnapshotCapture(180);
           });
 
           await syncNativeCircle(map);
@@ -714,6 +820,14 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
               edgeSwipeInsetDp: transparencyMode === 'chapter' ? 44 : 0,
             });
           }
+
+          if (transparencyMode === 'chapter') {
+            await waitForNativeMapLoaded(mapInstanceId, 450);
+          }
+          if (!disposed && !effectiveChapterSlidingRef.current) {
+            setLiveMapReadyToReveal(true);
+            scheduleSnapshotCapture(220);
+          }
         } catch {
           if (!disposed) {
             releaseNativeMapTransparency(transparencyOwnerId);
@@ -730,7 +844,12 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
 
       return () => {
         disposed = true;
+        setLiveMapReadyToReveal(false);
         window.cancelAnimationFrame(rafId);
+        if (snapshotTimerRef.current !== null) {
+          window.clearTimeout(snapshotTimerRef.current);
+          snapshotTimerRef.current = null;
+        }
         if (boundsSyncTimer !== null) {
           window.clearTimeout(boundsSyncTimer);
           boundsSyncTimer = null;
@@ -773,16 +892,58 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       syncNativeCircle,
       syncNativePins,
       syncNativePickerMarker,
+      scheduleSnapshotCapture,
     ]);
 
-    // Toggle native map touch handling cleanly when web overlays/sheets open or app hides, without resizing the map.
+    // Keep WebView snapshot opaque above the native MapView while sliding chapters,
+    // hiding the fixed-position native MapView only after the snapshot paints.
+    useEffect(() => {
+      if (activeEngine !== 'google-native' || transparencyMode !== 'chapter') return;
+      if (!isActive) return;
+
+      const map = nativeMapRef.current;
+      if (!map) return;
+
+      let cancelled = false;
+      let innerRaf = 0;
+      const outerRaf = window.requestAnimationFrame(() => {
+        if (cancelled) return;
+        if (effectiveChapterSliding) {
+          setLiveMapReadyToReveal(false);
+          void map.disableTouch().catch(() => {});
+          void setNativeMapVisible(mapInstanceId, false);
+        } else {
+          void setNativeMapVisible(mapInstanceId, true);
+          const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+          if (!latestPropsRef.current.touchDisabled && !hidden) {
+            void map.enableTouch().catch(() => {});
+          }
+          innerRaf = window.requestAnimationFrame(() => {
+            if (!cancelled) {
+              setLiveMapReadyToReveal(true);
+              scheduleSnapshotCapture(200);
+            }
+          });
+        }
+      });
+
+      return () => {
+        cancelled = true;
+        window.cancelAnimationFrame(outerRaf);
+        if (innerRaf) {
+          window.cancelAnimationFrame(innerRaf);
+        }
+      };
+    }, [activeEngine, transparencyMode, isActive, effectiveChapterSliding, mapInstanceId, scheduleSnapshotCapture]);
+
+    // Toggle native map touch handling cleanly when web overlays/sheets open, sliding, or app hides, without resizing the map.
     useEffect(() => {
       if (activeEngine !== 'google-native' || !isActive) return;
       const syncTouch = () => {
         const map = nativeMapRef.current;
         if (!map) return;
         const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
-        if (props.touchDisabled || hidden) {
+        if (props.touchDisabled || effectiveChapterSliding || hidden) {
           void map.disableTouch().catch(() => {});
         } else {
           void map.enableTouch().catch(() => {});
@@ -794,7 +955,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       return () => {
         document.removeEventListener('visibilitychange', syncTouch);
       };
-    }, [activeEngine, isActive, props.touchDisabled]);
+    }, [activeEngine, isActive, props.touchDisabled, effectiveChapterSliding]);
 
     // Smooth camera + radius ring update on campus/radius change without tearing down native map.
     useEffect(() => {
@@ -820,7 +981,9 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
         zoom: nextZoom,
         animate: true,
       });
-      void syncNativeCircle(map);
+      void syncNativeCircle(map).then(() => {
+        scheduleSnapshotCapture(280);
+      });
       if (!props.freeZoom && props.radiusMeters > 0) {
         const elasticBounds = computeRadiusBoundingBox(
           [centerLat, centerLng],
@@ -840,15 +1003,17 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
           edgeSwipeInsetDp: transparencyMode === 'chapter' ? 44 : 0,
         });
       }
-    }, [activeEngine, isActive, centerLat, centerLng, props.radiusMeters, props.freeZoom, props.initialZoom, mapInstanceId, transparencyMode, syncNativeCircle]);
+    }, [activeEngine, isActive, centerLat, centerLng, props.radiusMeters, props.freeZoom, props.initialZoom, mapInstanceId, transparencyMode, syncNativeCircle, scheduleSnapshotCapture]);
 
     // Sync friend avatar markers on native Google Map.
     useEffect(() => {
       if (activeEngine !== 'google-native' || !isActive) return;
       const map = nativeMapRef.current;
       if (!map) return;
-      void syncNativePins(map);
-    }, [activeEngine, isActive, props.locationSharing, props.pins, props.activePinId, syncNativePins]);
+      void syncNativePins(map).then(() => {
+        scheduleSnapshotCapture(240);
+      });
+    }, [activeEngine, isActive, props.locationSharing, props.pins, props.activePinId, syncNativePins, scheduleSnapshotCapture]);
 
     const pickerLat = props.pickerPin?.[0];
     const pickerLng = props.pickerPin?.[1];
@@ -858,8 +1023,10 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       if (activeEngine !== 'google-native' || !isActive) return;
       const map = nativeMapRef.current;
       if (!map) return;
-      void syncNativePickerMarker(map);
-    }, [activeEngine, isActive, pickerLat, pickerLng, props.pickerLabel, props.hidePickerMarker, syncNativePickerMarker]);
+      void syncNativePickerMarker(map).then(() => {
+        scheduleSnapshotCapture(240);
+      });
+    }, [activeEngine, isActive, pickerLat, pickerLng, props.pickerLabel, props.hidePickerMarker, syncNativePickerMarker, scheduleSnapshotCapture]);
 
     // Mount Leaflet OSM (Web browser or API-key-missing/fallback mode).
     useEffect(() => {
@@ -1063,21 +1230,42 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
     }, [activeEngine, pickerLat, pickerLng, props.pickerLabel, props.hidePickerMarker]);
 
     if (activeEngine === 'google-native') {
+      const showSnapshotCover =
+        transparencyMode === 'chapter' &&
+        Boolean(snapshotUrl) &&
+        (effectiveChapterSliding || !liveMapReadyToReveal);
       return (
         <div
-          ref={nativeHostRef}
           data-map-provider="google-native"
           data-native-map-slot="true"
           data-no-chat-drawer-swipe="true"
           data-no-chapter-swipe="strict"
           data-no-sheet-drag="true"
-          className="kn-native-google-map-slot w-full h-full z-0"
+          className="kn-native-google-map-slot relative w-full h-full z-0"
           style={{
             touchAction: 'none',
-            background: 'transparent',
-            pointerEvents: props.touchDisabled ? 'none' : 'auto',
+            backgroundColor: showSnapshotCover ? '#EEF2F6' : 'transparent',
+            pointerEvents: props.touchDisabled || effectiveChapterSliding ? 'none' : 'auto',
           }}
-        />
+        >
+          <div
+            ref={nativeHostRef}
+            className="w-full h-full"
+            style={{ background: 'transparent' }}
+          />
+          {transparencyMode === 'chapter' && snapshotUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={snapshotUrl}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              className={`pointer-events-none select-none absolute inset-0 w-full h-full object-cover transition-opacity duration-150 ${
+                showSnapshotCover ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          )}
+        </div>
       );
     }
 

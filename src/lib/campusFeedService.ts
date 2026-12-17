@@ -17,8 +17,11 @@ import { supabase } from '@/lib/supabase';
 
 type FeedCommentRow = {
   id: string;
+  author_id?: string | null;
   author_name: string;
   author_meta?: string | null;
+  author_doodle_no?: number | null;
+  author_avatar_url?: string | null;
   text: string;
   created_at: string;
 };
@@ -77,10 +80,17 @@ export function formatFeedRelativeJa(iso?: string | null): string {
 }
 
 export function mapRemoteFeedComment(row: FeedCommentRow): CampusFeedComment {
+  const doodleIdx =
+    typeof row.author_doodle_no === 'number' && Number.isFinite(row.author_doodle_no)
+      ? Math.max(0, Math.min(34, Math.round(row.author_doodle_no) - 1))
+      : undefined;
   return {
     id: row.id,
+    ...(row.author_id ? { authorId: row.author_id } : {}),
     authorName: row.author_name || '在学生',
     authorMeta: row.author_meta || '在学生',
+    ...(typeof doodleIdx === 'number' ? { authorDoodleIdx: doodleIdx } : {}),
+    ...(row.author_avatar_url ? { authorAvatarUrl: row.author_avatar_url } : {}),
     text: row.text,
     time: formatFeedRelativeJa(row.created_at),
     createdAtIso: row.created_at,
@@ -134,6 +144,8 @@ export function mapRemoteFeedPost(row: FeedPostRow, universityName: string): Cam
   };
 }
 
+const FEED_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function fetchLiveCampusFeedPosts(
   universityName: string,
   limit = 60,
@@ -147,7 +159,51 @@ export async function fetchLiveCampusFeedPosts(
     cancellation
   );
   if (error) throw error;
-  return ((data ?? []) as FeedPostRow[]).map((row) => mapRemoteFeedPost(row, universityName));
+  const rows = (data ?? []) as FeedPostRow[];
+  const missingAvatarIds = Array.from(
+    new Set(
+      rows.flatMap((row) => [
+        ...(!row.author_avatar_url && FEED_UUID_RE.test(row.author_id) ? [row.author_id] : []),
+        ...((row.comments ?? [])
+          .filter((c) => !c.author_avatar_url && c.author_id && FEED_UUID_RE.test(c.author_id))
+          .map((c) => c.author_id as string)),
+      ])
+    )
+  );
+  const profilesById = new Map<string, { id: string; nickname?: string | null; doodle_no?: number | null; custom_photo_key?: string | null }>();
+  if (missingAvatarIds.length > 0) {
+    try {
+      const profileRes = await client.rpc('get_same_university_public_profiles', { p_user_ids: missingAvatarIds });
+      for (const p of (profileRes.data ?? []) as Array<{ id: string; nickname?: string | null; doodle_no?: number | null; custom_photo_key?: string | null }>) {
+        profilesById.set(p.id, p);
+      }
+    } catch {
+      // ignore fallback profile lookup failure
+    }
+  }
+  return rows.map((row) => {
+    const prof = profilesById.get(row.author_id);
+    const enrichedRow: FeedPostRow = {
+      ...row,
+      author_name: prof?.nickname || row.author_name,
+      author_doodle_no: row.author_doodle_no ?? prof?.doodle_no,
+      author_avatar_url: row.author_avatar_url || prof?.custom_photo_key || null,
+      comments: Array.isArray(row.comments)
+        ? row.comments.map((c) => {
+            const cp = c.author_id ? profilesById.get(c.author_id) : undefined;
+            return cp
+              ? {
+                  ...c,
+                  author_name: cp.nickname || c.author_name,
+                  author_doodle_no: c.author_doodle_no ?? cp.doodle_no,
+                  author_avatar_url: c.author_avatar_url || cp.custom_photo_key || null,
+                }
+              : c;
+          })
+        : [],
+    };
+    return mapRemoteFeedPost(enrichedRow, universityName);
+  });
 }
 
 export async function createLiveCampusFeedPost(

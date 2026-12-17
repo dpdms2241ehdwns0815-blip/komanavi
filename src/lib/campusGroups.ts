@@ -51,6 +51,8 @@ export interface CampusOpenChatMessage {
   senderId?: string;
   senderName: string;
   senderMeta: string;
+  senderDoodleIdx?: number;
+  senderAvatarUrl?: string | null;
   text: string;
   time: string;
   createdAtIso?: string;
@@ -94,6 +96,7 @@ export type ClubMemberRole = 'manager' | 'sub_manager' | 'member';
 export interface ClubMemberProfile {
   id: string;
   name: string;
+  doodleIdx?: number;
   avatarUrl?: string | null;
   campusMeta: string;
   intro?: string;
@@ -106,7 +109,10 @@ export interface ClubMemberProfile {
 
 export interface ClubJoinRequest {
   id: string;
+  userId?: string;
   name: string;
+  doodleIdx?: number;
+  avatarUrl?: string | null;
   campusMeta: string;
   intro: string;
   preferredTime: string;
@@ -265,6 +271,9 @@ export interface CampusGroupRoom {
   /** True when memberNames came from the server's active membership table and is authoritative. */
   hasAuthoritativeMembership?: boolean;
   hostName: string;
+  hostUserId?: string;
+  hostDoodleIdx?: number;
+  hostAvatarUrl?: string | null;
   hostTrustTemp: number; // Activity score (1-100, non-dating campus participation metric)
   joined: boolean;
   isHost?: boolean;
@@ -1140,29 +1149,66 @@ export function mergeClubExtras(room: CampusGroupRoom, extras?: ClubExtrasData |
   const authoritativeNames = room.hasAuthoritativeMembership
     ? room.memberNames.map((name) => name.trim()).filter(Boolean)
     : null;
-  const authoritativeMembers: ClubMemberProfile[] | null = authoritativeNames
-    ? authoritativeNames.map((rawName, index) => {
-        const name = rawName.replace(/（.*$/, '').trim() || rawName;
-        const detail = baseMembers.find((member) => member.name.trim() === name);
-        return {
-          id: detail?.id || `remote_${room.id}_${index}_${encodeURIComponent(name)}`,
-          name,
-          avatarUrl: detail?.avatarUrl ?? null,
-          campusMeta: detail?.campusMeta || '在学生',
-          intro: detail?.intro,
-          preferredTime: detail?.preferredTime,
-          role: detail?.role || (name === room.hostName ? 'manager' : 'member'),
-          verifiedLabel: detail?.verifiedLabel,
-          attributeSummary: detail?.attributeSummary,
-          joinedAt: detail?.joinedAt || (room.createdAt || new Date().toISOString()).slice(0, 10),
-        };
-      })
+  const authoritativeMembers: ClubMemberProfile[] | null = room.hasAuthoritativeMembership
+    ? (() => {
+        const roomMembers = room.members ?? [];
+        if (roomMembers.length > 0) {
+          return roomMembers.map((rm) => {
+            const cleanName = rm.name.replace(/（.*$/, '').trim() || rm.name;
+            const detail =
+              baseMembers.find((member) => member.id === rm.id) ??
+              baseMembers.find((member) => member.name.trim() === cleanName);
+            return {
+              id: rm.id,
+              name: cleanName,
+              doodleIdx: rm.doodleIdx ?? detail?.doodleIdx,
+              avatarUrl: rm.avatarUrl ?? detail?.avatarUrl ?? null,
+              campusMeta: rm.campusMeta || detail?.campusMeta || '在学生',
+              intro: detail?.intro ?? rm.intro,
+              preferredTime: detail?.preferredTime ?? rm.preferredTime,
+              role: rm.role || detail?.role || (rm.id === room.hostUserId || cleanName === room.hostName ? 'manager' : 'member'),
+              verifiedLabel: detail?.verifiedLabel ?? rm.verifiedLabel ?? '在学メール認証済',
+              attributeSummary: detail?.attributeSummary ?? rm.attributeSummary,
+              joinedAt: detail?.joinedAt || rm.joinedAt || (room.createdAt || new Date().toISOString()).slice(0, 10),
+            };
+          });
+        }
+        return (authoritativeNames ?? []).map((rawName, index) => {
+          const name = rawName.replace(/（.*$/, '').trim() || rawName;
+          const detail = baseMembers.find((member) => member.name.trim() === name);
+          return {
+            id: detail?.id || `remote_${room.id}_${index}_${encodeURIComponent(name)}`,
+            name,
+            doodleIdx: detail?.doodleIdx,
+            avatarUrl: detail?.avatarUrl ?? null,
+            campusMeta: detail?.campusMeta || '在学生',
+            intro: detail?.intro,
+            preferredTime: detail?.preferredTime,
+            role: detail?.role || (name === room.hostName ? 'manager' : 'member'),
+            verifiedLabel: detail?.verifiedLabel,
+            attributeSummary: detail?.attributeSummary,
+            joinedAt: detail?.joinedAt || (room.createdAt || new Date().toISOString()).slice(0, 10),
+          };
+        });
+      })()
     : null;
+
+  const mergedJoined = room.hasAuthoritativeMembership
+    ? extras?.joinedOverride === false
+      ? false
+      : room.joined
+    : extras?.joinedOverride !== undefined
+      ? extras.joinedOverride
+      : room.joined;
 
   return {
     ...room,
-    archived: extras?.archivedOverride !== undefined ? extras.archivedOverride : room.archived,
-    joined: extras?.joinedOverride !== undefined ? extras.joinedOverride : room.joined,
+    archived: room.hasAuthoritativeMembership && room.archived
+      ? true
+      : extras?.archivedOverride !== undefined
+        ? extras.archivedOverride
+        : room.archived,
+    joined: mergedJoined,
     title: extras?.titleOverride ?? room.title,
     description: extras?.descriptionOverride ?? room.description,
     campusSpot: extras?.campusSpotOverride ?? room.campusSpot,

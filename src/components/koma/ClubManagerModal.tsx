@@ -14,14 +14,17 @@ import { ModalPortal } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
 import { CircleBadgePicker } from '@/components/koma/CircleBadgePicker';
 import { resolveKomaMemberAvatar } from '@/components/koma/komaShared';
+import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
 
 interface ClubManagerModalProps {
   room: CampusGroupRoom;
+  myUserId?: string;
   myName: string;
   myDoodleIdx: number;
   myAvatarUrl?: string | null;
   saving?: boolean;
   coverUploading?: boolean;
+  coverError?: string | null;
   onClose: () => void;
   onSaveSettings: (patch: {
     title: string;
@@ -46,11 +49,13 @@ interface ClubManagerModalProps {
 
 export function ClubManagerModal({
   room,
+  myUserId,
   myName,
   myDoodleIdx,
   myAvatarUrl,
   saving = false,
   coverUploading = false,
+  coverError = null,
   onClose,
   onSaveSettings,
   onUpdateCoverFile,
@@ -226,29 +231,60 @@ export function ClubManagerModal({
               </div>
 
               {/* Cover Image (optional) */}
-              <div className="kn-section-card p-4 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">代表画像</div>
-                  <div className="text-[11px] text-[var(--kn-text-muted)] mt-0.5">
-                    {room.coverImageUrl ? '設定済み' : '未設定の場合はメンバーアイコンタイルを使用'}
+              <div className="kn-section-card p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {room.coverImageUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={room.coverImageUrl}
+                        alt={`${room.title} の代表画像`}
+                        className="w-12 h-12 rounded-xl object-cover shrink-0 border border-[var(--kn-border-subtle)] bg-[var(--kn-surface-subtle)]"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] flex items-center justify-center text-[var(--kn-text-muted)] shrink-0">
+                        <AppIcon name="camera" className="w-5 h-5" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">代表画像</div>
+                      <div className="text-[11px] text-[var(--kn-text-muted)] mt-0.5 truncate">
+                        {room.coverImageUrl ? '設定済み · サイズ/切り抜き調整可' : '未設定の場合はメンバーアイコンタイル'}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {room.coverImageUrl && (
+                      <button
+                        type="button"
+                        disabled={coverUploading || saving}
+                        onClick={() => onUpdateCoverFile(null)}
+                        className="px-2.5 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[#FFEEEE] text-[11.5px] font-bold text-[var(--kn-text-secondary)] hover:text-[#BC1B2A] disabled:opacity-45 transition-colors smooth-tap"
+                      >
+                        削除
+                      </button>
+                    )}
+                    <label className="px-3.5 py-1.5 kn-control bg-[#191F28] text-[#FFFFFF] text-[11.5px] font-bold cursor-pointer smooth-tap">
+                      {coverUploading ? '保存中...' : room.coverImageUrl ? '変更' : '設定'}
+                      <input
+                        type="file"
+                        accept={UNIVERSAL_IMAGE_ACCEPT}
+                        disabled={coverUploading || saving}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0] ?? null;
+                          e.target.value = '';
+                          if (f) onUpdateCoverFile(f);
+                        }}
+                        className="hidden"
+                      />
+                    </label>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <label className="px-3.5 py-1.5 kn-control bg-[#191F28] text-[#FFFFFF] text-[11.5px] font-bold cursor-pointer smooth-tap">
-                    {coverUploading ? '保存中...' : room.coverImageUrl ? '変更' : '設定'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      disabled={coverUploading || saving}
-                      onChange={(e) => {
-                        const f = e.target.files?.[0] ?? null;
-                        e.target.value = '';
-                        if (f) onUpdateCoverFile(f);
-                      }}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
+                {coverError && (
+                  <p role="alert" className="text-[11.5px] font-semibold text-[#BC1B2A]">
+                    {coverError}
+                  </p>
+                )}
               </div>
 
               <div className="kn-section-card p-4">
@@ -384,17 +420,29 @@ export function ClubManagerModal({
                   <div className="px-1 text-[12px] font-bold text-[var(--kn-text-secondary)]">
                     承認待ちの参加申請 ({pendingRequests.length}件)
                   </div>
-                  {pendingRequests.map((req) => (
+                  {pendingRequests.map((req) => {
+                    const reqAv = resolveKomaMemberAvatar(
+                      req.name,
+                      myName,
+                      myDoodleIdx,
+                      myAvatarUrl,
+                      undefined,
+                      { id: req.userId, doodleIdx: req.doodleIdx, avatarUrl: req.avatarUrl }
+                    );
+                    return (
                     <div
                       key={req.id}
                       className="kn-section-card p-3.5 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">{req.name}</div>
-                          <div className="text-[11px] text-[var(--kn-text-muted)]">
-                            {req.campusMeta} · {req.preferredTime}
-                            {req.attributeSummary ? ` · ${req.attributeSummary}` : ''}
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <UserAvatar doodleIdx={reqAv.doodleIdx} customPhotoUrl={reqAv.photoUrl} sizeClass="w-8 h-8 shrink-0" />
+                          <div className="min-w-0">
+                            <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">{req.name}</div>
+                            <div className="text-[11px] text-[var(--kn-text-muted)]">
+                              {req.campusMeta} · {req.preferredTime}
+                              {req.attributeSummary ? ` · ${req.attributeSummary}` : ''}
+                            </div>
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -416,7 +464,8 @@ export function ClubManagerModal({
                       </div>
                       {req.intro && <p className="text-[12px] text-[var(--kn-text-secondary)]">{req.intro}</p>}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
@@ -427,8 +476,15 @@ export function ClubManagerModal({
                 </div>
                 <div className="kn-section-card divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
                   {members.map((m) => {
-                    const av = resolveKomaMemberAvatar(m.name, myName, myDoodleIdx, myAvatarUrl);
-                    const isSelf = m.name === (myName.trim() || 'あなた');
+                    const av = resolveKomaMemberAvatar(
+                      m.name,
+                      myName,
+                      myDoodleIdx,
+                      myAvatarUrl,
+                      members.map((peer) => ({ id: peer.id, name: peer.name, doodleIdx: peer.doodleIdx, avatarUrl: peer.avatarUrl })),
+                      { id: m.id, doodleIdx: m.doodleIdx, avatarUrl: m.avatarUrl }
+                    );
+                    const isSelf = Boolean(myUserId && m.id === myUserId) || m.name === (myName.trim() || 'あなた');
                     const managerCount = members.filter((mem) => mem.role === 'manager').length;
                     const canDemoteManager = m.role === 'manager' && managerCount > 1 && !isSelf;
                     const canModerate = !isSelf && (m.role !== 'manager' || managerCount > 1);

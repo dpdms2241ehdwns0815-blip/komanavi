@@ -15,6 +15,9 @@ import { ZoomablePhotoStage } from '@/components/ZoomablePhotoStage';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
 import { processImageForUpload } from '@/lib/media/imageProcessor';
 import { blobToDataUrl, clearPrivateChatMediaUrlCache } from '@/lib/media/mediaUploadClient';
+import { prepareBrowserRenderableImageFile, UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
+import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
+import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { DOODLE_LIST, RANK_POINT_UNIT, UNIS, computeCampusRankProfile, getGradeLabelsForUni } from '@/data/constants';
@@ -620,9 +623,17 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       : { topColor: '#F2F4F6', bottomColor: '#F2F4F6', dark: false }
   );
 
-  const handleDecodeQrImageFile = (file: File, fromCamera: boolean) => {
+  const {
+    imagePreviewTask,
+    openImagePreview,
+    closeImagePreview,
+    confirmImagePreview,
+  } = useImageUploadPreview((msg) => setPhotoUploadError(msg));
+
+  const handleDecodeQrImageFile = async (file: File, fromCamera: boolean) => {
     try {
-      const bmpUrl = URL.createObjectURL(file);
+      const renderable = await prepareBrowserRenderableImageFile(file);
+      const bmpUrl = URL.createObjectURL(renderable);
       const img = new Image();
       img.onload = () => {
         try {
@@ -671,19 +682,33 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
     }
   };
 
-  const handlePhotoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handlePhotoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const pickedFile = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (!pickedFile) return;
     setPhotoUploadError(null);
-    const avatarDataUrl = await processImageForUpload(file, 'avatar', 'standard')
-      .then((res) => blobToDataUrl(res.blob))
-      .catch(() => compressImageFileToDataUrl(file, 800).catch(() => ''));
-    if (avatarDataUrl) {
-      props.onUploadPhoto(avatarDataUrl);
-      return;
-    }
-    setPhotoUploadError('画像の読み込みに失敗しました。別の画像をお試しください');
+    void openImagePreview(
+      pickedFile,
+      async (edited) => {
+        const file = edited[0] ?? pickedFile;
+        const avatarDataUrl = await processImageForUpload(file, 'avatar', 'standard')
+          .then((res) => blobToDataUrl(res.blob))
+          .catch(() => compressImageFileToDataUrl(file, 800).catch(() => ''));
+        if (avatarDataUrl) {
+          props.onUploadPhoto(avatarDataUrl);
+          return;
+        }
+        setPhotoUploadError('画像の読み込みに失敗しました。別の画像をお試しください');
+      },
+      {
+        title: 'プロフィール写真の調整',
+        defaultAspect: '1:1',
+        allowAspectPresets: ['1:1', 'original'],
+        defaultMaxSide: 800,
+        maxSideCap: 800,
+        circleMask: true,
+      }
+    );
   };
 
   return (
@@ -793,7 +818,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               <label className="h-9 px-2 rounded-xl bg-white text-[#1B64DA] hover:bg-white/90 text-[12px] font-bold flex items-center justify-center gap-1 cursor-pointer shadow-xs smooth-tap">
                 <AppIcon name="camera" className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">写真変更</span>
-                <input type="file" accept="image/*" className="hidden" onChange={handlePhotoFile} />
+                <input type="file" accept={UNIVERSAL_IMAGE_ACCEPT} className="hidden" onChange={handlePhotoFile} />
               </label>
               <button
                 type="button"
@@ -1480,12 +1505,12 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                     <span>画像から読み取る</span>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept={UNIVERSAL_IMAGE_ACCEPT}
                       className="hidden"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         e.target.value = '';
-                        if (file) handleDecodeQrImageFile(file, true);
+                        if (file) void handleDecodeQrImageFile(file, true);
                       }}
                     />
                   </label>
@@ -1749,12 +1774,12 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                         <span>画像から読み取る</span>
                         <input
                           type="file"
-                          accept="image/*"
+                          accept={UNIVERSAL_IMAGE_ACCEPT}
                           className="hidden"
                           onChange={(e) => {
                             const file = e.target.files?.[0];
                             e.target.value = '';
-                            if (file) handleDecodeQrImageFile(file, false);
+                            if (file) void handleDecodeQrImageFile(file, false);
                           }}
                         />
                       </label>
@@ -2083,6 +2108,15 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         onStop={() => void timed.handleStopTimedShare()}
         onClose={() => timed.setTimedControlOpen(false)}
       />
+
+      {imagePreviewTask && (
+        <ImageUploadPreviewModal
+          files={imagePreviewTask.files}
+          options={imagePreviewTask.options}
+          onConfirm={confirmImagePreview}
+          onCancel={closeImagePreview}
+        />
+      )}
     </div>
   );
 }

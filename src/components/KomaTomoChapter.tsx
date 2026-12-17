@@ -71,6 +71,9 @@ import {
 } from '@/components/koma/komaShared';
 import { ModalPortal, ModalPortalThemeProvider, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
+import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
+import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
+import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
 import { prewarmPrivateChatThumbsFromDisk } from '@/lib/media/mediaUploadClient';
 import type { UnifiedChatMessage } from '@/components/RichChatThreadView';
 import { AppHeader } from '@/components/ui/AppHeader';
@@ -219,6 +222,7 @@ interface KomaTomoChapterProps {
   onPromoteToMap: (kthId: string) => void;
   onCreatePrivateKonomiCard: (label: string) => void;
   onUpdateMyKomaProfile: (next: {
+    nickname?: string;
     konomiCards: string[];
     specs: KomaSpecs;
     photos: KomaPhotoItem[];
@@ -591,6 +595,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   );
   const [draftShowFaculty, setDraftShowFaculty] = useState(props.myShowFaculty);
   const [draftShowGrade, setDraftShowGrade] = useState(props.myShowGrade);
+  const [draftNickname, setDraftNickname] = useState(props.myName ?? '');
   const [newPrivateCardDraft, setNewPrivateCardDraft] = useState('');
   const qaStorageKey = getScopedKomaQaStorageKey(props.userId);
   const [draftQa, setDraftQa] = useState<{ q: string; a: string }[]>(() => {
@@ -629,6 +634,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       setDraftShowFaculty(props.myShowFaculty);
       setDraftShowGrade(props.myShowGrade);
     }
+    setDraftNickname(props.myName ?? '');
     if (Array.isArray(props.myQaAnswers) && props.myQaAnswers.some((item) => item.a?.trim())) {
       setDraftQa(KOMA_QA_PROMPTS.map((q, idx) => ({ q, a: props.myQaAnswers?.[idx]?.a ?? '' })));
     }
@@ -642,6 +648,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     props.myShowFaculty,
     props.myShowGrade,
     props.myQaAnswers,
+    props.myName,
   ]);
   const [voiceIntro, setVoiceIntro] = useState<{ url: string; duration: number } | null>(null);
   const [voiceCapture, setVoiceCapture] = useState<VoiceIntroState>({ phase: 'idle', elapsedSeconds: 0 });
@@ -1124,24 +1131,49 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
   const komaUnreadNotifCount = komaNotifItems.filter((n) => !n.read).length;
 
-  const handleUploadKomaPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const {
+    imagePreviewTask,
+    openImagePreview,
+    closeImagePreview,
+    confirmImagePreview,
+  } = useImageUploadPreview((msg) => {
+    setWizardError(msg);
+    props.onToast?.(msg);
+  });
+
+  const handleUploadKomaPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const dataUrl = await compressImageFileToDataUrl(file, 960);
-    if (!dataUrl) return;
-    const isDup = await isDuplicateKomaPhoto(
-      dataUrl,
-      draftPhotos.map((p) => p.customUrl)
+    void openImagePreview(
+      file,
+      async (edited) => {
+        const targetFile = edited[0] ?? file;
+        const dataUrl = await compressImageFileToDataUrl(targetFile, 1280);
+        if (!dataUrl) {
+          props.onToast?.('画像を読み込めませんでした。別の写真をお試しください');
+          return;
+        }
+        const isDup = await isDuplicateKomaPhoto(
+          dataUrl,
+          draftPhotos.map((p) => p.customUrl)
+        );
+        if (isDup) {
+          props.onToast?.('同じ写真は登録できません');
+          return;
+        }
+        setDraftPhotos((prev) => [
+          ...prev.slice(0, 4),
+          { scene: 'campus_coffee', caption: 'マイフォト', customUrl: dataUrl },
+        ]);
+      },
+      {
+        title: 'コマ友写真のサイズ・切り抜き',
+        defaultAspect: '4:5',
+        allowAspectPresets: ['4:5', '1:1', 'original'],
+        defaultMaxSide: 1280,
+      }
     );
-    if (isDup) {
-      props.onToast?.('同じ写真は登録できません');
-      return;
-    }
-    setDraftPhotos((prev) => [
-      ...prev.slice(0, 4),
-      { scene: 'campus_coffee', caption: 'マイフォト', customUrl: dataUrl },
-    ]);
   };
 
   const handleCreatePrivateCard = () => {
@@ -1154,46 +1186,65 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     setNewPrivateCardDraft('');
   };
 
-  const handleGatePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleGatePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
     const files = Array.from(e.target.files ?? []).slice(0, Math.max(0, 4 - gatePhotos.length));
     e.target.value = '';
-    if (files.length === 0) return;
+    if (files.length === 0) return Promise.resolve();
     setWizardError(null);
-    const knownUrls: Array<string | undefined | null> = gatePhotos.map((p) => p.customUrl);
-    const knownFileSigs = new Set<string>();
-    const added: KomaPhotoItem[] = [];
-    let blockedDuplicate = false;
+    return openImagePreview(
+      files,
+      async (editedFiles) => {
+        const knownUrls: Array<string | undefined | null> = gatePhotos.map((p) => p.customUrl);
+        const knownFileSigs = new Set<string>();
+        const added: KomaPhotoItem[] = [];
+        let blockedDuplicate = false;
+        let failedCount = 0;
 
-    for (const file of files) {
-      const fileSig = `${file.name}:${file.size}:${file.lastModified}`;
-      if (knownFileSigs.has(fileSig)) {
-        blockedDuplicate = true;
-        continue;
-      }
-      const dataUrl = await compressImageFileToDataUrl(file, 960);
-      if (!dataUrl) continue;
-      const isDup = await isDuplicateKomaPhoto(dataUrl, knownUrls);
-      if (isDup) {
-        blockedDuplicate = true;
-        continue;
-      }
-      knownFileSigs.add(fileSig);
-      knownUrls.push(dataUrl);
-      added.push({ scene: 'campus_coffee', caption: '', customUrl: dataUrl });
-    }
+        for (const file of editedFiles) {
+          const fileSig = `${file.name}:${file.size}:${file.lastModified}`;
+          if (knownFileSigs.has(fileSig)) {
+            blockedDuplicate = true;
+            continue;
+          }
+          const dataUrl = await compressImageFileToDataUrl(file, 1280);
+          if (!dataUrl) {
+            failedCount += 1;
+            continue;
+          }
+          const isDup = await isDuplicateKomaPhoto(dataUrl, knownUrls);
+          if (isDup) {
+            blockedDuplicate = true;
+            continue;
+          }
+          knownFileSigs.add(fileSig);
+          knownUrls.push(dataUrl);
+          added.push({ scene: 'campus_coffee', caption: '', customUrl: dataUrl });
+        }
 
-    if (added.length > 0) {
-      setGatePhotos((prev) => {
-        const existingSet = new Set(prev.map((p) => p.customUrl).filter(Boolean));
-        const fresh = added.filter((item) => !item.customUrl || !existingSet.has(item.customUrl));
-        return [...prev, ...fresh].slice(0, 4);
-      });
-    }
-    if (blockedDuplicate) {
-      const msg = '同じ写真は登録できません';
-      setWizardError(msg);
-      props.onToast?.(msg);
-    }
+        if (added.length > 0) {
+          setGatePhotos((prev) => {
+            const existingSet = new Set(prev.map((p) => p.customUrl).filter(Boolean));
+            const fresh = added.filter((item) => !item.customUrl || !existingSet.has(item.customUrl));
+            return [...prev, ...fresh].slice(0, 4);
+          });
+        }
+        if (blockedDuplicate) {
+          const msg = '同じ写真は登録できません';
+          setWizardError(msg);
+          props.onToast?.(msg);
+        } else if (failedCount > 0 && added.length === 0) {
+          const msg = '画像を読み込めませんでした。別の写真をお試しください';
+          setWizardError(msg);
+          props.onToast?.(msg);
+        }
+      },
+      {
+        title: 'コマ友写真のサイズ・切り抜き',
+        defaultAspect: '4:5',
+        allowAspectPresets: ['4:5', '1:1', 'original'],
+        defaultMaxSide: 1280,
+      }
+    );
   };
 
   const saveQaToSupabase = async (qaItems: { q: string; a: string }[]) => {
@@ -1268,6 +1319,11 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   };
 
   const handleSaveMyCard = () => {
+    const cleanNick = draftNickname.trim().slice(0, 24);
+    if (!cleanNick) {
+      props.onToast?.('ニックネームを入力してください');
+      return;
+    }
     const validPhotos = draftPhotos.filter((p) => Boolean(p.customUrl)).map((p) => ({
       ...p,
       caption: (p.caption ?? '').trim().slice(0, 20),
@@ -1278,6 +1334,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     writeCachedJson(qaStorageKey, cleanQa);
     void saveQaToSupabase(cleanQa);
     props.onUpdateMyKomaProfile({
+      nickname: cleanNick,
       konomiCards: draftKonomi.filter((c) => OFFICIAL_CARD_SET.has(c)),
       specs: draftSpecs,
       photos: finalPhotos,
@@ -1442,6 +1499,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const communitySwipe = useCommunitySwipe(komaMainView === 'groups' ? groupsSwipe : feedSwipe);
 
   const openProfileSettings = () => {
+    setDraftNickname(props.myName ?? '');
     setDraftSpecs(props.mySpecs);
     setDraftKonomi(props.myKonomiCards.filter((c) => OFFICIAL_CARD_SET.has(c)));
     setDraftPhotos(props.myPhotos);
@@ -1879,7 +1937,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             myFaculty={props.myFaculty}
             myYear={props.myYear}
             myDoodleIdx={props.doodleIdx ?? 0}
-            myAvatarUrl={props.myPhotos[0]?.customUrl ?? props.customPhotoUrl ?? null}
+            myAvatarUrl={props.customPhotoUrl ?? props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
             myPhotos={props.myPhotos}
             myShowFaculty={props.myShowFaculty}
             myShowGrade={props.myShowGrade}
@@ -1911,6 +1969,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
             }}
             onOpenLinkedGroup={(gid) => {
               setKomaMainView('groups');
+              setOpenLinkedGroupMode('detail');
               setOpenLinkedGroupId(gid);
             }}
             onOpenProfileSettings={openProfileSettings}
@@ -2056,7 +2115,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="text-[16px] font-bold text-[var(--kn-text-primary)] truncate">
-                        {props.myName?.trim() || 'あなた'}
+                        {draftNickname.trim() || props.myName?.trim() || 'あなた'}
                       </span>
                       <span className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0">
                         {draftPurpose}
@@ -2079,7 +2138,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
                     </div>
                     <label className="px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold cursor-pointer shrink-0 transition-colors smooth-tap">
                       + 写真追加
-                      <input type="file" accept="image/*" className="hidden" onChange={handleUploadKomaPhoto} />
+                      <input type="file" accept={UNIVERSAL_IMAGE_ACCEPT} className="hidden" onChange={handleUploadKomaPhoto} />
                     </label>
                   </div>
                   <div className="grid grid-cols-3 gap-2.5">
@@ -2149,6 +2208,28 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
                 {/* Purpose, Visibility & Basic Campus Specs (Single iOS Grouped Card) */}
                 <section className="kn-section-card divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                  <div className="p-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="koma-profile-nickname"
+                        className="block text-[13px] font-bold text-[var(--kn-text-primary)]"
+                      >
+                        ニックネーム
+                      </label>
+                      <span className="text-[11px] font-num text-[var(--kn-text-muted)]">
+                        {draftNickname.length}/24
+                      </span>
+                    </div>
+                    <input
+                      id="koma-profile-nickname"
+                      type="text"
+                      maxLength={24}
+                      value={draftNickname}
+                      onChange={(e) => setDraftNickname(e.target.value.slice(0, 24))}
+                      placeholder="ニックネームを入力"
+                      className="w-full h-10 px-3.5 rounded-xl bg-[var(--kn-surface-subtle)] border border-transparent text-[13px] font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
+                    />
+                  </div>
                   <div className="p-4 space-y-2.5">
                     <span className="block text-[13px] font-bold text-[var(--kn-text-primary)]">主な利用目的</span>
                     <div className="flex flex-wrap gap-1.5">
@@ -3257,6 +3338,15 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           danger={pendingConfirm.danger}
           onCancel={() => setPendingConfirm(null)}
           onConfirm={pendingConfirm.onConfirm}
+        />
+      )}
+
+      {imagePreviewTask && (
+        <ImageUploadPreviewModal
+          files={imagePreviewTask.files}
+          options={imagePreviewTask.options}
+          onConfirm={confirmImagePreview}
+          onCancel={closeImagePreview}
         />
       )}
     </div>

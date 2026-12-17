@@ -68,27 +68,56 @@ export async function finalizeChatPhotoUploadProgress(params: {
   return true;
 }
 
-export const CHAT_VISUAL_MEDIA_ACCEPT =
-  'image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,video/mp4,video/webm,video/quicktime';
+const CHAT_RASTER_IMAGE_ACCEPT =
+  'image/*,.jpg,.jpeg,.jpe,.jfif,.pjpeg,.pjp,.png,.webp,.gif,.heic,.heif,.hif,.avif,.bmp,.ico,.tif,.tiff';
+const CHAT_RASTER_IMAGE_EXTS = new Set([
+  'jpg',
+  'jpeg',
+  'jpe',
+  'jfif',
+  'pjpeg',
+  'pjp',
+  'png',
+  'webp',
+  'gif',
+  'avif',
+  'heic',
+  'heif',
+  'hif',
+  'bmp',
+  'ico',
+  'tif',
+  'tiff',
+]);
+const CHAT_VIDEO_EXTS = new Set(['mp4', 'webm', 'mov', 'm4v', 'mkv', 'avi', '3gp', 'ogv']);
+
+export const CHAT_VISUAL_MEDIA_ACCEPT = `${CHAT_RASTER_IMAGE_ACCEPT},video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v`;
 
 export const CHAT_ATTACHMENT_ACCEPT = [
-  'image/*',
-  'video/mp4,video/webm,video/quicktime',
-  'audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/wav,audio/ogg,audio/webm',
+  CHAT_RASTER_IMAGE_ACCEPT,
+  'video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v',
+  'audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/wav,audio/ogg,audio/webm,.mp3,.m4a,.aac,.wav,.ogg',
   'application/pdf',
   '.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.md,.json,.zip',
 ].join(',');
 
 export function inferChatMediaTypeFromFile(file: File): Exclude<ChatMediaType, 'text' | 'voice'> {
-  const mime = (file.type || '').toLowerCase();
+  const mime = (file.type || '').split(';', 1)[0].trim().toLowerCase();
   const ext = (file.name.split('.').pop() || '').toLowerCase();
-  if (mime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'heic', 'heif'].includes(ext)) {
-    return 'image';
+  if (mime === 'image/svg+xml' || ext === 'svg' || ext === 'svgz') {
+    return 'file';
   }
-  if (mime.startsWith('video/') || ['mp4', 'webm', 'mov', 'm4v'].includes(ext)) {
+  if (mime.startsWith('video/') || CHAT_VIDEO_EXTS.has(ext)) {
     return 'video';
   }
-  if (mime.startsWith('audio/') || ['mp3', 'm4a', 'aac', 'wav', 'ogg'].includes(ext)) {
+  if (
+    mime.startsWith('image/') ||
+    ((!mime || mime === 'application/octet-stream' || mime === 'binary/octet-stream' || mime === 'application/image') &&
+      CHAT_RASTER_IMAGE_EXTS.has(ext))
+  ) {
+    return 'image';
+  }
+  if (mime.startsWith('audio/') || ['mp3', 'm4a', 'aac', 'wav', 'ogg', 'flac'].includes(ext)) {
     return 'audio';
   }
   return 'file';
@@ -174,8 +203,10 @@ export async function uploadChatMediaFile(params: {
 
   params.onProgress?.(5);
   const isStaticRasterImage =
-    /^image\/(jpeg|jpg|png|webp|heic|heif|avif|bmp)$/i.test(params.mimeType || '') ||
-    (/\.(jpe?g|png|webp|heic|heif|avif)$/i.test(params.fileName) && !/\.gif$/i.test(params.fileName));
+    (/^image\/(jpeg|jpg|jpe|png|webp|heic|heif|avif|bmp|tiff|x-icon)$/i.test(params.mimeType || '') &&
+      params.mimeType?.toLowerCase() !== 'image/gif') ||
+    (/\.(jpe?g|jpe|jfif|pjpeg|pjp|png|webp|heic|heif|hif|avif|bmp|ico|tiff?)$/i.test(params.fileName) &&
+      !/\.gif$/i.test(params.fileName));
 
   let payloadBlob: Blob = params.file;
   let payloadMime = params.mimeType || 'application/octet-stream';
@@ -301,7 +332,12 @@ export async function uploadChatMediaFile(params: {
       };
     }
 
-    if (isStaticRasterImage && isGroupOpenChatThread(params.threadId)) {
+    if (
+      isStaticRasterImage &&
+      typeof isGroupOpenChatThread === 'function' &&
+      isGroupOpenChatThread(params.threadId) &&
+      typeof moderatePublicImageUpload === 'function'
+    ) {
       const mod = await moderatePublicImageUpload({
         purpose: 'chat',
         threadId: params.threadId,

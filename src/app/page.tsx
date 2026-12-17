@@ -6807,6 +6807,21 @@ function KomaNaviAppPageInner() {
                     setMyPrivateCustomCards((prev) => (prev.includes(label) ? prev : [label, ...prev]));
                   }}
                   onUpdateMyKomaProfile={(next) => {
+                    const cleanNick = typeof next.nickname === 'string' ? next.nickname.trim().slice(0, 24) : '';
+                    const effectiveNickname = cleanNick || nickname || '学生';
+                    if (cleanNick && cleanNick !== nickname) {
+                      setNickname(cleanNick);
+                      if (sessionUserId) {
+                        void saveRemoteIdentityProfile({
+                          nickname: cleanNick,
+                          avatarType: customPhotoUrl ? 'photo' : 'doodle',
+                          customPhotoUrl,
+                          doodleIdx,
+                        }).then((result) => {
+                          if (!result.ok) showToast(result.error || 'ニックネームを同期できませんでした');
+                        });
+                      }
+                    }
                     setMyKonomiCards(next.konomiCards);
                     setMySpecs(next.specs);
                     setMyPhotos(next.photos);
@@ -6826,7 +6841,7 @@ function KomaNaviAppPageInner() {
                       const res = await upsertLiveKomaProfile({
                         userId: activeUid,
                         universityId: activeUniId,
-                        nickname: nickname || '学生',
+                        nickname: effectiveNickname,
                         faculty,
                         yearNum,
                         showFaculty: next.showFaculty,

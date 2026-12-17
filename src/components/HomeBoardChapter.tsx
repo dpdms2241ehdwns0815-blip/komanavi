@@ -63,6 +63,18 @@ import { AdMobBannerPreview } from '@/components/AdMobBannerPreview';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { MiniBoardApplyModal, MiniBoardManagerModal } from '@/components/MiniBoardModals';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
+import { InlineBodyComposer, type InlineBodyComposerHandle } from '@/components/InlineBodyComposer';
+import { InlineRichBody } from '@/components/InlineRichBody';
+import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
+import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
+import {
+  applyInlineImageInsertionToBody,
+  formatInlineBodyPreviewText,
+  parseInlineBodySegments,
+  remapInlineBodyMarkers,
+  stripInlineImageMarkers,
+} from '@/lib/inlineBodyImages';
 import {
   TransitFavoriteConfirmModal,
   type PendingTransitFavoriteDraft,
@@ -594,6 +606,18 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const composeImageInputRef = useRef<HTMLInputElement | null>(null);
   const composeCameraInputRef = useRef<HTMLInputElement | null>(null);
   const composeEmbedInputRef = useRef<HTMLInputElement | null>(null);
+  const boardInlineComposerRef = useRef<InlineBodyComposerHandle | null>(null);
+  const fleaInlineComposerRef = useRef<InlineBodyComposerHandle | null>(null);
+  const pendingInlineInsertTargetRef = useRef<'board' | 'flea' | null>(null);
+  const {
+    imagePreviewTask,
+    openImagePreview,
+    closeImagePreview,
+    confirmImagePreview,
+  } = useImageUploadPreview((msg) => {
+    setComposeMediaNotice(msg);
+    props.onToast(msg);
+  });
   const [composeLinkOpen, setComposeLinkOpen] = useState(false);
   const [lightboxState, setLightboxState] = useState<{ images: BoardPostImage[]; index: number } | null>(null);
 
@@ -689,8 +713,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     }
   };
 
-  const handleSelectComposeImages = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
+  const handleSelectComposeImages = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) {
+      pendingInlineInsertTargetRef.current = null;
+      return;
+    }
     const files = Array.from(fileList);
     const validation = validateBoardImageFiles(files, composeImagesRef.current.length, effectiveMaxBoardImages);
     if (validation.errorMessage) {
@@ -699,24 +726,69 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     } else {
       setComposeMediaNotice(null);
     }
-    if (validation.accepted.length === 0) return;
+    if (validation.accepted.length === 0) {
+      pendingInlineInsertTargetRef.current = null;
+      return;
+    }
+
+    const insertTarget =
+      pendingInlineInsertTargetRef.current ??
+      (composeBoard === 'フリマ・譲ります' ? null : 'board');
+    pendingInlineInsertTargetRef.current = null;
+    const inlineCursorSnapshot =
+      insertTarget === 'flea'
+        ? fleaInlineComposerRef.current?.getCursorSnapshot()
+        : insertTarget === 'board'
+          ? boardInlineComposerRef.current?.getCursorSnapshot()
+          : null;
 
     const qualityMode: MediaQualityMode = props.isGuest ? 'standard' : composeHdMode ? 'hd' : 'standard';
-    const queued = validation.accepted.map((file, idx) => ({
-      localId: `bimg_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-      file,
-      previewUrl: URL.createObjectURL(file),
-      mode: qualityMode,
-      status: 'uploading' as const,
-    }));
-    setComposeImages((prev) => [...prev, ...queued]);
+    void openImagePreview(
+      validation.accepted,
+      async (editedFiles) => {
+        const queued = editedFiles.map((file, idx) => ({
+          localId: `bimg_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+          file,
+          previewUrl: URL.createObjectURL(file),
+          mode: qualityMode,
+          status: 'uploading' as const,
+        }));
+        const prevKeys = composeImagesRef.current.map((item) => item.localId);
+        const nextList = [...composeImagesRef.current, ...queued];
+        const nextKeys = nextList.map((item) => item.localId);
+        setComposeImages(nextList);
 
-    // Run concurrently; imageProcessor queue safely caps heavy Canvas/Worker encoding on low-RAM devices
-    await Promise.all(queued.map((item) => runSingleBoardImageUpload(item.localId, item.file, item.mode)));
+        const keys = queued.map((item) => item.localId);
+        if (insertTarget === 'flea' || insertTarget === 'board') {
+          setComposeBody((prevBody) =>
+            applyInlineImageInsertionToBody({
+              currentBody: prevBody,
+              prevKeys,
+              nextKeys,
+              insertedKeys: keys,
+              cursorSnapshot: inlineCursorSnapshot,
+            })
+          );
+        }
+
+        // Run concurrently; imageProcessor queue safely caps heavy Canvas/Worker encoding on low-RAM devices
+        await Promise.all(queued.map((item) => runSingleBoardImageUpload(item.localId, item.file, item.mode)));
+      },
+      {
+        title: '掲示板画像のサイズ・切り抜き設定',
+        defaultAspect: 'original',
+        defaultMaxSide: qualityMode === 'hd' ? 1920 : 1280,
+        maxSideCap: props.isGuest ? 1280 : undefined,
+      }
+    );
   };
 
   const handleRemoveComposeImage = (localId: string) => {
-    const target = composeImagesRef.current.find((item) => item.localId === localId);
+    const current = composeImagesRef.current;
+    const prevKeys = current.map((item) => item.localId);
+    const nextList = current.filter((item) => item.localId !== localId);
+    const nextKeys = nextList.map((item) => item.localId);
+    const target = current.find((item) => item.localId === localId);
     if (target) {
       if (target.result?.assetId) {
         void markUploadedMediaAssetDeleted(target.result.assetId);
@@ -727,7 +799,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         // Ignore revoke failures
       }
     }
-    setComposeImages((prev) => prev.filter((item) => item.localId !== localId));
+    setComposeImages(nextList);
+    setComposeBody((prevBody) => remapInlineBodyMarkers(prevBody, prevKeys, nextKeys));
   };
 
   const closeComposeWithCleanup = () => {
@@ -1991,7 +2064,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             </div>
           )}
           <p className="text-[14px] text-[var(--kn-text-secondary)] mt-1.5 line-clamp-2 whitespace-pre-line leading-[1.6]">
-            {p.body}
+            {formatInlineBodyPreviewText(p.body)}
           </p>
           {p.images && p.images.length > 0 ? (
             <BoardFeedMediaStrip
@@ -3692,11 +3765,11 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
             <input
               ref={composeImageInputRef}
               type="file"
-              accept="image/*"
+              accept={UNIVERSAL_IMAGE_ACCEPT}
               multiple
               disabled={composeImages.length >= effectiveMaxBoardImages}
               onChange={(e) => {
-                void handleSelectComposeImages(e.target.files);
+                handleSelectComposeImages(e.target.files);
                 e.target.value = '';
               }}
               className="hidden"
@@ -3708,7 +3781,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
               capture="environment"
               disabled={composeImages.length >= effectiveMaxBoardImages}
               onChange={(e) => {
-                void handleSelectComposeImages(e.target.files);
+                handleSelectComposeImages(e.target.files);
                 e.target.value = '';
               }}
               className="hidden"
@@ -3878,26 +3951,39 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                       </button>
                     </div>
 
-                    {/* 4. Description */}
+                    {/* 4. Description (Supports inline photos: text -> image -> text -> image) */}
                     <div className="py-3.5">
-                      <textarea
-                        rows={5}
-                        aria-label="本文"
+                      <InlineBodyComposer
+                        composerRef={fleaInlineComposerRef}
                         value={composeBody}
-                        onPaste={() => {
-                          bodyPastePendingRef.current = true;
-                        }}
-                        onChange={(e) => {
+                        onChange={(nextVal) => {
                           const fromPaste = bodyPastePendingRef.current;
                           bodyPastePendingRef.current = false;
                           setComposeBodyIncludeTrailing(fromPaste);
-                          setComposeBody(e.target.value);
+                          setComposeBody(nextVal);
                         }}
-                        onBlur={() => {
+                        images={composeImages.map((item) => ({
+                          key: item.localId,
+                          url: item.result?.thumbUrl || item.previewUrl,
+                          status: item.status,
+                          mode: item.mode,
+                        }))}
+                        maxImages={effectiveMaxBoardImages}
+                        ariaLabel="本文"
+                        minRows={5}
+                        textareaClassName="text-[15px] leading-[1.68]"
+                        placeholder="商品の説明（状態・書き込みの有無・受け渡し希望日など）"
+                        onPasteText={() => {
+                          bodyPastePendingRef.current = true;
+                        }}
+                        onBlurText={() => {
                           setComposeBodyIncludeTrailing(true);
                         }}
-                        placeholder="商品の説明（状態・書き込みの有無・受け渡し希望日など）"
-                        className="w-full min-h-[124px] bg-transparent text-[15px] leading-[1.68] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none resize-none"
+                        onRemoveImage={(key) => handleRemoveComposeImage(key)}
+                        onRequestPickInlineImage={() => {
+                          pendingInlineInsertTargetRef.current = 'flea';
+                          composeImageInputRef.current?.click();
+                        }}
                       />
                     </div>
 
@@ -4168,30 +4254,42 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                         composeSheet.isFullscreen ? 'px-4 py-4 text-[17px]' : 'px-4 py-3.5 text-[15px]'
                       }`}
                     />
-                    <textarea
-                      rows={composeSheet.isFullscreen ? 10 : 4}
-                      aria-label="本文"
+                    <InlineBodyComposer
+                      composerRef={boardInlineComposerRef}
                       value={composeBody}
-                      onPaste={() => {
-                        bodyPastePendingRef.current = true;
-                      }}
-                      onChange={(e) => {
+                      onChange={(nextVal) => {
                         const fromPaste = bodyPastePendingRef.current;
                         bodyPastePendingRef.current = false;
                         setComposeBodyIncludeTrailing(fromPaste);
-                        setComposeBody(e.target.value);
+                        setComposeBody(nextVal);
                       }}
-                      onBlur={() => {
+                      images={composeImages.map((item) => ({
+                        key: item.localId,
+                        url: item.result?.thumbUrl || item.previewUrl,
+                        status: item.status,
+                        mode: item.mode,
+                      }))}
+                      maxImages={effectiveMaxBoardImages}
+                      ariaLabel="本文"
+                      minRows={composeSheet.isFullscreen ? 10 : 4}
+                      containerClassName={composeSheet.isFullscreen ? 'flex-1 px-4 py-4' : 'px-4 py-3'}
+                      textareaClassName={composeSheet.isFullscreen ? 'text-[14px] min-h-[140px]' : 'text-[14px]'}
+                      placeholder="本文を入力（カーソル位置に画像を挿入できます）"
+                      onPasteText={() => {
+                        bodyPastePendingRef.current = true;
+                      }}
+                      onBlurText={() => {
                         setComposeBodyIncludeTrailing(true);
                       }}
-                      placeholder="本文を入力"
-                      className={`w-full bg-transparent text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] leading-[1.68] focus:outline-none resize-none ${
-                        composeSheet.isFullscreen ? 'flex-1 min-h-[180px] px-4 py-4 text-[14px]' : 'px-4 py-3 text-[14px]'
-                      }`}
+                      onRemoveImage={(key) => handleRemoveComposeImage(key)}
+                      onRequestPickInlineImage={() => {
+                        pendingInlineInsertTargetRef.current = 'board';
+                        composeImageInputRef.current?.click();
+                      }}
                     />
                   </div>
 
-                  <div className="kn-count">タイトル {composeTitle.length}/48　本文 {composeBody.length}文字</div>
+                  <div className="kn-count">タイトル {composeTitle.length}/48　本文 {stripInlineImageMarkers(composeBody).length}文字</div>
 
                   {(composeImages.length > 0 || composeLinkOpen || composeEmbedUrl.trim().length > 0 || composePreviewUrls.length > 0 || composeMediaNotice) && (
                     <div className="space-y-2.5 shrink-0">
@@ -4572,35 +4670,51 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
                     );
                   })()}
 
-                  <p className="mt-2.5 text-[15px] leading-[1.72] text-[var(--kn-text-primary)] whitespace-pre-line break-words">
-                    {activePost.body}
-                  </p>
+                  {(() => {
+                    const { trailingImages } = parseInlineBodySegments(activePost.body, activePost.images);
+                    return (
+                      <>
+                        <div className="mt-2.5">
+                          <InlineRichBody
+                            text={activePost.body}
+                            images={activePost.images}
+                            onSelectImage={(idx) =>
+                              setLightboxState({ images: activePost.images ?? [], index: idx })
+                            }
+                          />
+                        </div>
 
-                  {activePost.courseTag && (
-                    <div className="mt-3 flex items-center gap-2 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const tag = activePost.courseTag!;
-                          setDetailPostId(null);
-                          setActiveCourseTagFilter(tag);
-                          setHotPage(1);
-                        }}
-                        className="inline-flex items-center text-[13px] font-medium text-[#2563EB] hover:underline leading-tight smooth-tap"
-                      >
-                        #{activePost.courseTag}
-                      </button>
-                    </div>
-                  )}
+                        {activePost.courseTag && (
+                          <div className="mt-3 flex items-center gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const tag = activePost.courseTag!;
+                                setDetailPostId(null);
+                                setActiveCourseTagFilter(tag);
+                                setHotPage(1);
+                              }}
+                              className="inline-flex items-center text-[13px] font-medium text-[#2563EB] hover:underline leading-tight smooth-tap"
+                            >
+                              #{activePost.courseTag}
+                            </button>
+                          </div>
+                        )}
 
-                  {activePost.images && activePost.images.length > 0 && (
-                    <BoardDetailImageGallery
-                      images={activePost.images}
-                      onOpenLightbox={(idx) =>
-                        setLightboxState({ images: activePost.images ?? [], index: idx })
-                      }
-                    />
-                  )}
+                        {trailingImages.length > 0 && (
+                          <BoardDetailImageGallery
+                            images={trailingImages.map((entry) => entry.item)}
+                            onOpenLightbox={(tIdx) =>
+                              setLightboxState({
+                                images: activePost.images ?? [],
+                                index: trailingImages[tIdx]?.imageIndex ?? 0,
+                              })
+                            }
+                          />
+                        )}
+                      </>
+                    );
+                  })()}
                   <BoardExternalEmbedList
                     embedUrl={activePost.embedUrl}
                     body={activePost.body}
@@ -5425,6 +5539,15 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           danger={pendingConfirm.danger}
           onCancel={() => setPendingConfirm(null)}
           onConfirm={pendingConfirm.onConfirm}
+        />
+      )}
+
+      {imagePreviewTask && (
+        <ImageUploadPreviewModal
+          files={imagePreviewTask.files}
+          options={imagePreviewTask.options}
+          onConfirm={confirmImagePreview}
+          onCancel={closeImagePreview}
         />
       )}
     </div>

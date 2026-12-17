@@ -86,6 +86,9 @@ import { CircleBadgePicker } from '@/components/koma/CircleBadgePicker';
 import { ClubDetailView } from '@/components/koma/ClubDetailView';
 import { ClubManagerModal } from '@/components/koma/ClubManagerModal';
 import { ScheduleFormFields } from '@/components/koma/ScheduleFormFields';
+import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
+import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
+import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
 import type { KomaProfile } from '@/types/komanavi';
 import {
   campusGroupError,
@@ -120,7 +123,10 @@ import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { AppIcon } from '@/components/AppIcon';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { UserAvatar } from '@/components/UserAvatar';
-import { resolveKomaMemberAvatar as resolveCampusMemberAvatar } from '@/components/koma/komaShared';
+import {
+  resolveKomaMemberAvatar as resolveCampusMemberAvatar,
+  type KomaAvatarPeerHint,
+} from '@/components/koma/komaShared';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import {
   getExpandableSheetFrameClass,
@@ -159,11 +165,13 @@ const GROUP_DEFAULT_COVER = 'data:image/svg+xml;charset=UTF-8,' + encodeURICompo
 
 function ParticipantAvatarStrip({
   memberNames,
+  members,
   myName,
   myDoodleIdx,
   myAvatarUrl,
 }: {
   memberNames: string[];
+  members?: readonly KomaAvatarPeerHint[];
   myName: string;
   myDoodleIdx: number;
   myAvatarUrl?: string | null;
@@ -174,7 +182,7 @@ function ParticipantAvatarStrip({
   return (
     <div className="flex items-center gap-0.5 shrink-0" aria-label={`参加者 ${memberNames.length}名`}>
       {shown.map((m, idx) => {
-        const av = resolveCampusMemberAvatar(m, myName, myDoodleIdx, myAvatarUrl);
+        const av = resolveCampusMemberAvatar(m, myName, myDoodleIdx, myAvatarUrl, members);
         return (
           <div key={`${m}-${idx}`} className="shrink-0">
             <UserAvatar
@@ -727,7 +735,14 @@ export function CampusGroupsAndOpenChat({
   );
   const [coverUploading, setCoverUploading] = useState(false);
   const [roomCoverUploading, setRoomCoverUploading] = useState(false);
+  const [roomCoverError, setRoomCoverError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const {
+    imagePreviewTask,
+    openImagePreview,
+    closeImagePreview,
+    confirmImagePreview,
+  } = useImageUploadPreview((msg) => onToast?.(msg));
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const openChatMsgRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -1006,7 +1021,7 @@ export function CampusGroupsAndOpenChat({
         return nextRooms;
       });
       setGroupError(null);
-      if (activeRoomId && incoming.some((r) => r.id === activeRoomId)) {
+      if (activeRoomId && incoming.some((r) => r.id === activeRoomId && r.joined)) {
         const msgs = await fetchCampusGroupMessages(activeRoomId, readRemoteUserId, controller.signal);
         setRemoteMessages((prev) => {
           const cached = prev?.groupId === activeRoomId ? prev.messages : readCachedGroupMessagesSync(readRemoteUserId, activeRoomId);
@@ -1079,7 +1094,11 @@ export function CampusGroupsAndOpenChat({
     };
   }, [activeRoomId, refreshKey, readRemoteUserId, uni]);
 
-  const currentRemoteRoomId = remoteGroups.some((group) => group.id === activeRoomId) ? activeRoomId : null;
+  const currentRemoteRoomId = remoteGroups.some(
+    (group) => group.id === activeRoomId && group.joined && clubExtrasMap[group.id]?.joinedOverride !== false
+  )
+    ? activeRoomId
+    : null;
   useEffect(() => {
     if (!readRemoteUserId || !currentRemoteRoomId) {
       openChatSendTypingRef.current = null;
@@ -1258,6 +1277,10 @@ export function CampusGroupsAndOpenChat({
         setDetailRoomId(null);
         setActiveRoomId(room.id);
       } else {
+        if (externalOpenRoomMode === 'chat' && !merged.joined) {
+          onToast?.('グループに参加するとトークを利用できます');
+        }
+        setActiveRoomId(null);
         setDetailRoomId(room.id);
       }
     };
@@ -1333,7 +1356,7 @@ export function CampusGroupsAndOpenChat({
   };
   const selectedRoom = activeRoomId ? groups.find((g) => g.id === activeRoomId) ?? null : null;
   const activeRoom = (() => {
-    if (!selectedRoom) return null;
+    if (!selectedRoom || !selectedRoom.joined) return null;
     if (remoteMessages?.groupId === selectedRoom.id) {
       const pending = remoteOptimisticMsgs[selectedRoom.id] ?? [];
       const reconciled = reconcileOptimisticChatMessages(
@@ -1349,6 +1372,59 @@ export function CampusGroupsAndOpenChat({
   })();
   const detailRoom = detailRoomId ? groups.find((g) => g.id === detailRoomId) ?? null : null;
   const managerRoom = managerRoomId ? groups.find((g) => g.id === managerRoomId) ?? null : null;
+
+  useEffect(() => {
+    if (!activeRoomId || !selectedRoom) return;
+    if (!selectedRoom.joined) {
+      setActiveRoomId(null);
+      setChatDrawerOpen(false);
+      setDetailRoomId(selectedRoom.id);
+      onToast?.('グループに参加するとトークを利用できます');
+    }
+  }, [activeRoomId, onToast, selectedRoom]);
+
+  const openRoomChat = (room: CampusGroupRoom) => {
+    if (!room.joined) {
+      setActiveRoomId(null);
+      setDetailRoomId(room.id);
+      onToast?.('グループに参加するとトークを利用できます');
+      return;
+    }
+    setDetailRoomId(null);
+    setActiveRoomId(room.id);
+  };
+
+  const activeRoomPeerHints = useMemo<KomaAvatarPeerHint[]>(() => {
+    if (!activeRoom) return [];
+    const hints: KomaAvatarPeerHint[] = [];
+    if (activeRoom.hostUserId || activeRoom.hostAvatarUrl || typeof activeRoom.hostDoodleIdx === 'number') {
+      hints.push({
+        id: activeRoom.hostUserId,
+        name: activeRoom.hostName,
+        doodleIdx: activeRoom.hostDoodleIdx,
+        avatarUrl: activeRoom.hostAvatarUrl,
+      });
+    }
+    for (const member of activeRoom.members ?? []) {
+      hints.push({
+        id: member.id,
+        name: member.name,
+        doodleIdx: member.doodleIdx,
+        avatarUrl: member.avatarUrl,
+      });
+    }
+    for (const msg of activeRoom.messages) {
+      if (msg.msgType !== 'system' && (msg.senderAvatarUrl || typeof msg.senderDoodleIdx === 'number')) {
+        hints.push({
+          id: msg.senderId,
+          name: msg.senderName,
+          doodleIdx: msg.senderDoodleIdx,
+          avatarUrl: msg.senderAvatarUrl,
+        });
+      }
+    }
+    return hints;
+  }, [activeRoom]);
 
   const updateClubExtras = (
     groupId: string,
@@ -1392,15 +1468,18 @@ export function CampusGroupsAndOpenChat({
 
   const isClubManager = (room: CampusGroupRoom | null): boolean => {
     if (!room || !room.joined) return false;
-    const myNick = (myName.trim() || room.myClubProfile?.nickname || '').trim();
+    if (room.isHost) return true;
     const members = room.members ?? [];
-    if (members.length > 0) {
-      if (!myNick) return false;
+    if (remoteUserId && members.some((m) => m.id === remoteUserId && (m.role === 'manager' || m.role === 'sub_manager'))) {
+      return true;
+    }
+    const myNick = (myName.trim() || room.myClubProfile?.nickname || '').trim();
+    if (members.length > 0 && myNick) {
       return members.some(
         (m) => (m.role === 'manager' || m.role === 'sub_manager') && m.name === myNick
       );
     }
-    return Boolean(room.isHost);
+    return false;
   };
 
   const activeRoomKey = activeRoom?.id ?? null;
@@ -1626,10 +1705,21 @@ export function CampusGroupsAndOpenChat({
     try {
       await updateCampusGroup(action, groupId, input);
       if (action === 'create' && initialExtras && Object.keys(initialExtras).length > 0) {
-        try {
-          await updateCampusGroup('update_extras', groupId, initialExtras as Record<string, unknown>);
-        } catch {
-          // Non-fatal fallback: client also mirrors shared extras locally below
+        const {
+          joinedOverride: _joinedOverride,
+          deletedOverride: _deletedOverride,
+          myClubProfile: _myClubProfile,
+          ...shareableInitialExtras
+        } = initialExtras;
+        void _joinedOverride;
+        void _deletedOverride;
+        void _myClubProfile;
+        if (Object.keys(shareableInitialExtras).length > 0) {
+          try {
+            await updateCampusGroup('update_extras', groupId, shareableInitialExtras as Record<string, unknown>);
+          } catch {
+            // Non-fatal fallback: client also mirrors shared extras locally below
+          }
         }
       }
       try {
@@ -1659,6 +1749,7 @@ export function CampusGroupsAndOpenChat({
       const message = campusGroupError(error);
       if (action === 'create') setFormError(message);
       else {
+        if (action === 'update_cover') setRoomCoverError(message);
         setActionError(message);
         onToast?.(message);
       }
@@ -1668,16 +1759,14 @@ export function CampusGroupsAndOpenChat({
     }
   };
 
-  const handleSelectCreateCover = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const applyCreateCoverFile = async (file: File) => {
     setFormError(null);
     setCoverUploading(true);
     try {
       const result = await uploadGroupCoverImage(file, remoteUserId, Boolean(remoteUserId));
       if (!result.ok) {
         setFormError(result.error);
+        onToast?.(result.error);
         return;
       }
       setNewCoverImageUrl(result.url);
@@ -1686,17 +1775,37 @@ export function CampusGroupsAndOpenChat({
     }
   };
 
-  const handleUpdateRoomCover = async (room: CampusGroupRoom, file: File | null) => {
+  const handleSelectCreateCover = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    void openImagePreview(
+      file,
+      (edited) => applyCreateCoverFile(edited[0]),
+      {
+        title: 'グループ代表画像の調整',
+        defaultAspect: '1:1',
+        allowAspectPresets: ['1:1', '4:3', '16:9', 'original'],
+        defaultMaxSide: 1280,
+      }
+    );
+  };
+
+  const commitRoomCoverFile = async (room: CampusGroupRoom, file: File | null) => {
     if (!isClubManager(room) || isGroupAutoArchived(room)) {
-      onToast?.('代表画像の変更はマネージャーのみ行えます');
+      const msg = '代表画像の変更はマネージャーのみ行えます';
+      setRoomCoverError(msg);
+      onToast?.(msg);
       return;
     }
+    setRoomCoverError(null);
     setRoomCoverUploading(true);
     try {
       let nextCoverUrl = '';
       if (file) {
         const uploaded = await uploadGroupCoverImage(file, remoteUserId, Boolean(remoteUserId));
         if (!uploaded.ok) {
+          setRoomCoverError(uploaded.error);
           setActionError(uploaded.error);
           onToast?.(uploaded.error);
           return;
@@ -1704,13 +1813,14 @@ export function CampusGroupsAndOpenChat({
         nextCoverUrl = uploaded.url;
       }
 
-      if (remoteUserId && currentRemoteRoomId === room.id) {
+      if (remoteUserId && isRemoteGroupUuid(room.id)) {
         await performRemoteAction(
           'update_cover',
           room.id,
           { cover_image_url: nextCoverUrl },
           () => {
             setShowCoverSettings(false);
+            onToast?.(nextCoverUrl ? '代表画像を更新しました' : '代表画像を削除しました');
           }
         );
         return;
@@ -1721,9 +1831,27 @@ export function CampusGroupsAndOpenChat({
       );
       persistLocalOnly(next);
       setShowCoverSettings(false);
+      onToast?.(nextCoverUrl ? '代表画像を更新しました' : '代表画像を削除しました');
     } finally {
       setRoomCoverUploading(false);
     }
+  };
+
+  const handleUpdateRoomCover = (room: CampusGroupRoom, file: File | null) => {
+    if (!file) {
+      void commitRoomCoverFile(room, null);
+      return;
+    }
+    void openImagePreview(
+      file,
+      (edited) => commitRoomCoverFile(room, edited[0]),
+      {
+        title: 'グループ代表画像の調整',
+        defaultAspect: '1:1',
+        allowAspectPresets: ['1:1', '4:3', '16:9', 'original'],
+        defaultMaxSide: 1280,
+      }
+    );
   };
 
   const handleSafetyCheckIn = (roomId: string) => {
@@ -1840,17 +1968,25 @@ export function CampusGroupsAndOpenChat({
 
     updateClubExtras(room.id, (prev, base) => {
       const existingMembers = prev.members ?? base.members ?? [];
-      const alreadyMem = existingMembers.some((m) => m.name === nick);
+      const alreadyMem = existingMembers.some(
+        (m) => (isRemote && remoteUserId && m.id === remoteUserId) || m.name === nick
+      );
       const nextMembers = alreadyMem
-        ? existingMembers
+        ? existingMembers.map((m) =>
+            (isRemote && remoteUserId && m.id === remoteUserId) || m.name === nick
+              ? { ...m, doodleIdx: myDoodleIdx, avatarUrl: myAvatarUrl ?? m.avatarUrl ?? null }
+              : m
+          )
         : [
             ...existingMembers,
             {
-              id: `mem_${Date.now()}`,
+              id: isRemote && remoteUserId ? remoteUserId : `mem_me_${Date.now()}`,
               name: nick,
+              doodleIdx: myDoodleIdx,
+              avatarUrl: myAvatarUrl ?? null,
               campusMeta: attrSummary || '在学生',
               preferredTime: 'いつでも',
-              role: 'member' as ClubMemberRole,
+              role: (room.isHost ? 'manager' : 'member') as ClubMemberRole,
               verifiedLabel: '在学メール認証済',
               attributeSummary: attrSummary,
               joinedAt: new Date().toISOString().slice(0, 10),
@@ -1881,9 +2017,8 @@ export function CampusGroupsAndOpenChat({
               },
             ];
 
-      return {
+      const nextJoinedEntry: ClubExtrasData = {
         ...prev,
-        joinedOverride: true,
         members: nextMembers,
         extraMessages: welcomeMsgs,
         removedMemberNames: (prev.removedMemberNames ?? []).filter((n) => n !== memberTag && n !== nick),
@@ -1893,6 +2028,12 @@ export function CampusGroupsAndOpenChat({
           preferredTime: 'いつでも',
         },
       };
+      if (isRemote) {
+        delete nextJoinedEntry.joinedOverride;
+      } else {
+        nextJoinedEntry.joinedOverride = true;
+      }
+      return nextJoinedEntry;
     });
 
     if (!isRemote) {
@@ -1916,8 +2057,11 @@ export function CampusGroupsAndOpenChat({
 
   const handleDirectJoin = (room: CampusGroupRoom) => {
     if (room.joined) {
-      setDetailRoomId(null);
-      setActiveRoomId(room.id);
+      openRoomChat(room);
+      return;
+    }
+    if (room.recruitmentClosed) {
+      onToast?.('現在新規メンバーの募集を停止しています');
       return;
     }
     const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
@@ -1928,21 +2072,56 @@ export function CampusGroupsAndOpenChat({
 
     const nick = myName.trim() || 'あなた';
     if (room.joinApprovalRequired && !isClubManager(room)) {
+      const alreadyPending = (room.pendingRequests ?? []).some(
+        (req) => (remoteUserId && req.userId === remoteUserId) || req.name === nick
+      );
+      if (alreadyPending) {
+        onToast?.('すでに参加申請を送信済みです（承認待ち）');
+        return;
+      }
       const attrSummary = [myFaculty || '在学生', myYear].filter(Boolean).join(' · ');
+      const newReq = {
+        id: `req_${Date.now()}`,
+        ...(remoteUserId ? { userId: remoteUserId } : {}),
+        name: nick,
+        doodleIdx: myDoodleIdx,
+        avatarUrl: myAvatarUrl ?? null,
+        campusMeta: attrSummary || '在学生',
+        intro: 'よろしくお願いします！',
+        preferredTime: 'いつでも',
+        attributeSummary: attrSummary,
+        requestedAt: 'たった今',
+      };
+      if (remoteUserId && isRemoteGroupUuid(room.id)) {
+        void (async () => {
+          try {
+            await updateCampusGroup('request_join', room.id, newReq);
+          } catch (err) {
+            const raw = String((err as { message?: string } | null)?.message ?? err ?? '');
+            if (raw.includes('GROUP_INVALID_ACTION')) {
+              await updateCampusGroup('update_extras', room.id, {
+                pendingRequests: [...(room.pendingRequests ?? []), newReq],
+              });
+            } else {
+              onToast?.(campusGroupError(err));
+              return;
+            }
+          }
+          setRemoteGroups((prev) =>
+            prev.map((r) =>
+              r.id === room.id
+                ? { ...r, pendingRequests: [newReq, ...(r.pendingRequests ?? []).filter((x) => x.userId !== newReq.userId && x.name !== newReq.name)] }
+                : r
+            )
+          );
+          setRefreshKey((k) => k + 1);
+          onToast?.('参加申請を送信しました（承認後にチャットへ入れます）');
+        })();
+        return;
+      }
       updateClubExtras(room.id, (prev, base) => ({
         ...prev,
-        pendingRequests: [
-          ...(prev.pendingRequests ?? base.pendingRequests ?? []),
-          {
-            id: `req_${Date.now()}`,
-            name: nick,
-            campusMeta: attrSummary || '在学生',
-            intro: 'よろしくお願いします！',
-            preferredTime: 'いつでも',
-            attributeSummary: attrSummary,
-            requestedAt: 'たった今',
-          },
-        ],
+        pendingRequests: [...(prev.pendingRequests ?? base.pendingRequests ?? []), newReq],
       }));
       onToast?.('参加申請を送信しました（承認後にチャットへ入れます）');
       return;
@@ -2316,7 +2495,8 @@ export function CampusGroupsAndOpenChat({
     const myNick = (myName.trim() || room.myClubProfile?.nickname || '').trim();
     const membersList = room.members ?? [];
     const target = membersList.find((m) => m.id === memberId);
-    if (!target || target.name === myNick) return;
+    const isSelf = Boolean(remoteUserId && target?.id === remoteUserId) || target?.name === myNick;
+    if (!target || isSelf) return;
     const managerCount = membersList.filter((m) => m.role === 'manager').length;
     if (target.role === 'manager' && managerCount <= 1) return;
     setPendingConfirm({
@@ -2354,13 +2534,17 @@ export function CampusGroupsAndOpenChat({
               ],
         }));
         if (isRemote) {
-          void sendCampusGroupSystemEvent({
-            groupId: room.id,
-            messageId: kickEv.id,
-            kind: 'kick',
-            actorName: target.name,
-            text: kickEv.text,
-          });
+          void (async () => {
+            await sendCampusGroupSystemEvent({
+              groupId: room.id,
+              messageId: kickEv.id,
+              kind: 'kick',
+              actorName: target.name,
+              text: kickEv.text,
+            }).catch(() => false);
+            await updateCampusGroup('kick_member', room.id, { target_user_id: memberId }).catch(() => {});
+            setRefreshKey((k) => k + 1);
+          })();
         }
       },
     });
@@ -2375,14 +2559,64 @@ export function CampusGroupsAndOpenChat({
       kind: 'approve',
       actorName: req.name,
     });
+    if (isRemote) {
+      void (async () => {
+        try {
+          await updateCampusGroup('approve_request', room.id, {
+            request_id: reqId,
+            ...(req.userId ? { target_user_id: req.userId } : {}),
+          });
+          setRemoteGroups((prev) =>
+            prev.map((r) =>
+              r.id === room.id
+                ? {
+                    ...r,
+                    pendingRequests: (r.pendingRequests ?? []).filter((item) => item.id !== reqId),
+                    members: [
+                      ...(r.members ?? []).filter((m) => m.id !== (req.userId || '')),
+                      {
+                        id: req.userId || `mem_${Date.now()}`,
+                        name: req.name,
+                        doodleIdx: req.doodleIdx,
+                        avatarUrl: req.avatarUrl ?? null,
+                        campusMeta: req.campusMeta,
+                        intro: req.intro || undefined,
+                        preferredTime: req.preferredTime,
+                        role: 'member',
+                        verifiedLabel: '在学メール認証済',
+                        attributeSummary: req.attributeSummary,
+                        joinedAt: new Date().toISOString().slice(0, 10),
+                      },
+                    ],
+                  }
+                : r
+            )
+          );
+          await sendCampusGroupSystemEvent({
+            groupId: room.id,
+            messageId: appEv.id,
+            kind: 'approve',
+            actorName: req.name,
+            text: appEv.text,
+          }).catch(() => false);
+          setRefreshKey((k) => k + 1);
+          onToast?.(`${req.name}さんの参加を承認しました`);
+        } catch (err) {
+          onToast?.(campusGroupError(err));
+        }
+      })();
+      return;
+    }
     updateClubExtras(room.id, (prev, base) => ({
       ...prev,
       pendingRequests: (prev.pendingRequests ?? base.pendingRequests ?? []).filter((r) => r.id !== reqId),
       members: [
         ...(prev.members ?? base.members ?? []),
         {
-          id: `mem_${Date.now()}`,
+          id: req.userId || `mem_${Date.now()}`,
           name: req.name,
+          doodleIdx: req.doodleIdx,
+          avatarUrl: req.avatarUrl ?? null,
           campusMeta: req.campusMeta,
           intro: req.intro || undefined,
           preferredTime: req.preferredTime,
@@ -2392,35 +2626,47 @@ export function CampusGroupsAndOpenChat({
           joinedAt: new Date().toISOString().slice(0, 10),
         },
       ],
-      extraMessages: isRemote
-        ? prev.extraMessages
-        : [
-            ...(prev.extraMessages ?? []),
-            {
-              id: appEv.id,
-              senderName: 'システム',
-              senderMeta: '承認完了',
-              text: appEv.text,
-              time: appEv.time,
-              createdAtIso: appEv.createdAtIso,
-              msgType: 'system',
-              sysKind: 'approve',
-              actorName: req.name,
-            },
-          ],
+      extraMessages: [
+        ...(prev.extraMessages ?? []),
+        {
+          id: appEv.id,
+          senderName: 'システム',
+          senderMeta: '承認完了',
+          text: appEv.text,
+          time: appEv.time,
+          createdAtIso: appEv.createdAtIso,
+          msgType: 'system',
+          sysKind: 'approve',
+          actorName: req.name,
+        },
+      ],
     }));
-    if (isRemote) {
-      void sendCampusGroupSystemEvent({
-        groupId: room.id,
-        messageId: appEv.id,
-        kind: 'approve',
-        actorName: req.name,
-        text: appEv.text,
-      });
-    }
   };
 
   const handleRejectJoinRequest = (room: CampusGroupRoom, reqId: string) => {
+    const req = (room.pendingRequests ?? []).find((r) => r.id === reqId);
+    const isRemote = Boolean(remoteUserId && isRemoteGroupUuid(room.id));
+    if (isRemote) {
+      void (async () => {
+        try {
+          await updateCampusGroup('reject_request', room.id, {
+            request_id: reqId,
+            ...(req?.userId ? { target_user_id: req.userId } : {}),
+          });
+          setRemoteGroups((prev) =>
+            prev.map((r) =>
+              r.id === room.id
+                ? { ...r, pendingRequests: (r.pendingRequests ?? []).filter((item) => item.id !== reqId) }
+                : r
+            )
+          );
+          setRefreshKey((k) => k + 1);
+        } catch (err) {
+          onToast?.(campusGroupError(err));
+        }
+      })();
+      return;
+    }
     updateClubExtras(room.id, (prev, base) => ({
       ...prev,
       pendingRequests: (prev.pendingRequests ?? base.pendingRequests ?? []).filter((r) => r.id !== reqId),
@@ -2619,6 +2865,15 @@ export function CampusGroupsAndOpenChat({
         text: leaveEv.text,
       }).catch(() => false);
       void performRemoteAction('leave', roomId, undefined, () => {
+        setClubExtrasMap((prev) => {
+          const entry = prev[roomId];
+          if (!entry || entry.joinedOverride === undefined) return prev;
+          const nextEntry = { ...entry };
+          delete nextEntry.joinedOverride;
+          const nextMap = { ...prev, [roomId]: nextEntry };
+          if (!practice) saveClubExtrasMap(uni, nextMap);
+          return nextMap;
+        });
         setActiveRoomId(null);
         setDetailRoomId(null);
       });
@@ -3163,7 +3418,6 @@ export function CampusGroupsAndOpenChat({
         ? { label: cleanBadgeLabel, tone: newCircleBadgeTone }
         : null;
     const initialExtras: ClubExtrasData = {
-      joinedOverride: true,
       isPersistentClub: true,
       targetConditionLabel: newTargetCondition.trim() || '全学部 · 1〜4回生歓迎',
       joinApprovalRequired: newApprovalRequired,
@@ -3174,6 +3428,7 @@ export function CampusGroupsAndOpenChat({
       if (!skipRemoteExtras) {
         updateClubExtras(groupId, (prev) => ({
           ...prev,
+          joinedOverride: true,
           ...initialExtras,
         }));
       }
@@ -3271,7 +3526,7 @@ export function CampusGroupsAndOpenChat({
         ? 0
         : Math.max(MIN_MIXED_GENDER_GROUP_MEMBERS, newMaxMembers),
       isUnlimited: newUnlimited,
-      coverImageUrl: newCoverImageUrl,
+      coverImageUrl: newCoverImageUrl === GROUP_DEFAULT_COVER ? null : newCoverImageUrl,
       memberNames: [myDisplayTag],
       hostName: hostNick,
       hostTrustTemp: 75,
@@ -3465,12 +3720,13 @@ export function CampusGroupsAndOpenChat({
                 type="button"
                 onClick={() => {
                   void hapticLight();
-                  setActiveRoomId(room.id);
+                  openRoomChat(room);
                 }}
                 className="pl-1.5 pr-3 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:scale-[0.98] flex items-center gap-2 shrink-0 max-w-[290px] transition-colors smooth-tap"
               >
                 <GroupAvatarTile
                   memberNames={room.memberNames}
+                  members={room.members}
                   category={room.category}
                   coverImageUrl={room.coverImageUrl}
                   myName={myName}
@@ -3565,6 +3821,7 @@ export function CampusGroupsAndOpenChat({
                 >
                   <GroupAvatarTile
                     memberNames={room.memberNames}
+                    members={room.members}
                     category={room.category}
                     coverImageUrl={room.coverImageUrl}
                     myName={myName}
@@ -3626,7 +3883,7 @@ export function CampusGroupsAndOpenChat({
                             onClick={(e) => {
                               e.stopPropagation();
                               void hapticLight();
-                              setActiveRoomId(room.id);
+                              openRoomChat(room);
                             }}
                             className="inline-flex min-h-[44px] items-center justify-center rounded-full hover:opacity-85 transition-opacity smooth-tap"
                           >
@@ -3653,6 +3910,7 @@ export function CampusGroupsAndOpenChat({
                     <div className="flex items-center justify-between gap-2 min-w-0">
                       <ParticipantAvatarStrip
                         memberNames={room.memberNames}
+                        members={room.members}
                         myName={myName}
                         myDoodleIdx={myDoodleIdx}
                         myAvatarUrl={myAvatarUrl}
@@ -3722,8 +3980,8 @@ export function CampusGroupsAndOpenChat({
                           sizeClass="w-16 h-16 rounded-[18px] bg-[var(--kn-surface-subtle)]"
                         />
                         <span className="kn-cover-camera"><AppIcon name="camera" className="w-4 h-4" /></span>
-                        <input type="file" accept="image/*" aria-label="グループの写真を選ぶ" disabled={coverUploading}
-                          onChange={(e) => void handleSelectCreateCover(e)} className="sr-only" />
+                        <input type="file" accept={UNIVERSAL_IMAGE_ACCEPT} aria-label="グループの写真を選ぶ" disabled={coverUploading}
+                          onChange={(e) => handleSelectCreateCover(e)} className="sr-only" />
                       </label>
                       <div className="min-w-0 flex-1">
                         <input type="text" maxLength={48} value={newTitle} aria-label="グループ名" placeholder="グループ名"
@@ -3922,7 +4180,7 @@ export function CampusGroupsAndOpenChat({
       )}
 
       {/* Karrot-Style Persistent Club Group Chat Modal */}
-      {activeRoom && (
+      {activeRoom && activeRoom.joined && (
         <ModalPortal>
           <div
             data-no-chapter-swipe="strict"
@@ -4043,6 +4301,7 @@ export function CampusGroupsAndOpenChat({
                 >
                   <GroupAvatarTile
                     memberNames={activeRoom.memberNames}
+                    members={activeRoom.members}
                     category={activeRoom.category}
                     coverImageUrl={activeRoom.coverImageUrl}
                     myName={myName}
@@ -4522,7 +4781,11 @@ export function CampusGroupsAndOpenChat({
                     msg.senderName,
                     myName,
                     myDoodleIdx,
-                    msg.isMe ? myAvatarUrl : null
+                    msg.isMe ? myAvatarUrl : null,
+                    activeRoomPeerHints,
+                    msg.isMe
+                      ? { id: remoteUserId ?? undefined, doodleIdx: myDoodleIdx, avatarUrl: myAvatarUrl }
+                      : { id: msg.senderId, doodleIdx: msg.senderDoodleIdx, avatarUrl: msg.senderAvatarUrl }
                   );
                   const rxEntries = Object.entries(msg.reactions ?? {}).filter(([, count]) => count > 0);
                   const startLongPress = () => {
@@ -5556,6 +5819,7 @@ export function CampusGroupsAndOpenChat({
                     <div className="flex flex-col items-center gap-2 min-w-0 text-center">
                       <GroupAvatarTile
                         memberNames={activeRoom.memberNames}
+                        members={activeRoom.members}
                         category={activeRoom.category}
                         coverImageUrl={activeRoom.coverImageUrl}
                         myName={myName}
@@ -5724,19 +5988,29 @@ export function CampusGroupsAndOpenChat({
                     <input
                       ref={roomWallpaperInputRef}
                       type="file"
-                      accept="image/*"
+                      accept={UNIVERSAL_IMAGE_ACCEPT}
                       className="hidden"
-                      onChange={async (e) => {
+                      onChange={(e) => {
                         const file = e.target.files?.[0];
                         e.target.value = '';
                         if (!file || !activeRoom) return;
-                        try {
-                          const dataUrl = await processChatWallpaperFile(file);
-                          if (!saveChatWallpaper(wallpaperScope, activeRoom.id, dataUrl)) { onToast?.('背景を保存できませんでした'); return; }
-                          setActiveRoomWallpaper(dataUrl);
-                        } catch {
-                          onToast?.('画像の読み込みに失敗しました');
-                        }
+                        void openImagePreview(
+                          file,
+                          async (edited) => {
+                            try {
+                              const dataUrl = await processChatWallpaperFile(edited[0]);
+                              if (!saveChatWallpaper(wallpaperScope, activeRoom.id, dataUrl)) { onToast?.('背景を保存できませんでした'); return; }
+                              setActiveRoomWallpaper(dataUrl);
+                            } catch {
+                              onToast?.('画像の読み込みに失敗しました');
+                            }
+                          },
+                          {
+                            title: 'トーク背景の調整',
+                            defaultAspect: 'original',
+                            defaultMaxSide: 1280,
+                          }
+                        );
                       }}
                     />
                     {(() => {
@@ -5765,12 +6039,12 @@ export function CampusGroupsAndOpenChat({
                             <AppIcon name="camera" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] shrink-0" />
                             <input
                               type="file"
-                              accept="image/*"
+                              accept={UNIVERSAL_IMAGE_ACCEPT}
                               disabled={roomCoverUploading || saving}
                               onChange={(e) => {
                                 const f = e.target.files?.[0] ?? null;
                                 e.target.value = '';
-                                if (f) void handleUpdateRoomCover(activeRoom, f);
+                                if (f) handleUpdateRoomCover(activeRoom, f);
                               }}
                               className="hidden"
                             />
@@ -5817,7 +6091,7 @@ export function CampusGroupsAndOpenChat({
                   </div>
 
                   {(() => {
-                    const chatParticipants: Array<{ id: string; name: string; avatarUrl?: string | null; campusMeta: string; role: ClubMemberRole }> = (activeRoom.members && activeRoom.members.length > 0
+                    const chatParticipants: Array<{ id: string; name: string; doodleIdx?: number; avatarUrl?: string | null; campusMeta: string; role: ClubMemberRole }> = (activeRoom.members && activeRoom.members.length > 0
                       ? activeRoom.members
                       : activeRoom.memberNames.map((name, index) => ({
                           id: `chat_member_${index}`,
@@ -5856,7 +6130,14 @@ export function CampusGroupsAndOpenChat({
                             const isSelf = selfAliases.has(member.name) || member.name === roomMyName || Boolean(remoteUserId && member.id === remoteUserId);
                             const avatar = isSelf
                               ? { doodleIdx: myDoodleIdx, photoUrl: myAvatarUrl }
-                              : resolveCampusMemberAvatar(member.name, myName, myDoodleIdx, myAvatarUrl);
+                              : resolveCampusMemberAvatar(
+                                  member.name,
+                                  myName,
+                                  myDoodleIdx,
+                                  myAvatarUrl,
+                                  activeRoomPeerHints,
+                                  { id: member.id, doodleIdx: member.doodleIdx, avatarUrl: member.avatarUrl }
+                                );
                             return (
                               <div key={member.id} className="flex items-center gap-2.5 px-2.5 py-2.5">
                                 <UserAvatar doodleIdx={avatar.doodleIdx} customPhotoUrl={member.avatarUrl ?? avatar.photoUrl} sizeClass="w-9 h-9" />
@@ -6131,14 +6412,11 @@ export function CampusGroupsAndOpenChat({
             myAvatarUrl={myAvatarUrl}
             isManager={isClubManager(detailRoom)}
             hasPendingRequest={(detailRoom.pendingRequests ?? []).some(
-              (r) => r.name === (myName.trim() || 'あなた')
+              (r) => (remoteUserId && r.userId === remoteUserId) || r.name === (myName.trim() || 'あなた')
             )}
             canShare={canShare}
             onBack={() => setDetailRoomId(null)}
-            onOpenChat={() => {
-              setDetailRoomId(null);
-              setActiveRoomId(detailRoom.id);
-            }}
+            onOpenChat={() => openRoomChat(detailRoom)}
             onRequestJoin={() => handleDirectJoin(detailRoom)}
             onLeaveClub={() =>
               setPendingConfirm({
@@ -6195,14 +6473,19 @@ export function CampusGroupsAndOpenChat({
       {managerRoom && isClubManager(managerRoom) && (
         <ClubManagerModal
           room={managerRoom}
+          myUserId={remoteUserId ?? undefined}
           myName={myName}
           myDoodleIdx={myDoodleIdx}
           myAvatarUrl={myAvatarUrl}
           saving={saving}
           coverUploading={roomCoverUploading}
-          onClose={() => setManagerRoomId(null)}
+          coverError={roomCoverError}
+          onClose={() => {
+            setRoomCoverError(null);
+            setManagerRoomId(null);
+          }}
           onSaveSettings={(patch) => handleSaveManagerSettings(managerRoom, patch)}
-          onUpdateCoverFile={(file) => void handleUpdateRoomCover(managerRoom, file)}
+          onUpdateCoverFile={(file) => handleUpdateRoomCover(managerRoom, file)}
           onChangeMemberRole={(memberId, role) => handleChangeMemberRole(managerRoom, memberId, role)}
           onRemoveMember={(memberId) => handleRemoveMember(managerRoom, memberId)}
           onApproveJoinRequest={(reqId) => handleApproveJoinRequest(managerRoom, reqId)}
@@ -6221,6 +6504,15 @@ export function CampusGroupsAndOpenChat({
           danger={pendingConfirm.danger}
           onCancel={() => setPendingConfirm(null)}
           onConfirm={pendingConfirm.onConfirm}
+        />
+      )}
+
+      {imagePreviewTask && (
+        <ImageUploadPreviewModal
+          files={imagePreviewTask.files}
+          options={imagePreviewTask.options}
+          onConfirm={confirmImagePreview}
+          onCancel={closeImagePreview}
         />
       )}
     </div>

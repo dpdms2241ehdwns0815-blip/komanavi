@@ -193,9 +193,17 @@ export function compressImageFileToDataUrl(file: File, maxDim = 1280): Promise<s
   return previous.then(() => compressImageFileToDataUrlInternal(file, maxDim)).finally(release);
 }
 
-async function compressImageFileToDataUrlInternal(file: File, maxDim: number): Promise<string> {
+async function compressImageFileToDataUrlInternal(rawFile: File, maxDim: number): Promise<string> {
   if (typeof window === 'undefined') return '';
   const preprocessStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+  let file = rawFile;
+  try {
+    const { prepareBrowserRenderableImageFile } = await import('@/lib/media/imageFileSupport');
+    file = await prepareBrowserRenderableImageFile(rawFile);
+  } catch {
+    return '';
+  }
 
   // Preferred path: EXIF-aware decode via createImageBitmap without full intermediate dataURL bloat
   if (typeof createImageBitmap === 'function') {

@@ -8,6 +8,7 @@ import { detectCommunitySafetyViolation } from '@/lib/communitySafety';
 import { EditorialPhoto } from '@/components/EditorialPhoto';
 import { AppIcon } from '@/components/AppIcon';
 import { KomaAgeWheelPicker } from '@/components/koma/KomaAgeWheelPicker';
+import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
 import {
   KOMA_PURPOSE_DESCRIPTIONS,
 } from '@/components/koma/komaShared';
@@ -530,7 +531,7 @@ export function KomaOnboardingWizard({
                         </div>
                         <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">1枚以上必須</div>
                       </div>
-                      <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => void onGatePhotoUpload(e)} />
+                      <input type="file" accept={UNIVERSAL_IMAGE_ACCEPT} multiple className="hidden" onChange={(e) => void onGatePhotoUpload(e)} />
                     </label>
                   )}
                 </div>

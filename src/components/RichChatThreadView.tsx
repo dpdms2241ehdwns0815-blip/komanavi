@@ -102,6 +102,9 @@ import { getStandaloneEmojiSizeClass, isStandaloneEmojiMessage } from '@/lib/cha
 import { getCircleBadgeClass } from '@/lib/campusGroups';
 import { CircleBadgePicker } from '@/components/koma/CircleBadgePicker';
 import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
+import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
+import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
+import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
 import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
@@ -657,6 +660,12 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
   const [tgStagedUploadError, setTgStagedUploadError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const {
+    imagePreviewTask,
+    openImagePreview,
+    closeImagePreview,
+    confirmImagePreview,
+  } = useImageUploadPreview((msg) => props.onToast?.(msg));
 
   // Voice recording
   const [recording, setRecording] = useState(false);
@@ -3382,7 +3391,34 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 <AppIcon name="close" className="w-4 h-4" />
               </button>
               <span className="text-[14px] font-bold tracking-tight text-ink-primary">写真を確認・送信</span>
-              <div className="w-8" />
+              <button
+                type="button"
+                onClick={() =>
+                  void openImagePreview(
+                    pendingPhoto.file,
+                    async (edited) => {
+                      const nextFile = edited[0];
+                      if (!nextFile) return;
+                      const staged = await prepareStagedChatPhoto(nextFile, 'edit');
+                      setPendingPhoto({
+                        file: staged.file,
+                        previewUrl: staged.previewUrl,
+                        width: staged.width,
+                        height: staged.height,
+                      });
+                    },
+                    {
+                      title: '送信写真のサイズ・切り抜き調整',
+                      defaultAspect: 'original',
+                      defaultMaxSide: pendingQualityMode === 'hd' ? 1920 : 1280,
+                      confirmLabel: '調整を反映する',
+                    }
+                  )
+                }
+                className="px-2.5 py-1 rounded-full bg-surface-subtle hover:bg-surface-hover text-[11.5px] font-bold text-ink-primary smooth-tap"
+              >
+                サイズ・切り抜き
+              </button>
             </div>
             <div className="flex-1 my-3 rounded-[24px] overflow-hidden flex items-center justify-center bg-[#F9FAFB] p-3">
               <Image
@@ -4411,19 +4447,29 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
                 <input
                   ref={wallpaperInputRef}
                   type="file"
-                  accept="image/*"
+                  accept={UNIVERSAL_IMAGE_ACCEPT}
                   className="hidden"
-                  onChange={async (e) => {
+                  onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.target.value = '';
                     if (!file) return;
-                    try {
-                      const dataUrl = await processChatWallpaperFile(file);
-                      if (!saveChatWallpaper(userScope, props.threadId, dataUrl)) { props.onToast?.('背景を保存できませんでした'); return; }
-                      setWallpaperUrl(dataUrl);
-                    } catch {
-                      props.onToast?.('画像の読み込みに失敗しました');
-                    }
+                    void openImagePreview(
+                      file,
+                      async (edited) => {
+                        try {
+                          const dataUrl = await processChatWallpaperFile(edited[0] ?? file);
+                          if (!saveChatWallpaper(userScope, props.threadId, dataUrl)) { props.onToast?.('背景を保存できませんでした'); return; }
+                          setWallpaperUrl(dataUrl);
+                        } catch {
+                          props.onToast?.('画像の読み込みに失敗しました');
+                        }
+                      },
+                      {
+                        title: 'トーク背景の調整',
+                        defaultAspect: 'original',
+                        defaultMaxSide: 1280,
+                      }
+                    );
                   }}
                 />
                 <button
@@ -4666,6 +4712,15 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             setDrawerInviteOpen(false);
             setDrawerOpen(false);
           }}
+        />
+      )}
+
+      {imagePreviewTask && (
+        <ImageUploadPreviewModal
+          files={imagePreviewTask.files}
+          options={imagePreviewTask.options}
+          onConfirm={confirmImagePreview}
+          onCancel={closeImagePreview}
         />
       )}
     </div>

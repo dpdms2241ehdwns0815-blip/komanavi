@@ -423,17 +423,35 @@ function canvasToBlobAsync(
 }
 
 async function loadImageFromBlob(blob: Blob): Promise<HTMLImageElement> {
-  const url = URL.createObjectURL(blob);
-  try {
-    return await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error('Image decode failed'));
-      img.src = url;
-    });
-  } finally {
-    URL.revokeObjectURL(url);
+  const url = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(blob) : '';
+  if (url) {
+    try {
+      return await new Promise<HTMLImageElement>((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('Image decode failed'));
+        img.src = url;
+      });
+    } catch {
+      // Fallback to FileReader data URL below on WebViews where blob URL fails for certain formats
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
+
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(new Error('Image read failed'));
+    reader.readAsDataURL(blob);
+  });
+  if (!dataUrl) throw new Error('Image decode failed');
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Image decode failed'));
+    img.src = dataUrl;
+  });
 }
 
 async function encodeWithMainThreadCanvas(
@@ -578,11 +596,14 @@ export async function processImageForUpload(
     let sourceBlob = fileOrBlob;
     if (typeof window !== 'undefined') {
       try {
+        const fileName = typeof File !== 'undefined' && fileOrBlob instanceof File ? fileOrBlob.name : undefined;
+        const { verifyAndResolveImageBlob } = await import('./imageFileSupport');
+        const resolved = await verifyAndResolveImageBlob(fileOrBlob, fileName);
+        if (resolved.ok && (!sourceBlob.type || sourceBlob.type === 'application/octet-stream')) {
+          sourceBlob = new Blob([sourceBlob], { type: resolved.mime });
+        }
         const { normalizeImageBlobForBrowser } = await import('./heicConverter');
-        const normalized = await normalizeImageBlobForBrowser(
-          fileOrBlob,
-          typeof File !== 'undefined' && fileOrBlob instanceof File ? fileOrBlob.name : undefined
-        );
+        const normalized = await normalizeImageBlobForBrowser(sourceBlob, fileName);
         sourceBlob = normalized.blob;
       } catch {
         // Proceed with original blob if browser/runtime handles it natively

@@ -47,6 +47,9 @@ import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { processImageForUpload } from '@/lib/media/imageProcessor';
 import { blobToDataUrl } from '@/lib/media/mediaUploadClient';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
+import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
+import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
+import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
 import {
   ADMISSION_CERT_UPLOAD_GUIDE_TEXT,
   PROVISIONAL_INTAKE_YEAR,
@@ -194,6 +197,12 @@ export function OnboardingView(props: OnboardingViewProps) {
   const [hasChosenBasicIcon, setHasChosenBasicIcon] = useState(false);
   const [defaultIconNoticeIdx, setDefaultIconNoticeIdx] = useState<number | null>(null);
   const profilePhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const {
+    imagePreviewTask,
+    openImagePreview,
+    closeImagePreview,
+    confirmImagePreview,
+  } = useImageUploadPreview((msg) => props.onToast?.(msg));
 
   // Login state
   const [loginEmail, setLoginEmail] = useState(props.email);
@@ -1371,20 +1380,34 @@ export function OnboardingView(props: OnboardingViewProps) {
                       <input
                         ref={profilePhotoInputRef}
                         type="file"
-                        accept="image/*"
+                        accept={UNIVERSAL_IMAGE_ACCEPT}
                         className="hidden"
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
+                        onChange={(e) => {
+                          const pickedFile = e.target.files?.[0];
                           e.target.value = '';
-                          if (!file) return;
-                          const avatarDataUrl = await processImageForUpload(file, 'avatar', 'standard')
-                            .then((res) => blobToDataUrl(res.blob))
-                            .catch(() => compressImageFileToDataUrl(file, 800).catch(() => ''));
-                          if (avatarDataUrl) {
-                            props.onUploadPhoto(avatarDataUrl);
-                          } else {
-                            props.onToast?.('画像を読み込めませんでした。別の写真を選んでください');
-                          }
+                          if (!pickedFile) return;
+                          void openImagePreview(
+                            pickedFile,
+                            async (edited) => {
+                              const file = edited[0] ?? pickedFile;
+                              const avatarDataUrl = await processImageForUpload(file, 'avatar', 'standard')
+                                .then((res) => blobToDataUrl(res.blob))
+                                .catch(() => compressImageFileToDataUrl(file, 800).catch(() => ''));
+                              if (avatarDataUrl) {
+                                props.onUploadPhoto(avatarDataUrl);
+                              } else {
+                                props.onToast?.('画像を読み込めませんでした。別の写真を選んでください');
+                              }
+                            },
+                            {
+                              title: 'プロフィール写真の調整',
+                              defaultAspect: '1:1',
+                              allowAspectPresets: ['1:1', 'original'],
+                              defaultMaxSide: 800,
+                              maxSideCap: 800,
+                              circleMask: true,
+                            }
+                          );
                         }}
                       />
                     </label>
@@ -1713,22 +1736,34 @@ export function OnboardingView(props: OnboardingViewProps) {
                     </div>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept={UNIVERSAL_IMAGE_ACCEPT}
                       className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
+                      onChange={(e) => {
+                        const pickedFile = e.target.files?.[0];
                         e.target.value = '';
-                        if (!file) return;
+                        if (!pickedFile) return;
                         setCertError(null);
-                        try {
-                          const dataUrl = await compressImageFileToDataUrl(file, 1600);
-                          const mimeMatch = dataUrl.match(/^data:(image\/[a-z0-9.+-]+);base64,/i);
-                          setCertImageDataUrl(dataUrl);
-                          setCertImageMime(mimeMatch?.[1]?.toLowerCase() || 'image/jpeg');
-                          setCertImageName(file.name);
-                        } catch {
-                          setCertError('画像を読み込めませんでした。別の写真をお試しください。');
-                        }
+                        void openImagePreview(
+                          pickedFile,
+                          async (edited) => {
+                            const finalFile = edited[0] ?? pickedFile;
+                            try {
+                              const dataUrl = await compressImageFileToDataUrl(finalFile, 1920);
+                              if (!dataUrl) throw new Error('EMPTY_CERT_DATA');
+                              const mimeMatch = dataUrl.match(/^data:(image\/[a-z0-9.+-]+);base64,/i);
+                              setCertImageDataUrl(dataUrl);
+                              setCertImageMime(mimeMatch?.[1]?.toLowerCase() || 'image/jpeg');
+                              setCertImageName(finalFile.name);
+                            } catch {
+                              setCertError('画像を読み込めませんでした。別の写真をお試しください。');
+                            }
+                          },
+                          {
+                            title: '証明書画像のサイズ・向き調整',
+                            defaultAspect: 'original',
+                            defaultMaxSide: 1920,
+                          }
+                        );
                       }}
                     />
                   </label>
@@ -2253,6 +2288,15 @@ export function OnboardingView(props: OnboardingViewProps) {
             props.onToast('窓口で受け付けました');
             return receiptId;
           }}
+        />
+      )}
+
+      {imagePreviewTask && (
+        <ImageUploadPreviewModal
+          files={imagePreviewTask.files}
+          options={imagePreviewTask.options}
+          onConfirm={confirmImagePreview}
+          onCancel={closeImagePreview}
         />
       )}
     </div>

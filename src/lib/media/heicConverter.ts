@@ -28,7 +28,7 @@ export function hasHeicMagicBytes(bytes: Uint8Array): boolean {
   return false;
 }
 
-const KNOWN_NON_HEIC_MIME_RE = /^image\/(jpeg|jpg|png|webp|gif|bmp|svg\+xml)$/i;
+const KNOWN_NON_HEIC_MIME_RE = /^image\/(jpeg|jpg|jpe|png|webp|gif|bmp|avif|x-icon|tiff|svg\+xml)$/i;
 
 /**
  * Returns true if the blob or file is HEIC/HEIF by MIME type, filename, or magic header.

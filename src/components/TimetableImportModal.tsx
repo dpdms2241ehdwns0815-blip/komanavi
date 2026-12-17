@@ -31,6 +31,7 @@ import {
 } from '@/lib/timetableMatcher';
 import { hapticLight, hapticSuccess } from '@/lib/haptics';
 import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
+import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
 import {
   courseSlotsOverlap,
   formatCoursePeriodLabel,
@@ -1246,7 +1247,7 @@ export function TimetableImportModal({
                     </div>
                     <input
                       type="file"
-                      accept="image/*,.pdf,application/pdf"
+                      accept={`${UNIVERSAL_IMAGE_ACCEPT},.pdf,application/pdf`}
                       disabled={busy}
                       className="hidden"
                       onChange={handleFileUpload}

@@ -5,7 +5,13 @@ import {
   encodeRemoteChatBody,
 } from '@/lib/chatMessageEnvelope';
 import { formatChatBubbleTime } from '@/lib/chatTimestamp';
-import { processImageForUpload, type ProcessedImageResult } from '@/lib/media/imageProcessor';
+import { prepareBrowserRenderableImageFile, verifyAndResolveImageBlob } from '@/lib/media/imageFileSupport';
+import {
+  processImageForUpload,
+  type MediaPurpose,
+  type MediaQualityMode,
+  type ProcessedImageResult,
+} from '@/lib/media/imageProcessor';
 import {
   moderatePublicImageUpload,
   NSFW_BLOCKED_MESSAGE_JA,
@@ -21,16 +27,28 @@ import { sortMessagesChronologically } from '@/lib/threadSort';
 import type { ChatSystemEventKind } from '@/types/komanavi';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const MAX_COVER_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_COVER_FILE_BYTES = 20 * 1024 * 1024;
 const OPEN_CHAT_BODY_LIMIT = 490;
 
 type LastMessageRow = {
   id: string;
   sender_id: string;
   sender_name: string;
+  sender_doodle_no?: number | null;
+  sender_avatar_url?: string | null;
   body: string;
   is_safety_checkin?: boolean;
   created_at: string;
+};
+
+type MemberProfileRow = {
+  id: string;
+  name?: string | null;
+  faculty?: string | null;
+  grade?: string | null;
+  doodle_no?: number | null;
+  avatar_url?: string | null;
+  role?: 'manager' | 'sub_manager' | 'member' | string | null;
 };
 
 type GroupRow = {
@@ -45,8 +63,11 @@ type GroupRow = {
   max_members: number;
   cover_image_url?: string | null;
   member_names: string[];
+  member_profiles?: MemberProfileRow[] | null;
   host_name: string;
   host_user_id: string;
+  host_doodle_no?: number | null;
+  host_avatar_url?: string | null;
   host_score: number;
   joined: boolean;
   checked_in: boolean;
@@ -62,14 +83,41 @@ type GroupRow = {
 
 const japanTime = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' });
 
-function mapMessageRow(row: LastMessageRow, viewerId: string): CampusOpenChatMessage {
+type PublicProfileAvatarRow = {
+  id: string;
+  nickname?: string | null;
+  faculty?: string | null;
+  grade?: string | null;
+  doodle_no?: number | null;
+  custom_photo_key?: string | null;
+};
+
+function doodleIdxFromNo(raw?: number | null): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
+  return Math.max(0, Math.min(34, Math.round(raw) - 1));
+}
+
+function mapMessageRow(
+  row: LastMessageRow,
+  viewerId: string,
+  profilesById?: Map<string, PublicProfileAvatarRow>
+): CampusOpenChatMessage {
   const decoded = decodeRemoteChatBody(row.body);
   const isSystem = Boolean(row.is_safety_checkin || decoded.extra.from === 'system');
+  const prof = profilesById?.get(row.sender_id);
+  const senderDoodleIdx = isSystem
+    ? undefined
+    : doodleIdxFromNo(row.sender_doodle_no ?? prof?.doodle_no);
+  const senderAvatarUrl = isSystem
+    ? null
+    : (row.sender_avatar_url ?? prof?.custom_photo_key ?? null);
   return {
     id: row.id,
     senderId: row.sender_id,
-    senderName: row.is_safety_checkin ? '安全チェックイン' : isSystem ? 'システム' : row.sender_name,
+    senderName: row.is_safety_checkin ? '安全チェックイン' : isSystem ? 'システム' : (prof?.nickname?.trim() || row.sender_name),
     senderMeta: row.is_safety_checkin ? 'システム' : isSystem ? 'グループチャット' : '',
+    ...(typeof senderDoodleIdx === 'number' ? { senderDoodleIdx } : {}),
+    ...(senderAvatarUrl ? { senderAvatarUrl } : {}),
     text: decoded.text,
     time: formatChatBubbleTime(row.created_at),
     createdAtIso: row.created_at,
@@ -99,24 +147,71 @@ export async function fetchCampusGroups(universityName: string, viewerId: string
     client.rpc('list_campus_groups', { p_group_id: groupId ?? null }).abortSignal(signal), cancellation);
   if (error) throw error;
   const rows = ((data ?? []) as GroupRow[]).filter((row) => !row.extras?.deletedOverride);
-  const memberIds = Array.from(new Set(rows.flatMap((row) =>
-    (row.extras?.members ?? []).map((member) => member.id).filter((id) => UUID_RE.test(id))
-  )));
-  const profileRes = memberIds.length > 0
-    ? await client.rpc('get_same_university_public_profiles', { p_user_ids: memberIds })
-    : { data: [] as Array<{ id: string; nickname: string | null; custom_photo_key: string | null }> };
+  const profileIds = Array.from(new Set(rows.flatMap((row) => [
+    ...(UUID_RE.test(row.host_user_id) ? [row.host_user_id] : []),
+    ...((row.member_profiles ?? []).map((member) => member.id).filter((id) => UUID_RE.test(id))),
+    ...((row.extras?.members ?? []).map((member) => member.id).filter((id) => UUID_RE.test(id))),
+    ...((row.extras?.pendingRequests ?? []).map((req) => req.userId).filter((id): id is string => Boolean(id && UUID_RE.test(id)))),
+    ...(row.last_message?.sender_id && UUID_RE.test(row.last_message.sender_id) ? [row.last_message.sender_id] : []),
+  ])));
+  const profileRes = profileIds.length > 0
+    ? await client.rpc('get_same_university_public_profiles', { p_user_ids: profileIds })
+    : { data: [] as PublicProfileAvatarRow[] };
   const profilesById = new Map(
-    ((profileRes.data ?? []) as Array<{ id: string; nickname?: string | null; custom_photo_key?: string | null }>).map((profile) => [profile.id, profile])
+    ((profileRes.data ?? []) as PublicProfileAvatarRow[]).map((profile) => [profile.id, profile])
   );
 
   return rows.map((row): CampusGroupRoom => {
-    const extras = row.extras ? {
-      ...row.extras,
-      members: row.extras.members?.map((member) => {
+    const rawExtras = row.extras ? { ...row.extras } : null;
+    if (rawExtras) {
+      delete rawExtras.joinedOverride;
+      delete rawExtras.myClubProfile;
+      delete rawExtras.deletedOverride;
+    }
+    const extras = rawExtras ? {
+      ...rawExtras,
+      members: rawExtras.members?.map((member) => {
         const profile = profilesById.get(member.id);
-        return profile ? { ...member, name: profile.nickname || member.name, avatarUrl: profile.custom_photo_key ?? null } : member;
+        const doodleIdx = doodleIdxFromNo(profile?.doodle_no);
+        return profile ? {
+          ...member,
+          name: profile.nickname || member.name,
+          ...(typeof doodleIdx === 'number' ? { doodleIdx } : {}),
+          avatarUrl: profile.custom_photo_key ?? member.avatarUrl ?? null,
+        } : member;
+      }),
+      pendingRequests: rawExtras.pendingRequests?.map((req) => {
+        const profile = req.userId ? profilesById.get(req.userId) : undefined;
+        const doodleIdx = doodleIdxFromNo(profile?.doodle_no);
+        return profile ? {
+          ...req,
+          name: profile.nickname || req.name,
+          ...(typeof doodleIdx === 'number' ? { doodleIdx } : {}),
+          avatarUrl: profile.custom_photo_key ?? req.avatarUrl ?? null,
+        } : req;
       }),
     } : null;
+
+    const hostProf = profilesById.get(row.host_user_id);
+    const serverMembers = Array.isArray(row.member_profiles) && row.member_profiles.length > 0
+      ? row.member_profiles.map((mp) => {
+          const prof = profilesById.get(mp.id);
+          const campusMeta = [prof?.faculty ?? mp.faculty, prof?.grade ?? mp.grade].filter(Boolean).join(' ') || '在学生';
+          const doodleIdx = doodleIdxFromNo(mp.doodle_no ?? prof?.doodle_no);
+          const cleanRole = mp.role === 'manager' || mp.role === 'sub_manager' ? mp.role : (mp.id === row.host_user_id ? 'manager' : 'member');
+          return {
+            id: mp.id,
+            name: (prof?.nickname?.trim() || mp.name?.trim() || 'メンバー'),
+            ...(typeof doodleIdx === 'number' ? { doodleIdx } : {}),
+            avatarUrl: mp.avatar_url ?? prof?.custom_photo_key ?? null,
+            campusMeta,
+            role: cleanRole as 'manager' | 'sub_manager' | 'member',
+            verifiedLabel: '在学メール認証済',
+            joinedAt: (row.created_at || new Date().toISOString()).slice(0, 10),
+          };
+        })
+      : undefined;
+
     return mergeClubExtras(
       {
         id: row.id,
@@ -133,8 +228,14 @@ export async function fetchCampusGroups(universityName: string, viewerId: string
         coverImageUrl: row.cover_image_url ?? null,
         // This RPC field is built from active campus_group_members rows; stale extras.members must not inflate it.
         memberNames: Array.isArray(row.member_names) ? row.member_names : [],
+        ...(serverMembers ? { members: serverMembers } : {}),
         hasAuthoritativeMembership: true,
-        hostName: row.host_name,
+        hostName: hostProf?.nickname?.trim() || row.host_name,
+        hostUserId: row.host_user_id,
+        ...(typeof doodleIdxFromNo(row.host_doodle_no ?? hostProf?.doodle_no) === 'number'
+          ? { hostDoodleIdx: doodleIdxFromNo(row.host_doodle_no ?? hostProf?.doodle_no) }
+          : {}),
+        hostAvatarUrl: row.host_avatar_url ?? hostProf?.custom_photo_key ?? null,
         hostTrustTemp: row.host_score,
         joined: row.joined,
         isHost: row.host_user_id === viewerId,
@@ -145,7 +246,7 @@ export async function fetchCampusGroups(universityName: string, viewerId: string
         archived: row.is_archived,
         reportCount: Number(row.report_count ?? 0),
         isBlinded: Boolean(row.is_blinded),
-        messages: row.last_message ? [mapMessageRow(row.last_message, viewerId)] : [],
+        messages: row.joined && row.last_message ? [mapMessageRow(row.last_message, viewerId, profilesById)] : [],
         createdAt: row.created_at,
       },
       extras
@@ -161,12 +262,39 @@ export async function fetchCampusGroupMessages(groupId: string, userId: string, 
     .eq('group_id', groupId).order('created_at', { ascending: false }).order('id', { ascending: false })
     .limit(120).abortSignal(signal), cancellation);
   if (error) throw error;
+  const rows = (data ?? []) as LastMessageRow[];
+  const senderIds = Array.from(new Set(rows.map((r) => r.sender_id).filter((id) => UUID_RE.test(id))));
+  let profilesById = new Map<string, PublicProfileAvatarRow>();
+  if (senderIds.length > 0) {
+    try {
+      const profileRes = await client.rpc('get_same_university_public_profiles', { p_user_ids: senderIds });
+      profilesById = new Map(
+        ((profileRes.data ?? []) as PublicProfileAvatarRow[]).map((profile) => [profile.id, profile])
+      );
+    } catch {
+      // keep message fallback names/doodles when profile enrichment is unavailable
+    }
+  }
   return sortMessagesChronologically(
-    (data ?? []).reverse().map((row): CampusOpenChatMessage => mapMessageRow(row as LastMessageRow, userId))
+    rows.reverse().map((row): CampusOpenChatMessage => mapMessageRow(row, userId, profilesById))
   );
 }
 
-type GroupAction = 'create' | 'join' | 'leave' | 'send' | 'check_in' | 'rate' | 'update_cover' | 'update_extras' | 'archive' | 'delete';
+export type GroupAction =
+  | 'create'
+  | 'join'
+  | 'leave'
+  | 'send'
+  | 'check_in'
+  | 'rate'
+  | 'update_cover'
+  | 'update_extras'
+  | 'archive'
+  | 'delete'
+  | 'request_join'
+  | 'approve_request'
+  | 'reject_request'
+  | 'kick_member';
 
 function isRetryableGroupCreateError(error: unknown): boolean {
   const record = error && typeof error === 'object' ? error as Record<string, unknown> : {};
@@ -398,25 +526,50 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 export async function uploadGroupCoverImage(
   file: File,
   userId?: string | null,
-  requireRemoteUrl = false
+  requireRemoteUrl = false,
+  options?: {
+    label?: string;
+    purpose?: MediaPurpose;
+    mode?: MediaQualityMode;
+    pathPrefix?: string;
+  }
 ): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
-  if (!file.type || !file.type.startsWith('image/')) {
-    return { ok: false, error: '画像ファイル（JPG・PNG・WebP等）を選択してください。' };
+  const targetLabel = options?.label ?? '代表画像';
+  const purpose: MediaPurpose = options?.purpose ?? 'board';
+  const mode: MediaQualityMode = purpose === 'avatar' ? 'standard' : (options?.mode ?? 'standard');
+  const pathPrefix = options?.pathPrefix ?? 'group_cover';
+
+  const check = await verifyAndResolveImageBlob(file, file.name);
+  if (!check.ok) {
+    return { ok: false, error: check.error };
+  }
+  if (file.size <= 0) {
+    return { ok: false, error: '空の画像ファイルは登録できません。' };
   }
   if (file.size > MAX_COVER_FILE_BYTES) {
-    return { ok: false, error: '画像サイズは10MB以下にしてください。' };
+    return { ok: false, error: '画像サイズは20MB以下にしてください。' };
   }
 
-  let uploadBlob: Blob = file;
-  let uploadExt = file.type.includes('png') ? 'png' : file.type.includes('webp') ? 'webp' : 'jpg';
+  let normalizedFile: File = file;
+  try {
+    normalizedFile = await prepareBrowserRenderableImageFile(file);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error && err.message ? err.message : 'この画像形式を読み込めませんでした。別の画像をお試しください。',
+    };
+  }
+
+  let uploadBlob: Blob = normalizedFile;
+  let uploadExt = check.mime.includes('png') ? 'png' : check.mime.includes('webp') ? 'webp' : 'jpg';
   let preprocessed: ProcessedImageResult | undefined;
   try {
-    const processed = await processImageForUpload(file, 'board', 'standard');
+    const processed = await processImageForUpload(normalizedFile, purpose, mode);
     preprocessed = processed;
     uploadBlob = processed.blob;
     uploadExt = processed.ext;
   } catch {
-    // Non-destructive fallback to original blob if browser Canvas/WebP fails
+    // Non-destructive fallback to original blob only if already a direct JPEG/PNG/WebP under server cap
   }
 
   const uploadType = uploadBlob.type.toLowerCase();
@@ -430,8 +583,8 @@ export async function uploadGroupCoverImage(
     try {
       const hybrid = await uploadImageHybrid({
         file: uploadBlob,
-        purpose: 'board',
-        mode: 'standard',
+        purpose,
+        mode,
         preprocessed,
       });
       if (hybrid.ok && hybrid.publicUrl) {
@@ -455,7 +608,7 @@ export async function uploadGroupCoverImage(
       return { ok: false, error: '画像を圧縮してもサーバーの保存上限を超えています。小さい画像をお試しください。' };
     }
 
-    const objectPath = `${userId}/group_cover_${Date.now()}.${uploadExt}`;
+    const objectPath = `${userId}/${pathPrefix}_${Date.now()}.${uploadExt}`;
     let storageFailure = '';
     try {
       const { error } = await supabase.storage
@@ -466,7 +619,7 @@ export async function uploadGroupCoverImage(
         });
       if (!error) {
         const mod = await moderatePublicImageUpload({
-          purpose: 'board',
+          purpose,
           blob: uploadBlob,
           contentType: uploadBlob.type || 'image/webp',
           storageBucket: 'post-images',
@@ -499,12 +652,12 @@ export async function uploadGroupCoverImage(
       if (normalizedFailure.includes('payload too large') || normalizedFailure.includes('file size')) {
         return { ok: false, error: '画像がサーバーの上限を超えました。小さい画像をお試しください。' };
       }
-      return { ok: false, error: '代表画像のアップロードに失敗しました。通信環境を確認して再試行してください。' };
+      return { ok: false, error: `${targetLabel}のアップロードに失敗しました。通信環境を確認して再試行してください。` };
     }
   }
 
   if (requireRemoteUrl) {
-    return { ok: false, error: '代表画像を保存するにはログインが必要です。' };
+    return { ok: false, error: `${targetLabel}を保存するにはログインが必要です。` };
   }
 
   try {

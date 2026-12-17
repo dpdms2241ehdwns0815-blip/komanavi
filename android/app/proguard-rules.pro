@@ -13,6 +13,8 @@
 -keep class com.capacitorjs.plugins.** { *; }
 -keep class com.google.maps.android.** { *; }
 -keep class com.google.android.gms.maps.GoogleMap { *; }
+-keep class com.google.android.gms.maps.GoogleMap$SnapshotReadyCallback { *; }
+-keep class com.google.android.gms.maps.GoogleMap$OnMapLoadedCallback { *; }
 -keep class com.google.android.gms.maps.model.PointOfInterest { *; }
 -keep class com.google.android.gms.maps.MapView {
     public void onResume();
