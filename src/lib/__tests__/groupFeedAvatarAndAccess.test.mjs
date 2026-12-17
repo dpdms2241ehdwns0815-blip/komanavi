@@ -289,4 +289,7 @@ test('Messages, Groups, and Feed sync reactions, unreads, likes, bookmarks, repl
   assert.match(migration04, /toggle_campus_feed_bookmark/);
   assert.match(migration04, /update_campus_feed_post/);
   assert.match(migration04, /alter publication supabase_realtime add table public\.campus_feed_likes/);
+
+  const migration07 = readRepoFile('supabase/migrations/20261217070000_delete_baseball_group_and_filter_deleted.sql');
+  assert.match(migration07, /coalesce\(\(g\.extras->>'deletedOverride'\)::boolean, false\) = false/);
 });
