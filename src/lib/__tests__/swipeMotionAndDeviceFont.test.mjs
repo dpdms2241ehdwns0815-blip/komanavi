@@ -116,7 +116,9 @@ test('3. Pull-to-refresh uses zero-re-render compositor refs, native passive-fal
   assert.ok(ptrSrc.includes('moveRef.current('), 'Native touchmove listener must evaluate lock before checking st.lock === pull');
   assert.equal(/haptic|vibrate/i.test(ptrSrc), false, 'Pull-to-refresh must not trigger vibration/haptics');
 
-  const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.match(homeSrcParent, /<BoardOverlays\b/);
+  const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
   assert.ok(homeSrc.includes('homePull.contentRef') && homeSrc.includes('roomPull.contentRef'));
   assert.ok(homeSrc.includes('homePull.indicatorRef') && homeSrc.includes('roomPull.indicatorRef'));
   const homePtrIdx = homeSrc.indexOf('indicatorRef={homePull.indicatorRef}');
@@ -206,10 +208,12 @@ test('4. Android device font bridge and Noto Sans UI/logo overrides stay wired',
 
 test('5. Timetable remote persistence resolves missing planIds, sanitizes constraints, and recovers cleanly', () => {
   const svcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
-  assert.ok(svcSrc.includes('sanitizeRemoteCoursePayload'), 'Must normalize day/period/credits/colorIdx/grade/absences before SQL save');
-  assert.ok(svcSrc.includes("error.code === '23503'"), 'ensureRemoteTimetablePlanId must bootstrap missing profile FK cleanly');
+  const courseSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/timetableCourseService.ts'), 'utf8');
+  assert.ok(svcSrc.includes("export * from '@/lib/komanavi/timetableCourseService'"));
+  assert.ok(courseSvcSrc.includes('sanitizeRemoteCoursePayload'), 'Must normalize day/period/credits/colorIdx/grade/absences before SQL save');
+  assert.ok(courseSvcSrc.includes("error.code === '23503'"), 'ensureRemoteTimetablePlanId must bootstrap missing profile FK cleanly');
   assert.ok(
-    svcSrc.includes(".from('timetable_items').delete().eq('plan_id', activePlanId)"),
+    courseSvcSrc.includes(".from('timetable_items').delete().eq('plan_id', activePlanId)"),
     'replaceRemoteTimetablePlanAtomic must include direct authenticated RLS fallback if RPC fails'
   );
 

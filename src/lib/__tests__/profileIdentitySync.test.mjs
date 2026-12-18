@@ -7,8 +7,10 @@ const liveSocial = read('../liveSocialService.ts');
 const shared = read('../../components/koma/komaShared.tsx');
 const messages = read('../../components/MessagesChapter.tsx');
 const chatThread = read('../../components/RichChatThreadView.tsx');
-const campusFeed = read('../../components/koma/CampusInstagramFeed.tsx');
+const campusFeed = read('../../components/koma/CampusInstagramFeed.tsx') + read('../../components/koma/CampusInstagramFeedOverlays.tsx');
 const identityService = read('../komanaviService.ts');
+const workspaceAndRealtimeService = read('../komanavi/workspaceAndRealtimeService.ts');
+const authProfileService = read('../komanavi/authProfileService.ts');
 const inbox = read('../../components/koma/KomaInboxModal.tsx');
 
 test('KomaTomo profiles render current account identity from the public profile RPC', () => {
@@ -20,8 +22,9 @@ test('KomaTomo profiles render current account identity from the public profile 
   assert.match(liveSocial, /accountProfile\?\.doodle_no/);
   assert.match(shared, /if \(profile\.avatarUrl\)/);
   assert.match(shared, /return profile\.photos\.find/);
-  assert.match(identityService, /const komaPublicProfileById = new Map\(komaPublicProfiles\.map/);
-  assert.match(identityService, /mapKomaDiscoveryProfile\(\{ \.\.\.kp, nickname: accountProfile\?\.nickname/);
+  assert.ok(identityService.includes("export * from '@/lib/komanavi/workspaceAndRealtimeService'"));
+  assert.ok(workspaceAndRealtimeService.includes('const komaPublicProfileById = new Map(komaPublicProfiles.map'));
+  assert.match(workspaceAndRealtimeService, /mapKomaDiscoveryProfile\(\{ \.\.\.kp, nickname: accountProfile\?\.nickname/);
 });
 
 test('DM participant self row refreshes nickname, doodle, and photo by authenticated user ID', () => {
@@ -40,7 +43,8 @@ test('campus social avatars prefer the latest profile photo over post snapshots'
 });
 
 test('profile edits persist through the authenticated identity RPC', () => {
-  assert.match(identityService, /rpc\('update_my_identity_profile'/);
+  assert.match(identityService, /export \* from/);
+  assert.match(authProfileService, /rpc\('update_my_identity_profile'/);
 });
 
 test('pinning a KomaTomo thread changes its pin marker only, not the row background', () => {

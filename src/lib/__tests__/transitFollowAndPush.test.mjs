@@ -105,7 +105,9 @@ test('favorited transit push notifications and add-favorite confirmation popup c
   assert.ok(notifSrc.includes('requestTransitNotificationPermission'));
   assert.ok(notifSrc.includes('new Notification('));
 
-  const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.match(homeSrcParent, /<BoardOverlays\b/);
+  const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
   assert.ok(homeSrc.includes('TransitFavoriteConfirmModal'));
   assert.ok(homeSrc.includes('setPendingTransitAdd'));
 
@@ -149,7 +151,9 @@ test('formatLiveTransitHeadlineAndDetail handles Yahoo ellipsis-truncated incide
 });
 
 test('preset transit chip confirmation and post-tutorial mandatory InitialSetupModal wiring hold', () => {
-  const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.match(homeSrcParent, /<BoardOverlays\b/);
+  const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
   assert.ok(homeSrc.includes("setPendingTransitAdd({ kind: 'station', value: st })"));
   assert.ok(homeSrc.includes("setPendingTransitAdd({ kind: 'line', value: ln })"));
   assert.ok(homeSrc.includes('props.notices.find((n) => n.id === activeNotice.id)'));

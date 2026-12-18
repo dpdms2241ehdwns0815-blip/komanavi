@@ -80,11 +80,13 @@ test('Patch 1: runAccountExitCleanup purges storage, chat caches, IndexedDB, wid
   const cleanupHookSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/useAccountCleanup.ts'), 'utf8');
   const syncSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/useSupabaseSessionSync.ts'), 'utf8');
   const serviceSrc = fs.readFileSync(path.join(ROOT, 'src/lib/komanaviService.ts'), 'utf8');
+  const authSrc = fs.readFileSync(path.join(ROOT, 'src/lib/komanavi/authProfileService.ts'), 'utf8');
   assert.ok(pageSrc.includes('useAccountCleanup('));
   assert.match(cleanupHookSrc, /reason:\s*'logout'/);
   assert.match(cleanupHookSrc, /reason:\s*'delete_account'/);
   assert.match(syncSrc, /reason:\s*'session_expired'/);
-  assert.match(serviceSrc, /komanavi_chat_thumb_cache_v1/);
+  assert.match(serviceSrc, /export \* from '@\/lib\/komanavi\/authProfileService'/);
+  assert.match(authSrc, /komanavi_chat_thumb_cache_v1/);
 });
 
 test('Patch 2: SSOT merge preserves fresher avatarUrl/showGender, enforces blockedAuthors, and blocks demo seeds in sessions', () => {

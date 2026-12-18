@@ -166,7 +166,10 @@ test('Chat components store up.path (not up.previewUrl), HomeBoardChapter confir
   const composerHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatDraftComposer.ts'), 'utf8');
   const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
   const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
-  const boardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const openChatRoomHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useCampusGroupRoom.ts'), 'utf8');
+  const boardSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.match(boardSrcParent, /<BoardOverlays\b/);
+  const boardSrc = boardSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
   const sql = fs.readFileSync(
     path.join(repoRoot, 'supabase/migrations/20261214020000_fix_board_rls_rpc_blocks.sql'),
     'utf8'
@@ -179,7 +182,8 @@ test('Chat components store up.path (not up.previewUrl), HomeBoardChapter confir
   assert.ok(richChatSrc.includes('useChatDraftComposer'));
   assert.ok(composerHookSrc.includes('mediaUrl: up.path'));
   assert.ok(attachSheetSrc.includes('mediaUrl: up.path'));
-  assert.ok(openChatSrc.includes('mediaUrl = up.path'));
+  assert.ok(openChatSrc.includes('useCampusGroupRoom'));
+  assert.ok(openChatRoomHookSrc.includes('mediaUrl = up.path'));
 
   // HomeBoardChapter confirms uploaded media strictly AFTER props.onCreatePost succeeds
   const fnStart = boardSrc.indexOf('const handlePublishComposePost = async () =>');
@@ -206,7 +210,9 @@ test('Chat components store up.path (not up.previewUrl), HomeBoardChapter confir
 });
 
 test('Board bottom composer toolbar and Telegram 3-column chat gallery sheet UI contracts hold without var(--kn-*)/NN', () => {
-  const boardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const boardSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.match(boardSrcParent, /<BoardOverlays\b/);
+  const boardSrc = boardSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
   const gallerySrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramGalleryPanel.tsx'), 'utf8');
   const locationSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatLocationPicker.tsx'), 'utf8');
   const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
@@ -298,11 +304,13 @@ test('Chat photo upload progress reaches 100% strictly after message delivery co
   const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
   const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
   const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
+  const openChatRoomViewSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupChatRoomView.tsx'), 'utf8');
 
   assert.ok(richChatSrc.includes('scaleChatUploadProgress') && richChatSrc.includes('finalizeChatPhotoUploadProgress'));
   assert.ok(richChatSrc.includes('pendingUploadingMsgIds') && richChatSrc.includes('!pendingUploadingMsgIds.has(message.id)'));
   assert.ok(attachSheetSrc.includes('scaleChatUploadProgress') && attachSheetSrc.includes('finalizeChatPhotoUploadProgress'));
-  assert.ok(openChatSrc.includes('pendingUploadMsgIds') && openChatSrc.includes('!pendingUploadMsgIds.has(msg.id)'));
+  assert.ok(openChatSrc.includes('<CampusGroupChatRoomView'));
+  assert.ok(openChatRoomViewSrc.includes('pendingUploadMsgIds') && openChatRoomViewSrc.includes('!pendingUploadMsgIds.has(msg.id)'));
 });
 
 test('KakaoTalk chat parity: 6-photo bundled envelope stays <=490 chars, single album bubble, sequential room creation, and chronological order', () => {
@@ -343,9 +351,11 @@ test('KakaoTalk chat parity: 6-photo bundled envelope stays <=490 chars, single 
 
   // Verify sequential room creation (no Promise.all race), single album upload bubble, IME guard, and stable thread key
   const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
-  const createRoomStart = serviceSrc.indexOf('export async function createRemoteChatRoom(');
-  const createRoomEnd = serviceSrc.indexOf('export async function renameRemoteChatRoom(', createRoomStart);
-  const createRoomFn = serviceSrc.slice(createRoomStart, createRoomEnd);
+  const dmChatSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/dmChatService.ts'), 'utf8');
+  assert.ok(serviceSrc.includes("export * from '@/lib/komanavi/dmChatService'"));
+  const createRoomStart = dmChatSvcSrc.indexOf('export async function createRemoteChatRoom(');
+  const createRoomEnd = dmChatSvcSrc.indexOf('export async function openOrCreateFleaMarketDmRemote(', createRoomStart);
+  const createRoomFn = dmChatSvcSrc.slice(createRoomStart, createRoomEnd);
   assert.equal(createRoomFn.includes('Promise.all(initialSendTasks)'), false);
   const sysSendIdx = createRoomFn.indexOf('params.initialSystemText?.trim()');
   const msgSendIdx = createRoomFn.indexOf('const hasInitialMessage');

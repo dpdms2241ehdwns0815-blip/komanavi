@@ -282,7 +282,12 @@ test('Android, iOS, and TimetableChapter UI calendar sync contracts are wired cl
   const appDelegate = fs.readFileSync(path.join(repoRoot, 'ios/App/App/AppDelegate.swift'), 'utf8');
   const infoPlist = fs.readFileSync(path.join(repoRoot, 'ios/App/App/Info.plist'), 'utf8');
   const plistTemplate = fs.readFileSync(path.join(repoRoot, 'docs/IOS_INFO_PLIST_TEMPLATE.xml'), 'utf8');
-  const timetableChapter = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
+  const timetableChapterPath = path.join(repoRoot, 'src/components/TimetableChapter.tsx');
+  const timetableChapter = fs.readFileSync(timetableChapterPath, 'utf8');
+  const timetableOverlays = fs.readFileSync(path.join(repoRoot, 'src/components/timetable/TimetableOverlays.tsx'), 'utf8');
+  assert.match(timetableChapter, /<TimetableOverlays\b/);
+  assert.ok(timetableChapter.includes('TimetableOverlays'));
+  const timetableUi = `${timetableChapter}\n${timetableOverlays}`;
 
   assert.ok(androidPlugin.includes('name = "CalendarSync"'));
   assert.ok(androidPlugin.includes('CalendarContract.Events.DURATION'));
@@ -297,8 +302,8 @@ test('Android, iOS, and TimetableChapter UI calendar sync contracts are wired cl
   assert.ok(infoPlist.includes('NSCalendarsFullAccessUsageDescription'));
   assert.ok(plistTemplate.includes('NSCalendarsFullAccessUsageDescription'));
 
-  assert.ok(timetableChapter.includes('カレンダーに自動連携'));
-  assert.ok(timetableChapter.includes('Apple / Google カレンダーへ時間割を自動登録・更新'));
-  assert.ok(timetableChapter.includes('syncTimetableToDeviceCalendar'));
-  assert.ok(timetableChapter.includes('calendarSyncPopupResult') && timetableChapter.includes('カレンダーに連携しました'));
+  assert.ok(timetableUi.includes('カレンダーに自動連携'));
+  assert.ok(timetableUi.includes('Apple / Google カレンダーへ時間割を自動登録・更新'));
+  assert.ok(timetableUi.includes('syncTimetableToDeviceCalendar'));
+  assert.ok(timetableUi.includes('calendarSyncPopupResult') && timetableUi.includes('カレンダーに連携しました'));
 });

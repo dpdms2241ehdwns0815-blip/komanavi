@@ -164,7 +164,10 @@ test('getClassHours provides 6th period start times for supported 6+ period univ
 });
 
 test('TimetableChapter, CourseSearchSheet, TimetableImportModal, and komanaviService wire 6 periods, instant manual entry, and single-course span integrity', () => {
-  const ttChapter = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
+  const ttParent = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
+  const ttOverlays = fs.readFileSync(path.join(repoRoot, 'src/components/timetable/TimetableOverlays.tsx'), 'utf8');
+  assert.match(ttParent, /<TimetableOverlays\b/);
+  const ttChapter = `${ttParent}\n${ttOverlays}`;
   const searchSheet = fs.readFileSync(path.join(repoRoot, 'src/components/CourseSearchSheet.tsx'), 'utf8');
   const importModal = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableImportModal.tsx'), 'utf8');
   const constants = fs.readFileSync(path.join(repoRoot, 'src/data/constants.ts'), 'utf8');

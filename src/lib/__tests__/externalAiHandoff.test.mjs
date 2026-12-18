@@ -81,10 +81,10 @@ test('MyAiTutorPanel wires copy prompt and external AI app handoff buttons witho
 });
 
 test('TimetableChapter course detail sheet uses 3 focused tabs, horizontal swipe, tutorial auto-routing, and single review modal', () => {
-  const ttSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/TimetableChapter.tsx'),
-    'utf8'
-  );
+  const ttParent = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
+  const ttOverlays = fs.readFileSync(path.join(repoRoot, 'src/components/timetable/TimetableOverlays.tsx'), 'utf8');
+  assert.match(ttParent, /<TimetableOverlays\b/);
+  const ttSrc = `${ttParent}\n${ttOverlays}`;
   assert.ok(ttSrc.includes("const COURSE_DETAIL_TABS = ['manage', 'ai', 'reviews'] as const;"));
   assert.ok(ttSrc.includes("useState<CourseDetailTab>('manage')"));
   assert.ok(ttSrc.includes('useCategorySwipe('));

@@ -42,7 +42,9 @@ test('overlayNavigation.ts defers history.back() to prevent premature popstate d
 });
 
 test('KomaTomo profile edit and profile viewing stay on current page/tab without hijacking view', () => {
-  const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  const komaParent = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  assert.match(komaParent, /<KomaTomoOverlays\b/);
+  const komaSrc = komaParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaTomoOverlays.tsx'), 'utf8');
   const saveCardStart = komaSrc.indexOf('const handleSaveMyCard = () => {');
   const saveCardEnd = komaSrc.indexOf('const attemptLike =', saveCardStart);
   assert.ok(saveCardStart > 0 && saveCardEnd > saveCardStart);
@@ -68,7 +70,7 @@ test('KomaTomo profile edit and profile viewing stay on current page/tab without
   assert.ok(komaSrc.includes("getExpandableSheetOverlayClass(myEditSheet.isFullscreen, 'z-[60]')"));
 
   // CampusInstagramFeed keeps profileTarget open when opening profile settings and syncs live props
-  const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8');
+  const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeedOverlays.tsx'), 'utf8');
   assert.ok(feedSrc.includes('resolvedProfileTarget'));
   const editBtnIdx = feedSrc.indexOf('プロフィール編集');
   assert.ok(editBtnIdx > 0);

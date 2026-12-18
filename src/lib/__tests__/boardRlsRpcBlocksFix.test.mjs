@@ -21,6 +21,21 @@ function loadTsModule(relativePath, imports = {}, globals = {}) {
     exports: mod.exports,
     require: (name) => {
       if (name in imports) return imports[name];
+      if (name === '@/lib/komanavi/authProfileService' || name === '@/lib/komanavi/shared') {
+        return loadTsModule(`src/${name.slice(2)}.ts`, imports, globals);
+      }
+      if (name === '@/lib/komanavi/timetableCourseService') {
+        return loadTsModule(`src/${name.slice(2)}.ts`, imports, globals);
+      }
+      if (name === '@/lib/komanavi/boardCommunityService') {
+        return loadTsModule(`src/${name.slice(2)}.ts`, imports, globals);
+      }
+      if (name === '@/lib/komanavi/dmChatService') {
+        return loadTsModule(`src/${name.slice(2)}.ts`, imports, globals);
+      }
+      if (name === '@/lib/komanavi/workspaceAndRealtimeService') {
+        return loadTsModule(`src/${name.slice(2)}.ts`, imports, globals);
+      }
       if (name.startsWith('@/')) {
         return new Proxy({}, { get: () => () => ({}) });
       }
@@ -306,7 +321,9 @@ test('SQL migration 20261214020000 and UI align all 5 P0 fixes and preserve anon
     'utf8'
   );
   const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
-  const boardUiSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const boardUiSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.match(boardUiSrcParent, /<BoardOverlays\b/);
+  const boardUiSrc = boardUiSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
 
   for (const col of ['images', 'embed_url', 'flea_status', 'flea_spot', 'flea_lat', 'flea_lng']) {
     assert.ok(sql.includes(col), `migration must include ${col}`);

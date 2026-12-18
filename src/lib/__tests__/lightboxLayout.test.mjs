@@ -58,13 +58,15 @@ test('All 5 lightbox surfaces route through the unified PhotoLightbox component'
   const boardMediaSrc = readRepoFile('src/components/BoardMediaComponents.tsx');
   const myPageSrc = readRepoFile('src/components/MyPageOverlay.tsx');
   const feedSrc = readRepoFile('src/components/koma/CampusInstagramFeed.tsx');
+  const feedOverlaySrc = readRepoFile('src/components/koma/CampusInstagramFeedOverlays.tsx');
+  const feedAndOverlaySrc = `${feedSrc}${feedOverlaySrc}`;
 
   for (const [name, src] of [
     ['ChatPhotoLightbox', chatLightboxSrc],
     ['KomaAvatarLightbox', avatarLightboxSrc],
     ['BoardMediaComponents', boardMediaSrc],
     ['MyPageOverlay', myPageSrc],
-    ['CampusInstagramFeed', feedSrc],
+    ['CampusInstagramFeed', feedAndOverlaySrc],
   ]) {
     assert.ok(
       src.includes('<PhotoLightbox'),

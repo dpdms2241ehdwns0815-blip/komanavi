@@ -53,6 +53,7 @@ test('chat emoji picker and outside-dismiss contracts hold across DM, open chat,
   const dismissSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/useDismissOnOutside.ts'), 'utf8');
   const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
   const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
+  const openChatRoomViewSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupChatRoomView.tsx'), 'utf8');
   const inboxSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaInboxModal.tsx'), 'utf8');
 
   // Swipeable picker + immediate tap-to-send + outside dismiss + 120fps invariants
@@ -76,8 +77,9 @@ test('chat emoji picker and outside-dismiss contracts hold across DM, open chat,
   // OpenChat: swipeable picker, context menu outside-dismiss + scroll click dismiss, bubbleless jumbo emoji
   assert.match(openChatSrc, /<ChatEmojiPicker/);
   assert.match(openChatSrc, /useDismissOnOutside\(\s*Boolean\(openChatContextMenuMsgId\)/);
-  assert.match(openChatSrc, /onClick=\{\(\) => setOpenChatContextMenuMsgId\(null\)\}/);
-  assert.match(openChatSrc, /isStandaloneEmojiMessage\(msg\.text\)/);
+  assert.match(openChatSrc, /<CampusGroupChatRoomView/);
+  assert.match(openChatRoomViewSrc, /onClick=\{\(\) => setOpenChatContextMenuMsgId\(null\)\}/);
+  assert.match(openChatRoomViewSrc, /isStandaloneEmojiMessage\(msg\.text\)/);
 
   // KomaInboxModal: request menu outside-dismiss
   assert.match(inboxSrc, /useDismissOnOutside\(Boolean\(openMenuReqId\)/);

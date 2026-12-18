@@ -145,24 +145,33 @@ test('DM, KomaTomo, Open Chat, and Supabase SQL wire realtime, remote system eve
     path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'),
     'utf8'
   );
-  assert.ok(openChatSrc.includes('subscribeCampusGroupRealtime'));
+  const openChatRoomHookSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/hooks/useCampusGroupRoom.ts'),
+    'utf8'
+  );
+  assert.ok(openChatSrc.includes('useCampusGroupRoom'));
+  assert.ok(openChatRoomHookSrc.includes('subscribeCampusGroupRealtime'));
   assert.ok(openChatSrc.includes('sendCampusGroupSystemEvent'));
   assert.ok(openChatSrc.includes('reconcileOptimisticChatMessages'));
   assert.ok(openChatSrc.includes('computeMessageClusters'));
-  assert.ok(openChatSrc.includes('handleRetryOpenChatMessage'));
+  assert.ok(openChatRoomHookSrc.includes('handleRetryOpenChatMessage'));
 
   const groupSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/campusGroupService.ts'), 'utf8');
   assert.ok(groupSvcSrc.includes('decodeRemoteChatBody'));
   assert.ok(groupSvcSrc.includes('sendCampusGroupSystemEvent'));
 
   const komanaviSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
-  assert.ok(komanaviSvcSrc.includes("decoded.extra.from === 'system'"));
-  assert.ok(komanaviSvcSrc.includes("params.roomType === 'friend' ? 'dm' : 'circle'"));
-  assert.ok(komanaviSvcSrc.includes('sendRemoteDmSystemEvent'));
-  assert.ok(komanaviSvcSrc.includes('fetchRemoteDmRoomMessages'));
-  assert.ok(komanaviSvcSrc.includes('acceptRemoteChatInvitation(inv.room_id)'));
-  assert.ok(komanaviSvcSrc.includes("table: 'chat_invitations'"));
-  assert.match(komanaviSvcSrc, /table: 'messages', filter: `room_id=eq\.\$\{roomId\}`/);
+  const workspaceSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceAndRealtimeService.ts'), 'utf8');
+  const dmChatSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/dmChatService.ts'), 'utf8');
+  assert.ok(komanaviSvcSrc.includes("export * from '@/lib/komanavi/workspaceAndRealtimeService'"));
+  assert.ok(workspaceSvcSrc.includes("decoded.extra.from === 'system'"));
+  assert.ok(komanaviSvcSrc.includes("export * from '@/lib/komanavi/dmChatService'"));
+  assert.ok(dmChatSvcSrc.includes("params.roomType === 'friend' ? 'dm' : 'circle'"));
+  assert.ok(dmChatSvcSrc.includes('sendRemoteDmSystemEvent'));
+  assert.ok(dmChatSvcSrc.includes('fetchRemoteDmRoomMessages'));
+  assert.ok(workspaceSvcSrc.includes('acceptRemoteChatInvitation(inv.room_id)'));
+  assert.ok(workspaceSvcSrc.includes("table: 'chat_invitations'"));
+  assert.match(dmChatSvcSrc, /table: 'messages', filter: `room_id=eq\.\$\{roomId\}`/);
 
   const appSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   const chatActionsSrc = fs.readFileSync(

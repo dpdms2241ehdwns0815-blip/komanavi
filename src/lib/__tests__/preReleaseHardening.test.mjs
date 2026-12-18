@@ -250,9 +250,13 @@ test('admin auth hardening, secret redaction, and anonymous SQL masking migratio
   assert.ok(lockdownSql.includes('revoke all on function public.get_masked_board_posts'));
 
   const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
-  assert.ok(serviceSrc.includes("rpc('get_masked_board_posts'"));
-  assert.ok(serviceSrc.includes("rpc('get_masked_post_comments'"));
-  assert.ok(serviceSrc.includes("process.env.NODE_ENV !== 'production'"));
+  const workspaceServiceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceAndRealtimeService.ts'), 'utf8');
+  const authSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/authProfileService.ts'), 'utf8');
+  assert.ok(serviceSrc.includes("export * from '@/lib/komanavi/workspaceAndRealtimeService'"));
+  assert.ok(workspaceServiceSrc.includes("rpc('get_masked_board_posts'"));
+  assert.ok(workspaceServiceSrc.includes("rpc('get_masked_post_comments'"));
+  assert.ok(serviceSrc.includes("export * from '@/lib/komanavi/authProfileService'"));
+  assert.ok(authSrc.includes("process.env.NODE_ENV !== 'production'"));
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   assert.ok(pageSrc.includes("import dynamic from 'next/dynamic'"));

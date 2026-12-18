@@ -121,9 +121,11 @@ test('[P0-07] TelegramAttachSheetModal & RichChatThreadView enforce 6-photo cap 
 
 test('[P0-08] komanaviService removes broken courses->course_ai_tips PostgREST embedded joins', () => {
   const svcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
+  const courseSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/timetableCourseService.ts'), 'utf8');
   assert.equal(/course_ai_tips\(/.test(svcSrc), false, 'Must not embed course_ai_tips(...) inside .from(courses).select(...)');
-  assert.ok(svcSrc.includes("export const LIVE_COURSE_V6_SELECT_COLUMNS"));
-  assert.ok(svcSrc.includes(".from('course_ai_tips')"));
+  assert.ok(svcSrc.includes("export * from '@/lib/komanavi/timetableCourseService'"));
+  assert.ok(courseSvcSrc.includes("export const LIVE_COURSE_V6_SELECT_COLUMNS"));
+  assert.ok(courseSvcSrc.includes(".from('course_ai_tips')"));
 });
 
 test('[P0-09] page.tsx & useBoardAndSafetyActions await createRemotePost with rollback/ID-sync and eliminate React 19 onAddComment updater race', () => {

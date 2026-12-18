@@ -63,8 +63,10 @@ test('deriveGradeFromAdmissionYear maps admission years to region-matched grade 
   assert.match(medGrad.basisLabel, /大学院基準/);
 
   const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
-  assert.ok(serviceSrc.includes("'5回生'") && serviceSrc.includes("'6回生'") && serviceSrc.includes("'5年生'") && serviceSrc.includes("'6年生'"));
-  assert.match(serviceSrc, /match\(\/\^?\(\[1-6\]\)/);
+  const authSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/authProfileService.ts'), 'utf8');
+  assert.ok(serviceSrc.includes("export * from '@/lib/komanavi/authProfileService'"));
+  assert.ok(authSrc.includes("'5回生'") && authSrc.includes("'6回生'") && authSrc.includes("'5年生'") && authSrc.includes("'6年生'"));
+  assert.match(authSrc, /match\(\/\^?\(\[1-6\]\)/);
 
   for (const u of UNIVERSITIES) {
     assert.match(getUniversitySchoolColor(u.id), /^#[0-9A-Fa-f]{6}$/);
@@ -74,6 +76,7 @@ test('deriveGradeFromAdmissionYear maps admission years to region-matched grade 
 test('OnboardingView defaults to Login, splits Signup into 3 steps with profile setup (no student ID or monogram), and requires 18+ consent', () => {
   const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
   const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
+  const authSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/authProfileService.ts'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   const authHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAuthSession.ts'), 'utf8');
 
@@ -103,11 +106,12 @@ test('OnboardingView defaults to Login, splits Signup into 3 steps with profile 
   assert.equal(onboardingSrc.includes('UniversityLogo'), false, 'OnboardingView must not render UniversityLogo/monograms');
   assert.equal(onboardingSrc.includes('学籍番号'), false, 'OnboardingView must never ask for personal student ID numbers');
 
-  assert.ok(serviceSrc.includes('signInWithPassword'));
-  assert.ok(serviceSrc.includes('resetPasswordForEmail'));
-  assert.ok(serviceSrc.includes('confirmUniversityPasswordReset'));
-  assert.ok(serviceSrc.includes("type: 'recovery'"));
-  assert.ok(serviceSrc.includes('updateUser({ password })'));
+  assert.ok(serviceSrc.includes("export * from '@/lib/komanavi/authProfileService'"));
+  assert.ok(authSrc.includes('signInWithPassword'));
+  assert.ok(authSrc.includes('resetPasswordForEmail'));
+  assert.ok(authSrc.includes('confirmUniversityPasswordReset'));
+  assert.ok(authSrc.includes("type: 'recovery'"));
+  assert.ok(authSrc.includes('updateUser({ password })'));
 
   const resetTemplatePath = path.join(repoRoot, 'supabase/templates/auth-reset-password.html');
   assert.ok(fs.existsSync(resetTemplatePath), 'auth-reset-password.html template must exist');
@@ -120,7 +124,8 @@ test('OnboardingView defaults to Login, splits Signup into 3 steps with profile 
   assert.ok(edgeOtpSrc.includes("'send_reset'") && edgeOtpSrc.includes("'confirm_reset'"));
   assert.ok(edgeOtpSrc.includes("'complete_signup'") && edgeOtpSrc.includes('email_confirm: true'));
   assert.ok(edgeOtpSrc.includes('updateUserById'));
-  assert.ok(serviceSrc.includes("action: 'complete_signup'") && serviceSrc.includes('data.user.identities.length === 0'));
+  assert.ok(serviceSrc.includes("export * from '@/lib/komanavi/authProfileService'"));
+  assert.ok(authSrc.includes("action: 'complete_signup'") && authSrc.includes('data.user.identities.length === 0'));
 });
 
 test('MessagesChapter removes left avatar only on official university notice row and renders full-width 2-line editorial layout', () => {

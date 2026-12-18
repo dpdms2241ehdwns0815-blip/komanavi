@@ -193,7 +193,9 @@ test('normalizeBoardPostImages filters unsafe URLs and caps at 4 images', () => 
 });
 
 test('Board media lifecycle & feed thumbnail optimization contracts hold', () => {
-  const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.match(homeSrcParent, /<BoardOverlays\b/);
+  const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
   const mediaCompSrc = fs.readFileSync(path.join(repoRoot, 'src/components/BoardMediaComponents.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   const boardHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useBoardAndSafetyActions.ts'), 'utf8');

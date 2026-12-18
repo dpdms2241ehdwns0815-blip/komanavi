@@ -53,7 +53,9 @@ test('tutorial spotlight layering, single-target pins, KomaTomo chrome dedup, an
   const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
   const workspaceSync = readFileSync(new URL('../../hooks/useWorkspaceSync.ts', import.meta.url), 'utf8');
   const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
-  const koma = readFileSync(new URL('../../components/KomaTomoChapter.tsx', import.meta.url), 'utf8');
+  const komaParent = readFileSync(new URL('../../components/KomaTomoChapter.tsx', import.meta.url), 'utf8');
+  assert.match(komaParent, /<KomaTomoOverlays\b/);
+  const koma = komaParent + '\n' + readFileSync(new URL('../../components/koma/KomaTomoOverlays.tsx', import.meta.url), 'utf8');
   const messages = readFileSync(new URL('../../components/MessagesChapter.tsx', import.meta.url), 'utf8');
   const timetable = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');
 
@@ -74,7 +76,10 @@ test('tutorial preserves smooth chapter slide, delayed cross-chapter recovery, 3
   const overlays = readFileSync(new URL('../../components/AppOverlaysHost.tsx', import.meta.url), 'utf8');
   const workspaceSync = readFileSync(new URL('../../hooks/useWorkspaceSync.ts', import.meta.url), 'utf8');
   const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
-  const timetable = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');
+  const timetableParent = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');
+  const timetableOverlays = readFileSync(new URL('../../components/timetable/TimetableOverlays.tsx', import.meta.url), 'utf8');
+  assert.match(timetableParent, /<TimetableOverlays\b/);
+  const timetable = `${timetableParent}\n${timetableOverlays}`;
   const meta = readFileSync(new URL('../../data/tutorialStepMeta.ts', import.meta.url), 'utf8');
 
   // Chapter track must stay animated during tutorial instead of instant teleport

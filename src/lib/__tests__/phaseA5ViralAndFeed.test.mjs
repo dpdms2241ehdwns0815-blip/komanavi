@@ -311,7 +311,7 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   const seedFile = fs.readFileSync(path.join(repoRoot, 'src/data/seed.ts'), 'utf8');
   assert.ok(seedFile.includes('return allowDemo ? INITIAL_PLANS : { A: [], B: [], C: [] };'), 'Release default timetable plans must start empty');
 
-  const ttChapter = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
+  const ttChapter = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/timetable/TimetableOverlays.tsx'), 'utf8');
   assert.equal(ttChapter.includes('空きコマ共有カード'), false, 'Empty slot share card must be removed');
   assert.ok(ttChapter.includes('saveDataUrlPngSync') && ttChapter.includes('renderEditorialIphoneScene'), 'Timetable PNG export must use synchronous DataURL save & editorial cropped iPhone scene');
   assert.equal(ttChapter.includes('無料で使ってみる'), false, 'Promo CTA 無料で使ってみる must be removed');
@@ -366,7 +366,7 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   const onboardingView = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
   assert.equal(onboardingView.includes('userHandle'), false, 'User @handle ID feature must be removed');
 
-  const feedComp = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8');
+  const feedComp = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeedOverlays.tsx'), 'utf8');
   assert.equal(feedComp.includes('w-18'), false, 'Invalid Tailwind w-18 must not exist (prevents giant avatar)');
   assert.equal(feedComp.includes('w-13'), false, 'Invalid Tailwind w-13 must not exist (prevents giant avatar)');
   assert.equal(feedComp.includes('ストーリーズ'), false, 'Stories feature must be completely removed');
@@ -542,7 +542,9 @@ test('Talk request inbox & join system notices deduplicate and skip purpose tags
     1
   );
 
-  const boardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const boardParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.match(boardParent, /<BoardOverlays\b/);
+  const boardSrc = boardParent + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   const boardHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useBoardAndSafetyActions.ts'), 'utf8');
   assert.match(boardSrc, /\.\.\.\(!p\.isMine\s*\?\s*\[[\s\S]*?key: 'report'[\s\S]*?label: '通報する'/);

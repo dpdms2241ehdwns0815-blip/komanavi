@@ -120,7 +120,9 @@ test('SQL migration, UI gate component, and KomaTomoChapter preserve security an
   const migration = read('supabase/migrations/20261216010000_komatomo_campus_unlock.sql');
   const gate = read('src/components/koma/KomaTomoUnlockGate.tsx');
   const chapter = read('src/components/KomaTomoChapter.tsx');
-  const board = read('src/components/HomeBoardChapter.tsx');
+  const boardParent = read('src/components/HomeBoardChapter.tsx');
+  assert.match(boardParent, /<BoardOverlays\b/);
+  const board = boardParent + '\n' + read('src/components/board/BoardOverlays.tsx');
 
   // DB contracts: idempotent columns, permanent hub update, SECURITY DEFINER RPC, zero direct SELECT loosening
   assert.ok(migration.includes('komatomo_unlock_threshold integer not null default 50'));

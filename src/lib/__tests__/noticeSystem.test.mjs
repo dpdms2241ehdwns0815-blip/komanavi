@@ -240,10 +240,13 @@ test('5. Client services fix official_accounts table typo, course_status sync, R
   assert.ok(noticeSvc.includes(".from('university_official_accounts')"));
 
   const komanaviSvc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
-  assert.ok(komanaviSvc.includes("table: 'university_notices'"));
-  assert.ok(komanaviSvc.includes('fetchInAppNotifications'));
-  assert.ok(komanaviSvc.includes('subscribeInAppNotifications'));
-  assert.ok(komanaviSvc.includes('course_status'));
+  const workspaceSvc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceAndRealtimeService.ts'), 'utf8');
+  const timetableSvc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/timetableCourseService.ts'), 'utf8');
+  assert.ok(komanaviSvc.includes("export * from '@/lib/komanavi/workspaceAndRealtimeService'"));
+  assert.ok(workspaceSvc.includes("table: 'university_notices'"));
+  assert.ok(workspaceSvc.includes('fetchInAppNotifications'));
+  assert.ok(workspaceSvc.includes('subscribeInAppNotifications'));
+  assert.ok(timetableSvc.includes('course_status'));
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   assert.ok(pageSrc.includes('localAlertedRefsRef') && pageSrc.includes('persistedAlertRefsRef'));
@@ -544,7 +547,9 @@ test('9. Faculty-to-campus mapping, adaptive popular comments, multi-transit ale
   // Static UI & Group contracts
   const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
   assert.ok(msgSrc.includes('bg-[var(--kn-brand)]') && msgSrc.includes('aria-label="未読"'), 'Unread status uses the current compact brand marker');
-  const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.match(homeSrcParent, /<BoardOverlays\b/);
+  const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
   assert.ok(homeSrc.includes('crayon-yellow-badge') && homeSrc.includes('name="train"'), 'Board/popular badges must use pastel yellow crayon and train icon');
   assert.equal(homeSrc.includes('bg-[#FEFCE8]/55'), false, 'Pale yellow popular comment box must be removed');
   assert.equal(homeSrc.includes('bg-[#DBEAFE]/80'), false, 'Pinned popular comment container must match normal comments');
@@ -973,7 +978,10 @@ test('13. Schedule notice reflection excludes 【自動購読】 banners, parses
   assert.ok(overlaysSrc.includes('<ScheduleNoticeApplyModal'));
   assert.ok(pageSrc.includes('handleApplyScheduleNoticePayload'));
   assert.ok(timetableActionsSrc.includes('addRemoteTimetableCourse(remotePlanId, updatedCourse)'));
-  const ttSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
+  const ttParent = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
+  const ttOverlays = fs.readFileSync(path.join(repoRoot, 'src/components/timetable/TimetableOverlays.tsx'), 'utf8');
+  assert.match(ttParent, /<TimetableOverlays\b/);
+  const ttSrc = `${ttParent}\n${ttOverlays}`;
   assert.ok(ttSrc.includes("c.status === 'makeup'") && ttSrc.includes('補講'));
 });
 
@@ -1014,7 +1022,9 @@ test('14. Home horizontal summary cards format 交通フォロー & 履修中 wi
   assert.deepEqual(courseCard.titleLines, ['登録中の時間割']);
   assert.deepEqual(courseCard.subtitleLines, ['履修科目の講義・教室情報', '時間割を確認する']);
 
-  const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.match(homeSrcParent, /<BoardOverlays\b/);
+  const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
   assert.ok(homeSrc.includes('w-[272px] sm:w-[300px]'));
   assert.ok(homeSrc.includes('formatHomeNoticeSummaryCard'));
   assert.ok(homeSrc.includes('resolveNoticeCardLineBudget'));
@@ -1114,7 +1124,9 @@ test('15. Campus convenience notices (cafeteria, academic calendar, shuttle, lib
   }
   const convWf = fs.readFileSync(path.join(repoRoot, '.github/workflows/campus_convenience_sync.yml'), 'utf8');
   assert.ok(convWf.includes('sync-campus-convenience'));
-  const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  assert.match(homeSrcParent, /<BoardOverlays\b/);
+  const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
   assert.ok(homeSrc.includes('HOME_NOTICE_FILTER_TABS') && homeSrc.includes('すべて見る'));
 });
 

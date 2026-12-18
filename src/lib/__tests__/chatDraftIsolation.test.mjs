@@ -48,7 +48,9 @@ test('DM composers and thread containers isolate drafts across partners and clea
   const richSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
   const composerHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatDraftComposer.ts'), 'utf8');
   const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
-  const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  const komaParent = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  assert.match(komaParent, /<KomaTomoOverlays\b/);
+  const komaSrc = komaParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaTomoOverlays.tsx'), 'utf8');
 
   // 1. Synchronous clear before onSendCleanText & key-change guard
   assert.match(richSrc, /useChatDraftComposer/);

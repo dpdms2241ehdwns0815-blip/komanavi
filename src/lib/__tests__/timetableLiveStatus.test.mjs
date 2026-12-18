@@ -129,8 +129,10 @@ test('TimetableChapter, komanaviService, and sync hooks wire live clocks, timeta
   assert.ok(ttSrc.includes('countUpcomingTasksWithin7Days(routineStore.tasks, routineKey, liveNowDate)'));
 
   const svcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
-  assert.ok(svcSrc.includes("table: 'timetable_plans'"));
-  assert.ok(svcSrc.includes("table: 'timetable_items'"));
+  const timetableServiceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/timetableCourseService.ts'), 'utf8');
+  assert.ok(svcSrc.includes("export * from '@/lib/komanavi/timetableCourseService'"));
+  assert.ok(timetableServiceSrc.includes(".from('timetable_plans')"));
+  assert.ok(timetableServiceSrc.includes(".from('timetable_items')"));
 
   const sessionSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useSupabaseSessionSync.ts'), 'utf8');
   assert.ok(sessionSrc.includes('visibilitychange'));

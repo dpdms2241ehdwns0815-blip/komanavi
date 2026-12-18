@@ -61,8 +61,10 @@ test('client source contains zero hardcoded personal emails, zero OTP 202704 byp
   }
 
   const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
+  const authSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/authProfileService.ts'), 'utf8');
   const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
-  assert.ok(serviceSrc.includes('!IS_DEMO_SEED_ENABLED && !isExempt && !isValidAcademicEmail('));
+  assert.ok(serviceSrc.includes("export * from '@/lib/komanavi/authProfileService'"));
+  assert.ok(authSrc.includes('!IS_DEMO_SEED_ENABLED && !isExempt && !isValidAcademicEmail('));
   assert.ok(onboardingSrc.includes('!IS_DEMO_SEED_ENABLED && !isExempt && !isValidAcademicEmail('));
 });
 
@@ -129,13 +131,17 @@ test('20261209010000 migration locks down public.users RLS and queues R2 media p
   assert.ok(sql.includes('delete from auth.users where id = v_uid'));
 
   const komanaviSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
+  const authSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/authProfileService.ts'), 'utf8');
   const liveSocialSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/liveSocialService.ts'), 'utf8');
   const hardeningSql = fs.readFileSync(path.join(repoRoot, 'supabase/migrations/20261210020000_security_hardening_audit_fixes.sql'), 'utf8');
-  assert.ok(komanaviSrc.includes('get_same_university_public_profiles'));
+  assert.ok(komanaviSrc.includes("export * from '@/lib/komanavi/authProfileService'"));
+  assert.ok(authSrc.includes('get_same_university_public_profiles'));
   assert.ok(liveSocialSrc.includes('get_same_university_public_profiles'));
   assert.ok(hardeningSql.includes("'koma-voice-intros'"));
   assert.equal(komanaviSrc.includes('supabase.storage.from(bucket).list(userId'), false);
   assert.equal(komanaviSrc.includes('falling back to users.delete'), false);
+  assert.equal(authSrc.includes('supabase.storage.from(bucket).list(userId'), false);
+  assert.equal(authSrc.includes('falling back to users.delete'), false);
 });
 
 test('legal documents cover external transmission, tokushoho, OSS notices, 18+ unchecked consent, and monogram university badges', async () => {

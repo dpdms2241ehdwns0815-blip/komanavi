@@ -79,6 +79,7 @@ test('SQL migration, OTP Edge Function, OnboardingView, and komanaviService enfo
   );
   const edgeSrc = fs.readFileSync(path.join(repoRoot, 'supabase/functions/send-university-otp/index.ts'), 'utf8');
   const svcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
+  const authSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/authProfileService.ts'), 'utf8');
   const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
   const adminSrc = fs.readFileSync(path.join(repoRoot, 'src/app/admin/page.tsx'), 'utf8');
 
@@ -94,12 +95,13 @@ test('SQL migration, OTP Edge Function, OnboardingView, and komanaviService enfo
   assert.ok(edgeSrc.includes('deletion_cooldown_exemptions'));
   assert.ok(edgeSrc.includes('deleted_account_cooldowns'));
 
-  assert.ok(svcSrc.includes('readEdgeFunctionErrorPayload(fnErr)'));
-  assert.equal(svcSrc.includes('recoverDeletedAccount'), false, 'Client self-recovery bypass must be removed');
+  assert.ok(svcSrc.includes("export * from '@/lib/komanavi/authProfileService'"));
+  assert.ok(authSrc.includes('readEdgeFunctionErrorPayload(fnErr)'));
+  assert.equal(authSrc.includes('recoverDeletedAccount'), false, 'Client self-recovery bypass must be removed');
   assert.equal(onboardingSrc.includes('退会したアカウントを復旧する'), false, 'Self-bypass button must be removed');
   assert.ok(adminSrc.includes('adminClearDeletionCooldown'));
 
-  for (const content of [sql, edgeSrc, svcSrc, onboardingSrc, adminSrc]) {
+  for (const content of [sql, edgeSrc, svcSrc, authSrc, onboardingSrc, adminSrc]) {
     assert.equal(content.includes('spotifyuu121'), false, 'QA email local-part must never be stored in plaintext');
     assert.equal(content.includes('wootama0'), false, 'Admin email local-part must never be stored in plaintext');
     assert.equal(content.includes('protonmail.ch'), false, 'Personal email domain must never be stored in plaintext');

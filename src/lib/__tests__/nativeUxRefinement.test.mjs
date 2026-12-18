@@ -472,7 +472,17 @@ test('bottom sheets use expandable sheet hooks, grabber bars, and animated close
     'koma/ClubDetailView.tsx',
     'koma/CampusFollowListSheet.tsx',
   ]) {
-    const src = readComponent(rel);
+    const chapterSrc = readComponent(rel);
+    const overlayMap = {
+      'TimetableChapter.tsx': ['timetable/TimetableOverlays.tsx', /<TimetableOverlays\b/],
+      'HomeBoardChapter.tsx': ['board/BoardOverlays.tsx', /<BoardOverlays\b/],
+      'KomaTomoChapter.tsx': ['koma/KomaTomoOverlays.tsx', /<KomaTomoOverlays\b/],
+      'koma/CampusInstagramFeed.tsx': ['koma/CampusInstagramFeedOverlays.tsx', /<CampusInstagramFeedOverlays\b/],
+    };
+    const overlay = overlayMap[rel];
+    const overlayRel = overlay?.[0] ?? null;
+    const src = overlayRel ? `${chapterSrc}\n${readComponent(overlayRel)}` : chapterSrc;
+    if (overlay) assert.match(chapterSrc, overlay[1]);
     assert.doesNotMatch(src, /useSwipeToClose\s*\(/, `${rel} should not call legacy useSwipeToClose`);
     assert.match(src, /useExpandableSheet\s*\(/, `${rel} should use useExpandableSheet`);
     assert.match(src, /<SheetGrabberBar\b/, `${rel} should render SheetGrabberBar`);
@@ -706,7 +716,9 @@ test('Canceled or lost-capture community swipes clear click suppression immediat
 });
 
 test('KomaTomo chrome forwarding and touch lockup guards stay intact', () => {
-  const komaTomo = fs.readFileSync(new URL('../../components/KomaTomoChapter.tsx', import.meta.url), 'utf8');
+  const komaTomoParent = fs.readFileSync(new URL('../../components/KomaTomoChapter.tsx', import.meta.url), 'utf8');
+  assert.match(komaTomoParent, /<KomaTomoOverlays\b/);
+  const komaTomo = komaTomoParent + fs.readFileSync(new URL('../../components/koma/KomaTomoOverlays.tsx', import.meta.url), 'utf8');
   assert.match(komaTomo, /renderChrome=\{\(close, part\) => renderCommunityChrome\('talk', close, part\)\}/);
   assert.match(komaTomo, /renderMyChrome=\{\(close, part\) => renderCommunityChrome\('my', close, part\)\}/);
 

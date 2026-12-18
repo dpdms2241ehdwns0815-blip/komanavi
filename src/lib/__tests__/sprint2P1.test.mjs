@@ -69,7 +69,7 @@ test('[Sprint2 Track 1] Guest re-entry restores existingGuest.plans into React s
   const overlaysSrc = readRepoFile('src/components/AppOverlaysHost.tsx');
   const authHookSrc = readRepoFile('src/hooks/useAuthSession.ts');
   const routineSrc = readRepoFile('src/hooks/useCourseRoutine.ts');
-  const svcSrc = readRepoFile('src/lib/komanaviService.ts');
+  const svcSrc = readRepoFile('src/lib/komanaviService.ts') + readRepoFile('src/lib/komanavi/shared.ts') + readRepoFile('src/lib/komanavi/workspaceAndRealtimeService.ts') + readRepoFile('src/lib/komanavi/authProfileService.ts');
 
   // Guest re-entry hydrates React plans & activePlan
   assert.ok(pageSrc.includes('<AppOverlaysHost'));
@@ -96,9 +96,13 @@ test('[Sprint2 Track 2] Block/Hide SSOT separates UUID blocks, anonymous post bl
   const liveSocialSrc = readRepoFile('src/lib/liveSocialService.ts');
   const pageSrc = readRepoFile('src/app/page.tsx');
   const boardHookSrc = readRepoFile('src/hooks/useBoardAndSafetyActions.ts');
-  const boardSrc = readRepoFile('src/components/HomeBoardChapter.tsx');
-  const komaSrc = readRepoFile('src/components/KomaTomoChapter.tsx');
-  const feedSrc = readRepoFile('src/components/koma/CampusInstagramFeed.tsx');
+  const boardParent = readRepoFile('src/components/HomeBoardChapter.tsx');
+  assert.match(boardParent, /<BoardOverlays\b/);
+  const boardSrc = boardParent + readRepoFile('src/components/board/BoardOverlays.tsx');
+  const komaParent = readRepoFile('src/components/KomaTomoChapter.tsx');
+  assert.match(komaParent, /<KomaTomoOverlays\b/);
+  const komaSrc = komaParent + readRepoFile('src/components/koma/KomaTomoOverlays.tsx');
+  const feedSrc = readRepoFile('src/components/koma/CampusInstagramFeed.tsx') + readRepoFile('src/components/koma/CampusInstagramFeedOverlays.tsx');
 
   // UUID-first normalization without duplicating [nickname, uuid]
   assert.ok(liveSocialSrc.includes('export function normalizeBlockedAuthorsFromRows('));
@@ -123,7 +127,7 @@ test('[Sprint2 Track 2] Block/Hide SSOT separates UUID blocks, anonymous post bl
 test('[Sprint2 Track 2] dispatch-social-push masks anonymous peer DM push title & filters blocked_user_id; MessagesChapter removes doodleIdx fallback', () => {
   const pushSrc = readRepoFile('supabase/functions/dispatch-social-push/index.ts');
   const msgSrc = readRepoFile('src/components/MessagesChapter.tsx');
-  const svcSrc = readRepoFile('src/lib/komanaviService.ts');
+  const svcSrc = readRepoFile('src/lib/komanaviService.ts') + readRepoFile('src/lib/komanavi/shared.ts') + readRepoFile('src/lib/komanavi/workspaceAndRealtimeService.ts') + readRepoFile('src/lib/komanavi/authProfileService.ts');
 
   assert.ok(pushSrc.includes('is_anonymous_peer'));
   assert.ok(pushSrc.includes("blocked_user_id"));
@@ -194,7 +198,7 @@ test('[Sprint2 Track 4] Timetable atomic swap, AI tab gate, widget tutorial guar
 
 test('[Sprint2 Track 4] KomaTomo unlock preserves cache on transient failure; CampusGroups fixes joined/archived display & approval push recipient', () => {
   const unlockSrc = readRepoFile('src/lib/komatomoUnlockService.ts');
-  const groupsUiSrc = readRepoFile('src/components/koma/CampusGroupsAndOpenChat.tsx');
+  const groupsUiSrc = readRepoFile('src/components/koma/CampusGroupsAndOpenChat.tsx') + readRepoFile('src/components/koma/CampusGroupOverlays.tsx') + readRepoFile('src/components/koma/CampusGroupChatRoomView.tsx');
   const groupOverlaysSrc = readRepoFile('src/components/koma/CampusGroupOverlays.tsx');
   const groupSvcSrc = readRepoFile('src/lib/campusGroupService.ts');
   const pushSrc = readRepoFile('supabase/functions/dispatch-social-push/index.ts');

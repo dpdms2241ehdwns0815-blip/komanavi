@@ -37,10 +37,14 @@ test('KakaoTalk DM auto-reinvite migration preserves peer identity on leave and 
 
 test('Client services map missing/withdrawn peers to 退会済みユーザー and preserve KakaoTalk auto-reinvite', () => {
   const komanaviSvc = read('src/lib/komanaviService.ts');
+  const workspaceSvc = read('src/lib/komanavi/workspaceAndRealtimeService.ts');
+  const dmChatSvc = read('src/lib/komanavi/dmChatService.ts');
   const liveSocialSvc = read('src/lib/liveSocialService.ts');
   const pageSrc = read('src/app/page.tsx');
   const messagesSrc = read('src/components/MessagesChapter.tsx');
-  const komaChapterSrc = read('src/components/KomaTomoChapter.tsx');
+  const komaParentSrc = read('src/components/KomaTomoChapter.tsx');
+  assert.match(komaParentSrc, /<KomaTomoOverlays\b/);
+  const komaChapterSrc = komaParentSrc + '\n' + read('src/components/koma/KomaTomoOverlays.tsx');
   const komaInboxSrc = read('src/components/koma/KomaInboxModal.tsx');
 
   // Never show mysterious '学生' fallback on missing KomaTomo chat peer or orphaned status notes
@@ -50,12 +54,13 @@ test('Client services map missing/withdrawn peers to 退会済みユーザー an
   assert.match(liveSocialSvc, /export async function deleteRemoteKomaThread/);
 
   // DM room fetch checks RPC peer states, honors peer_left_room without falsely flipping withdrawn, and clears pre-leave history
-  assert.match(komanaviSvc, /get_my_dm_room_peer_states/);
-  assert.match(komanaviSvc, /open_or_rejoin_dm_room/);
-  assert.match(komanaviSvc, /leave_chat_room_clean/);
-  assert.match(komanaviSvc, /history_cleared_at/);
-  assert.match(komanaviSvc, /isWithdrawnDm/);
-  assert.match(komanaviSvc, /退会済みユーザー/);
+  assert.match(workspaceSvc, /get_my_dm_room_peer_states/);
+  assert.match(komanaviSvc, /export \* from '@\/lib\/komanavi\/dmChatService'/);
+  assert.match(dmChatSvc, /open_or_rejoin_dm_room/);
+  assert.match(dmChatSvc, /leave_chat_room_clean/);
+  assert.match(workspaceSvc, /history_cleared_at/);
+  assert.match(workspaceSvc, /isWithdrawnDm/);
+  assert.match(workspaceSvc, /退会済みユーザー/);
 
   // KakaoTalk read-only UI and composer block in both DM and KomaTomo rooms
   assert.match(messagesSrc, /退会したユーザーとはメッセージのやり取りができません/);

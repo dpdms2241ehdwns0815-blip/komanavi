@@ -176,7 +176,7 @@ test('mapRemoteFeedPost preserves post and comment avatars and bio', async () =>
 });
 
 test('Group UI and Supabase migration enforce chat membership and peer avatars consistently', () => {
-  const groupsUi = readRepoFile('src/components/koma/CampusGroupsAndOpenChat.tsx');
+  const groupsUi = readRepoFile('src/components/koma/CampusGroupsAndOpenChat.tsx') + '\n' + readRepoFile('src/components/koma/CampusGroupChatRoomView.tsx');
   assert.match(groupsUi, /if \(!selectedRoom \|\| !selectedRoom\.joined\) return null;/);
   assert.match(groupsUi, /\{activeRoom && activeRoom\.joined && \(/);
   assert.doesNotMatch(groupsUi, /msg\.isMe \? myAvatarUrl : null,\r?\n\s*\)/);
@@ -190,7 +190,7 @@ test('Group UI and Supabase migration enforce chat membership and peer avatars c
   const tileUi = readRepoFile('src/components/koma/GroupAvatarTile.tsx');
   assert.match(tileUi, /resolveCampusMemberAvatar\(m, myName, myDoodleIdx, myAvatarUrl, members\)/);
 
-  const feedUi = readRepoFile('src/components/koma/CampusInstagramFeed.tsx');
+  const feedUi = readRepoFile('src/components/koma/CampusInstagramFeed.tsx') + '\n' + readRepoFile('src/components/koma/CampusInstagramFeedOverlays.tsx');
   assert.match(feedUi, /setCommentDraft\(''\);\s*\r?\n\s*setReplyTargetComment\(null\);\s*\r?\n\s*\}, \[commentSheetPostId\]\);/);
   assert.match(feedUi, /bio: authorBio\?\.trim\(\) \|\| matched\?\.specs\.bio \|\| ''/);
 
@@ -271,7 +271,7 @@ test('Messages, Groups, and Feed sync reactions, unreads, likes, bookmarks, repl
   assert.match(groupService, /GROUP_CANNOT_KICK_HOST/);
   assert.match(groupService, /eventType:\s*'group_join'/);
 
-  const feedUi = readRepoFile('src/components/koma/CampusInstagramFeed.tsx');
+  const feedUi = readRepoFile('src/components/koma/CampusInstagramFeed.tsx') + '\n' + readRepoFile('src/components/koma/CampusInstagramFeedOverlays.tsx');
   assert.match(feedUi, /toggleLiveCampusFeedLike/);
   assert.match(feedUi, /toggleLiveCampusFeedBookmark/);
   assert.match(feedUi, /updateLiveCampusFeedPost/);

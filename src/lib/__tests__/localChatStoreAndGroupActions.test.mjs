@@ -113,8 +113,13 @@ test('mini-board copy & KomaTomo drawer animation contracts', () => {
   assert.ok(!miniModalSrc.includes('掲示板の開設を申請できます'), 'Mini-board modal must not use application wording');
   assert.ok(!miniModalSrc.includes('申請済みのミニ板はありません'), 'Mini-board empty state must say 開設済み');
 
-  const komaSrc = fs.readFileSync(
+  const komaParent = fs.readFileSync(
     path.join(ROOT, 'src', 'components', 'KomaTomoChapter.tsx'),
+    'utf8'
+  );
+  assert.match(komaParent, /<KomaTomoOverlays\b/);
+  const komaSrc = komaParent + '\n' + fs.readFileSync(
+    path.join(ROOT, 'src', 'components', 'koma', 'KomaTomoOverlays.tsx'),
     'utf8'
   );
   assert.ok(komaSrc.includes('quickDrawerMounted') && komaSrc.includes('quickDrawerVisible'), 'KomaTomo drawer must keep mounted during close transition');

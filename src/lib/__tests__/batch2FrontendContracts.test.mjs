@@ -22,6 +22,7 @@ test('[Batch2-Auth] Onboarding resolves latest uid via getUser(), uploads data: 
   const authHookSrc = readSrc('hooks/useAuthSession.ts');
   const onboardingSrc = readSrc('components/OnboardingView.tsx');
   const serviceSrc = readSrc('lib/komanaviService.ts');
+  const authSrc = readSrc('lib/komanavi/authProfileService.ts');
 
   assert.match(pageSrc, /useAuthSession\(/);
   assert.match(pageSrc, /onComplete=\{handleOnboardingComplete\}/);
@@ -44,17 +45,20 @@ test('[Batch2-Auth] Onboarding resolves latest uid via getUser(), uploads data: 
   assert.match(onboardingSrc, /pwRes\.accountAlreadyExists/);
   assert.match(onboardingSrc, /submitRemoteTakedownReport/);
 
-  assert.match(serviceSrc, /accountAlreadyExists:\s*true/);
-  assert.match(serviceSrc, /fnData\.code === 'ACCOUNT_ALREADY_EXISTS'/);
-  assert.match(serviceSrc, /errPayload\?\.code === 'ACCOUNT_ALREADY_EXISTS'/);
+  assert.match(serviceSrc, /export \* from '@\/lib\/komanavi\/authProfileService'/);
+  assert.match(authSrc, /accountAlreadyExists:\s*true/);
+  assert.match(authSrc, /fnData\.code === 'ACCOUNT_ALREADY_EXISTS'/);
+  assert.match(authSrc, /errPayload\?\.code === 'ACCOUNT_ALREADY_EXISTS'/);
 });
 
 test('[Batch2-Takedown] content_takedown_reports consistently uses reporter_user_id and target_ref', () => {
   const serviceSrc = readSrc('lib/komanaviService.ts');
-  const takedownMatch = serviceSrc.match(
+  const boardServiceSrc = readSrc('lib/komanavi/boardCommunityService.ts');
+  assert.match(serviceSrc, /export \* from '@\/lib\/komanavi\/boardCommunityService'/);
+  const takedownMatch = boardServiceSrc.match(
     /export async function submitRemoteTakedownReport[\s\S]*?return reportId;\s*\}/
   );
-  const chatSafetyMatch = serviceSrc.match(
+  const chatSafetyMatch = boardServiceSrc.match(
     /export async function submitChatSafetyReport[\s\S]*?return reportId;\s*\}/
   );
   assert.ok(takedownMatch && chatSafetyMatch);
@@ -85,11 +89,13 @@ test('[Batch2-Cleanup] Logout and account deletion clear active scope, opt-in ke
   const overlaysSrc = readSrc('components/AppOverlaysHost.tsx');
   const cleanupHookSrc = readSrc('hooks/useAccountCleanup.ts');
   const serviceSrc = readSrc('lib/komanaviService.ts');
+  const authSrc = readSrc('lib/komanavi/authProfileService.ts');
 
-  assert.match(serviceSrc, /ACTIVE_SCOPE_STORAGE_KEY/);
-  assert.match(serviceSrc, /kn\.location\.optIn\./);
-  assert.match(serviceSrc, /komanavi_device_gallery_v1/);
-  assert.match(serviceSrc, /komanavi_catalog_v3/);
+  assert.match(serviceSrc, /export \* from '@\/lib\/komanavi\/authProfileService'/);
+  assert.match(authSrc, /ACTIVE_SCOPE_STORAGE_KEY/);
+  assert.match(authSrc, /kn\.location\.optIn\./);
+  assert.match(authSrc, /komanavi_device_gallery_v1/);
+  assert.match(authSrc, /komanavi_catalog_v3/);
 
   const cleanupSrc = readSrc('lib/sessionCleanup.ts');
   assert.match(cleanupSrc, /clearPersistedState\(\)/);
@@ -116,6 +122,7 @@ test('[Batch2-Cleanup] Logout and account deletion clear active scope, opt-in ke
 test('[Batch2-Timetable-Alias] University aliases, 1..14 periods, ICS Saturday export, and review SSOT error handling are wired', async () => {
   const universitiesSrc = readSrc('data/universities.ts');
   const serviceSrc = readSrc('lib/komanaviService.ts');
+  const timetableSvcSrc = readSrc('lib/komanavi/timetableCourseService.ts');
   const nativeSrc = readSrc('lib/native.ts');
   const reviewModalSrc = readSrc('components/ReviewWriteModal.tsx');
   const pageSrc = readSrc('app/page.tsx');
@@ -128,10 +135,11 @@ test('[Batch2-Timetable-Alias] University aliases, 1..14 periods, ICS Saturday e
   assert.deepEqual(new Set(getUniversityCatalogAliasIds('kwansei')), new Set(['kwangaku', 'kwansei']));
   assert.deepEqual(new Set(getUniversityCatalogAliasIds('ritsumeikan')), new Set(['ritsumei', 'ritsumeikan']));
 
-  assert.match(serviceSrc, /Math\.max\(1,\s*Math\.min\(14,\s*rawPeriod\)\)/);
-  assert.match(serviceSrc, /category:\s*normalized\.category/);
-  assert.match(serviceSrc, /pass_fail:\s*normalized\.pass_fail/);
-  assert.match(serviceSrc, /color_locked:\s*normalized\.color_locked/);
+  assert.match(serviceSrc, /export \* from '@\/lib\/komanavi\/timetableCourseService'/);
+  assert.match(timetableSvcSrc, /Math\.max\(1,\s*Math\.min\(14,\s*rawPeriod\)\)/);
+  assert.match(timetableSvcSrc, /category:\s*normalized\.category/);
+  assert.match(timetableSvcSrc, /pass_fail:\s*normalized\.pass_fail/);
+  assert.match(timetableSvcSrc, /color_locked:\s*normalized\.color_locked/);
   assert.match(nativeSrc, /const dayCodes = \['MO', 'TU', 'WE', 'TH', 'FR', 'SA'\];/);
   assert.match(pageSrc, /useTimetableActions\(/);
   assert.match(timetableActionsSrc, /targetCourse\.remoteSlotIds \?\? \[targetCourse\.id\]/);
@@ -153,12 +161,14 @@ test('[Batch2-ChatMedia] Chat media stores up.path (r2chat:) and never returns o
   const composerHookSrc = readSrc('hooks/useChatDraftComposer.ts');
   const attachSheetSrc = readSrc('components/chat/TelegramAttachSheetModal.tsx');
   const openChatSrc = readSrc('components/koma/CampusGroupsAndOpenChat.tsx');
+  const openChatRoomHookSrc = readSrc('hooks/useCampusGroupRoom.ts');
 
   assert.doesNotMatch(chatMediaSrc, /return\s*\{\s*ok:\s*true,\s*previewUrl:\s*localUrl/);
   assert.match(richChatSrc, /useChatDraftComposer/);
   assert.match(composerHookSrc, /mediaUrl:\s*up\.path/);
   assert.match(attachSheetSrc, /mediaUrl:\s*up\.path/);
-  assert.match(openChatSrc, /mediaUrl = up\.path/);
+  assert.match(openChatSrc, /useCampusGroupRoom/);
+  assert.match(openChatRoomHookSrc, /mediaUrl = up\.path/);
   assert.doesNotMatch(openChatSrc, /if \(up\.ok\) mediaUrl = up\.previewUrl/);
 });
 
@@ -169,6 +179,7 @@ test('[Batch2-Security-Notifications] Official account submit stays pending, cli
   const iapSrc = readSrc('lib/iapService.ts');
   const alertsSrc = readSrc('hooks/useLiveNoticeAlerts.ts');
   const serviceSrc = readSrc('lib/komanaviService.ts');
+  const workspaceSvcSrc = readSrc('lib/komanavi/workspaceAndRealtimeService.ts');
 
   const officialApplyBlock = pageSrc.slice(
     pageSrc.indexOf('onApplyOfficialAccount='),
@@ -177,8 +188,9 @@ test('[Batch2-Security-Notifications] Official account submit stays pending, cli
   assert.equal(officialApplyBlock.includes('setOfficialAccountVerified(true)'), false);
   assert.equal(iapSrc.includes('grant_paid_iine_stock_v10'), false);
   assert.match(alertsSrc, /setNotifications\(\(prev\) => prev\.map\(\(n\) => \(n\.id === sourceRef \? inserted : n\)\)\)/);
-  assert.match(serviceSrc, /sourceRef\.match\(\/\^feed:/);
-  assert.match(serviceSrc, /sourceRef\.match\(\/\^ticket:/);
+  assert.match(serviceSrc, /export \* from '@\/lib\/komanavi\/workspaceAndRealtimeService'/);
+  assert.match(workspaceSvcSrc, /sourceRef\.match\(\/\^feed:/);
+  assert.match(workspaceSvcSrc, /sourceRef\.match\(\/\^ticket:/);
   assert.match(pageSrc, /<AppOverlaysHost/);
   assert.match(overlaysSrc, /onSelectItem=\{handleSelectNotificationItem\}/);
   assert.match(profileMapActionsSrc, /if \(item\.targetFeedId\)/);
@@ -191,7 +203,9 @@ test('[Batch2-HollowCutoffs] Unimplemented UI surfaces stay cleanly gated or rem
   const attachSrc = readSrc('components/chat/TelegramAttachSheetModal.tsx');
   const komaDetailSrc = readSrc('components/koma/KomaProfileDetailModal.tsx');
   const myPageSrc = readSrc('components/MyPageOverlay.tsx');
-  const boardSrc = readSrc('components/HomeBoardChapter.tsx');
+  const boardSrcParent = readSrc('components/HomeBoardChapter.tsx');
+  assert.match(boardSrcParent, /<BoardOverlays\b/);
+  const boardSrc = boardSrcParent + '\n' + readSrc('components/board/BoardOverlays.tsx');
   const timetableSrc = readSrc('components/TimetableChapter.tsx');
 
   assert.equal(feedSrc.includes("['フォロー', 'フォロワー']"), false);

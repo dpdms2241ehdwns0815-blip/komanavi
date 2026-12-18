@@ -49,12 +49,17 @@ test('KakaoTalk-style expired chat media state is wired from client fetch 404 to
 });
 
 test('Flea Market post detail wires 出品者にメッセージする CTA to DM handler in HomeBoardChapter and page.tsx', () => {
-  const boardSrc = read('src/components/HomeBoardChapter.tsx');
+  const boardSrcParent = read('src/components/HomeBoardChapter.tsx');
+  assert.match(boardSrcParent, /<BoardOverlays\b/);
+  const boardSrc = boardSrcParent + '\n' + read('src/components/board/BoardOverlays.tsx');
   const pageSrc = read('src/app/page.tsx');
   const serviceSrc = read('src/lib/komanaviService.ts');
+  const workspaceSvcSrc = read('src/lib/komanavi/workspaceAndRealtimeService.ts');
+  const dmServiceSrc = read('src/lib/komanavi/dmChatService.ts');
 
-  assert.match(serviceSrc, /export async function openOrCreateFleaMarketDmRemote/);
-  assert.match(serviceSrc, /rpc\('create_or_get_flea_dm_room'/);
+  assert.match(serviceSrc, /export \* from '@\/lib\/komanavi\/dmChatService'/);
+  assert.match(dmServiceSrc, /export async function openOrCreateFleaMarketDmRemote/);
+  assert.match(dmServiceSrc, /rpc\('create_or_get_flea_dm_room'/);
   assert.match(boardSrc, /onMessageFleaSeller\?:/);
   assert.match(boardSrc, /出品者にメッセージする/);
   assert.match(boardSrc, /取引完了済み/);
@@ -65,7 +70,9 @@ test('Flea Market post detail wires 出品者にメッセージする CTA to DM 
 });
 
 test('Verbose explanatory UI copy and example placeholders are removed across components', () => {
-  const boardSrc = read('src/components/HomeBoardChapter.tsx');
+  const boardSrcParent = read('src/components/HomeBoardChapter.tsx');
+  assert.match(boardSrcParent, /<BoardOverlays\b/);
+  const boardSrc = boardSrcParent + '\n' + read('src/components/board/BoardOverlays.tsx');
   const feedSrc = read('src/components/koma/CampusInstagramFeed.tsx');
   const clubSrc = read('src/components/koma/ClubDetailView.tsx');
   const groupSrc = read('src/components/koma/CampusGroupsAndOpenChat.tsx');
@@ -120,6 +127,7 @@ test('No Tailwind v3 var(--kn-*)/NN opacity syntax introduced in modified files'
 test('Anonymous Flea DM hardening prevents de-anonymizing seller across SQL RPC and workspace hydration', () => {
   const anonSql = read('supabase/migrations/20261216030000_flea_dm_anon_privacy_fix.sql');
   const serviceSrc = read('src/lib/komanaviService.ts');
+  const workspaceSvcSrc = read('src/lib/komanavi/workspaceAndRealtimeService.ts');
 
   assert.match(anonSql, /add column if not exists flea_post_id uuid/i);
   assert.match(anonSql, /add column if not exists is_anonymous_peer boolean/i);
@@ -127,9 +135,10 @@ test('Anonymous Flea DM hardening prevents de-anonymizing seller across SQL RPC 
   assert.match(anonSql, /r\.flea_post_id = v_post\.id/i);
   assert.match(anonSql, /coalesce\(r\.is_anonymous_peer, false\) = false/i);
 
-  assert.match(serviceSrc, /is_anonymous_peer/);
-  assert.match(serviceSrc, /anonymousPeerRoomIds/);
-  assert.match(serviceSrc, /anon_peer_/);
+  assert.match(serviceSrc, /export \* from '@\/lib\/komanavi\/workspaceAndRealtimeService'/);
+  assert.match(workspaceSvcSrc, /is_anonymous_peer/);
+  assert.match(workspaceSvcSrc, /anonymousPeerRoomIds/);
+  assert.match(workspaceSvcSrc, /anon_peer_/);
 });
 
 test('Legal documents, iOS manifests, and public static legal routes reflect 30d TTL, 50-user unlock, 3+ rule, and anon Flea DM', () => {
