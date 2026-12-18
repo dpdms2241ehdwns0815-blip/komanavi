@@ -34,6 +34,9 @@ function loadTsModule(relativePath, imports = {}, globals = {}) {
       if (name === '@/lib/komanavi/workspaceAndRealtimeService') {
         return loadTsModule(`src/${name.slice(2)}.ts`, imports, globals);
       }
+      if (name === '@/lib/media/mediaUploadTypes') {
+        return loadTsModule(`src/${name.slice(2)}.ts`, imports, globals);
+      }
       if (name.startsWith('@/')) {
         return new Proxy({}, { get: () => () => ({}) });
       }

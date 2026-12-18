@@ -26,29 +26,21 @@ import {
   type MediaQualityMode,
   type ProcessedImageResult,
 } from '@/lib/media/imageProcessor';
-
-const MEDIA_API_BASE = (process.env.NEXT_PUBLIC_MEDIA_API_BASE_URL ?? '').replace(/\/+$/, '');
-const R2_PUBLIC_MEDIA_BASE = (process.env.NEXT_PUBLIC_R2_PUBLIC_MEDIA_URL ?? '').replace(/\/+$/, '');
-
-export const R2_CHAT_KEY_PREFIX = 'r2chat:';
-
-export interface HybridUploadOutcome {
-  ok: boolean;
-  via: 'r2-worker' | 'fallback-needed';
-  nsfwBlocked?: boolean;
-  assetId?: string;
-  deduplicated?: boolean;
-  publicUrl?: string;
-  thumbUrl?: string;
-  objectKey?: string;
-  thumbKey?: string;
-  bucketKind?: 'public' | 'chat_private';
-  processed?: ProcessedImageResult;
-  error?: string;
-}
-
-export const NSFW_BLOCKED_MESSAGE_JA =
-  '不適切な画像（性的・露骨な表現）が検出されたためアップロードできません。';
+import {
+  GUEST_BOARD_MAIN_CAP_BYTES,
+  GUEST_BOARD_THUMB_CAP_BYTES,
+  MAX_PRIVATE_CHAT_BLOB_CACHE,
+  MEDIA_API_BASE,
+  NSFW_BLOCKED_MESSAGE_JA,
+  R2_CHAT_KEY_PREFIX,
+  R2_PUBLIC_MEDIA_BASE,
+  SUPABASE_CHAT_DISK_PREFIX,
+  SUPABASE_CHAT_KEY_PREFIX,
+  type HybridUploadOutcome,
+  type PresignResponse,
+} from '@/lib/media/mediaUploadTypes';
+export { NSFW_BLOCKED_MESSAGE_JA, R2_CHAT_KEY_PREFIX, SUPABASE_CHAT_KEY_PREFIX } from '@/lib/media/mediaUploadTypes';
+export type { HybridUploadOutcome } from '@/lib/media/mediaUploadTypes';
 
 let lastMediaBlockMessage: string | null = null;
 
@@ -148,22 +140,6 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
     reader.onerror = () => reject(reader.error ?? new Error('BLOB_READ_FAILED'));
     reader.readAsDataURL(blob);
   });
-}
-
-interface PresignResponse {
-  ok: boolean;
-  deduplicated?: boolean;
-  moderationChecked?: boolean;
-  is_nsfw?: boolean;
-  assetId?: string;
-  bucketKind?: 'public' | 'chat_private';
-  objectKey?: string;
-  thumbKey?: string;
-  uploadUrl?: string;
-  thumbUploadUrl?: string;
-  publicUrl?: string;
-  thumbUrl?: string;
-  error?: string;
 }
 
 async function getSupabaseSessionInfo(): Promise<{ token: string; userId: string | null } | null> {
@@ -342,9 +318,6 @@ function putBlobWithUploadProgress(
     xhr.send(blob);
   });
 }
-
-const GUEST_BOARD_MAIN_CAP_BYTES = 163_840;
-const GUEST_BOARD_THUMB_CAP_BYTES = 32_768;
 
 /**
  * Strictly capped guest board image upload (Standard only, <= 160 KB main, <= 32 KB thumb).
@@ -734,7 +707,6 @@ export async function uploadImageHybrid(params: {
 }
 
 // Bounded LRU Blob URL cache + in-flight request deduplication for private chat media proxy fetches
-const MAX_PRIVATE_CHAT_BLOB_CACHE = 250;
 const privateChatBlobCache = new Map<string, string>();
 const privateChatInFlight = new Map<string, Promise<string | null>>();
 const privateChatProgressListeners = new Map<string, Set<(pct: number) => void>>();
@@ -814,9 +786,6 @@ function normalizePrivateChatObjectKey(keyOrRef: string): string | null {
   if (keyOrRef.startsWith('chat/')) return keyOrRef;
   return null;
 }
-
-export const SUPABASE_CHAT_KEY_PREFIX = 'sbchat:';
-const SUPABASE_CHAT_DISK_PREFIX = 'sbchat/';
 
 export function buildSupabaseChatThumbObjectKey(storagePath: string): string {
   return `${SUPABASE_CHAT_DISK_PREFIX}${storagePath}_thumb.webp`;
