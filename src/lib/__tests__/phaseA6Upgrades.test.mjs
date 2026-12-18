@@ -674,7 +674,7 @@ test('Campus Feed Supabase Linked Group Persistence & Red Indicator Integration'
   assert.ok(sql.includes('CREATE OR REPLACE FUNCTION public.create_campus_feed_post'));
   assert.ok(sql.includes('CREATE TABLE IF NOT EXISTS public.campus_feed_comments'));
 
-  const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeedOverlays.tsx'), 'utf8');
+  const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeedOverlays.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/InstagramPostDetailOverlay.tsx'), 'utf8');
   assert.ok(feedSrc.includes('fetchLiveCampusFeedPosts') && feedSrc.includes('createLiveCampusFeedPost'));
   assert.ok(feedSrc.includes('w-1.5 h-1.5 rounded-full bg-[#F04452]'));
 });
