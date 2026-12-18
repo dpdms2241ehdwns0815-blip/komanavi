@@ -31,7 +31,7 @@ function loadTsModule(relativePath, imports = {}, globals = {}) {
       if (name === '@/lib/komanavi/dmChatService') {
         return loadTsModule(`src/${name.slice(2)}.ts`, imports, globals);
       }
-      if (name === '@/lib/komanavi/workspaceAndRealtimeService') {
+      if (name === '@/lib/komanavi/workspaceAndRealtimeService' || name === '@/lib/komanavi/workspaceAndRealtimeTypes') {
         return loadTsModule(`src/${name.slice(2)}.ts`, imports, globals);
       }
       if (name.startsWith('@/')) {

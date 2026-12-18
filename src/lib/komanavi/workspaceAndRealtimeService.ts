@@ -15,60 +15,16 @@ import { collapseConsecutiveTimetableCourses } from '@/lib/timetableSpan';
 import { sortMessagesChronologically } from '@/lib/threadSort';
 import { normalizeProvisionalStatus, normalizeVerificationTier } from '@/lib/freshmanAdmission';
 import { normalizeConveniencePushPrefs } from '@/types/komanavi';
-import type { AppNotificationItem, BoardDirectoryItem, CampusConveniencePushPrefs, CampusName, ChatMessage, CourseCategory, DmThread, DmThreadMember, GradeLabel, KomaPhotoItem, KomaProfile, KomaPurposeBadge, KomaSpecs, ProvisionalStatus, VerificationTier, NoticeItem, PlanCode, PostItem, TimetableCourse, UniversityName } from '@/types/komanavi';
+import type { AppNotificationItem, BoardDirectoryItem, CampusName, ChatMessage, CourseCategory, DmThread, DmThreadMember, GradeLabel, KomaPhotoItem, KomaProfile, KomaPurposeBadge, KomaSpecs, NoticeItem, PlanCode, PostItem, TimetableCourse, UniversityName } from '@/types/komanavi';
 import { fetchPublicUsersByIds } from '@/lib/komanavi/authProfileService';
 import type { RemoteUserAppPrefs } from '@/lib/komanavi/authProfileService';
 import { getUniversityId, getUniversityNameById, isMissingColumnPostgrestError } from '@/lib/komanavi/shared';
 import { nextRealtimeChannelSeq } from '@/lib/komanavi/shared';
 import { listRemoteChatInvitations, acceptRemoteChatInvitation } from '@/lib/komanavi/dmChatService';
+import { BASE_USER_PROFILE_SELECT, EXTENDED_USER_PROFILE_SELECT, VALID_KOMA_PURPOSE_BADGES } from '@/lib/komanavi/workspaceAndRealtimeTypes';
+import type { RemoteMyKomaProfile, RemoteUpdateEventInfo, RemoteUserRow, RemoteWorkspaceSnapshot } from '@/lib/komanavi/workspaceAndRealtimeTypes';
 
-export interface RemoteMyKomaProfile {
-  photos: KomaPhotoItem[];
-  konomiCards: string[];
-  specs: KomaSpecs;
-  gender?: '男性' | '女性' | '非公開';
-  purposeBadge: KomaPurposeBadge;
-  showGender?: boolean;
-  showFaculty: boolean;
-  showGrade: boolean;
-  qa: Array<{ q: string; a: string }>;
-}
-
-export interface RemoteWorkspaceSnapshot {
-  profile: {
-    uni: UniversityName;
-    nickname: string;
-    customPhotoUrl: string | null;
-    faculty: string;
-    year: string;
-    doodleIdx: number;
-    exp: number;
-    permLocation: boolean;
-    permPush: boolean;
-    adFreeContributor: boolean;
-    initialSetupDone: boolean;
-    selectedCampus: CampusName | null;
-    favoriteStations: string[];
-    favoriteLines: string[];
-    firstPeriodReminder: boolean;
-    academicNoticePush: boolean;
-    conveniencePushPrefs: CampusConveniencePushPrefs;
-    appPrefs: RemoteUserAppPrefs | null;
-    verificationTier: VerificationTier;
-    provisionalIntakeYear: number | null;
-    acJpUpgradeDeadline: string | null;
-    provisionalStatus: ProvisionalStatus;
-  } | null;
-  myKomaProfile?: RemoteMyKomaProfile | null;
-  boardDirectory: BoardDirectoryItem[];
-  notices: NoticeItem[];
-  posts: PostItem[];
-  syllabusCourses: SyllabusCourseEntry[];
-  planIds: Partial<Record<PlanCode, string>>;
-  plans: Record<PlanCode, TimetableCourse[]>;
-  dmThreads: DmThread[];
-  komaProfiles: KomaProfile[];
-}
+export type { RemoteMyKomaProfile, RemoteUpdateEventInfo, RemoteWorkspaceSnapshot } from '@/lib/komanavi/workspaceAndRealtimeTypes';
 
 function mapNoticeCategory(category: string, isImportant: boolean, title?: string, campusCode?: string | null): string {
   if (category === 'transit') return isImportant ? '重要 · 交通' : '交通';
@@ -96,44 +52,6 @@ function formatRelativeJa(iso?: string | null): string {
 function formatNoticeTimestampJa(iso?: string | null): string {
   return formatNoticeRelativeDate(iso);
 }
-
-const BASE_USER_PROFILE_SELECT =
-  'university_id, nickname, faculty, grade, doodle_no, avatar_type, custom_photo_key, exp_points, location_sharing_enabled, push_enabled, ad_free_until';
-const EXTENDED_USER_PROFILE_SELECT = `${BASE_USER_PROFILE_SELECT}, initial_setup_done, selected_campus, favorite_stations, favorite_lines, first_period_reminder, academic_notice_push, app_prefs, verification_tier, provisional_intake_year, ac_jp_upgrade_deadline, provisional_status`;
-
-type RemoteUserRow = {
-  university_id: string | null;
-  nickname: string;
-  faculty: string;
-  grade: string;
-  doodle_no: number | null;
-  avatar_type: string | null;
-  custom_photo_key: string | null;
-  exp_points: number | null;
-  location_sharing_enabled: boolean | null;
-  push_enabled: boolean | null;
-  ad_free_until: string | null;
-  initial_setup_done?: boolean | null;
-  selected_campus?: string | null;
-  favorite_stations?: string[] | null;
-  favorite_lines?: string[] | null;
-  first_period_reminder?: boolean | null;
-  academic_notice_push?: boolean | null;
-  app_prefs?: RemoteUserAppPrefs | null;
-  verification_tier?: string | null;
-  provisional_intake_year?: number | null;
-  ac_jp_upgrade_deadline?: string | null;
-  provisional_status?: string | null;
-};
-
-const VALID_KOMA_PURPOSE_BADGES = new Set<KomaPurposeBadge>([
-  '学内交流',
-  'ゼミ・研究仲間',
-  'ごはん・カフェ仲間',
-  'テスト勉強仲間',
-  '趣味・サークル仲間',
-  '空きコマ雑談',
-]);
 
 function mapRemoteMyKomaProfileRow(raw: Record<string, unknown> | null | undefined): RemoteMyKomaProfile | null {
   if (!raw || raw.is_active === false) return null;
@@ -942,12 +860,6 @@ export async function toggleRemoteKomaLike(
   } else {
     await supabase.from('komatomo_likes').delete().eq('from_user_id', fromUserId).eq('to_user_id', toUserId);
   }
-}
-
-export interface RemoteUpdateEventInfo {
-  table?: string;
-  senderId?: string;
-  roomId?: string;
 }
 
 export function subscribeRemoteUpdates(
