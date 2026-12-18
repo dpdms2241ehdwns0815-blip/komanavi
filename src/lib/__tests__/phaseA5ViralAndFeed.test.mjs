@@ -10,7 +10,12 @@ const repoRoot = path.resolve(__dirname, '..', '..', '..');
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (!specifier.startsWith('@/')) return nextResolve(specifier, context);
+    if (!specifier.startsWith('@/')) {
+      if ((specifier === './viralCard/shared' || specifier === './viralCard/editorialSceneRenderer' || specifier === './shared') && context.parentURL?.includes('/src/lib/')) {
+        return nextResolve(`${specifier}.ts`, context);
+      }
+      return nextResolve(specifier, context);
+    }
     const base = path.join(repoRoot, 'src', specifier.slice(2));
     for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) {
       if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
@@ -328,7 +333,9 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.equal(timetablePng.includes('course.credits'), false, 'Course tiles must omit credits from the PNG');
   assert.ok(timetablePng.includes('fitTextWithEllipsis(ctx, room, maxBadgeWidth - horizontalPadding * 2)'), 'Room label must fit its own capsule');
 
-  const viralRenderer = fs.readFileSync(path.join(repoRoot, 'src/lib/viralCardRenderer.ts'), 'utf8');
+  const viralRendererParent = fs.readFileSync(path.join(repoRoot, 'src/lib/viralCardRenderer.ts'), 'utf8');
+  assert.ok(viralRendererParent.includes("from './viralCard/shared'") && viralRendererParent.includes("from './viralCard/editorialSceneRenderer'"));
+  const viralRenderer = viralRendererParent + fs.readFileSync(path.join(repoRoot, 'src/lib/viralCard/shared.ts'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/lib/viralCard/editorialSceneRenderer.ts'), 'utf8');
   assert.ok(viralRenderer.includes('/assets/brand/komanavi-logo.jpg'), 'Share cards must render real brand logo image');
   assert.ok(viralRenderer.includes('saveDataUrlPngSync'), 'Share cards must support synchronous DataURL download for Samsung Internet');
   assert.ok(viralRenderer.includes('getLiveUiFontFamily'), 'Share cards must match exact live UI font family');
@@ -462,7 +469,9 @@ test('Timetable & GPA viral cards unbold Japanese kana while keeping top-left ã‚
   const layoutSrc = fs.readFileSync(path.join(repoRoot, 'src/app/layout.tsx'), 'utf8');
   assert.equal(layoutSrc.includes('fonts.googleapis.com'), false, 'Native UI should not send a visit to Google Fonts');
 
-  const viralSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/viralCardRenderer.ts'), 'utf8');
+  const viralParentSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/viralCardRenderer.ts'), 'utf8');
+  assert.ok(viralParentSrc.includes("export { renderEditorialIphoneScene }"));
+  const viralSrc = viralParentSrc + fs.readFileSync(path.join(repoRoot, 'src/lib/viralCard/editorialSceneRenderer.ts'), 'utf8');
   const headerFnStart = viralSrc.indexOf('function drawEditorialHeader(');
   const headerFnEnd = viralSrc.indexOf('function drawEditorialDynamicIsland(');
   assert.ok(headerFnStart > 0 && headerFnEnd > headerFnStart);

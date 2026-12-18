@@ -9,7 +9,12 @@ const repoRoot = path.resolve(__dirname, '..', '..', '..');
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (!specifier.startsWith('@/')) return nextResolve(specifier, context);
+    if (!specifier.startsWith('@/')) {
+      if ((specifier === './viralCard/shared' || specifier === './viralCard/editorialSceneRenderer' || specifier === './shared') && context.parentURL?.includes('/src/lib/')) {
+        return nextResolve(`${specifier}.ts`, context);
+      }
+      return nextResolve(specifier, context);
+    }
     const base = path.join(repoRoot, 'src', specifier.slice(2));
     for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) {
       if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
@@ -275,7 +280,9 @@ test('Task 2: Share Card Header Safe Exclusion Zone blocks header/badge doodle o
   assert.equal(isInHeaderSafeZone({ x: 890, y: 142, w: 48, h: 48 }, safeNarrow), false, 'Top-right iPhone bezel shoulder must stay completely intact');
   assert.equal(isInHeaderSafeZone({ x: 42, y: 310, w: 36, h: 36 }, safeNarrow), false, 'Side margin doodle below header safe zone must be permitted');
 
-  const rendererSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/viralCardRenderer.ts'), 'utf8');
+  const rendererParent = fs.readFileSync(path.join(repoRoot, 'src/lib/viralCardRenderer.ts'), 'utf8');
+  assert.ok(rendererParent.includes("export { renderEditorialIphoneScene }"));
+  const rendererSrc = rendererParent + fs.readFileSync(path.join(repoRoot, 'src/lib/viralCard/editorialSceneRenderer.ts'), 'utf8');
   const footerIdx = rendererSrc.lastIndexOf('drawEditorialFooterBanner(ctx, W, H, uiFont);');
   const headerIdx = rendererSrc.lastIndexOf('drawEditorialHeader(ctx, W, H, opts.planBadge, opts.logoImg, uiFont);');
   assert.ok(footerIdx > 0 && headerIdx > footerIdx, 'Header and footer must render strictly on top in fixed Z-layer order');
