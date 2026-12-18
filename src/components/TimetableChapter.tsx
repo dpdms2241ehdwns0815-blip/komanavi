@@ -155,7 +155,7 @@ export interface FriendTimetableOption {
   busyKeys: string[];
 }
 
-interface TimetableChapterProps {
+export interface TimetableChapterProps {
   uni: UniversityName;
   faculty?: string;
   year?: string;

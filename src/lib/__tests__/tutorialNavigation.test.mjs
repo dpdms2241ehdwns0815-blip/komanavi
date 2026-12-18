@@ -78,8 +78,10 @@ test('tutorial preserves smooth chapter slide, delayed cross-chapter recovery, 3
   const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
   const timetableParent = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');
   const timetableOverlays = readFileSync(new URL('../../components/timetable/TimetableOverlays.tsx', import.meta.url), 'utf8');
+  const courseDetail = readFileSync(new URL('../../components/timetable/CourseDetailOverlay.tsx', import.meta.url), 'utf8');
   assert.match(timetableParent, /<TimetableOverlays\b/);
-  const timetable = `${timetableParent}\n${timetableOverlays}`;
+  assert.match(timetableOverlays, /<CourseDetailOverlay\b/);
+  const timetable = `${timetableParent}\n${timetableOverlays}\n${courseDetail}`;
   const meta = readFileSync(new URL('../../data/tutorialStepMeta.ts', import.meta.url), 'utf8');
 
   // Chapter track must stay animated during tutorial instead of instant teleport

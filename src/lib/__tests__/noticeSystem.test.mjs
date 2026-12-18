@@ -980,8 +980,10 @@ test('13. Schedule notice reflection excludes 【自動購読】 banners, parses
   assert.ok(timetableActionsSrc.includes('addRemoteTimetableCourse(remotePlanId, updatedCourse)'));
   const ttParent = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
   const ttOverlays = fs.readFileSync(path.join(repoRoot, 'src/components/timetable/TimetableOverlays.tsx'), 'utf8');
+  const courseDetail = fs.readFileSync(path.join(repoRoot, 'src/components/timetable/CourseDetailOverlay.tsx'), 'utf8');
   assert.match(ttParent, /<TimetableOverlays\b/);
-  const ttSrc = `${ttParent}\n${ttOverlays}`;
+  assert.match(ttOverlays, /<CourseDetailOverlay\b/);
+  const ttSrc = `${ttParent}\n${ttOverlays}\n${courseDetail}`;
   assert.ok(ttSrc.includes("c.status === 'makeup'") && ttSrc.includes('補講'));
 });
 
