@@ -81,8 +81,6 @@ type GroupRow = {
   extras?: ClubExtrasData | null;
 };
 
-const japanTime = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' });
-
 type PublicProfileAvatarRow = {
   id: string;
   nickname?: string | null;

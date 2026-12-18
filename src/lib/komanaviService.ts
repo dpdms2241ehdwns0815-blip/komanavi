@@ -96,7 +96,6 @@ import type {
 const STORAGE_KEY = 'komanavi_state_v1';
 const ACTIVE_SCOPE_STORAGE_KEY = 'komanavi_active_state_key_v1';
 let lastRecordedScopeKey: string | null = null;
-export const SEMESTER_CURRENT = getCurrentSemester();
 export { getCurrentSemester };
 
 export function scopedStateKey(userId?: string | null): string {
@@ -318,24 +317,6 @@ export function saveMemberUserPrefs(userId: string | null | undefined, prefs: Re
     window.localStorage.setItem(`${USER_PREFS_STORAGE_PREFIX}${String(userId).trim()}`, JSON.stringify(prefs));
   } catch {
     // Ignore storage quota errors
-  }
-}
-
-export function clearMemberUserPrefs(userId?: string | null): void {
-  if (typeof window === 'undefined') return;
-  try {
-    if (userId) {
-      window.localStorage.removeItem(`${USER_PREFS_STORAGE_PREFIX}${String(userId).trim()}`);
-      return;
-    }
-    for (let i = window.localStorage.length - 1; i >= 0; i--) {
-      const k = window.localStorage.key(i);
-      if (k?.startsWith(USER_PREFS_STORAGE_PREFIX)) {
-        window.localStorage.removeItem(k);
-      }
-    }
-  } catch {
-    // No-op
   }
 }
 
@@ -589,10 +570,6 @@ export function formatSupabaseAuthErrorJa(
     return fallback;
   }
   return trimmed;
-}
-
-function formatSupabaseOtpError(message: string): string {
-  return formatSupabaseAuthErrorJa(message, '認証メールの送信に失敗しました。時間をおいて再度お試しください。');
 }
 
 let lastOtpDeliveryMode: 'edge-resend' | 'supabase-auth' | 'demo' = 'supabase-auth';
@@ -2920,12 +2897,6 @@ export async function acceptRemoteChatInvitation(roomId: string): Promise<boolea
   return !error;
 }
 
-export async function listRemoteCourseReviews(courseId: string) {
-  if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(courseId)) return [];
-  const { data, error } = await supabase.rpc('list_public_course_reviews', { p_course_ids: [courseId] });
-  return error ? [] : (data ?? []);
-}
-
 export async function leaveRemoteChatRoom(roomId: string, userId: string): Promise<boolean> {
   if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId) || !REMOTE_UUID_RE.test(userId)) {
     return false;
@@ -3714,22 +3685,6 @@ export async function applyRemoteOfficialAccount(params: {
     badge_tier: params.badgeTier,
   });
   if (error) throw new Error(error.message);
-}
-
-export async function publishRemoteKonomiCard(label: string, userId: string | null): Promise<void> {
-  if (!isSupabaseConfigured || !supabase) return;
-  await supabase.from('public_konomi_cards').upsert(
-    { label, creator_user_id: userId },
-    { onConflict: 'label', ignoreDuplicates: true }
-  );
-}
-
-export async function submitUniversityUpdateRequest(requestedName: string, requesterEmail?: string): Promise<void> {
-  if (!isSupabaseConfigured || !supabase) return;
-  await supabase.from('university_update_requests').insert({
-    requested_name: requestedName,
-    requester_email: requesterEmail || null,
-  });
 }
 
 export interface LiveUniversityV6 {

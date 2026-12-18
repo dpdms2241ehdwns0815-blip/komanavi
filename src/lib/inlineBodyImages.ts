@@ -9,8 +9,6 @@
  */
 
 export const INLINE_IMAGE_MARKER_RE = /\[\[img:(\d+)\]\]/g;
-const INLINE_IMAGE_LINE_RE = /^\[\[img:(\d+)\]\]$/;
-
 export interface InlineBodyTextSegment {
   type: 'text';
   text: string;
@@ -406,10 +404,6 @@ export function moveInlineImageBlock(
     }
   }
   return normalizeComposerBlocks(list);
-}
-
-export function isSingleInlineImageLine(line: string): boolean {
-  return INLINE_IMAGE_LINE_RE.test(line.trim());
 }
 
 /**

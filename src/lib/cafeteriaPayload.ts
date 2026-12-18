@@ -66,43 +66,6 @@ export const PRIMARY_ALLERGENS: readonly string[] = [
   'ごま',
 ];
 
-export const WEST2_ALLERGEN_ICON_MAP: Record<string, string> = {
-  egg: '卵',
-  milk: '乳',
-  dairy: '乳',
-  wheat: '小麦',
-  soba: 'そば',
-  buckwheat: 'そば',
-  peanut: '落花生',
-  peanuts: '落花生',
-  shrimp: 'えび',
-  prawn: 'えび',
-  crab: 'かに',
-  walnut: 'くるみ',
-  soybean: '大豆',
-  soy: '大豆',
-  chicken: '鶏肉',
-  pork: '豚肉',
-  beef: '牛肉',
-  sesame: 'ごま',
-  salmon: 'さけ',
-  mackerel: 'さば',
-  squid: 'いか',
-  roe: 'いくら',
-  ikura: 'いくら',
-  abalone: 'あわび',
-  orange: 'オレンジ',
-  kiwi: 'キウイ',
-  peach: 'もも',
-  apple: 'りんご',
-  banana: 'バナナ',
-  yam: 'やまいも',
-  gelatin: 'ゼラチン',
-  almond: 'アーモンド',
-  cashew: 'カシューナッツ',
-  matsutake: 'まつたけ',
-};
-
 const HALL_CAMPUS_HINT_RULES: Record<string, Array<{ re: RegExp; campus: string }>> = {
   ritsumei: [
     { re: /ユニオン|リンク|BKC|びわこ/i, campus: 'BKC' },

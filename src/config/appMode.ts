@@ -69,8 +69,6 @@ export function getJstAcademicSemester(now = new Date()): string {
   return `${academicYear}-${month >= 3 && month <= 9 ? 'spring' : 'fall'}`;
 }
 
-export const DEFAULT_CURRENT_SEMESTER = getJstAcademicSemester();
-
 export function getCurrentSemester(): string {
   const raw = (process.env.NEXT_PUBLIC_CURRENT_SEMESTER ?? '').trim();
   return raw || getJstAcademicSemester();

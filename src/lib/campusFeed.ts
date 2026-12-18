@@ -33,15 +33,6 @@ export const CAMPUS_FEED_CATEGORIES: CampusFeedCategory[] = [
   '交流',
 ];
 
-export const ICEBREAKER_PURPOSE_TAGS: IcebreakerPurposeTag[] = [
-  '学食・ランチ',
-  '空きコマカフェ',
-  '試験・レポート',
-  '就活・ES相談',
-  '趣味・サークル',
-  '交流',
-];
-
 export const MAX_DAILY_ICEBREAKERS = 3;
 
 export interface CampusFeedComment {
@@ -533,10 +524,6 @@ export function saveIcebreakerRequests(userId: string, requests: CampusIcebreake
 }
 
 // Keep stored categories intact when combining topics in legacy/DB records.
-export function feedTopic(category: CampusFeedCategory): CampusFeedCategory {
-  return category === '交流' ? '日常・スナップ' : category;
-}
-export const FEED_TOPICS = Array.from(new Set(CAMPUS_FEED_CATEGORIES.map(feedTopic)));
 export const FEED_FILTERS = ['すべて', 'おすすめ', 'フォロー中'] as const;
 export type FeedFilter = typeof FEED_FILTERS[number] | '保存済み';
 

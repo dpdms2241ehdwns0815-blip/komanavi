@@ -67,10 +67,6 @@ export function enqueueOfflineMutation(
   return item;
 }
 
-export function clearOfflineMutationQueue(userId?: string | null): void {
-  saveOfflineMutations(userId, []);
-}
-
 export async function flushOfflineMutations(
   userId: string | null | undefined,
   executor: (item: OfflineMutationItem) => Promise<boolean>

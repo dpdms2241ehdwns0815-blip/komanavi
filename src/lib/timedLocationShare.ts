@@ -143,15 +143,6 @@ export function isNativeTimedLocationSupported(): boolean {
   }
 }
 
-export function hasAcceptedTimedLocationDisclosure(userId: string | null | undefined): boolean {
-  if (typeof window === 'undefined' || !userId) return false;
-  try {
-    return window.localStorage.getItem(DISCLOSURE_KEY_PREFIX + userId) === '1';
-  } catch {
-    return false;
-  }
-}
-
 export function markTimedLocationDisclosureAccepted(userId: string | null | undefined): void {
   if (typeof window === 'undefined' || !userId) return;
   try {

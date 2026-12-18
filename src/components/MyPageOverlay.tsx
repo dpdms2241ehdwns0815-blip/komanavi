@@ -580,7 +580,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       ? [...baseYearOptions, props.year]
       : baseYearOptions;
 
-  const info = UNIS[props.uni] ?? UNIS['立命館大学'];
   const verifiedEmail = props.email.trim();
   const effectiveSupportEmail = verifiedEmail || supportEmail.trim();
   const curDoodle = DOODLE_LIST[props.doodleIdx] ?? DOODLE_LIST[0];

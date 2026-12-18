@@ -22,7 +22,6 @@ export function TransitFavoriteConfirmModal({
   onConfirm,
 }: TransitFavoriteConfirmModalProps) {
   if (!draft) return null;
-  const kindLabel = draft.kind === 'station' ? '利用駅' : '対象路線';
   return (
     <ModalPortal>
       <div

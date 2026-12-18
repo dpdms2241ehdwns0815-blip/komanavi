@@ -27,18 +27,6 @@ function getSafeStorageScope(value?: string | null): string {
   return trimmed ? trimmed.toLowerCase().replace(/[^a-z0-9_-]/g, '_') : 'guest';
 }
 
-export function loadLocalCafeteriaUserPrefs(userId?: string | null): CafeteriaUserPrefs {
-  if (typeof window === 'undefined') return { ...DEFAULT_CAFETERIA_USER_PREFS };
-  try {
-    const scope = getSafeStorageScope(userId);
-    const raw = window.localStorage.getItem(`${LOCAL_CAFETERIA_PREFS_PREFIX}${scope}`);
-    if (!raw) return { ...DEFAULT_CAFETERIA_USER_PREFS };
-    return normalizeCafeteriaUserPrefs(JSON.parse(raw));
-  } catch {
-    return { ...DEFAULT_CAFETERIA_USER_PREFS };
-  }
-}
-
 export function saveLocalCafeteriaUserPrefs(
   userId: string | null | undefined,
   prefs: CafeteriaUserPrefs

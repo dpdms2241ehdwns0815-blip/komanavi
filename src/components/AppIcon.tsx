@@ -563,11 +563,3 @@ export function AppIcon({
   }
 }
 
-export const KOMA_PURPOSE_ICON_MAP: Record<string, AppIconName> = {
-  '学食・ランチ': 'utensils',
-  '空きコマカフェ': 'coffee',
-  '試験・レポート': 'book',
-  '就活・ES相談': 'briefcase',
-  '趣味・サークル': 'target',
-  '交流': 'users',
-};

@@ -1885,36 +1885,6 @@ export function CampusGroupsAndOpenChat({
     );
   };
 
-  const handleSafetyCheckIn = (roomId: string) => {
-    if (remoteUserId && isRemoteGroupUuid(roomId)) {
-      void performRemoteAction('check_in', roomId, { message_id: crypto.randomUUID() }, () => {});
-      return;
-    }
-    const nowIso = new Date().toISOString();
-    const next = groups.map((g) =>
-      g.id === roomId
-        ? {
-            ...g,
-            safetyCheckedIn: true,
-            messages: [
-              ...g.messages,
-              {
-                id: `safe_${Date.now()}`,
-                senderName: '安全チェックイン',
-                senderMeta: 'システム',
-                text: `${myName.trim() || 'あなた'}さんが合流チェックインしました。`,
-                time: 'たった今',
-                createdAtIso: nowIso,
-                msgType: 'system' as const,
-                sysKind: 'safety' as const,
-              },
-            ],
-          }
-        : g
-    );
-    persistLocalOnly(next);
-  };
-
   const handleRateManner = (roomId: string, feedbackId: MannerFeedbackId) => {
     void hapticLight();
     if (remoteUserId && isRemoteGroupUuid(roomId)) {
@@ -2351,61 +2321,6 @@ export function CampusGroupsAndOpenChat({
           }),
         };
       }),
-    }));
-  };
-
-  const handleCreateBoardPost = (
-    room: CampusGroupRoom,
-    input: { category: '自由掲示板' | '参加あいさつ'; body: string; questionPrompt?: string }
-  ) => {
-    const author = myName.trim() || room.myClubProfile?.nickname || 'あなた';
-    const meta = [myFaculty || '在学生', myYear].filter(Boolean).join(' ');
-    const post: ClubBoardPost = {
-      id: `bp_${Date.now()}`,
-      category: input.category,
-      authorName: author,
-      authorMeta: meta,
-      timeLabel: 'たった今',
-      questionPrompt: input.questionPrompt,
-      body: input.body,
-      likes: 0,
-      views: 1,
-      comments: [],
-    };
-    updateClubExtras(room.id, (prev, base) => ({
-      ...prev,
-      boardPosts: [post, ...(prev.boardPosts ?? base.boardPosts ?? [])],
-    }));
-  };
-
-  const handleToggleLikeBoardPost = (room: CampusGroupRoom, postId: string) => {
-    void hapticLight();
-    updateClubExtras(room.id, (prev, base) => ({
-      ...prev,
-      boardPosts: (prev.boardPosts ?? base.boardPosts ?? []).map((p) => {
-        if (p.id !== postId) return p;
-        const nextLiked = !p.likedByMe;
-        return { ...p, likedByMe: nextLiked, likes: Math.max(0, p.likes + (nextLiked ? 1 : -1)) };
-      }),
-    }));
-  };
-
-  const handleAddBoardComment = (room: CampusGroupRoom, postId: string, body: string) => {
-    const author = myName.trim() || room.myClubProfile?.nickname || 'あなた';
-    const meta = [myFaculty || '在学生', myYear].filter(Boolean).join(' ');
-    updateClubExtras(room.id, (prev, base) => ({
-      ...prev,
-      boardPosts: (prev.boardPosts ?? base.boardPosts ?? []).map((p) =>
-        p.id === postId
-          ? {
-              ...p,
-              comments: [
-                ...p.comments,
-                { id: `bc_${Date.now()}`, authorName: author, authorMeta: meta, body, timeLabel: 'たった今' },
-              ],
-            }
-          : p
-      ),
     }));
   };
 

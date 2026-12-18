@@ -109,9 +109,6 @@ export const KOMANAVI_MINCHO_FONT_STACK =
   '"Noto Serif JP Variable", "Noto Serif JP", serif';
 
 export const KOMANAVI_BRAND_FONT_STACK = '"Noto Sans JP Variable", "Noto Sans JP", sans-serif';
-/** @deprecated Use KOMANAVI_BRAND_FONT_STACK. Kept for compatibility with existing imports. */
-export const KOMANAVI_BRAND_SERIF_STACK = KOMANAVI_BRAND_FONT_STACK;
-
 export function getLiveUiFontFamily(): string {
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const bodyFont = window.getComputedStyle(document.body).fontFamily?.trim();
@@ -689,63 +686,6 @@ export function drawRoundedRect(
   ctx.arcTo(x, y + h, x, y, radius);
   ctx.arcTo(x, y, x + w, y, radius);
   ctx.closePath();
-}
-
-/** Paints a clean milky pastel cell with wide chalk brush strokes and a soft hand-drawn crayon rim. */
-export function drawCanvasPastelCrayonCell(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  radius: number,
-  baseColor: string
-): void {
-  const wobble = Math.max(0.8, Math.min(1.6, w * 0.014));
-
-  ctx.save();
-  ctx.fillStyle = baseColor;
-  drawSketchyRoundedRect(ctx, x, y, w, h, radius, wobble);
-  ctx.fill();
-
-  ctx.clip();
-
-  // Clean milky pastel depth (bright top highlight, gentle lower wax tint)
-  const grad = ctx.createLinearGradient(x, y, x + w, y + h);
-  grad.addColorStop(0, 'rgba(255, 255, 255, 0.44)');
-  grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.08)');
-  grad.addColorStop(1, 'rgba(25, 31, 40, 0.035)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(x, y, w, h);
-
-  // Soft wide single-direction white chalk sheen strokes (no cross-hatches or speckles)
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-  ctx.lineCap = 'round';
-  ctx.lineWidth = Math.max(8, Math.min(26, w * 0.16));
-  const strokeOffsets = [0.22, 0.62];
-  for (const ratio of strokeOffsets) {
-    const startX = x + w * ratio;
-    ctx.beginPath();
-    ctx.moveTo(startX, y - h * 0.15);
-    ctx.lineTo(startX - w * 0.24, y + h * 1.15);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // Cute hand-drawn double crayon contour (soft cream inner highlight + warm pencil outline)
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.56)';
-  ctx.lineWidth = 2.2;
-  drawSketchyRoundedRect(ctx, x + 1.4, y + 1.4, Math.max(4, w - 2.8), Math.max(4, h - 2.8), Math.max(1, radius - 1.2), -wobble * 0.7);
-  ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(25, 31, 40, 0.16)';
-  ctx.lineWidth = 1.7;
-  drawSketchyRoundedRect(ctx, x + 0.8, y + 0.8, Math.max(4, w - 1.6), Math.max(4, h - 1.6), Math.max(1, radius - 0.8), wobble);
-  ctx.stroke();
-  ctx.restore();
 }
 
 export function fitTextWithEllipsis(

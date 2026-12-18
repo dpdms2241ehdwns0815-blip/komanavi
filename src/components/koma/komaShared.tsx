@@ -73,61 +73,6 @@ export function StarConnectSvg({ filled = false, className = 'w-3.5 h-3.5' }: { 
   );
 }
 
-export function KomaCardPhotoOverlay({
-  name,
-  ageLabel,
-  faculty,
-  showFaculty,
-}: {
-  name: string;
-  ageLabel: string;
-  faculty?: string;
-  showFaculty: boolean;
-}) {
-  return (
-    <>
-      <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[40%]"
-        style={{
-          background:
-            'linear-gradient(to top, rgba(25, 31, 40, 0.90) 0%, rgba(25, 31, 40, 0.68) 48%, rgba(25, 31, 40, 0.24) 80%, rgba(25, 31, 40, 0) 100%)',
-        }}
-      />
-      <div
-        className="absolute pointer-events-none select-none z-10"
-        style={{
-          bottom: '22px',
-          right: `${KOMA_OVERLAY_STYLE.horizontalPx}px`,
-          textAlign: KOMA_OVERLAY_STYLE.align,
-        }}
-      >
-        <div
-          className="text-[#FFFFFF] leading-tight whitespace-nowrap"
-          style={{
-            fontSize: `${KOMA_OVERLAY_STYLE.nameSizePx}px`,
-            fontWeight: KOMA_OVERLAY_STYLE.fontWeight,
-            textShadow: '0 2px 12px rgba(0,0,0,0.88), 0 1px 3px rgba(0,0,0,0.95)',
-          }}
-        >
-          {name}  {ageLabel}
-        </div>
-        {showFaculty && faculty && (
-          <div
-            className="text-[#FFFFFF] mt-0.5 whitespace-nowrap"
-            style={{
-              fontSize: `${KOMA_OVERLAY_STYLE.facultySizePx}px`,
-              fontWeight: KOMA_OVERLAY_STYLE.fontWeight,
-              textShadow: '0 2px 10px rgba(0,0,0,0.88), 0 1px 2px rgba(0,0,0,0.95)',
-            }}
-          >
-            {faculty}
-          </div>
-        )}
-      </div>
-    </>
-  );
-}
-
 export {
   KNOWN_KOMA_DOODLE_MAP,
   resolveKomaMemberAvatar,

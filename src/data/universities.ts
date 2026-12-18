@@ -420,18 +420,6 @@ export const UNIVERSITY_BY_NAME: Record<string, UniversityMaster> = Object.fromE
 );
 const UNIVERSITY_BY_ID = new Map(UNIVERSITIES.map((u) => [u.id, u]));
 
-const ONBOARDING_FEATURED_IDS = [
-  'utokyo', 'kyoto', 'osaka', 'tohoku', 'nagoya', 'kyushu', 'hokudai', 'isct', 'hitotsubashi', 'kobe',
-  'tsukuba', 'chiba', 'ynu', 'hiroshima', 'tmu', 'okayama',
-  'waseda', 'kanazawa', 'sophia', 'tus', 'icu',
-  'meiji', 'aogaku', 'rikkyo', 'chuo', 'hosei',
-  'doshisha', 'ritsumei', 'kwangaku', 'kansai',
-];
-
-export const ONBOARDING_FEATURED_UNIVERSITIES = ONBOARDING_FEATURED_IDS
-  .map((id) => UNIVERSITY_BY_ID.get(id))
-  .filter((university): university is UniversityMaster => university !== undefined);
-
 export const UNIVERSITY_CATALOG_ID_ALIASES: Record<string, string> = {
   ...Object.fromEntries(
     universityManifest.universities.filter((u) => u.id !== u.db_id).map((u) => [u.id, u.db_id])

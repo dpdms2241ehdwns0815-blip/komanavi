@@ -442,8 +442,8 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   useEffect(() => {
     setProStatus(loadLocalReviewRewardStatus(props.userId));
   }, [props.userId]);
-  const [aiPrompt, setAiPrompt] = useState('');
-  const [aiOutput, setAiOutput] = useState<string | null>(null);
+  const [, setAiPrompt] = useState('');
+  const [, setAiOutput] = useState<string | null>(null);
   const [examTipsRefreshing, setExamTipsRefreshing] = useState(false);
   const [examTipsError, setExamTipsError] = useState<{ code?: string; message: string } | null>(null);
   const [localCourseTipsMap, setLocalCourseTipsMap] = useState<
@@ -1542,8 +1542,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     return readLocalByokGeminiKey();
   }, [props.byokGeminiKey]);
 
-  const hasByokGeminiKey = Boolean(resolvedByokGeminiKey);
-
   const resolvedExamQualityTier: QualityTier = useMemo(() => {
     if (!activeCourse) return 'standard';
     const localHit = localCourseTipsMap[activeCourseCacheKey];
@@ -1669,24 +1667,6 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     props.byokGeminiKey,
     props.tutorialActive,
   ]);
-
-  const buildStructuredPromptForCourse = (modeLabel: string): string => {
-    if (!activeCourse) return '';
-    const evalInfo = linkedCatalog?.evalBreakdown ?? activeCourse.examInfo;
-    const tips = linkedCatalog?.aiStudyTips.join(' / ') ?? activeCourse.reviews.join(' / ');
-    const safeLeft = Math.max(0, 4 - activeCourse.absences);
-    return [
-      `あなたは${props.uni}の成績攻略に詳しい大学生メンターです。`,
-      `以下の講義情報をもとに「${modeLabel}」を作成してください。`,
-      `- 科目: ${activeCourse.name} · ${activeCourse.prof} (${activeCourse.credits}単位)`,
-      `- 評価・試験形式: ${evalInfo}`,
-      `- 出席状況: 欠席${activeCourse.absences}回（残り許容目安 ${safeLeft}回）`,
-      `- 目標評価: ${activeCourse.grade}${activeCourse.actualGrade ? ` / 確定成績: ${activeCourse.actualGrade}` : ''}`,
-      `- 現在のPlan ${props.activePlan}: 合計${totalCredits}/${props.graduationSettings.capLimit}単位 · 試算GPA ${gpa}`,
-      `- シラバス・在学生知見: ${tips || '公開シラバス基準'}`,
-      `出力条件: 1) 最優先アクション 2) 配点に沿った時間配分 3) 目標達成・落単回避チェックリスト`,
-    ].join('\n');
-  };
 
   const getActiveByokKey = () =>
     props.byokGeminiKey?.trim() ||

@@ -3,7 +3,6 @@
 import { isGroupAutoArchived } from '@/lib/campusGroups';
 import { meetupDate } from '@/lib/meetupDate';
 import React, { useRef, useState } from 'react';
-import Image from 'next/image';
 import { getCircleBadgeClass, type CampusGroupRoom, type ClubMeetupSchedule } from '@/lib/campusGroups';
 import { AppIcon } from '@/components/AppIcon';
 import { CachedNextImage } from '@/components/CachedImage';

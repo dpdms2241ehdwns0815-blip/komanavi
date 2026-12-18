@@ -273,13 +273,3 @@ export async function initRevenueCat(appUserID?: string): Promise<void> {
   }
 }
 
-export async function restorePurchasesNative(): Promise<{ ok: boolean }> {
-  const Purchases = await getPurchasesModule();
-  if (!Purchases || !rcConfigured) return { ok: false };
-  try {
-    await Purchases.restorePurchases();
-    return { ok: true };
-  } catch {
-    return { ok: false };
-  }
-}

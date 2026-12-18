@@ -18,14 +18,12 @@ import {
 } from '@/data/seedCore';
 import type {
   AppNotificationItem,
-  CampusCrowdSpot,
   CampusMapData,
   CampusName,
   DmThread,
   FriendNote,
   KomaProfile,
   KomaThread,
-  MiniGatherCard,
   NoticeItem,
   PlanCode,
   PostItem,
@@ -106,8 +104,6 @@ export function getInitialDemoNotices(nowMs = Date.now()): NoticeItem[] {
     },
   ];
 }
-
-export const INITIAL_NOTICES: NoticeItem[] = getInitialDemoNotices();
 
 export const INITIAL_POSTS: PostItem[] = [
   {
@@ -1155,26 +1151,6 @@ export const INITIAL_KOMA_THREADS: KomaThread[] = [
       { id: 'km7', from: 'me', type: 'text', text: 'おすすめの純喫茶どこですか？', time: '09:45', createdAtIso: new Date(Date.now() - 210 * 60_000).toISOString() },
       { id: 'km8', from: 'them', type: 'text', text: '西門から歩いて6分くらいの喫茶店がプリンも珈琲も最高です☕ 今度行きましょ！', time: '10:02', createdAtIso: new Date(Date.now() - 180 * 60_000).toISOString() },
     ],
-  },
-];
-
-export const INITIAL_CAMPUS_CROWD: CampusCrowdSpot[] = [
-  { id: 'cr1', name: '中央図書館', category: '図書館', level: '普通', votes: 14 },
-  { id: 'cr2', name: '第一食堂', category: '学食', level: '混雑', votes: 29 },
-  { id: 'cr3', name: '生協カフェ', category: 'カフェ', level: '余裕', votes: 8 },
-];
-
-export const INITIAL_MINI_GATHERS: MiniGatherCard[] = [
-  {
-    id: 'mg1',
-    campus: '衣笠',
-    authorName: 'はるか',
-    doodleIdx: 26,
-    spot: '生協・購買前カフェ',
-    title: '3限空きコマで課題しつつお茶しませんか',
-    remainingMin: 45,
-    spotsLeft: 2,
-    joined: false,
   },
 ];
 

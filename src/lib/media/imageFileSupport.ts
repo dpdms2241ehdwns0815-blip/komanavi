@@ -25,30 +25,8 @@ function hasHeicContainerBrands(bytes: Uint8Array): boolean {
   return false;
 }
 
-export const UNIVERSAL_IMAGE_EXTENSIONS = [
-  'jpg',
-  'jpeg',
-  'jpe',
-  'jfif',
-  'pjpeg',
-  'pjp',
-  'png',
-  'webp',
-  'gif',
-  'heic',
-  'heif',
-  'hif',
-  'avif',
-  'bmp',
-  'ico',
-  'tif',
-  'tiff',
-] as const;
-
 export const UNIVERSAL_IMAGE_ACCEPT =
   'image/*,.jpg,.jpeg,.jpe,.jfif,.pjpeg,.pjp,.png,.webp,.gif,.heic,.heif,.hif,.avif,.bmp,.ico,.tif,.tiff';
-
-export const CHAT_VISUAL_MEDIA_ACCEPT_ALL = `${UNIVERSAL_IMAGE_ACCEPT},video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v`;
 
 export const UNIVERSAL_IMAGE_EXT_RE = /\.(jpe?g|jpe|jfif|pjpeg|pjp|png|webp|gif|heic|heif|hif|avif|bmp|ico|tiff?)$/i;
 const VIDEO_EXT_RE = /\.(mp4|mov|m4v|webm|mkv|avi|wmv|flv|3gp|ogv)$/i;

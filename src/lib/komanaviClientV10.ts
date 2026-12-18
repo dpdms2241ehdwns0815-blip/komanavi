@@ -2,7 +2,6 @@
 // KomaNavi v10.0 — Production App SDK (Drop-in for Antigravity React/Capacitor)
 //   1. searchCoursesV10(): 0.03s Rakutan/Online/No-Exam/Timetable search via v9 RPC
 //   2. getCourseAiTipsV10(): On-demand Gemini 4 Neon AI tips (Storage 100% raw text)
-//   3. generateExamPlanV10(): D-3 Exam Survival Planner
 // =============================================================================
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -185,18 +184,3 @@ export async function getCourseAiTipsV10(
   };
 }
 
-export async function generateExamPlanV10(
-  supabase: SupabaseClient,
-  courseIds: string[],
-  daysLeft = 3,
-  byokGeminiKey?: string
-) {
-  const guestHeaders = await buildGuestAiHeaders({ client: supabase, requireTurnstile: true });
-  const headers = { ...guestHeaders, ...buildCourseAiTipsInvokeHeaders(byokGeminiKey) };
-  const { data, error } = await supabase.functions.invoke("course-ai-tips", {
-    body: { mode: "exam_planner", courseIds, daysLeft },
-    ...(Object.keys(headers).length > 0 ? { headers } : {}),
-  });
-  if (error) throw error;
-  return data;
-}

@@ -564,7 +564,7 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   const [replyTarget, setReplyTarget] = useState<UnifiedChatMessage | null>(null);
   const [contextMenuMsgId, setContextMenuMsgId] = useState<string | null>(null);
   const [locallyBlockedIds, setLocallyBlockedIds] = useState<string[]>([]);
-  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(props.initialJumpMessageId ?? null);
+  const [, setHighlightedMsgId] = useState<string | null>(props.initialJumpMessageId ?? null);
   const [chatSearchOpen, setChatSearchOpen] = useState(Boolean(props.initialSearchQuery));
   const [chatSearchQuery, setChatSearchQuery] = useState(props.initialSearchQuery ?? '');
 
@@ -1984,7 +1984,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     () => findChatSearchMatchIds(localMessages, chatSearchQuery),
     [localMessages, chatSearchQuery]
   );
-  const searchMatchSet = React.useMemo(() => new Set(searchMatchIds), [searchMatchIds]);
   const [activeSearchIdx, setActiveSearchIdx] = useState(0);
 
   const blockedUserSet = React.useMemo(

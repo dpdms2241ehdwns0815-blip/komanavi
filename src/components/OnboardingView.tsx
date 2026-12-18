@@ -440,7 +440,6 @@ export function OnboardingView(props: OnboardingViewProps) {
   const selectedUniversity = getSupportedUniversity(props.uni);
   const universityDomain = selectedUniversity?.domain ?? '';
   const visibleUnis = getOnboardingUniversities(uniQuery);
-  const isSearchingUni = Boolean(uniQuery.trim());
   const parsedAdmissionYear = isFreshmanTrack ? PROVISIONAL_INTAKE_YEAR : Number(admissionYear);
   const hasValidAdmissionSelection =
     (isFreshmanTrack || ADMISSION_YEAR_OPTIONS.some((year) => year === parsedAdmissionYear)) &&

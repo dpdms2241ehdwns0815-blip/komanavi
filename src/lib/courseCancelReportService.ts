@@ -313,12 +313,6 @@ export async function submitCourseCancelReport(params: {
   return { ok: true };
 }
 
-export function mapReportTypeToCourseNoticeStatus(reportType: CourseCancelReportType): 'cancelled' | 'makeup' | null {
-  if (reportType === 'cancelled') return 'cancelled';
-  if (reportType === 'makeup') return 'makeup';
-  return null;
-}
-
 export function formatCourseReportLabel(reportType: CourseCancelReportType): string {
   if (reportType === 'cancelled') return '休講';
   if (reportType === 'makeup') return '補講';

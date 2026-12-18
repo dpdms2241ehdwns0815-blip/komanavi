@@ -188,16 +188,6 @@ export const CIRCLE_BADGE_OPTIONS: Array<{ tone: CircleBadgeTone; label: string;
   { tone: 'neutral', label: 'グレー', sample: 'サークル', cls: 'crayon-neutral-badge' },
 ];
 
-export const CIRCLE_BADGE_PRESETS: CircleBadgeConfig[] = [
-  { label: '大学公認', tone: 'blue' },
-  { label: '新歓中', tone: 'green' },
-  { label: '文化系', tone: 'yellow' },
-  { label: '体育会', tone: 'amber' },
-  { label: 'ゼミ・研究', tone: 'purple' },
-  { label: '制作・テック', tone: 'blue' },
-  { label: '学生団体', tone: 'neutral' },
-];
-
 export function getCircleBadgeClass(tone?: CircleBadgeTone): string {
   switch (tone) {
     case 'blue':
@@ -1080,20 +1070,6 @@ export function isGroupAutoArchived(group: CampusGroupRoom, nowMs: number = Date
 function getGroupArchiveTime(group: CampusGroupRoom): number {
   return group.autoArchiveAt ? Date.parse(group.autoArchiveAt)
     : Date.parse(group.createdAt) + Math.max(1, group.autoArchiveHours || 24) * 3_600_000;
-}
-
-export function formatArchiveStatus(group: CampusGroupRoom, nowMs: number = Date.now()): string {
-  if (group.archived) return '運営終了（閲覧専用）';
-  if (group.recruitmentClosed) return '新規募集終了';
-  if (group.isPersistentClub || group.autoArchiveHours === 0) {
-    const schCount = (group.schedules ?? []).filter((s) => s.status === 'open').length;
-    return schCount > 0 ? `グループ · 予定${schCount}件` : 'グループ';
-  }
-  if (isGroupAutoArchived(group, nowMs)) return 'アーカイブ済み（閲覧専用）';
-  const archiveTime = getGroupArchiveTime(group);
-  if (Number.isNaN(archiveTime)) return `${group.autoArchiveHours}h後に自動アーカイブ`;
-  const remainHours = Math.max(1, Math.ceil((archiveTime - nowMs) / 3_600_000));
-  return remainHours <= 24 ? `残り約${remainHours}hで自動アーカイブ` : `${Math.ceil(remainHours / 24)}日後に自動アーカイブ`;
 }
 
 export function loadClubExtrasMap(universityName: string): Record<string, ClubExtrasData> {

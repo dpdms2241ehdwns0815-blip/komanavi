@@ -186,15 +186,6 @@ export const KOMA_QA_PROMPTS = [
 
 export const FLEA_MEETUP_SPOTS = ['正門前', '図書館エントランス', '生協・購買前', '中央ラウンジ'] as const;
 
-export const UNIVERSAL_STATUS_NOTE_PRESETS = [
-  'いま暇してる',
-  '作業・勉強集中モード',
-  '誰かおしゃべりしよ',
-  'ごはん・カフェ行きたい',
-  '眠い…ちょっと休憩中',
-  '移動中・お散歩なう',
-] as const;
-
 export const PREFECTURES_47 = [
   '北海道', '青森県', '岩手県', '宮城県', '秋田県', '山形県', '福島県',
   '茨城県', '栃木県', '群馬県', '埼玉県', '千葉県', '東京都', '神奈川県',
@@ -203,13 +194,6 @@ export const PREFECTURES_47 = [
   '鳥取県', '島根県', '岡山県', '広島県', '山口県',
   '徳島県', '香川県', '愛媛県', '高知県',
   '福岡県', '佐賀県', '長崎県', '熊本県', '大分県', '宮崎県', '鹿児島県', '沖縄県', '海外',
-] as const;
-
-export const MBTI_OPTIONS = [
-  'INTJ', 'INTP', 'ENTJ', 'ENTP',
-  'INFJ', 'INFP', 'ENFJ', 'ENFP',
-  'ISTJ', 'ISFJ', 'ESTJ', 'ESFJ',
-  'ISTP', 'ISFP', 'ESTP', 'ESFP', '未設定',
 ] as const;
 
 /**

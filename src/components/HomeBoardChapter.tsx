@@ -131,7 +131,6 @@ import { enqueueImageTask, type MediaQualityMode } from '@/lib/media/imageProces
 import {
   blobToDataUrl,
   confirmUploadedMediaAsset,
-  isMediaWorkerConfigured,
   markUploadedMediaAssetDeleted,
   uploadGuestBoardImage,
   uploadImageHybrid,
@@ -1356,12 +1355,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       Boolean(p.authorId && blockedSet.has(p.authorId)),
     [blockedPostIdSet, blockedSet]
   );
-  const officialBoardSet = useMemo(() => new Set<string>(OFFICIAL_BOARDS), []);
-  const isMinorBoardName = (boardName: string): boolean => {
-    const dirEntry = props.boardDirectory.find((b) => b.name === boardName);
-    if (dirEntry) return Boolean(dirEntry.minor);
-    return !officialBoardSet.has(boardName);
-  };
   const rankBadge = formatRankTopBadge(props.exp, props.uni, props.peerDriftPts ?? 0);
   const searchableBoards = useMemo(() => {
     const directory = new Map(props.boardDirectory.map((board) => [board.name, board]));

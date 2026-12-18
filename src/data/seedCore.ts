@@ -18,8 +18,6 @@ import type {
 export const IS_DEMO_SEED_ENABLED: boolean =
   process.env.NEXT_PUBLIC_ENABLE_DEMO_SEED === 'true';
 
-export const DEMO_MINOR_BOARD_IDS = new Set(['b9', 'b10']);
-
 export function getInitialBoardDirectory(allowDemo = IS_DEMO_SEED_ENABLED): BoardDirectoryItem[] {
   if (allowDemo) {
     return [
@@ -118,25 +116,6 @@ export function mergeQaDemoById<T extends { id: string }>(primary: T[], fallback
   const seen = new Set(primary.map((item) => item.id));
   const additions = fallbackDemo.filter((item) => !seen.has(item.id));
   return additions.length > 0 ? [...primary, ...additions] : primary;
-}
-
-export function mergeQaCampusPins(
-  campuses: Record<CampusName, CampusMapData>,
-  demoCampuses: Record<CampusName, CampusMapData>
-): Record<CampusName, CampusMapData> {
-  const next: Record<string, CampusMapData> = {};
-  for (const [k, val] of Object.entries(campuses)) {
-    const demoEntry = demoCampuses[k];
-    if (!demoEntry || !Array.isArray(demoEntry.pins) || demoEntry.pins.length === 0) {
-      next[k] = val;
-      continue;
-    }
-    next[k] = {
-      ...val,
-      pins: mergeQaDemoById(val.pins ?? [], demoEntry.pins),
-    };
-  }
-  return next;
 }
 
 export function isDemoMapPinId(pinId: string): boolean {

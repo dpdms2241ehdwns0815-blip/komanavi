@@ -3,7 +3,6 @@
 import { App } from '@capacitor/app';
 import { Clipboard } from '@capacitor/clipboard';
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { logSafeError } from '@/lib/safeLogger';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { getClassHours } from '@/data/classHours';

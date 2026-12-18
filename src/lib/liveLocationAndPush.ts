@@ -760,33 +760,6 @@ export async function unregisterNativePushToken(userId?: string | null): Promise
   }
 }
 
-/**
- * Native In-App Purchase bridge (RevenueCat / StoreKit / Google Play Billing).
- * Records verified transaction receipts into `public.iap_receipts`.
- */
-export async function recordLikePackPurchase(params: {
-  userId: string;
-  productId: string;
-  likesGranted: number;
-  transactionId?: string;
-}): Promise<{ ok: boolean }> {
-  if (!isSupabaseConfigured || !supabase) return { ok: true };
-  const platform = Capacitor.getPlatform() === 'ios' ? 'ios' : 'android';
-  const txId = params.transactionId || `tx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  try {
-    const { error } = await supabase.from('iap_receipts').insert({
-      user_id: params.userId,
-      platform,
-      product_id: params.productId,
-      transaction_id: txId,
-      likes_granted: params.likesGranted,
-    });
-    return { ok: !error };
-  } catch {
-    return { ok: false };
-  }
-}
-
 export function subscribeCampusLocationPings(
   universityId: string,
   campusName: string,

@@ -822,7 +822,6 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     { topColor: '#191F28', bottomColor: '#191F28', dark: true },
     { topColor: '#191F28', bottomColor: '#191F28', dark: true }
   );
-  const myYearNum = Number(props.myYear.match(/^(\d)/)?.[1] ?? '3');
   const blockedSet = useMemo(() => new Set(props.blockedUserIds ?? []), [props.blockedUserIds]);
   const unreadCount = props.threads.filter(
     (t) => t.unread && !blockedSet.has(t.profileId) && !mutedKthIds.includes(t.id) && !deletedKthIds.includes(t.id)

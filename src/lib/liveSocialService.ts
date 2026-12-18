@@ -773,19 +773,6 @@ export async function upsertMyStatusNoteRemote(params: {
   }
 }
 
-export async function markStatusNoteReadRemote(noteId: string, readerId: string): Promise<void> {
-  if (!isSupabaseConfigured || !supabase || !UUID_RE.test(noteId) || !UUID_RE.test(readerId)) return;
-  try {
-    await supabase.from('status_note_reads').upsert({
-      note_id: noteId,
-      reader_id: readerId,
-      read_at: new Date().toISOString(),
-    });
-  } catch {
-    // ignore
-  }
-}
-
 export async function syncUserRankExpRemote(params: {
   userId: string;
   universityId: string;

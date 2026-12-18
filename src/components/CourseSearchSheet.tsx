@@ -249,7 +249,7 @@ export function CourseSearchSheet({
   >({});
   const [inlineReviewSummary, setInlineReviewSummary] = useState<InlineReviewAiSummary | null>(null);
   const [collectiveSignal, setCollectiveSignal] = useState<CourseExamSignalAggregate | null>(null);
-  const [byokToolRunning, setByokToolRunning] = useState<ByokExclusiveToolId | null>(null);
+  useState<ByokExclusiveToolId | null>(null);
   const [byokToolOutput, setByokToolOutput] = useState<{ title: string; text: string; model?: string } | null>(null);
   const autoRequestedIdsRef = useRef<Set<string>>(new Set());
   const university = getSupportedUniversity(uni);
@@ -454,7 +454,7 @@ export function CourseSearchSheet({
   );
 
   const [workerMatchedCodes, setWorkerMatchedCodes] = useState<string[] | null>(null);
-  const [workerSearchMeta, setWorkerSearchMeta] = useState<{ tookMs: number; engine: 'worker' | 'main-thread' } | null>(null);
+  const [, setWorkerSearchMeta] = useState<{ tookMs: number; engine: 'worker' | 'main-thread' } | null>(null);
 
   // Pre-warm Web Worker inverted index off the main thread AFTER first paint (skip delay when query/filter is active)
   useEffect(() => {
@@ -645,7 +645,6 @@ export function CourseSearchSheet({
     return readLocalByokGeminiKey();
   }, [byokApiKey]);
 
-  const hasByokGeminiKey = Boolean(resolvedByokGeminiKey);
   const isMasterUser = Boolean(isAdminUser);
 
   const resolvedActiveQualityTier: QualityTier = React.useMemo(() => {

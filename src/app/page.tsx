@@ -3,7 +3,6 @@
 import { CampusIcon } from '@/components/ui/CampusIcon';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import dynamic from 'next/dynamic';
@@ -12,7 +11,6 @@ import {
   getRankForExp,
   normalizeGradeForUni,
 } from '@/data/constants';
-import { type CourseCatalogItem } from '@/data/courseCatalog';
 import {
   closeAllOverlays,
   isOverlaySwipeBlocked,
@@ -67,7 +65,6 @@ import {
 import { FIRST_RELEASE_FEATURE_FLAGS, isAdsEnabled } from '@/config/appMode';
 import {
   getActiveDailyFreeRequestLimit,
-  saveLocalTalkRequestBalance,
 } from '@/lib/iapService';
 import { getSupportedUniversity, getUniversityMeta } from '@/data/universities';
 import { normalizeFacultyForUniversity, resolveCampusForFaculty } from '@/data/universityFaculties';
@@ -142,7 +139,6 @@ import { resolveChapterSystemBarTheme, setBaseSystemBarTheme } from '@/lib/syste
 import { reconcileThreadReadState } from '@/lib/unreadState';
 import { getSemesterCapForStudent } from '@/data/universities';
 import {
-  enqueueOfflineMutation,
   flushOfflineMutations,
   usePendingOfflineSyncCount,
 } from '@/lib/offlineSyncQueue';
@@ -242,15 +238,8 @@ const NotificationInboxModal = dynamic(
   { ssr: false }
 );
 import {
-  DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS,
-  type CampusName,
-  type ChatMessage,
-  type CircleBadgeConfig,
-  type DmThreadMember,
   type FontPresetId,
-  type GraduationSettings,
   type PlanCode,
-  type SemesterArchiveRecord,
   type TimetableCourse,
   type UniversityName,
 } from '@/types/komanavi';
@@ -260,7 +249,6 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 function KomaNaviAppPageInner() {
   useEffect(subscribeVisualViewportHeight, []);
 
-  const router = useRouter();
   const [onboarded, setOnboarded] = useState(false);
   const [homeSearchOpen, setHomeSearchOpen] = useState(false);
   const {
@@ -283,7 +271,7 @@ function KomaNaviAppPageInner() {
     conveniencePushPrefs, setConveniencePushPrefs,
     cafeteriaPrefs, setCafeteriaPrefs,
     officialAccountVerified, setOfficialAccountVerified,
-    userStrikes, setUserStrikes,
+    userStrikes,
     exp, setExp,
     peerDriftPts, setPeerDriftPts,
     lastRankDelta, setLastRankDelta,
@@ -628,9 +616,6 @@ function KomaNaviAppPageInner() {
     dmWatermarks,
     komaWatermarks,
     dmPrefs,
-    komaPrefs,
-    dmReadGuardRef,
-    komaReadGuardRef,
     dmWatermarksRef,
     komaWatermarksRef,
     dmPrefsRef,
@@ -2577,7 +2562,6 @@ function KomaNaviAppPageInner() {
     showToast,
   });
 
-  const hasUnreadDm = unreadSummary.hasUnreadMessages;
   const hasUnreadKoma = unreadSummary.hasUnreadKoma;
   const syncStatusLabel = remoteSynced
     ? 'オンライン同期済'

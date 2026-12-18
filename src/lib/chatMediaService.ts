@@ -618,37 +618,6 @@ export async function getChatMediaSignedUrl(
   }
 }
 
-export async function consumeChatMediaViewRemote(messageId: string): Promise<{
-  allowed: boolean;
-  viewCount?: number;
-  maxViews?: number | null;
-}> {
-  if (
-    !isSupabaseConfigured ||
-    !supabase ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(messageId)
-  ) {
-    return { allowed: true };
-  }
-
-  try {
-    const { data, error } = await supabase.rpc('consume_chat_media_view_v10', {
-      p_message_id: messageId,
-    });
-    if (error || !data || typeof data !== 'object') {
-      return { allowed: true };
-    }
-    const row = data as { allowed?: boolean; view_count?: number; max_views?: number | null };
-    return {
-      allowed: row.allowed !== false,
-      viewCount: row.view_count,
-      maxViews: row.max_views,
-    };
-  } catch {
-    return { allowed: true };
-  }
-}
-
 export function formatFileSizeLabel(bytes?: number): string {
   if (!bytes || bytes <= 0) return '0 KB';
   if (bytes < 1024) return `${bytes} B`;
