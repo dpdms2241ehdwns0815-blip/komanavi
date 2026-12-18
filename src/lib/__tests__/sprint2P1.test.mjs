@@ -69,7 +69,7 @@ test('[Sprint2 Track 1] Guest re-entry restores existingGuest.plans into React s
   const overlaysSrc = readRepoFile('src/components/AppOverlaysHost.tsx');
   const authHookSrc = readRepoFile('src/hooks/useAuthSession.ts');
   const routineSrc = readRepoFile('src/hooks/useCourseRoutine.ts');
-  const svcSrc = readRepoFile('src/lib/komanaviService.ts') + readRepoFile('src/lib/komanavi/shared.ts') + readRepoFile('src/lib/komanavi/workspaceAndRealtimeService.ts') + readRepoFile('src/lib/komanavi/workspaceService.ts') + readRepoFile('src/lib/komanavi/authProfileService.ts');
+  const svcSrc = readRepoFile('src/lib/komanaviService.ts') + readRepoFile('src/lib/komanavi/shared.ts') + readRepoFile('src/lib/komanavi/workspaceAndRealtimeService.ts') + readRepoFile('src/lib/komanavi/workspaceService.ts') + readRepoFile('src/lib/komanavi/authProfileService.ts') + readRepoFile('src/lib/komanavi/authSettingsService.ts');
 
   // Guest re-entry hydrates React plans & activePlan
   assert.ok(pageSrc.includes('<AppOverlaysHost'));
