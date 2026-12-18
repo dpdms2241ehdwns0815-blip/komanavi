@@ -7,11 +7,12 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { unregisterNativePushToken } from '@/lib/liveLocationAndPush';
 import { clearPublicImageCache } from '@/lib/media/publicImageCache';
 import { closeDeviceGalleryDb } from '@/lib/deviceGallery';
-import type { CafeteriaUserPrefs } from '@/lib/cafeteriaPayload';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
 import { isVerifiedAdminAccount } from '@/lib/freshmanAdmission';
-import type { AccountRoleMode, BoardDirectoryItem, ByokAiProvider, CampusConveniencePushPrefs, CampusMapData, CampusName, DmThread, FontPresetId, GraduationSettings, KomaPhotoItem, KomaProfile, KomaPurposeBadge, KomaSpecs, KomaThread, MapRadiusMeters, PlanCode, PostItem, SemesterArchiveRecord, ThemeMode, TimetableCourse, UniversityName } from '@/types/komanavi';
+import type { UniversityName } from '@/types/komanavi';
 import { getUniversityId, isMissingColumnPostgrestError } from '@/lib/komanavi/shared';
+import type { PersistedAppState, RemoteUserAppPrefs, RemoteUserSettingsPatch, SameUniversityPublicProfile } from '@/lib/komanavi/authProfileTypes';
+export type { PersistedAppState, RemoteUserAppPrefs, RemoteUserSettingsPatch, SameUniversityPublicProfile } from '@/lib/komanavi/authProfileTypes';
 
 const STORAGE_KEY = 'komanavi_state_v1';
 const ACTIVE_SCOPE_STORAGE_KEY = 'komanavi_active_state_key_v1';
@@ -20,90 +21,6 @@ let lastRecordedScopeKey: string | null = null;
 export function scopedStateKey(userId?: string | null): string {
   const clean = (userId || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
   return clean ? `${STORAGE_KEY}_${clean}` : STORAGE_KEY;
-}
-
-export interface PersistedAppState {
-  onboarded: boolean;
-  uni: UniversityName;
-  email: string;
-  doodleIdx: number;
-  customPhotoUrl: string | null;
-  nickname: string;
-  faculty: string;
-  year: string;
-  permPush: boolean;
-  permLocation: boolean;
-  permStorage?: boolean;
-  permClipboard?: boolean;
-  permCamera?: boolean;
-  permMicrophone?: boolean;
-  permCalendar?: boolean;
-  firstPeriodReminder?: boolean;
-  academicNoticePush?: boolean;
-  convenienceNoticePush?: CampusConveniencePushPrefs;
-  cafeteriaPrefs?: CafeteriaUserPrefs;
-  mapRadiusMeters?: MapRadiusMeters;
-  fontId: FontPresetId;
-  themeMode?: ThemeMode;
-  accountRoleMode?: AccountRoleMode;
-  exp: number;
-  peerDriftPts?: number;
-  purchasedLikes?: number;
-  byokAiProvider?: ByokAiProvider;
-  boardDirectory: BoardDirectoryItem[];
-  posts: PostItem[];
-  activePlan: PlanCode;
-  enabledPlans?: PlanCode[];
-  plans: Record<PlanCode, TimetableCourse[]>;
-  semesterArchives?: SemesterArchiveRecord[];
-  graduationSettings?: GraduationSettings;
-  strikes?: number;
-  accountRoleVerifiedAt?: string;
-  myNote: string;
-  myNoteRemaining: number;
-  myNoteExpiresAt?: string | null;
-  readNoteIds?: string[];
-  tutorialSeen?: boolean;
-  dismissedTips?: string[];
-  blockedAuthors?: string[];
-  officialAccountVerified?: boolean;
-  publicKonomiCards?: string[];
-  myPrivateCustomCards?: string[];
-  komaPurposeBadge?: KomaPurposeBadge;
-  dailyLikesUsed?: number;
-  komaGenderSelf?: '男性' | '女性' | '非公開';
-  komaShowGender?: boolean;
-  komaShowFaculty?: boolean;
-  komaShowGrade?: boolean;
-  dmThreads: DmThread[];
-  selectedCampus: CampusName;
-  campusData: Record<CampusName, CampusMapData>;
-  komaProfiles: KomaProfile[];
-  komaThreads: KomaThread[];
-  myKonomiCards?: string[];
-  mySpecs?: KomaSpecs;
-  myPhotos?: KomaPhotoItem[];
-}
-
-export interface RemoteUserAppPrefs {
-  faculty?: string;
-  year?: string;
-  selectedCampus?: CampusName | null;
-  firstPeriodReminder?: boolean;
-  academicNoticePush?: boolean;
-  convenienceNoticePush?: CampusConveniencePushPrefs;
-  cafeteriaPrefs?: CafeteriaUserPrefs;
-  themeMode?: ThemeMode;
-  fontId?: FontPresetId;
-  accountRoleMode?: AccountRoleMode;
-  activePlan?: PlanCode;
-  enabledPlans?: PlanCode[];
-  tutorialSeen?: boolean;
-  tutorialCompletedSteps?: string[];
-  dismissedTips?: string[];
-  mapRadiusMeters?: MapRadiusMeters;
-  graduationSettings?: GraduationSettings;
-  semesterArchives?: SemesterArchiveRecord[];
 }
 
 export function loadPersistedState(userId?: string | null): Partial<PersistedAppState> | null {
@@ -899,25 +816,6 @@ export async function upsertRemoteProfile(params: {
   return error ? { ok: false, error: formatSupabaseAuthErrorJa(error.message, 'プロフィールの保存に失敗しました。') } : { ok: true };
 }
 
-export type RemoteUserSettingsPatch = Partial<{
-  nickname: string;
-  avatar_type: string | null;
-  custom_photo_key: string | null;
-  faculty: string;
-  grade: string;
-  doodle_no: number;
-  location_sharing_enabled: boolean;
-  push_enabled: boolean;
-  ad_free_until: string | null;
-  initial_setup_done: boolean;
-  selected_campus: string | null;
-  favorite_stations: string[];
-  favorite_lines: string[];
-  first_period_reminder: boolean;
-  academic_notice_push: boolean;
-  app_prefs: RemoteUserAppPrefs;
-}>;
-
 const BASE_USER_SETTING_KEYS = new Set([
   'nickname',
   'avatar_type',
@@ -989,16 +887,6 @@ export async function saveRemoteIdentityProfile(params: {
   if (error) return { ok: false, error: formatSupabaseAuthErrorJa(error.message, 'プロフィール同期に失敗しました。') };
   return { ok: false, error: 'プロフィールが保存されませんでした。再度ログインしてお試しください。' };
 }
-
-export type SameUniversityPublicProfile = {
-  id: string;
-  nickname: string;
-  faculty?: string | null;
-  grade?: string | null;
-  doodle_no?: number | null;
-  custom_photo_key?: string | null;
-  exp_points?: number | null;
-};
 
 async function querySameUniversityPublicProfiles(
   userIds: string[] | null
