@@ -8,6 +8,7 @@ import {
   type QualityTier,
 } from '@/lib/aiModelPolicy';
 import { buildGuestAiHeaders } from './guestSession';
+import { buildOpenAiUserContent } from './aiPromptService';
 import type { ByokAiProvider } from '@/types/komanavi';
 import {
   COURSE_TIPS_CACHE_KEY,
@@ -433,37 +434,37 @@ function isPlainTextAttachment(mimeType: string, name: string): boolean {
   );
 }
 
-async function transcribeOpenAiAudio(
-  apiKey: string,
-  att: ByokMediaAttachment,
-  timeoutMs: number
-): Promise<string | null> {
-  const parsed = parseDataUrlParts(att.dataUrl);
-  if (!parsed) return null;
-  try {
-    const bin = atob(parsed.base64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
-    const blob = new Blob([bytes], { type: parsed.mimeType });
-    const form = new FormData();
-    form.append('file', blob, att.name || 'voice.webm');
-    form.append('model', 'whisper-1');
-    form.append('language', 'ja');
-    const resp = await fetchWithTimeout(
-      'https://api.openai.com/v1/audio/transcriptions',
-      {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}` },
-        body: form,
-      },
-      timeoutMs
-    );
-    if (!resp.ok) return null;
-    const json = (await resp.json()) as { text?: string };
-    return json.text?.trim() || null;
-  } catch {
-    return null;
+function buildGeminiUserParts(
+  userPrompt: string,
+  attachments: ByokMediaAttachment[]
+): Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> {
+  const geminiInlineParts: Array<{ inlineData: { mimeType: string; data: string } }> = [];
+  const textNotes: string[] = [];
+
+  for (const att of attachments) {
+    const parsed = parseDataUrlParts(att.dataUrl);
+    if (!parsed) continue;
+    if (
+      parsed.mimeType.startsWith('image/') ||
+      parsed.mimeType.startsWith('audio/') ||
+      parsed.mimeType.startsWith('video/') ||
+      parsed.mimeType === 'application/pdf'
+    ) {
+      geminiInlineParts.push({
+        inlineData: { mimeType: parsed.mimeType, data: parsed.base64 },
+      });
+    } else if (isPlainTextAttachment(parsed.mimeType, att.name)) {
+      const textBody = decodeBase64Utf8Preview(parsed.base64);
+      if (textBody) textNotes.push(`【添付ファイル (${att.name})】\n${textBody}`);
+    } else {
+      textNotes.push(`【添付ファイル: ${att.name} (${parsed.mimeType})】`);
+    }
   }
+
+  const combinedGeminiPrompt =
+    textNotes.length > 0 ? `${userPrompt}\n\n${textNotes.join('\n\n')}` : userPrompt;
+
+  return [{ text: combinedGeminiPrompt }, ...geminiInlineParts];
 }
 
 export async function callUserByokAi(params: {
@@ -488,43 +489,13 @@ export async function callUserByokAi(params: {
 
   try {
     if (params.provider === 'openai') {
-      const promptExtras: string[] = [];
-      const imageParts: Array<{ type: 'image_url'; image_url: { url: string } }> = [];
-
-      for (const att of attachments) {
-        const parsed = parseDataUrlParts(att.dataUrl);
-        if (att.mediaType === 'image' && parsed?.mimeType.startsWith('image/')) {
-          imageParts.push({ type: 'image_url', image_url: { url: att.dataUrl } });
-        } else if (att.mediaType === 'audio') {
-          const transcript = await transcribeOpenAiAudio(key, att, timeoutMs);
-          if (transcript) {
-            promptExtras.push(`【録音音声文字起こし (${att.name})】\n${transcript}`);
-          } else {
-            promptExtras.push(`【音声添付: ${att.name}（音声認識を取得できなかったため、質問文の範囲で回答してください）】`);
-          }
-        } else if (parsed && isPlainTextAttachment(parsed.mimeType, att.name)) {
-          const textBody = decodeBase64Utf8Preview(parsed.base64);
-          promptExtras.push(
-            textBody
-              ? `【添付テキスト (${att.name})】\n${textBody}`
-              : `【添付ファイル: ${att.name}】`
-          );
-        } else {
-          promptExtras.push(
-            `【添付ファイル: ${att.name} (${att.mimeType}) ※OpenAI APIではPDF/動画の直接読取非対応のため、必要な箇所はテキスト入力または画像化してお試しください】`
-          );
-        }
-      }
-
-      const combinedPrompt =
-        promptExtras.length > 0
-          ? `${params.userPrompt}\n\n${promptExtras.join('\n\n')}`
-          : params.userPrompt;
-
-      const userContent =
-        imageParts.length > 0
-          ? [{ type: 'text', text: combinedPrompt }, ...imageParts]
-          : combinedPrompt;
+      const userContent = await buildOpenAiUserContent(
+        params.userPrompt,
+        attachments,
+        key,
+        timeoutMs,
+        fetchWithTimeout
+      );
 
       const canStreamOpenAi = Boolean(params.onDelta && !params.jsonMode);
       const resp = await fetchWithTimeout(
@@ -564,31 +535,7 @@ export async function callUserByokAi(params: {
       return { ok: false, error: json.error?.message ?? `OpenAI HTTP ${resp.status} から有効な応答を取得できませんでした` };
     }
 
-    const geminiInlineParts: Array<{ inlineData: { mimeType: string; data: string } }> = [];
-    const textNotes: string[] = [];
-
-    for (const att of attachments) {
-      const parsed = parseDataUrlParts(att.dataUrl);
-      if (!parsed) continue;
-      if (
-        parsed.mimeType.startsWith('image/') ||
-        parsed.mimeType.startsWith('audio/') ||
-        parsed.mimeType.startsWith('video/') ||
-        parsed.mimeType === 'application/pdf'
-      ) {
-        geminiInlineParts.push({
-          inlineData: { mimeType: parsed.mimeType, data: parsed.base64 },
-        });
-      } else if (isPlainTextAttachment(parsed.mimeType, att.name)) {
-        const textBody = decodeBase64Utf8Preview(parsed.base64);
-        if (textBody) textNotes.push(`【添付ファイル (${att.name})】\n${textBody}`);
-      } else {
-        textNotes.push(`【添付ファイル: ${att.name} (${parsed.mimeType})】`);
-      }
-    }
-
-    const combinedGeminiPrompt =
-      textNotes.length > 0 ? `${params.userPrompt}\n\n${textNotes.join('\n\n')}` : params.userPrompt;
+    const geminiUserParts = buildGeminiUserParts(params.userPrompt, attachments);
 
     const res = await postGeminiWithFallback(
       key,
@@ -596,7 +543,7 @@ export async function callUserByokAi(params: {
         systemInstruction: { parts: [{ text: params.systemPrompt }] },
         contents: [
           {
-            parts: [{ text: combinedGeminiPrompt }, ...geminiInlineParts],
+            parts: geminiUserParts,
           },
         ],
         generationConfig: {
