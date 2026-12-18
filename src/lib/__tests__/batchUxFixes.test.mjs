@@ -60,13 +60,15 @@ test('ChatInviteModal renders KakaoTalk two-step invite flow for MessagesChapter
   const modal = read('src/components/chat/ChatInviteModal.tsx');
   const msg = read('src/components/MessagesChapter.tsx');
   const rich = read('src/components/RichChatThreadView.tsx');
+  const overlays = read('src/components/chat/ChatThreadOverlays.tsx');
 
   assert.ok(modal.includes('友だちを招待'));
   assert.ok(modal.includes('グループ設定'));
   assert.ok(modal.includes('グループ名'));
   assert.ok(modal.includes('#FEE500'));
   assert.ok(msg.includes('<ChatInviteModal'));
-  assert.ok(rich.includes('<ChatInviteModal'));
+  assert.ok(rich.includes('<ChatThreadOverlays'));
+  assert.ok(overlays.includes('<ChatInviteModal'));
 });
 
 test('MapChapter displays friend status message bubble, message button, and enables horizontal swipe on bottom overlays', () => {

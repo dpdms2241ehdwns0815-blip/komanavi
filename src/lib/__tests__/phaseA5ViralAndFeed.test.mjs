@@ -355,7 +355,9 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.equal(notifModalSrc.includes('bg-[#FEF3C7]'), false, 'Notification inbox badges must be monochrome');
 
   const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
-  assert.ok(richChatSrc.includes('地図アプリで開く') && richChatSrc.includes('freeZoom'), 'Meetup map viewer must support zoom & external maps app');
+  const richChatOverlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatThreadOverlays.tsx'), 'utf8');
+  assert.ok(richChatSrc.includes('<ChatThreadOverlays'));
+  assert.ok(richChatOverlaysSrc.includes('地図アプリで開く') && richChatOverlaysSrc.includes('freeZoom'), 'Meetup map viewer must support zoom & external maps app');
 
   const komaInboxSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaInboxModal.tsx'), 'utf8');
   assert.ok(komaInboxSrc.includes('onAcceptRequest') && komaInboxSrc.includes('onDeclineRequest'), 'Inbox must support accepting & declining incoming message requests');

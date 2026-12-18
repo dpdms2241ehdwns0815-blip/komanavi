@@ -114,6 +114,7 @@ test('MapChapter, KomaNaviSpotMapModals, and RichChatThreadView wire externalMap
   const mapSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
   const modalsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/KomaNaviSpotMapModals.tsx'), 'utf8');
   const chatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const chatOverlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatThreadOverlays.tsx'), 'utf8');
   const invalidVarOpacity = /var\(--kn-[^)]+\)\//;
 
   assert.ok(mapSrc.includes('buildGoogleMapsDirectionsUrl'));
@@ -121,8 +122,9 @@ test('MapChapter, KomaNaviSpotMapModals, and RichChatThreadView wire externalMap
   assert.ok(mapSrc.includes('Google マップで経路案内'));
   assert.ok(modalsSrc.includes('buildGoogleMapsDirectionsUrl'));
   assert.ok(modalsSrc.includes('経路案内'));
-  assert.ok(chatSrc.includes('buildGoogleMapsDirectionsUrl'));
-  assert.ok(chatSrc.includes('地図アプリで開く'));
+  assert.ok(chatSrc.includes('<ChatThreadOverlays'));
+  assert.ok(chatOverlaysSrc.includes('buildGoogleMapsDirectionsUrl'));
+  assert.ok(chatOverlaysSrc.includes('地図アプリで開く'));
   assert.equal(invalidVarOpacity.test(mapSrc), false, 'Invalid Tailwind var opacity in MapChapter.tsx');
   assert.equal(invalidVarOpacity.test(modalsSrc), false, 'Invalid Tailwind var opacity in KomaNaviSpotMapModals.tsx');
 });
