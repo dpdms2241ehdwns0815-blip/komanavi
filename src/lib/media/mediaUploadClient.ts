@@ -27,7 +27,6 @@ import {
   type ProcessedImageResult,
 } from '@/lib/media/imageProcessor';
 import {
-  GUEST_BOARD_MAIN_CAP_BYTES,
   GUEST_BOARD_THUMB_CAP_BYTES,
   MAX_PRIVATE_CHAT_BLOB_CACHE,
   MEDIA_API_BASE,
@@ -39,6 +38,7 @@ import {
   type HybridUploadOutcome,
   type PresignResponse,
 } from '@/lib/media/mediaUploadTypes';
+import { createChatThumbBlob, processGuestBoardImage } from '@/lib/media/mediaProcessing';
 export { NSFW_BLOCKED_MESSAGE_JA, R2_CHAT_KEY_PREFIX, SUPABASE_CHAT_KEY_PREFIX } from '@/lib/media/mediaUploadTypes';
 export type { HybridUploadOutcome } from '@/lib/media/mediaUploadTypes';
 
@@ -328,11 +328,7 @@ export async function uploadGuestBoardImage(params: {
   onProgress?: (pct: number) => void;
 }): Promise<HybridUploadOutcome> {
   params.onProgress?.(10);
-  let processed = await processImageForUpload(params.file, 'board', 'standard');
-  if (processed.bytes > GUEST_BOARD_MAIN_CAP_BYTES || processed.thumbBytes > GUEST_BOARD_THUMB_CAP_BYTES) {
-    // Re-converge with stricter 120KB / 25KB cap profile to guarantee guest cap compliance
-    processed = await processImageForUpload(params.file, 'avatar', 'standard');
-  }
+  const processed = await processGuestBoardImage(params.file);
   params.onProgress?.(35);
 
   if (!isMediaWorkerConfigured()) {
@@ -876,10 +872,7 @@ export async function seedSupabaseChatMediaCache(params: {
     if (sourceBlob.size <= 160 * 1024) {
       thumbToPersist = sourceBlob;
     } else if (sourceBlob.type.startsWith('image/')) {
-      const processed = await processImageForUpload(sourceBlob, 'chat', 'standard').catch(() => null);
-      if (processed?.thumbBlob && processed.thumbBlob.size > 0) {
-        thumbToPersist = processed.thumbBlob;
-      }
+      thumbToPersist = await createChatThumbBlob(sourceBlob);
     }
   }
 
@@ -1225,9 +1218,8 @@ export async function resolvePrivateChatMediaUrl(
           return;
         }
         if (rawBlob.type.startsWith('image/')) {
-          const processed = await processImageForUpload(rawBlob, 'chat', 'standard').catch(() => null);
-          const thumbBlob = processed?.thumbBlob;
-          if (thumbBlob && thumbBlob.size > 0) {
+          const thumbBlob = await createChatThumbBlob(rawBlob);
+          if (thumbBlob) {
             if (!privateChatBlobCache.has(thumbKey)) {
               storeInPrivateChatMemoryCache(thumbKey, URL.createObjectURL(thumbBlob));
             }
