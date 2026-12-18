@@ -205,7 +205,9 @@ test('[Batch2-HollowCutoffs] Unimplemented UI surfaces stay cleanly gated or rem
   const myPageSrc = readSrc('components/MyPageOverlay.tsx');
   const boardSrcParent = readSrc('components/HomeBoardChapter.tsx');
   assert.match(boardSrcParent, /<BoardOverlays\b/);
-  const boardSrc = boardSrcParent + '\n' + readSrc('components/board/BoardOverlays.tsx');
+  const boardOverlaysSrc = readSrc('components/board/BoardOverlays.tsx');
+  assert.match(boardOverlaysSrc, /<PostDetailOverlay\b/);
+  const boardSrc = boardSrcParent + '\n' + boardOverlaysSrc + '\n' + readSrc('components/board/PostDetailOverlay.tsx');
   const timetableSrc = readSrc('components/TimetableChapter.tsx');
 
   assert.equal(feedSrc.includes("['フォロー', 'フォロワー']"), false);

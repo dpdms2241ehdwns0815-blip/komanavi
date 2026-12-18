@@ -30,7 +30,7 @@ test('guest-board-action Edge Function rejects guest create_post and add_comment
 test('Client board, tutorial, and legal docs enforce guest read-only general official boards', () => {
   const boardSrcParent = read('src/components/HomeBoardChapter.tsx');
   assert.match(boardSrcParent, /<BoardOverlays\b/);
-  const boardSrc = boardSrcParent + '\n' + read('src/components/board/BoardOverlays.tsx');
+  const boardSrc = boardSrcParent + '\n' + read('src/components/board/BoardOverlays.tsx') + '\n' + read('src/components/board/PostDetailOverlay.tsx');
   const serviceSrc = read('src/lib/guestBoardService.ts');
   const pageSrc = read('src/app/page.tsx');
   const tutorialSrc = read('src/components/TutorialOverlay.tsx');
