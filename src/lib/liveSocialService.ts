@@ -26,6 +26,17 @@ import {
 import { formatChatBubbleTime } from '@/lib/chatTimestamp';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import type {
+  BoardPostsCursorOptions,
+  UniversityRealtimeParams,
+  UpsertLiveKomaProfileInput,
+} from './liveSocialTypes';
+
+export type {
+  BoardPostsCursorOptions,
+  UniversityRealtimeParams,
+  UpsertLiveKomaProfileInput,
+} from './liveSocialTypes';
 
 // Tracks thread IDs whose updated_at we just touched in sendLiveKomaMessageRemote
 // so the resulting komatomo_threads UPDATE realtime echo does not trigger a full thread refetch.
@@ -42,38 +53,11 @@ import type {
   KomaPhotoItem,
   KomaProfile,
   KomaPurposeBadge,
-  KomaSpecs,
   PostItem,
 } from '@/types/komanavi';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KOMA_PHOTO_BUCKET = 'komatomo-photos';
-
-export interface UniversityRealtimeParams {
-  universityId: string;
-  myUserId: string;
-  onBoardChanged?: () => void;
-  onNoteChanged?: () => void;
-  onKomaThreadChanged?: () => void;
-}
-
-export interface UpsertLiveKomaProfileInput {
-  userId: string;
-  universityId: string;
-  nickname: string;
-  faculty: string;
-  yearNum: number;
-  gender?: '男性' | '女性' | '非公開';
-  showGender?: boolean;
-  showFaculty: boolean;
-  showGrade: boolean;
-  purposeBadge: KomaPurposeBadge;
-  konomiCards: string[];
-  specs: KomaSpecs;
-  photos: KomaPhotoItem[];
-  freeSlots: string[];
-  qa?: Array<{ q: string; a: string }>;
-}
 
 
 function formatRelativeJa(iso?: string | null): string {
@@ -93,12 +77,6 @@ function parseDataUrlToBlob(dataUrl: string): { blob: Blob; ext: string } | null
   const rawExt = mimeType.split('/')[1] ?? 'jpg';
   const ext = rawExt.replace('jpeg', 'jpg').replace(/[^a-zA-Z0-9]/g, '') || 'jpg';
   return { blob: new Blob([bytes], { type: mimeType }), ext };
-}
-
-export interface BoardPostsCursorOptions {
-  beforeCreatedAt?: string;
-  boardId?: string;
-  limit?: number;
 }
 
 export async function fetchLiveBoardPosts(
