@@ -19,6 +19,9 @@ function loadTsModule(relativePath, imports = {}, globals = {}) {
     exports: mod.exports,
     require: (name) => {
       if (name in imports) return imports[name];
+      if (name === '@/lib/media/mediaUploadCore' || name === '@/lib/media/mediaUploadTypes') {
+        return loadTsModule(`src/${name.slice(2)}.ts`, imports, globals);
+      }
       if (name.startsWith('@/')) {
         return new Proxy({}, { get: () => () => ({}) });
       }

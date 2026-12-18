@@ -37,6 +37,9 @@ function loadTsModule(relativePath, imports = {}, globals = {}) {
       if (name === '@/lib/media/mediaUploadTypes') {
         return loadTsModule(`src/${name.slice(2)}.ts`, imports, globals);
       }
+      if (name === '@/lib/media/mediaUploadCore') {
+        return loadTsModule(`src/${name.slice(2)}.ts`, imports, globals);
+      }
       if (name.startsWith('@/')) {
         return new Proxy({}, { get: () => () => ({}) });
       }
