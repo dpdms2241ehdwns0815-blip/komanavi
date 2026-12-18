@@ -195,11 +195,12 @@ test('Guest tutorial curation, pastel badges, matte-black CTAs, and post-tutoria
   assert.equal(tutorialSrc.includes('同性空きコマメイト'), false, 'removes 同性空きコマメイト from TutorialOverlay');
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
   const authHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAuthSession.ts'), 'utf8');
   const enterGuestStart = authHookSrc.indexOf('const handleEnterGuest = useCallback(');
   const enterGuestSlice = authHookSrc.slice(enterGuestStart, enterGuestStart + 2500);
   assert.ok(
-    pageSrc.includes('onEnterGuest={handleEnterGuest}') &&
+    pageSrc.includes('<AppOverlaysHost') && overlaysSrc.includes('onEnterGuest={handleEnterGuest}') &&
       enterGuestStart >= 0 &&
       enterGuestSlice.includes("const guestNickname = 'ゲストユーザー';") &&
       enterGuestSlice.includes('p.setNickname(guestNickname);') &&
@@ -208,7 +209,7 @@ test('Guest tutorial curation, pastel badges, matte-black CTAs, and post-tutoria
   );
   const cleanupHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAccountCleanup.ts'), 'utf8');
   assert.ok(
-    pageSrc.includes('onLogout={handleLogout}') &&
+    overlaysSrc.includes('onLogout={handleLogout}') &&
       /const handleLogout = useCallback\(\(\) => \{[\s\S]{0,1200}setNickname\(''\);/.test(cleanupHookSrc),
     'onLogout resets nickname so prior account nickname never leaks into guest sessions'
   );

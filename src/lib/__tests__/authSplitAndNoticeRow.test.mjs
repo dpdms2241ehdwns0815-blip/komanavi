@@ -143,13 +143,15 @@ test('admin login stays in the app while browser /admin and MyPage admin tools r
   const adminSrc = fs.readFileSync(path.join(repoRoot, 'src/app/admin/page.tsx'), 'utf8');
   const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
   const mobileReleaseSrc = fs.readFileSync(path.join(repoRoot, 'scripts/mobile-release.mjs'), 'utf8');
 
   assert.equal(onboardingSrc.includes('onAdminLoginSuccess'), false);
   assert.equal(pageSrc.includes("router.push('/admin')"), false);
   assert.ok(onboardingSrc.includes('props.onLoginSuccess'));
-  const myPageIndex = pageSrc.indexOf('<MyPageOverlay');
-  const myPageAdminFlagIndex = pageSrc.indexOf('isAdminUser={!isGuest && isAdminUser}', myPageIndex);
+  assert.ok(pageSrc.includes('<AppOverlaysHost'));
+  const myPageIndex = overlaysSrc.indexOf('<MyPageOverlay');
+  const myPageAdminFlagIndex = overlaysSrc.indexOf('isAdminUser={!isGuest && isAdminUser}', myPageIndex);
   assert.ok(myPageIndex >= 0 && myPageAdminFlagIndex > myPageIndex);
   assert.ok(myPageSrc.includes('!props.isGuest && Boolean(props.isAdminUser)'));
   assert.ok(myPageSrc.includes('管理コンソールを開く (Web)'));

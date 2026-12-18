@@ -82,6 +82,7 @@ test('[Batch2-Privacy] Zero dummy personal email is0482kr remains anywhere in sr
 
 test('[Batch2-Cleanup] Logout and account deletion clear active scope, opt-in keys, IndexedDB caches, and BYOK key', () => {
   const pageSrc = readSrc('app/page.tsx');
+  const overlaysSrc = readSrc('components/AppOverlaysHost.tsx');
   const cleanupHookSrc = readSrc('hooks/useAccountCleanup.ts');
   const serviceSrc = readSrc('lib/komanaviService.ts');
 
@@ -96,8 +97,9 @@ test('[Batch2-Cleanup] Logout and account deletion clear active scope, opt-in ke
   assert.match(cleanupSrc, /clearTimetableWidgetSnapshot\(\)/);
 
   assert.match(pageSrc, /useAccountCleanup\(/);
-  assert.match(pageSrc, /onLogout=\{handleLogout\}/);
-  assert.match(pageSrc, /onDeleteAccount=\{handleDeleteAccount\}/);
+  assert.match(pageSrc, /<AppOverlaysHost/);
+  assert.match(overlaysSrc, /onLogout=\{handleLogout\}/);
+  assert.match(overlaysSrc, /onDeleteAccount=\{handleDeleteAccount\}/);
 
   const logoutStart = cleanupHookSrc.indexOf('const handleLogout = useCallback(() => {');
   const deleteStart = cleanupHookSrc.indexOf('const handleDeleteAccount = useCallback(async () => {');
@@ -160,6 +162,7 @@ test('[Batch2-ChatMedia] Chat media stores up.path (r2chat:) and never returns o
 
 test('[Batch2-Security-Notifications] Official account submit stays pending, client IAP skips RPC, and notifications sync UUID + feed:/ticket:', () => {
   const pageSrc = readSrc('app/page.tsx');
+  const overlaysSrc = readSrc('components/AppOverlaysHost.tsx');
   const profileMapActionsSrc = readSrc('hooks/useProfileAndMapActions.ts');
   const iapSrc = readSrc('lib/iapService.ts');
   const alertsSrc = readSrc('hooks/useLiveNoticeAlerts.ts');
@@ -174,7 +177,8 @@ test('[Batch2-Security-Notifications] Official account submit stays pending, cli
   assert.match(alertsSrc, /setNotifications\(\(prev\) => prev\.map\(\(n\) => \(n\.id === sourceRef \? inserted : n\)\)\)/);
   assert.match(serviceSrc, /sourceRef\.match\(\/\^feed:/);
   assert.match(serviceSrc, /sourceRef\.match\(\/\^ticket:/);
-  assert.match(pageSrc, /onSelectItem=\{handleSelectNotificationItem\}/);
+  assert.match(pageSrc, /<AppOverlaysHost/);
+  assert.match(overlaysSrc, /onSelectItem=\{handleSelectNotificationItem\}/);
   assert.match(profileMapActionsSrc, /if \(item\.targetFeedId\)/);
   assert.match(profileMapActionsSrc, /if \(item\.targetTicketId\)/);
 });

@@ -89,10 +89,12 @@ test('0-2 & Item 4 contracts: migration timestamps unique, logout cancels timers
   assert.ok(deletedDbs.includes('komanavi_catalog_v3'));
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
   const cleanupHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAccountCleanup.ts'), 'utf8');
   const cleanupSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/sessionCleanup.ts'), 'utf8');
   assert.ok(pageSrc.includes('useAccountCleanup('));
-  assert.ok(pageSrc.includes('onLogout={handleLogout}'));
+  assert.ok(pageSrc.includes('<AppOverlaysHost'));
+  assert.ok(overlaysSrc.includes('onLogout={handleLogout}'));
   const logoutSection = cleanupHookSrc.slice(
     cleanupHookSrc.indexOf('const handleLogout = useCallback(() =>'),
     cleanupHookSrc.indexOf('const handleDeleteAccount = useCallback(async')

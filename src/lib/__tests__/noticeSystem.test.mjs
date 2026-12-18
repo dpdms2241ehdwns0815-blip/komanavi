@@ -968,7 +968,9 @@ test('13. Schedule notice reflection excludes 【自動購読】 banners, parses
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   const timetableActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useTimetableActions.ts'), 'utf8');
-  assert.ok(pageSrc.includes('ScheduleNoticeApplyModal'));
+  const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
+  assert.ok(pageSrc.includes('<AppOverlaysHost'));
+  assert.ok(overlaysSrc.includes('<ScheduleNoticeApplyModal'));
   assert.ok(pageSrc.includes('handleApplyScheduleNoticePayload'));
   assert.ok(timetableActionsSrc.includes('addRemoteTimetableCourse(remotePlanId, updatedCourse)'));
   const ttSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');

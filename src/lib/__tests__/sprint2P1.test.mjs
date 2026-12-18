@@ -18,14 +18,16 @@ function readRepoFile(relPath) {
 
 test('[Sprint2 Track 1] page.tsx & useAccountCleanup & useSupabaseSessionSync unify logout / session-expiry / delete reset and cancel 1st-period reminder', () => {
   const pageSrc = readRepoFile('src/app/page.tsx');
+  const overlaysSrc = readRepoFile('src/components/AppOverlaysHost.tsx');
   const cleanupHookSrc = readRepoFile('src/hooks/useAccountCleanup.ts');
   const syncSrc = readRepoFile('src/hooks/useSupabaseSessionSync.ts');
 
   // Unified resetAllUserState covers logout, session_expired, delete_account
   assert.ok(pageSrc.includes('useAccountCleanup('));
   assert.ok(pageSrc.includes("onSessionExpiredReset: () => resetAllUserState('session_expired')"));
-  assert.ok(pageSrc.includes('onLogout={handleLogout}'));
-  assert.ok(pageSrc.includes('onDeleteAccount={handleDeleteAccount}'));
+  assert.ok(pageSrc.includes('<AppOverlaysHost'));
+  assert.ok(overlaysSrc.includes('onLogout={handleLogout}'));
+  assert.ok(overlaysSrc.includes('onDeleteAccount={handleDeleteAccount}'));
   assert.ok(cleanupHookSrc.includes("const resetAllUserState = useCallback("));
   assert.ok(cleanupHookSrc.includes("void scheduleFirstPeriodReminder(false);"));
   assert.ok(cleanupHookSrc.includes("setVerificationTier('verified_student');"));
@@ -41,8 +43,10 @@ test('[Sprint2 Track 1] page.tsx & useAccountCleanup & useSupabaseSessionSync un
 
 test('[Sprint2 Track 1] onDeleteAccount executes deleteRemoteUserAccount BEFORE wiping widget/reminders/caches', () => {
   const pageSrc = readRepoFile('src/app/page.tsx');
+  const overlaysSrc = readRepoFile('src/components/AppOverlaysHost.tsx');
   const cleanupHookSrc = readRepoFile('src/hooks/useAccountCleanup.ts');
-  assert.ok(pageSrc.includes('onDeleteAccount={handleDeleteAccount}'));
+  assert.ok(pageSrc.includes('<AppOverlaysHost'));
+  assert.ok(overlaysSrc.includes('onDeleteAccount={handleDeleteAccount}'));
   const deleteStart = cleanupHookSrc.indexOf('const handleDeleteAccount = useCallback(async () => {');
   assert.ok(deleteStart > 0);
   const deleteEnd = cleanupHookSrc.indexOf('  return {', deleteStart);
@@ -62,12 +66,14 @@ test('[Sprint2 Track 1] onDeleteAccount executes deleteRemoteUserAccount BEFORE 
 
 test('[Sprint2 Track 1] Guest re-entry restores existingGuest.plans into React state and useCourseRoutine guards pruning with remoteSynced', () => {
   const pageSrc = readRepoFile('src/app/page.tsx');
+  const overlaysSrc = readRepoFile('src/components/AppOverlaysHost.tsx');
   const authHookSrc = readRepoFile('src/hooks/useAuthSession.ts');
   const routineSrc = readRepoFile('src/hooks/useCourseRoutine.ts');
   const svcSrc = readRepoFile('src/lib/komanaviService.ts');
 
   // Guest re-entry hydrates React plans & activePlan
-  assert.ok(pageSrc.includes('onEnterGuest={handleEnterGuest}'));
+  assert.ok(pageSrc.includes('<AppOverlaysHost'));
+  assert.ok(overlaysSrc.includes('onEnterGuest={handleEnterGuest}'));
   assert.ok(authHookSrc.includes('const nextGuestPlans ='));
   assert.ok(authHookSrc.includes('p.setPlans(nextGuestPlans);'));
   assert.ok(authHookSrc.includes('p.setActivePlan(nextGuestActivePlan);'));

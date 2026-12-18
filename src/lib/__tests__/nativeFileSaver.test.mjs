@@ -38,7 +38,9 @@ test('Android FileSaverPlugin, MainActivity DownloadListener, and JS save bridge
   assert.ok(richChat.includes('saveMediaUrlFile'));
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
   const profileMapActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useProfileAndMapActions.ts'), 'utf8');
-  assert.ok(pageSrc.includes('onExportBackup={handleExportBackup}'));
+  assert.ok(pageSrc.includes('<AppOverlaysHost'));
+  assert.ok(overlaysSrc.includes('onExportBackup={handleExportBackup}'));
   assert.ok(profileMapActionsSrc.includes('saveTextOrBlobFile'));
 });

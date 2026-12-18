@@ -212,6 +212,7 @@ test('DB migration, Edge Functions, UI, Admin Dashboard, and Legal Docs fulfill 
   const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
   const adminPageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/admin/page.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
 
   // 1. DB migration contracts
   assert.ok(migrationSql.includes("verification_tier text not null default 'verified_student'"));
@@ -265,7 +266,8 @@ test('DB migration, Edge Functions, UI, Admin Dashboard, and Legal Docs fulfill 
   assert.ok(pageSrc.includes('useChatAndKomaActions('));
   const chatActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatAndKomaActions.ts'), 'utf8');
   assert.ok(chatActionsSrc.includes("eventKind === 'admin_alert'"));
-  assert.ok(pageSrc.includes('AcJpUpgradeModal'));
+  assert.ok(pageSrc.includes('<AppOverlaysHost'));
+  assert.ok(overlaysSrc.includes('<AcJpUpgradeModal'));
   assert.ok(adminPageSrc.includes('2027年度 新入生 合格通知書 検収キュー'));
   assert.ok(adminPageSrc.includes('reviewAdminFreshmanAdmission'));
   assert.ok(adminPageSrc.includes("new URLSearchParams(window.location.search).get('tab')"));

@@ -10,18 +10,22 @@ test('tutorial chapter effect follows the actual chapter even while the step sta
   assert.equal(getTutorialChapterDirection(4, 1), 'back');
 
   const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
+  const overlays = readFileSync(new URL('../../components/AppOverlaysHost.tsx', import.meta.url), 'utf8');
   const coach = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
-  assert.match(page, /<TutorialLiveCoachHud[\s\S]*?chapterIdx=\{activeChapter\}/);
+  assert.match(page, /<AppOverlaysHost/);
+  assert.match(overlays, /<TutorialLiveCoachHud[\s\S]*?chapterIdx=\{activeChapter\}/);
   assert.match(coach, /getTutorialChapterDirection\(previousChapterRef\.current, chapterIdx\)/);
   assert.match(coach, /className="absolute inset-0 pointer-events-none tutorial-chapter-transition"/);
 });
 
 test('signup and replay share the mounted intro while device prompts wait for it to close', () => {
   const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
+  const overlays = readFileSync(new URL('../../components/AppOverlaysHost.tsx', import.meta.url), 'utf8');
   const authHook = readFileSync(new URL('../../hooks/useAuthSession.ts', import.meta.url), 'utf8');
   assert.match(page, /onComplete=\{handleOnboardingComplete\}/);
   assert.match(authHook, /const handleOnboardingComplete = useCallback\(\(\) => \{[\s\S]*?p\.setOnboarded\(true\);\s*p\.requestTutorialIntro\('signup'\)/);
-  assert.match(page, /onReplayTutorial=\{\(\) => requestTutorialIntro\('manual'\)\}/);
+  assert.match(page, /<AppOverlaysHost/);
+  assert.match(overlays, /onReplayTutorial=\{\(\) => requestTutorialIntro\('manual'\)\}/);
   assert.match(page, /if \(!onboarded \|\| !hydrated \|\| !tutorialIntroPending\) return;\s*const frame = window\.requestAnimationFrame/);
   assert.match(page, /if \(!onboarded \|\| tutorialIntroPending \|\| showTutorial \|\| tutorialLiveActive \|\| !isAdsEnabled\(\)\) return;/);
 });
@@ -67,6 +71,7 @@ test('tutorial spotlight layering, single-target pins, KomaTomo chrome dedup, an
 test('tutorial preserves smooth chapter slide, delayed cross-chapter recovery, 3-tab targets, and 120Hz rect stability', () => {
   const swipe = readFileSync(new URL('../../hooks/useChapterSwipe.ts', import.meta.url), 'utf8');
   const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
+  const overlays = readFileSync(new URL('../../components/AppOverlaysHost.tsx', import.meta.url), 'utf8');
   const workspaceSync = readFileSync(new URL('../../hooks/useWorkspaceSync.ts', import.meta.url), 'utf8');
   const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
   const timetable = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');
@@ -77,7 +82,7 @@ test('tutorial preserves smooth chapter slide, delayed cross-chapter recovery, 3
   assert.match(swipe, /snapTrack\(clamped,\s*true,\s*effectiveDur\)/);
 
   // Cross-chapter recovery waits for the slide to finish visibly
-  assert.match(page, /delayMs:\s*chapterChanged \? 380 : 0/);
+  assert.match(overlays, /delayMs:\s*chapterChanged \? 380 : 0/);
 
   // 3-tab Course Detail targets stay synchronized across meta, TimetableChapter, and TutorialOverlay
   assert.match(meta, /id: 'past_exam_ai'[\s\S]*?targetId: 'tutorial-detail-tab-ai'/);

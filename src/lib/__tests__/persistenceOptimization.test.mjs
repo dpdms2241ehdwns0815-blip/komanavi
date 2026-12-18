@@ -287,8 +287,10 @@ test('computeVirtualWindow skips spacers below threshold and bounds DOM window f
 
 test('tutorialStepMeta stays 1:1 with TutorialOverlay and lazy chunks isolate TutorialOverlay/seed/composers', () => {
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
   assert.ok(!pageSrc.includes("from '@/data/seed'"), 'page.tsx must not statically import heavy seed arrays');
-  assert.ok(!pageSrc.includes("from '@/components/TutorialOverlay'"), 'page.tsx must lazy-load TutorialOverlay via next/dynamic');
+  assert.ok(pageSrc.includes('<AppOverlaysHost'), 'page.tsx must render the overlay host');
+  assert.ok(overlaysSrc.includes("dynamic(() => import('@/components/TutorialOverlay')"), 'AppOverlaysHost must lazy-load TutorialOverlay via next/dynamic');
 
   const overlaySrc = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
   const start = overlaySrc.indexOf('export const INTERACTIVE_TUTORIAL_STEPS');

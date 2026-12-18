@@ -186,6 +186,7 @@ test('frontend report hooks notify admin push and MyPage admin controls stay hid
   const homeBoardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
   const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
 
   // Admin role helper rejects reviewer@komanavi.app
   const policyMod = loadTsModule('src/lib/freshmanAdmissionPolicy.ts');
@@ -206,6 +207,7 @@ test('frontend report hooks notify admin push and MyPage admin controls stay hid
   assert.ok(myPageSrc.includes('{!props.isGuest && Boolean(props.isAdminUser) && ('));
   assert.ok(myPageSrc.includes("UNIVERSITIES.map((u) =>"));
   assert.ok(myPageSrc.includes('管理コンソールを開く (Web)'));
-  assert.ok(pageSrc.includes('isAdminUser={!isGuest && isAdminUser}'));
-  assert.ok(pageSrc.includes('!isGuest && isAdminUser'));
+  assert.ok(pageSrc.includes('<AppOverlaysHost'));
+  assert.ok(overlaysSrc.includes('isAdminUser={!isGuest && isAdminUser}'));
+  assert.ok(overlaysSrc.includes('!isGuest && isAdminUser'));
 });
