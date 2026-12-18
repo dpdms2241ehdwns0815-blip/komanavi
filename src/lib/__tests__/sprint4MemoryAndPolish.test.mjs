@@ -28,9 +28,11 @@ test('[Sprint4 P2] ModalPortal removes transition-all, publicImageCache uses tem
   assert.ok(komanaviSvc.includes('closeDeviceGalleryDb()'));
 
   const richChat = readRepoFile('src/components/RichChatThreadView.tsx');
-  assert.ok(richChat.includes('activeRec.stream.getTracks().forEach((t) => t.stop())'));
-  assert.ok(richChat.includes('audioElRef.current.pause()'));
-  assert.ok(richChat.includes('const failedIdSet = new Set(failedItems.map((fi) => fi.id))'));
+  const composerHook = readRepoFile('src/hooks/useChatDraftComposer.ts');
+  assert.ok(richChat.includes('useChatDraftComposer'));
+  assert.ok(composerHook.includes('activeRec.stream.getTracks().forEach((t) => t.stop())'));
+  assert.ok(composerHook.includes('audioElRef.current.pause()'));
+  assert.ok(composerHook.includes('const failedIdSet = new Set(failedItems.map((fi) => fi.id))'));
 
   const imageProcessor = readRepoFile('src/lib/media/imageProcessor.ts');
   assert.ok(imageProcessor.includes('preferPreResize'));

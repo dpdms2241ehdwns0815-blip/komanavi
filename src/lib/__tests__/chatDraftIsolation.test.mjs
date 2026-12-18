@@ -46,11 +46,13 @@ test('localJsonCache removeCachedStorageKey cancels pending debounced draft writ
 
 test('DM composers and thread containers isolate drafts across partners and clear before thread creation', () => {
   const richSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const composerHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatDraftComposer.ts'), 'utf8');
   const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
   const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
 
   // 1. Synchronous clear before onSendCleanText & key-change guard
-  assert.match(richSrc, /if \(loadedDraftKeyRef\.current !== draftStorageKey\) return;/);
+  assert.match(richSrc, /useChatDraftComposer/);
+  assert.match(composerHookSrc, /if \(loadedDraftKeyRef\.current !== draftStorageKey\) return;/);
   assert.match(richSrc, /removeCachedStorageKey\(draftStorageKey\);\s*setText\(''\);\s*setEmojiOpen\(false\);\s*onSendCleanText\(clean\);/);
 
   // 2. Draft threads are partner-scoped (no shared 'draft_pending' key across recipients)

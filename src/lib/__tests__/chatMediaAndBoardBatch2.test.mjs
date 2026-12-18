@@ -163,6 +163,7 @@ test('uploadChatMediaFile fails closed (never returns ok:true with blob URL) whe
 
 test('Chat components store up.path (not up.previewUrl), HomeBoardChapter confirms after publish, and SQL guards are intact', () => {
   const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const composerHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatDraftComposer.ts'), 'utf8');
   const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
   const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
   const boardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
@@ -172,10 +173,11 @@ test('Chat components store up.path (not up.previewUrl), HomeBoardChapter confir
   );
 
   // No chat attachment flow stores up.previewUrl into mediaUrl
-  assert.equal(richChatSrc.includes('mediaUrl: up.previewUrl'), false);
+  assert.equal(composerHookSrc.includes('mediaUrl: up.previewUrl'), false);
   assert.equal(attachSheetSrc.includes('mediaUrl: up.previewUrl'), false);
   assert.equal(openChatSrc.includes('up.previewUrl'), false);
-  assert.ok(richChatSrc.includes('mediaUrl: up.path'));
+  assert.ok(richChatSrc.includes('useChatDraftComposer'));
+  assert.ok(composerHookSrc.includes('mediaUrl: up.path'));
   assert.ok(attachSheetSrc.includes('mediaUrl: up.path'));
   assert.ok(openChatSrc.includes('mediaUrl = up.path'));
 

@@ -150,11 +150,13 @@ test('[Batch2-DemoSeed] With NEXT_PUBLIC_ENABLE_DEMO_SEED=false, catalog and rel
 test('[Batch2-ChatMedia] Chat media stores up.path (r2chat:) and never returns ok:true on upload failure', () => {
   const chatMediaSrc = readSrc('lib/chatMediaService.ts');
   const richChatSrc = readSrc('components/RichChatThreadView.tsx');
+  const composerHookSrc = readSrc('hooks/useChatDraftComposer.ts');
   const attachSheetSrc = readSrc('components/chat/TelegramAttachSheetModal.tsx');
   const openChatSrc = readSrc('components/koma/CampusGroupsAndOpenChat.tsx');
 
   assert.doesNotMatch(chatMediaSrc, /return\s*\{\s*ok:\s*true,\s*previewUrl:\s*localUrl/);
-  assert.match(richChatSrc, /mediaUrl:\s*up\.path/);
+  assert.match(richChatSrc, /useChatDraftComposer/);
+  assert.match(composerHookSrc, /mediaUrl:\s*up\.path/);
   assert.match(attachSheetSrc, /mediaUrl:\s*up\.path/);
   assert.match(openChatSrc, /mediaUrl = up\.path/);
   assert.doesNotMatch(openChatSrc, /if \(up\.ok\) mediaUrl = up\.previewUrl/);

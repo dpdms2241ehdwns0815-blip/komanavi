@@ -74,6 +74,7 @@ test('useProgressiveList caches heights by item key instead of resetting on item
 
 test('Chat scroll, camera capture, and anti-flicker contracts hold across DM and OpenChat', () => {
   const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const composerHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatDraftComposer.ts'), 'utf8');
   const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
   const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
   const tutorSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TutorAttachmentSheet.tsx'), 'utf8');
@@ -81,12 +82,13 @@ test('Chat scroll, camera capture, and anti-flicker contracts hold across DM and
   const uploadBubbleSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatUploadingPhotoBubble.tsx'), 'utf8');
 
   // Camera + HEIC unification + Android Camera2 contention & sync gesture guards + direct camera send + failure recovery
-  assert.ok(richChatSrc.includes('triggerGalleryCameraCapture'));
-  assert.ok(richChatSrc.includes('prepareStagedChatPhoto'));
-  assert.ok(richChatSrc.includes('pauseCameraPreview'));
-  assert.ok(richChatSrc.includes('sendTgPhotoBatch'));
-  assert.ok(richChatSrc.includes('notifyChatToast'));
-  assert.ok(richChatSrc.includes('setTgStagedPhotos(failedItems)'));
+  assert.ok(richChatSrc.includes('useChatDraftComposer'));
+  assert.ok(composerHookSrc.includes('triggerGalleryCameraCapture'));
+  assert.ok(composerHookSrc.includes('prepareStagedChatPhoto'));
+  assert.ok(composerHookSrc.includes('pauseCameraPreview'));
+  assert.ok(composerHookSrc.includes('sendTgPhotoBatch'));
+  assert.ok(composerHookSrc.includes('notifyChatToast'));
+  assert.ok(composerHookSrc.includes('setTgStagedPhotos(failedItems)'));
   assert.ok(attachSheetSrc.includes('triggerGalleryCameraCapture'));
   assert.ok(attachSheetSrc.includes('prepareStagedChatPhoto'));
   assert.ok(attachSheetSrc.includes('pauseCameraPreview'));
