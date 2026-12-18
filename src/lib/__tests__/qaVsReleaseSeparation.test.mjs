@@ -419,7 +419,7 @@ test('Full Release audit: zero demo plans, groups, unchosen tags, pre-favorited 
   assert.ok(matcherSrc.includes('IS_DEMO_SEED_ENABLED ? 4.2 : 0'));
 
   const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
-  const workspaceSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceAndRealtimeService.ts'), 'utf8');
+  const workspaceSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceService.ts'), 'utf8');
   assert.ok(serviceSrc.includes("export * from '@/lib/komanavi/workspaceAndRealtimeService'"));
   assert.ok(workspaceSvcSrc.includes('fav: favEntry ? Boolean(favEntry.is_favorite) : false'));
   assert.equal(workspaceSvcSrc.includes('!b.is_minor && b.sort_order <= 3'), false);

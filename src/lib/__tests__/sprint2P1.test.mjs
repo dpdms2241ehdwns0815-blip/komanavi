@@ -69,7 +69,7 @@ test('[Sprint2 Track 1] Guest re-entry restores existingGuest.plans into React s
   const overlaysSrc = readRepoFile('src/components/AppOverlaysHost.tsx');
   const authHookSrc = readRepoFile('src/hooks/useAuthSession.ts');
   const routineSrc = readRepoFile('src/hooks/useCourseRoutine.ts');
-  const svcSrc = readRepoFile('src/lib/komanaviService.ts') + readRepoFile('src/lib/komanavi/shared.ts') + readRepoFile('src/lib/komanavi/workspaceAndRealtimeService.ts') + readRepoFile('src/lib/komanavi/authProfileService.ts');
+  const svcSrc = readRepoFile('src/lib/komanaviService.ts') + readRepoFile('src/lib/komanavi/shared.ts') + readRepoFile('src/lib/komanavi/workspaceAndRealtimeService.ts') + readRepoFile('src/lib/komanavi/workspaceService.ts') + readRepoFile('src/lib/komanavi/authProfileService.ts');
 
   // Guest re-entry hydrates React plans & activePlan
   assert.ok(pageSrc.includes('<AppOverlaysHost'));
@@ -127,7 +127,7 @@ test('[Sprint2 Track 2] Block/Hide SSOT separates UUID blocks, anonymous post bl
 test('[Sprint2 Track 2] dispatch-social-push masks anonymous peer DM push title & filters blocked_user_id; MessagesChapter removes doodleIdx fallback', () => {
   const pushSrc = readRepoFile('supabase/functions/dispatch-social-push/index.ts');
   const msgSrc = readRepoFile('src/components/MessagesChapter.tsx');
-  const svcSrc = readRepoFile('src/lib/komanaviService.ts') + readRepoFile('src/lib/komanavi/shared.ts') + readRepoFile('src/lib/komanavi/workspaceAndRealtimeService.ts') + readRepoFile('src/lib/komanavi/authProfileService.ts');
+  const svcSrc = readRepoFile('src/lib/komanaviService.ts') + readRepoFile('src/lib/komanavi/shared.ts') + readRepoFile('src/lib/komanavi/workspaceAndRealtimeService.ts') + readRepoFile('src/lib/komanavi/workspaceService.ts') + readRepoFile('src/lib/komanavi/authProfileService.ts');
 
   assert.ok(pushSrc.includes('is_anonymous_peer'));
   assert.ok(pushSrc.includes("blocked_user_id"));

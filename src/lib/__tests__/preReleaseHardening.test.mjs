@@ -250,7 +250,7 @@ test('admin auth hardening, secret redaction, and anonymous SQL masking migratio
   assert.ok(lockdownSql.includes('revoke all on function public.get_masked_board_posts'));
 
   const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
-  const workspaceServiceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceAndRealtimeService.ts'), 'utf8');
+  const workspaceServiceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceService.ts'), 'utf8');
   const authSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/authProfileService.ts'), 'utf8');
   assert.ok(serviceSrc.includes("export * from '@/lib/komanavi/workspaceAndRealtimeService'"));
   assert.ok(workspaceServiceSrc.includes("rpc('get_masked_board_posts'"));

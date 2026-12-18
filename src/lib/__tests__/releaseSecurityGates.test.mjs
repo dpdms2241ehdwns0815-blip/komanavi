@@ -91,7 +91,7 @@ test('release auth defaults exclude loopback and client feeds use only secured R
   );
   assert.doesNotMatch(turnstile, /127\.0\.0\.1/);
   const service = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
-  const workspaceService = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceAndRealtimeService.ts'), 'utf8');
+  const workspaceService = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceService.ts'), 'utf8');
   const liveSocial = fs.readFileSync(path.join(repoRoot, 'src/lib/liveSocialService.ts'), 'utf8');
   const functionBody = (source, name) => {
     const start = source.indexOf(name);

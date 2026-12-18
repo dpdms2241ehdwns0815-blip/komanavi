@@ -250,7 +250,7 @@ test('KakaoTalk reinstall KomaTomo policy drops withdrawn/old threads and keeps 
 test('Service wiring: komanaviService, liveSocialService, and sessionCleanup integrate chatReinstallPolicy', () => {
   const root = process.cwd();
   const komanaviSvc = fs.readFileSync(path.join(root, 'src/lib/komanaviService.ts'), 'utf8');
-  const workspaceSvc = fs.readFileSync(path.join(root, 'src/lib/komanavi/workspaceAndRealtimeService.ts'), 'utf8');
+  const workspaceSvc = fs.readFileSync(path.join(root, 'src/lib/komanavi/workspaceService.ts'), 'utf8');
   const liveSocialSvc = fs.readFileSync(path.join(root, 'src/lib/liveSocialService.ts'), 'utf8');
   const cleanupSrc = fs.readFileSync(path.join(root, 'src/lib/sessionCleanup.ts'), 'utf8');
 

@@ -161,7 +161,7 @@ test('DM, KomaTomo, Open Chat, and Supabase SQL wire realtime, remote system eve
   assert.ok(groupSvcSrc.includes('sendCampusGroupSystemEvent'));
 
   const komanaviSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
-  const workspaceSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceAndRealtimeService.ts'), 'utf8');
+  const workspaceSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceService.ts'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceAndRealtimeService.ts'), 'utf8');
   const dmChatSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/dmChatService.ts'), 'utf8');
   assert.ok(komanaviSvcSrc.includes("export * from '@/lib/komanavi/workspaceAndRealtimeService'"));
   assert.ok(workspaceSvcSrc.includes("decoded.extra.from === 'system'"));

@@ -54,7 +54,7 @@ test('Flea Market post detail wires 出品者にメッセージする CTA to DM 
   const boardSrc = boardSrcParent + '\n' + read('src/components/board/BoardOverlays.tsx');
   const pageSrc = read('src/app/page.tsx');
   const serviceSrc = read('src/lib/komanaviService.ts');
-  const workspaceSvcSrc = read('src/lib/komanavi/workspaceAndRealtimeService.ts');
+  const workspaceSvcSrc = read('src/lib/komanavi/workspaceService.ts');
   const dmServiceSrc = read('src/lib/komanavi/dmChatService.ts');
 
   assert.match(serviceSrc, /export \* from '@\/lib\/komanavi\/dmChatService'/);
@@ -127,7 +127,7 @@ test('No Tailwind v3 var(--kn-*)/NN opacity syntax introduced in modified files'
 test('Anonymous Flea DM hardening prevents de-anonymizing seller across SQL RPC and workspace hydration', () => {
   const anonSql = read('supabase/migrations/20261216030000_flea_dm_anon_privacy_fix.sql');
   const serviceSrc = read('src/lib/komanaviService.ts');
-  const workspaceSvcSrc = read('src/lib/komanavi/workspaceAndRealtimeService.ts');
+  const workspaceSvcSrc = read('src/lib/komanavi/workspaceService.ts');
 
   assert.match(anonSql, /add column if not exists flea_post_id uuid/i);
   assert.match(anonSql, /add column if not exists is_anonymous_peer boolean/i);

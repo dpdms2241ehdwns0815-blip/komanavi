@@ -9,7 +9,7 @@ const messages = read('../../components/MessagesChapter.tsx');
 const chatThread = read('../../components/RichChatThreadView.tsx');
 const campusFeed = read('../../components/koma/CampusInstagramFeed.tsx') + read('../../components/koma/CampusInstagramFeedOverlays.tsx');
 const identityService = read('../komanaviService.ts');
-const workspaceAndRealtimeService = read('../komanavi/workspaceAndRealtimeService.ts');
+const workspaceAndRealtimeService = read('../komanavi/workspaceService.ts');
 const authProfileService = read('../komanavi/authProfileService.ts');
 const inbox = read('../../components/koma/KomaInboxModal.tsx');
 

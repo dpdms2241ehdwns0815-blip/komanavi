@@ -344,9 +344,10 @@ test('SQL migration 20261214020000 and UI align all 5 P0 fixes and preserve anon
   assert.doesNotMatch(sql, /\bpublic\.board_posts\b/i);
 
   // fetchRemoteWorkspace must not query obsolete v1 courses columns
-  const wsStart = serviceSrc.indexOf('export async function fetchRemoteWorkspace');
-  const wsEnd = serviceSrc.indexOf('\nexport async function ', wsStart + 20);
-  const wsBody = serviceSrc.slice(wsStart, wsEnd);
+  const workspaceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceService.ts'), 'utf8');
+  const wsStart = workspaceSrc.indexOf('export async function fetchRemoteWorkspace');
+  const wsEnd = workspaceSrc.indexOf('\nexport async function ', wsStart + 20);
+  const wsBody = workspaceSrc.slice(wsStart, wsEnd);
   assert.equal(wsBody.includes(".from('courses')"), false);
   assert.equal(wsBody.includes('period_slot'), false);
 

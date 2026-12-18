@@ -37,7 +37,7 @@ test('KakaoTalk DM auto-reinvite migration preserves peer identity on leave and 
 
 test('Client services map missing/withdrawn peers to 退会済みユーザー and preserve KakaoTalk auto-reinvite', () => {
   const komanaviSvc = read('src/lib/komanaviService.ts');
-  const workspaceSvc = read('src/lib/komanavi/workspaceAndRealtimeService.ts');
+  const workspaceSvc = read('src/lib/komanavi/workspaceService.ts');
   const dmChatSvc = read('src/lib/komanavi/dmChatService.ts');
   const liveSocialSvc = read('src/lib/liveSocialService.ts');
   const pageSrc = read('src/app/page.tsx');
