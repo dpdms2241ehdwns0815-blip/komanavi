@@ -418,7 +418,10 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.ok(feedComp.includes('onConsumedExternalProfile'), 'Campus Feed must reset openMyProfile signal cleanly');
 
   const groupsUi = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
-  assert.ok(groupsUi.includes('ConfirmDialog'), 'CampusGroupsAndOpenChat must show confirmation popups for join/share/leave');
+  const groupOverlays = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupOverlays.tsx'), 'utf8');
+  assert.ok(groupsUi.includes('<CampusGroupOverlays scope="late"'));
+  assert.ok(groupOverlays.includes("scope === 'late'"));
+  assert.ok(groupOverlays.includes('ConfirmDialog'), 'CampusGroupsAndOpenChat must show confirmation popups for join/share/leave');
   assert.ok(groupsUi.includes('newUnlimited'), 'CampusGroupsAndOpenChat must support unlimited capacity toggle');
   assert.ok(groupsUi.includes('getPastelMannerTempBadgeClass'), 'Open Chat must use 3 pastel tones for manner temperature');
 

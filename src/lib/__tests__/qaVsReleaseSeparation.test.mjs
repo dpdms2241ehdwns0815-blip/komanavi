@@ -252,7 +252,10 @@ test('KomaTomo campus group categories include 交流 in types, UI labels, defau
   assert.ok(buildDefaultCampusGroups('立命館大学').some((g) => g.category === '交流'));
 
   const groupUi = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
-  assert.ok(groupUi.includes('GROUP_TOPICS.map((category)'), 'Group creation uses the same topics as browsing');
+  const groupOverlays = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupOverlays.tsx'), 'utf8');
+  assert.ok(groupUi.includes('<CampusGroupOverlays scope="create"'));
+  assert.ok(groupOverlays.includes("scope === 'create'"));
+  assert.ok(groupOverlays.includes('GROUP_TOPICS.map((category)'), 'Group creation uses the same topics as browsing');
   assert.equal(GROUP_TOPICS.length, 8);
   assert.ok(GROUP_TOPICS.includes('交流'));
   for (const category of CAMPUS_GROUP_CATEGORIES) {

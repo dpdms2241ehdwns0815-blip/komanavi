@@ -195,6 +195,7 @@ test('[Sprint2 Track 4] Timetable atomic swap, AI tab gate, widget tutorial guar
 test('[Sprint2 Track 4] KomaTomo unlock preserves cache on transient failure; CampusGroups fixes joined/archived display & approval push recipient', () => {
   const unlockSrc = readRepoFile('src/lib/komatomoUnlockService.ts');
   const groupsUiSrc = readRepoFile('src/components/koma/CampusGroupsAndOpenChat.tsx');
+  const groupOverlaysSrc = readRepoFile('src/components/koma/CampusGroupOverlays.tsx');
   const groupSvcSrc = readRepoFile('src/lib/campusGroupService.ts');
   const pushSrc = readRepoFile('supabase/functions/dispatch-social-push/index.ts');
 
@@ -204,7 +205,9 @@ test('[Sprint2 Track 4] KomaTomo unlock preserves cache on transient failure; Ca
 
   // Fixed inverted condition (!selfIsInMembership && activeRoom.joined) and archived badge
   assert.equal(groupsUiSrc.includes('!selfIsInMembership && !activeRoom.joined'), false);
-  assert.ok(groupsUiSrc.includes('!selfIsInMembership && activeRoom.joined'));
+  assert.ok(groupsUiSrc.includes('<CampusGroupOverlays scope="chat"'));
+  assert.ok(groupOverlaysSrc.includes("scope === 'chat'"));
+  assert.ok(groupOverlaysSrc.includes('!selfIsInMembership && activeRoom.joined'));
   assert.ok(groupsUiSrc.includes(') : archived ? ('));
   assert.ok(groupsUiSrc.includes('募集終了 ·'));
 

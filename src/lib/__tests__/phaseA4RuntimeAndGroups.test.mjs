@@ -242,13 +242,19 @@ test('Persistent clubs do not auto-expire and mergeClubExtras applies schedules,
     path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'),
     'utf8'
   );
+  const openChatOverlaysSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/CampusGroupOverlays.tsx'),
+    'utf8'
+  );
+  assert.ok(openChatSrc.includes('<CampusGroupOverlays scope="chat"'));
+  assert.ok(openChatOverlaysSrc.includes("scope === 'chat'"));
   assert.match(
-    openChatSrc,
+    openChatSrc + openChatOverlaysSrc,
     /pinOpenChatMessageAsAnnouncement[\s\S]{0,180}if\s*\(!isClubManager\(activeRoom\)\)/,
     'Only club managers/sub-managers may pin open-chat messages as announcements'
   );
   assert.match(
-    openChatSrc,
+    openChatSrc + openChatOverlaysSrc,
     /isClubManager\(activeRoom\)[\s\S]{0,260}pinOpenChatMessageAsAnnouncement\(msg\)/,
     'Long-press announcement action in recruitment group open chat must render only for managers'
   );
