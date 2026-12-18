@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const liveSocial = read('../liveSocialService.ts');
+const liveSocial = read('../social/socialInteractionService.ts');
 const shared = read('../../components/koma/komaShared.tsx');
 const messages = read('../../components/MessagesChapter.tsx');
 const chatThread = read('../../components/RichChatThreadView.tsx');

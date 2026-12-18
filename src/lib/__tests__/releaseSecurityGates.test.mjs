@@ -93,6 +93,7 @@ test('release auth defaults exclude loopback and client feeds use only secured R
   const service = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
   const workspaceService = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceService.ts'), 'utf8');
   const liveSocial = fs.readFileSync(path.join(repoRoot, 'src/lib/liveSocialService.ts'), 'utf8');
+  const socialInteractions = fs.readFileSync(path.join(repoRoot, 'src/lib/social/socialInteractionService.ts'), 'utf8');
   const functionBody = (source, name) => {
     const start = source.indexOf(name);
     assert.notEqual(start, -1, `${name} should exist`);
@@ -101,15 +102,16 @@ test('release auth defaults exclude loopback and client feeds use only secured R
   };
   const securedReads = [
     functionBody(workspaceService, 'export async function fetchRemoteWorkspace'),
-    functionBody(liveSocial, 'export async function fetchLiveBoardPosts'),
-    functionBody(liveSocial, 'export async function fetchLiveKomaProfiles'),
+    functionBody(socialInteractions, 'export async function fetchLiveBoardPosts'),
+    functionBody(socialInteractions, 'export async function fetchLiveKomaProfiles'),
   ].join('\n');
   for (const table of ['posts', 'post_comments', 'v_posts_masked', 'v_post_comments_masked', 'v_komatomo_discovery']) {
     assert.doesNotMatch(securedReads, new RegExp(`\\.from\\(['"]${table}['"]\\)\\s*\\.select`));
   }
   assert.match(service, /export \* from '@\/lib\/komanavi\/workspaceAndRealtimeService'/);
   assert.match(workspaceService, /get_komatomo_discovery_profiles/);
-  assert.match(liveSocial, /get_komatomo_discovery_profiles/);
+  assert.match(socialInteractions, /get_komatomo_discovery_profiles/);
+  assert.match(liveSocial, /export \{ fetchLiveBoardPosts, fetchLiveKomaProfiles \} from '\.\/social\/socialInteractionService'/);
 });
 
 test('explicitly configured Turnstile hostnames override safe defaults', () => {

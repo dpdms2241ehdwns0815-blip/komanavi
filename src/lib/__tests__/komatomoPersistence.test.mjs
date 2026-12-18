@@ -37,6 +37,7 @@ function loadTsModule(relativePath, imports = {}, globals = {}) {
       if (name.startsWith('@/')) {
         return new Proxy({}, { get: () => () => ({}) });
       }
+      if (name === './social/socialInteractionService') return {};
       throw new Error(`Unexpected import: ${name}`);
     },
     process: { env: {} },
