@@ -131,6 +131,7 @@ test('MessagesChapter, ChatInviteModal, and RichChatThreadView expose visible Ci
   const inviteSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatInviteModal.tsx'), 'utf8');
   const threadSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
   const threadOverlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatThreadOverlays.tsx'), 'utf8');
+  const threadDetailSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatThreadDetailOverlay.tsx'), 'utf8');
   const svcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
   const dmSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/dmChatService.ts'), 'utf8');
   const clubMgrSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/ClubManagerModal.tsx'), 'utf8');
@@ -155,9 +156,10 @@ test('MessagesChapter, ChatInviteModal, and RichChatThreadView expose visible Ci
   assert.ok(inviteSrc.includes('{renderGroupExtra && ('));
   // Existing group chats can edit/clear circleBadge in RichChatThreadView drawer and persist to Supabase
   assert.ok(threadSrc.includes('<ChatThreadOverlays'));
-  assert.ok(threadOverlaysSrc.includes('CircleBadgePicker'));
-  assert.ok(threadOverlaysSrc.includes('サークルバッジを設定'));
-  assert.ok(threadOverlaysSrc.includes('onUpdateCircleBadge'));
+  assert.ok(threadOverlaysSrc.includes('<ChatThreadDetailOverlay props={props} state={state} />'));
+  assert.ok(threadDetailSrc.includes('CircleBadgePicker'));
+  assert.ok(threadDetailSrc.includes('サークルバッジを設定'));
+  assert.ok(threadDetailSrc.includes('onUpdateCircleBadge'));
   assert.ok(svcSrc.includes("export * from '@/lib/komanavi/dmChatService'"));
   assert.ok(dmSvcSrc.includes('export async function updateRemoteChatCircleBadge'));
   assert.ok(clubMgrSrc.includes("room.circleBadge?.tone ?? 'blue'"));
