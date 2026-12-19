@@ -3,8 +3,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DOODLE_LIST } from '@/data/constants';
 import { ModalPortal } from '@/components/ModalPortal';
-import { TutorialStepRenderer } from '@/components/tutorial/TutorialStepRenderer';
-import type { SpotlightBox } from '@/components/tutorial/TutorialStepRenderer';
+import { TutorialStepRenderer, type SpotlightBox } from '@/components/tutorial/TutorialStepRenderer';
 import { UserAvatar } from '@/components/UserAvatar';
 import { GUEST_TUTORIAL_STEP_META } from '@/data/tutorialStepMeta';
 import { useOverlayLock } from '@/lib/overlayNavigation';
