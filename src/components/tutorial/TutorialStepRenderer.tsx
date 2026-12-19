@@ -62,6 +62,8 @@ export interface SpotlightBox {
 }
 
 interface TutorialStepRendererProps {
+  tapBurst: { key: number; x: number; y: number } | null;
+  onTapBurstEnd: () => void;
   phase: 'prompt' | 'explain_popup';
   step: TutorialStepDef;
   effectiveSteps: TutorialStepDef[];
@@ -112,6 +114,7 @@ interface TutorialStepRendererProps {
 }
 
 export function TutorialStepRenderer({
+  tapBurst, onTapBurstEnd,
   phase, step, effectiveSteps, stepIdx, displayedSubIdx, activeTargetId, box,
   placementReady, sampleDialogStep, shellHeight, hudMeasuredH, hudCardRef,
   exiting, maskExiting, beatExiting, dialogueBeatIdx, dialogueBeats,
@@ -124,7 +127,17 @@ export function TutorialStepRenderer({
   setDialogueBeatIdx, setExplainBeatIdx, setPopupSubIdx, setPeekScreen,
 }: TutorialStepRendererProps) {
   return (
-    <>        {/* Soft 4-panel spotlight focus scrim + crisp brand ring (disappears and re-reveals on each step & sub-action) */}
+    <>
+        {tapBurst && (
+          <div
+            key={tapBurst.key}
+            aria-hidden="true"
+            onAnimationEnd={onTapBurstEnd}
+            className="tutorial-tap-ripple"
+            style={{ left: `${tapBurst.x}px`, top: `${tapBurst.y}px` }}
+          />
+        )}
+        {/* Soft 4-panel spotlight focus scrim + crisp brand ring (disappears and re-reveals on each step & sub-action) */}
         {phase === 'prompt' && box && placementReady && (
           <>
             <div

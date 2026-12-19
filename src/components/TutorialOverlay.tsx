@@ -1632,16 +1632,9 @@ export function TutorialLiveCoachHud({
             )}
           </>
         )}
-        {tapBurst && (
-          <div
-            key={tapBurst.key}
-            aria-hidden="true"
-            onAnimationEnd={() => setTapBurst(null)}
-            className="tutorial-tap-ripple"
-            style={{ left: `${tapBurst.x}px`, top: `${tapBurst.y}px` }}
-          />
-        )}
         <TutorialStepRenderer
+          tapBurst={tapBurst}
+          onTapBurstEnd={() => setTapBurst(null)}
           phase={phase}
           step={step}
           effectiveSteps={effectiveSteps}
