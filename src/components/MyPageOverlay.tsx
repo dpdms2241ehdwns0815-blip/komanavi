@@ -19,10 +19,9 @@ import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
 import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
-import { DOODLE_LIST, RANK_POINT_UNIT, UNIS, computeCampusRankProfile, getGradeLabelsForUni } from '@/data/constants';
-import { ADMISSION_YEAR_OPTIONS, UNIVERSITIES, deriveGradeFromAdmissionYear, getUniversitySchoolColor } from '@/data/universities';
+import { DOODLE_LIST, RANK_POINT_UNIT, UNIS, computeCampusRankProfile } from '@/data/constants';
+import { UNIVERSITIES, getUniversitySchoolColor } from '@/data/universities';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
-import { getFacultiesForUniversity } from '@/data/universityFaculties';
 import { Capacitor } from '@capacitor/core';
 import { ProvisionalUpgradeBanner } from '@/components/AcJpUpgradeModal';
 import { buildAdminExternalUrl } from '@/lib/pushNavigation';
@@ -56,6 +55,7 @@ import {
   type VerificationTier,
 } from '@/types/komanavi';
 import { AppHeader } from '@/components/ui/AppHeader';
+import { ProfileEditForm } from '@/components/mypage/ProfileEditForm';
 import {
   formatLocationRadiusLabel,
   useTimedLocationShareController,
@@ -571,14 +571,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
     };
   }, [focusSection]);
 
-  const facultyOptions = Array.from(
-    new Set([props.faculty, ...getFacultiesForUniversity(props.uni)].filter(Boolean))
-  );
-  const baseYearOptions = getGradeLabelsForUni(props.uni, props.faculty);
-  const yearOptions =
-    props.year && !baseYearOptions.includes(props.year)
-      ? [...baseYearOptions, props.year]
-      : baseYearOptions;
 
   const verifiedEmail = props.email.trim();
   const effectiveSupportEmail = verifiedEmail || supportEmail.trim();
@@ -611,6 +603,13 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
     { topColor: '#141720', bottomColor: '#141720' }
   );
 
+  const {
+    imagePreviewTask,
+    openImagePreview,
+    closeImagePreview,
+    confirmImagePreview,
+  } = useImageUploadPreview((msg) => setPhotoUploadError(msg));
+
   useSystemBarOverride(
     showQrModal,
     qrCameraOn
@@ -621,12 +620,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       : { topColor: '#F2F4F6', bottomColor: '#F2F4F6', dark: false }
   );
 
-  const {
-    imagePreviewTask,
-    openImagePreview,
-    closeImagePreview,
-    confirmImagePreview,
-  } = useImageUploadPreview((msg) => setPhotoUploadError(msg));
 
   const handleDecodeQrImageFile = async (file: File, fromCamera: boolean) => {
     try {
@@ -679,6 +672,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       setQrScanStatus('画像の解析中にエラーが発生しました');
     }
   };
+
 
   const handlePhotoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const pickedFile = e.target.files?.[0];
@@ -735,136 +729,39 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           />
         )}
         {/* Profile Student ID Hero Card (Toss Aurora + Crisp White Form Section) */}
-        <div className="kn-section-card w-full min-w-0 max-w-full box-border overflow-hidden !p-0">
-          <div className="kn-toss-credit-card p-4">
-            <div className="flex items-center gap-3.5">
-              <button
-                type="button"
-                onClick={() => setAvatarLightboxOpen(true)}
-                aria-label="プロフィール写真を大きく表示"
-                className="relative rounded-full shrink-0 cursor-pointer smooth-tap ring-2 ring-white/45 shadow-[0_6px_16px_rgba(25,31,40,0.18)] focus-visible:outline-white"
-              >
-                <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-16 h-16 shrink-0" />
-              </button>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[18px] font-extrabold tracking-[-0.02em] text-white truncate">
-                    {props.isGuest ? props.nickname || 'ゲストユーザー' : props.nickname || '未設定'}
-                  </span>
-                  {props.isGuest ? (
-                    <span className="px-2 py-0.5 rounded-full bg-white/20 text-[11px] font-bold text-white shrink-0">
-                      端末に保存中
-                    </span>
-                  ) : (
-                    <span className="px-2 py-0.5 rounded-full bg-white/20 text-[11px] font-bold text-white shrink-0">
-                      {props.verificationTier === 'provisional_freshman'
-                        ? '2027新入生(仮)'
-                        : props.accountRoleMode === 'obog'
-                          ? 'OB/OG'
-                          : '在学認証済'}
-                    </span>
-                  )}
-                  {!props.isGuest && Boolean(props.isAdminUser) && (
-                    <span className="px-2 py-0.5 rounded-full bg-white/25 text-[11px] font-bold text-white shrink-0">
-                      マスター全大学
-                    </span>
-                  )}
-                </div>
-                <div className="text-[12px] font-medium text-white/90 mt-0.5 truncate">
-                  {props.uni} · {props.faculty || '全学部'} {props.year}
-                </div>
-                <div className="mt-1 flex items-center gap-2 flex-wrap">
-                  <span className="font-num text-[11px] text-white/80 truncate">
-                    {props.isGuest ? 'ゲストモード' : (verifiedEmail || '未設定')}
-                  </span>
-                  {!props.isGuest && (() => {
-                    const rp = computeCampusRankProfile(props.exp, props.uni, props.peerDriftPts ?? 0);
-                    return (
-                      <button
-                        type="button"
-                        onClick={props.onOpenRank}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[11px] font-bold text-white font-num shrink-0 smooth-tap"
-                      >
-                        <span>Lv.{rp.current.lv} {rp.current.label}</span>
-                        <span>›</span>
-                      </button>
-                    );
-                  })()}
-                </div>
-                {!props.isGuest && props.syncStatusLabel && (
-                  <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-white/85">
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        (props.pendingSyncCount ?? 0) > 0
-                          ? 'bg-[#FDE047] kn-live-breathe'
-                          : props.isRemoteSynced
-                            ? 'bg-[#6EE7B7]'
-                            : 'bg-[#FDE047]'
-                      }`}
-                    />
-                    <span>
-                      {(props.pendingSyncCount ?? 0) > 0
-                        ? `未送信キュー ${props.pendingSyncCount}件（自動同期）`
-                        : props.syncStatusLabel}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-4 grid grid-cols-3 gap-2 w-full min-w-0">
-              <label className="h-9 px-2 rounded-xl bg-white text-[#1B64DA] hover:bg-white/90 text-[12px] font-bold flex items-center justify-center gap-1 cursor-pointer shadow-xs smooth-tap">
-                <AppIcon name="camera" className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">写真変更</span>
-                <input type="file" accept={UNIVERSAL_IMAGE_ACCEPT} className="hidden" onChange={handlePhotoFile} />
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  setQrScanStatus(null);
-                  setQrLinkBoxOpen(false);
-                  setShowQrModal(true);
-                }}
-                className="kn-toss-credit-subtile h-9 px-2 rounded-xl hover:bg-white/25 text-white text-[12px] font-bold flex items-center justify-center gap-1 smooth-tap"
-              >
-                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <rect x="3" y="3" width="7" height="7" rx="1" />
-                  <rect x="14" y="3" width="7" height="7" rx="1" />
-                  <rect x="3" y="14" width="7" height="7" rx="1" />
-                  <path d="M14 14h3v3h-3zM20 14v3M14 20h6" />
-                </svg>
-                <span className="truncate">マイQR</span>
-              </button>
-              <button
-                type="button"
-                onClick={props.onRollRandomDoodle}
-                className="kn-toss-credit-subtile h-9 px-2 rounded-xl hover:bg-white/25 text-white text-[12px] font-bold flex items-center justify-center gap-1 smooth-tap"
-              >
-                <AppIcon name="sparkles" className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">ランダム</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="p-4 space-y-2.5 bg-[var(--kn-surface)]">
-          {props.customPhotoUrl && (
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={props.onRemovePhoto}
-                className="text-[12px] font-semibold text-[var(--kn-text-muted)] hover:text-[var(--kn-status-danger)] px-1.5 py-0.5 rounded-lg transition-colors smooth-tap"
-              >
-                プロフィール写真を削除
-              </button>
-            </div>
-          )}
-          {photoUploadError && (
-            <p role="alert" className="text-[11px] font-semibold text-[var(--kn-status-danger)]">
-              {photoUploadError}
-            </p>
-          )}
-
-          <div className="space-y-2.5">
+        <ProfileEditForm
+          uni={props.uni}
+          email={props.email}
+          isAdminUser={props.isAdminUser}
+          nickname={props.nickname}
+          faculty={props.faculty}
+          year={props.year}
+          doodleIdx={props.doodleIdx}
+          customPhotoUrl={props.customPhotoUrl}
+          exp={props.exp}
+          peerDriftPts={props.peerDriftPts}
+          accountRoleMode={props.accountRoleMode}
+          verificationTier={props.verificationTier}
+          isGuest={props.isGuest}
+          syncStatusLabel={props.syncStatusLabel}
+          pendingSyncCount={props.pendingSyncCount}
+          isRemoteSynced={props.isRemoteSynced}
+          guestAdmissionYear={props.guestAdmissionYear}
+          onOpenRank={props.onOpenRank}
+          onRollRandomDoodle={props.onRollRandomDoodle}
+          onRemovePhoto={props.onRemovePhoto}
+          onChangeFaculty={props.onChangeFaculty}
+          onChangeYear={props.onChangeYear}
+          onChangeGuestProfileMeta={props.onChangeGuestProfileMeta}
+          onOpenAvatar={() => setAvatarLightboxOpen(true)}
+          onOpenQr={() => {
+            setQrScanStatus(null);
+            setQrLinkBoxOpen(false);
+            setShowQrModal(true);
+          }}
+          onPhotoFile={handlePhotoFile}
+          photoUploadError={photoUploadError}
+          nicknameForm={
             <form onSubmit={async (event) => {
               event.preventDefault();
               const cleanName = nickDraft.trim();
@@ -894,96 +791,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               </div>
               {nicknameSaveResult && <p role="status" className="text-[11px] text-[var(--kn-text-secondary)] [overflow-wrap:anywhere]">{nicknameSaveResult}</p>}
             </form>
-
-            <div className="grid w-full min-w-0 max-w-full grid-cols-2 gap-2">
-              <div className="min-w-0 max-w-full">
-                <label className="block text-[11px] font-semibold text-[var(--kn-text-secondary)] mb-1">学部</label>
-                <select
-                  value={props.faculty}
-                  onChange={(e) => props.onChangeFaculty?.(e.target.value)}
-                  className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
-                >
-                  <option value="">選択</option>
-                  {facultyOptions.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="min-w-0 max-w-full">
-                <label className="block text-[11px] font-semibold text-[var(--kn-text-secondary)] mb-1">学年</label>
-                <select
-                  value={props.year}
-                  onChange={(e) => {
-                    if (!e.target.value.trim()) return;
-                    props.onChangeYear?.(e.target.value);
-                  }}
-                  className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
-                >
-                  <option value="" disabled={Boolean(props.year)}>選択</option>
-                  {yearOptions.map((y) => (
-                    <option key={y} value={y}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {props.isGuest && props.onChangeGuestProfileMeta && (
-              <div className="pt-2 border-t border-[var(--kn-border-subtle)] space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[var(--kn-text-primary)]">
-                    所属大学・入学年度
-                  </span>
-                </div>
-                <div className="grid w-full min-w-0 max-w-full grid-cols-2 gap-2">
-                  <select
-                    aria-label="所属大学"
-                    value={props.uni}
-                    onChange={(e) => {
-                      const nextUni = e.target.value as UniversityName;
-                      const yrNum = props.guestAdmissionYear ?? 2026;
-                      props.onChangeGuestProfileMeta?.(
-                        nextUni,
-                        yrNum,
-                        deriveGradeFromAdmissionYear(yrNum, nextUni, undefined, props.faculty)
-                      );
-                    }}
-                    className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
-                  >
-                    {UNIVERSITIES.map((u) => (
-                      <option key={u.id} value={u.name}>
-                        {u.name}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="入学年度"
-                    value={String(props.guestAdmissionYear ?? 2026)}
-                    onChange={(e) => {
-                      const yrNum = Number(e.target.value) || 2026;
-                      props.onChangeGuestProfileMeta?.(
-                        props.uni,
-                        yrNum,
-                        deriveGradeFromAdmissionYear(yrNum, props.uni, undefined, props.faculty)
-                      );
-                    }}
-                    className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
-                  >
-                    {ADMISSION_YEAR_OPTIONS.map((yr) => (
-                      <option key={yr} value={String(yr)}>
-                        {yr}年度入学
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            )}
-          </div>
-          </div>
-        </div>
+          }
+        />
 
         {/* AI API Integration Card */}
         <div
@@ -2066,6 +1875,15 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         onClose={() => timed.setTimedPickerOpen(false)}
       />
 
+      {imagePreviewTask && (
+        <ImageUploadPreviewModal
+          files={imagePreviewTask.files}
+          options={imagePreviewTask.options}
+          onConfirm={confirmImagePreview}
+          onCancel={closeImagePreview}
+        />
+      )}
+
       <TimedLocationControlPopup
         open={timed.timedControlOpen}
         campusLabel={myPageCampusName || 'キャンパス'}
@@ -2077,14 +1895,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         onClose={() => timed.setTimedControlOpen(false)}
       />
 
-      {imagePreviewTask && (
-        <ImageUploadPreviewModal
-          files={imagePreviewTask.files}
-          options={imagePreviewTask.options}
-          onConfirm={confirmImagePreview}
-          onCancel={closeImagePreview}
-        />
-      )}
     </div>
   );
 }
