@@ -1,9 +1,8 @@
 'use client';
 import { GroupAvatarTile } from './GroupAvatarTile';
-import { CampusGroupListItem } from './CampusGroupListItem';
+import { CampusGroupListSection } from './CampusGroupListSection';
 import { CampusGroupCategoryFilter } from './CampusGroupCategoryFilter';
 import { CampusGroupSearchBar } from './CampusGroupSearchBar';
-import { CampusOpenChatListItem } from './CampusOpenChatListItem';
 import { CampusGroupOverlays } from './CampusGroupOverlays';
 import { CampusGroupCreateModal } from './CampusGroupCreateModal';
 import { CampusGroupChatRoomView } from './CampusGroupChatRoomView';
@@ -24,7 +23,6 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { Capacitor } from '@capacitor/core';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { Share } from '@capacitor/share';
-import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { useDelayedLoading } from '@/hooks/useDelayedLoading';
 import { ChatFloatingDatePill, ChatInlineDateDivider } from '@/components/ChatFloatingDatePill';
 import { ChatEmojiPicker } from '@/components/chat/ChatEmojiPicker';
@@ -47,7 +45,7 @@ import {
   getChatDateBucketKey,
 } from '@/lib/chatTimestamp';
 import { useChatClockTick, useChatFloatingDate } from '@/lib/useChatFloatingDate';
-import { GROUP_FILTERS, type GroupFilter, groupTopic, MIN_MIXED_GENDER_GROUP_MEMBERS, applyMannerFeedback, buildDefaultCampusGroups, isDemoCampusGroupId, isGroupAutoArchived, loadCampusGroups, loadClubExtrasMap, mergeClubExtras, rankCampusGroupsForStudent, saveCampusGroups, saveClubExtrasMap, validateCampusGroupDraft, type CampusGroupCategory, type CampusGroupGenderPolicy, type CampusGroupRoom, type CampusOpenChatMessage, type CircleBadgeConfig, type CircleBadgeTone, type ClubExtrasData, type ClubMeetupSchedule, type ClubMemberRole, type ClubPoll, type MannerFeedbackId } from '@/lib/campusGroups';
+import { GROUP_FILTERS, type GroupFilter, MIN_MIXED_GENDER_GROUP_MEMBERS, applyMannerFeedback, buildDefaultCampusGroups, isDemoCampusGroupId, isGroupAutoArchived, loadCampusGroups, loadClubExtrasMap, mergeClubExtras, saveCampusGroups, saveClubExtrasMap, validateCampusGroupDraft, type CampusGroupCategory, type CampusGroupGenderPolicy, type CampusGroupRoom, type CampusOpenChatMessage, type CircleBadgeConfig, type CircleBadgeTone, type ClubExtrasData, type ClubMeetupSchedule, type ClubMemberRole, type ClubPoll, type MannerFeedbackId } from '@/lib/campusGroups';
 import { loadChatWallpaper } from '@/lib/chatWallpaper';
 import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
 import type { KomaProfile } from '@/types/komanavi';
@@ -1457,9 +1455,6 @@ export function CampusGroupsAndOpenChat({
     scrollToOpenChatMessage(openChatSearchMatchIds[nextIdx]);
   };
 
-  const filteredGroups =
-    catFilter === 'すべて' ? groups : groups.filter((g) => groupTopic(g.category) === catFilter);
-  const rankedGroups = rankCampusGroupsForStudent(filteredGroups, myFreeSlotLabels, myInterestTags);
   const canShare = true;
 
   const performRemoteAction = async (
@@ -2930,29 +2925,7 @@ export function CampusGroupsAndOpenChat({
     finishCreate(created.id);
   };
 
-  const isGuestPreview = IS_DEMO_SEED_ENABLED && !practice && !remoteUserId && !canUseLocalDemoGroups;
-  const previewGroups = isGuestPreview
-    ? rankCampusGroupsForStudent(
-        buildDefaultCampusGroups(uni).filter((g) => catFilter === 'すべて' || groupTopic(g.category) === catFilter),
-        myFreeSlotLabels,
-        myInterestTags
-      )
-    : [];
   const [reportedGroupIds, setReportedGroupIds] = useState<string[]>([]);
-  const baseVisibleGroups = isGuestPreview && rankedGroups.length === 0 ? previewGroups : rankedGroups;
-  const normalizedQuery = searchQuery.trim().toLowerCase();
-  const visibleGroups = baseVisibleGroups.filter(({ group: room }) => {
-    if (room.isBlinded || (room.reportCount ?? 0) >= 3 || reportedGroupIds.includes(room.id)) return false;
-    if (quickFilter === 'joined' && !room.joined) return false;
-    if (quickFilter === 'open') {
-      const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
-      const isFull = !unlimited && room.memberNames.length >= room.maxMembers && !room.joined;
-      if (isFull || isGroupAutoArchived(room) || room.recruitmentClosed) return false;
-    }
-    if (!normalizedQuery) return true;
-    const hay = `${room.title} ${room.description} ${room.campusSpot} ${room.scheduleLabel} ${room.category} ${room.hostName}`.toLowerCase();
-    return hay.includes(normalizedQuery);
-  });
   const joinedRooms = groups
     .filter((g) => g.joined)
     .sort((a, b) =>
@@ -3010,119 +2983,39 @@ export function CampusGroupsAndOpenChat({
         </div>
       ) : null}
 
-      <div key={catFilter} className={groupCatAnimClass}>
-      {/* Joined Group Chats Quick Access Strip */}
-      {joinedRooms.length > 0 && catFilter === 'すべて' && !normalizedQuery && quickFilter === 'all' && (
-        <div className="mx-3.5 mt-3.5 px-3.5 sm:px-4 py-3 kn-section-card space-y-2.5 overflow-hidden">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">参加中のグループ</span>
-              <span className="font-num text-[12px] font-bold text-brand">{joinedRooms.length}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                void hapticLight();
-                setQuickFilter('joined');
-              }}
-              className="text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 transition-colors smooth-tap"
-            >
-              すべて見る
-            </button>
-          </div>
-          <div
-            {...joinedDrag.handlers}
-            className="flex items-center gap-2 overflow-x-auto no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing"
-          >
-            {joinedRooms.map((room) => (
-              <CampusOpenChatListItem
-                key={`joined-${room.id}`}
-                room={room}
-                myName={myName}
-                myDoodleIdx={myDoodleIdx}
-                myAvatarUrl={myAvatarUrl}
-                openRoomChat={openRoomChat}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="mx-4 mt-3">
-        <div className="pb-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <h2 className="kn-h2 truncate">
-              {catFilter === 'すべて' ? 'グループ一覧' : catFilter}
-            </h2>
-            <span className="shrink-0 font-num text-[12px] font-bold text-[var(--kn-text-secondary)]">
-              {visibleGroups.length}
-            </span>
-          </div>
-          <div className="relative shrink-0 -my-[6px] flex items-center text-[var(--kn-text-secondary)]">
-            <select
-              aria-label="グループ表示フィルター"
-              value={quickFilter}
-              onChange={(event) => setQuickFilter(event.target.value as typeof quickFilter)}
-              className="min-h-[44px] appearance-none bg-transparent border-0 pl-2 pr-5 text-[12px] font-semibold text-right [text-align-last:right] cursor-pointer"
-            >
-              <option value="all">おすすめ</option>
-              <option value="open">募集中のみ</option>
-              <option value="joined">参加中{joinedRooms.length > 0 ? ` ${joinedRooms.length}` : ''}</option>
-            </select>
-            <AppIcon name="chevronDown" className="absolute right-0 w-[16px] h-[16px] pointer-events-none" />
-          </div>
-        </div>
-        {isGuestPreview && (
-          <p className="pb-2 text-[11px] text-[var(--kn-text-secondary)]">ログイン後に参加可</p>
-        )}
-
-        {remoteUserId && !loaded ? (
-          showGroupsSkeleton ? <SkeletonLoader variant="groups" /> : null
-        ) : visibleGroups.length === 0 ? (
-          <div className="kn-section-card px-6 py-12 text-center space-y-2.5">
-            <div className="w-11 h-11 rounded-2xl bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-muted)]">
-              <AppIcon name="users" className="w-5 h-5" />
-            </div>
-            <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">{!normalizedQuery && quickFilter === 'all' && catFilter === 'すべて' ? 'まだグループがありません' : '一致するグループがありません'}</div>
-            {(normalizedQuery || quickFilter !== 'all' || catFilter !== 'すべて') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  setQuickFilter('all');
-                  setCatFilter('すべて');
-                }}
-                className="mt-1 py-1 text-[12px] font-bold text-[var(--kn-text-primary)] underline smooth-tap"
-              >
-                フィルターをリセット
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="kn-recruit-list">
-            {visibleGroups.map(({ group: room, matchedTags }) => (
-              <CampusGroupListItem
-                key={room.id}
-                room={room}
-                matchedTags={matchedTags}
-                isPreviewRow={isGuestPreview && rankedGroups.length === 0}
-                mutedGroupRoomIds={mutedGroupRoomIds}
-                unreadGroupIds={unreadGroupIds}
-                chatNowMs={chatNowMs}
-                myName={myName}
-                myDoodleIdx={myDoodleIdx}
-                myAvatarUrl={myAvatarUrl}
-                canShare={canShare}
-                onToast={onToast}
-                handleJoinAndOpen={handleJoinAndOpen}
-                openRoomChat={openRoomChat}
-                requestShareGroupInvite={requestShareGroupInvite}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-      </div>
+      <CampusGroupListSection
+        key={catFilter}
+        groups={groups}
+        joinedRooms={joinedRooms}
+        catFilter={catFilter}
+        setCatFilter={setCatFilter}
+        quickFilter={quickFilter}
+        setQuickFilter={setQuickFilter}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
+        reportedGroupIds={reportedGroupIds}
+        uni={uni}
+        myFreeSlotLabels={myFreeSlotLabels}
+        myInterestTags={myInterestTags}
+        practice={practice}
+        remoteUserId={remoteUserId}
+        canUseLocalDemoGroups={canUseLocalDemoGroups}
+        groupCatAnimClass={groupCatAnimClass}
+        joinedDragHandlers={joinedDrag.handlers}
+        loaded={loaded}
+        showGroupsSkeleton={showGroupsSkeleton}
+        mutedGroupRoomIds={mutedGroupRoomIds}
+        unreadGroupIds={unreadGroupIds}
+        chatNowMs={chatNowMs}
+        myName={myName}
+        myDoodleIdx={myDoodleIdx}
+        myAvatarUrl={myAvatarUrl}
+        canShare={canShare}
+        onToast={onToast}
+        handleJoinAndOpen={handleJoinAndOpen}
+        openRoomChat={openRoomChat}
+        requestShareGroupInvite={requestShareGroupInvite}
+      />
 <CampusGroupCreateModal values={{ coverUploading, createOpen, createScrollElRef, createSheet, createStep, formError, handleCreateGroup, handleNextCreateStep, handleSelectCreateCover, myAvatarUrl, myDisplayTag, myDoodleIdx, myName, newApprovalRequired, newCat, newCircleBadgeEnabled, newCircleBadgeLabel, newCircleBadgeTone, newCoverImageUrl, newDesc, newMaxMembers, newMaxMembersInput, newSchedule, newSpot, newTargetCondition, newTitle, newUnlimited, saving, setCreateOpen, setCreateStep, setFormError, setNewApprovalRequired, setNewCat, setNewCircleBadgeEnabled, setNewCircleBadgeLabel, setNewCircleBadgeTone, setNewDesc, setNewMaxMembers, setNewMaxMembersInput, setNewSchedule, setNewSpot, setNewTargetCondition, setNewTitle, setNewUnlimited }} />
       {/* Karrot-Style Persistent Club Group Chat Modal */}
       <CampusGroupChatRoomView values={chatRoomViewValues} />
