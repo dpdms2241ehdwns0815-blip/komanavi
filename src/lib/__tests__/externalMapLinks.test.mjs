@@ -111,7 +111,9 @@ test('openExternalMapUrl opens only valid https URLs with noopener,noreferrer wi
 });
 
 test('MapChapter, KomaNaviSpotMapModals, and RichChatThreadView wire externalMapLinks cleanly', () => {
-  const mapSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  const chapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  assert.ok(chapterSrc.includes('<MapCanvas'), 'MapChapter must render MapCanvas');
+  const mapSrc = `${chapterSrc}\n${fs.readFileSync(path.join(repoRoot, 'src/components/map/MapCanvas.tsx'), 'utf8')}`;
   const modalsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/KomaNaviSpotMapModals.tsx'), 'utf8');
   const chatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
   const chatOverlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatThreadOverlays.tsx'), 'utf8');

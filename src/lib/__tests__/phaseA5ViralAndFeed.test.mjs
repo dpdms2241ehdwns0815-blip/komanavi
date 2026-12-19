@@ -410,7 +410,8 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.equal(wizard.includes('120パターン'), false, 'Meta count 120パターン must be removed from UI');
 
   const mapChapter = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
-  assert.ok(mapChapter.includes('data-map-edge-swipe'), 'MapChapter must expose edge-to-edge swipe rails for chapter exit');
+  const mapCanvas = fs.readFileSync(path.join(repoRoot, 'src/components/map/MapCanvas.tsx'), 'utf8');
+  assert.ok(mapChapter.includes('<MapCanvas') && mapCanvas.includes('data-map-edge-swipe'), 'MapChapter must expose edge-to-edge swipe rails for chapter exit');
 
   assert.equal(feedComp.includes('キャンパスの日常・写真を投稿'), false, 'Top input must be search bar instead of post button');
   assert.ok(feedComp.includes('searchQuery'), 'CampusInstagramFeed must support live search');

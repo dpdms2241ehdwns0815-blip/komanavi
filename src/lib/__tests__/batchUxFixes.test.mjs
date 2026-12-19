@@ -76,7 +76,9 @@ test('ChatInviteModal renders KakaoTalk two-step invite flow for MessagesChapter
 });
 
 test('MapChapter displays friend status message bubble, message button, and enables horizontal swipe on bottom overlays', () => {
-  const map = read('src/components/MapChapter.tsx');
+  const chapter = read('src/components/MapChapter.tsx');
+  assert.ok(chapter.includes('<MapCanvas'), 'MapChapter must render MapCanvas');
+  const map = `${chapter}\n${read('src/components/map/MapCanvas.tsx')}`;
   const page = read('src/app/page.tsx');
 
   assert.ok(page.includes('friendNotes: friendNotes,'));

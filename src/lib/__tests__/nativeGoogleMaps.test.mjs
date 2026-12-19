@@ -46,6 +46,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '../../..');
 
+function readMapChapterSource() {
+  const chapter = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  const canvas = fs.readFileSync(path.join(repoRoot, 'src/components/map/MapCanvas.tsx'), 'utf8');
+  assert.ok(chapter.includes('<MapCanvas'), 'MapChapter must render MapCanvas');
+  return `${chapter}\n${canvas}`;
+}
+
 test('isValidGoogleMapsApiKey rejects empty and placeholder keys and accepts real-length keys', () => {
   assert.equal(isValidGoogleMapsApiKey(''), false);
   assert.equal(isValidGoogleMapsApiKey('   '), false);
@@ -161,7 +168,7 @@ test('native map transparency ref-counting isolates chapter vs modal modes and r
 test('native Google Maps wiring enforces fixed viewport, touch toggle, PNG marker renderer, and native config placeholders', () => {
   const adapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'), 'utf8');
   const modalsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/KomaNaviSpotMapModals.tsx'), 'utf8');
-  const mapChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  const mapChapterSrc = readMapChapterSource();
   const globalsCss = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
   const gradleProps = fs.readFileSync(path.join(repoRoot, 'android/gradle.properties'), 'utf8');
   const buildGradle = fs.readFileSync(path.join(repoRoot, 'android/app/build.gradle'), 'utf8');
@@ -304,7 +311,7 @@ test('parseOverpassBuildingPois and matchNearestBuildingPoi snap map taps onto s
 
 test('CampusMapAdapter enforces native minZoom and radius clamping and MapChapter snaps tapped spots to buildings', () => {
   const adapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'), 'utf8');
-  const mapChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  const mapChapterSrc = readMapChapterSource();
 
   assert.ok(adapterSrc.includes('nativeMinZoomRef'));
   assert.ok(adapterSrc.includes('clampCoordinateToRadius'));
@@ -453,7 +460,7 @@ test('Android MapPoiTapPlugin and JS map surfaces wire built-in Google POI click
     'utf8'
   );
   const adapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'), 'utf8');
-  const mapChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  const mapChapterSrc = readMapChapterSource();
   const chatPickerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatLocationPicker.tsx'), 'utf8');
   const spotModalsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/KomaNaviSpotMapModals.tsx'), 'utf8');
 
@@ -488,7 +495,7 @@ test('Android NativeMapTouchGuard prevents WebView touch freeze and unlocks reli
     'utf8'
   );
   const adapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'), 'utf8');
-  const mapChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  const mapChapterSrc = readMapChapterSource();
   const swipeHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChapterSwipe.ts'), 'utf8');
   const modalPortalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/ModalPortal.tsx'), 'utf8');
 
