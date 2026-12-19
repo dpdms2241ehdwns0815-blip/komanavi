@@ -8,11 +8,11 @@ import { CampusGroupDetailModal } from './CampusGroupDetailModal';
 import { CampusGroupCreateModal } from './CampusGroupCreateModal';
 import { CampusGroupChatRoomView } from './CampusGroupChatRoomView';
 import { createCampusGroupActivityHandlers } from './campusGroupActivityHandlers';
+import { createCampusGroupCreationHandlers, GROUP_DEFAULT_COVER } from './campusGroupCreationHandlers';
 import { OpenChatComposer as OpenChatComposerContent } from './OpenChatComposer';
 import type { ChatLightboxItem } from '@/components/chat/ChatPhotoLightbox';
 import { useCampusGroupRoom } from '@/hooks/useCampusGroupRoom';
 import { CachedNativeImg } from '@/components/CachedImage';
-import { groupSchedule } from '@/lib/groupSchedule';
 import { meetupDate } from '@/lib/meetupDate';
 import { useDraftText } from '@/hooks/useDraftText';
 import {
@@ -39,14 +39,14 @@ import {
   hasRecentSystemNotice,
   reconcileOptimisticChatMessages,
 } from '@/lib/chatEngine';
-import { buildChatSystemEventText, createSystemChatEvent } from '@/lib/chatMessageEnvelope';
+import { createSystemChatEvent } from '@/lib/chatMessageEnvelope';
 import {
   formatChatBubbleTime,
   formatChatDateDividerLabel,
   getChatDateBucketKey,
 } from '@/lib/chatTimestamp';
 import { useChatClockTick, useChatFloatingDate } from '@/lib/useChatFloatingDate';
-import { GROUP_FILTERS, type GroupFilter, MIN_MIXED_GENDER_GROUP_MEMBERS, applyMannerFeedback, buildDefaultCampusGroups, isDemoCampusGroupId, isGroupAutoArchived, loadCampusGroups, loadClubExtrasMap, mergeClubExtras, saveCampusGroups, saveClubExtrasMap, validateCampusGroupDraft, type CampusGroupCategory, type CampusGroupGenderPolicy, type CampusGroupRoom, type CampusOpenChatMessage, type CircleBadgeConfig, type CircleBadgeTone, type ClubExtrasData, type ClubMemberRole, type MannerFeedbackId } from '@/lib/campusGroups';
+import { GROUP_FILTERS, type GroupFilter, applyMannerFeedback, buildDefaultCampusGroups, isDemoCampusGroupId, isGroupAutoArchived, loadCampusGroups, loadClubExtrasMap, mergeClubExtras, saveCampusGroups, saveClubExtrasMap, type CampusGroupCategory, type CampusGroupGenderPolicy, type CampusGroupRoom, type CampusOpenChatMessage, type CircleBadgeTone, type ClubExtrasData, type ClubMemberRole, type MannerFeedbackId } from '@/lib/campusGroups';
 import { loadChatWallpaper } from '@/lib/chatWallpaper';
 import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
 import type { KomaProfile, UniversityName } from '@/types/komanavi';
@@ -82,11 +82,6 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3
 const isRemoteGroupUuid = (groupId: string): boolean => UUID_PATTERN.test(groupId);
 const OPEN_CHAT_QUICK_REACTIONS = ['❤️', '👍', '😂', '😮', '😢', '🙏', '🔥'] as const;
 const OPEN_CHAT_WAVE_BARS = [35, 65, 90, 50, 80, 40, 95, 70, 55, 85, 45, 75, 60, 40];
-
-const GROUP_DEFAULT_COVER = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#F2F4F6"/><g transform="translate(27 27) scale(1.75)" fill="none" stroke="#6B7684" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5"/></g></svg>'
-);
-
 
 export function getPastelMannerTempBadgeClass(_score: number): string {
   // Clean editorial monochrome ink typography across all activity levels (no loud blue/red badges)
@@ -1925,213 +1920,19 @@ export function CampusGroupsAndOpenChat({
     setOpenChatContextMenuMsgId(null);
   };
 
-  const handleNextCreateStep = () => {
-    setFormError(null);
-    if (!newCoverImageUrl) {
-      setFormError('グループの代表画像を設定してください。');
-      return;
-    }
-    const stepOneCheck = validateCampusGroupDraft({
-      title: newTitle,
-      description: newDesc,
-      category: newCat,
-      campusSpot: 'キャンパス内',
-      scheduleLabel: '随時',
-      genderPolicy: 'mixed_3plus',
-      maxMembers: 6,
-      isUnlimited: false,
-    });
-    if (!stepOneCheck.ok) {
-      setFormError(stepOneCheck.error);
-      return;
-    }
-    setCreateStep(2);
-    createScrollElRef.current?.scrollTo({ top: 0 });
-  };
-
-  const handleCreateGroup = () => {
-    setFormError(null);
-    if (!newCoverImageUrl) {
-      setFormError('グループの代表画像を設定してください。');
-      return;
-    }
-    const schedule = groupSchedule(newSchedule);
-    if (!schedule.label) { setFormError(schedule.error || '活動日時を確認してください。'); return; }
-    const parsedMax = Number.parseInt(newMaxMembersInput, 10);
-    const effectiveMax = newUnlimited ? 0 : (Number.isFinite(parsedMax) ? parsedMax : 0);
-    const check = validateCampusGroupDraft({
-      title: newTitle,
-      description: newDesc,
-      category: newCat,
-      campusSpot: newSpot.trim() || 'キャンパス内',
-      scheduleLabel: schedule.label,
-      genderPolicy: newPolicy,
-      maxMembers: effectiveMax,
-      isUnlimited: newUnlimited,
-    });
-    if (!check.ok) {
-      setFormError(check.error);
-      return;
-    }
-
-    if (!practice && !remoteUserId && !canUseLocalDemoGroups) {
-      setFormError('グループを作成するには大学アカウントでログインしてください。');
-      return;
-    }
-    const cleanBadgeLabel = (newCircleBadgeLabel.trim() || 'サークル').slice(0, 14);
-    const nextCircleBadge: CircleBadgeConfig | null =
-      newCircleBadgeEnabled
-        ? { label: cleanBadgeLabel, tone: newCircleBadgeTone }
-        : null;
-    const initialExtras: ClubExtrasData = {
-      isPersistentClub: true,
-      targetConditionLabel: newTargetCondition.trim() || '全学部 · 1〜4回生歓迎',
-      joinApprovalRequired: newApprovalRequired,
-      circleBadge: nextCircleBadge,
-      establishedLabel: `${new Date().getFullYear()}年${new Date().getMonth() + 1}月 開設`,
-    };
-    const finishCreate = (groupId: string, skipRemoteExtras = false) => {
-      if (!skipRemoteExtras) {
-        updateClubExtras(groupId, (prev) => ({
-          ...prev,
-          joinedOverride: true,
-          ...initialExtras,
-        }));
-      }
-      setCreateOpen(false);
-      setNewTitle('');
-      setNewDesc('');
-      setNewSpot('');
-      setNewSchedule('');
-      setNewTargetCondition('');
-      setNewMaxMembers(6);
-      setNewMaxMembersInput('6');
-      setNewUnlimited(false);
-      setNewApprovalRequired(false);
-      setNewCircleBadgeEnabled(false);
-      setNewCircleBadgeLabel('新歓中');
-      setNewCircleBadgeTone('neutral');
-      setNewCoverImageUrl(GROUP_DEFAULT_COVER);
-      setDetailRoomId(groupId);
-    };
-    if (remoteUserId) {
-      const id = crypto.randomUUID();
-      const isRemoteHttpCover = /^https?:\/\//i.test(newCoverImageUrl);
-      const payload: Record<string, string | number | boolean> = {
-        category: newCat,
-        title: newTitle.trim(),
-        description: newDesc.trim(),
-        campus_spot: newSpot.trim() || 'キャンパス内',
-        schedule_label: schedule.label,
-        gender_policy: newPolicy,
-        max_members: effectiveMax,
-        is_persistent: Boolean(initialExtras.isPersistentClub),
-        isPersistentClub: Boolean(initialExtras.isPersistentClub),
-      };
-      if (isRemoteHttpCover) {
-        payload.cover_image_url = newCoverImageUrl;
-      } else if (newCoverImageUrl) {
-        initialExtras.coverImageUrlOverride = newCoverImageUrl;
-      }
-      const createdTitle = newTitle.trim();
-      const actorName = myName.trim() || 'あなた';
-      const createSysId = generateClientMessageUuid();
-      const createSysIso = new Date().toISOString();
-      const createSysText = buildChatSystemEventText('create', actorName, createdTitle);
-      void performRemoteAction(
-        'create',
-        id,
-        payload,
-        () => {
-          setRemoteOptimisticMsgs((prev) => ({
-            ...prev,
-            [id]: [
-              {
-                id: createSysId,
-                senderName: 'システム',
-                senderMeta: 'グループチャット',
-                text: createSysText,
-                time: 'たった今',
-                createdAtIso: createSysIso,
-                isMe: false,
-                msgType: 'system',
-                sysKind: 'create',
-                actorName,
-                deliveryStatus: 'sent',
-              },
-              ...(prev[id] ?? []),
-            ],
-          }));
-          finishCreate(id, true);
-          void sendCampusGroupSystemEvent({
-            groupId: id,
-            messageId: createSysId,
-            kind: 'create',
-            actorName,
-            detail: createdTitle,
-            text: createSysText,
-          });
-        },
-        initialExtras
-      );
-      return;
-    }
-
-    const hostNick = myName.trim() || 'あなた';
-    const created: CampusGroupRoom = {
-      id: `cg_${Date.now()}`,
-      universityName: uni,
-      category: newCat,
-      title: newTitle.trim(),
-      description: newDesc.trim(),
-      campusSpot: newSpot.trim() || 'キャンパス内',
-      scheduleLabel: schedule.label,
-      genderPolicy: newPolicy,
-      minMembers: MIN_MIXED_GENDER_GROUP_MEMBERS,
-      maxMembers: newUnlimited
-        ? 0
-        : Math.max(MIN_MIXED_GENDER_GROUP_MEMBERS, newMaxMembers),
-      isUnlimited: newUnlimited,
-      coverImageUrl: newCoverImageUrl === GROUP_DEFAULT_COVER ? null : newCoverImageUrl,
-      memberNames: [myDisplayTag],
-      hostName: hostNick,
-      hostTrustTemp: 75,
-      joined: true,
-      autoArchiveHours: 0,
-      isPersistentClub: true,
-      targetConditionLabel: newTargetCondition.trim() || '全学部 · 1〜4回生歓迎',
-      joinApprovalRequired: newApprovalRequired,
-      circleBadge: nextCircleBadge,
-      isHost: true,
-      members: [
-        {
-          id: `mem_host_${Date.now()}`,
-          name: hostNick,
-          campusMeta: `${myFaculty || '在学生'} ${myYear || ''}`.trim() || '在学生',
-          role: 'manager',
-          verifiedLabel: '在学メール認証済',
-          joinedAt: new Date().toISOString().slice(0, 10),
-        },
-      ],
-      schedules: [],
-      boardPosts: [],
-      polls: [],
-      messages: [
-        {
-          id: `init_${Date.now()}`,
-          senderName: hostNick,
-          senderMeta: `マネージャー · ${myFaculty || '在学生'} ${myYear || ''}`.trim(),
-          text: `「${newTitle.trim()}」を作成しました。日程や掲示板で集合予定を立てましょう。`,
-          time: 'たった今',
-          createdAtIso: new Date().toISOString(),
-          isMe: true,
-        },
-      ],
-      createdAt: new Date().toISOString(),
-    };
-    persistLocalOnly([created, ...groups]);
-    finishCreate(created.id);
-  };
+  const { handleNextCreateStep, handleCreateGroup } = createCampusGroupCreationHandlers({
+    createScrollElRef, newCoverImageUrl, newTitle, newDesc, newCat, newSpot,
+    newSchedule, newPolicy, newMaxMembers, newMaxMembersInput, newUnlimited,
+    newCircleBadgeLabel, newCircleBadgeEnabled, newCircleBadgeTone,
+    newTargetCondition, newApprovalRequired, practice, remoteUserId,
+    canUseLocalDemoGroups, myName, myFaculty, myYear, myDisplayTag, uni, groups,
+    setFormError, setCreateStep, setCreateOpen, setNewTitle, setNewDesc,
+    setNewSpot, setNewSchedule, setNewTargetCondition, setNewMaxMembers,
+    setNewMaxMembersInput, setNewUnlimited, setNewApprovalRequired,
+    setNewCircleBadgeEnabled, setNewCircleBadgeLabel, setNewCircleBadgeTone,
+    setNewCoverImageUrl, setDetailRoomId, setRemoteOptimisticMsgs,
+    updateClubExtras, performRemoteAction, persistLocalOnly,
+  });
 
   const [reportedGroupIds, setReportedGroupIds] = useState<string[]>([]);
 

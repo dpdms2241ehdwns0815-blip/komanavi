@@ -555,7 +555,7 @@ test('9. Faculty-to-campus mapping, adaptive popular comments, multi-transit ale
   assert.equal(homeSrc.includes('bg-[#DBEAFE]/80'), false, 'Pinned popular comment container must match normal comments');
   const mapSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
   assert.ok(mapSrc.includes('cInfoStations.slice(0, 3)') && mapSrc.includes('komanavi-marquee-loop') && mapSrc.includes('komanavi-marquee-mask'), 'Map bar must cap to 3 stations + seamless marquee');
-  const grpSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
+  const grpSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8') + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/koma/campusGroupCreationHandlers.ts'), 'utf8');
   assert.equal(grpSrc.includes('GROUP_CATEGORY_ICON'), false, 'Category SVG icons must be removed');
   assert.equal(grpSrc.includes('常設グループ'), false, '常設グループ labels must be simplified to グループ');
   assert.ok(grpSrc.includes('グループの代表画像を設定してください'), 'Group cover image must be required');

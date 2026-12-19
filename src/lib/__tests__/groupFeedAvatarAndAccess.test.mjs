@@ -176,7 +176,7 @@ test('mapRemoteFeedPost preserves post and comment avatars and bio', async () =>
 });
 
 test('Group UI and Supabase migration enforce chat membership and peer avatars consistently', () => {
-  const groupsUi = readRepoFile('src/components/koma/CampusGroupsAndOpenChat.tsx') + '\n' + readRepoFile('src/components/koma/CampusGroupChatRoomView.tsx');
+  const groupsUi = readRepoFile('src/components/koma/CampusGroupsAndOpenChat.tsx') + '\n' + readRepoFile('src/components/koma/CampusGroupChatRoomView.tsx') + '\n' + readRepoFile('src/components/koma/campusGroupCreationHandlers.ts');
   assert.match(groupsUi, /if \(!selectedRoom \|\| !selectedRoom\.joined\) return null;/);
   assert.match(groupsUi, /\{activeRoom && activeRoom\.joined && \(/);
   assert.doesNotMatch(groupsUi, /msg\.isMe \? myAvatarUrl : null,\r?\n\s*\)/);
