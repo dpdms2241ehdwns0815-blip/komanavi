@@ -5,6 +5,7 @@ import { CampusGroupCategoryFilter } from './CampusGroupCategoryFilter';
 import { CampusGroupSearchBar } from './CampusGroupSearchBar';
 import { CampusOpenChatListItem } from './CampusOpenChatListItem';
 import { CampusGroupOverlays } from './CampusGroupOverlays';
+import { CampusGroupCreateModal } from './CampusGroupCreateModal';
 import { CampusGroupChatRoomView } from './CampusGroupChatRoomView';
 import type { ChatLightboxItem } from '@/components/chat/ChatPhotoLightbox';
 import { useCampusGroupRoom } from '@/hooks/useCampusGroupRoom';
@@ -3122,9 +3123,7 @@ export function CampusGroupsAndOpenChat({
         )}
       </div>
       </div>
-
-<CampusGroupOverlays scope="create" values={{ coverUploading, createOpen, createScrollElRef, createSheet, createStep, formError, handleCreateGroup, handleNextCreateStep, handleSelectCreateCover, myAvatarUrl, myDisplayTag, myDoodleIdx, myName, newApprovalRequired, newCat, newCircleBadgeEnabled, newCircleBadgeLabel, newCircleBadgeTone, newCoverImageUrl, newDesc, newMaxMembers, newMaxMembersInput, newSchedule, newSpot, newTargetCondition, newTitle, newUnlimited, saving, setCreateOpen, setCreateStep, setFormError, setNewApprovalRequired, setNewCat, setNewCircleBadgeEnabled, setNewCircleBadgeLabel, setNewCircleBadgeTone, setNewDesc, setNewMaxMembers, setNewMaxMembersInput, setNewSchedule, setNewSpot, setNewTargetCondition, setNewTitle, setNewUnlimited }} />
-
+<CampusGroupCreateModal values={{ coverUploading, createOpen, createScrollElRef, createSheet, createStep, formError, handleCreateGroup, handleNextCreateStep, handleSelectCreateCover, myAvatarUrl, myDisplayTag, myDoodleIdx, myName, newApprovalRequired, newCat, newCircleBadgeEnabled, newCircleBadgeLabel, newCircleBadgeTone, newCoverImageUrl, newDesc, newMaxMembers, newMaxMembersInput, newSchedule, newSpot, newTargetCondition, newTitle, newUnlimited, saving, setCreateOpen, setCreateStep, setFormError, setNewApprovalRequired, setNewCat, setNewCircleBadgeEnabled, setNewCircleBadgeLabel, setNewCircleBadgeTone, setNewDesc, setNewMaxMembers, setNewMaxMembersInput, setNewSchedule, setNewSpot, setNewTargetCondition, setNewTitle, setNewUnlimited }} />
       {/* Karrot-Style Persistent Club Group Chat Modal */}
       <CampusGroupChatRoomView values={chatRoomViewValues} />
 <CampusGroupOverlays scope="late" values={{ canShare, closeImagePreview, confirmImagePreview, coverUploading, detailRoom, handleApproveJoinRequest, handleArchiveClub, handleChangeMemberRole, handleCreateScheduleOrLightning, handleDeleteClub, handleDirectJoin, handleLeaveRoom, handleRejectJoinRequest, handleRemoveMember, handleSaveManagerSettings, handleToggleClubInterest, handleToggleEndSchedule, handleToggleJoinSchedule, handleUpdateRoomCover, imagePreviewTask, isClubManager, isRemoteGroupUuid, managerRoom, manualRefreshGroups, myAvatarUrl, myDoodleIdx, myFaculty, myName, myYear, onOpenMemberProfile, onToast, openRoomChat, pendingConfirm, remoteUserId, requestShareGroupInvite, roomCoverError, roomCoverUploading, saving, setDetailRoomId, setManagerRoomId, setPendingConfirm, setRemoteGroups, setReportedGroupIds, setRoomCoverError }} />

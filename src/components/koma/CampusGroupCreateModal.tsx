@@ -1,20 +1,65 @@
 'use client';
 
+import type { ChangeEvent, Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { GroupScheduleField } from './GroupScheduleField';
 import { GroupAvatarTile } from './GroupAvatarTile';
-import { GROUP_TOPICS, MIN_MIXED_GENDER_GROUP_MEMBERS, type CampusGroupCategory } from '@/lib/campusGroups';
+import { GROUP_TOPICS, MIN_MIXED_GENDER_GROUP_MEMBERS, type CampusGroupCategory, type CircleBadgeTone } from '@/lib/campusGroups';
 import { CircleBadgePicker } from '@/components/koma/CircleBadgePicker';
 import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
+import { useExpandableSheet } from '@/lib/useSwipeToClose';
 
-export type CampusGroupCreateOverlayKey = 'coverUploading' | 'createOpen' | 'createScrollElRef' | 'createSheet' | 'createStep' | 'formError' | 'handleCreateGroup' | 'handleNextCreateStep' | 'handleSelectCreateCover' | 'myAvatarUrl' | 'myDisplayTag' | 'myDoodleIdx' | 'myName' | 'newApprovalRequired' | 'newCat' | 'newCircleBadgeEnabled' | 'newCircleBadgeLabel' | 'newCircleBadgeTone' | 'newCoverImageUrl' | 'newDesc' | 'newMaxMembers' | 'newMaxMembersInput' | 'newSchedule' | 'newSpot' | 'newTargetCondition' | 'newTitle' | 'newUnlimited' | 'saving' | 'setCreateOpen' | 'setCreateStep' | 'setFormError' | 'setNewApprovalRequired' | 'setNewCat' | 'setNewCircleBadgeEnabled' | 'setNewCircleBadgeLabel' | 'setNewCircleBadgeTone' | 'setNewDesc' | 'setNewMaxMembers' | 'setNewMaxMembersInput' | 'setNewSchedule' | 'setNewSpot' | 'setNewTargetCondition' | 'setNewTitle' | 'setNewUnlimited';
-
-interface CampusGroupCreateOverlayProps {
-  values: Partial<Record<CampusGroupCreateOverlayKey, any>>;
+interface CampusGroupCreateModalProps {
+  values: {
+    coverUploading: boolean;
+    createOpen: boolean;
+    createScrollElRef: MutableRefObject<HTMLDivElement | null>;
+    createSheet: ReturnType<typeof useExpandableSheet>;
+    createStep: 1 | 2;
+    formError: string | null;
+    handleCreateGroup: () => void;
+    handleNextCreateStep: () => void;
+    handleSelectCreateCover: (event: ChangeEvent<HTMLInputElement>) => void;
+    myAvatarUrl: string | null;
+    myDisplayTag: string;
+    myDoodleIdx: number;
+    myName: string;
+    newApprovalRequired: boolean;
+    newCat: CampusGroupCategory;
+    newCircleBadgeEnabled: boolean;
+    newCircleBadgeLabel: string;
+    newCircleBadgeTone: CircleBadgeTone;
+    newCoverImageUrl: string | null;
+    newDesc: string;
+    newMaxMembers: number;
+    newMaxMembersInput: string;
+    newSchedule: string;
+    newSpot: string;
+    newTargetCondition: string;
+    newTitle: string;
+    newUnlimited: boolean;
+    saving: boolean;
+    setCreateOpen: Dispatch<SetStateAction<boolean>>;
+    setCreateStep: Dispatch<SetStateAction<1 | 2>>;
+    setFormError: Dispatch<SetStateAction<string | null>>;
+    setNewApprovalRequired: Dispatch<SetStateAction<boolean>>;
+    setNewCat: Dispatch<SetStateAction<CampusGroupCategory>>;
+    setNewCircleBadgeEnabled: Dispatch<SetStateAction<boolean>>;
+    setNewCircleBadgeLabel: Dispatch<SetStateAction<string>>;
+    setNewCircleBadgeTone: Dispatch<SetStateAction<CircleBadgeTone>>;
+    setNewDesc: Dispatch<SetStateAction<string>>;
+    setNewMaxMembers: Dispatch<SetStateAction<number>>;
+    setNewMaxMembersInput: Dispatch<SetStateAction<string>>;
+    setNewSchedule: Dispatch<SetStateAction<string>>;
+    setNewSpot: Dispatch<SetStateAction<string>>;
+    setNewTargetCondition: Dispatch<SetStateAction<string>>;
+    setNewTitle: Dispatch<SetStateAction<string>>;
+    setNewUnlimited: Dispatch<SetStateAction<boolean>>;
+  };
 }
 
-export function CampusGroupCreateOverlay({ values }: CampusGroupCreateOverlayProps) {
+export function CampusGroupCreateModal({ values }: CampusGroupCreateModalProps) {
   const { coverUploading, createOpen, createScrollElRef, createSheet, createStep, formError, handleCreateGroup, handleNextCreateStep, handleSelectCreateCover, myAvatarUrl, myDisplayTag, myDoodleIdx, myName, newApprovalRequired, newCat, newCircleBadgeEnabled, newCircleBadgeLabel, newCircleBadgeTone, newCoverImageUrl, newDesc, newMaxMembers, newMaxMembersInput, newSchedule, newSpot, newTargetCondition, newTitle, newUnlimited, saving, setCreateOpen, setCreateStep, setFormError, setNewApprovalRequired, setNewCat, setNewCircleBadgeEnabled, setNewCircleBadgeLabel, setNewCircleBadgeTone, setNewDesc, setNewMaxMembers, setNewMaxMembersInput, setNewSchedule, setNewSpot, setNewTargetCondition, setNewTitle, setNewUnlimited } = values;
   return (
     <>
