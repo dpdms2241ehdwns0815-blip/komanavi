@@ -210,6 +210,7 @@ test('DB migration, Edge Functions, UI, Admin Dashboard, and Legal Docs fulfill 
   );
   const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
   const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
+  const myPageAccountSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageAccountSection.tsx'), 'utf8');
   const myPageMenuSrc = fs.readFileSync(path.join(repoRoot, 'src/components/mypage/MyPageMenuSection.tsx'), 'utf8');
   const adminPageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/admin/page.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
@@ -261,7 +262,8 @@ test('DB migration, Edge Functions, UI, Admin Dashboard, and Legal Docs fulfill 
   assert.ok(onboardingSrc.includes('2027年度 新入生（合格通知書で仮登録）'));
   assert.ok(ADMISSION_CERT_UPLOAD_GUIDE_TEXT.includes('確認完了後、画像は即時削除されます'));
   assert.ok(PROVISIONAL_UPGRADE_BANNER_TEXT.includes('2027年4月30日'));
-  assert.ok(myPageSrc.includes('<MyPageMenuSection'));
+  assert.ok(myPageSrc.includes('<MyPageAccountSection'));
+  assert.ok(myPageAccountSrc.includes('<MyPageMenuSection'));
   assert.ok(myPageMenuSrc.includes('管理コンソールを開く (Web)'));
   assert.ok(myPageMenuSrc.includes('buildAdminExternalUrl'));
   assert.ok(myPageMenuSrc.includes('管理者プレビュー大学'));
