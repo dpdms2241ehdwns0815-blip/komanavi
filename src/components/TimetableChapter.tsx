@@ -19,7 +19,6 @@ import {
 } from '@/data/constants';
 import {
   computeVisiblePeriodCount,
-  courseSlotsOverlap,
   findCourseCoveringSlot,
   formatCoursePeriodLabel,
   getCourseSpanPeriods,
@@ -72,7 +71,7 @@ import {
   type CalendarSyncLastState,
   type CalendarSyncResult,
 } from '@/lib/calendarSync';
-import { hapticLight, hapticMedium } from '@/lib/haptics';
+import { hapticLight } from '@/lib/haptics';
 import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import {
@@ -97,6 +96,7 @@ import {
 import { TimetableOverlays } from '@/components/timetable/TimetableOverlays';
 import { TimetableMainView, TimetableRoomMarquee, formatCourseNameForDisplay } from '@/components/timetable/TimetableMainView';
 import { TimetableMainGrid } from '@/components/timetable/TimetableMainGrid';
+import { useTimetableDrag } from '@/components/timetable/useTimetableDrag';
 
 import {
   buildViralCardSpec,
@@ -274,6 +274,8 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     }
   );
   const [taskOverviewOpen, setTaskOverviewOpen] = useState(false);
+  const propsRef = useRef(props);
+  propsRef.current = props;
   const {
     routineStore,
     activePlanTasks,
@@ -341,270 +343,16 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   const [shareCanvasEl, setShareCanvasEl] = useState<HTMLCanvasElement | null>(null);
   const [sharePreviewUrl, setSharePreviewUrl] = useState<string | null>(null);
 
-  // Long-press drag & drop state for reordering / swapping / trashing timetable slots
-  const [ttPressCourseId, setTtPressCourseId] = useState<string | null>(null);
-  const [ttDropBounceId, setTtDropBounceId] = useState<string | null>(null);
-  const [ttDragState, setTtDragState] = useState<{
-    course: TimetableCourse;
-    clientX: number;
-    clientY: number;
-    offsetX: number;
-    offsetY: number;
-    cardW: number;
-    cardH: number;
-    hoverDay: number | null;
-    hoverPeriod: number | null;
-    overTrash: boolean;
-  } | null>(null);
-
-  const ttGridRef = useRef<HTMLDivElement | null>(null);
-  const ttTrashRef = useRef<HTMLDivElement | null>(null);
-  const ttCellRectsRef = useRef<Array<{ day: number; period: number; rect: DOMRect }>>([]);
-  const ttPendingTimerRef = useRef<number | null>(null);
-  const ttPendingOriginRef = useRef<{
-    course: TimetableCourse;
-    startX: number;
-    startY: number;
-    offsetX: number;
-    offsetY: number;
-    cardW: number;
-    cardH: number;
-  } | null>(null);
-  const ttDragRef = useRef<typeof ttDragState>(null);
-  const ttSuppressClickUntilRef = useRef(0);
-  const propsRef = useRef(props);
-  propsRef.current = props;
-
-  useEffect(() => {
-    ttDragRef.current = ttDragState;
-  }, [ttDragState]);
-
-  useEffect(() => {
-    const cancelPending = () => {
-      if (ttPendingTimerRef.current !== null) {
-        window.clearTimeout(ttPendingTimerRef.current);
-        ttPendingTimerRef.current = null;
-      }
-      ttPendingOriginRef.current = null;
-      setTtPressCourseId(null);
-    };
-
-    const resolveDropTarget = (x: number, y: number) => {
-      const trashRect = ttTrashRef.current?.getBoundingClientRect();
-      const overTrash = trashRect
-        ? x >= trashRect.left - 24 &&
-          x <= trashRect.right + 24 &&
-          y >= trashRect.top - 22 &&
-          y <= trashRect.bottom + 40
-        : y >= window.innerHeight - 108;
-
-      if (overTrash) {
-        return { hoverDay: null, hoverPeriod: null, overTrash: true };
-      }
-
-      for (const item of ttCellRectsRef.current) {
-        if (x >= item.rect.left && x <= item.rect.right && y >= item.rect.top && y <= item.rect.bottom) {
-          return { hoverDay: item.day, hoverPeriod: item.period, overTrash: false };
-        }
-      }
-      return { hoverDay: null, hoverPeriod: null, overTrash: false };
-    };
-
-    const handlePointerMove = (e: PointerEvent) => {
-      const pending = ttPendingOriginRef.current;
-      if (pending && !ttDragRef.current) {
-        const dist = Math.hypot(e.clientX - pending.startX, e.clientY - pending.startY);
-        if (dist > 8) {
-          cancelPending();
-        }
-        return;
-      }
-
-      const active = ttDragRef.current;
-      if (!active) return;
-      const target = resolveDropTarget(e.clientX, e.clientY);
-      setTtDragState((prev) =>
-        prev
-          ? {
-              ...prev,
-              clientX: e.clientX,
-              clientY: e.clientY,
-              hoverDay: target.hoverDay,
-              hoverPeriod: target.hoverPeriod,
-              overTrash: target.overTrash,
-            }
-          : null
-      );
-    };
-
-    const finishDrag = () => {
-      const active = ttDragRef.current;
-      cancelPending();
-      if (!active) return;
-
-      ttSuppressClickUntilRef.current = Date.now() + 320;
-      const dragged = active.course;
-
-      if (active.overTrash) {
-        void hapticMedium();
-        propsRef.current.onDeleteCourse(dragged.id);
-      } else if (
-        active.hoverDay !== null &&
-        active.hoverPeriod !== null &&
-        (active.hoverDay !== dragged.day || active.hoverPeriod !== dragged.period)
-      ) {
-        const targetDay = active.hoverDay;
-        const targetPeriod = active.hoverPeriod;
-        const activeCourses = propsRef.current.plans[propsRef.current.activePlan] ?? [];
-        const draggedSpan = getCourseSpanPeriods(dragged);
-        if (targetPeriod + draggedSpan - 1 > 14) {
-          propsRef.current.onToast?.('時限の範囲外には移動できません');
-          setTtDragState(null);
-          ttCellRectsRef.current = [];
-          return;
-        }
-        const overlaps = activeCourses.filter(
-          (x) => x.id !== dragged.id && courseSlotsOverlap(x, { day: targetDay, period: targetPeriod, spanPeriods: draggedSpan })
-        );
-        if (overlaps.length > 1) {
-          propsRef.current.onToast?.('移動先の連続コマに複数の講義が重なっています');
-          setTtDragState(null);
-          ttCellRectsRef.current = [];
-          return;
-        }
-        const occupant = overlaps[0] ?? null;
-        if (occupant) {
-          const occupantMoved = { day: dragged.day, period: dragged.period, spanPeriods: getCourseSpanPeriods(occupant) };
-          const swapCollision = activeCourses.some(
-            (x) =>
-              x.id !== dragged.id &&
-              x.id !== occupant.id &&
-              (courseSlotsOverlap(x, occupantMoved) ||
-                courseSlotsOverlap(occupantMoved, { day: targetDay, period: targetPeriod, spanPeriods: draggedSpan }))
-          );
-          if (swapCollision) {
-            propsRef.current.onToast?.('連続コマが重なるため入れ替えできません');
-            setTtDragState(null);
-            ttCellRectsRef.current = [];
-            return;
-          }
-        }
-
-        void hapticLight();
-        if (occupant && propsRef.current.onSwapCourses) {
-          propsRef.current.onSwapCourses(
-            dragged.id,
-            { day: targetDay, period: targetPeriod },
-            occupant.id,
-            { day: dragged.day, period: dragged.period }
-          );
-        } else {
-          propsRef.current.onUpdateCourse(dragged.id, { day: targetDay, period: targetPeriod });
-          if (occupant) {
-            propsRef.current.onUpdateCourse(occupant.id, { day: dragged.day, period: dragged.period });
-          }
-        }
-
-        setTtDropBounceId(dragged.id);
-        window.setTimeout(() => setTtDropBounceId(null), 420);
-      }
-
-      setTtDragState(null);
-      ttCellRectsRef.current = [];
-    };
-
-    const cancelActiveDrag = () => {
-      cancelPending();
-      if (!ttDragRef.current) return;
-      ttDragRef.current = null;
-      ttCellRectsRef.current = [];
-      setTtDragState(null);
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.hidden) cancelActiveDrag();
-    };
-
-    window.addEventListener('pointermove', handlePointerMove, { passive: true });
-    window.addEventListener('pointerup', finishDrag);
-    window.addEventListener('pointercancel', finishDrag);
-    window.addEventListener('blur', cancelActiveDrag);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      cancelActiveDrag();
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', finishDrag);
-      window.removeEventListener('pointercancel', finishDrag);
-      window.removeEventListener('blur', cancelActiveDrag);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, []);
-
+  const {
+    ttPressCourseId, ttDropBounceId, ttDragState, ttGridRef, ttTrashRef, ttDragRef,
+    ttSuppressClickUntilRef, handleCoursePointerDown,
+  } = useTimetableDrag({
+    ...props,
+    onSwapCourses: (...args) => {
+      if (propsRef.current.onSwapCourses) propsRef.current.onSwapCourses(...args);
+    },
+  });
   const isTimetableDragging = ttDragState !== null;
-  useEffect(() => {
-    if (!isTimetableDragging) return;
-    const preventDragScroll = (e: TouchEvent) => {
-      if (ttDragRef.current && e.cancelable) e.preventDefault();
-    };
-    window.addEventListener('touchmove', preventDragScroll, { passive: false });
-    return () => window.removeEventListener('touchmove', preventDragScroll);
-  }, [isTimetableDragging]);
-
-  const handleCoursePointerDown = (e: React.PointerEvent<HTMLButtonElement>, course: TimetableCourse) => {
-    if (e.button !== 0 || ttDragRef.current) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const offsetX = startX - rect.left;
-    const offsetY = startY - rect.top;
-
-    ttPendingOriginRef.current = {
-      course,
-      startX,
-      startY,
-      offsetX,
-      offsetY,
-      cardW: rect.width,
-      cardH: rect.height,
-    };
-    setTtPressCourseId(course.id);
-
-    if (ttPendingTimerRef.current !== null) {
-      window.clearTimeout(ttPendingTimerRef.current);
-    }
-    ttPendingTimerRef.current = window.setTimeout(() => {
-      const origin = ttPendingOriginRef.current;
-      if (!origin) return;
-      ttPendingTimerRef.current = null;
-      ttPendingOriginRef.current = null;
-      setTtPressCourseId(null);
-
-      // Snapshot grid cell bounding boxes once at drag activation
-      const cells = ttGridRef.current?.querySelectorAll<HTMLElement>('[data-tt-cell="true"]') ?? [];
-      ttCellRectsRef.current = Array.from(cells)
-        .map((el) => ({
-          day: Number(el.dataset.ttDay),
-          period: Number(el.dataset.ttPeriod),
-          rect: el.getBoundingClientRect(),
-        }))
-        .filter((item) => Number.isFinite(item.day) && Number.isFinite(item.period));
-
-
-      setTtDragState({
-        course: origin.course,
-        clientX: origin.startX,
-        clientY: origin.startY,
-        offsetX: origin.offsetX,
-        offsetY: origin.offsetY,
-        cardW: origin.cardW,
-        cardH: origin.cardH,
-        hoverDay: origin.course.day,
-        hoverPeriod: origin.course.period,
-        overTrash: false,
-      });
-    }, 280);
-  };
 
   const shareSheet = useExpandableSheet({ onClose: () => setShareOpen(false) });
   const courseSheet = useExpandableSheet({ onClose: () => setDetailCourseId(null) });
