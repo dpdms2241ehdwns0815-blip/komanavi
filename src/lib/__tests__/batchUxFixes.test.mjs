@@ -10,7 +10,9 @@ const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), 'utf8');
 
 test('tutorial exit returns to Home tab (chapter 0) for both completed and skipped flows', () => {
   const page = read('src/app/page.tsx');
-  const tourFn = page.match(/const endTutorialTour = \(completed: boolean\) => \{[\s\S]*?\n  \};/)?.[0] ?? '';
+  const tutorialFlow = read('src/components/useTutorialFlow.ts');
+  assert.match(page, /endTutorialTour,\s*\} = useTutorialFlow\(/);
+  const tourFn = tutorialFlow.match(/const endTutorialTour = \(completed: boolean\) => \{[\s\S]*?\n  \};/)?.[0] ?? '';
   assert.ok(tourFn.length > 0, 'Expected endTutorialTour function');
   assert.match(tourFn, /setTutorialSeen\(true\);\s*(?:\r?\n\s*)?switchChapter\(0\);/);
   assert.equal(tourFn.includes('switchChapter(1)'), false);

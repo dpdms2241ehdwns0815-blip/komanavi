@@ -20,13 +20,15 @@ test('tutorial chapter effect follows the actual chapter even while the step sta
 
 test('signup and replay share the mounted intro while device prompts wait for it to close', () => {
   const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
+  const tutorialFlow = readFileSync(new URL('../../components/useTutorialFlow.ts', import.meta.url), 'utf8');
   const overlays = readFileSync(new URL('../../components/AppOverlaysHost.tsx', import.meta.url), 'utf8');
   const authHook = readFileSync(new URL('../../hooks/useAuthSession.ts', import.meta.url), 'utf8');
   assert.match(page, /onComplete=\{handleOnboardingComplete\}/);
   assert.match(authHook, /const handleOnboardingComplete = useCallback\(\(\) => \{[\s\S]*?p\.setOnboarded\(true\);\s*p\.requestTutorialIntro\('signup'\)/);
   assert.match(page, /<AppOverlaysHost/);
   assert.match(overlays, /onReplayTutorial=\{\(\) => requestTutorialIntro\('manual'\)\}/);
-  assert.match(page, /if \(!onboarded \|\| !hydrated \|\| !tutorialIntroPending\) return;\s*const frame = window\.requestAnimationFrame/);
+  assert.match(page, /tutorialIntroPending[\s\S]*?\} = useTutorialFlow\(/);
+  assert.match(tutorialFlow, /if \(!onboarded \|\| !hydrated \|\| !tutorialIntroPending\) return;\s*const frame = window\.requestAnimationFrame/);
   assert.match(page, /if \(!onboarded \|\| tutorialIntroPending \|\| showTutorial \|\| tutorialLiveActive \|\| !isAdsEnabled\(\)\) return;/);
 });
 

@@ -296,9 +296,11 @@ test('Tutorial copy branching & Phase 2 realtime/UI/CSS safety guarantees', () =
   assert.match(liveNoticeSrc, /enableRealtime:\s*Boolean\(sessionUserId\s*&&\s*!isGuest\)/);
 
   const pageSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/app/page.tsx'), 'utf8');
+  const tutorialFlowSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/components/useTutorialFlow.ts'), 'utf8');
+  assert.match(pageSrc, /maybeOpenPostTutorialGuestPopup[\s\S]*?\} = useTutorialFlow\(/);
   // Post-tutorial popup is strictly gated by isGuestRef.current
-  assert.match(pageSrc, /maybeOpenPostTutorialGuestPopup[\s\S]*if\s*\(!isGuestRef\.current\)\s*return\s+false;/);
-  assert.match(pageSrc, /variant:\s*'post_tutorial'/);
+  assert.match(tutorialFlowSrc, /maybeOpenPostTutorialGuestPopup[\s\S]*if\s*\(!isGuestRef\.current\)\s*return\s+false;/);
+  assert.match(tutorialFlowSrc, /variant:\s*'post_tutorial'/);
 
   // Zero Tailwind v3 CSS var opacity (`var(--kn-*)/NN`) & zero transition-all on Phase 2 guest popups
   for (const rel of [

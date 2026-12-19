@@ -284,8 +284,10 @@ test('Logout -> Login restore contracts exist in page.tsx, InitialSetupModal.tsx
   assert.ok(alertsSrc.includes('if (!remoteSynced && favoriteStations.length === 0 && favoriteLines.length === 0) return;'));
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const tutorialFlowSrc = fs.readFileSync(path.join(repoRoot, 'src/components/useTutorialFlow.ts'), 'utf8');
   const cleanupHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAccountCleanup.ts'), 'utf8');
-  assert.ok(pageSrc.includes('if (!isGuestRef.current && sessionUserId && !remoteSynced) return false;'));
+  assert.match(pageSrc, /maybeOpenInitialSetup[\s\S]*?\} = useTutorialFlow\(/);
+  assert.ok(tutorialFlowSrc.includes('if (!isGuestRef.current && sessionUserId && !remoteSynced) return false;'));
   assert.ok(pageSrc.includes('useAccountCleanup('));
   assert.ok(cleanupHookSrc.includes('flushPendingRemoteUserPrefs(prevUid)'));
   assert.ok(cleanupHookSrc.includes('clearMemberPreservedLocalState()'));

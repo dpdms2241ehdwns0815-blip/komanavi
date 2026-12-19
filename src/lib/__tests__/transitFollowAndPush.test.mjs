@@ -174,6 +174,7 @@ test('preset transit chip confirmation and post-tutorial mandatory InitialSetupM
   assert.ok(setupSrc.includes('text-[#D22030]'));
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const tutorialFlowSrc = fs.readFileSync(path.join(repoRoot, 'src/components/useTutorialFlow.ts'), 'utf8');
   const workspaceSyncSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useKomaSync.ts'), 'utf8');
   const authSessionSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAuthSession.ts'), 'utf8');
   const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
@@ -184,7 +185,8 @@ test('preset transit chip confirmation and post-tutorial mandatory InitialSetupM
   assert.ok(pageSrc.includes('useAuthSession('));
   assert.ok(workspaceSyncSrc.includes('markInitialSetupDone'));
   assert.ok(authSessionSrc.includes('markInitialSetupDone'));
-  assert.match(pageSrc, /endTutorialTour[\s\S]*?const openedInitialSetup = maybeOpenInitialSetup\(\)/);
+  assert.match(pageSrc, /endTutorialTour[\s\S]*?\} = useTutorialFlow\(/);
+  assert.match(tutorialFlowSrc, /endTutorialTour[\s\S]*?const openedInitialSetup = maybeOpenInitialSetup\(\)/);
   assert.match(overlaysSrc, /onFinish=\{\(\) => \{\s*setShowTutorial\(false\);\s*setTutorialSeen\(true\);[\s\S]{0,220}maybeOpenInitialSetup\(\)/);
 
   // Faculty/grade start unset ("選択" / '') and 1st-period push notification defaults ON
