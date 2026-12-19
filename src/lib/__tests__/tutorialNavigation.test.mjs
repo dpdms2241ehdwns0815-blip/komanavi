@@ -52,7 +52,7 @@ test('tutorial overlay prevents input swallow, layout thrash, and chapter-change
 
 test('tutorial spotlight layering, single-target pins, KomaTomo chrome dedup, and writable DM fallback stay intact', () => {
   const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
-  const workspaceSync = readFileSync(new URL('../../hooks/useWorkspaceSync.ts', import.meta.url), 'utf8');
+  const workspaceSync = readFileSync(new URL('../../hooks/useKomaSync.ts', import.meta.url), 'utf8');
   const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
   const komaParent = readFileSync(new URL('../../components/KomaTomoChapter.tsx', import.meta.url), 'utf8');
   assert.match(komaParent, /<KomaTomoOverlays\b/);
@@ -75,7 +75,7 @@ test('tutorial preserves smooth chapter slide, delayed cross-chapter recovery, 3
   const swipe = readFileSync(new URL('../../hooks/useChapterSwipe.ts', import.meta.url), 'utf8');
   const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
   const overlays = readFileSync(new URL('../../components/AppOverlaysHost.tsx', import.meta.url), 'utf8');
-  const workspaceSync = readFileSync(new URL('../../hooks/useWorkspaceSync.ts', import.meta.url), 'utf8');
+  const workspaceSync = readFileSync(new URL('../../hooks/useKomaSync.ts', import.meta.url), 'utf8');
   const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
   const renderer = readFileSync(new URL('../../components/tutorial/TutorialStepRenderer.tsx', import.meta.url), 'utf8');
   const timetableParent = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');

@@ -174,7 +174,7 @@ test('preset transit chip confirmation and post-tutorial mandatory InitialSetupM
   assert.ok(setupSrc.includes('text-[#D22030]'));
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
-  const workspaceSyncSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useWorkspaceSync.ts'), 'utf8');
+  const workspaceSyncSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useKomaSync.ts'), 'utf8');
   const authSessionSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAuthSession.ts'), 'utf8');
   const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
   assert.ok(pageSrc.includes('<AppOverlaysHost'));

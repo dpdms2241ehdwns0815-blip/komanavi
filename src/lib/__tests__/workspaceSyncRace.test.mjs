@@ -161,13 +161,15 @@ test('[QA-05] Normal latest request & cold-boot INITIAL_SESSION pre-commit resol
 });
 
 test('[QA-05] useWorkspaceSync wires workspaceSyncGuard across all await boundaries and keeps stable callbacks', () => {
-  const hookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useWorkspaceSync.ts'), 'utf8');
+  const workspaceSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useWorkspaceSync.ts'), 'utf8');
+  const hookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useKomaSync.ts'), 'utf8');
 
-  assert.ok(hookSrc.includes("from '@/lib/workspaceSyncGuard'"));
-  assert.ok(hookSrc.includes('createWorkspaceSyncGuard()'));
+  assert.ok(workspaceSrc.includes("from '@/lib/workspaceSyncGuard'"));
+  assert.ok(workspaceSrc.includes('createWorkspaceSyncGuard()'));
+  assert.ok(workspaceSrc.includes('useKomaSync(latestRef, restoreLocalTimetable'));
   assert.ok(hookSrc.includes('resolveEffectiveSyncSessionUid('));
   assert.ok(hookSrc.includes('syncGuardRef.current.begin(uid)'));
-  assert.ok(hookSrc.includes('syncGuardRef.current.invalidate()'));
+  assert.ok(workspaceSrc.includes('syncGuardRef.current.invalidate()'));
 
   // Guard checks must exist immediately after fetchRemoteWorkspace, seed import, notifications, migration, and photo backfill
   assert.match(
@@ -197,10 +199,11 @@ test('[QA-05] useWorkspaceSync wires workspaceSyncGuard across all await boundar
   const tutorialDeferIdx = hookSrc.indexOf('cur.tutorialDeferredSyncRef.current = true;', fetchEndIdx);
   assert.ok(fetchEndIdx > 0 && guardAfterFetchIdx > fetchEndIdx && tutorialDeferIdx > guardAfterFetchIdx);
 
-  // Stability contracts preserved: syncFromSupabase uses empty deps, syncPlanCoursesToRemote keeps ref-based deps
+  // Stability contracts preserved: callbacks depend on stable refs and helper callbacks.
   assert.match(hookSrc, /const syncFromSupabase = useCallback\(async \(uid: string, fallbackUni: UniversityName\) => \{/);
+  assert.match(hookSrc, /\[applyRemoteKoma, applyRemotePlanIds, applyRemoteTimetable, handleSyncConflict, latestRef, syncGuardRef, syncProfile\]/);
   assert.match(
-    hookSrc,
+    workspaceSrc,
     /\[applySyncedPlanSlotIds, remotePlanIdsRef, sessionUserIdRef, setPlans, setRemotePlanIds, syncUniRef\]/
   );
 });
