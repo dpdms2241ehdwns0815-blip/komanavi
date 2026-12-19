@@ -1,6 +1,7 @@
 'use client';
 import { GroupAvatarTile } from './GroupAvatarTile';
 import { CampusGroupListItem } from './CampusGroupListItem';
+import { CampusOpenChatListItem } from './CampusOpenChatListItem';
 import { CampusGroupOverlays } from './CampusGroupOverlays';
 import { CampusGroupChatRoomView } from './CampusGroupChatRoomView';
 import type { ChatLightboxItem } from '@/components/chat/ChatPhotoLightbox';
@@ -3078,28 +3079,14 @@ export function CampusGroupsAndOpenChat({
             className="flex items-center gap-2 overflow-x-auto no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing"
           >
             {joinedRooms.map((room) => (
-              <button
+              <CampusOpenChatListItem
                 key={`joined-${room.id}`}
-                type="button"
-                onClick={() => {
-                  void hapticLight();
-                  openRoomChat(room);
-                }}
-                className="pl-1.5 pr-3 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:scale-[0.98] flex items-center gap-2 shrink-0 max-w-[290px] transition-colors smooth-tap"
-              >
-                <GroupAvatarTile
-                  memberNames={room.memberNames}
-                  members={room.members}
-                  category={room.category}
-                  coverImageUrl={room.coverImageUrl}
-                  myName={myName}
-                  myDoodleIdx={myDoodleIdx}
-                  myAvatarUrl={myAvatarUrl}
-                  compact
-                  showBadge={false}
-                />
-                <span className="text-[12px] font-semibold text-[var(--kn-text-primary)] truncate">{room.title}</span>
-              </button>
+                room={room}
+                myName={myName}
+                myDoodleIdx={myDoodleIdx}
+                myAvatarUrl={myAvatarUrl}
+                openRoomChat={openRoomChat}
+              />
             ))}
           </div>
         </div>
