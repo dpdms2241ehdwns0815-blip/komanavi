@@ -4,8 +4,6 @@ import dynamic from 'next/dynamic';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { getExpandableSheetFrameClass, getExpandableSheetOverlayClass } from '@/lib/useSwipeToClose';
 import { AppIcon } from '@/components/AppIcon';
-import Image from 'next/image';
-import { VIRAL_CARD_IMAGE_SIZE } from '@/lib/viralCardRenderer';
 import { formatCoursePeriodLabel } from '@/lib/timetableSpan';
 import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
@@ -17,6 +15,7 @@ import { inferCourseMaxAbsences } from '@/lib/textNormalize';
 import { formatCalendarSyncBadgeLabel } from '@/lib/calendarSync';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CourseDetailOverlay, type CourseDetailOverlayProps } from '@/components/timetable/CourseDetailOverlay';
+import { TimetableExportOverlay, type TimetableExportOverlayProps } from '@/components/timetable/TimetableExportOverlay';
 
 const CourseArchiveSheet = dynamic(
   () => import('@/components/CourseArchiveSheet').then((m) => m.CourseArchiveSheet),
@@ -58,7 +57,7 @@ const ViralShareModal = dynamic(
   { ssr: false }
 );
 
-type OverlayValues = Record<string, any> & CourseDetailOverlayProps['values'];
+type OverlayValues = Record<string, any> & CourseDetailOverlayProps['values'] & TimetableExportOverlayProps['values'];
 
 export function TimetableOverlays<T extends OverlayValues>({ values }: { values: T }) {
   const {
@@ -100,10 +99,8 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
     gpa,
     gpaModalOpen,
     gradeTab,
-    handleDownloadShareImage,
     handlePickSyllabus,
     handleRefreshLinkedExamTips,
-    handleShareTimetableSheet,
     handleSubmitCourseCrowdReport,
     handleSyncTimetableToCalendar,
     importOpen,
@@ -160,15 +157,11 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
     setProStatus,
     setProfProfileName,
     setReviewWriteOpen,
-    setShareCanvasEl,
     setShareOpen,
     setSummaryLang,
     setTaskOverviewOpen,
     setToolsMenuOpen,
     setViralShareInput,
-    shareOpen,
-    sharePreviewUrl,
-    shareSheet,
     studentCapSpec,
     studentFaculty,
     summaryLang,
@@ -182,84 +175,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
   } = values;
   return (
     <>
-{/* Share Timetable Image Modal */}
-{shareOpen && (
-  <ModalPortal>
-    <div ref={shareSheet.overlayRef} className={getExpandableSheetOverlayClass(shareSheet.isFullscreen, 'z-40')}>
-      <div onClick={shareSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
-      <div
-        ref={shareSheet.sheetRef}
-        {...shareSheet.bodyHandlers}
-        className={`${getExpandableSheetFrameClass(shareSheet.isFullscreen, shareSheet.hasSheetInteracted, 'h-[80dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
-          shareSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
-        }`}
-      >
-        <div
-          ref={shareSheet.headerDragZoneRef}
-          {...shareSheet.headerHandlers}
-          className="px-4 pt-2 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
-        >
-          <SheetGrabberBar grabberProps={shareSheet.grabberProps} isFullscreen={shareSheet.isFullscreen} />
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <h3 className="kn-title truncate">時間割シェア画像</h3>
-            </div>
-            <button
-              type="button"
-              aria-label="閉じる"
-              onClick={shareSheet.animateClose}
-              className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
-            >
-              <AppIcon name="close" className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-        <div
-          ref={shareSheet.scrollRef}
-          className="flex-1 overflow-y-auto no-scrollbar p-4 safe-sheet-pb flex flex-col gap-3.5"
-        >
-          <canvas ref={setShareCanvasEl} className="hidden" />
-          <div className={`${shareSheet.isFullscreen ? 'flex-1 min-h-0 flex items-center justify-center' : ''}`}>
-            {sharePreviewUrl ? (
-              <Image
-                src={sharePreviewUrl}
-                alt="時間割シェア画像"
-                {...VIRAL_CARD_IMAGE_SIZE}
-                className={`w-full h-auto object-contain mx-auto rounded-[var(--kn-radius-md)] border border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] select-none ${
-                  shareSheet.isFullscreen ? 'max-h-[70dvh]' : 'max-h-[56dvh]'
-                }`}
-              />
-            ) : (
-              <div className="w-full h-64 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] flex items-center justify-center text-[12px] text-[var(--kn-text-secondary)]">
-                画像を生成中...
-              </div>
-            )}
-          </div>
-          <div className="mt-auto shrink-0 space-y-2.5">
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={!sharePreviewUrl}
-                onClick={handleDownloadShareImage}
-                className="h-11 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap disabled:opacity-50"
-              >
-                PNGとして保存
-              </button>
-              <button
-                type="button"
-                disabled={!sharePreviewUrl}
-                onClick={handleShareTimetableSheet}
-                className="h-11 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[13px] font-bold transition-colors smooth-tap disabled:opacity-50"
-              >
-                アプリへ共有
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </ModalPortal>
-)}
+<TimetableExportOverlay values={values} />
 
 <CourseDetailOverlay values={values} />
 
