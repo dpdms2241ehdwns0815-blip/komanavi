@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { DOODLE_LIST } from '@/data/constants';
 import { ModalPortal } from '@/components/ModalPortal';
 import { TutorialStepRenderer, type SpotlightBox } from '@/components/tutorial/TutorialStepRenderer';
+import { TutorialNavigationControls } from '@/components/TutorialNavigationControls';
 import { UserAvatar } from '@/components/UserAvatar';
 import { GUEST_TUTORIAL_STEP_META } from '@/data/tutorialStepMeta';
 import { useOverlayLock } from '@/lib/overlayNavigation';
@@ -975,22 +976,11 @@ export function TutorialOverlay({
             </div>
           </div>
 
-          <div className="mt-4 flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => popOut(onFinish, { lockKey: 'intro:close' })}
-              className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] transition-colors smooth-tap"
-            >
-              あとで
-            </button>
-            <button
-              type="button"
-              onClick={() => popOut(() => onStartLiveTour(selectedQuest), { lockKey: 'intro:start' })}
-              className="flex-1 py-2.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap tutorial-next-bounce"
-            >
-              始める ›
-            </button>
-          </div>
+          <TutorialNavigationControls
+            variant="intro"
+            onSkip={() => popOut(onFinish, { lockKey: 'intro:close' })}
+            onNext={() => popOut(() => onStartLiveTour(selectedQuest), { lockKey: 'intro:start' })}
+          />
         </div>
       </div>
     </ModalPortal>

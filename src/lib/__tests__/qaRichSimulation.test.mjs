@@ -174,8 +174,9 @@ test('Guest tutorial curation, pastel badges, matte-black CTAs, and post-tutoria
   );
 
   const tutorialSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
+  const navigationSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialNavigationControls.tsx'), 'utf8');
   assert.ok(tutorialSrc.includes('crayon-yellow-badge'), 'matches app board crayon-yellow-badge style');
-  assert.ok(tutorialSrc.includes('bg-[var(--kn-brand)]'), 'matte-black start/CTA token');
+  assert.ok(navigationSrc.includes('bg-[var(--kn-brand)]'), 'matte-black start/CTA token');
   assert.ok(tutorialSrc.includes('getAnimations') && tutorialSrc.includes('readyForTargetTap'), 'waits for entrance animations before locking spotlight');
 
   const popupSrc = fs.readFileSync(path.join(repoRoot, 'src/components/GuestEntryPopup.tsx'), 'utf8');

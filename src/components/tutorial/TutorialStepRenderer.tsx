@@ -2,6 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { UserAvatar } from '@/components/UserAvatar';
+import { TutorialNavigationControls } from '@/components/TutorialNavigationControls';
 import type { TutorialSequentialPopupCard, TutorialStepDef } from '@/components/TutorialOverlay';
 
 /** Splits a 1-2 line beat and renders each line with staggered left-to-right wipe motion */
@@ -379,46 +380,20 @@ export function TutorialStepRenderer({
                   />
                 ))}
               </div>
-              <div className="flex items-center justify-between gap-2 pt-0.5">
-                {stepIdx > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => popOut(onPrev, { lockKey: 'hud:prev', force: true })}
-                    className="px-2.5 py-1.5 -ml-1 rounded-xl text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] transition-colors smooth-tap"
-                  >
-                    ‹ 前のステップ
-                  </button>
-                ) : (
-                  <span />
-                )}
-                {!hasMoreDialogueBeats && (
-                  <div className="flex items-center gap-2">
-                    {!box && onRecoverStepContext && (
-                      <button
-                        type="button"
-                        onClick={() => onRecoverStepContext(step.id, activeTargetId)}
-                        className="px-3 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-bold text-[var(--kn-text-primary)] transition-colors smooth-tap"
-                      >
-                        画面を開く
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onMarkStepCompleted(step.id);
-                        popOut(onCompleteStepAndNext, { lockKey: `hud:skip-step:${step.id}`, force: true });
-                      }}
-                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors smooth-tap ${
-                        !box
-                          ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] tutorial-next-bounce'
-                          : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)]'
-                      }`}
-                    >
-                      {!box ? (isLast ? finishButtonLabel : '次へ進む ›') : 'このステップを飛ばす ›'}
-                    </button>
-                  </div>
-                )}
-              </div>
+              <TutorialNavigationControls
+                variant="prompt"
+                currentStep={stepIdx}
+                hasMoreDialogueBeats={hasMoreDialogueBeats}
+                hasTarget={Boolean(box)}
+                isLast={isLast}
+                finishButtonLabel={finishButtonLabel}
+                onPrev={() => popOut(onPrev, { lockKey: 'hud:prev', force: true })}
+                onRecover={onRecoverStepContext ? () => onRecoverStepContext(step.id, activeTargetId) : undefined}
+                onNext={() => {
+                  onMarkStepCompleted(step.id);
+                  popOut(onCompleteStepAndNext, { lockKey: `hud:skip-step:${step.id}`, force: true });
+                }}
+              />
             </div>
             )}
           </div>
@@ -484,50 +459,29 @@ export function TutorialStepRenderer({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => popOut(() => setPeekScreen(true), { lockKey: 'popup:peek', force: true })}
-                  className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] shrink-0 transition-colors smooth-tap"
-                >
-                  画面を見る
-                </button>
-                {hasMoreExplainBeats ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      triggerBeatPop(
-                        () => setExplainBeatIdx((b) => b + 1),
-                        `exp:${step.id}:${explainBeatIdx}`
-                      )
-                    }
-                    className="flex-1 py-2.5 px-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold transition-colors smooth-tap tutorial-next-bounce"
-                  >
-                    次の説明 › ({currentExplainSlideNum}/{totalExplainSlides})
-                  </button>
-                ) : hasMorePopups ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      triggerBeatPop(
-                        () => setPopupSubIdx((p) => p + 1),
-                        `sub:${step.id}:${popupSubIdx}`
-                      )
-                    }
-                    className="flex-1 py-2.5 px-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold transition-colors smooth-tap tutorial-next-bounce"
-                  >
-                    補足を見る › ({currentExplainSlideNum}/{totalExplainSlides})
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => popOut(onCompleteStepAndNext, { lockKey: `popup:next:${step.id}`, force: true })}
-                    className="flex-1 py-2.5 px-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold transition-colors smooth-tap tutorial-next-bounce"
-                  >
-                    {isLast ? finishButtonLabel : '次へ進む ›'}
-                  </button>
-                )}
-              </div>
+              <TutorialNavigationControls
+                variant="popup"
+                hasMoreExplainBeats={hasMoreExplainBeats}
+                hasMorePopups={hasMorePopups}
+                currentExplainSlideNum={currentExplainSlideNum}
+                totalExplainSlides={totalExplainSlides}
+                isLast={isLast}
+                finishButtonLabel={finishButtonLabel}
+                onPeek={() => popOut(() => setPeekScreen(true), { lockKey: 'popup:peek', force: true })}
+                onNextExplain={() =>
+                  triggerBeatPop(
+                    () => setExplainBeatIdx((b) => b + 1),
+                    `exp:${step.id}:${explainBeatIdx}`
+                  )
+                }
+                onNextPopup={() =>
+                  triggerBeatPop(
+                    () => setPopupSubIdx((p) => p + 1),
+                    `sub:${step.id}:${popupSubIdx}`
+                  )
+                }
+                onNext={() => popOut(onCompleteStepAndNext, { lockKey: `popup:next:${step.id}`, force: true })}
+              />
             </div>
           </div>
         )}
@@ -542,20 +496,18 @@ export function TutorialStepRenderer({
               onAnimationEnd={onAnimationEnd}
               className={`w-full max-w-[390px] pointer-events-auto p-2.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] flex items-center justify-between gap-2 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}
             >
-              <button
-                type="button"
-                onClick={() => {
+              <TutorialNavigationControls
+                variant="peek"
+                hasMoreExplainBeats={hasMoreExplainBeats}
+                hasMorePopups={hasMorePopups}
+                isLast={isLast}
+                finishButtonLabel={finishButtonLabel}
+                onBack={() => {
                   cancelPopOut();
                   cancelBeatPop();
                   setPeekScreen(false);
                 }}
-                className="px-3.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-bold text-[var(--kn-text-primary)] shrink-0 transition-colors smooth-tap"
-              >
-                説明に戻る
-              </button>
-              <button
-                type="button"
-                onClick={
+                onNext={
                   hasMoreExplainBeats
                     ? () => {
                         cancelPopOut();
@@ -570,10 +522,7 @@ export function TutorialStepRenderer({
                         }
                       : () => popOut(onCompleteStepAndNext, { lockKey: `peek:next:${step.id}`, force: true })
                 }
-                className="flex-1 py-2 px-3 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold transition-colors smooth-tap tutorial-next-bounce"
-              >
-                {hasMoreExplainBeats || hasMorePopups ? '次の説明 ›' : isLast ? finishButtonLabel : '次へ進む ›'}
-              </button>
+              />
             </div>
           </div>
         )}
