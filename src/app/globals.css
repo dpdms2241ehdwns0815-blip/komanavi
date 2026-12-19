@@ -2058,3 +2058,21 @@ html.kn-native-map-active[data-native-map-mode="modal"] #komanavi-modal-root > [
   visibility: hidden !important;
   pointer-events: none !important;
 }
+
+/* Feed view tokens, kept as CSS so the extracted JSX uses no Tailwind var() utilities. */
+.kifv-bg-brand { background-color: var(--kn-brand); }
+.kifv-bg-surface { background-color: var(--kn-surface); }
+.kifv-bg-surface-hover { background-color: var(--kn-surface-hover); }
+.kifv-bg-surface-subtle { background-color: var(--kn-surface-subtle); }
+.kifv-border-subtle { border-color: var(--kn-border-subtle); }
+.kifv-divide-subtle > :not([hidden]) ~ :not([hidden]) { border-color: var(--kn-border-subtle); }
+.kifv-focus-border:focus { border-color: var(--kn-border-focus); }
+.kifv-hover-bg-surface-hover:hover { background-color: var(--kn-surface-hover); }
+.kifv-hover-bg-surface-subtle:hover { background-color: var(--kn-surface-subtle); }
+.kifv-hover-text-primary:hover { color: var(--kn-text-primary); }
+.kifv-placeholder-text-muted::placeholder { color: var(--kn-text-muted); }
+.kifv-text-brand-ink { color: var(--kn-brand-ink); }
+.kifv-text-link { color: var(--kn-link); }
+.kifv-text-muted { color: var(--kn-text-muted); }
+.kifv-text-primary { color: var(--kn-text-primary); }
+.kifv-text-secondary { color: var(--kn-text-secondary); }

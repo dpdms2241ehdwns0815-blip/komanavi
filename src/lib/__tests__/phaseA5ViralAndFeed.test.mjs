@@ -382,7 +382,7 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   const onboardingView = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
   assert.equal(onboardingView.includes('userHandle'), false, 'User @handle ID feature must be removed');
 
-  const feedComp = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeedOverlays.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramPostOverlay.tsx'), 'utf8');
+  const feedComp = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeedView.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeedOverlays.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramPostOverlay.tsx'), 'utf8');
   assert.equal(feedComp.includes('w-18'), false, 'Invalid Tailwind w-18 must not exist (prevents giant avatar)');
   assert.equal(feedComp.includes('w-13'), false, 'Invalid Tailwind w-13 must not exist (prevents giant avatar)');
   assert.equal(feedComp.includes('ストーリーズ'), false, 'Stories feature must be completely removed');

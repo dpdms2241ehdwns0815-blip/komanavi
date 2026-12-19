@@ -593,7 +593,7 @@ test('Problem 1/2/3 Regression Suite: Hi-DPI 2x-3x Scale, Resilient Vision JSON,
   const ttChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
   assert.ok(ttChapterSrc.includes('findCatalogEntryForCourse(props.courseCatalog, activeCourse, props.uni)'), 'TimetableChapter must pass university scope to syllabus matcher');
 
-  const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeedOverlays.tsx'), 'utf8');
+  const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeedView.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeedOverlays.tsx'), 'utf8');
   assert.equal(feedSrc.includes('bg-[#FFFFFF]/96'), false, 'Invalid Tailwind /96 transparent bug must be gone');
   assert.match(feedSrc, /sticky top-0 z-30 (?:bg-white|bg-\[#FFFFFF\])\s/, '2nd bar must use opaque white at z-30');
   assert.ok(feedSrc.includes('relative z-0 isolate'), 'Feed cards container must sit in isolated z-0 layer');
