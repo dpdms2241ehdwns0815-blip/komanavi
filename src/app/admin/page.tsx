@@ -32,8 +32,8 @@ import type { FreshmanAdmissionVerificationRow, SupportTicketItem } from '@/type
 import AdminUserSection from '@/components/admin/AdminUserSection';
 import AdminNoticeSection from '@/components/admin/AdminNoticeSection';
 import AdminContentSection from './AdminContentSection';
-import AdminStatsSection from './AdminStatsSection';
-import type { AdminOverviewMetrics, CrawlHealthRow, CircuitBreakerRow, SecurityAuditRow } from './AdminStatsSection';
+import AdminStatsSection, { type AdminOverviewMetrics } from './AdminStatsSection';
+import AdminSystemSection, { type CrawlHealthRow, type CircuitBreakerRow, type SecurityAuditRow } from './AdminSystemSection';
 import type { TakedownReportRow, ReportedPostRow, ReportedFeedRow, ReportedGroupRow, StrikeProfileRow } from './AdminContentSection';
 
 type AdminTab = 'overview' | 'moderation' | 'tickets' | 'notices';
@@ -1427,7 +1427,6 @@ export default function AdminDashboardPage() {
               </div>
 
               <AdminStatsSection
-                variant="overview"
                 overviewMetrics={overviewMetrics}
                 selectedAdminUniId={selectedAdminUniId}
                 getUniNameFromId={getUniNameFromId}
@@ -1654,8 +1653,7 @@ export default function AdminDashboardPage() {
                 registerReload={registerNoticeReload}
               />
 
-              <AdminStatsSection
-                variant="system"
+              <AdminSystemSection
                 circuitBreakers={circuitBreakers}
                 crawlLogs={crawlLogs}
                 auditLogs={auditLogs}
