@@ -140,11 +140,13 @@ test('4. Push token registration syncs permPush, falls back to OS permission, av
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   const chatActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatAndKomaActions.ts'), 'utf8');
+  const chatMessagingSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatMessaging.ts'), 'utf8');
   const profileMapActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useProfileAndMapActions.ts'), 'utf8');
   assert.ok(pageSrc.includes('useChatAndKomaActions('));
   assert.ok(pageSrc.includes('useProfileAndMapActions('));
   assert.ok(chatActionsSrc.includes('applyPushNavigationRef'), 'Must keep window push listeners stably mounted across state updates');
-  assert.ok(chatActionsSrc.includes('curPendingDmCreationRef.current.has(threadId)'), 'Must await pending room creation before syncing DM & push');
+  assert.ok(chatActionsSrc.includes('useChatMessaging(params)'));
+  assert.ok(chatMessagingSrc.includes('curPendingDmCreationRef.current.has(threadId)'), 'Must await pending room creation before syncing DM & push');
   assert.equal(
     profileMapActionsSrc.includes("if (states.push !== 'prompt') setPermPush(states.push === 'granted')"),
     false,
