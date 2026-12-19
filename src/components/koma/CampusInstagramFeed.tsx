@@ -91,7 +91,8 @@ import {
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { CampusInstagramFeedOverlays } from '@/components/koma/CampusInstagramFeedOverlays';
 import { CampusInstagramDetailModal } from '@/components/koma/InstagramPostDetailOverlay';
-import { CampusInstagramPostItem, FILTER_CSS, KomaEditorialVisual, renderFeedPostText } from '@/components/koma/CampusInstagramPostItem';
+import { FILTER_CSS, KomaEditorialVisual, renderFeedPostText } from '@/components/koma/CampusInstagramPostItem';
+import { InstagramFeedItem } from '@/components/koma/InstagramFeedItem';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import {
@@ -2007,11 +2008,9 @@ export function CampusInstagramFeed({
   }, [posts, profileTarget, profileTab, profileSearchOpen, profileQuery]);
 
   const renderFeedTimelinePost = (
-    post: CampusFeedPost,
-    absIdx: number,
-    rowRef?: React.RefCallback<HTMLElement> | null
+    post: CampusFeedPost, absIdx: number, rowRef?: React.RefCallback<HTMLElement> | null
   ) => (
-    <CampusInstagramPostItem
+    <InstagramFeedItem
       key={post.id}
       post={post}
       absIdx={absIdx}

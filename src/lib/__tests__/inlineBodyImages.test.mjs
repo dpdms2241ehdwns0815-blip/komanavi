@@ -124,7 +124,7 @@ test('Feed validation and URL extraction handle inline markers cleanly', () => {
 
 test('HomeBoardChapter and CampusInstagramFeed integrate InlineBodyComposer and InlineRichBody cleanly', () => {
   const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
-  const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramPostItem.tsx'), 'utf8');
+  const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramPostItem.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/InstagramFeedItem.tsx'), 'utf8');
   const composerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/InlineBodyComposer.tsx'), 'utf8');
   const richBodySrc = fs.readFileSync(path.join(repoRoot, 'src/components/InlineRichBody.tsx'), 'utf8');
 
