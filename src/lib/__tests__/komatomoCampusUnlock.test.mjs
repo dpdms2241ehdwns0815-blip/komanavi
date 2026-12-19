@@ -119,7 +119,7 @@ test('Ritsumeikan aliases (ritsumei / ritsumeikan / 立命館大学) unlock at 0
 test('SQL migration, UI gate component, and KomaTomoChapter preserve security and Tailwind v3 rules', () => {
   const migration = read('supabase/migrations/20261216010000_komatomo_campus_unlock.sql');
   const gate = read('src/components/koma/KomaTomoUnlockGate.tsx');
-  const chapter = read('src/components/KomaTomoChapter.tsx');
+  const chapter = read('src/components/KomaTomoChapter.tsx') + '\n' + read('src/components/koma/KomaTomoChapterEntryViews.tsx');
   const boardParent = read('src/components/HomeBoardChapter.tsx');
   assert.match(boardParent, /<BoardOverlays\b/);
   const board = boardParent + '\n' + read('src/components/board/BoardOverlays.tsx') + '\n' + read('src/components/board/BoardPostDetailOverlay.tsx');

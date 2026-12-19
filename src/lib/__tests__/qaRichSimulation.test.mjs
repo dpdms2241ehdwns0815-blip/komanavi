@@ -187,7 +187,8 @@ test('Guest tutorial curation, pastel badges, matte-black CTAs, and post-tutoria
   assert.equal(/transition-all/.test(popupSrc), false, 'no transition-all on GuestEntryPopup');
 
   const authGateSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AuthGateSheet.tsx'), 'utf8');
-  const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaTomoChapterEntryViews.tsx'), 'utf8');
   const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
   assert.ok(authGateSrc.includes('bg-[var(--kn-brand)]'), 'AuthGateSheet register button uses the brand token');
   assert.ok(msgSrc.includes('bg-[var(--kn-brand)]'), 'Messages guest lock CTA uses the brand token');
