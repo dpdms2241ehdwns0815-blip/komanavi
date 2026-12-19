@@ -1,7 +1,6 @@
 'use client';
 import { GroupAvatarTile } from './GroupAvatarTile';
-import { CampusGroupListSection } from './CampusGroupListSection';
-import { CampusOpenChatListSection } from './CampusOpenChatListSection';
+import { CampusOpenChatList } from './CampusOpenChatList';
 import { CampusGroupCategoryFilter } from './CampusGroupCategoryFilter';
 import { CampusGroupSearchBar } from './CampusGroupSearchBar';
 import { CampusGroupOverlays } from './CampusGroupOverlays';
@@ -32,7 +31,7 @@ import { prewarmPrivateChatThumbsFromDisk } from '@/lib/media/mediaUploadClient'
 import { getStandaloneEmojiSizeClass, isStandaloneEmojiMessage } from '@/lib/chatEmoji';
 import { setActiveForegroundGroupRoom } from '@/lib/pushNavigation';
 import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
-import { getThreadLastMessageTimestamp, sortMessagesChronologically } from '@/lib/threadSort';
+import { sortMessagesChronologically } from '@/lib/threadSort';
 import {
   computeMessageClusters,
   findChatSearchMatchIds,
@@ -748,7 +747,6 @@ export function CampusGroupsAndOpenChat({
   }, [openChatVisibleLimit, activeRoomId, triggerOpenChatHighlight]);
   const chatNowMs = useChatClockTick();
   const subFilterDrag = useHorizontalDragScroll();
-  const joinedDrag = useHorizontalDragScroll();
   const chatToolDrag = useHorizontalDragScroll();
   const createSheet = useExpandableSheet({ onClose: () => setCreateOpen(false) });
   const createScrollElRef = useRef<HTMLDivElement | null>(null);
@@ -2927,26 +2925,6 @@ export function CampusGroupsAndOpenChat({
   };
 
   const [reportedGroupIds, setReportedGroupIds] = useState<string[]>([]);
-  const joinedRooms = groups
-    .filter((g) => g.joined)
-    .sort((a, b) =>
-      Number(pinnedGroupRoomIds.includes(b.id)) - Number(pinnedGroupRoomIds.includes(a.id)) ||
-      getThreadLastMessageTimestamp(b, chatNowMs) - getThreadLastMessageTimestamp(a, chatNowMs)
-    );
-  const lastJoinedRoomsSigRef = useRef('');
-  const onJoinedRoomsChangeRef = useRef(onJoinedRoomsChange);
-  onJoinedRoomsChangeRef.current = onJoinedRoomsChange;
-  useEffect(() => {
-    const sig = joinedRooms
-      .map((r) => {
-        const last = r.messages[r.messages.length - 1];
-        return `${r.id}:${r.title}:${r.memberNames.length}:${r.coverImageUrl ?? ''}:${r.messages.length}:${last?.id ?? ''}:${last?.text ?? ''}`;
-      })
-      .join('|');
-    if (sig === lastJoinedRoomsSigRef.current) return;
-    lastJoinedRoomsSigRef.current = sig;
-    onJoinedRoomsChangeRef.current?.(joinedRooms);
-  }, [joinedRooms]);
 
   const chatRoomViewValues = { AppIcon, CHAT_DISPATCH_PHASE_PCT, CachedNativeImg, ChatFloatingDatePill, ChatInlineDateDivider, ChatSentPhotoThumb, ChatUploadingPhotoBubble, GroupAvatarTile, ModalPortal, OPEN_CHAT_QUICK_REACTIONS, OPEN_CHAT_WAVE_BARS, OpenChatComposer, UserAvatar, actionError, activeRoom, activeRoomPeerHints, activeRoomSortedMessages, activeRoomWallpaper, blockedUserSet, chatDrawerAsideRef, chatDrawerBackdropRef, chatDrawerOpen, chatDrawerSettingsRef, chatEndRef, chatError, chatNowMs, chatScrollRef, chatSearchOpen, chatSearchQuery, chatSwipeRef, chatToolDrag, chatToolModal, chatToolSheet, computeMessageClusters, currentRemoteRoomId, drawerSwipeRef, expandedChatParticipantsRoomId, floatingDateLabel, floatingDateVisible, formatChatBubbleTime, formatChatDateDividerLabel, formatFileSizeLabel, getChatDateBucketKey, getChatMediaSignedUrl, getOpenChatReplyPreview, getStandaloneEmojiSizeClass, handleChatScroll, handleChatTouchMove, handleCreatePoll, handleCreateScheduleOrLightning, handleDirectJoin, handleLeaveRoom, handleRateManner, handleRetryOpenChatMessage, handleSaveManagerSettings, handleSendOpenChat, handleSendOpenChatAttachment, handleToggleJoinSchedule, handleUpdateRoomCover, handleVotePoll, hapticLight, isAndroidNativeApp, isClubManager, isDirectPlayableMediaUrl, isGroupAutoArchived, isOpenChatNearBottom, isOpenChatNearBottomRef, isStandaloneEmojiMessage, jumpOpenChatSearchMatch, mutedGroupRoomIds, myAvatarUrl, myDoodleIdx, myName, onBlockUser, onOpenMemberProfile, onShareToFeed, onToast, openChatAudioElRef, openChatComposerFocusRef, openChatContextMenuMsgId, openChatEffectiveLimit, openChatHighlightedMsgId, openChatLocallyBlockedIds, openChatLongPressTimerRef, openChatLongPressTriggeredRef, openChatMediaFailedMap, openChatMediaProgressMap, openChatMeetupPin, openChatMsgRefs, openChatNewCount, openChatPlayingVoiceId, openChatPrependAnchorRef, openChatProgrammaticScrollUntilRef, openChatRecordSec, openChatRecording, openChatReplyTarget, openChatSearchIdx, openChatSearchMatchIds, openChatSearchMatchSet, openChatSendTypingRef, openChatTapRef, openChatTypingPeer, openChatUploadingPhotos, openChatUserScrolledUpRef, openChatViewerMedia, openChatVoiceSpeed, openImagePreview, openOpenChatMediaBubble, parseMeetupText, pinOpenChatMessageAsAnnouncement, pinnedGroupRoomIds, pinnedOpenChatMsgIdsRef, practice, remoteUserId, replySwipe, requestShareGroupInvite, resolveCampusMemberAvatar, resolveChatMediaDisplayUrl, resolvedOpenChatMediaMap, retryOpenChatMediaRef, roomCoverUploading, roomWallpaperInputRef, saveMediaUrlFile, saving, scrollOpenChatToBottom, scrollToOpenChatMessage, setActiveRoomId, setActiveRoomWallpaper, setChatDrawerOpen, setChatSearchOpen, setChatSearchQuery, setChatToolModal, setDetailRoomId, setExpandedChatParticipantsRoomId, setIsOpenChatNearBottom, setManagerRoomId, setOpenChatContextMenuMsgId, setOpenChatLocallyBlockedIds, setOpenChatMeetupPin, setOpenChatNewCount, setOpenChatReplyTarget, setOpenChatUploadingPhotos, setOpenChatViewerMedia, setOpenChatVisibleLimit, setOpenChatVoiceSpeed, setPendingConfirm, setShowMannerPicker, setTgAttachTab, setToolNoticeDraft, setToolPollOpts, setToolPollQ, setToolSchDay, setToolSchLoc, setToolSchMax, setToolSchMonth, setToolSchTime, setToolSchTitle, setToolSchWeekday, showMannerPicker, startOpenChatVoiceRecording, stopOpenChatVoiceRecording, tgAttachTab, toggleGroupMute, toggleGroupPin, toggleOpenChatReaction, toggleOpenChatVoicePlay, toolNoticeDraft, toolPollOpts, toolPollQ, toolSchDay, toolSchLoc, toolSchMax, toolSchMonth, toolSchTime, toolSchTitle, toolSchWeekday, uni, userId, wallpaperScope };
 
@@ -2983,14 +2961,9 @@ export function CampusGroupsAndOpenChat({
       ) : null}
 
       <div key={catFilter} className={groupCatAnimClass}>
-        <CampusOpenChatListSection
-          joinedRooms={joinedRooms} catFilter={catFilter} normalizedQuery={searchQuery.trim().toLowerCase()}
-          quickFilter={quickFilter} setQuickFilter={setQuickFilter}
-          joinedDragHandlers={joinedDrag.handlers} openRoomChat={openRoomChat}
-          myName={myName} myDoodleIdx={myDoodleIdx} myAvatarUrl={myAvatarUrl}
-        />
-        <CampusGroupListSection
-          groups={groups} joinedRooms={joinedRooms} catFilter={catFilter} setCatFilter={setCatFilter}
+        <CampusOpenChatList
+          groups={groups} pinnedGroupRoomIds={pinnedGroupRoomIds} onJoinedRoomsChange={onJoinedRoomsChange}
+          catFilter={catFilter} setCatFilter={setCatFilter}
           quickFilter={quickFilter} setQuickFilter={setQuickFilter} searchQuery={searchQuery} setSearchQuery={setSearchQuery}
           reportedGroupIds={reportedGroupIds} uni={uni}
           myFreeSlotLabels={myFreeSlotLabels} myInterestTags={myInterestTags}

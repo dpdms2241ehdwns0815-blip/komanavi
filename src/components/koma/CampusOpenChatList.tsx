@@ -1,6 +1,6 @@
 'use client';
 
-import type React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { AppIcon } from '@/components/AppIcon';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
@@ -13,13 +13,17 @@ import {
   type GroupFilter,
 } from '@/lib/campusGroups';
 import type { UniversityName } from '@/types/komanavi';
+import { getThreadLastMessageTimestamp } from '@/lib/threadSort';
+import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { CampusGroupListItem } from './CampusGroupListItem';
+import { CampusOpenChatListSection } from './CampusOpenChatListSection';
 
 type QuickFilter = 'all' | 'joined' | 'open';
 
-interface CampusGroupListSectionProps {
+interface CampusOpenChatListProps {
   groups: CampusGroupRoom[];
-  joinedRooms: CampusGroupRoom[];
+  pinnedGroupRoomIds: string[];
+  onJoinedRoomsChange?: (rooms: CampusGroupRoom[]) => void;
   catFilter: GroupFilter;
   setCatFilter: (filter: GroupFilter) => void;
   quickFilter: QuickFilter;
@@ -48,9 +52,10 @@ interface CampusGroupListSectionProps {
   requestShareGroupInvite: React.ComponentProps<typeof CampusGroupListItem>['requestShareGroupInvite'];
 }
 
-export function CampusGroupListSection({
+export function CampusOpenChatList({
   groups,
-  joinedRooms,
+  pinnedGroupRoomIds,
+  onJoinedRoomsChange,
   catFilter,
   setCatFilter,
   quickFilter,
@@ -77,7 +82,29 @@ export function CampusGroupListSection({
   handleJoinAndOpen,
   openRoomChat,
   requestShareGroupInvite,
-}: CampusGroupListSectionProps) {
+}: CampusOpenChatListProps) {
+  const joinedDrag = useHorizontalDragScroll();
+  const joinedRooms = groups
+    .filter((g) => g.joined)
+    .sort((a, b) =>
+      Number(pinnedGroupRoomIds.includes(b.id)) - Number(pinnedGroupRoomIds.includes(a.id)) ||
+      getThreadLastMessageTimestamp(b, chatNowMs) - getThreadLastMessageTimestamp(a, chatNowMs)
+    );
+  const lastJoinedRoomsSigRef = useRef('');
+  const onJoinedRoomsChangeRef = useRef(onJoinedRoomsChange);
+  onJoinedRoomsChangeRef.current = onJoinedRoomsChange;
+  useEffect(() => {
+    const sig = joinedRooms
+      .map((r) => {
+        const last = r.messages[r.messages.length - 1];
+        return `${r.id}:${r.title}:${r.memberNames.length}:${r.coverImageUrl ?? ''}:${r.messages.length}:${last?.id ?? ''}:${last?.text ?? ''}`;
+      })
+      .join('|');
+    if (sig === lastJoinedRoomsSigRef.current) return;
+    lastJoinedRoomsSigRef.current = sig;
+    onJoinedRoomsChangeRef.current?.(joinedRooms);
+  }, [joinedRooms]);
+
   const filteredGroups =
     catFilter === 'すべて' ? groups : groups.filter((g) => groupTopic(g.category) === catFilter);
   const rankedGroups = rankCampusGroupsForStudent(filteredGroups, myFreeSlotLabels, myInterestTags);
@@ -105,6 +132,13 @@ export function CampusGroupListSection({
   });
 
   return (
+    <>
+      <CampusOpenChatListSection
+        joinedRooms={joinedRooms} catFilter={catFilter} normalizedQuery={normalizedQuery}
+        quickFilter={quickFilter} setQuickFilter={setQuickFilter}
+        joinedDragHandlers={joinedDrag.handlers} openRoomChat={openRoomChat}
+        myName={myName} myDoodleIdx={myDoodleIdx} myAvatarUrl={myAvatarUrl}
+      />
       <div className="mx-4 mt-3">
         <div className="pb-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -179,5 +213,6 @@ export function CampusGroupListSection({
           </div>
         )}
       </div>
+    </>
   );
 }
