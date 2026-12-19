@@ -30,12 +30,12 @@ import {
 } from '@/lib/freshmanAdmission';
 import type { FreshmanAdmissionVerificationRow, SupportTicketItem } from '@/types/komanavi';
 import AdminUserSection from '@/components/admin/AdminUserSection';
+import AdminReportSection, { type TakedownReportRow, type ReportedPostRow, type ReportedFeedRow, type ReportedGroupRow, type StrikeProfileRow } from '@/components/admin/AdminReportSection';
 import AdminLogSection, { type AdminLogSectionHandle } from '@/components/admin/AdminLogSection';
 import { AdminNotificationSection } from './AdminNotificationSection';
 import AdminContentSection from './AdminContentSection';
 import AdminStatsSection, { type AdminOverviewMetrics } from './AdminStatsSection';
 import AdminSystemSection, { type CircuitBreakerRow } from './AdminSystemSection';
-import type { TakedownReportRow, ReportedPostRow, ReportedFeedRow, ReportedGroupRow, StrikeProfileRow } from './AdminContentSection';
 
 type AdminTab = 'overview' | 'moderation' | 'tickets' | 'notices';
 
@@ -1516,29 +1516,28 @@ export default function AdminDashboardPage() {
 
           {/* SLIDE 1: MODERATION, POST SEARCH, STRIKES & COOLDOWN */}
           <AdminContentSection
-            adminClearDeletionCooldown={adminClearDeletionCooldown}
+            reportSection={
+              <AdminReportSection
+                adminClearDeletionCooldown={adminClearDeletionCooldown} modBusyKey={modBusyKey}
+                flaggedPosts={flaggedPosts} flaggedFeeds={flaggedFeeds} flaggedGroups={flaggedGroups}
+                takedownRows={takedownRows} strikeProfiles={strikeProfiles} reportFilter={reportFilter} setReportFilter={setReportFilter}
+                handleTakedownDecision={handleTakedownDecision} handleResetStrikes={handleResetStrikes}
+                handleToggleFeedBlind={handleToggleFeedBlind} handleToggleGroupBlind={handleToggleGroupBlind}
+                handleTogglePostBlind={handleTogglePostBlind} handleAddUserStrike={handleAddUserStrike}
+                handleBanUser={handleBanUser} handleDeleteContentAndPurge={handleDeleteContentAndPurge}
+              />
+            }
             selectedAdminUniId={selectedAdminUniId}
             allPostsSearch={allPostsSearch}
             setAllPostsSearch={setAllPostsSearch}
             loadModeration={loadModeration}
             searchedPosts={searchedPosts}
-            flaggedPosts={flaggedPosts}
-            flaggedFeeds={flaggedFeeds}
-            flaggedGroups={flaggedGroups}
-            takedownRows={takedownRows}
-            strikeProfiles={strikeProfiles}
-            reportFilter={reportFilter}
-            setReportFilter={setReportFilter}
             modBusyKey={modBusyKey}
             getUniNameFromId={getUniNameFromId}
             handleTogglePostBlind={handleTogglePostBlind}
             handleAddUserStrike={handleAddUserStrike}
             handleBanUser={handleBanUser}
-            handleTakedownDecision={handleTakedownDecision}
             handleDeleteContentAndPurge={handleDeleteContentAndPurge}
-            handleToggleFeedBlind={handleToggleFeedBlind}
-            handleToggleGroupBlind={handleToggleGroupBlind}
-            handleResetStrikes={handleResetStrikes}
           />
 
           {/* SLIDE 2: SUPPORT TICKETS */}

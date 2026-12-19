@@ -1,0 +1,6 @@
+.kn-report-surface { background-color: var(--kn-surface); }
+.kn-report-surface-subtle { background-color: var(--kn-surface-subtle); }
+.kn-report-text-secondary { color: var(--kn-text-secondary); }
+.kn-report-text-muted { color: var(--kn-text-muted); }
+.kn-report-border-subtle { border-color: var(--kn-border-subtle); }
+.kn-report-shadow-xs { box-shadow: var(--kn-shadow-xs); }
