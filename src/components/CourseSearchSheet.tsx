@@ -19,6 +19,7 @@ import {
 } from '@/lib/aiModelPolicy';
 import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
 import { AppIcon } from '@/components/AppIcon';
+import { CourseSearchResultItem } from '@/components/course/CourseSearchResultItem';
 import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { getUniversityId } from '@/lib/komanaviService';
 import { getSupportedUniversity } from '@/data/universities';
@@ -59,7 +60,6 @@ import {
   syncCourseSearchWorkerIndex,
 } from '@/lib/catalog/courseSearchWorkerClient';
 import {
-  formatFacultyBadgeLabel,
   isStudentFacultyFilterable,
   matchesStudentFaculty,
   resolveCourseFacultyName,
@@ -130,17 +130,6 @@ function stripLeadingUniversityName(text: string, universityName: string): strin
   if (!trimmed || !uniTrimmed) return trimmed;
   if (!trimmed.startsWith(uniTrimmed)) return trimmed;
   return trimmed.slice(uniTrimmed.length).replace(/^[\s・·:：]+/, '').trimStart();
-}
-
-function formatCourseCardDisplayTag(rawTag: string): string | null {
-  const trimmed = rawTag.trim();
-  if (!trimmed) return null;
-  if (/^lang:/i.test(trimmed)) {
-    const lang = trimmed.slice(5).trim();
-    if (!lang || lang === '日本語') return null;
-    return lang;
-  }
-  return trimmed;
 }
 
 const isCourseNoExam = (c: CourseCatalogItem): boolean =>
@@ -1312,94 +1301,18 @@ export function CourseSearchSheet({
                     </div>
                   )}
 
-                  {filtered.slice(0, visibleLimit).map((item, idx) => {
-                    const facultyBadge = formatFacultyBadgeLabel(item.facultyName, studentFaculty);
-                    return (
-                    <div
+                  {filtered.slice(0, visibleLimit).map((item, idx) => (
+                    <CourseSearchResultItem
                       key={item.courseCode}
-                      data-tutorial-target={idx === 0 ? 'tutorial-course-card' : undefined}
-                      onClick={() => setSelectedCode(item.courseCode)}
-                      className="kn-section-card p-4 cursor-pointer hover:bg-[#F9FAFB] transition-colors smooth-tap space-y-2 komanavi-list-item"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="crayon-blue-badge font-num px-2 py-0.5 kn-tag">
-                              {[
-                                facultyBadge,
-                                (item.campusName || item.campus)
-                                  ? (item.campusName || item.campus || '').replace(/キャンパス$/, '')
-                                  : '',
-                                DAYS[item.day] && item.period > 0 ? `${DAYS[item.day]}${item.period}` : '時限未定',
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </span>
-                            <span className="font-num text-[11px] text-[var(--kn-text-muted)]">{item.courseCode}</span>
-                          </div>
-                          <div className="kn-title mt-1.5">{item.title}</div>
-                          <div className="text-[12px] text-[var(--kn-text-secondary)] mt-0.5">
-                            担当:{' '}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setProfProfileName(item.professor);
-                              }}
-                              className="font-semibold text-[var(--kn-text-primary)] underline underline-offset-2 hover:opacity-75"
-                            >
-                              {item.professor}
-                            </button>{' '}
-                            {cleanRoomLabel(item.room) ? `· ${cleanRoomLabel(item.room)} ` : ''}· {item.credits}単位
-                          </div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <div className="font-num text-[13px] font-bold text-[var(--kn-text-primary)]">
-                            {item.overallRating > 0 ? `★ ${item.overallRating.toFixed(1)}` : '未評価'}
-                          </div>
-                          <div className="font-num text-[11px] text-[var(--kn-text-secondary)]">
-                            {item.easinessRating > 0 ? `楽単 ${item.easinessRating.toFixed(1)}` : `レビュー ${item.userReviews.length}件`}
-                          </div>
-                        </div>
-                      </div>
-                      {(() => {
-                        const summaryText = stripLeadingUniversityName(item.summary.jp, item.universityName || uni)
-                          || item.evalBreakdown?.trim()
-                          || '';
-                        if (!summaryText) return null;
-                        return (
-                          <p className="text-[12px] text-[var(--kn-text-secondary)] line-clamp-2 leading-[1.55]">
-                            {summaryText}
-                          </p>
-                        );
-                      })()}
-                      <div className="flex items-center justify-between gap-2 pt-1">
-                        <div className="flex flex-wrap gap-1.5">
-                          {Array.from(
-                            new Set(
-                              item.tags
-                                .map((raw) => formatCourseCardDisplayTag(raw))
-                                .filter((t): t is string => Boolean(t))
-                            )
-                          )
-                            .slice(0, 3)
-                            .map((t) => (
-                              t.startsWith('#') ? (
-                                <span key={t} className="text-[11px] font-semibold text-brand">
-                                  {t}
-                                </span>
-                              ) : (
-                                <span key={t} className="crayon-neutral-badge px-2 py-0.5 kn-tag">
-                                  {t}
-                                </span>
-                              )
-                            ))}
-                        </div>
-                        <span className="text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0">講義評価・対策 ›</span>
-                      </div>
-                    </div>
-                    );
-                  })}
+                      course={item}
+                      studentFaculty={studentFaculty}
+                      universityName={uni}
+                      isFirst={idx === 0}
+                      isSelected={selectedCode === item.courseCode}
+                      onSelect={setSelectedCode}
+                      onSelectProfessor={setProfProfileName}
+                    />
+                  ))}
                   {filtered.length > visibleLimit && (
                     <button
                       type="button"
