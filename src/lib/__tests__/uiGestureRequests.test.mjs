@@ -17,7 +17,7 @@ function findNode(tree, predicate) {
 }
 
 test('Nickname form trims and saves on submit, reports failures and releases its busy state', async () => {
-  const tree = ast('../../components/MyPageOverlay.tsx');
+  const tree = ast('../../components/MyPageProfileEditForm.tsx');
   const submit = findNode(tree, (node) => ts.isJsxAttribute(node) && node.name.getText(tree) === 'onSubmit'
     && node.getText(tree).includes('props.onSaveNickname'));
   assert.ok(submit);

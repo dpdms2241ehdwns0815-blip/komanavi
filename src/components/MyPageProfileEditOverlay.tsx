@@ -23,17 +23,13 @@ interface MyPageProfileEditOverlayProps {
   syncStatusLabel?: string;
   pendingSyncCount?: number;
   isRemoteSynced?: boolean;
-  guestAdmissionYear?: number;
   onOpenRank: () => void;
   onRollRandomDoodle: () => void;
   onRemovePhoto: () => void;
   onOpenAvatar: () => void;
   onPhotoFile: (event: React.ChangeEvent<HTMLInputElement>) => void;
   photoUploadError: string | null;
-  nicknameForm: React.ReactNode;
-  onChangeFaculty?: (faculty: string) => void;
-  onChangeYear?: (year: string) => void;
-  onChangeGuestProfileMeta?: (uni: UniversityName, admissionYear: number, yearLabel: string) => void;
+  editForm: React.ReactNode;
   onOpenQr: () => void;
 }
 
@@ -58,18 +54,14 @@ export function MyPageProfileEditOverlay(props: MyPageProfileEditOverlayProps) {
           syncStatusLabel={props.syncStatusLabel}
           pendingSyncCount={props.pendingSyncCount}
           isRemoteSynced={props.isRemoteSynced}
-          guestAdmissionYear={props.guestAdmissionYear}
           onOpenRank={props.onOpenRank}
           onRollRandomDoodle={props.onRollRandomDoodle}
           onRemovePhoto={props.onRemovePhoto}
-          onChangeFaculty={props.onChangeFaculty}
-          onChangeYear={props.onChangeYear}
-          onChangeGuestProfileMeta={props.onChangeGuestProfileMeta}
           onOpenAvatar={props.onOpenAvatar}
           onOpenQr={props.onOpenQr}
           onPhotoFile={props.onPhotoFile}
           photoUploadError={props.photoUploadError}
-          nicknameForm={props.nicknameForm}
+          editForm={props.editForm}
         />
     </>
   );

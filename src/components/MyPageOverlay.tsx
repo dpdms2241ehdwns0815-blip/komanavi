@@ -32,6 +32,7 @@ import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { UserAvatar, isDefaultDoodleAssetUrl } from '@/components/UserAvatar';
 import { MyPageDoodlePicker, MyPageProfileEditOverlay } from '@/components/MyPageProfileEditOverlay';
+import { MyPageProfileEditForm } from '@/components/MyPageProfileEditForm';
 import { AppIcon } from '@/components/AppIcon';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import {
@@ -369,11 +370,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   const { focusSection, onClearFocusSection } = props;
   const clearFocusSectionRef = useRef(onClearFocusSection);
   clearFocusSectionRef.current = onClearFocusSection;
-  const [nickDraft, setNickDraft] = useState(props.nickname);
-  const [nicknameSaving, setNicknameSaving] = useState(false);
-  const [nicknameSaveResult, setNicknameSaveResult] = useState('');
   const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
-  useEffect(() => setNickDraft(props.nickname), [props.nickname]);
   const [byokDraft, setByokDraft] = useState(props.byokGeminiKey);
   useEffect(() => setByokDraft(props.byokGeminiKey), [props.byokGeminiKey]);
   const [byokSavedMsg, setByokSavedMsg] = useState<string | null>(null);
@@ -709,14 +706,10 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           syncStatusLabel={props.syncStatusLabel}
           pendingSyncCount={props.pendingSyncCount}
           isRemoteSynced={props.isRemoteSynced}
-          guestAdmissionYear={props.guestAdmissionYear}
           onOpenRank={props.onOpenRank}
           onRollRandomDoodle={props.onRollRandomDoodle}
           onRemovePhoto={props.onRemovePhoto}
           onOpenAvatar={() => setAvatarLightboxOpen(true)}
-          onChangeFaculty={props.onChangeFaculty}
-          onChangeYear={props.onChangeYear}
-          onChangeGuestProfileMeta={props.onChangeGuestProfileMeta}
           onOpenQr={() => {
             setQrScanStatus(null);
             setQrLinkBoxOpen(false);
@@ -724,36 +717,19 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           }}
           onPhotoFile={handlePhotoFile}
           photoUploadError={photoUploadError}
-          nicknameForm={
-            <form onSubmit={async (event) => {
-              event.preventDefault();
-              const cleanName = nickDraft.trim();
-              if (!cleanName || nicknameSaving) return;
-              setNicknameSaving(true);
-              setNicknameSaveResult('');
-              try {
-                await props.onSaveNickname(cleanName);
-                setNickDraft(cleanName);
-                setNicknameSaveResult('ニックネームを保存しました');
-              } catch (error) {
-                setNicknameSaveResult(error instanceof Error ? error.message : '保存できませんでした。もう一度お試しください');
-              } finally {
-                setNicknameSaving(false);
-              }
-            }} className="w-full min-w-0 max-w-full space-y-1.5">
-              <label htmlFor="my-page-nickname" className="block text-[11px] font-semibold text-[var(--kn-text-secondary)]">ニックネーム</label>
-              <div className="flex w-full min-w-0 max-w-full items-center gap-2">
-                <input id="my-page-nickname" type="text" maxLength={12} autoComplete="nickname" enterKeyHint="done"
-                  value={nickDraft} disabled={nicknameSaving}
-                  onChange={(event) => { setNickDraft(event.target.value); setNicknameSaveResult(''); }}
-                  className="flex-1 w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-2xl px-3.5 py-2 text-[13px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]" />
-                <button type="submit" disabled={!nickDraft.trim() || nicknameSaving} aria-busy={nicknameSaving}
-                  className="px-3.5 py-2 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-semibold shrink-0 disabled:opacity-40 smooth-tap">
-                  {nicknameSaving ? '保存中' : '保存'}
-                </button>
-              </div>
-              {nicknameSaveResult && <p role="status" className="text-[11px] text-[var(--kn-text-secondary)] [overflow-wrap:anywhere]">{nicknameSaveResult}</p>}
-            </form>
+          editForm={
+            <MyPageProfileEditForm
+              uni={props.uni}
+              nickname={props.nickname}
+              faculty={props.faculty}
+              year={props.year}
+              isGuest={props.isGuest}
+              guestAdmissionYear={props.guestAdmissionYear}
+              onSaveNickname={props.onSaveNickname}
+              onChangeFaculty={props.onChangeFaculty}
+              onChangeYear={props.onChangeYear}
+              onChangeGuestProfileMeta={props.onChangeGuestProfileMeta}
+            />
           }
         />
 
