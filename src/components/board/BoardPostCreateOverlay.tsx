@@ -24,14 +24,14 @@ export type ComposeImageDraft = {
   result?: BoardPostImage;
 };
 
-type PostCreateOverlayValues = {
+type BoardPostCreateOverlayValues = {
   props: ComponentProps<typeof HomeBoardChapter>;
   composeImages: ComposeImageDraft[];
   myCourseTagOptions: string[];
   [key: string]: any;
 };
 
-export function PostCreateOverlay({ values }: { values: PostCreateOverlayValues }) {
+export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOverlayValues }) {
   const {
     autoSyncedBodyUrlRef,
     boardInlineComposerRef,

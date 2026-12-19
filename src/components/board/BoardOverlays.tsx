@@ -1,7 +1,7 @@
 'use client';
 
 import { BoardPostDetailOverlay } from '@/components/board/BoardPostDetailOverlay';
-import { PostCreateOverlay, type ComposeImageDraft } from '@/components/board/PostCreateOverlay';
+import { BoardPostCreateOverlay, type ComposeImageDraft } from '@/components/board/BoardPostCreateOverlay';
 import type { HomeBoardChapter } from '@/components/HomeBoardChapter';
 import type { ComponentProps } from 'react';
 import type { BoardPostImage, PostItem } from '@/types/komanavi';
@@ -34,7 +34,6 @@ import { isGuestWritableBoardName } from '@/lib/guestBoardService';
 import { normalizeFleaPostStatus } from '@/lib/boardPostMeta';
 
 type HomeBoardChapterProps = ComponentProps<typeof HomeBoardChapter>;
-
 type OverlayValues = {
   props: HomeBoardChapterProps;
   activePost: PostItem | null;
@@ -1042,7 +1041,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
         );
       })()}
 
-      <PostCreateOverlay values={values} />
+      <BoardPostCreateOverlay values={values} />
 
       <BoardPostDetailOverlay values={values} />
 
