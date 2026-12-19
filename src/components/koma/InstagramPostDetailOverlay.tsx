@@ -7,17 +7,67 @@ import { ModalPortal } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
 import { hasInlineImageMarkers, parseInlineBodySegments } from '@/lib/inlineBodyImages';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
+import { FILTER_CSS, KomaEditorialVisual, renderFeedPostText } from '@/components/koma/CampusInstagramPostItem';
+import type { CampusFeedPost, CampusIcebreakerRequest } from '@/lib/campusFeed';
+import type { KomaAvatarPeerHint } from '@/components/koma/komaShared';
+import type { KomaProfile } from '@/types/komanavi';
+import type { ComponentType, Dispatch, SetStateAction } from 'react';
 
-type InstagramPostDetailOverlayValues = Record<
-  'FILTER_CSS' | 'FeedCommentsThread' | 'KomaEditorialVisual' | 'blockedAuthorNames' | 'commentDraft' | 'detailPost' | 'feedNowMs' | 'feedPeerHints' | 'followingSet' | 'handleAddComment' | 'handleToggleFollowUser' | 'komaProfiles' | 'myAvatarUrl' | 'myDoodleIdx' | 'myName' | 'onOpenLinkedGroup' | 'openCommenterProfile' | 'openPeerProfile' | 'openTalkRequestModal' | 'postMenuId' | 'renderFeedPostText' | 'replyTargetComment' | 'requests' | 'setActiveTagFilter' | 'setCommentDraft' | 'setDetailPostId' | 'setFullscreenMedia' | 'setPostMenuId' | 'setReplyTargetComment' | 'setSlideIndices' | 'slideIndices' | 'toggleBookmark' | 'toggleLike' | 'userId',
-  any
->;
+interface ReplyTargetComment {
+  postId: string;
+  commentId: string;
+  parentId: string;
+  authorName: string;
+}
 
-export function InstagramPostDetailOverlay({ values }: { values: InstagramPostDetailOverlayValues }) {
+interface FeedCommentsThreadProps {
+  post: CampusFeedPost;
+  myName: string;
+  myDoodleIdx: number;
+  myAvatarUrl: string | null;
+  peerHints?: readonly KomaAvatarPeerHint[];
+  nowMs?: number;
+  onReply: (commentId: string, parentId: string, authorName: string) => void;
+  onOpenAuthorProfile?: (comment: CampusFeedPost['comments'][number]) => void;
+}
+
+export interface CampusInstagramDetailModalProps {
+  FeedCommentsThread: ComponentType<FeedCommentsThreadProps>;
+  blockedAuthorNames: Set<string>;
+  commentDraft: string;
+  detailPost: CampusFeedPost | null;
+  feedNowMs: number;
+  feedPeerHints: readonly KomaAvatarPeerHint[];
+  followingSet: Set<string>;
+  handleAddComment: (postId: string) => void;
+  handleToggleFollowUser: (userId: string) => void | Promise<void>;
+  komaProfiles: KomaProfile[];
+  myAvatarUrl: string | null;
+  myDoodleIdx: number;
+  myName: string;
+  onOpenLinkedGroup?: (groupId: string) => void;
+  openCommenterProfile: (comment: CampusFeedPost['comments'][number]) => void;
+  openPeerProfile: (post: CampusFeedPost) => void;
+  openTalkRequestModal: (authorId: string, authorName: string) => void;
+  postMenuId: string | null;
+  replyTargetComment: ReplyTargetComment | null;
+  requests: CampusIcebreakerRequest[];
+  setActiveTagFilter: Dispatch<SetStateAction<string | null>>;
+  setCommentDraft: Dispatch<SetStateAction<string>>;
+  setDetailPostId: Dispatch<SetStateAction<string | null>>;
+  setFullscreenMedia: Dispatch<SetStateAction<{ post: CampusFeedPost; index: number } | null>>;
+  setPostMenuId: Dispatch<SetStateAction<string | null>>;
+  setReplyTargetComment: Dispatch<SetStateAction<ReplyTargetComment | null>>;
+  setSlideIndices: Dispatch<SetStateAction<Record<string, number>>>;
+  slideIndices: Record<string, number>;
+  toggleBookmark: (postId: string) => void;
+  toggleLike: (postId: string) => void;
+  userId: string;
+}
+
+export function CampusInstagramDetailModal({ values }: { values: CampusInstagramDetailModalProps }) {
   const {
-    FILTER_CSS,
     FeedCommentsThread,
-    KomaEditorialVisual,
     blockedAuthorNames,
     commentDraft,
     detailPost,
@@ -35,7 +85,6 @@ export function InstagramPostDetailOverlay({ values }: { values: InstagramPostDe
     openPeerProfile,
     openTalkRequestModal,
     postMenuId,
-    renderFeedPostText,
     replyTargetComment,
     requests,
     setActiveTagFilter,

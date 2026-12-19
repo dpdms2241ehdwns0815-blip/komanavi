@@ -90,6 +90,7 @@ import {
 } from '@/components/koma/komaShared';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { CampusInstagramFeedOverlays } from '@/components/koma/CampusInstagramFeedOverlays';
+import { CampusInstagramDetailModal } from '@/components/koma/InstagramPostDetailOverlay';
 import { CampusInstagramPostItem, FILTER_CSS, KomaEditorialVisual, renderFeedPostText } from '@/components/koma/CampusInstagramPostItem';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
@@ -2278,7 +2279,6 @@ export function CampusInstagramFeed({
         </div>
       </div>
 
-
       <div key={catFilter} className={`relative z-0 isolate px-0 pt-0 ${feedCatAnimClass}`}>
         {searchQuery.trim().length > 0 && matchedPeople.length > 0 && (
           <div className="mx-3.5 my-3 bg-[var(--kn-surface-subtle)] rounded-[18px] p-3.5 space-y-2 anim-fade">
@@ -2367,8 +2367,7 @@ export function CampusInstagramFeed({
         )}
       </div>
 
-
-      <CampusInstagramFeedOverlays values={overlayValues} />
+      <CampusInstagramFeedOverlays values={overlayValues} detailModal={<CampusInstagramDetailModal values={overlayValues} />} />
     </div>
   );
 }

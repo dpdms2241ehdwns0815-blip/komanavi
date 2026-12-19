@@ -1,6 +1,6 @@
 'use client';
 
-import { InstagramPostDetailOverlay } from '@/components/koma/InstagramPostDetailOverlay';
+import type { ReactNode } from 'react';
 import { CampusInstagramPostOverlay } from '@/components/koma/CampusInstagramPostOverlay';
 import { InstagramFeedSearchOverlay } from '@/components/koma/InstagramFeedSearchOverlay';
 import { CampusFollowListSheet } from '@/components/koma/CampusFollowListSheet';
@@ -20,7 +20,7 @@ import { resolveKomaMemberAvatar as resolveFeedAvatar } from '@/components/koma/
 
 type OverlayValueKeys = Record<'FILTER_CSS' | 'FeedCommentsThread' | 'KomaEditorialVisual' | 'activeFollowingIds' | 'blockedAuthorNames' | 'blockedListOpen' | 'blockedListSheet' | 'blockedUserIds' | 'blockedUserSet' | 'closeImagePreview' | 'commentDraft' | 'commentSheet' | 'commentSheetPost' | 'composeTool' | 'composerError' | 'composerOpen' | 'composerSheet' | 'confirmImagePreview' | 'currentFreePeriod' | 'detailPost' | 'detailPostId' | 'editCaption' | 'editError' | 'editSaving' | 'editSpotLabel' | 'editingPostId' | 'eligibleGroupRooms' | 'feedInlineComposerRef' | 'feedNowMs' | 'feedPeerHints' | 'followSheetState' | 'followingSet' | 'fullscreenMedia' | 'handleAddComment' | 'handleComposerPhotos' | 'handleDeletePost' | 'handleHidePost' | 'handlePublishPost' | 'handleReportPost' | 'handleSaveEditPost' | 'handleSendIcebreaker' | 'handleToggleFollowUser' | 'iceError' | 'iceMessage' | 'iceSheet' | 'icebreakerTarget' | 'imagePreviewTask' | 'isGuest' | 'isMasterUser' | 'knownFollowUsers' | 'komaProfiles' | 'myAvatarUrl' | 'myDoodleIdx' | 'myName' | 'myPageSwipe' | 'newCaption' | 'newFilter' | 'newPhotos' | 'newPhotosRef' | 'newSpot' | 'newTagsText' | 'onBlockUser' | 'onOpenLinkedGroup' | 'onOpenProfileSettings' | 'onToast' | 'onUnblockUser' | 'openCommenterProfile' | 'openEditPostModal' | 'openPeerProfile' | 'openTalkRequestModal' | 'pendingConfirm' | 'photoInput' | 'photosUploading' | 'postMenuId' | 'posts' | 'profileAvatarPhotoIdx' | 'profileAvatarPreviewOpen' | 'profileFollowSummary' | 'profileGridPosts' | 'profileQuery' | 'profileSearchOpen' | 'profileTab' | 'profileVoicePlaying' | 'publishing' | 'renderFeedPostText' | 'renderFeedTimelinePost' | 'renderMyChrome' | 'replyTargetComment' | 'requests' | 'resolvedProfileTarget' | 'sentTodayCount' | 'setActiveTagFilter' | 'setBlockedListOpen' | 'setCommentDraft' | 'setComposeTool' | 'setComposerError' | 'setComposerOpen' | 'setDetailPostId' | 'setEditCaption' | 'setEditSpotLabel' | 'setEditingPostId' | 'setFollowSheetState' | 'setFullscreenMedia' | 'setIceError' | 'setIceMessage' | 'setNewCaption' | 'setNewFilter' | 'setNewPhotos' | 'setNewSpot' | 'setNewTagsText' | 'setPendingConfirm' | 'setPostMenuId' | 'setProfileAvatarPhotoIdx' | 'setProfileAvatarPreviewOpen' | 'setProfileQuery' | 'setProfileTab' | 'setProfileTarget' | 'setReplyTargetComment' | 'setShareFreePeriod' | 'setSharedGroupDraft' | 'setSlideIndices' | 'shareFreePeriod' | 'sharedGroupDraft' | 'slideIndices' | 'spotInput' | 'tagsInput' | 'toggleBookmark' | 'toggleLike' | 'toggleProfileVoice' | 'uni' | 'userId', any>;
 
-export function CampusInstagramFeedOverlays({ values }: { values: OverlayValueKeys }) {
+export function CampusInstagramFeedOverlays({ values, detailModal }: { values: OverlayValueKeys; detailModal: ReactNode }) {
   const {
     FILTER_CSS,
     FeedCommentsThread,
@@ -144,7 +144,7 @@ export function CampusInstagramFeedOverlays({ values }: { values: OverlayValueKe
       })()}
 
 
-      <InstagramPostDetailOverlay values={values} />
+      {detailModal}
 
       {/* Fullscreen Image Lightbox */}
       {fullscreenMedia && (() => {
