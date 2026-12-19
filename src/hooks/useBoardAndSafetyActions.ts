@@ -3,7 +3,7 @@
 import type React from 'react';
 import { useCallback, useRef } from 'react';
 import { OFFICIAL_BOARDS, formatCommunityRankLabel } from '@/data/constants';
-import { IS_DEMO_SEED_ENABLED, shouldPreserveQaDemoData } from '@/data/seedCore';
+import { shouldPreserveQaDemoData } from '@/data/seedCore';
 import { cycleFleaPostStatus } from '@/lib/boardPostMeta';
 import { deleteGuestBoardComment, deleteGuestBoardPost } from '@/lib/guestBoardService';
 import {
@@ -12,22 +12,12 @@ import {
   createRemotePost,
   deleteRemotePost,
   deleteRemotePostComment,
-  getUniversityId,
   setRemoteBoardFavorite,
   setRemotePostLike,
   submitRemotePostReport,
-  submitRemoteTakedownReport,
   submitSupportTicket,
 } from '@/lib/komanaviService';
-import {
-  blockAuthorRemote,
-  blockPostAuthorRemote,
-  clearBlockedAuthorsRemote,
-  fetchBlockedAuthorsRemote,
-  saveHiddenPostIds,
-  unblockUserRemote,
-  updatePostFleaStatusRemote,
-} from '@/lib/liveSocialService';
+import { saveHiddenPostIds, updatePostFleaStatusRemote } from '@/lib/liveSocialService';
 import { markUploadedMediaAssetDeleted } from '@/lib/media/mediaUploadClient';
 import {
   encodeMiniBoardTicketDetail,
@@ -43,18 +33,13 @@ import type {
   BoardDirectoryItem,
   BoardPostImage,
   PostItem,
-  UniversityName,
 } from '@/types/komanavi';
+import { useSafetyActions, type StateSetter, type UseSafetyActionsParams } from './useSafetyActions';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type StateSetter<T> = (value: T | ((prev: T) => T)) => void;
-
-export interface UseBoardAndSafetyActionsParams {
+export interface UseBoardAndSafetyActionsParams extends UseSafetyActionsParams {
   // User / session context
-  sessionUserId: string | null;
-  isGuest: boolean;
-  uni: UniversityName;
   email: string;
   nickname: string;
   exp: number;
@@ -63,208 +48,36 @@ export interface UseBoardAndSafetyActionsParams {
   accountRoleMode: AccountRoleMode;
   allowQaLocalDemo: boolean;
   offlineQueueScope: string;
-  hiddenPostsScope: string;
 
   // Board / safety state snapshots
-  posts: PostItem[];
   boardDirectory: BoardDirectoryItem[];
-  blockedAuthors: string[];
 
   // Refs
-  sessionUserIdRef: React.MutableRefObject<string | null>;
-  hiddenPostIdsRef: React.MutableRefObject<string[]>;
   tutorialLiveRef: React.MutableRefObject<boolean>;
 
   // Helpers
   requireAuthGate: (reasonText: string, title?: string) => void;
-  showToast: (message: string) => void;
 
   // Setters
-  setPosts: StateSetter<PostItem[]>;
   setBoardDirectory: StateSetter<BoardDirectoryItem[]>;
-  setBlockedAuthors: StateSetter<string[]>;
-  setBlockedAnonPostIds: StateSetter<string[]>;
-  setHiddenPostIds: StateSetter<string[]>;
   setExp: StateSetter<number>;
   setNotifications: StateSetter<AppNotificationItem[]>;
 }
 
 export function useBoardAndSafetyActions(params: UseBoardAndSafetyActionsParams) {
+  const {
+    handleBlockAuthor,
+    handleUnblockAuthor,
+    handleBlockDmUser,
+    handleBlockKomaProfile,
+    handleUnblockKomaProfile,
+    handleKomaSafetyReport,
+    handleClearBlockedAuthors,
+    handleSubmitTakedownReport,
+  } = useSafetyActions(params);
+
   const latestRef = useRef(params);
   latestRef.current = params;
-
-  const handleBlockAuthor = useCallback(
-    (
-      authorLabel: string,
-      meta?: { postId?: string; authorId?: string | null; isAnon?: boolean }
-    ) => {
-      const p = latestRef.current;
-      if (!p.sessionUserId) {
-        if (IS_DEMO_SEED_ENABLED && !p.isGuest) {
-          if (meta?.isAnon || authorLabel === '匿名') {
-            if (meta?.postId) {
-              const targetId = meta.postId;
-              p.setBlockedAnonPostIds((prev) => (prev.includes(targetId) ? prev : [...prev, targetId]));
-            }
-            return;
-          }
-          const localKey = meta?.authorId || authorLabel;
-          p.setBlockedAuthors((prev) => (prev.includes(localKey) ? prev : [...prev, localKey]));
-          return;
-        }
-        p.showToast('ログイン状態を確認できません。再ログインしてからブロックしてください。');
-        return;
-      }
-      if (meta?.isAnon || authorLabel === '匿名') {
-        const targetPostId = meta?.postId;
-        if (!targetPostId) return;
-        const captureUid = p.sessionUserId;
-        p.setBlockedAnonPostIds((prev) => (prev.includes(targetPostId) ? prev : [...prev, targetPostId]));
-        if (UUID_RE.test(targetPostId)) {
-          void blockPostAuthorRemote(targetPostId)
-            .then(async () => {
-              const cur = latestRef.current;
-              if (cur.sessionUserIdRef.current !== captureUid) return;
-              const latestBlocked = await fetchBlockedAuthorsRemote(captureUid);
-              if (cur.sessionUserIdRef.current === captureUid && latestBlocked.length > 0) {
-                cur.setBlockedAuthors((prev) => Array.from(new Set([...prev, ...latestBlocked])));
-              }
-            })
-            .catch((error) => {
-              const cur = latestRef.current;
-              cur.setBlockedAnonPostIds((prev) => prev.filter((id) => id !== targetPostId));
-              cur.showToast(error instanceof Error ? error.message : 'ブロックを保存できませんでした');
-            });
-        }
-        return;
-      }
-      const blockKey = meta?.authorId && UUID_RE.test(meta.authorId) ? meta.authorId : authorLabel;
-      p.setBlockedAuthors((prev) => (prev.includes(blockKey) ? prev : [...prev, blockKey]));
-      void blockAuthorRemote(
-        p.sessionUserId,
-        getUniversityId(p.uni),
-        authorLabel,
-        meta?.authorId ?? undefined
-      ).catch((error) => {
-        const cur = latestRef.current;
-        cur.setBlockedAuthors((prev) => prev.filter((label) => label !== blockKey));
-        cur.showToast(error instanceof Error ? error.message : 'ブロックを保存できませんでした');
-      });
-    },
-    []
-  );
-
-  const handleUnblockAuthor = useCallback(async (authorKey: string) => {
-    const p = latestRef.current;
-    let removed = false;
-    p.setBlockedAuthors((prev) => {
-      removed = prev.includes(authorKey);
-      return prev.filter((id) => id !== authorKey);
-    });
-    if (!p.sessionUserId) return true;
-    const ok = await unblockUserRemote(authorKey, p.sessionUserId);
-    if (!ok) {
-      const cur = latestRef.current;
-      if (removed) {
-        cur.setBlockedAuthors((prev) => (prev.includes(authorKey) ? prev : [...prev, authorKey]));
-      }
-      cur.showToast('ブロック解除に失敗しました。もう一度試してください');
-      return false;
-    }
-    return true;
-  }, []);
-
-  const handleBlockDmUser = useCallback(async (blockedId: string, blockedName: string) => {
-    const p = latestRef.current;
-    if (!p.sessionUserId) throw new Error('ログイン状態を確認できません。再ログインしてください。');
-    await blockAuthorRemote(p.sessionUserId, getUniversityId(p.uni), blockedName, blockedId);
-    latestRef.current.setBlockedAuthors((prev) => (prev.includes(blockedId) ? prev : [...prev, blockedId]));
-  }, []);
-
-  const handleBlockKomaProfile = useCallback((profileId: string, name: string) => {
-    const p = latestRef.current;
-    p.setBlockedAuthors((prev) => (prev.includes(profileId) ? prev : [...prev, profileId]));
-    if (!p.sessionUserId) {
-      if (IS_DEMO_SEED_ENABLED && !p.isGuest) {
-        return;
-      }
-      p.setBlockedAuthors((prev) => prev.filter((id) => id !== profileId));
-      p.showToast('ログイン状態を確認できません。再ログインしてからブロックしてください。');
-      return;
-    }
-    return blockAuthorRemote(p.sessionUserId, getUniversityId(p.uni), name, profileId).catch((error) => {
-      latestRef.current.setBlockedAuthors((prev) => prev.filter((id) => id !== profileId));
-      throw error;
-    });
-  }, []);
-
-  const handleUnblockKomaProfile = useCallback(async (profileId: string) => {
-    const p = latestRef.current;
-    let removed = false;
-    p.setBlockedAuthors((prev) => {
-      removed = prev.includes(profileId);
-      return prev.filter((id) => id !== profileId);
-    });
-    if (!p.sessionUserId) return true;
-    const ok = await unblockUserRemote(profileId, p.sessionUserId);
-    if (!ok) {
-      const cur = latestRef.current;
-      if (removed) {
-        cur.setBlockedAuthors((prev) => (prev.includes(profileId) ? prev : [...prev, profileId]));
-      }
-      cur.showToast('ブロック解除に失敗しました。もう一度試してください');
-      return false;
-    }
-    return true;
-  }, []);
-
-  const handleKomaSafetyReport = useCallback(async (profileId: string, name: string) => {
-    const p = latestRef.current;
-    if (!p.sessionUserId) throw new Error('ログイン状態を確認できません。再ログインしてください。');
-    await submitRemoteTakedownReport({
-      userId: p.sessionUserId,
-      uni: p.uni,
-      category: 'コマ友ユーザー安全報告',
-      target: profileId,
-      detail: `${name}さんについてユーザーから安全報告が送信されました。`,
-    });
-  }, []);
-
-  const handleClearBlockedAuthors = useCallback(() => {
-    const p = latestRef.current;
-    const prevBlocked = p.blockedAuthors;
-    p.setBlockedAuthors([]);
-    if (p.sessionUserId) {
-      void clearBlockedAuthorsRemote(p.sessionUserId).then((ok) => {
-        if (!ok) {
-          const cur = latestRef.current;
-          cur.setBlockedAuthors(prevBlocked);
-          cur.showToast('ブロック解除を保存できませんでした');
-        }
-      });
-    }
-  }, []);
-
-  const handleSubmitTakedownReport = useCallback(
-    async (payload: {
-      category: string;
-      target: string;
-      detail: string;
-      contactEmail?: string;
-    }) => {
-      const p = latestRef.current;
-      const id = await submitRemoteTakedownReport({
-        userId: p.sessionUserId,
-        uni: p.uni,
-        category: payload.category,
-        target: payload.target,
-        detail: payload.detail,
-        contactEmail: payload.contactEmail,
-      });
-      return id;
-    },
-    []
-  );
 
   const handleSelectBoardFromDrawer = useCallback((name: string) => {
     latestRef.current.setBoardDirectory((prev) => {
