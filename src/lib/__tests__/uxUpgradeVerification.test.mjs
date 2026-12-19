@@ -191,7 +191,9 @@ test('4. Group join persistence preserves joinedOverride and onboarding/branding
 
   const wizardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaOnboardingWizard.tsx'), 'utf8');
   assert.ok(wizardSrc.includes('TOTAL_WIZARD_STEPS = 5'));
-  assert.ok(wizardSrc.includes('KomaAgeWheelPicker'));
+  assert.ok(wizardSrc.includes('<KomaOnboardingStepRenderer'));
+  const stepRendererSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaOnboardingStepRenderer.tsx'), 'utf8');
+  assert.ok(stepRendererSrc.includes('<KomaAgeWheelPicker'));
 
   // No window.location.origin leaks should remain in src/
   const walkTsFiles = (dir) => {

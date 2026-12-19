@@ -263,7 +263,10 @@ test('Amazon SES SNS Webhook validates TopicArn, suppresses Permanent Bounces & 
 });
 
 test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), University Hometown Default, Chat Reply Cleanliness, BYOK Tutor & Phase A5 SQL invariants hold', () => {
-  const wizard = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaOnboardingWizard.tsx'), 'utf8');
+  const wizard = [
+    'src/components/koma/KomaOnboardingWizard.tsx',
+    'src/components/koma/KomaOnboardingStepRenderer.tsx',
+  ].map((file) => fs.readFileSync(path.join(repoRoot, file), 'utf8')).join('\n');
   assert.ok(wizard.includes('const TOTAL_WIZARD_STEPS = 5;'));
   assert.equal(wizard.includes('KONOMI_CARD_CATALOG'), false, 'Konomi card step must be removed from onboarding');
   assert.equal(wizard.includes('キャンパス Q&amp;A'), false, 'Q&A step must be removed from onboarding');
