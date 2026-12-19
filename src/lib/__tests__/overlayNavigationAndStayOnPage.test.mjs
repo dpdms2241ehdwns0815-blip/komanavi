@@ -91,7 +91,7 @@ test('all nested drawers and sub-modals register useOverlayLock so Back/Escape s
     ['src/components/RichChatThreadView.tsx', 'useOverlayLock(drawerInviteOpen'],
     ['src/components/RichChatThreadView.tsx', 'useOverlayLock(deleteConfirm'],
     ['src/components/RichChatThreadView.tsx', 'useOverlayLock(chatSearchOpen'],
-    ['src/components/RichChatThreadView.tsx', 'useOverlayLock(emojiOpen'],
+    ['src/components/chat/RichChatComposer.tsx', 'useOverlayLock(emojiOpen'],
     ['src/components/koma/CampusGroupsAndOpenChat.tsx', 'useOverlayLock(chatDrawerOpen'],
     ['src/components/koma/CampusGroupsAndOpenChat.tsx', 'useOverlayLock(showCoverSettings'],
     ['src/components/koma/CampusGroupsAndOpenChat.tsx', 'useOverlayLock(showMannerPicker'],

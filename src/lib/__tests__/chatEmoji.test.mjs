@@ -52,6 +52,7 @@ test('chat emoji picker and outside-dismiss contracts hold across DM, open chat,
   const pickerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatEmojiPicker.tsx'), 'utf8');
   const dismissSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/useDismissOnOutside.ts'), 'utf8');
   const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const richChatComposerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/RichChatComposer.tsx'), 'utf8');
   const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
   const openChatComposerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/OpenChatComposer.tsx'), 'utf8');
   const openChatRoomViewSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupChatRoomView.tsx'), 'utf8');
@@ -69,7 +70,7 @@ test('chat emoji picker and outside-dismiss contracts hold across DM, open chat,
   assert.match(dismissSrc, /addEventListener\('scroll', handleScroll, (?:true|\{\s*capture:\s*true,\s*passive:\s*true\s*\})\)/);
 
   // RichChatThreadView: swipeable picker, spotDrawer outside-dismiss, longPressTriggeredRef, bubbleless jumbo emoji
-  assert.match(richChatSrc, /<ChatEmojiPicker/);
+  assert.match(richChatComposerSrc, /<ChatEmojiPicker/);
   assert.match(richChatSrc, /useDismissOnOutside\(spotDrawerOpen/);
   assert.match(richChatSrc, /useDismissOnOutside\(Boolean\(contextMenuMsgId\)/);
   assert.match(richChatSrc, /longPressTriggeredRef\.current = true/);

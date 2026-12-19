@@ -365,11 +365,12 @@ test('KakaoTalk chat parity: 6-photo bundled envelope stays <=490 chars, single 
 
   const uploadBubbleSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatUploadingPhotoBubble.tsx'), 'utf8');
   const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const richChatComposerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/RichChatComposer.tsx'), 'utf8');
   const messagesSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
 
   assert.ok(uploadBubbleSrc.includes('previewUrls?: string[]'));
-  assert.ok(richChatSrc.includes('!e.nativeEvent.isComposing'));
+  assert.ok(richChatComposerSrc.includes('!e.nativeEvent.isComposing'));
   assert.ok(richChatSrc.includes('onEnsureThreadId'));
   assert.ok(messagesSrc.includes('activeThread?.clientTempId || draftThread?.draftKey || currentView.id'));
   assert.equal(pageSrc.includes('さんとのトークに参加しました。'), false);
