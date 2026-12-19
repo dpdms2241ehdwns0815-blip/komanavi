@@ -147,6 +147,7 @@ test('admin login stays in the app while browser /admin and MyPage admin tools r
   const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
   const adminSrc = fs.readFileSync(path.join(repoRoot, 'src/app/admin/page.tsx'), 'utf8');
   const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
+  const myPageMenuSrc = fs.readFileSync(path.join(repoRoot, 'src/components/mypage/MyPageMenuSection.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
   const mobileReleaseSrc = fs.readFileSync(path.join(repoRoot, 'scripts/mobile-release.mjs'), 'utf8');
@@ -158,9 +159,11 @@ test('admin login stays in the app while browser /admin and MyPage admin tools r
   const myPageIndex = overlaysSrc.indexOf('<MyPageOverlay');
   const myPageAdminFlagIndex = overlaysSrc.indexOf('isAdminUser={!isGuest && isAdminUser}', myPageIndex);
   assert.ok(myPageIndex >= 0 && myPageAdminFlagIndex > myPageIndex);
-  assert.ok(myPageSrc.includes('!props.isGuest && Boolean(props.isAdminUser)'));
-  assert.ok(myPageSrc.includes('管理コンソールを開く (Web)'));
-  assert.ok(myPageSrc.includes('buildAdminExternalUrl'));
+  assert.ok(myPageSrc.includes('isGuest={props.isGuest}'));
+  assert.ok(myPageSrc.includes('isAdminUser={props.isAdminUser}'));
+  assert.ok(myPageMenuSrc.includes('!menuProps.isGuest && Boolean(menuProps.isAdminUser)'));
+  assert.ok(myPageMenuSrc.includes('管理コンソールを開く (Web)'));
+  assert.ok(myPageMenuSrc.includes('buildAdminExternalUrl'));
   assert.ok(mobileReleaseSrc.includes("'android/app/src/main/assets/public'"));
   assert.ok(mobileReleaseSrc.includes("'ios/App/App/public'"));
   assert.ok(mobileReleaseSrc.includes("path.join('_next', 'static', 'chunks', 'app', 'admin')"));

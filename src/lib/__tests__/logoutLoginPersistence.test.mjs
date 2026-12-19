@@ -291,7 +291,10 @@ test('Logout -> Login restore contracts exist in page.tsx, InitialSetupModal.tsx
   assert.ok(cleanupHookSrc.includes('clearMemberPreservedLocalState()'));
 
   const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
-  assert.ok(myPageSrc.includes('{!props.isGuest && (\n              <button type="button" onClick={() => setConfirmDelete(true)}') || myPageSrc.includes('{!props.isGuest && (\r\n              <button type="button" onClick={() => setConfirmDelete(true)}'));
+  const myPageMenuSrc = fs.readFileSync(path.join(repoRoot, 'src/components/mypage/MyPageMenuSection.tsx'), 'utf8');
+  assert.ok(myPageSrc.includes('isGuest={props.isGuest}'));
+  assert.ok(myPageSrc.includes('onRequestDelete={() => setConfirmDelete(true)}'));
+  assert.ok(myPageMenuSrc.includes('{!menuProps.isGuest && (\n          <button type="button" onClick={menuProps.onRequestDelete}') || myPageMenuSrc.includes('{!menuProps.isGuest && (\r\n          <button type="button" onClick={menuProps.onRequestDelete}'));
   assert.ok(myPageSrc.includes('{!props.isGuest && confirmDelete && ('));
 });
 

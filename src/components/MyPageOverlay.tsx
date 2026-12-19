@@ -20,10 +20,7 @@ import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { DOODLE_LIST, RANK_POINT_UNIT, UNIS, computeCampusRankProfile } from '@/data/constants';
-import { UNIVERSITIES, getUniversitySchoolColor } from '@/data/universities';
-import { Capacitor } from '@capacitor/core';
 import { ProvisionalUpgradeBanner } from '@/components/AcJpUpgradeModal';
-import { buildAdminExternalUrl } from '@/lib/pushNavigation';
 import { GEMINI_FREE_KEY_URL } from '@/lib/aiClient';
 import { loadLocalReviewRewardStatus } from '@/lib/iapService';
 import {
@@ -55,6 +52,7 @@ import {
 } from '@/types/komanavi';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { MyPageSettingsOverlay, SettingsToggleSwitch } from '@/components/mypage/MyPageSettingsOverlay';
+import { MyPageMenuSection } from '@/components/mypage/MyPageMenuSection';
 import {
   formatLocationRadiusLabel,
   useTimedLocationShareController,
@@ -964,174 +962,27 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           </div>
         </div>
 
-        {/* Support & Account Section */}
-        <div className="space-y-2">
-          <div className="px-1 text-[12px] font-bold tracking-wide text-[var(--kn-text-secondary)]">サポート・アカウント</div>
-          <div className="kn-section-card w-full min-w-0 max-w-full box-border divide-y divide-[var(--kn-border-subtle)] text-[13px] overflow-hidden">
-            {!props.isGuest && Boolean(props.isAdminUser) && (
-              <>
-                {Capacitor.isNativePlatform() ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const adminUrl = buildAdminExternalUrl();
-                      if (typeof window !== 'undefined') {
-                        window.open(adminUrl, '_blank', 'noopener,noreferrer');
-                      }
-                    }}
-                    className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
-                  >
-                    <div>
-                      <div className="font-semibold text-[var(--kn-text-primary)]">管理コンソールを開く (Web)</div>
-                      <div className="text-[11px] text-[var(--kn-text-secondary)]">合格通知書検収・通報・お問い合わせ・全55大学管理（外部ブラウザ）</div>
-                    </div>
-                    <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-                  </button>
-                ) : (
-                  <a
-                    href="/admin"
-                    className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
-                  >
-                    <div>
-                      <div className="font-semibold text-[var(--kn-text-primary)]">管理コンソールを開く (Web)</div>
-                      <div className="text-[11px] text-[var(--kn-text-secondary)]">合格通知書検収・通報・お問い合わせ・全55大学管理（/admin）</div>
-                    </div>
-                    <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-                  </a>
-                )}
-                {props.onAdminChangeUni && (
-                  <div className="px-4 py-3 flex items-center justify-between gap-3 bg-[var(--kn-surface-subtle)]">
-                    <div className="min-w-0">
-                      <div className="font-semibold text-[var(--kn-text-primary)] flex items-center gap-1.5">
-                        <span
-                          aria-hidden="true"
-                          className="w-1.5 h-1.5 rounded-full shrink-0"
-                          style={{ backgroundColor: getUniversitySchoolColor(props.uni) }}
-                        />
-                        <span>管理者プレビュー大学</span>
-                      </div>
-                      <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">全55大学を即時切替</div>
-                    </div>
-                    <select
-                      aria-label="管理者プレビュー大学切替"
-                      value={props.uni}
-                      onChange={(e) => props.onAdminChangeUni?.(e.target.value as UniversityName)}
-                      className="kn-input max-w-[165px] px-2.5 py-1.5 text-[12px] font-semibold rounded-xl"
-                    >
-                      {UNIVERSITIES.map((u) => (
-                        <option key={u.id} value={u.name}>
-                          {u.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setSupportDone(null);
-                setShowSupportModal(true);
-              }}
-              className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
-            >
-              <div>
-                <div className="font-semibold text-[var(--kn-text-primary)]">お問い合わせ・バグ報告</div>
-                <div className="text-[11px] text-[var(--kn-text-secondary)]">不具合報告・改善要望</div>
-              </div>
-              <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-            </button>
-            {(props.onStartInteractiveTutorial || props.onReplayTutorial) && (
-              <button
-                type="button"
-                onClick={() => (props.onStartInteractiveTutorial ?? props.onReplayTutorial)?.()}
-                className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
-              >
-                <span className="font-semibold text-[var(--kn-text-primary)]">使い方ガイド</span>
-                <span className="flex items-center gap-1.5">
-                  {typeof props.tutorialCompletedCount === 'number' && typeof props.tutorialTotalCount === 'number' && (
-                    <span className="font-num px-2 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]">
-                      {props.tutorialCompletedCount} / {props.tutorialTotalCount}
-                    </span>
-                  )}
-                  <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-                </span>
-              </button>
-            )}
-            {props.onExportBackup && (
-              <div className="px-4 py-3.5 flex items-center justify-between gap-2">
-                <div>
-                  <div className="font-medium text-[var(--kn-text-primary)]">データバックアップ</div>
-                  <div className="text-[11px] text-[var(--kn-text-secondary)]">JSONで保存・復元</div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={props.onExportBackup}
-                    className="shrink-0 px-2 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] transition-colors smooth-tap"
-                  >
-                    書き出し
-                  </button>
-                  {props.onImportBackup && (
-                    <label className="shrink-0 px-2 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-semibold cursor-pointer">
-                      復元
-                      <input
-                        type="file"
-                        accept=".json,application/json"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          if (!file) return;
-                          const r = new FileReader();
-                          r.onload = (ev) => {
-                            if (typeof ev.target?.result === 'string') {
-                              props.onImportBackup?.(ev.target.result);
-                            }
-                          };
-                          r.readAsText(file);
-                        }}
-                      />
-                    </label>
-                  )}
-                </div>
-              </div>
-            )}
-            {props.onClearBlockedAuthors && (props.blockedAuthorsCount ?? 0) > 0 && (
-              <button type="button" onClick={props.onClearBlockedAuthors} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
-                <span className="font-medium text-[var(--kn-text-primary)]">ブロック中の投稿者を解除 · {props.blockedAuthorsCount}名</span>
-                <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-              </button>
-            )}
-            <button type="button" onClick={() => props.onOpenLegalCenter?.('terms')} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
-              <span className="font-medium text-[var(--kn-text-primary)]">利用規約</span>
-              <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-            </button>
-            <button type="button" onClick={() => props.onOpenLegalCenter?.('privacy')} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
-              <span className="font-medium text-[var(--kn-text-primary)]">プライバシーポリシー</span>
-              <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-            </button>
-            <button type="button" onClick={() => props.onOpenLegalCenter?.('copyright')} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
-              <span className="font-medium text-[var(--kn-text-primary)]">著作権・権利侵害申告</span>
-              <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-            </button>
-            <button type="button" onClick={() => props.onOpenLegalCenter?.('official')} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
-              <span className="font-medium text-[var(--kn-text-primary)]">大学法人・公式アカウント案内</span>
-              <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-            </button>
-            <button type="button" onClick={() => setConfirmLogout(true)} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
-              <span className="font-semibold text-[var(--kn-text-primary)]">ログアウト</span>
-              <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-            </button>
-            {!props.isGuest && (
-              <button type="button" onClick={() => setConfirmDelete(true)} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
-                <span className="font-semibold text-[var(--kn-status-danger)]">アカウント削除</span>
-                <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-status-danger)] shrink-0" />
-              </button>
-            )}
-          </div>
-        </div>
+        <MyPageMenuSection
+          uni={props.uni}
+          isGuest={props.isGuest}
+          isAdminUser={props.isAdminUser}
+          onAdminChangeUni={props.onAdminChangeUni}
+          onOpenSupport={() => {
+            setSupportDone(null);
+            setShowSupportModal(true);
+          }}
+          onStartInteractiveTutorial={props.onStartInteractiveTutorial}
+          onReplayTutorial={props.onReplayTutorial}
+          tutorialCompletedCount={props.tutorialCompletedCount}
+          tutorialTotalCount={props.tutorialTotalCount}
+          onExportBackup={props.onExportBackup}
+          onImportBackup={props.onImportBackup}
+          onClearBlockedAuthors={props.onClearBlockedAuthors}
+          blockedAuthorsCount={props.blockedAuthorsCount}
+          onOpenLegalCenter={props.onOpenLegalCenter}
+          onRequestLogout={() => setConfirmLogout(true)}
+          onRequestDelete={() => setConfirmDelete(true)}
+        />
       </div>
 
       <ConfirmDialog

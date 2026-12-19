@@ -188,6 +188,7 @@ test('frontend report hooks notify admin push and MyPage admin controls stay hid
   const chatMediaSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/chatMediaService.ts'), 'utf8');
   const homeBoardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
   const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
+  const myPageMenuSrc = fs.readFileSync(path.join(repoRoot, 'src/components/mypage/MyPageMenuSection.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
 
@@ -206,10 +207,12 @@ test('frontend report hooks notify admin push and MyPage admin controls stay hid
   assert.ok(chatMediaSrc.includes('hybrid.nsfwBlocked'));
   assert.ok(homeBoardSrc.includes('outcome.nsfwBlocked'));
 
-  // MyPageOverlay renders 55-uni switcher + external Web /admin launcher ONLY for non-guest verified admins
-  assert.ok(myPageSrc.includes('{!props.isGuest && Boolean(props.isAdminUser) && ('));
-  assert.ok(myPageSrc.includes("UNIVERSITIES.map((u) =>"));
-  assert.ok(myPageSrc.includes('管理コンソールを開く (Web)'));
+  // MyPageOverlay passes the role and guest state to the gated admin menu.
+  assert.ok(myPageSrc.includes('isGuest={props.isGuest}'));
+  assert.ok(myPageSrc.includes('isAdminUser={props.isAdminUser}'));
+  assert.ok(myPageMenuSrc.includes('{!menuProps.isGuest && Boolean(menuProps.isAdminUser) && ('));
+  assert.ok(myPageMenuSrc.includes("UNIVERSITIES.map((u) =>"));
+  assert.ok(myPageMenuSrc.includes('管理コンソールを開く (Web)'));
   assert.ok(pageSrc.includes('<AppOverlaysHost'));
   assert.ok(overlaysSrc.includes('isAdminUser={!isGuest && isAdminUser}'));
   assert.ok(overlaysSrc.includes('!isGuest && isAdminUser'));
