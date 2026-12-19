@@ -3,19 +3,12 @@
 import { attachEdgeDragTouchGuard } from '@/lib/edgeDragTouchGuard';
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import Image from 'next/image';
 import { COURSE_CATEGORIES, pickDistinctDayColor } from '@/data/constants';
 import { INITIAL_COURSE_CATALOG, type CourseCatalogItem } from '@/data/courseCatalog';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
 import { resolveCampusForFaculty } from '@/data/universityFaculties';
 import {
-  buildSampleTimetableImageDataUrl,
-  SAMPLE_TIMETABLE_IMAGE_SIZE,
-  compressImageFileToDataUrl,
-  extractTextFromPdfFile,
-  extractTimetableFromDataUrl,
   parseTimetableFromText,
-  renderPdfFirstPageToDataUrl,
   toTimetableCoursePayload,
   type ParsedCourseDraft,
   type TimetableVisionPerf,
@@ -31,7 +24,6 @@ import {
 } from '@/lib/timetableMatcher';
 import { hapticLight, hapticSuccess } from '@/lib/haptics';
 import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
-import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
 import {
   courseSlotsOverlap,
   getCourseCoveredPeriods,
@@ -39,6 +31,7 @@ import {
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { AppIcon } from '@/components/AppIcon';
 import { TimetableImportManualForm } from '@/components/TimetableImportManualForm';
+import { TimetableImportImageForm } from '@/components/TimetableImportImageForm';
 import { EASE_GRACEFUL_IN, EASE_GRACEFUL_OUT, MOTION_DURATIONS_MS } from '@/lib/motionTokens';
 import type {
   ByokAiProvider,
@@ -182,26 +175,7 @@ export function TimetableImportModal({
   const [quickProf, setQuickProf] = useState('');
   const [quickCredits, setQuickCredits] = useState<number>(2);
   const [rawText, setRawText] = useState('');
-  const [samplePreviewOpen, setSamplePreviewOpen] = useState(false);
-  useEffect(() => {
-    const closePreview = () => setSamplePreviewOpen(false);
-    const onTutorialSubaction = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ stepId?: string; targetId?: string }>).detail;
-      if (detail?.targetId === 'tutorial-import-sample-btn' || detail?.stepId === '__tutorial_end__') {
-        setSamplePreviewOpen(false);
-      }
-    };
-    window.addEventListener('komanavi-tutorial-sample-back', closePreview);
-    window.addEventListener('komanavi-tutorial-subaction', onTutorialSubaction);
-    window.addEventListener('komanavi-tutorial-recover', onTutorialSubaction);
-    return () => {
-      window.removeEventListener('komanavi-tutorial-sample-back', closePreview);
-      window.removeEventListener('komanavi-tutorial-subaction', onTutorialSubaction);
-      window.removeEventListener('komanavi-tutorial-recover', onTutorialSubaction);
-    };
-  }, []);
   const [candidateReviewOpen, setCandidateReviewOpen] = useState(false);
-  const [samplePreviewUrl, setSamplePreviewUrl] = useState<string | null>(null);
   const [reviewItems, setReviewItems] = useState<MatchedTimetableReviewItem[]>([]);
   const [expandedAltId, setExpandedAltId] = useState<string | null>(null);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
@@ -823,87 +797,6 @@ export function TimetableImportModal({
     console.table([summaryRow]);
   };
 
-  const handleRunSampleImageDemo = async () => {
-    if (!samplePreviewUrl || busy) return;
-    setBusy(true);
-    setStatusNote(null);
-    try {
-      const result = await extractTimetableFromDataUrl(samplePreviewUrl, undefined, { sample: true });
-      setReviewItems(matchExtractedSlotsToCatalog(draftsToExtractedSlots(result.courses), []));
-      setStatusNote(`サンプル結果 · ${result.courses.length}件`);
-      setCatalogSourceLabel('');
-      setSamplePreviewOpen(false);
-      if (tutorialActive) window.dispatchEvent(new Event('komanavi-tutorial-sample-read-done'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = '';
-    const startedAtMs = performance.now();
-    setBusy(true);
-    setSamplePreviewUrl(null);
-    setStatusNote(null);
-
-    try {
-      const byokOpt = byokApiKey.trim() ? { provider: byokAiProvider, apiKey: byokApiKey } : undefined;
-      // Launch catalog load immediately in parallel with image preprocessing & Vision extraction
-      const catalogPromise = getOrStartCatalogLoad();
-
-      if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
-        const [text, catRes] = await Promise.all([
-          extractTextFromPdfFile(file).catch(() => ''),
-          catalogPromise,
-        ]);
-        const parsed = parseTimetableFromText(text);
-        setRawText(text.slice(0, 1800));
-        if (parsed.length > 0) {
-          await runMatchingPipeline(
-            parsed,
-            `PDFから${parsed.length}件の授業を読み取りました`,
-            { startedAtMs, preloadedCatalog: catRes }
-          );
-        } else {
-          const pageImg = await renderPdfFirstPageToDataUrl(file);
-          const vis = await extractTimetableFromDataUrl(pageImg ?? '', byokOpt, { userEmail });
-          if (vis.courses.length > 0) {
-            await runMatchingPipeline(
-              vis.courses,
-              `PDFから${vis.courses.length}件の授業を読み取りました`,
-              { startedAtMs, visionPerf: vis.perf, preloadedCatalog: catRes }
-            );
-          } else {
-            if (text.trim().length > 0) setTab('text');
-            setStatusNote(vis.error ?? 'PDFを読み取れませんでした。テキスト貼付を試してください');
-          }
-        }
-      } else {
-        const visionPromise = compressImageFileToDataUrl(file, 1600)
-          .catch(() => '')
-          .then((dataUrl) =>
-            extractTimetableFromDataUrl(dataUrl, byokOpt, { userEmail })
-          );
-        const [res, catRes] = await Promise.all([visionPromise, catalogPromise]);
-        await runMatchingPipeline(
-          res.courses,
-          res.courses.length > 0
-            ? res.source === 'user-byok-vision'
-              ? `${byokAiProvider === 'gemini' ? 'Gemini' : 'OpenAI'}で${res.courses.length}件の授業を読み取りました`
-              : `${res.courses.length}件の授業を読み取りました`
-            : res.error ?? '授業を読み取れませんでした',
-          { startedAtMs, visionPerf: res.perf, preloadedCatalog: catRes }
-        );
-      }
-    } catch {
-      setStatusNote('読み込めませんでした。別の画像かテキスト貼付を試してください');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleParseText = async () => {
     const startedAtMs = performance.now();
     const parsed = parseTimetableFromText(rawText);
@@ -1222,98 +1115,26 @@ export function TimetableImportModal({
               className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain no-scrollbar px-5 py-3 space-y-3"
             >
               {tab === 'file' ? (
-                <div className="space-y-2.5">
-                  <label hidden={tutorialActive} className={`${tutorialActive ? "hidden" : "flex flex-col items-center"} p-5 rounded-[18px] bg-[var(--kn-bg)] border border-[var(--kn-border-subtle)] hover:bg-[var(--kn-surface-subtle)] cursor-pointer text-center gap-2 transition ${busy ? 'pointer-events-none opacity-85' : ''}`}>
-                    <div className="w-9 h-9 rounded-full bg-[var(--kn-surface)] shadow-xs flex items-center justify-center text-[var(--kn-text-primary)]">
-                      <AppIcon name="camera" className="w-4 h-4" />
-                    </div>
-                    <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
-                      {busy ? (
-                        <span className="inline-flex items-center justify-center whitespace-nowrap max-w-full">
-                          <span className="whitespace-nowrap">AI解析・シラバス照合中</span>
-                          <span
-                            aria-hidden="true"
-                            className="inline-block w-[3ch] shrink-0 whitespace-nowrap text-left font-mono"
-                          >
-                            {busyDots}
-                          </span>
-                        </span>
-                      ) : (
-                        '時間割スクショ・登録画面PDFを選択'
-                      )}
-                    </div>
-                    <div className="text-[11px] text-[var(--kn-text-secondary)]">
-                      JPG / PNG / PDF対応 · 画像は外部に公開されません
-                    </div>
-                    <input
-                      type="file"
-                      accept={`${UNIVERSAL_IMAGE_ACCEPT},.pdf,application/pdf`}
-                      disabled={busy}
-                      className="hidden"
-                      onChange={handleFileUpload}
-                    />
-                  </label>
-
-                  {tutorialActive && (
-                    <button
-                      type="button"
-                      data-tutorial-target="tutorial-import-sample-btn"
-                      disabled={busy}
-                      onClick={() => {
-                        setStatusNote(null);
-                        setSamplePreviewUrl(buildSampleTimetableImageDataUrl(uni || '大学ポータル'));
-                        setSamplePreviewOpen(true);
-                      }}
-                      className="w-full py-2.5 px-3.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-strong)] hover:border-[var(--kn-text-primary)] text-[12px] font-bold text-[var(--kn-text-primary)] flex items-center justify-between gap-2 transition-colors smooth-tap"
-                    >
-                      <span className="inline-flex items-center gap-2 text-left">
-                        <AppIcon name="sparkles" className="w-4 h-4 shrink-0" />
-                        <span>サンプルで試す</span>
-                      </span>
-
-                    </button>
-                  )}
-
-                  {tutorialActive && samplePreviewOpen && samplePreviewUrl && (
-                    <div data-no-sheet-drag role="dialog" aria-modal="true" aria-label="サンプル時間割" className="ocr-dialog-scrim tutorial-mask-reveal">
-                      <div className="ocr-dialog-panel tutorial-popup-spring">
-                      <div className="flex items-center justify-between gap-2 px-1">
-                        <div className="text-[12px] font-bold text-[#191F28]">
-                          サンプル時間割
-                        </div>
-                        <span className="text-[11px] font-semibold text-[#3182F6]">
-                          「読み取る」をタップして体験
-                        </span>
-                      </div>
-                      <Image
-                        src={samplePreviewUrl}
-                        alt="サンプル時間割"
-                        {...SAMPLE_TIMETABLE_IMAGE_SIZE}
-                        className="w-full h-auto max-h-[52dvh] object-contain rounded-xl border border-[#E5E8EB]"
-                      />
-                      {statusNote && <p role="status" className="text-sm">{statusNote}</p>}
-                      <div className="flex items-center justify-end gap-3">
-                        <button type="button" data-tutorial-sample-back disabled={busy} onClick={() => setSamplePreviewOpen(false)} className="min-h-11 px-3.5 rounded-xl text-sm font-semibold text-[#4E5968] hover:bg-[#F2F4F6] transition-colors smooth-tap">閉じる</button>
-                        <button type="button" data-tutorial-target="tutorial-import-sample-read" disabled={busy} onClick={() => void handleRunSampleImageDemo()} className="min-h-11 kn-control bg-[#2563EB] hover:bg-[#1D4ED8] px-5 text-sm font-bold text-white inline-flex items-center justify-center whitespace-nowrap transition-colors smooth-tap tutorial-next-bounce">
-                          {busy ? (
-                            <>
-                              <span className="whitespace-nowrap">読み取り中</span>
-                              <span
-                                aria-hidden="true"
-                                className="inline-block w-[3ch] shrink-0 whitespace-nowrap text-left font-mono"
-                              >
-                                {busyDots}
-                              </span>
-                            </>
-                          ) : (
-                            '読み取る'
-                          )}
-                        </button>
-                      </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <TimetableImportImageForm
+                  uni={uni}
+                  byokAiProvider={byokAiProvider}
+                  byokApiKey={byokApiKey}
+                  userEmail={userEmail}
+                  tutorialActive={tutorialActive}
+                  busy={busy}
+                  busyDots={busyDots}
+                  statusNote={statusNote}
+                  setBusy={setBusy}
+                  setStatusNote={setStatusNote}
+                  setRawText={setRawText}
+                  onShowTextTab={() => setTab('text')}
+                  getOrStartCatalogLoad={getOrStartCatalogLoad}
+                  runMatchingPipeline={runMatchingPipeline}
+                  onSampleCourses={(courses) => {
+                    setReviewItems(matchExtractedSlotsToCatalog(draftsToExtractedSlots(courses), []));
+                    setCatalogSourceLabel('');
+                  }}
+                />
               ) : tab === 'text' ? (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">

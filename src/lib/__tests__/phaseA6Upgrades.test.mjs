@@ -533,7 +533,10 @@ test('Task 4: 120fps Graceful Motion Tokens, 0 transition-all / 0 backdrop-blur 
   assert.ok(tutorialRendererSrc.includes('tutorial-ring-static') && tutorialRendererSrc.includes('tutorial-ring-halo'));
   assert.ok(tutorialOverlaySrc.includes('waitRectStable') && tutorialOverlaySrc.includes('ResizeObserver'));
 
-  const importModalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableImportModal.tsx'), 'utf8');
+  const importModalSrc = [
+    'src/components/TimetableImportModal.tsx',
+    'src/components/TimetableImportImageForm.tsx',
+  ].map((file) => fs.readFileSync(path.join(repoRoot, file), 'utf8')).join('\n');
   assert.ok(importModalSrc.includes('今の時間割を入れ替えて登録'));
   assert.ok(importModalSrc.includes('サンプルで試す') && importModalSrc.includes('aria-label="サンプル時間割"'), 'Sample flow must expose a named preview');
   assert.ok(importModalSrc.includes('Promise.all([visionPromise, catalogPromise])'), 'Image preprocessing/Vision and catalog load must execute in parallel');

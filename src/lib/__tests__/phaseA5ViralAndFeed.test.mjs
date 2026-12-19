@@ -310,7 +310,10 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   assert.equal(pageSrc.includes('global-touch-ripple'), false, 'Unwanted global touch circle ripple must be removed');
 
-  const importModalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableImportModal.tsx'), 'utf8');
+  const importModalSrc = [
+    'src/components/TimetableImportModal.tsx',
+    'src/components/TimetableImportImageForm.tsx',
+  ].map((file) => fs.readFileSync(path.join(repoRoot, file), 'utf8')).join('\n');
   assert.equal(importModalSrc.includes('サンプル時間割画像で自動認識を試す'), false, 'Sample test button must be removed for normal usage');
   assert.ok(
     importModalSrc.includes('tutorialActive &&') &&
