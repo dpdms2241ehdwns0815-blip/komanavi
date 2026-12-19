@@ -1,8 +1,7 @@
 'use client';
 
-import { PostDetailOverlay } from '@/components/board/PostDetailOverlay';
-import { PostCreateOverlay } from '@/components/board/PostCreateOverlay';
-import type { ComposeImageDraft } from '@/components/board/PostCreateOverlay';
+import { BoardPostDetailOverlay } from '@/components/board/BoardPostDetailOverlay';
+import { PostCreateOverlay, type ComposeImageDraft } from '@/components/board/PostCreateOverlay';
 import type { HomeBoardChapter } from '@/components/HomeBoardChapter';
 import type { ComponentProps } from 'react';
 import type { BoardPostImage, PostItem } from '@/types/komanavi';
@@ -1045,7 +1044,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
 
       <PostCreateOverlay values={values} />
 
-      <PostDetailOverlay values={values} />
+      <BoardPostDetailOverlay values={values} />
 
       <TransitFavoriteConfirmModal
         draft={pendingTransitAdd}

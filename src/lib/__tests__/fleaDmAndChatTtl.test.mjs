@@ -51,7 +51,7 @@ test('KakaoTalk-style expired chat media state is wired from client fetch 404 to
 test('Flea Market post detail wires 出品者にメッセージする CTA to DM handler in HomeBoardChapter and page.tsx', () => {
   const boardSrcParent = read('src/components/HomeBoardChapter.tsx');
   assert.match(boardSrcParent, /<BoardOverlays\b/);
-  const boardSrc = boardSrcParent + '\n' + read('src/components/board/BoardOverlays.tsx') + '\n' + read('src/components/board/PostDetailOverlay.tsx');
+  const boardSrc = boardSrcParent + '\n' + read('src/components/board/BoardOverlays.tsx') + '\n' + read('src/components/board/BoardPostDetailOverlay.tsx');
   const pageSrc = read('src/app/page.tsx');
   const serviceSrc = read('src/lib/komanaviService.ts');
   const workspaceSvcSrc = read('src/lib/komanavi/workspaceService.ts');

@@ -17,13 +17,13 @@ import { isGuestWritableBoardName } from '@/lib/guestBoardService';
 import { normalizeFleaPostStatus } from '@/lib/boardPostMeta';
 import { parseInlineBodySegments } from '@/lib/inlineBodyImages';
 
-type PostDetailOverlayValues = {
+type BoardPostDetailOverlayValues = {
   activePost: PostItem | null;
   props: ComponentProps<typeof HomeBoardChapter>;
   [key: string]: any;
 };
 
-export function PostDetailOverlay({ values }: { values: PostDetailOverlayValues }) {
+export function BoardPostDetailOverlay({ values }: { values: BoardPostDetailOverlayValues }) {
   const {
     COMMENTS_PER_PAGE,
     activePost,
