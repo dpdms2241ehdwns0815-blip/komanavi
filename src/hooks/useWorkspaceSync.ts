@@ -11,7 +11,6 @@ import {
   IS_DEMO_SEED_ENABLED,
   filterOutDemoDmThreads,
   filterOutDemoKomaThreads,
-  filterOutDemoPlans,
   filterOutDemoPosts,
   isTutorialDemoDmThread,
   mergeQaDemoById,
@@ -32,12 +31,11 @@ import {
   type WorkspaceMigrationOutcome,
 } from '@/hooks/useWorkspaceConflictHandler';
 import {
-  ensureRemoteTimetablePlanId,
   fetchInAppNotifications,
   fetchRemoteWorkspace,
+  ensureRemoteTimetablePlanId,
   getUniversityId,
   leaveRemoteChatRoom,
-  loadMemberUserPrefs,
   loadPersistedState,
   replaceRemoteTimetablePlanAtomic,
   savePersistedState,
@@ -64,9 +62,9 @@ import {
   ensureFriendNotesExpiresAt,
   resolveMyStatusNoteState,
 } from '@/lib/statusNoteTimer';
-import { isSupabaseConfigured } from '@/lib/supabase';
-import { getCourseCoveredPeriods } from '@/lib/timetableSpan';
 import { useProfileSync } from '@/hooks/useProfileSync';
+import { useTimetableSync } from '@/hooks/useTimetableSync';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { preserveMandatoryOfficialThread } from '@/lib/universityNoticeService';
 import {
   reconcileThreadReadState,
@@ -390,22 +388,12 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
     setRemotePlanIds,
   } = params;
 
-  const applySyncedPlanSlotIds = useCallback(
-    (course: TimetableCourse, idBySlot: Map<string, string>): TimetableCourse => {
-      const slotIds = getCourseCoveredPeriods(course)
-        .map((p) => idBySlot.get(`${course.day}-${p}`))
-        .filter((id): id is string => Boolean(id));
-      if (slotIds.length === 0) return course;
-      const next: TimetableCourse = { ...course, id: slotIds[0] };
-      if (slotIds.length > 1) {
-        next.remoteSlotIds = slotIds;
-      } else {
-        delete next.remoteSlotIds;
-      }
-      return next;
-    },
-    []
-  );
+  const {
+    applySyncedPlanSlotIds,
+    applyRemotePlanIds,
+    applyRemoteTimetable,
+    restoreLocalTimetable,
+  } = useTimetableSync(params);
 
   // Ref-based fixed dependencies prevent INITIAL_SESSION <-> setRemotePlanIds({}) <-> useGuestMigration boot loops.
   const syncPlanCoursesToRemote = useCallback(
@@ -554,9 +542,7 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
         postNotif.setNotifications((prev) => prev.filter((n) => n.id !== 'notif_cancel_demo_1'));
       }
 
-      if (Object.keys(remote.planIds).length > 0) {
-        postNotif.setRemotePlanIds(remote.planIds);
-      }
+      applyRemotePlanIds(remote.planIds);
 
       postNotif.setIsGuest(false);
       const migrationArgs = handleSyncConflict(uid, fallbackUni, remote);
@@ -569,16 +555,7 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
 
       const afterMig = latestRef.current;
       if (migrationOutcome === 'pass_through') {
-        if (afterMig.tutorialLiveRef.current) {
-          afterMig.tutorialDeferredSyncRef.current = true;
-        } else if (Object.keys(remote.planIds).length > 0) {
-          afterMig.setPlans(remote.plans);
-        }
-        const savedActivePlan =
-          remote.profile?.appPrefs?.activePlan ?? loadMemberUserPrefs(uid)?.activePlan;
-        if (savedActivePlan === 'A' || savedActivePlan === 'B' || savedActivePlan === 'C') {
-          afterMig.setActivePlan(savedActivePlan);
-        }
+        applyRemoteTimetable(uid, remote, afterMig.tutorialLiveRef, afterMig.tutorialDeferredSyncRef);
       }
       for (const staleTutorialRoom of remote.dmThreads) {
         if (isTutorialDemoDmThread(staleTutorialRoom) && UUID_RE.test(staleTutorialRoom.id)) {
@@ -704,7 +681,7 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
         latestRef.current.setRemoteSyncInFlight(false);
       }
     }
-  }, [handleSyncConflict, syncProfile]);
+  }, [applyRemotePlanIds, applyRemoteTimetable, handleSyncConflict, syncProfile]);
 
   // Local snapshot initial load (runs once on mount)
   const didHydrateRef = useRef(false);
@@ -819,20 +796,7 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
           });
           p.setPosts(allowLocalDemo ? upgraded : filterOutDemoPosts(upgraded));
         }
-        if (saved.activePlan === 'A' || saved.activePlan === 'B' || saved.activePlan === 'C') p.setActivePlan(saved.activePlan);
-        if (saved.plans && typeof saved.plans === 'object') {
-          const nextPlans = {
-            A: Array.isArray(saved.plans?.A) ? saved.plans.A : [],
-            B: Array.isArray(saved.plans?.B) ? saved.plans.B : [],
-            C: Array.isArray(saved.plans?.C) ? saved.plans.C : [],
-          };
-          const sanitizedPlans = allowLocalDemo ? nextPlans : filterOutDemoPlans(nextPlans);
-          p.setPlans((prev) => ({
-            A: Array.isArray(saved.plans?.A) ? sanitizedPlans.A : prev.A,
-            B: Array.isArray(saved.plans?.B) ? sanitizedPlans.B : prev.B,
-            C: Array.isArray(saved.plans?.C) ? sanitizedPlans.C : prev.C,
-          }));
-        }
+        restoreLocalTimetable(saved, allowLocalDemo);
         if (Array.isArray(saved.semesterArchives)) {
           p.setSemesterArchives(saved.semesterArchives);
         }
@@ -1125,7 +1089,7 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
       }
     }
     p.setHydrated(true);
-  }, []);
+  }, [restoreLocalTimetable]);
 
   // Debounced persisted snapshot management & lifecycle flush listeners
   const pendingPersistedRef = useRef<{
