@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import type { MapRadiusMeters } from '@/components/MapChapter';
-import { isInitialSetupDone, markInitialSetupDone } from '@/components/InitialSetupModal';
 import { normalizeGradeForUni } from '@/data/constants';
 import {
   INITIAL_BOARD_DIRECTORY,
@@ -20,13 +19,12 @@ import {
 } from '@/data/seedCore';
 import type { SyllabusCourseEntry } from '@/data/syllabus';
 import { getSupportedUniversity } from '@/data/universities';
-import { resolveCampusForFaculty } from '@/data/universityFaculties';
 import { parseFriendInvitePayload } from '@/lib/appUrl';
 import { normalizeCafeteriaUserPrefs, type CafeteriaUserPrefs } from '@/lib/cafeteriaPayload';
-import { saveLocalCafeteriaUserPrefs } from '@/lib/cafeteriaCrowdService';
 import { fetchIncomingIcebreakerRequests, type IncomingIcebreakerRequest } from '@/lib/campusFeedService';
 import { reconcileOptimisticChatMessages } from '@/lib/chatEngine';
 import { loadGuestSessionState } from '@/lib/guestSession';
+import { markInitialSetupDone } from '@/lib/initialSetupState';
 import { loadLocalTalkRequestBalance } from '@/lib/iapService';
 import {
   useWorkspaceConflictHandler,
@@ -43,9 +41,7 @@ import {
   loadPersistedState,
   replaceRemoteTimetablePlanAtomic,
   savePersistedState,
-  updateRemoteUserSettings,
   type PersistedAppState,
-  type RemoteUserAppPrefs,
 } from '@/lib/komanaviService';
 import {
   applyHiddenPostIds,
@@ -70,6 +66,7 @@ import {
 } from '@/lib/statusNoteTimer';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { getCourseCoveredPeriods } from '@/lib/timetableSpan';
+import { useProfileSync } from '@/hooks/useProfileSync';
 import { preserveMandatoryOfficialThread } from '@/lib/universityNoticeService';
 import {
   reconcileThreadReadState,
@@ -83,7 +80,6 @@ import {
   resolveEffectiveSyncSessionUid,
 } from '@/lib/workspaceSyncGuard';
 import { buildCampusDataForUniversity } from '@/stores/timetableCatalogStore';
-import { userAccountStore } from '@/stores/userAccountStore';
 import {
   normalizeConveniencePushPrefs,
   type AccountRoleMode,
@@ -457,6 +453,8 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
     }
   }
 
+  const syncProfile = useProfileSync();
+
   // Stable reference via latestRef prevents spurious effect resubscriptions across auth/profile updates.
   const syncFromSupabase = useCallback(async (uid: string, fallbackUni: UniversityName) => {
     const p = latestRef.current;
@@ -498,213 +496,9 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
       });
       cur.setBlockedAuthors(normalizedBlocked);
 
-      cur.remoteUserRowExistsRef.current = Boolean(remote.profile);
-      if (remote.profile) {
-        const adminPreviewUni = cur.isAdminUser ? cur.adminPreviewUniRef.current : null;
-        const profileUni = adminPreviewUni ?? remote.profile.uni;
-        const rawRemoteFaculty = adminPreviewUni
-          ? ''
-          : remote.profile.faculty && remote.profile.faculty !== '未設定'
-            ? remote.profile.faculty.trim()
-            : '';
-        const rawRemoteYear = adminPreviewUni
-          ? ''
-          : remote.profile.year
-            ? normalizeGradeForUni(remote.profile.year, profileUni)
-            : '';
-        const localMemberPrefs = loadMemberUserPrefs(uid);
-        const remoteAppPrefs = remote.profile.appPrefs;
-        const effectivePrefs: RemoteUserAppPrefs = {
-          ...(localMemberPrefs ?? {}),
-          ...(remoteAppPrefs ?? {}),
-        };
-        if (cur.lastSyncedProfileUidRef.current !== uid) {
-          cur.lastSyncedProfileUidRef.current = uid;
-          cur.pendingProfileFieldLockRef.current = { uid };
-        }
-        const lock = cur.pendingProfileFieldLockRef.current;
-        const storeSnap = userAccountStore.getState();
-        const nowMs = Date.now();
-        let profileFaculty = rawRemoteFaculty;
-        let profileYear = rawRemoteYear;
-        let repairPatch: Partial<{ faculty: string; grade: string }> | null = null;
-        if (!adminPreviewUni) {
-          if (lock.uid === uid && lock.faculty && nowMs - lock.faculty.updatedAt < 15_000) {
-            if (rawRemoteFaculty === lock.faculty.value) {
-              delete lock.faculty;
-            } else {
-              profileFaculty = lock.faculty.value;
-            }
-          } else if (!rawRemoteFaculty) {
-            const backupFaculty =
-              (typeof effectivePrefs.faculty === 'string' && effectivePrefs.faculty.trim() !== '未設定'
-                ? effectivePrefs.faculty.trim()
-                : '') ||
-              (storeSnap.uni === profileUni && storeSnap.faculty.trim() && storeSnap.faculty.trim() !== '未設定'
-                ? storeSnap.faculty.trim()
-                : '');
-            if (backupFaculty) {
-              profileFaculty = backupFaculty;
-              repairPatch = { ...(repairPatch ?? {}), faculty: backupFaculty };
-            }
-          }
-          if (lock.uid === uid && lock.year && nowMs - lock.year.updatedAt < 15_000) {
-            if (rawRemoteYear === lock.year.value) {
-              delete lock.year;
-            } else {
-              profileYear = lock.year.value;
-            }
-          } else if (!rawRemoteYear) {
-            const rawBackupYear =
-              (typeof effectivePrefs.year === 'string' ? effectivePrefs.year.trim() : '') ||
-              (storeSnap.uni === profileUni ? storeSnap.year.trim() : '');
-            if (rawBackupYear) {
-              profileYear = normalizeGradeForUni(rawBackupYear, profileUni);
-              repairPatch = { ...(repairPatch ?? {}), grade: profileYear };
-            }
-          }
-          if (repairPatch) {
-            void updateRemoteUserSettings(uid, repairPatch);
-          }
-        }
-        cur.setUni(profileUni);
-        cur.setNickname(remote.profile.nickname);
-        cur.setCustomPhotoUrl(remote.profile.customPhotoUrl);
-        cur.setFaculty(profileFaculty);
-        cur.setYear(profileYear);
-        cur.setDoodleIdx(remote.profile.doodleIdx);
-        cur.setExp(remote.profile.exp);
-        cur.setVerificationTier(remote.profile.verificationTier);
-        cur.setProvisionalStatus(remote.profile.provisionalStatus);
-        cur.setAcJpUpgradeDeadline(remote.profile.acJpUpgradeDeadline);
-        if (!cur.locationBusy.current) {
-          const optedIn = remote.profile.permLocation && localStorage.getItem('kn.location.optIn.' + uid) === '1';
-          cur.setSharingAccount(optedIn ? uid : null);
-          cur.setPermLocation(optedIn);
-        }
-        if (!cur.pushToggleBusyRef.current) {
-          cur.setPermPush(remote.profile.permPush);
-        }
-        cur.setOnboarded(true);
-        const nextCampuses = buildCampusDataForUniversity(profileUni, IS_DEMO_SEED_ENABLED);
-        cur.setCampusData(nextCampuses);
-        const campusKeys = Object.keys(nextCampuses);
-        const preferredCampus =
-          (remote.profile.selectedCampus && campusKeys.includes(remote.profile.selectedCampus)
-            ? remote.profile.selectedCampus
-            : null) ??
-          (localMemberPrefs?.selectedCampus && campusKeys.includes(localMemberPrefs.selectedCampus)
-            ? localMemberPrefs.selectedCampus
-            : null);
-        if (preferredCampus) {
-          cur.explicitCampusOverrideRef.current = true;
-          cur.setSelectedCampus(preferredCampus);
-        } else {
-          cur.explicitCampusOverrideRef.current = false;
-          cur.setSelectedCampus(
-            resolveCampusForFaculty(
-              profileUni,
-              profileFaculty,
-              campusKeys,
-              profileYear
-            )
-          );
-        }
-        const nextFirstPeriod =
-          remoteAppPrefs?.firstPeriodReminder !== undefined
-            ? remote.profile.firstPeriodReminder
-            : typeof localMemberPrefs?.firstPeriodReminder === 'boolean'
-              ? localMemberPrefs.firstPeriodReminder
-              : remote.profile.firstPeriodReminder;
-        const nextAcademicPush =
-          remoteAppPrefs?.academicNoticePush !== undefined
-            ? remote.profile.academicNoticePush
-            : typeof localMemberPrefs?.academicNoticePush === 'boolean'
-              ? localMemberPrefs.academicNoticePush
-              : remote.profile.academicNoticePush;
-        const nextConveniencePush = normalizeConveniencePushPrefs(
-          remoteAppPrefs?.convenienceNoticePush ?? localMemberPrefs?.convenienceNoticePush
-        );
-        const nextCafeteriaPrefs = normalizeCafeteriaUserPrefs(
-          remoteAppPrefs?.cafeteriaPrefs ?? localMemberPrefs?.cafeteriaPrefs
-        );
-        cur.setFirstPeriodReminder(nextFirstPeriod);
-        cur.setAcademicNoticePush(nextAcademicPush);
-        setAcademicNoticePushPreference(nextAcademicPush);
-        cur.setConveniencePushPrefs(nextConveniencePush);
-        setConveniencePushPreferences(nextConveniencePush);
-        cur.setCafeteriaPrefs(nextCafeteriaPrefs);
-        saveLocalCafeteriaUserPrefs(uid, nextCafeteriaPrefs);
-        cur.hydrateRemoteTransitFavoritesRef.current(
-          remote.profile.favoriteStations,
-          remote.profile.favoriteLines
-        );
-        if (effectivePrefs.accountRoleMode) {
-          cur.setAccountRoleMode(effectivePrefs.accountRoleMode);
-        }
-        if (effectivePrefs.graduationSettings) {
-          cur.setGraduationSettings(effectivePrefs.graduationSettings);
-        }
-        if (Array.isArray(effectivePrefs.semesterArchives)) {
-          cur.setSemesterArchives(effectivePrefs.semesterArchives);
-        }
-        if (typeof effectivePrefs.mapRadiusMeters === 'number') {
-          cur.setMapRadiusMeters(effectivePrefs.mapRadiusMeters);
-        }
-        if (Array.isArray(effectivePrefs.dismissedTips)) {
-          cur.setDismissedTips(effectivePrefs.dismissedTips.filter((x): x is string => typeof x === 'string'));
-        }
-        const tutScope = uid.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
-        const localTutSteps = readCachedJson<unknown[]>(`komanavi_tutorial_done_v1_${tutScope}`, []).filter(
-          (x): x is string => typeof x === 'string'
-        );
-        const mergedTutSteps = Array.from(
-          new Set([
-            ...(Array.isArray(effectivePrefs.tutorialCompletedSteps)
-              ? effectivePrefs.tutorialCompletedSteps.filter((x): x is string => typeof x === 'string')
-              : []),
-            ...localTutSteps,
-          ])
-        );
-        if (mergedTutSteps.length > 0) {
-          cur.setTutorialCompletedSteps(mergedTutSteps);
-        }
-        const memberAliases = cur.email ? [cur.email, cur.email.trim().toLowerCase()].filter(Boolean) : [];
-        const setupAlreadyDone =
-          remote.profile.initialSetupDone ||
-          (Boolean(localMemberPrefs) && isInitialSetupDone(uid, memberAliases)) ||
-          isInitialSetupDone(uid, memberAliases);
-        if (setupAlreadyDone) {
-          markInitialSetupDone(uid, memberAliases);
-          cur.setShowInitialSetup(false);
-          cur.setTutorialSeen(true);
-        } else if (typeof effectivePrefs.tutorialSeen === 'boolean') {
-          cur.setTutorialSeen(effectivePrefs.tutorialSeen);
-        }
-        if (remoteAppPrefs && remote.profile.selectedCampus) {
-          cur.lastSyncedRemotePrefsJsonRef.current = JSON.stringify({
-            selected_campus: preferredCampus ?? resolveCampusForFaculty(profileUni, profileFaculty, campusKeys, profileYear),
-            first_period_reminder: nextFirstPeriod,
-            academic_notice_push: nextAcademicPush,
-            app_prefs: {
-              ...(remoteAppPrefs?.faculty ? { faculty: remoteAppPrefs.faculty } : {}),
-              ...(remoteAppPrefs?.year ? { year: remoteAppPrefs.year } : {}),
-              selectedCampus: preferredCampus ?? resolveCampusForFaculty(profileUni, profileFaculty, campusKeys, profileYear),
-              firstPeriodReminder: nextFirstPeriod,
-              academicNoticePush: nextAcademicPush,
-              convenienceNoticePush: nextConveniencePush,
-              themeMode: effectivePrefs.themeMode,
-              accountRoleMode: effectivePrefs.accountRoleMode,
-              activePlan: effectivePrefs.activePlan,
-              tutorialSeen: setupAlreadyDone ? true : effectivePrefs.tutorialSeen,
-              tutorialCompletedSteps: mergedTutSteps,
-              dismissedTips: effectivePrefs.dismissedTips,
-              mapRadiusMeters: effectivePrefs.mapRadiusMeters,
-              graduationSettings: effectivePrefs.graduationSettings,
-              semesterArchives: effectivePrefs.semesterArchives,
-            },
-          });
-        }
+      syncProfile(cur, uid, remote.profile);
+      if (remote.profile?.initialSetupDone) {
+        markInitialSetupDone(uid, cur.email ? [cur.email, cur.email.trim().toLowerCase()] : []);
       }
 
       const qaSeedMod = IS_DEMO_SEED_ENABLED ? await import('@/data/seed') : null;
@@ -910,7 +704,7 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
         latestRef.current.setRemoteSyncInFlight(false);
       }
     }
-  }, [handleSyncConflict]);
+  }, [handleSyncConflict, syncProfile]);
 
   // Local snapshot initial load (runs once on mount)
   const didHydrateRef = useRef(false);
