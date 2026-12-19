@@ -81,7 +81,8 @@ test('Patch 1: runAccountExitCleanup purges storage, chat caches, IndexedDB, wid
   const syncSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/useSupabaseSessionSync.ts'), 'utf8');
   const serviceSrc = fs.readFileSync(path.join(ROOT, 'src/lib/komanaviService.ts'), 'utf8');
   const authSrc = fs.readFileSync(path.join(ROOT, 'src/lib/komanavi/authProfileService.ts'), 'utf8');
-  assert.ok(pageSrc.includes('useAccountCleanup('));
+  assert.ok(pageSrc.includes('useAccountSessionBootstrap('));
+  assert.ok(fs.readFileSync(path.join(ROOT, 'src/hooks/useAccountSessionBootstrap.ts'), 'utf8').includes('useAccountCleanup('));
   assert.match(cleanupHookSrc, /reason:\s*'logout'/);
   assert.match(cleanupHookSrc, /reason:\s*'delete_account'/);
   assert.match(syncSrc, /reason:\s*'session_expired'/);

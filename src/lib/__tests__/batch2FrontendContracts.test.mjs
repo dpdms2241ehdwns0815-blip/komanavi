@@ -104,7 +104,8 @@ test('[Batch2-Cleanup] Logout and account deletion clear active scope, opt-in ke
   assert.match(cleanupSrc, /clearDeviceIndexedDbCaches\(\)/);
   assert.match(cleanupSrc, /clearTimetableWidgetSnapshot\(\)/);
 
-  assert.match(pageSrc, /useAccountCleanup\(/);
+  assert.match(pageSrc, /useAccountSessionBootstrap\(/);
+  assert.match(readSrc('hooks/useAccountSessionBootstrap.ts'), /useAccountCleanup\(/);
   assert.match(pageSrc, /<AppOverlaysHost/);
   assert.match(overlaysSrc, /onLogout=\{handleLogout\}/);
   assert.match(overlaysSrc, /onDeleteAccount=\{handleDeleteAccount\}/);

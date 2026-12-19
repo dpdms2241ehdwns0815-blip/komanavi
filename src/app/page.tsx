@@ -15,7 +15,7 @@ import {
   subscribeOverlayChange,
   useOverlayLock,
 } from '@/lib/overlayNavigation';
-import { useAccountCleanup } from '@/hooks/useAccountCleanup';
+import { useAccountSessionBootstrap } from '@/hooks/useAccountSessionBootstrap';
 import { useAppShellPreferences } from '@/hooks/useAppShellPreferences';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { useBoardAndSafetyActions } from '@/hooks/useBoardAndSafetyActions';
@@ -72,16 +72,6 @@ import {
   type RemoteUserAppPrefs,
 } from '@/lib/komanaviService';
 import {
-  loadCachedDmThreads,
-  loadCachedKomaThreads,
-  mergeCachedThreadCollections,
-  saveCachedDmThreads,
-  saveCachedKomaThreads,
-} from '@/lib/localChatStore';
-import {
-  loadGuestSessionState,
-} from '@/lib/guestSession';
-import {
   fetchGuestBoardList,
 } from '@/lib/guestBoardService';
 import type { GuestEntryPopupVariant } from '@/components/GuestEntryPopup';
@@ -92,15 +82,9 @@ import {
 } from '@/lib/miniBoardSystem';
 import {
   IS_DEMO_SEED_ENABLED,
-  filterOutDemoDmThreads,
-  filterOutDemoFriendNotes,
-  filterOutDemoKomaProfiles,
-  filterOutDemoKomaThreads,
-  filterOutDemoPosts,
   getInitialReleaseNotifications,
   mergeQaDemoById,
   shouldPreserveQaDemoData,
-  stripDemoPinsFromCampusData,
 } from '@/data/seedCore';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { registerKomaNaviServiceWorker } from '@/lib/pwaRegister';
@@ -1149,7 +1133,7 @@ function KomaNaviAppPageInner() {
 
   const suppressEntryPopupOnLogoutRef = useRef(false);
 
-  const { resetAllUserState, handleLogout, handleDeleteAccount } = useAccountCleanup({
+  const { handleLogout, handleDeleteAccount } = useAccountSessionBootstrap({
     sessionUserId,
     email,
     isAdminUser,
@@ -1256,149 +1240,20 @@ function KomaNaviAppPageInner() {
     setTutorialIntroPending,
     setTutorialLiveActive,
     setShowTutorial,
-  });
-
-  useSupabaseSessionSync({
     uni,
     isGuest,
-    sessionUserId,
     uniRef,
-    officialAccountVerifiedRef,
     syncFromSupabase,
     setAuthBootSettled,
-    setSessionUserId,
-    setEmail,
-    setPosts,
-    setFriendNotes,
-    setDmThreads,
-    setKomaProfiles,
-    setKomaThreads,
-    setCampusData,
-    setRemoteSynced,
-    setRemotePlanIds,
-    setBlockedAuthors,
-    setIsAdminUser,
-    onSessionExpiredReset: () => resetAllUserState('session_expired'),
-  });
-
-  useEffect(() => {
-    if (!hydrated || !authBootSettled) return;
-    if (sessionUserId) {
-      setIsGuest(false);
-      return;
-    }
-    if (entryBootEvaluatedRef.current) return;
-    entryBootEvaluatedRef.current = true;
-    const guestState = loadGuestSessionState();
-    if (guestState.isGuest) {
-      const targetUni = getSupportedUniversity(guestState.universityId)?.name ?? uni;
-      const savedGuest = loadPersistedState('guest');
-      isGuestRef.current = true;
-      setIsGuest(true);
-      setGuestAdmissionYear(guestState.admissionYear);
-      if (savedGuest?.plans) setPlans(savedGuest.plans);
-      if (savedGuest?.activePlan) setActivePlan(savedGuest.activePlan);
-      if (savedGuest?.graduationSettings) setGraduationSettings(savedGuest.graduationSettings);
-      if (Array.isArray(savedGuest?.semesterArchives)) setSemesterArchives(savedGuest.semesterArchives);
-      setNickname(typeof savedGuest?.nickname === 'string' && savedGuest.nickname.trim() ? savedGuest.nickname : 'ゲストユーザー');
-      if (typeof savedGuest?.doodleIdx === 'number') setDoodleIdx(savedGuest.doodleIdx);
-      if (savedGuest?.customPhotoUrl !== undefined) setCustomPhotoUrl(savedGuest.customPhotoUrl);
-      const restoredGuestFaculty =
-        typeof savedGuest?.faculty === 'string' && savedGuest.faculty.trim() !== '未設定'
-          ? savedGuest.faculty.trim()
-          : '';
-      const restoredGuestYear =
-        typeof savedGuest?.year === 'string' && savedGuest.year.trim()
-          ? savedGuest.year.trim()
-          : guestState.grade;
-      applyUniversityContext(targetUni, restoredGuestFaculty, restoredGuestYear);
-      setOnboarded(true);
-      setPosts(filterOutDemoPosts);
-      setFriendNotes(filterOutDemoFriendNotes);
-      setDmThreads((prev) => filterOutDemoDmThreads(prev));
-      setKomaProfiles(filterOutDemoKomaProfiles);
-      setKomaThreads(filterOutDemoKomaThreads);
-      setCampusData(stripDemoPinsFromCampusData);
-      void fetchGuestBoardList(getUniversityId(targetUni)).then((guestPosts) => {
-        if (guestPosts.length > 0) setPosts(guestPosts);
-      });
-      return;
-    }
-    const isNativeApp = Capacitor.isNativePlatform();
-    if (
-      !onboarded &&
-      !suppressEntryPopupOnLogoutRef.current &&
-      (!isNativeApp || !guestState.entryPopupSeen)
-    ) {
-      setGuestEntryPopup({
-        open: true,
-        variant: 'entry',
-        initialSubStep: 'prompt',
-      });
-    }
-  }, [
     hydrated,
     authBootSettled,
-    sessionUserId,
     onboarded,
-    uni,
+    entryBootEvaluatedRef,
+    setGuestAdmissionYear,
     applyUniversityContext,
-    setPosts,
-    setFriendNotes,
-    setDmThreads,
-    setKomaProfiles,
-    setKomaThreads,
-    setCampusData,
-    setActivePlan,
-    setCustomPhotoUrl,
-    setDoodleIdx,
-    setGraduationSettings,
-    setSemesterArchives,
-    setNickname,
-    setPlans,
-  ]);
-
-  // Commercial-app local-first chat persistence: hydrate deep IndexedDB chat history
-  // per account scope and write-through immediately on DM / KomaTomo thread updates.
-  const chatStoreScope = sessionUserId || (isGuest ? 'guest' : email || null);
-  useEffect(() => {
-    if (!hydrated || !chatStoreScope) return;
-    let cancelled = false;
-    const allowLocalDemo = IS_DEMO_SEED_ENABLED && !isGuest;
-    void Promise.all([
-      loadCachedDmThreads(chatStoreScope),
-      loadCachedKomaThreads(chatStoreScope),
-    ]).then(([cachedDms, cachedKoma]) => {
-      if (cancelled) return;
-      if (cachedDms.length > 0) {
-        const sanitizedDms = filterOutDemoDmThreads(cachedDms);
-        if (sanitizedDms.length > 0) {
-          setDmThreads((prev) => mergeCachedThreadCollections(sanitizedDms, prev));
-        }
-      }
-      if (cachedKoma.length > 0) {
-        const sanitizedKoma = allowLocalDemo ? cachedKoma : filterOutDemoKomaThreads(cachedKoma);
-        if (sanitizedKoma.length > 0) {
-          setKomaThreads((prev) => mergeCachedThreadCollections(sanitizedKoma, prev));
-        }
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [chatStoreScope, hydrated, isGuest, setDmThreads, setKomaThreads]);
-
-  useEffect(() => {
-    if (!hydrated || !chatStoreScope) return;
-    if (!onboarded && !isGuest && !sessionUserId && !email) return;
-    saveCachedDmThreads(chatStoreScope, dmThreads);
-  }, [chatStoreScope, dmThreads, email, hydrated, isGuest, onboarded, sessionUserId]);
-
-  useEffect(() => {
-    if (!hydrated || !chatStoreScope) return;
-    if (!onboarded && !isGuest && !sessionUserId && !email) return;
-    saveCachedKomaThreads(chatStoreScope, komaThreads);
-  }, [chatStoreScope, email, hydrated, isGuest, komaThreads, onboarded, sessionUserId]);
+    dmThreads,
+    komaThreads,
+  });
 
   const overlayBlocked = Boolean(
     showMyPage ||

@@ -23,8 +23,10 @@ test('[Sprint2 Track 1] page.tsx & useAccountCleanup & useSupabaseSessionSync un
   const syncSrc = readRepoFile('src/hooks/useSupabaseSessionSync.ts');
 
   // Unified resetAllUserState covers logout, session_expired, delete_account
-  assert.ok(pageSrc.includes('useAccountCleanup('));
-  assert.ok(pageSrc.includes("onSessionExpiredReset: () => resetAllUserState('session_expired')"));
+  assert.ok(pageSrc.includes('useAccountSessionBootstrap('));
+  const bootstrapSrc = readRepoFile('src/hooks/useAccountSessionBootstrap.ts');
+  assert.ok(bootstrapSrc.includes('useAccountCleanup('));
+  assert.ok(bootstrapSrc.includes("onSessionExpiredReset: () => resetAllUserState('session_expired')"));
   assert.ok(pageSrc.includes('<AppOverlaysHost'));
   assert.ok(overlaysSrc.includes('onLogout={handleLogout}'));
   assert.ok(overlaysSrc.includes('onDeleteAccount={handleDeleteAccount}'));

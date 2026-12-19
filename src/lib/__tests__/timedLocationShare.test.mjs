@@ -91,7 +91,8 @@ test('MapChapter, MyPageOverlay, and page.tsx share TimedLocationShareModal, Pro
 
   assert.ok(page.includes('useProfileAndMapActions('));
   assert.ok(mapActions.includes("stopTimedLocationShare('user_stopped')"));
-  assert.ok(page.includes('useAccountCleanup('));
+  assert.ok(page.includes('useAccountSessionBootstrap('));
+  assert.ok(read('src/hooks/useAccountSessionBootstrap.ts').includes('useAccountCleanup('));
   assert.ok(cleanupHook.includes("stopTimedLocationShare('logout')"));
   assert.ok(cleanupHook.includes("stopTimedLocationShare('account_delete')"));
 

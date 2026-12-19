@@ -107,7 +107,8 @@ test('0-2 & Item 4 contracts: migration timestamps unique, logout cancels timers
   const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
   const cleanupHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAccountCleanup.ts'), 'utf8');
   const cleanupSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/sessionCleanup.ts'), 'utf8');
-  assert.ok(pageSrc.includes('useAccountCleanup('));
+  assert.ok(pageSrc.includes('useAccountSessionBootstrap('));
+  assert.ok(fs.readFileSync(path.join(repoRoot, 'src/hooks/useAccountSessionBootstrap.ts'), 'utf8').includes('useAccountCleanup('));
   assert.ok(pageSrc.includes('<AppOverlaysHost'));
   assert.ok(overlaysSrc.includes('onLogout={handleLogout}'));
   const logoutSection = cleanupHookSrc.slice(

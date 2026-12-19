@@ -288,7 +288,8 @@ test('Logout -> Login restore contracts exist in page.tsx, InitialSetupModal.tsx
   const cleanupHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAccountCleanup.ts'), 'utf8');
   assert.match(pageSrc, /maybeOpenInitialSetup[\s\S]*?\} = useTutorialFlow\(/);
   assert.ok(tutorialFlowSrc.includes('if (!isGuestRef.current && sessionUserId && !remoteSynced) return false;'));
-  assert.ok(pageSrc.includes('useAccountCleanup('));
+  assert.ok(pageSrc.includes('useAccountSessionBootstrap('));
+  assert.ok(fs.readFileSync(path.join(repoRoot, 'src/hooks/useAccountSessionBootstrap.ts'), 'utf8').includes('useAccountCleanup('));
   assert.ok(cleanupHookSrc.includes('flushPendingRemoteUserPrefs(prevUid)'));
   assert.ok(cleanupHookSrc.includes('clearMemberPreservedLocalState()'));
 
@@ -403,6 +404,6 @@ test('upsertRemoteProfile coerces valid DB grade, fetchRemoteWorkspace rescues u
   assert.equal(snap?.profile?.year, '3年生');
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
-  assert.ok(pageSrc.includes('restoredGuestFaculty'));
+  assert.ok(fs.readFileSync(path.join(repoRoot, 'src/hooks/useAccountSessionBootstrap.ts'), 'utf8').includes('restoredGuestFaculty'));
   assert.ok(pageSrc.includes('pendingProfileFieldLockRef'));
 });
