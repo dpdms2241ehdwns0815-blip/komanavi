@@ -20,6 +20,7 @@ import {
 import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
 import { AppIcon } from '@/components/AppIcon';
 import { CourseSearchResultItem } from '@/components/course/CourseSearchResultItem';
+import { CourseSearchFilterSection, type CourseFacultyScope, type CourseSortBy, type CourseV10Filter } from '@/components/course/CourseSearchFilterSection';
 import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { getUniversityId } from '@/lib/komanaviService';
 import { getSupportedUniversity } from '@/data/universities';
@@ -70,7 +71,6 @@ import {
   getExpandableSheetOverlayClass,
   useExpandableSheet,
 } from '@/lib/useSwipeToClose';
-import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import type { ByokAiProvider, PlanCode, TimetableCourse, UniversityName } from '@/types/komanavi';
 
 interface CourseSearchSheetProps {
@@ -185,7 +185,7 @@ export function CourseSearchSheet({
   onRequireAuthGate,
 }: CourseSearchSheetProps) {
   const studentFaculty = isStudentFacultyFilterable(userFaculty) ? userFaculty.trim() : '';
-  const [facultyScope, setFacultyScope] = useState<'my_faculty' | 'all'>(() =>
+  const [facultyScope, setFacultyScope] = useState<CourseFacultyScope>(() =>
     studentFaculty ? 'my_faculty' : 'all'
   );
   useEffect(() => {
@@ -195,8 +195,8 @@ export function CourseSearchSheet({
   const deferredQuery = React.useDeferredValue(query);
   const [visibleLimit, setVisibleLimit] = useState(24);
   const [tagFilter, setTagFilter] = useState<string>('すべて');
-  const [v10Filter, setV10Filter] = useState<'none' | 'rakutan' | 'no_exam' | 'online'>('none');
-  const [sortBy, setSortBy] = useState<'overall' | 'rakutan' | 'fulfillment' | 'reviews'>('overall');
+  const [v10Filter, setV10Filter] = useState<CourseV10Filter>('none');
+  const [sortBy, setSortBy] = useState<CourseSortBy>('overall');
   const [v10Result, setV10Result] = useState<{ universityId: string; courses: V10CourseSearchResult[] } | null>(null);
   const [v10Loading, setV10Loading] = useState(false);
   const [selectedCode, setSelectedCode] = useState<string | null>(initialCourseCode);
@@ -213,7 +213,6 @@ export function CourseSearchSheet({
   const [allReviewsOpen, setAllReviewsOpen] = useState(false);
   const [inlineModError, setInlineModError] = useState<string | null>(null);
   const [inlineChecking, setInlineChecking] = useState(false);
-  const chipDrag = useHorizontalDragScroll();
   const [pendingConfirm, setPendingConfirm] = useState<{
     title: string;
     message: string;
@@ -969,96 +968,20 @@ export function CourseSearchSheet({
                 placeholder="講義名・教授名・コード"
                 className="kn-input w-full h-10 px-3.5 text-[13px]"
               />
-              <div {...chipDrag.handlers} className="-mx-4 px-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none">
-                {studentFaculty ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setFacultyScope('my_faculty')}
-                      className={`px-3 py-1 kn-control text-[11px] font-bold shrink-0 transition-colors smooth-tap ${
-                        facultyScope === 'my_faculty'
-                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
-                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                      }`}
-                    >
-                      {studentFaculty}・共通
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFacultyScope('all')}
-                      className={`px-3 py-1 kn-control text-[11px] font-semibold shrink-0 transition-colors smooth-tap ${
-                        facultyScope === 'all'
-                          ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
-                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                      }`}
-                    >
-                      全学部
-                    </button>
-                    <span aria-hidden="true" className="w-[1px] h-4 bg-[var(--kn-border-subtle)] shrink-0 mx-0.5" />
-                  </>
-                ) : (
-                  <>
-                    <span className="px-3 py-1 kn-control text-[11px] font-bold shrink-0 bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]">
-                      全学部
-                    </span>
-                    <span aria-hidden="true" className="w-[1px] h-4 bg-[var(--kn-border-subtle)] shrink-0 mx-0.5" />
-                  </>
-                )}
-                {availableV10Chips.map((vf) => (
-                  <button
-                    key={vf.id}
-                    type="button"
-                    onClick={() => setV10Filter(vf.id)}
-                    className={`px-3 py-1 kn-control text-[11px] font-semibold shrink-0 transition-colors inline-flex items-center gap-1 smooth-tap ${
-                      v10Filter === vf.id
-                        ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                        : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)]'
-                    }`}
-                  >
-                    {vf.icon && <AppIcon name={vf.icon} className="w-3 h-3" />}
-                    <span>{vf.label}</span>
-                  </button>
-                ))}
-                {availableExtraTagChips.map((chip) => (
-                  <button
-                    key={chip.tag}
-                    type="button"
-                    onClick={() => setTagFilter((prev) => (prev === chip.tag ? 'すべて' : chip.tag))}
-                    className={`px-3 py-1 kn-control text-[11px] font-semibold shrink-0 transition-colors smooth-tap ${
-                      tagFilter === chip.tag
-                        ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                        : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                    }`}
-                  >
-                    {chip.label}
-                  </button>
-                ))}
-                {v10Loading && <span className="text-[11px] text-[var(--kn-text-muted)] shrink-0">検索中...</span>}
-              </div>
-              <div className="flex items-center justify-between gap-2 pt-0.5">
-                <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">並び替え</span>
-                <div {...chipDrag.handlers} className="flex items-center gap-1 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none">
-                  {[
-                    { id: 'overall' as const, label: '総合★' },
-                    { id: 'rakutan' as const, label: '楽単★' },
-                    { id: 'fulfillment' as const, label: '充実★' },
-                    { id: 'reviews' as const, label: 'レビュー数' },
-                  ].map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => setSortBy(s.id)}
-                      className={`px-2.5 py-1 rounded-[var(--kn-radius-xs)] text-[11px] font-bold shrink-0 transition-colors smooth-tap ${
-                        sortBy === s.id
-                          ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <CourseSearchFilterSection
+                studentFaculty={studentFaculty}
+                facultyScope={facultyScope}
+                onFacultyScopeChange={setFacultyScope}
+                v10Filter={v10Filter}
+                onV10FilterChange={setV10Filter}
+                tagFilter={tagFilter}
+                onTagFilterChange={(tag) => setTagFilter((prev) => (prev === tag ? 'すべて' : tag))}
+                sortBy={sortBy}
+                onSortByChange={setSortBy}
+                availableV10Chips={availableV10Chips}
+                availableExtraTagChips={availableExtraTagChips}
+                v10Loading={v10Loading}
+              />
             </div>
           )}
 
