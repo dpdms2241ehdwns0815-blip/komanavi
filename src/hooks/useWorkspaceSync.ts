@@ -29,6 +29,11 @@ import { reconcileOptimisticChatMessages } from '@/lib/chatEngine';
 import { loadGuestSessionState } from '@/lib/guestSession';
 import { loadLocalTalkRequestBalance } from '@/lib/iapService';
 import {
+  useWorkspaceConflictHandler,
+  type AuthenticatedSyncHandler,
+  type WorkspaceMigrationOutcome,
+} from '@/hooks/useWorkspaceConflictHandler';
+import {
   ensureRemoteTimetablePlanId,
   fetchInAppNotifications,
   fetchRemoteWorkspace,
@@ -234,15 +239,7 @@ export interface UseWorkspaceSyncParams {
   }>;
 
   // External helpers
-  handleAuthenticatedSync: (args: {
-    userId: string;
-    authUniversityId: string;
-    guestPlansSnapshot: Record<PlanCode, TimetableCourse[]>;
-    guestActivePlan: PlanCode;
-    remotePlans: Record<PlanCode, TimetableCourse[]>;
-    remotePlanIds: Partial<Record<PlanCode, string>>;
-    wasGuestOverride?: boolean;
-  }) => Promise<'applied_empty' | 'mismatch_reset' | 'conflict_modal' | 'pass_through'>;
+  handleAuthenticatedSync: AuthenticatedSyncHandler;
   hydrateByokFromCache: () => void;
 
   // Setters
@@ -327,6 +324,7 @@ export interface UseWorkspaceSyncParams {
 export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
   const latestRef = useRef(params);
   latestRef.current = params;
+  const { handleSyncConflict } = useWorkspaceConflictHandler(latestRef);
 
   const {
     hydrated,
@@ -767,29 +765,10 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
       }
 
       postNotif.setIsGuest(false);
-      const persistedGuest = loadGuestSessionState();
-      const snappedGuest = postNotif.guestPlansBeforeAuthRef.current;
-      const wasGuestAuth = snappedGuest.wasGuest || persistedGuest.isGuest;
-      let migrationOutcome: 'applied_empty' | 'mismatch_reset' | 'conflict_modal' | 'pass_through' = 'pass_through';
-      if (wasGuestAuth) {
-        const fallbackGuestPlans = loadPersistedState('guest')?.plans ?? postNotif.plansRef.current;
-        const guestPlansSnapshot = snappedGuest.wasGuest
-          ? snappedGuest.plans
-          : {
-              A: [...(fallbackGuestPlans.A ?? [])],
-              B: [...(fallbackGuestPlans.B ?? [])],
-              C: [...(fallbackGuestPlans.C ?? [])],
-            };
-        const guestActivePlan = snappedGuest.wasGuest ? snappedGuest.activePlan : postNotif.activePlanRef.current;
-        migrationOutcome = await postNotif.handleAuthenticatedSync({
-          userId: uid,
-          authUniversityId: getUniversityId(remote.profile?.uni ?? fallbackUni),
-          guestPlansSnapshot,
-          guestActivePlan,
-          remotePlans: remote.plans,
-          remotePlanIds: remote.planIds,
-          wasGuestOverride: true,
-        });
+      const migrationArgs = handleSyncConflict(uid, fallbackUni, remote);
+      let migrationOutcome: WorkspaceMigrationOutcome = 'pass_through';
+      if (migrationArgs) {
+        migrationOutcome = await postNotif.handleAuthenticatedSync(migrationArgs);
         if (!isCurrentSync()) return;
         latestRef.current.guestPlansBeforeAuthRef.current.wasGuest = false;
       }
@@ -931,7 +910,7 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
         latestRef.current.setRemoteSyncInFlight(false);
       }
     }
-  }, []);
+  }, [handleSyncConflict]);
 
   // Local snapshot initial load (runs once on mount)
   const didHydrateRef = useRef(false);
