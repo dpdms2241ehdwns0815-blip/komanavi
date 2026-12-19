@@ -5,7 +5,6 @@ import type { ComponentProps, Dispatch, SetStateAction } from 'react';
 import type { AppNotificationItem, KomaPhotoItem, KomaProfile, KomaSpecs, KomaThread } from '@/types/komanavi';
 import type { CampusGroupRoom } from '@/lib/campusGroups';
 import type { KomaIncomingTalkRequest } from '@/components/koma/KomaInboxModal';
-import dynamic from 'next/dynamic';
 import { AppIcon } from '@/components/AppIcon';
 import { DEFAULT_CAMPUS_FOCUS_AREAS, FOCUS_AREA_DELIMITER, UNIVERSITY_LIFE_STYLES, parseFocusAreaList } from '@/components/koma/KomaOnboardingWizard';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
@@ -16,7 +15,6 @@ import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
 import { VOICE_INTRO_LIMIT_SECONDS } from '@/lib/media/voiceIntroRecorder';
 import { getExpandableSheetFrameClass, getExpandableSheetOverlayClass } from '@/lib/useSwipeToClose';
-import { getKomaRequestBlockStatus } from '@/lib/komaRequestCooldown';
 
 type KomaTomoChapterProps = ComponentProps<typeof KomaTomoChapter>;
 export type OverlayValues = {
@@ -53,11 +51,6 @@ export type OverlayValues = {
   [key: string]: any;
 };
 
-const KomaProfileDetailModal = dynamic(
-  () => import('@/components/koma/KomaProfileDetailModal').then((m) => m.KomaProfileDetailModal),
-  { ssr: false }
-);
-
 export function KomaTomoProfileOverlay({ values }: { values: OverlayValues }) {
   const {
     draftNickname,
@@ -66,43 +59,23 @@ export function KomaTomoProfileOverlay({ values }: { values: OverlayValues }) {
     draftShowFaculty,
     draftShowGrade,
     draftSpecs,
-    followingIds,
-    formatProfileMetaLine,
-    getCommonCourseMatches,
-    getSharedOfficialCards,
     handleSaveMyCard,
-    handleToggleFollowUser,
     handleUploadKomaPhoto,
-    isMessagingApproved,
-    komaCooldowns,
-    menuOrigin,
-    menuOriginTabRef,
     myEditOpen,
     myEditSheet,
-    photoIndices,
     playingVoiceProfId,
     props,
     recordButtonLabel,
-    requestLikeWithConfirm,
-    setActiveKthId,
     setDraftNickname,
     setDraftPhotos,
     setDraftPurpose,
     setDraftShowFaculty,
     setDraftShowGrade,
     setDraftSpecs,
-    setFollowingIds,
-    setInboxOpen,
-    setInboxTab,
-    setMsgLikeDraft,
-    setMsgLikeTarget,
     setPendingConfirm,
-    setPhotoIndices,
-    setSheetProfileId,
     setShowAllFocusAreas,
     setVoiceError,
     setVoiceIntro,
-    sheetProfile,
     showAllFocusAreas,
     stopVoicePlayback,
     toggleKomaVoiceRecord,
@@ -505,74 +478,6 @@ export function KomaTomoProfileOverlay({ values }: { values: OverlayValues }) {
             </div>
           </div>
         </ModalPortal>
-      )}
-
-      {sheetProfile && (
-        <KomaProfileDetailModal
-          profile={sheetProfile}
-          myKonomiCards={props.myKonomiCards}
-          photoIndex={photoIndices[sheetProfile.id] ?? 0}
-          isMessagingApproved={isMessagingApproved}
-          playingVoiceProfId={playingVoiceProfId}
-          commonCourses={getCommonCourseMatches(sheetProfile)}
-          sharedOfficialCards={getSharedOfficialCards(sheetProfile)}
-          metaLine={formatProfileMetaLine(sheetProfile)}
-          hasBlockCallback={Boolean(props.onBlockProfile)}
-          isFollowing={followingIds.includes(sheetProfile.id)}
-          isGuest={Boolean(props.isGuest)}
-          onToggleFollow={() => void handleToggleFollowUser(sheetProfile.id)}
-          requestCooldownMessage={getKomaRequestBlockStatus(komaCooldowns, sheetProfile.id).message}
-          onChangePhotoIndex={(nextIdx) =>
-            setPhotoIndices((prev) => ({ ...prev, [sheetProfile.id]: nextIdx }))
-          }
-          onToggleVoicePlay={toggleProfileVoicePlay}
-          onRequestLike={(prof) => requestLikeWithConfirm(prof)}
-          onRequestBlock={(prof) =>
-            setPendingConfirm({
-              title: `${prof.name}さんをブロック・通報しますか？`,
-              message: '一覧やトークから非表示になり、運営に報告されます。',
-              confirmLabel: 'ブロック・通報する',
-              danger: true,
-              onConfirm: async () => {
-                try {
-                  if (!props.userId || !props.onSafetyReport || !props.onBlockProfile) throw new Error('ログインし直してからもう一度試してください');
-                  await props.onSafetyReport(prof.id, prof.name);
-                  await props.onBlockProfile(prof.id, prof.name);
-                  setFollowingIds((prev) => prev.filter((id) => id !== prof.id));
-                  setPendingConfirm(null);
-                  setSheetProfileId(null);
-                } catch (error) {
-                  props.onToast?.(error instanceof Error ? error.message : '通報・ブロックできませんでした。もう一度試してください');
-                }
-              },
-            })
-          }
-          onOpenChat={(prof) => {
-            const kthId = props.onStartChat(prof.id);
-            menuOrigin.current?.();
-            menuOrigin.current = undefined;
-            menuOriginTabRef.current = null;
-            setSheetProfileId(null);
-            setInboxTab('threads');
-            setInboxOpen(true);
-            setActiveKthId(kthId);
-          }}
-          onOpenMsgLike={(prof) => {
-            setSheetProfileId(null);
-            setMsgLikeTarget(prof);
-            setMsgLikeDraft(prof.likeMessage ?? '');
-          }}
-          onRequireVerifyToast={(msg) => {
-            props.onToast?.(msg);
-            menuOrigin.current?.();
-            menuOrigin.current = undefined;
-            menuOriginTabRef.current = null;
-            setSheetProfileId(null);
-            setActiveKthId(null);
-            setInboxOpen(true);
-          }}
-          onClose={() => setSheetProfileId(null)}
-        />
       )}
     </>
   );

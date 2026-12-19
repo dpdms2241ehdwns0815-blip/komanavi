@@ -1,7 +1,7 @@
 'use client';
 
-import { KomaTomoProfileOverlay } from '@/components/koma/KomaTomoProfileOverlay';
-import type { OverlayValues } from '@/components/koma/KomaTomoProfileOverlay';
+import { KomaTomoProfileOverlay, type OverlayValues } from '@/components/koma/KomaTomoProfileOverlay';
+import { KomaTomoUserDetailOverlay } from '@/components/koma/KomaTomoUserDetailOverlay';
 import dynamic from 'next/dynamic';
 import type { UnifiedChatMessage } from '@/components/RichChatThreadView';
 import { AppIcon } from '@/components/AppIcon';
@@ -22,12 +22,10 @@ const KomaInboxModal = dynamic(
   () => import('@/components/koma/KomaInboxModal').then((m) => m.KomaInboxModal),
   { ssr: false }
 );
-
 const NotificationInboxModal = dynamic(
   () => import('@/components/NotificationInboxModal').then((m) => m.NotificationInboxModal),
   { ssr: false }
 );
-
 const RichChatThreadView = dynamic(
   () => import('@/components/RichChatThreadView').then((m) => m.RichChatThreadView),
   { ssr: false }
@@ -233,6 +231,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
       )}
 
       <KomaTomoProfileOverlay values={values} />
+      <KomaTomoUserDetailOverlay values={values} />
 
       {/* KomaTomo Inbox */}
       {inboxOpen && !activeThread && (
