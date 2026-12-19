@@ -49,7 +49,7 @@ import { useChatClockTick, useChatFloatingDate } from '@/lib/useChatFloatingDate
 import { GROUP_FILTERS, type GroupFilter, MIN_MIXED_GENDER_GROUP_MEMBERS, applyMannerFeedback, buildDefaultCampusGroups, isDemoCampusGroupId, isGroupAutoArchived, loadCampusGroups, loadClubExtrasMap, mergeClubExtras, saveCampusGroups, saveClubExtrasMap, validateCampusGroupDraft, type CampusGroupCategory, type CampusGroupGenderPolicy, type CampusGroupRoom, type CampusOpenChatMessage, type CircleBadgeConfig, type CircleBadgeTone, type ClubExtrasData, type ClubMeetupSchedule, type ClubMemberRole, type ClubPoll, type MannerFeedbackId } from '@/lib/campusGroups';
 import { loadChatWallpaper } from '@/lib/chatWallpaper';
 import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
-import type { KomaProfile } from '@/types/komanavi';
+import type { KomaProfile, UniversityName } from '@/types/komanavi';
 import { campusGroupError, deleteCampusGroup, fetchCampusGroupMessages, fetchCampusGroups, sendCampusGroupSystemEvent, updateCampusGroup, uploadGroupCoverImage } from '@/lib/campusGroupService';
 import { loadCachedGroupRooms, mergeCachedMessageList, readCachedGroupMessagesSync, readCachedGroupRoomsSync, removeCachedGroupRoom, saveCachedGroupMessages, saveCachedGroupRooms } from '@/lib/localChatStore';
 import { supabase } from '@/lib/supabase';
@@ -78,7 +78,6 @@ import { CHAT_DISPATCH_PHASE_PCT, formatFileSizeLabel, getChatMediaSignedUrl } f
 import { parseMeetupText } from '@/lib/meetupMessage';
 import { isAndroidNativeApp, saveMediaUrlFile } from '@/lib/nativeFileSaver';
 import { resolvePublicAppOrigin } from '@/lib/appUrl';
-import type { UniversityName } from '@/types/komanavi';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const isRemoteGroupUuid = (groupId: string): boolean => UUID_PATTERN.test(groupId);
