@@ -1,6 +1,7 @@
 'use client';
 import { GroupAvatarTile } from './GroupAvatarTile';
 import { CampusGroupListSection } from './CampusGroupListSection';
+import { CampusOpenChatListSection } from './CampusOpenChatListSection';
 import { CampusGroupCategoryFilter } from './CampusGroupCategoryFilter';
 import { CampusGroupSearchBar } from './CampusGroupSearchBar';
 import { CampusGroupOverlays } from './CampusGroupOverlays';
@@ -2983,25 +2984,21 @@ export function CampusGroupsAndOpenChat({
         </div>
       ) : null}
 
-      <CampusGroupListSection
-        key={catFilter}
-        groups={groups}
-        joinedRooms={joinedRooms}
-        catFilter={catFilter}
-        setCatFilter={setCatFilter}
-        quickFilter={quickFilter}
-        setQuickFilter={setQuickFilter}
-        searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
-        reportedGroupIds={reportedGroupIds}
-        uni={uni}
-        myFreeSlotLabels={myFreeSlotLabels}
-        myInterestTags={myInterestTags}
+      <div key={catFilter} className={groupCatAnimClass}>
+        <CampusOpenChatListSection
+          joinedRooms={joinedRooms} catFilter={catFilter} normalizedQuery={searchQuery.trim().toLowerCase()}
+          quickFilter={quickFilter} setQuickFilter={setQuickFilter}
+          joinedDragHandlers={joinedDrag.handlers} openRoomChat={openRoomChat}
+          myName={myName} myDoodleIdx={myDoodleIdx} myAvatarUrl={myAvatarUrl}
+        />
+        <CampusGroupListSection
+          groups={groups} joinedRooms={joinedRooms} catFilter={catFilter} setCatFilter={setCatFilter}
+          quickFilter={quickFilter} setQuickFilter={setQuickFilter} searchQuery={searchQuery} setSearchQuery={setSearchQuery}
+          reportedGroupIds={reportedGroupIds} uni={uni}
+          myFreeSlotLabels={myFreeSlotLabels} myInterestTags={myInterestTags}
         practice={practice}
         remoteUserId={remoteUserId}
         canUseLocalDemoGroups={canUseLocalDemoGroups}
-        groupCatAnimClass={groupCatAnimClass}
-        joinedDragHandlers={joinedDrag.handlers}
         loaded={loaded}
         showGroupsSkeleton={showGroupsSkeleton}
         mutedGroupRoomIds={mutedGroupRoomIds}
@@ -3015,7 +3012,8 @@ export function CampusGroupsAndOpenChat({
         handleJoinAndOpen={handleJoinAndOpen}
         openRoomChat={openRoomChat}
         requestShareGroupInvite={requestShareGroupInvite}
-      />
+        />
+      </div>
 <CampusGroupCreateModal values={{ coverUploading, createOpen, createScrollElRef, createSheet, createStep, formError, handleCreateGroup, handleNextCreateStep, handleSelectCreateCover, myAvatarUrl, myDisplayTag, myDoodleIdx, myName, newApprovalRequired, newCat, newCircleBadgeEnabled, newCircleBadgeLabel, newCircleBadgeTone, newCoverImageUrl, newDesc, newMaxMembers, newMaxMembersInput, newSchedule, newSpot, newTargetCondition, newTitle, newUnlimited, saving, setCreateOpen, setCreateStep, setFormError, setNewApprovalRequired, setNewCat, setNewCircleBadgeEnabled, setNewCircleBadgeLabel, setNewCircleBadgeTone, setNewDesc, setNewMaxMembers, setNewMaxMembersInput, setNewSchedule, setNewSpot, setNewTargetCondition, setNewTitle, setNewUnlimited }} />
       {/* Karrot-Style Persistent Club Group Chat Modal */}
       <CampusGroupChatRoomView values={chatRoomViewValues} />

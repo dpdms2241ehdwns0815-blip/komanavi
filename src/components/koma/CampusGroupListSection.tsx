@@ -3,8 +3,6 @@
 import type React from 'react';
 import { AppIcon } from '@/components/AppIcon';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
-import { hapticLight } from '@/lib/haptics';
-import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
 import {
   buildDefaultCampusGroups,
@@ -16,7 +14,6 @@ import {
 } from '@/lib/campusGroups';
 import type { UniversityName } from '@/types/komanavi';
 import { CampusGroupListItem } from './CampusGroupListItem';
-import { CampusOpenChatListItem } from './CampusOpenChatListItem';
 
 type QuickFilter = 'all' | 'joined' | 'open';
 
@@ -36,8 +33,6 @@ interface CampusGroupListSectionProps {
   practice: boolean;
   remoteUserId?: string | null;
   canUseLocalDemoGroups: boolean;
-  groupCatAnimClass: string;
-  joinedDragHandlers: ReturnType<typeof useHorizontalDragScroll>['handlers'];
   loaded: boolean;
   showGroupsSkeleton: boolean;
   mutedGroupRoomIds: React.ComponentProps<typeof CampusGroupListItem>['mutedGroupRoomIds'];
@@ -69,8 +64,6 @@ export function CampusGroupListSection({
   practice,
   remoteUserId,
   canUseLocalDemoGroups,
-  groupCatAnimClass,
-  joinedDragHandlers,
   loaded,
   showGroupsSkeleton,
   mutedGroupRoomIds,
@@ -112,44 +105,6 @@ export function CampusGroupListSection({
   });
 
   return (
-      <div className={groupCatAnimClass}>
-      {/* Joined Group Chats Quick Access Strip */}
-      {joinedRooms.length > 0 && catFilter === 'すべて' && !normalizedQuery && quickFilter === 'all' && (
-        <div className="mx-3.5 mt-3.5 px-3.5 sm:px-4 py-3 kn-section-card space-y-2.5 overflow-hidden">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">参加中のグループ</span>
-              <span className="font-num text-[12px] font-bold text-brand">{joinedRooms.length}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                void hapticLight();
-                setQuickFilter('joined');
-              }}
-              className="text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 transition-colors smooth-tap"
-            >
-              すべて見る
-            </button>
-          </div>
-          <div
-            {...joinedDragHandlers}
-            className="flex items-center gap-2 overflow-x-auto no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing"
-          >
-            {joinedRooms.map((room) => (
-              <CampusOpenChatListItem
-                key={`joined-${room.id}`}
-                room={room}
-                myName={myName}
-                myDoodleIdx={myDoodleIdx}
-                myAvatarUrl={myAvatarUrl}
-                openRoomChat={openRoomChat}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
       <div className="mx-4 mt-3">
         <div className="pb-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -223,7 +178,6 @@ export function CampusGroupListSection({
             ))}
           </div>
         )}
-      </div>
       </div>
   );
 }
