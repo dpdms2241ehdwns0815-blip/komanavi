@@ -118,7 +118,8 @@ test('3. Pull-to-refresh uses zero-re-render compositor refs, native passive-fal
 
   const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
   assert.match(homeSrcParent, /<BoardOverlays\b/);
-  const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
+  const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8')
+    + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardSearchOverlay.tsx'), 'utf8');
   assert.ok(homeSrc.includes('homePull.contentRef') && homeSrc.includes('roomPull.contentRef'));
   assert.ok(homeSrc.includes('homePull.indicatorRef') && homeSrc.includes('roomPull.indicatorRef'));
   const homePtrIdx = homeSrc.indexOf('indicatorRef={homePull.indicatorRef}');
