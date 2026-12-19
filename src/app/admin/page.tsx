@@ -30,10 +30,11 @@ import {
 } from '@/lib/freshmanAdmission';
 import type { FreshmanAdmissionVerificationRow, SupportTicketItem } from '@/types/komanavi';
 import AdminUserSection from '@/components/admin/AdminUserSection';
+import AdminLogSection, { type AdminLogSectionHandle } from '@/components/admin/AdminLogSection';
 import { AdminNotificationSection } from './AdminNotificationSection';
 import AdminContentSection from './AdminContentSection';
 import AdminStatsSection, { type AdminOverviewMetrics } from './AdminStatsSection';
-import AdminSystemSection, { type CrawlHealthRow, type CircuitBreakerRow, type SecurityAuditRow } from './AdminSystemSection';
+import AdminSystemSection, { type CircuitBreakerRow } from './AdminSystemSection';
 import type { TakedownReportRow, ReportedPostRow, ReportedFeedRow, ReportedGroupRow, StrikeProfileRow } from './AdminContentSection';
 
 type AdminTab = 'overview' | 'moderation' | 'tickets' | 'notices';
@@ -86,9 +87,7 @@ export default function AdminDashboardPage() {
   const [freshmanImageLoadingId, setFreshmanImageLoadingId] = useState<string | null>(null);
   const [freshmanReviewingId, setFreshmanReviewingId] = useState<string | null>(null);
   const [freshmanRejectReasons, setFreshmanRejectReasons] = useState<Record<string, string>>({});
-  const [crawlLogs, setCrawlLogs] = useState<CrawlHealthRow[]>([]);
   const [circuitBreakers, setCircuitBreakers] = useState<CircuitBreakerRow[]>([]);
-  const [auditLogs, setAuditLogs] = useState<SecurityAuditRow[]>([]);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -110,6 +109,7 @@ export default function AdminDashboardPage() {
 
   const [noticeCount, setNoticeCount] = useState(0);
   const noticeReloadRef = useRef<(() => Promise<void>) | null>(null);
+  const logSectionRef = useRef<AdminLogSectionHandle>(null);
   const registerNoticeReload = useCallback((reload: () => Promise<void>) => {
     noticeReloadRef.current = reload;
   }, []);
@@ -423,26 +423,15 @@ export default function AdminDashboardPage() {
     if (!isSupabaseConfigured || !supabase) return;
     setLoading(true);
     try {
-      const [crawlRes, cbRes, auditRes] = await Promise.all([
-        supabase
-          .from('crawl_health_logs')
-          .select('id, university_id, academic_year, status, crawled_count, synced_count, error_summary, created_at')
-          .order('created_at', { ascending: false })
-          .limit(25),
+      const [cbRes] = await Promise.all([
         supabase
           .from('university_circuit_breakers')
           .select('university_id, state, consecutive_failures, opened_until, last_error')
           .order('consecutive_failures', { ascending: false })
           .limit(30),
-        supabase
-          .from('security_audit_logs')
-          .select('id, event_type, target_type, target_id, created_at')
-          .order('created_at', { ascending: false })
-          .limit(25),
+        logSectionRef.current?.loadLogs(),
       ]);
-      setCrawlLogs((crawlRes.data as CrawlHealthRow[] | null) ?? []);
       setCircuitBreakers((cbRes.data as CircuitBreakerRow[] | null) ?? []);
-      setAuditLogs((auditRes.data as SecurityAuditRow[] | null) ?? []);
     } finally {
       setLoading(false);
     }
@@ -1654,10 +1643,10 @@ export default function AdminDashboardPage() {
               />
               <AdminSystemSection
                 circuitBreakers={circuitBreakers}
-                crawlLogs={crawlLogs}
-                auditLogs={auditLogs}
                 handleResetCircuitBreaker={handleResetCircuitBreaker}
-              />
+              >
+                <AdminLogSection ref={logSectionRef} />
+              </AdminSystemSection>
             </div>
           </section>
         </div>
