@@ -1,0 +1,42 @@
+.item {
+  background-color: var(--kn-surface);
+}
+
+@media (hover: hover) {
+  .item:hover {
+    background-color: var(--kn-surface-subtle);
+  }
+
+  .share:hover {
+    color: var(--kn-text-primary);
+  }
+}
+
+.item:active {
+  background-color: var(--kn-surface-hover);
+}
+
+.title:focus-visible {
+  outline-color: var(--kn-border-focus);
+}
+
+.muted {
+  color: var(--kn-text-muted);
+}
+
+.secondary,
+.share {
+  color: var(--kn-text-secondary);
+}
+
+.danger {
+  color: var(--kn-status-danger);
+}
+
+.brand {
+  color: var(--kn-brand);
+}
+
+.unread {
+  background-color: var(--kn-brand);
+}

@@ -198,7 +198,7 @@ test('[Sprint2 Track 4] Timetable atomic swap, AI tab gate, widget tutorial guar
 
 test('[Sprint2 Track 4] KomaTomo unlock preserves cache on transient failure; CampusGroups fixes joined/archived display & approval push recipient', () => {
   const unlockSrc = readRepoFile('src/lib/komatomoUnlockService.ts');
-  const groupsUiSrc = readRepoFile('src/components/koma/CampusGroupsAndOpenChat.tsx') + readRepoFile('src/components/koma/CampusGroupOverlays.tsx') + readRepoFile('src/components/koma/CampusGroupChatRoomView.tsx');
+  const groupsUiSrc = readRepoFile('src/components/koma/CampusGroupsAndOpenChat.tsx') + readRepoFile('src/components/koma/CampusGroupListItem.tsx') + readRepoFile('src/components/koma/CampusGroupOverlays.tsx') + readRepoFile('src/components/koma/CampusGroupChatRoomView.tsx');
   const groupOverlaysSrc = readRepoFile('src/components/koma/CampusGroupOverlays.tsx');
   const groupSvcSrc = readRepoFile('src/lib/campusGroupService.ts');
   const pushSrc = readRepoFile('supabase/functions/dispatch-social-push/index.ts');

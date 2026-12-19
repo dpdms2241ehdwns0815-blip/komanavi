@@ -1,5 +1,6 @@
 'use client';
 import { GroupAvatarTile } from './GroupAvatarTile';
+import { CampusGroupListItem } from './CampusGroupListItem';
 import { CampusGroupOverlays } from './CampusGroupOverlays';
 import { CampusGroupChatRoomView } from './CampusGroupChatRoomView';
 import type { ChatLightboxItem } from '@/components/chat/ChatPhotoLightbox';
@@ -42,7 +43,7 @@ import {
   getChatDateBucketKey,
 } from '@/lib/chatTimestamp';
 import { useChatClockTick, useChatFloatingDate } from '@/lib/useChatFloatingDate';
-import { GROUP_FILTERS, type GroupFilter, groupTopic, MIN_MIXED_GENDER_GROUP_MEMBERS, applyMannerFeedback, buildDefaultCampusGroups, formatLastConversationLabel, getCircleBadgeClass, isDemoCampusGroupId, isGroupAutoArchived, loadCampusGroups, loadClubExtrasMap, mergeClubExtras, rankCampusGroupsForStudent, saveCampusGroups, saveClubExtrasMap, validateCampusGroupDraft, type CampusGroupCategory, type CampusGroupGenderPolicy, type CampusGroupRoom, type CampusOpenChatMessage, type CircleBadgeConfig, type CircleBadgeTone, type ClubExtrasData, type ClubMeetupSchedule, type ClubMemberRole, type ClubPoll, type MannerFeedbackId } from '@/lib/campusGroups';
+import { GROUP_FILTERS, type GroupFilter, groupTopic, MIN_MIXED_GENDER_GROUP_MEMBERS, applyMannerFeedback, buildDefaultCampusGroups, isDemoCampusGroupId, isGroupAutoArchived, loadCampusGroups, loadClubExtrasMap, mergeClubExtras, rankCampusGroupsForStudent, saveCampusGroups, saveClubExtrasMap, validateCampusGroupDraft, type CampusGroupCategory, type CampusGroupGenderPolicy, type CampusGroupRoom, type CampusOpenChatMessage, type CircleBadgeConfig, type CircleBadgeTone, type ClubExtrasData, type ClubMeetupSchedule, type ClubMemberRole, type ClubPoll, type MannerFeedbackId } from '@/lib/campusGroups';
 import { loadChatWallpaper } from '@/lib/chatWallpaper';
 import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
 import type { KomaProfile } from '@/types/komanavi';
@@ -86,47 +87,6 @@ const GROUP_DEFAULT_COVER = 'data:image/svg+xml;charset=UTF-8,' + encodeURICompo
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#F2F4F6"/><g transform="translate(27 27) scale(1.75)" fill="none" stroke="#6B7684" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5"/></g></svg>'
 );
 
-function ParticipantAvatarStrip({
-  memberNames,
-  members,
-  myName,
-  myDoodleIdx,
-  myAvatarUrl,
-}: {
-  memberNames: string[];
-  members?: readonly KomaAvatarPeerHint[];
-  myName: string;
-  myDoodleIdx: number;
-  myAvatarUrl?: string | null;
-}) {
-  if (memberNames.length === 0) return null;
-  const shown = memberNames.slice(0, 5);
-  const hasOverflow = memberNames.length >= 6;
-  return (
-    <div className="flex items-center gap-0.5 shrink-0" aria-label={`参加者 ${memberNames.length}名`}>
-      {shown.map((m, idx) => {
-        const av = resolveCampusMemberAvatar(m, myName, myDoodleIdx, myAvatarUrl, members);
-        return (
-          <div key={`${m}-${idx}`} className="shrink-0">
-            <UserAvatar
-              doodleIdx={av.doodleIdx}
-              customPhotoUrl={av.photoUrl}
-              sizeClass="w-[17px] h-[17px]"
-            />
-          </div>
-        );
-      })}
-      {hasOverflow && (
-        <span
-          className="text-[11px] font-bold text-[var(--kn-text-muted)] tracking-[0.12em] pl-0.5 leading-none select-none shrink-0"
-          aria-label={`ほか${memberNames.length - 5}名`}
-        >
-          ...
-        </span>
-      )}
-    </div>
-  );
-}
 
 export function getPastelMannerTempBadgeClass(_score: number): string {
   // Clean editorial monochrome ink typography across all activity levels (no loud blue/red badges)
@@ -3197,141 +3157,25 @@ export function CampusGroupsAndOpenChat({
           </div>
         ) : (
           <div className="kn-recruit-list">
-            {visibleGroups.map(({ group: room, matchedTags }) => {
-              const isPreviewRow = isGuestPreview && rankedGroups.length === 0;
-              const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
-              const isFull = !unlimited && room.memberNames.length >= room.maxMembers && !room.joined;
-              const archived = isGroupAutoArchived(room);
-              const openScheduleCount = (room.schedules ?? []).filter((s) => s.status === 'open').length;
-              const descriptionText =
-                room.description?.trim() ||
-                room.aiSummaryHeadline?.trim() ||
-                room.scheduleLabel ||
-                '';
-
-  return (
-                <article
-                  key={room.id}
-                  onClick={() => {
-                    if (window.getSelection()?.toString()) return;
-                    void hapticLight();
-                    if (isPreviewRow) {
-                      onToast?.('大学アカウントにログインするとグループに参加できます');
-                      return;
-                    }
-                    handleJoinAndOpen(room);
-                  }}
-                  className="bg-[var(--kn-surface)] py-4 hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-hover)] transition-colors cursor-pointer flex items-start gap-2.5 kn-press komanavi-list-item"
-                >
-                  <GroupAvatarTile
-                    memberNames={room.memberNames}
-                    members={room.members}
-                    category={room.category}
-                    coverImageUrl={room.coverImageUrl}
-                    myName={myName}
-                    myDoodleIdx={myDoodleIdx}
-                    myAvatarUrl={myAvatarUrl}
-                  />
-                  <div className="flex-1 min-w-0 space-y-1">
-                    <div className="flex items-start justify-between gap-2 min-w-0">
-                      <h3 className="min-w-0 text-[14px] font-bold tracking-[-0.015em] text-ink-primary leading-snug">
-                        <button type="button" className="max-w-full text-left line-clamp-2 [overflow-wrap:anywhere] focus-visible:outline-[var(--kn-border-focus)]">
-                          {room.title}
-                        </button>
-                      </h3>
-                      <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
-                        {room.joined && !mutedGroupRoomIds.includes(room.id) && (unreadGroupIds instanceof Set ? unreadGroupIds.has(room.id) : Array.isArray(unreadGroupIds) && unreadGroupIds.includes(room.id)) && (
-                          <span className="w-[7px] h-[7px] rounded-full bg-[var(--kn-brand)] shrink-0" aria-label="未読" />
-                        )}
-                        <span className="font-num text-[11px] font-medium text-[var(--kn-text-secondary)]">
-                          {formatLastConversationLabel(room, chatNowMs)}
-                        </span>
-                      </div>
-                    </div>
-
-                    {descriptionText && (
-                      <p className="text-[13px] text-ink-secondary leading-[1.45] line-clamp-1 [overflow-wrap:anywhere]">
-                        {descriptionText}
-                      </p>
-                    )}
-
-                    <div className="flex items-center justify-between gap-2 min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-wrap">
-                        {room.recruitmentClosed ? (
-                          <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">募集停止 ·</span>
-                        ) : room.joined ? (
-                          <span className="text-[12px] font-semibold text-[var(--kn-status-danger)]">参加中 ·</span>
-                        ) : archived ? (
-                          <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">募集終了 ·</span>
-                        ) : isFull ? (
-                          <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">満員 ·</span>
-                        ) : (
-                          <span className="text-[12px] font-semibold text-[var(--kn-brand)]">募集中 ·</span>
-                        )}
-                        {room.circleBadge?.label && (
-                          <span className={`${getCircleBadgeClass(room.circleBadge.tone)} px-2 py-0.5 kn-tag shrink-0 whitespace-nowrap`}>
-                            {room.circleBadge.label}
-                          </span>
-                        )}
-                        <span className="font-num text-[12px] font-medium text-[var(--kn-text-secondary)] [overflow-wrap:anywhere] min-w-0">
-                          {room.campusSpot} · <span className="whitespace-nowrap">{(() => {
-                            const count = Math.max(room.memberNames.length, room.members?.length ?? 0, room.joined ? 1 : 0);
-                            return unlimited ? `${count}名` : `${count}/${room.maxMembers}名`;
-                          })()}</span>
-                          {openScheduleCount > 0 ? ` · 予定${openScheduleCount}` : ''}
-                        </span>
-                        {matchedTags.length > 0 && (
-                          <span className="text-[11px] font-semibold text-brand [overflow-wrap:anywhere]">
-                            #{matchedTags[0]}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {room.joined && !isPreviewRow && !archived ? (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void hapticLight();
-                              openRoomChat(room);
-                            }}
-                            className="inline-flex min-h-[44px] items-center justify-center rounded-full hover:opacity-85 transition-opacity smooth-tap"
-                          >
-                            <span className="crayon-green-badge px-3 py-1 kn-tag">トーク</span>
-                          </button>
-                        ) : (
-                          canShare && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                requestShareGroupInvite(room);
-                              }}
-                              aria-label="招待共有"
-                              className="w-[44px] h-[44px] -mr-2 rounded-full text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
-                            >
-                              <AppIcon name="share" className="w-[30px] h-[30px] p-1 rounded-full bg-surface-subtle" />
-                            </button>
-                          )
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 min-w-0">
-                      <ParticipantAvatarStrip
-                        memberNames={room.memberNames}
-                        members={room.members}
-                        myName={myName}
-                        myDoodleIdx={myDoodleIdx}
-                        myAvatarUrl={myAvatarUrl}
-                      />
-                      <span className="text-[11px] text-[var(--kn-text-muted)] text-right ml-auto leading-[1.35] [overflow-wrap:anywhere] min-w-0">{room.scheduleLabel}</span>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+            {visibleGroups.map(({ group: room, matchedTags }) => (
+              <CampusGroupListItem
+                key={room.id}
+                room={room}
+                matchedTags={matchedTags}
+                isPreviewRow={isGuestPreview && rankedGroups.length === 0}
+                mutedGroupRoomIds={mutedGroupRoomIds}
+                unreadGroupIds={unreadGroupIds}
+                chatNowMs={chatNowMs}
+                myName={myName}
+                myDoodleIdx={myDoodleIdx}
+                myAvatarUrl={myAvatarUrl}
+                canShare={canShare}
+                onToast={onToast}
+                handleJoinAndOpen={handleJoinAndOpen}
+                openRoomChat={openRoomChat}
+                requestShareGroupInvite={requestShareGroupInvite}
+              />
+            ))}
           </div>
         )}
       </div>
