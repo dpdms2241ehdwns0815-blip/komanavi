@@ -118,10 +118,10 @@ test('mini-board copy & KomaTomo drawer animation contracts', () => {
     'utf8'
   );
   assert.match(komaParent, /<KomaTomoOverlays\b/);
-  const komaSrc = komaParent + '\n' + fs.readFileSync(
-    path.join(ROOT, 'src', 'components', 'koma', 'KomaTomoOverlays.tsx'),
+  const komaSrc = komaParent + '\n' + ['KomaTomoOverlays.tsx', 'KomaTomoFilterOverlay.tsx'].map((file) => fs.readFileSync(
+    path.join(ROOT, 'src', 'components', 'koma', file),
     'utf8'
-  );
+  )).join('\n');
   assert.ok(komaSrc.includes('quickDrawerMounted') && komaSrc.includes('quickDrawerVisible'), 'KomaTomo drawer must keep mounted during close transition');
   assert.ok(komaSrc.includes('kn-koma-menu-backdrop'), 'KomaTomo drawer must animate backdrop smoothly');
 

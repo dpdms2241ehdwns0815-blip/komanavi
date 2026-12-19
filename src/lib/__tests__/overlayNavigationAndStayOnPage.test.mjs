@@ -44,7 +44,7 @@ test('overlayNavigation.ts defers history.back() to prevent premature popstate d
 test('KomaTomo profile edit and profile viewing stay on current page/tab without hijacking view', () => {
   const komaParent = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
   assert.match(komaParent, /<KomaTomoOverlays\b/);
-  const komaSrc = komaParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaTomoOverlays.tsx'), 'utf8') + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaTomoProfileOverlay.tsx'), 'utf8');
+  const komaSrc = komaParent + '\n' + ['KomaTomoOverlays.tsx', 'KomaTomoFilterOverlay.tsx', 'KomaTomoProfileOverlay.tsx'].map((file) => fs.readFileSync(path.join(repoRoot, 'src/components/koma', file), 'utf8')).join('\n');
   const saveCardStart = komaSrc.indexOf('const handleSaveMyCard = () => {');
   const saveCardEnd = komaSrc.indexOf('const attemptLike =', saveCardStart);
   assert.ok(saveCardStart > 0 && saveCardEnd > saveCardStart);
