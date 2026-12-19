@@ -33,7 +33,7 @@ test('Client board, tutorial, and legal docs enforce guest read-only general off
   const boardSrc = boardSrcParent + '\n' + read('src/components/board/BoardOverlays.tsx') + '\n' + read('src/components/board/BoardPostDetailOverlay.tsx');
   const serviceSrc = read('src/lib/guestBoardService.ts');
   const pageSrc = read('src/app/page.tsx');
-  const tutorialSrc = read('src/components/TutorialOverlay.tsx');
+  const tutorialSrc = read('src/components/TutorialOverlay.tsx') + '\n' + read('src/components/tutorial/TutorialStepDefinitions.ts');
   const entrySrc = read('src/components/GuestEntryPopup.tsx');
   const legalSrc = read('src/data/legalDocuments.ts');
 

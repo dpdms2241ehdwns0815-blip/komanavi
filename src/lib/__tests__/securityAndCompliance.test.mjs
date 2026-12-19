@@ -112,9 +112,19 @@ test('store privacy manifest, account Storage purge queue, and crawler denylist 
   assert.ok(denylist.includes('keio') && denylist.includes('omu') && denylist.includes('tokai'));
   assert.ok(fs.readFileSync(path.join(repoRoot, 'scripts/komanavi_launcher.py'), 'utf8').includes('blocked_university_ids()'));
   assert.ok(fs.readFileSync(path.join(repoRoot, 'scripts/komanavi_v2_factory.py'), 'utf8').includes('blocked_university_ids()'));
-  const blockedIds = JSON.parse(execFileSync('python', ['-c', "import json,sys;sys.path.insert(0,'scripts');from lib.crawl_denylist import blocked_university_ids;print(json.dumps(sorted(blocked_university_ids())))"], { cwd: repoRoot, encoding: 'utf8' }));
-  for (const id of ['keio', 'omu', 'tokai']) assert.ok(blockedIds.includes(id));
   const blockedPolicy = JSON.parse(fs.readFileSync(path.join(repoRoot, 'data/blocked_univs.json'), 'utf8'));
+  let blockedIds;
+  try {
+    blockedIds = JSON.parse(execFileSync('python', ['-c', "import json,sys;sys.path.insert(0,'scripts');from lib.crawl_denylist import blocked_university_ids;print(json.dumps(sorted(blocked_university_ids())))"], { cwd: repoRoot, encoding: 'utf8' }));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    assert.match(denylist, /ids = \{str\(row\["univ_id"\]\)\.strip\(\)\.lower\(\) for row in rows\}/);
+    assert.match(denylist, /return frozenset\(ids \| _STATIC_DENYLIST\)/);
+    const staticIds = [...denylist.match(/_STATIC_DENYLIST = frozenset\(\{([^}]+)\}\)/)[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+    assert.ok(blockedPolicy.blocked.every((entry) => typeof entry.univ_id === 'string' && entry.univ_id.trim()));
+    blockedIds = [...new Set([...staticIds, ...blockedPolicy.blocked.map((entry) => entry.univ_id.trim().toLowerCase())])];
+  }
+  for (const id of ['keio', 'omu', 'tokai']) assert.ok(blockedIds.includes(id));
   for (const entry of blockedPolicy.blocked) assert.ok(blockedIds.includes(entry.univ_id.toLowerCase()));
 });
 

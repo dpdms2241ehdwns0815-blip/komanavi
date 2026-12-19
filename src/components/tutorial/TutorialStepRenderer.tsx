@@ -3,7 +3,7 @@
 import React, { useMemo } from 'react';
 import { UserAvatar } from '@/components/UserAvatar';
 import { TutorialNavigationControls } from '@/components/TutorialNavigationControls';
-import type { TutorialSequentialPopupCard, TutorialStepDef } from '@/components/TutorialOverlay';
+import type { TutorialSequentialPopupCard, TutorialStepDef } from '@/components/tutorial/TutorialStepDefinitions';
 
 /** Splits a 1-2 line beat and renders each line with staggered left-to-right wipe motion */
 function SequentialLineReveal({

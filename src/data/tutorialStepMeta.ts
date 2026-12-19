@@ -1,7 +1,7 @@
 /**
  * Lightweight tutorial step index metadata imported by `src/app/page.tsx`
  * so the heavy `TutorialOverlay` UI (1,500+ lines) can be loaded lazily via `next/dynamic`.
- * Keep in 1:1 sync with `INTERACTIVE_TUTORIAL_STEPS` in `src/components/TutorialOverlay.tsx`.
+ * Keep in 1:1 sync with `INTERACTIVE_TUTORIAL_STEPS` in `src/components/tutorial/TutorialStepDefinitions.ts`.
  */
 
 export interface TutorialStepMeta {

@@ -289,7 +289,8 @@ test('5. Chronological sorting, KomaTomo 3-day/1-month cooldowns, Release demo i
   assert.ok(mailto.startsWith('mailto:support@komanavi.app?'));
   assert.ok(mailto.includes('subject=') && mailto.includes('body='));
 
-  const tutorialSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
+  const tutorialSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(repoRoot, 'src/components/tutorial/TutorialStepDefinitions.ts'), 'utf8');
   assert.equal(tutorialSrc.includes('tutorial-meetup-open-map'), false, 'Stale meetup map drawer target must not linger in tutorial');
   assert.ok(tutorialSrc.includes('8つの公式掲示板'));
   assert.ok(tutorialSrc.includes('ミニ板'));

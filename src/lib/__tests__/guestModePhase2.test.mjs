@@ -279,7 +279,7 @@ test('useGuestMigration: university mismatch reset, empty-account auto migrate, 
 });
 
 test('Tutorial copy branching & Phase 2 realtime/UI/CSS safety guarantees', () => {
-  const tutorialSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/components/TutorialOverlay.tsx'), 'utf8');
+  const tutorialSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/components/tutorial/TutorialStepDefinitions.ts'), 'utf8');
   assert.match(tutorialSrc, /export function getInteractiveTutorialSteps\(isGuest:\s*boolean\)/);
   assert.match(tutorialSrc, /if\s*\(!isGuest\)\s*return\s+INTERACTIVE_TUTORIAL_STEPS;/);
   assert.match(tutorialSrc, /const GUEST_STEP_OVERRIDES[\s\S]*\.ac\.jp/);

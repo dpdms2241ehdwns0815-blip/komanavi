@@ -285,14 +285,14 @@ test('computeVirtualWindow skips spacers below threshold and bounds DOM window f
   assert.ok(large.topSpacerPx > 0 && large.bottomSpacerPx > 0);
 });
 
-test('tutorialStepMeta stays 1:1 with TutorialOverlay and lazy chunks isolate TutorialOverlay/seed/composers', () => {
+test('tutorialStepMeta stays 1:1 with tutorial definitions and lazy chunks isolate TutorialOverlay/seed/composers', () => {
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
   assert.ok(!pageSrc.includes("from '@/data/seed'"), 'page.tsx must not statically import heavy seed arrays');
   assert.ok(pageSrc.includes('<AppOverlaysHost'), 'page.tsx must render the overlay host');
   assert.ok(overlaysSrc.includes("dynamic(() => import('@/components/TutorialOverlay')"), 'AppOverlaysHost must lazy-load TutorialOverlay via next/dynamic');
 
-  const overlaySrc = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
+  const overlaySrc = fs.readFileSync(path.join(repoRoot, 'src/components/tutorial/TutorialStepDefinitions.ts'), 'utf8');
   const start = overlaySrc.indexOf('export const INTERACTIVE_TUTORIAL_STEPS');
   const end = overlaySrc.indexOf('export const KOMA_POST_ONBOARDING_STEPS');
   const sec = overlaySrc.slice(start, end);
@@ -300,7 +300,7 @@ test('tutorialStepMeta stays 1:1 with TutorialOverlay and lazy chunks isolate Tu
   assert.deepEqual(
     INTERACTIVE_TUTORIAL_STEP_META.map((s) => s.id),
     overlayIds,
-    'INTERACTIVE_TUTORIAL_STEP_META ids must stay in exact 1:1 parity with TutorialOverlay.tsx'
+    'INTERACTIVE_TUTORIAL_STEP_META ids must stay in exact 1:1 parity with TutorialStepDefinitions.ts'
   );
 
   const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');

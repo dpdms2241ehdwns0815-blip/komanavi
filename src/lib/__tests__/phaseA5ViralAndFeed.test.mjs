@@ -285,7 +285,8 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
 
   const tutorialOverlay = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
   const tutorialRenderer = fs.readFileSync(path.join(repoRoot, 'src/components/tutorial/TutorialStepRenderer.tsx'), 'utf8');
-  const tutorialSource = `${tutorialOverlay}\n${tutorialRenderer}`;
+  const tutorialDefinitions = fs.readFileSync(path.join(repoRoot, 'src/components/tutorial/TutorialStepDefinitions.ts'), 'utf8');
+  const tutorialSource = `${tutorialOverlay}\n${tutorialRenderer}\n${tutorialDefinitions}`;
   assert.ok(tutorialSource.includes('tutorial-fade-layer') && tutorialSource.includes('requestAnimationFrame(measure)'), 'Tutorial spotlight geometry updates once per frame');
   assert.equal(tutorialSource.includes('ここをタップ'), false, 'Tap pill badge ここをタップ must be removed');
   assert.equal(tutorialSource.includes('tutorial-aura-glow'), false, 'Spotlight halo glow must be removed');
@@ -356,7 +357,7 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
 
   const campusGroupsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
   assert.equal(campusGroupsSrc.includes('男女混合 · 3名以上'), false, 'Main group cards must omit 男女混合 · 3名以上 label');
-  assert.ok(tutorialOverlay.includes('3名以上ルール'), 'Mixed 3+ safety rule must be placed inside KomaTomo tutorial');
+  assert.ok(tutorialDefinitions.includes('3名以上ルール'), 'Mixed 3+ safety rule must be placed inside KomaTomo tutorial');
 
   const notifModalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/NotificationInboxModal.tsx'), 'utf8');
   assert.equal(notifModalSrc.includes('bg-[#ECFDF5]'), false, 'Notification inbox badges must be monochrome');
