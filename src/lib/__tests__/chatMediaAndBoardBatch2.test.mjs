@@ -201,7 +201,9 @@ test('Chat components store up.path (not up.previewUrl), HomeBoardChapter confir
 
   // Avatar compression enforces 800px / 120KB spec at capture time, account switch clears chat media caches, and staged retry UI exists
   const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
-  const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
+  const onboardingSrc = ['OnboardingView.tsx', 'OnboardingStepRenderer.tsx']
+    .map((file) => fs.readFileSync(path.join(repoRoot, 'src/components', file), 'utf8'))
+    .join('\n');
   const syncSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useSupabaseSessionSync.ts'), 'utf8');
   assert.match(myPageSrc, /processImageForUpload\(file,\s*'avatar',\s*'standard'\)/);
   assert.match(onboardingSrc, /processImageForUpload\(file,\s*'avatar',\s*'standard'\)/);

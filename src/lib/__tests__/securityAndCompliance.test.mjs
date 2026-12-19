@@ -151,7 +151,8 @@ test('legal documents cover external transmission, tokushoho, OSS notices, 18+ u
   assert.ok(LEGAL_DOCUMENTS.tokushoho.sections.length >= 3);
   assert.ok(LEGAL_DOCUMENTS.oss.sections.some((s) => s.body.includes('pdfjs-dist')));
 
-  const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
+  const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingStepRenderer.tsx'), 'utf8');
   assert.ok(onboardingSrc.includes('私は18歳以上であり、利用規約およびプライバシーポリシーに同意します'));
   assert.ok(onboardingSrc.includes('const [consentChecked, setConsentChecked] = useState(false)'));
 
