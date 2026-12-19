@@ -5,6 +5,7 @@ import { CampusOpenChatListSection } from './CampusOpenChatListSection';
 import { CampusGroupCategoryFilter } from './CampusGroupCategoryFilter';
 import { CampusGroupSearchBar } from './CampusGroupSearchBar';
 import { CampusGroupOverlays } from './CampusGroupOverlays';
+import { CampusGroupDetailModal } from './CampusGroupDetailModal';
 import { CampusGroupCreateModal } from './CampusGroupCreateModal';
 import { CampusGroupChatRoomView } from './CampusGroupChatRoomView';
 import type { ChatLightboxItem } from '@/components/chat/ChatPhotoLightbox';
@@ -2951,7 +2952,6 @@ export function CampusGroupsAndOpenChat({
 
   return (
     <div ref={rootRef} className="bg-[var(--kn-surface)] min-h-full w-full max-w-full">
-      {/* Apple iOS Native Floating Search + Single-Tier Pill Controls */}
       <div
         className={`sticky top-0 z-30 bg-[var(--kn-surface)] transition-transform duration-200 ease-out motion-reduce:transition-none focus-within:translate-y-0 ${
           toolsHidden && !searchOpen ? '-translate-y-full' : ''
@@ -2974,7 +2974,6 @@ export function CampusGroupsAndOpenChat({
         />
       </div>
 
-      {/* Status & Error Banners */}
       {actionError && !activeRoom && <p role="alert" className="px-4 pt-2.5 text-xs text-[var(--kn-status-danger)]">{actionError}</p>}
       {groupError ? (
         <div role="status" className="mx-3.5 mt-3.5 px-4 py-3 kn-section-card flex items-center justify-between gap-2 text-xs text-[var(--kn-text-secondary)]">
@@ -3014,9 +3013,9 @@ export function CampusGroupsAndOpenChat({
         />
       </div>
 <CampusGroupCreateModal values={{ coverUploading, createOpen, createScrollElRef, createSheet, createStep, formError, handleCreateGroup, handleNextCreateStep, handleSelectCreateCover, myAvatarUrl, myDisplayTag, myDoodleIdx, myName, newApprovalRequired, newCat, newCircleBadgeEnabled, newCircleBadgeLabel, newCircleBadgeTone, newCoverImageUrl, newDesc, newMaxMembers, newMaxMembersInput, newSchedule, newSpot, newTargetCondition, newTitle, newUnlimited, saving, setCreateOpen, setCreateStep, setFormError, setNewApprovalRequired, setNewCat, setNewCircleBadgeEnabled, setNewCircleBadgeLabel, setNewCircleBadgeTone, setNewDesc, setNewMaxMembers, setNewMaxMembersInput, setNewSchedule, setNewSpot, setNewTargetCondition, setNewTitle, setNewUnlimited }} />
-      {/* Karrot-Style Persistent Club Group Chat Modal */}
       <CampusGroupChatRoomView values={chatRoomViewValues} />
-<CampusGroupOverlays scope="late" values={{ canShare, closeImagePreview, confirmImagePreview, coverUploading, detailRoom, handleApproveJoinRequest, handleArchiveClub, handleChangeMemberRole, handleCreateScheduleOrLightning, handleDeleteClub, handleDirectJoin, handleLeaveRoom, handleRejectJoinRequest, handleRemoveMember, handleSaveManagerSettings, handleToggleClubInterest, handleToggleEndSchedule, handleToggleJoinSchedule, handleUpdateRoomCover, imagePreviewTask, isClubManager, isRemoteGroupUuid, managerRoom, manualRefreshGroups, myAvatarUrl, myDoodleIdx, myFaculty, myName, myYear, onOpenMemberProfile, onToast, openRoomChat, pendingConfirm, remoteUserId, requestShareGroupInvite, roomCoverError, roomCoverUploading, saving, setDetailRoomId, setManagerRoomId, setPendingConfirm, setRemoteGroups, setReportedGroupIds, setRoomCoverError }} />
+      <CampusGroupDetailModal values={{ canShare, closeImagePreview, confirmImagePreview, coverUploading, detailRoom, handleApproveJoinRequest, handleArchiveClub, handleChangeMemberRole, handleCreateScheduleOrLightning, handleDeleteClub, handleDirectJoin, handleLeaveRoom, handleRejectJoinRequest, handleRemoveMember, handleSaveManagerSettings, handleToggleClubInterest, handleToggleEndSchedule, handleToggleJoinSchedule, handleUpdateRoomCover, imagePreviewTask, isClubManager, isRemoteGroupUuid, managerRoom, manualRefreshGroups, myAvatarUrl, myDoodleIdx, myFaculty, myName, myYear, onOpenMemberProfile, onToast, openRoomChat, remoteUserId, requestShareGroupInvite, roomCoverError, roomCoverUploading, saving, setDetailRoomId, setManagerRoomId, setPendingConfirm, setRemoteGroups, setReportedGroupIds, setRoomCoverError }} />
+      <CampusGroupOverlays scope="late" values={{ pendingConfirm, setPendingConfirm }} />
     </div>
   );
 }

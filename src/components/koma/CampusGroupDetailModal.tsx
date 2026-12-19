@@ -6,10 +6,14 @@ import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
 import { ModalPortal } from '@/components/ModalPortal';
 import { campusGroupError, reportCampusGroup } from '@/lib/campusGroupService';
 
-type DetailOverlayKey = 'canShare' | 'closeImagePreview' | 'confirmImagePreview' | 'coverUploading' | 'detailRoom' | 'handleApproveJoinRequest' | 'handleArchiveClub' | 'handleChangeMemberRole' | 'handleCreateScheduleOrLightning' | 'handleDeleteClub' | 'handleDirectJoin' | 'handleLeaveRoom' | 'handleRejectJoinRequest' | 'handleRemoveMember' | 'handleSaveManagerSettings' | 'handleToggleClubInterest' | 'handleToggleEndSchedule' | 'handleToggleJoinSchedule' | 'handleUpdateRoomCover' | 'imagePreviewTask' | 'isClubManager' | 'isRemoteGroupUuid' | 'managerRoom' | 'manualRefreshGroups' | 'myAvatarUrl' | 'myDoodleIdx' | 'myFaculty' | 'myName' | 'myYear' | 'onOpenMemberProfile' | 'onToast' | 'openRoomChat' | 'pendingConfirm' | 'remoteUserId' | 'requestShareGroupInvite' | 'roomCoverError' | 'roomCoverUploading' | 'saving' | 'setDetailRoomId' | 'setManagerRoomId' | 'setPendingConfirm' | 'setRemoteGroups' | 'setReportedGroupIds' | 'setRoomCoverError';
-type DetailOverlayValues = Partial<Record<DetailOverlayKey, any>>;
+type DetailModalKey = 'canShare' | 'closeImagePreview' | 'confirmImagePreview' | 'coverUploading' | 'detailRoom' | 'handleApproveJoinRequest' | 'handleArchiveClub' | 'handleChangeMemberRole' | 'handleCreateScheduleOrLightning' | 'handleDeleteClub' | 'handleDirectJoin' | 'handleLeaveRoom' | 'handleRejectJoinRequest' | 'handleRemoveMember' | 'handleSaveManagerSettings' | 'handleToggleClubInterest' | 'handleToggleEndSchedule' | 'handleToggleJoinSchedule' | 'handleUpdateRoomCover' | 'imagePreviewTask' | 'isClubManager' | 'isRemoteGroupUuid' | 'managerRoom' | 'manualRefreshGroups' | 'myAvatarUrl' | 'myDoodleIdx' | 'myFaculty' | 'myName' | 'myYear' | 'onOpenMemberProfile' | 'onToast' | 'openRoomChat' | 'pendingConfirm' | 'remoteUserId' | 'requestShareGroupInvite' | 'roomCoverError' | 'roomCoverUploading' | 'saving' | 'setDetailRoomId' | 'setManagerRoomId' | 'setPendingConfirm' | 'setRemoteGroups' | 'setReportedGroupIds' | 'setRoomCoverError';
+type DetailModalValues = Partial<Record<DetailModalKey, any>>;
 
-export function CampusGroupDetailOverlay<T extends DetailOverlayValues>({ values }: { values: T }) {
+interface CampusGroupDetailModalProps<T extends DetailModalValues> {
+  values: T;
+}
+
+export function CampusGroupDetailModal<T extends DetailModalValues>({ values }: CampusGroupDetailModalProps<T>) {
   const { canShare, closeImagePreview, confirmImagePreview, coverUploading, detailRoom, handleApproveJoinRequest, handleArchiveClub, handleChangeMemberRole, handleCreateScheduleOrLightning, handleDeleteClub, handleDirectJoin, handleLeaveRoom, handleRejectJoinRequest, handleRemoveMember, handleSaveManagerSettings, handleToggleClubInterest, handleToggleEndSchedule, handleToggleJoinSchedule, handleUpdateRoomCover, imagePreviewTask, isClubManager, isRemoteGroupUuid, managerRoom, manualRefreshGroups, myAvatarUrl, myDoodleIdx, myFaculty, myName, myYear, onOpenMemberProfile, onToast, openRoomChat, remoteUserId, requestShareGroupInvite, roomCoverError, roomCoverUploading, saving, setDetailRoomId, setManagerRoomId, setPendingConfirm, setRemoteGroups, setReportedGroupIds, setRoomCoverError } = values;
   return (
     <>

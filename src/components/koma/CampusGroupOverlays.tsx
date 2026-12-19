@@ -1,6 +1,5 @@
 'use client';
 
-import { CampusGroupDetailOverlay } from './CampusGroupDetailOverlay';
 import { GroupAvatarTile } from './GroupAvatarTile';
 import { ChatMessageContextMenu, type ChatContextMenuAction } from '@/components/chat/ChatMessageContextMenu';
 import { resolveChatMediaDisplayUrl } from '@/hooks/useResolvedChatMediaUrls';
@@ -957,7 +956,6 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
       )}
       {scope === 'late' && (
         <>
-          <CampusGroupDetailOverlay values={values} />
           {pendingConfirm && (
             <ConfirmDialog
               open
