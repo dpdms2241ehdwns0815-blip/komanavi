@@ -4,7 +4,8 @@ import { ChatThreadOverlays } from '@/components/chat/ChatThreadOverlays';
 import { useChatDraftComposer } from '@/hooks/useChatDraftComposer';
 import { backgroundName, getChatWallpaperSystemColors } from '@/lib/chatWallpaper';
 import { useReplySwipe } from '@/components/chat/MessageActions';
-import { RichChatMessageItem, normalizeReactionEmoji } from '@/components/RichChatMessageItem';
+import { normalizeReactionEmoji } from '@/components/RichChatMessageItem';
+import { RichChatMessageList } from '@/components/RichChatMessageList';
 import {
   isDirectPlayableMediaUrl,
   resolveChatMediaDisplayUrl,
@@ -51,11 +52,7 @@ import { triggerLightHaptic } from '@/lib/native';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { resolvePublicAppOrigin } from '@/lib/appUrl';
 import { normalizeOfficialNoticeMessages } from '@/lib/universityNoticeService';
-import {
-  formatChatBubbleTime,
-  formatChatDateDividerLabel,
-  getChatDateBucketKey,
-} from '@/lib/chatTimestamp';
+import { formatChatBubbleTime } from '@/lib/chatTimestamp';
 import { useChatClockTick, useChatFloatingDate } from '@/lib/useChatFloatingDate';
 import { hapticLight } from '@/lib/haptics';
 import { buildGoogleMapsDirectionsUrl, openExternalMapUrl } from '@/lib/externalMapLinks';
@@ -81,7 +78,6 @@ import {
 } from '@/lib/deviceGallery';
 import { sortMessagesChronologically } from '@/lib/threadSort';
 import {
-  computeMessageClusters,
   findChatSearchMatchIds,
   findFirstUnreadMessageId,
 } from '@/lib/chatEngine';
@@ -1232,10 +1228,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   });
   ensureVisibleMessageCountRef.current = ensureVisibleMessageCount;
 
-  const clusterFlags = React.useMemo(
-    () => computeMessageClusters(progressiveMessages, { refNowMs: chatNowMs }),
-    [progressiveMessages, chatNowMs]
-  );
   const firstUnreadMsgId = React.useMemo(
     () => findFirstUnreadMessageId(progressiveMessages, entryWatermarkRef.current.wm),
     [progressiveMessages]
@@ -1940,79 +1932,49 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
             </button>
           </div>
         )}
-        <div
-          ref={chatListWrapperRef}
-          className="flex flex-col"
-          style={
-            chatTopSpacerPx > 0 || chatBottomSpacerPx > 0
-              ? { paddingTop: chatTopSpacerPx, paddingBottom: chatBottomSpacerPx }
-              : undefined
-          }
-        >
-        {renderedMessages.map((m, idx) => {
-          const absIdx = chatStartIdx + idx;
-          const dateBucket = getChatDateBucketKey(m.createdAtIso, m.time, { now: chatNowMs });
-          const prevMsg = absIdx > 0 ? progressiveMessages[absIdx - 1] : undefined;
-          const prevDateBucket = prevMsg
-            ? getChatDateBucketKey(prevMsg.createdAtIso, prevMsg.time, { now: chatNowMs })
-            : null;
-          const showDateDivider = dateBucket !== prevDateBucket;
-          const dateLabel = formatChatDateDividerLabel(m.createdAtIso, m.time, { now: chatNowMs });
-          const cluster = clusterFlags[absIdx] ?? {
-            isClusterStart: true,
-            isClusterEnd: true,
-            showSenderHeader: false,
-            showTimestamp: true,
-          };
-          const isFirstUnread = Boolean(firstUnreadMsgId && firstUnreadMsgId === m.id);
-
-          return (
-            <RichChatMessageItem
-              key={m.id}
-              m={m}
-              absIdx={absIdx}
-              dateLabel={dateLabel}
-              showDateDivider={showDateDivider}
-              cluster={cluster}
-              isFirstUnread={isFirstUnread}
-              isGroupRoom={props.isGroupRoom}
-              isReadOnlyChannel={props.isReadOnlyChannel}
-              isLastLocalMessage={localMessages[localMessages.length - 1]?.id === m.id}
-              lastOutgoingRead={props.lastOutgoingRead}
-              chatNowMs={chatNowMs}
-              chatSearchQuery={chatSearchQuery}
-              measureChatRowRef={measureChatRowRef}
-              msgRefs={msgRefs}
-              replySwipe={replySwipe}
-              setReplyTarget={setReplyTarget}
-              setContextMenuMsgId={setContextMenuMsgId}
-              composerFocusRef={composerFocusRef}
-              handleBubblePointerDown={handleBubblePointerDown}
-              handleBubblePointerUp={handleBubblePointerUp}
-              handleBubbleTap={handleBubbleTap}
-              scrollToMessage={scrollToMessage}
-              resolvedMediaMap={resolvedMediaMap}
-              mediaProgressMap={mediaProgressMap}
-              mediaFailedMap={mediaFailedMap}
-              mediaExpiredMap={mediaExpiredMap}
-              retryMediaRef={retryMediaRef}
-              openMediaBubble={openMediaBubble}
-              playingVoiceId={playingVoiceId}
-              toggleVoicePlay={toggleVoicePlay}
-              voiceSpeed={voiceSpeed}
-              setVoiceSpeed={setVoiceSpeed}
-              audioElRef={audioElRef}
-              setViewingMeetupPin={setViewingMeetupPin}
-              onSendMessage={props.onSendMessage}
-              onApplyNoticeToTimetable={props.onApplyNoticeToTimetable}
-              serverReactionCounts={serverReactionCounts}
-              myReactions={myReactions}
-              toggleReaction={toggleReaction}
-              onRetryMessage={props.onRetryMessage}
-            />
-          );
-        })}
-        </div>
+        <RichChatMessageList
+          messages={renderedMessages}
+          progressiveMessages={progressiveMessages}
+          localMessages={localMessages}
+          chatStartIdx={chatStartIdx}
+          chatTopSpacerPx={chatTopSpacerPx}
+          chatBottomSpacerPx={chatBottomSpacerPx}
+          chatListWrapperRef={chatListWrapperRef}
+          firstUnreadMsgId={firstUnreadMsgId}
+          isGroupRoom={props.isGroupRoom}
+          isReadOnlyChannel={props.isReadOnlyChannel}
+          lastOutgoingRead={props.lastOutgoingRead}
+          chatNowMs={chatNowMs}
+          chatSearchQuery={chatSearchQuery}
+          measureChatRowRef={measureChatRowRef}
+          msgRefs={msgRefs}
+          replySwipe={replySwipe}
+          setReplyTarget={setReplyTarget}
+          setContextMenuMsgId={setContextMenuMsgId}
+          composerFocusRef={composerFocusRef}
+          handleBubblePointerDown={handleBubblePointerDown}
+          handleBubblePointerUp={handleBubblePointerUp}
+          handleBubbleTap={handleBubbleTap}
+          scrollToMessage={scrollToMessage}
+          resolvedMediaMap={resolvedMediaMap}
+          mediaProgressMap={mediaProgressMap}
+          mediaFailedMap={mediaFailedMap}
+          mediaExpiredMap={mediaExpiredMap}
+          retryMediaRef={retryMediaRef}
+          openMediaBubble={openMediaBubble}
+          playingVoiceId={playingVoiceId}
+          toggleVoicePlay={toggleVoicePlay}
+          voiceSpeed={voiceSpeed}
+          setVoiceSpeed={setVoiceSpeed}
+          audioElRef={audioElRef}
+          setViewingMeetupPin={setViewingMeetupPin}
+          onSendMessage={props.onSendMessage}
+          onApplyNoticeToTimetable={props.onApplyNoticeToTimetable}
+          serverReactionCounts={serverReactionCounts}
+          myReactions={myReactions}
+          toggleReaction={toggleReaction}
+          onRetryMessage={props.onRetryMessage}
+        />
 
         {localUploadingPhotos.map((opt) => (
           <ChatUploadingPhotoBubble
