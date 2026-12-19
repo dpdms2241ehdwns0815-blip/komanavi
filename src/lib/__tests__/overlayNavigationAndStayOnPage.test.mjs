@@ -70,7 +70,7 @@ test('KomaTomo profile edit and profile viewing stay on current page/tab without
   assert.ok(komaSrc.includes("getExpandableSheetOverlayClass(myEditSheet.isFullscreen, 'z-[60]')"));
 
   // CampusInstagramFeed keeps profileTarget open when opening profile settings and syncs live props
-  const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeedOverlays.tsx'), 'utf8');
+  const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeedOverlays.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/InstagramFeedSearchOverlay.tsx'), 'utf8');
   assert.ok(feedSrc.includes('resolvedProfileTarget'));
   const editBtnIdx = feedSrc.indexOf('プロフィール編集');
   assert.ok(editBtnIdx > 0);
