@@ -34,7 +34,6 @@ import { UserAvatar, isDefaultDoodleAssetUrl } from '@/components/UserAvatar';
 import { MyPageDoodlePicker, MyPageProfileEditOverlay } from '@/components/MyPageProfileEditOverlay';
 import { MyPageProfileEditForm } from '@/components/MyPageProfileEditForm';
 import { AppIcon } from '@/components/AppIcon';
-import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import {
   buildFriendInviteUrl,
   parseFriendInvitePayload as parseSharedFriendInvitePayload,
@@ -52,7 +51,8 @@ import {
   type VerificationTier,
 } from '@/types/komanavi';
 import { AppHeader } from '@/components/ui/AppHeader';
-import { MyPageSettingsOverlay, SettingsToggleSwitch } from '@/components/mypage/MyPageSettingsOverlay';
+import { MyPageSettingsOverlay } from '@/components/mypage/MyPageSettingsOverlay';
+import { MyPageSettingsSection } from '@/components/MyPageSettingsSection';
 import { MyPageMenuSection } from '@/components/mypage/MyPageMenuSection';
 import {
   formatLocationRadiusLabel,
@@ -62,7 +62,6 @@ import {
   TimedLocationControlPopup,
   TimedLocationShareModal,
 } from '@/components/map/TimedLocationShareModal';
-import { formatTimedLocationRemaining } from '@/lib/timedLocationShare';
 
 interface RankSheetProps {
   uni: UniversityName;
@@ -823,120 +822,20 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
 
         <ReviewBoostBanner status={loadLocalReviewRewardStatus()} />
 
-        {/* Settings Grouped List */}
-        <div className="space-y-2">
-          <div className="px-1 text-[12px] font-bold tracking-wide text-[var(--kn-text-secondary)]">設定</div>
-          <div className="kn-section-card w-full min-w-0 max-w-full box-border divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
-            {FIRST_RELEASE_FEATURE_FLAGS.enableRealtimeLocation && <div className="px-4 py-3.5 flex items-center justify-between gap-3 min-w-0">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--kn-text-primary)] min-w-0">
-                  <span className="truncate">近くの友だちへの位置共有</span>
-                  {!props.isGuest && effectiveSharingDisplay && <span className="w-1.5 h-1.5 rounded-full bg-[#03B26C] shrink-0" />}
-                  {!props.isGuest && effectiveSharingDisplay && timed.timedShareActive && timed.timedStatus && (
-                    <button
-                      type="button"
-                      onClick={() => timed.setTimedControlOpen(true)}
-                      className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 shrink-0 smooth-tap"
-                    >
-                      <span className="font-num">
-                        {formatTimedLocationRemaining(timed.timedStatus.expiresAtMs, timed.timedTickNow)}
-                      </span>
-                    </button>
-                  )}
-                </div>
-                {!props.isGuest && effectiveSharingDisplay && timed.timedShareActive && timed.timedStatus && (
-                  <div className="text-[11px] text-[var(--kn-text-secondary)] leading-snug break-words">
-                    {myPageCampusName}周辺 · {formatTimedLocationRemaining(timed.timedStatus.expiresAtMs, timed.timedTickNow)}
-                  </div>
-                )}
-              </div>
-              <SettingsToggleSwitch
-                checked={props.isGuest ? false : effectiveSharingDisplay}
-                disabled={Boolean(props.sharingPending) || timed.timedStarting}
-                label="近くの友だちへの位置共有"
-                onToggle={timed.handleLocationSwitchPress}
-              />
-            </div>}
-            <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-              <div>
-                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">画像キャッシュ</div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  clearPrivateChatMediaUrlCache();
-                  setCacheClearedNotice(true);
-                  window.setTimeout(() => setCacheClearedNotice(false), 2200);
-                }}
-                className="px-3 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] shrink-0 smooth-tap"
-              >
-                {cacheClearedNotice ? '削除済' : '削除'}
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowPushSettings(true)}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
-            >
-              <div className="min-w-0">
-                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">プッシュ通知</div>
-                <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 truncate">
-                  学事・学食・バス・図書館・1限リマインド
-                </div>
-              </div>
-              <span className="flex items-center gap-1.5 shrink-0">
-                <span
-                  className={`text-[12px] font-semibold ${
-                    props.permPush ? 'text-[var(--kn-status-success)]' : 'text-[var(--kn-text-secondary)]'
-                  }`}
-                >
-                  {props.permPush ? 'ON' : 'OFF'}
-                </span>
-                <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-              </span>
-            </button>
-            {props.onToggleStorage && (
-              <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">写真・ファイルアクセス</div>
-                <SettingsToggleSwitch
-                  checked={Boolean(props.permStorage)}
-                  label="写真・ファイルアクセス"
-                  onToggle={props.onToggleStorage}
-                />
-              </div>
-            )}
-            {props.onToggleCamera && (
-              <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">カメラアクセス</div>
-                <SettingsToggleSwitch
-                  checked={Boolean(props.permCamera)}
-                  label="カメラアクセス"
-                  onToggle={props.onToggleCamera}
-                />
-              </div>
-            )}
-            {FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures && props.onToggleMicrophone && (
-              <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">マイクアクセス</div>
-                <SettingsToggleSwitch
-                  checked={Boolean(props.permMicrophone)}
-                  label="マイクアクセス"
-                  onToggle={props.onToggleMicrophone}
-                />
-              </div>
-            )}
-            {props.onToggleCalendar && (
-              <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">OSカレンダー連携</div>
-                <SettingsToggleSwitch
-                  checked={Boolean(props.permCalendar)}
-                  label="OSカレンダー連携"
-                  onToggle={props.onToggleCalendar}
-                />
-              </div>
-            )}
-          </div>
-        </div>
+        <MyPageSettingsSection
+          settings={props}
+          effectiveSharingDisplay={effectiveSharingDisplay}
+          campusName={myPageCampusName}
+          timed={timed}
+          onLocationSwitchPress={timed.handleLocationSwitchPress}
+          cacheClearedNotice={cacheClearedNotice}
+          onClearCache={() => {
+            clearPrivateChatMediaUrlCache();
+            setCacheClearedNotice(true);
+            window.setTimeout(() => setCacheClearedNotice(false), 2200);
+          }}
+          onOpenPushSettings={() => setShowPushSettings(true)}
+        />
 
         <MyPageMenuSection
           uni={props.uni}
