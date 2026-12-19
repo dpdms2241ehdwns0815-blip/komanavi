@@ -1,5 +1,6 @@
 'use client';
 
+import { CampusGroupDetailOverlay } from './CampusGroupDetailOverlay';
 import { GroupScheduleField } from './GroupScheduleField';
 import { GroupAvatarTile } from './GroupAvatarTile';
 import { ChatMessageContextMenu, type ChatContextMenuAction } from '@/components/chat/ChatMessageContextMenu';
@@ -12,12 +13,8 @@ import { ChatPhotoLightbox } from '@/components/chat/ChatPhotoLightbox';
 import { GROUP_TOPICS, MANNER_FEEDBACK_OPTIONS, MIN_MIXED_GENDER_GROUP_MEMBERS, isGroupAutoArchived, type CampusGroupCategory, type ClubMemberRole } from '@/lib/campusGroups';
 import { processChatWallpaperFile, saveChatWallpaper } from '@/lib/chatWallpaper';
 import { CircleBadgePicker } from '@/components/koma/CircleBadgePicker';
-import { ClubDetailView } from '@/components/koma/ClubDetailView';
-import { ClubManagerModal } from '@/components/koma/ClubManagerModal';
 import { ScheduleFormFields } from '@/components/koma/ScheduleFormFields';
-import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
 import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
-import { campusGroupError, reportCampusGroup } from '@/lib/campusGroupService';
 import { getUniversityId, submitChatSafetyReport } from '@/lib/komanaviService';
 import { blockAuthorRemote } from '@/lib/liveSocialService';
 import { AppIcon } from '@/components/AppIcon';
@@ -1218,122 +1215,18 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
       )}
       {scope === 'late' && (
         <>
-      {/* Slim 3-Section Club Home / Detail View */}
-      {detailRoom && (
-        <ModalPortal>
-          <ClubDetailView
-            room={detailRoom}
-            myName={myName}
-            myFaculty={myFaculty}
-            myYear={myYear}
-            myDoodleIdx={myDoodleIdx}
-            myAvatarUrl={myAvatarUrl}
-            isManager={isClubManager(detailRoom)}
-            hasPendingRequest={(detailRoom.pendingRequests ?? []).some(
-              (r: any) => (remoteUserId && r.userId === remoteUserId) || r.name === (myName.trim() || 'あなた')
-            )}
-            canShare={canShare}
-            onBack={() => setDetailRoomId(null)}
-            onOpenChat={() => openRoomChat(detailRoom)}
-            onRequestJoin={() => handleDirectJoin(detailRoom)}
-            onLeaveClub={() =>
-              setPendingConfirm({
-                title: 'グループから退出しますか？',
-                message: `「${detailRoom.title}」から退出します。あとから再参加できます。`,
-                confirmLabel: '退出する',
-                danger: true,
-                onConfirm: () => {
-                  setPendingConfirm(null);
-                  handleLeaveRoom(detailRoom.id);
-                },
-              })
-            }
-            onOpenManager={() => setManagerRoomId(detailRoom.id)}
-            onToggleInterest={() => handleToggleClubInterest(detailRoom)}
-            onShareClub={() => requestShareGroupInvite(detailRoom)}
-            onReportClub={() => {
-              const targetId = detailRoom.id;
-              setReportedGroupIds((prev: any) => (prev.includes(targetId) ? prev : [...prev, targetId]));
-              setDetailRoomId(null);
-              if (remoteUserId && isRemoteGroupUuid(targetId)) {
-                void reportCampusGroup(targetId)
-                  .then((res) => {
-                    setRemoteGroups((prev: any) =>
-                      prev.map((r: any) =>
-                        r.id === targetId
-                          ? { ...r, reportCount: res.reportCount, isBlinded: res.isBlinded }
-                          : r
-                      )
-                    );
-                    onToast?.(
-                      res.isBlinded
-                        ? '通報が3件に達したため、この募集を非表示にしました。'
-                        : 'この募集を通報しました。運営が確認します。'
-                    );
-                  })
-                  .catch((err) => {
-                    setReportedGroupIds((prev: any) => prev.filter((id: any) => id !== targetId));
-                    onToast?.(campusGroupError(err));
-                  });
-              } else {
-                onToast?.('この募集を通報しました。');
-              }
-            }}
-            onCreateSchedule={(input) => handleCreateScheduleOrLightning(detailRoom, input, true)}
-            onToggleJoinSchedule={(scheduleId) => handleToggleJoinSchedule(detailRoom, scheduleId)}
-            onToggleEndSchedule={(scheduleId) => handleToggleEndSchedule(detailRoom, scheduleId)}
-            onOpenMemberProfile={onOpenMemberProfile}
-            onRefresh={manualRefreshGroups}
-          />
-        </ModalPortal>
-      )}
-
-      {/* Manager Control Console Modal (Strictly Manager-Only) */}
-      {managerRoom && isClubManager(managerRoom) && (
-        <ClubManagerModal
-          room={managerRoom}
-          myUserId={remoteUserId ?? undefined}
-          myName={myName}
-          myDoodleIdx={myDoodleIdx}
-          myAvatarUrl={myAvatarUrl}
-          saving={saving}
-          coverUploading={roomCoverUploading}
-          coverError={roomCoverError}
-          onClose={() => {
-            setRoomCoverError(null);
-            setManagerRoomId(null);
-          }}
-          onSaveSettings={(patch) => handleSaveManagerSettings(managerRoom, patch)}
-          onUpdateCoverFile={(file) => handleUpdateRoomCover(managerRoom, file)}
-          onChangeMemberRole={(memberId, role) => handleChangeMemberRole(managerRoom, memberId, role)}
-          onRemoveMember={(memberId) => handleRemoveMember(managerRoom, memberId)}
-          onApproveJoinRequest={(reqId) => handleApproveJoinRequest(managerRoom, reqId)}
-          onRejectJoinRequest={(reqId) => handleRejectJoinRequest(managerRoom, reqId)}
-          onArchiveClub={() => handleArchiveClub(managerRoom)}
-          onDeleteClub={() => handleDeleteClub(managerRoom)}
-        />
-      )}
-
-      {pendingConfirm && (
-        <ConfirmDialog
-          open
-          title={pendingConfirm.title}
-          message={pendingConfirm.message}
-          confirmLabel={pendingConfirm.confirmLabel}
-          danger={pendingConfirm.danger}
-          onCancel={() => setPendingConfirm(null)}
-          onConfirm={pendingConfirm.onConfirm}
-        />
-      )}
-
-      {imagePreviewTask && (
-        <ImageUploadPreviewModal
-          files={imagePreviewTask.files}
-          options={imagePreviewTask.options}
-          onConfirm={confirmImagePreview}
-          onCancel={closeImagePreview}
-        />
-      )}
+          <CampusGroupDetailOverlay values={values} />
+          {pendingConfirm && (
+            <ConfirmDialog
+              open
+              title={pendingConfirm.title}
+              message={pendingConfirm.message}
+              confirmLabel={pendingConfirm.confirmLabel}
+              danger={pendingConfirm.danger}
+              onCancel={() => setPendingConfirm(null)}
+              onConfirm={pendingConfirm.onConfirm}
+            />
+          )}
         </>
       )}
     </>
