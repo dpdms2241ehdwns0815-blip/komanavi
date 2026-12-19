@@ -254,7 +254,7 @@ test('5. Client services fix official_accounts table typo, course_status sync, R
   const msgChapter = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
   assert.ok(msgChapter.includes('onApplyNoticeToTimetable={'));
 
-  const richChat = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const richChat = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatMessageItem.tsx'), 'utf8');
   assert.ok(richChat.includes('時間割に反映'));
 
   const adminPage = fs.readFileSync(path.join(repoRoot, 'src/app/admin/page.tsx'), 'utf8');

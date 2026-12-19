@@ -95,7 +95,7 @@ test('3. All chat views & seed threads wire createdAtIso, tabular-nums, dividers
   const hookSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/useChatFloatingDate.ts'), 'utf8');
 
   assert.ok(groupSrc.includes('<CampusGroupChatRoomView'));
-  for (const src of [richSrc, `${groupSrc}\n${groupRoomViewSrc}`]) {
+  for (const src of [`${richSrc}\n${fs.readFileSync(path.join(repoRoot, 'src/components/RichChatMessageItem.tsx'), 'utf8')}`, `${groupSrc}\n${groupRoomViewSrc}`]) {
     assert.ok(src.includes('ChatFloatingDatePill'));
     assert.ok(src.includes('ChatInlineDateDivider'));
     assert.ok(src.includes('formatChatBubbleTime('));

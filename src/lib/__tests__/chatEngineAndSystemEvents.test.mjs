@@ -255,6 +255,6 @@ test('chat message search normalizes NFKC width/case across rooms and preserves 
   assert.ok(richSrc.includes('lastUserScrollGestureAtRef'));
   assert.ok(richSrc.includes('onLoadCapture={() => {'));
   assert.ok(richSrc.includes('repinBottomIfPinned'));
-  assert.ok(richSrc.includes('renderHighlightedChatText'));
+  assert.ok(fs.readFileSync(path.join(repoRoot, 'src/components/RichChatMessageItem.tsx'), 'utf8').includes('renderHighlightedChatText'));
   assert.ok(msgSrc.includes('findGlobalMessageSearchHits') && msgSrc.includes('initialJumpMessageId={'));
 });

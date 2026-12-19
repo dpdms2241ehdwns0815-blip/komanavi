@@ -34,7 +34,7 @@ test('Android FileSaverPlugin, MainActivity DownloadListener, and JS save bridge
   const nativeTs = fs.readFileSync(path.join(repoRoot, 'src/lib/native.ts'), 'utf8');
   assert.ok(nativeTs.includes('saveTextOrBlobFile'));
 
-  const richChat = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const richChat = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatMessageItem.tsx'), 'utf8');
   assert.ok(richChat.includes('saveMediaUrlFile'));
 
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');

@@ -39,8 +39,9 @@ test('KakaoTalk-style expired chat media state is wired from client fetch 404 to
   const clientSrc = read('src/lib/media/mediaUploadClient.ts');
   const hookSrc = read('src/hooks/useResolvedChatMediaUrls.ts');
   const bubbleSrc = read('src/components/chat/ChatUploadingPhotoBubble.tsx');
-  const threadSrc = read('src/components/RichChatThreadView.tsx');
+  const threadSrc = read('src/components/RichChatThreadView.tsx') + read('src/components/RichChatMessageItem.tsx');
 
+  assert.match(read('src/components/RichChatThreadView.tsx'), /<RichChatMessageItem/);
   assert.match(clientSrc, /export function isPrivateChatMediaExpired/);
   assert.match(clientSrc, /resp\.status === 404/);
   assert.match(hookSrc, /expiredMap/);

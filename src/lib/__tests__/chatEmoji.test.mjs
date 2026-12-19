@@ -72,7 +72,7 @@ test('chat emoji picker and outside-dismiss contracts hold across DM, open chat,
   assert.match(richChatSrc, /useDismissOnOutside\(spotDrawerOpen/);
   assert.match(richChatSrc, /useDismissOnOutside\(Boolean\(contextMenuMsgId\)/);
   assert.match(richChatSrc, /longPressTriggeredRef\.current = true/);
-  assert.match(richChatSrc, /isStandaloneEmojiMessage\(m\.text\)/);
+  assert.match(fs.readFileSync(path.join(repoRoot, 'src/components/RichChatMessageItem.tsx'), 'utf8'), /isStandaloneEmojiMessage\(m\.text\)/);
 
   // OpenChat: swipeable picker, context menu outside-dismiss + scroll click dismiss, bubbleless jumbo emoji
   assert.match(openChatSrc, /<ChatEmojiPicker/);
