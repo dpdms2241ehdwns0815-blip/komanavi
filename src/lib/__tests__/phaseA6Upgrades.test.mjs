@@ -529,7 +529,8 @@ test('Task 4: 120fps Graceful Motion Tokens, 0 transition-all / 0 backdrop-blur 
   assert.match(globalsCss, /animation: tutorialChapterSweep [\d.]+ms/);
 
   const tutorialOverlaySrc = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
-  assert.ok(tutorialOverlaySrc.includes('tutorial-ring-static') && tutorialOverlaySrc.includes('tutorial-ring-halo'));
+  const tutorialRendererSrc = fs.readFileSync(path.join(repoRoot, 'src/components/tutorial/TutorialStepRenderer.tsx'), 'utf8');
+  assert.ok(tutorialRendererSrc.includes('tutorial-ring-static') && tutorialRendererSrc.includes('tutorial-ring-halo'));
   assert.ok(tutorialOverlaySrc.includes('waitRectStable') && tutorialOverlaySrc.includes('ResizeObserver'));
 
   const importModalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableImportModal.tsx'), 'utf8');

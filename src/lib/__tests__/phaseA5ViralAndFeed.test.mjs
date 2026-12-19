@@ -284,16 +284,18 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.equal(chatView.includes("replyPreview: replyTarget?.text || (replyTarget?.fileName ? `[ファイル] ${replyTarget.fileName}` : 'メディア')"), false);
 
   const tutorialOverlay = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
-  assert.ok(tutorialOverlay.includes('tutorial-fade-layer') && tutorialOverlay.includes('requestAnimationFrame(measure)'), 'Tutorial spotlight geometry updates once per frame');
-  assert.equal(tutorialOverlay.includes('ここをタップ'), false, 'Tap pill badge ここをタップ must be removed');
-  assert.equal(tutorialOverlay.includes('tutorial-aura-glow'), false, 'Spotlight halo glow must be removed');
-  assert.ok(tutorialOverlay.includes('tutorial-ring-static') && tutorialOverlay.includes('tutorial-ring-halo'), 'Crisp spotlight ring and halo must remain active');
-  assert.ok(tutorialOverlay.includes('tutorial-next-bounce'), 'Tutorial must keep Next button indicator');
-  assert.ok(tutorialOverlay.includes('home_board_sort') && tutorialOverlay.includes('SequentialLineReveal') && tutorialOverlay.includes('onBlockPointerOrClick') && tutorialOverlay.includes('tutorial-import-sample-read'), 'Tutorial must keep guided input and a separate sample reading action');
-  assert.equal(tutorialOverlay.includes('tutorial-spotlight-morph'), false, 'Slide/morph transition must be completely removed');
+  const tutorialRenderer = fs.readFileSync(path.join(repoRoot, 'src/components/tutorial/TutorialStepRenderer.tsx'), 'utf8');
+  const tutorialSource = `${tutorialOverlay}\n${tutorialRenderer}`;
+  assert.ok(tutorialSource.includes('tutorial-fade-layer') && tutorialSource.includes('requestAnimationFrame(measure)'), 'Tutorial spotlight geometry updates once per frame');
+  assert.equal(tutorialSource.includes('ここをタップ'), false, 'Tap pill badge ここをタップ must be removed');
+  assert.equal(tutorialSource.includes('tutorial-aura-glow'), false, 'Spotlight halo glow must be removed');
+  assert.ok(tutorialSource.includes('tutorial-ring-static') && tutorialSource.includes('tutorial-ring-halo'), 'Crisp spotlight ring and halo must remain active');
+  assert.ok(tutorialSource.includes('tutorial-next-bounce'), 'Tutorial must keep Next button indicator');
+  assert.ok(tutorialSource.includes('home_board_sort') && tutorialSource.includes('SequentialLineReveal') && tutorialSource.includes('onBlockPointerOrClick') && tutorialSource.includes('tutorial-import-sample-read'), 'Tutorial must keep guided input and a separate sample reading action');
+  assert.equal(tutorialSource.includes('tutorial-spotlight-morph'), false, 'Slide/morph transition must be completely removed');
   assert.ok(tutorialOverlay.includes("behavior: 'smooth'"), 'Tutorial scroll alignment must use smooth animated scrolling');
   assert.ok(tutorialOverlay.includes('KOMA_POST_ONBOARDING_STEPS'), 'Post-onboarding KomaTomo interactive tour must exist');
-  assert.equal(tutorialOverlay.includes('bg-[#FFFFFF]/96'), false, 'Tutorial popups must be solid opaque white');
+  assert.equal(tutorialSource.includes('bg-[#FFFFFF]/96'), false, 'Tutorial popups must be solid opaque white');
   assert.ok(wizard.includes('JAPAN_ARCHIPELAGO_AREAS'), 'Step 5 must arrange areas in Japan Archipelago spatial layout');
   assert.ok(wizard.includes("id: 'overseas'") && wizard.includes('中国') && wizard.includes('韓国') && wizard.includes('アメリカ') && wizard.includes('ベトナム') && wizard.includes('オーストラリア'), 'Step 5 must include dedicated Overseas area button with 10 countries');
   assert.equal(wizard.includes('bg-[#ECFDF5]'), false, 'Wizard completion/auth badges must not use green');

@@ -43,10 +43,11 @@ test('tutorial timetable recovery opens the local course without persisting prac
 
 test('tutorial overlay prevents input swallow, layout thrash, and chapter-change cancel', () => {
   const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
+  const renderer = readFileSync(new URL('../../components/tutorial/TutorialStepRenderer.tsx', import.meta.url), 'utf8');
   assert.match(overlay, /ev\.type === 'touchmove' && canTapTarget && el\.closest/);
   assert.match(overlay, /if \(stepTargetChanged\) \{[\s\S]*?cancelPopOut\(\)/);
-  assert.match(overlay, /transform: `translate3d\(0, \$\{-clampedBottom\}px, 0\)`/);
-  assert.doesNotMatch(overlay, /transition:\s*'bottom /);
+  assert.match(renderer, /transform: `translate3d\(0, \$\{-clampedBottom\}px, 0\)`/);
+  assert.doesNotMatch(renderer, /transition:\s*'bottom /);
 });
 
 test('tutorial spotlight layering, single-target pins, KomaTomo chrome dedup, and writable DM fallback stay intact', () => {
@@ -76,6 +77,7 @@ test('tutorial preserves smooth chapter slide, delayed cross-chapter recovery, 3
   const overlays = readFileSync(new URL('../../components/AppOverlaysHost.tsx', import.meta.url), 'utf8');
   const workspaceSync = readFileSync(new URL('../../hooks/useWorkspaceSync.ts', import.meta.url), 'utf8');
   const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
+  const renderer = readFileSync(new URL('../../components/tutorial/TutorialStepRenderer.tsx', import.meta.url), 'utf8');
   const timetableParent = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');
   const timetableOverlays = readFileSync(new URL('../../components/timetable/TimetableOverlays.tsx', import.meta.url), 'utf8');
   const courseDetail = readFileSync(new URL('../../components/timetable/CourseDetailOverlay.tsx', import.meta.url), 'utf8');
@@ -99,18 +101,18 @@ test('tutorial preserves smooth chapter slide, delayed cross-chapter recovery, 3
 
   // Smooth spotlight focus scrim, chapter arrival pill, stable HUD dock, and 120Hz time-based stability
   assert.match(overlay, /tutorial-chapter-pill/);
-  assert.match(overlay, /tutorial-spot-leave/);
-  assert.match(overlay, /key="tutorial-hud-dock"/);
+  assert.match(renderer, /tutorial-spot-leave/);
+  assert.match(renderer, /key="tutorial-hud-dock"/);
   assert.match(overlay, /motionStartedAt/);
 
   // Real dark scrim panel (never invalid Tailwind /24), boxRef click safety (never aborted by rect changes),
   // per-subaction scrim/ring keys, sub-target aware recovery, and tutorial-safe remote sync guards
-  assert.match(overlay, /tutorial-scrim-panel/);
-  assert.doesNotMatch(overlay, /bg-\[#191F28\]\/24/);
-  assert.match(overlay, /key=\{`scrim:\$\{step\.id\}:\$\{displayedSubIdx\}:\$\{activeTargetId\}`\}/);
-  assert.match(overlay, /key=\{`spot:\$\{step\.id\}:\$\{displayedSubIdx\}:\$\{activeTargetId\}`\}/);
+  assert.match(renderer, /tutorial-scrim-panel/);
+  assert.doesNotMatch(renderer, /bg-\[#191F28\]\/24/);
+  assert.match(renderer, /key=\{`scrim:\$\{step\.id\}:\$\{displayedSubIdx\}:\$\{activeTargetId\}`\}/);
+  assert.match(renderer, /key=\{`spot:\$\{step\.id\}:\$\{displayedSubIdx\}:\$\{activeTargetId\}`\}/);
   assert.match(overlay, /boxRef\.current = box/);
-  assert.match(overlay, /onRecoverStepContext\(step\.id, activeTargetId\)/);
+  assert.match(renderer, /onRecoverStepContext\(step\.id, activeTargetId\)/);
   assert.match(timetable, /targetId === 'tutorial-prof-profile-btn'/);
   assert.match(page, /useWorkspaceSync\(/);
   assert.match(workspaceSync, /if \((?:p\.|cur\.|afterMig\.)?tutorialLiveRef\.current\) \{\s*(?:p\.|cur\.|afterMig\.)?tutorialDeferredSyncRef\.current = true;/);
