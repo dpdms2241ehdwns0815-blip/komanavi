@@ -81,7 +81,7 @@ function getUniNameFromId(uniId: string): string {
   return UNIVERSITIES.find((u) => u.id === uniId)?.name ?? uniId;
 }
 
-export interface AdminNoticeSectionProps {
+export interface AdminNotificationSectionProps {
   isActive: boolean;
   selectedUniversityId: string;
   hasLiveJwt: boolean;
@@ -91,7 +91,7 @@ export interface AdminNoticeSectionProps {
   registerReload: (reload: () => Promise<void>) => void;
 }
 
-export default function AdminNoticeSection({
+export function AdminNotificationSection({
   isActive,
   selectedUniversityId,
   hasLiveJwt,
@@ -99,7 +99,7 @@ export default function AdminNoticeSection({
   showSuccess,
   onCountChange,
   registerReload,
-}: AdminNoticeSectionProps) {
+}: AdminNotificationSectionProps) {
   // Live Notices
   const [noticeRows, setNoticeRows] = useState<AdminNoticeRow[]>([]);
   const [cancelNoticeRows, setCancelNoticeRows] = useState<AdminCancelNoticeRow[]>([]);

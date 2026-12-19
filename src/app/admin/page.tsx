@@ -30,7 +30,7 @@ import {
 } from '@/lib/freshmanAdmission';
 import type { FreshmanAdmissionVerificationRow, SupportTicketItem } from '@/types/komanavi';
 import AdminUserSection from '@/components/admin/AdminUserSection';
-import AdminNoticeSection from '@/components/admin/AdminNoticeSection';
+import { AdminNotificationSection } from './AdminNotificationSection';
 import AdminContentSection from './AdminContentSection';
 import AdminStatsSection, { type AdminOverviewMetrics } from './AdminStatsSection';
 import AdminSystemSection, { type CrawlHealthRow, type CircuitBreakerRow, type SecurityAuditRow } from './AdminSystemSection';
@@ -1643,7 +1643,7 @@ export default function AdminDashboardPage() {
           {/* SLIDE 3: NOTICES BROADCAST + SYSTEM / CRAWLER HEALTH */}
           <section style={{ touchAction: 'pan-y' }} className="w-[25%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar">
             <div className="max-w-[1280px] mx-auto px-3 sm:px-6 py-4 pb-16 space-y-4">
-              <AdminNoticeSection
+              <AdminNotificationSection
                 isActive={activeTab === 'notices'}
                 selectedUniversityId={selectedAdminUniId}
                 hasLiveJwt={hasLiveJwt}
@@ -1652,7 +1652,6 @@ export default function AdminDashboardPage() {
                 onCountChange={setNoticeCount}
                 registerReload={registerNoticeReload}
               />
-
               <AdminSystemSection
                 circuitBreakers={circuitBreakers}
                 crawlLogs={crawlLogs}
