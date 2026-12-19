@@ -35,6 +35,7 @@ import type { LegalDocTab } from '@/data/legalDocuments';
 import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { UserAvatar, isDefaultDoodleAssetUrl } from '@/components/UserAvatar';
+import { MyPageDoodlePicker, MyPageProfileEditOverlay } from '@/components/MyPageProfileEditOverlay';
 import { AppIcon } from '@/components/AppIcon';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import {
@@ -55,7 +56,6 @@ import {
   type VerificationTier,
 } from '@/types/komanavi';
 import { AppHeader } from '@/components/ui/AppHeader';
-import { ProfileEditForm } from '@/components/mypage/ProfileEditForm';
 import {
   formatLocationRadiusLabel,
   useTimedLocationShareController,
@@ -597,18 +597,18 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
     onRequireAuthGate: props.onRequireAuthGate,
   });
 
-  useSystemBarOverride(
-    true,
-    { topColor: '#F2F4F6', bottomColor: '#F2F4F6' },
-    { topColor: '#141720', bottomColor: '#141720' }
-  );
-
   const {
     imagePreviewTask,
     openImagePreview,
     closeImagePreview,
     confirmImagePreview,
   } = useImageUploadPreview((msg) => setPhotoUploadError(msg));
+
+  useSystemBarOverride(
+    true,
+    { topColor: '#F2F4F6', bottomColor: '#F2F4F6' },
+    { topColor: '#141720', bottomColor: '#141720' }
+  );
 
   useSystemBarOverride(
     showQrModal,
@@ -728,8 +728,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             onClick={() => props.onOpenAcJpUpgrade?.()}
           />
         )}
-        {/* Profile Student ID Hero Card (Toss Aurora + Crisp White Form Section) */}
-        <ProfileEditForm
+        <MyPageProfileEditOverlay
           uni={props.uni}
           email={props.email}
           isAdminUser={props.isAdminUser}
@@ -750,10 +749,10 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           onOpenRank={props.onOpenRank}
           onRollRandomDoodle={props.onRollRandomDoodle}
           onRemovePhoto={props.onRemovePhoto}
+          onOpenAvatar={() => setAvatarLightboxOpen(true)}
           onChangeFaculty={props.onChangeFaculty}
           onChangeYear={props.onChangeYear}
           onChangeGuestProfileMeta={props.onChangeGuestProfileMeta}
-          onOpenAvatar={() => setAvatarLightboxOpen(true)}
           onOpenQr={() => {
             setQrScanStatus(null);
             setQrLinkBoxOpen(false);
@@ -875,48 +874,12 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           )}
         </div>
 
-        {/* Doodle Avatars */}
-        <div className="kn-section-card w-full min-w-0 max-w-full box-border p-4">
-          <div className="flex w-full min-w-0 max-w-full items-center justify-between gap-2 mb-2.5">
-            <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-              <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">イラストアイコン · No.01〜No.35</div>
-              <div className="text-[11px] text-[var(--kn-text-secondary)]">
-                現在: {props.customPhotoUrl ? 'アップロード写真' : `No.${curDoodle.no} ${curDoodle.name}`}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={props.onRollRandomDoodle}
-              className="shrink-0 px-2 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] smooth-tap"
-            >
-              ランダム切替
-            </button>
-          </div>
-          <div className="w-full min-w-0 max-w-full max-h-[210px] overflow-x-hidden overflow-y-auto no-scrollbar pr-0.5">
-            <div className="grid w-full min-w-0 max-w-full grid-cols-5 gap-1.5">
-              {DOODLE_LIST.map((d, idx) => {
-                const isSel = !props.customPhotoUrl && props.doodleIdx === idx;
-                return (
-                  <button
-                    key={d.no}
-                    type="button"
-                    onClick={() => props.onSelectDoodle(idx)}
-                    className={`w-full min-w-0 max-w-full p-1 rounded-xl border flex flex-col items-center transition-colors ${
-                      isSel
-                        ? 'border-[var(--kn-brand)] border-[1.5px] bg-[var(--kn-surface)]'
-                        : 'border-transparent bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)]'
-                    }`}
-                  >
-                    <UserAvatar doodleIdx={idx} sizeClass="w-9 h-9" />
-                    <span className={`font-num text-[11px] mt-0.5 ${isSel ? 'font-bold text-[var(--kn-text-primary)]' : 'text-[var(--kn-text-secondary)]'}`}>
-                      No.{d.no}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+        <MyPageDoodlePicker
+          doodleIdx={props.doodleIdx}
+          customPhotoUrl={props.customPhotoUrl}
+          onRollRandomDoodle={props.onRollRandomDoodle}
+          onSelectDoodle={props.onSelectDoodle}
+        />
 
         <ReviewBoostBanner status={loadLocalReviewRewardStatus()} />
 
