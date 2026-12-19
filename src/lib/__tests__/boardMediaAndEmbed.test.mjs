@@ -197,7 +197,7 @@ test('Board media lifecycle & feed thumbnail optimization contracts hold', () =>
   assert.match(homeSrcParent, /<BoardOverlays\b/);
   const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8') + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardPostCreateOverlay.tsx'), 'utf8');
   const mediaCompSrc = fs.readFileSync(path.join(repoRoot, 'src/components/BoardMediaComponents.tsx'), 'utf8');
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const boardHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useBoardAndSafetyActions.ts'), 'utf8');
 
   assert.ok(homeSrc.includes('deferConfirm: true'), 'compose upload must defer confirm until publish');

@@ -9,7 +9,7 @@ const repoRoot = path.resolve(import.meta.dirname, '../../..');
 const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), 'utf8');
 
 test('tutorial exit returns to Home tab (chapter 0) for both completed and skipped flows', () => {
-  const page = read('src/app/page.tsx');
+  const page = read('src/app/page.tsx') + read('src/components/home/HomePageContent.tsx');
   const tutorialFlow = read('src/components/useTutorialFlow.ts');
   assert.match(page, /endTutorialTour,\s*\} = useTutorialFlow\(/);
   const tourFn = tutorialFlow.match(/const endTutorialTour = \(completed: boolean\) => \{[\s\S]*?\n  \};/)?.[0] ?? '';
@@ -19,7 +19,7 @@ test('tutorial exit returns to Home tab (chapter 0) for both completed and skipp
 });
 
 test('runtime chat hydration filters out seeded demo talks and QA ambient fake threads', () => {
-  const page = read('src/app/page.tsx');
+  const page = read('src/app/page.tsx') + read('src/components/home/HomePageContent.tsx');
   const ambient = read('src/hooks/useQaAmbientSimulation.ts');
   assert.equal(page.includes('getInitialDemoDmThreads(true)'), false);
   assert.equal(ambient.includes('dm_ai_'), false);
@@ -79,7 +79,7 @@ test('MapChapter displays friend status message bubble, message button, and enab
   const chapter = read('src/components/MapChapter.tsx');
   assert.ok(chapter.includes('<MapCanvas'), 'MapChapter must render MapCanvas');
   const map = `${chapter}\n${read('src/components/map/MapCanvas.tsx')}`;
-  const page = read('src/app/page.tsx');
+  const page = read('src/app/page.tsx') + read('src/components/home/HomePageContent.tsx');
 
   assert.ok(page.includes('friendNotes: friendNotes,'));
   assert.ok(map.includes('pinStatusMessage'));

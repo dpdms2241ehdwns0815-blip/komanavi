@@ -213,7 +213,7 @@ test('DB migration, Edge Functions, UI, Admin Dashboard, and Legal Docs fulfill 
   const myPageAccountSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageAccountSection.tsx'), 'utf8');
   const myPageMenuSrc = fs.readFileSync(path.join(repoRoot, 'src/components/mypage/MyPageMenuSection.tsx'), 'utf8');
   const adminPageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/admin/page.tsx'), 'utf8');
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
 
   // 1. DB migration contracts

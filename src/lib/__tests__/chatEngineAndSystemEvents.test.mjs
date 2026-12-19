@@ -173,7 +173,7 @@ test('DM, KomaTomo, Open Chat, and Supabase SQL wire realtime, remote system eve
   assert.ok(workspaceSvcSrc.includes("table: 'chat_invitations'"));
   assert.match(dmChatSvcSrc, /table: 'messages', filter: `room_id=eq\.\$\{roomId\}`/);
 
-  const appSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const chatActionsSrc = fs.readFileSync(
     path.join(repoRoot, 'src/hooks/useChatAndKomaActions.ts'),
     'utf8'

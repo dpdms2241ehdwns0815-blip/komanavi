@@ -218,7 +218,7 @@ test('5. Timetable remote persistence resolves missing planIds, sanitizes constr
     'replaceRemoteTimetablePlanAtomic must include direct authenticated RLS fallback if RPC fails'
   );
 
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const timetableActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useTimetableActions.ts'), 'utf8');
   assert.ok(pageSrc.includes('useTimetableActions('));
   const replaceIdx = timetableActionsSrc.indexOf('const handleReplaceActivePlanCourses');

@@ -83,7 +83,7 @@ test('Android, iOS, and Next shell bridges wire per-chapter top/bottom system ba
   assert.ok(appDelegate.includes('body["topColor"]'));
   assert.ok(appDelegate.includes('body["bottomColor"]'));
 
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   assert.ok(pageSrc.includes('resolveChapterSystemBarTheme'));
   assert.ok(pageSrc.includes('setBaseSystemBarTheme'));
 

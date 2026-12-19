@@ -195,7 +195,7 @@ test('Guest tutorial curation, pastel badges, matte-black CTAs, and post-tutoria
   assert.equal(komaSrc.includes('同性空きコマメイト'), false, 'removes 同性空きコマメイト from KomaTomoChapter');
   assert.equal(tutorialSrc.includes('同性空きコマメイト'), false, 'removes 同性空きコマメイト from TutorialOverlay');
 
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
   const authHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAuthSession.ts'), 'utf8');
   const enterGuestStart = authHookSrc.indexOf('const handleEnterGuest = useCallback(');

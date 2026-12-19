@@ -72,7 +72,7 @@ test('MapChapter, MyPageOverlay, and page.tsx share TimedLocationShareModal, Pro
   const controller = read('src/hooks/useTimedLocationShareController.ts');
   const cleanupHook = read('src/hooks/useAccountCleanup.ts');
   const mapActions = read('src/hooks/useMapActions.ts');
-  const page = read('src/app/page.tsx');
+  const page = read('src/app/page.tsx') + read('src/components/home/HomePageContent.tsx');
 
   assert.ok(modal.includes('時間指定で位置を共有'));
   assert.ok(modal.includes('通知バーに表示され'));

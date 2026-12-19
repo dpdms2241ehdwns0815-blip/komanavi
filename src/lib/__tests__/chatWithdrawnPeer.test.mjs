@@ -40,7 +40,7 @@ test('Client services map missing/withdrawn peers to 退会済みユーザー an
   const workspaceSvc = read('src/lib/komanavi/workspaceService.ts');
   const dmChatSvc = read('src/lib/komanavi/dmChatService.ts');
   const liveSocialSvc = read('src/lib/liveSocialService.ts');
-  const pageSrc = read('src/app/page.tsx');
+  const pageSrc = read('src/app/page.tsx') + read('src/components/home/HomePageContent.tsx');
   const messagesSrc = read('src/components/MessagesChapter.tsx');
   const komaParentSrc = read('src/components/KomaTomoChapter.tsx');
   assert.match(komaParentSrc, /<KomaTomoOverlays\b/);

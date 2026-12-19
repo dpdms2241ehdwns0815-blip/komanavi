@@ -100,7 +100,7 @@ test('font bundle removal and debounced flush contracts are wired cleanly', () =
   assert.ok(cssSrc.includes('@fontsource-variable/noto-sans-jp/wght.css'));
   assert.ok(cssSrc.includes('@fontsource-variable/noto-serif-jp/wght.css'));
 
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const workspaceSyncSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useWorkspaceSync.ts'), 'utf8');
   assert.match(pageSrc, /useWorkspaceSync\(/);
   assert.match(pageSrc, /flushPendingPersistedState/);
@@ -286,7 +286,7 @@ test('computeVirtualWindow skips spacers below threshold and bounds DOM window f
 });
 
 test('tutorialStepMeta stays 1:1 with tutorial definitions and lazy chunks isolate TutorialOverlay/seed/composers', () => {
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
   assert.ok(!pageSrc.includes("from '@/data/seed'"), 'page.tsx must not statically import heavy seed arrays');
   assert.ok(pageSrc.includes('<AppOverlaysHost'), 'page.tsx must render the overlay host');

@@ -76,7 +76,7 @@ test('Patch 1: runAccountExitCleanup purges storage, chat caches, IndexedDB, wid
   assert.ok(removedKeys.includes('komanavi_widget_timetable_snapshot_v1'));
 
   // Verify all 3 exit paths (logout, delete_account, session_expired) and IndexedDB thumb store are wired
-  const pageSrc = fs.readFileSync(path.join(ROOT, 'src/app/page.tsx'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(ROOT, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(ROOT, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const cleanupHookSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/useAccountCleanup.ts'), 'utf8');
   const syncSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/useSupabaseSessionSync.ts'), 'utf8');
   const serviceSrc = fs.readFileSync(path.join(ROOT, 'src/lib/komanaviService.ts'), 'utf8');

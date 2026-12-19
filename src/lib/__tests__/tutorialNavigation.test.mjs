@@ -9,7 +9,7 @@ test('tutorial chapter effect follows the actual chapter even while the step sta
   assert.equal(getTutorialChapterDirection(0, 4), 'forward');
   assert.equal(getTutorialChapterDirection(4, 1), 'back');
 
-  const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8') + readFileSync(new URL('../../components/home/HomePageContent.tsx', import.meta.url), 'utf8');
   const overlays = readFileSync(new URL('../../components/AppOverlaysHost.tsx', import.meta.url), 'utf8');
   const coach = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
   assert.match(page, /<AppOverlaysHost/);
@@ -19,7 +19,7 @@ test('tutorial chapter effect follows the actual chapter even while the step sta
 });
 
 test('signup and replay share the mounted intro while device prompts wait for it to close', () => {
-  const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8') + readFileSync(new URL('../../components/home/HomePageContent.tsx', import.meta.url), 'utf8');
   const tutorialFlow = readFileSync(new URL('../../components/useTutorialFlow.ts', import.meta.url), 'utf8');
   const overlays = readFileSync(new URL('../../components/AppOverlaysHost.tsx', import.meta.url), 'utf8');
   const authHook = readFileSync(new URL('../../hooks/useAuthSession.ts', import.meta.url), 'utf8');
@@ -33,7 +33,7 @@ test('signup and replay share the mounted intro while device prompts wait for it
 });
 
 test('tutorial timetable recovery opens the local course without persisting practice actions', () => {
-  const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8') + readFileSync(new URL('../../components/home/HomePageContent.tsx', import.meta.url), 'utf8');
   const timetableActions = readFileSync(new URL('../../hooks/useTimetableActions.ts', import.meta.url), 'utf8');
   const timetable = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');
   assert.match(page, /useTimetableActions\(/);
@@ -53,7 +53,7 @@ test('tutorial overlay prevents input swallow, layout thrash, and chapter-change
 });
 
 test('tutorial spotlight layering, single-target pins, KomaTomo chrome dedup, and writable DM fallback stay intact', () => {
-  const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8') + readFileSync(new URL('../../components/home/HomePageContent.tsx', import.meta.url), 'utf8');
   const workspaceSync = readFileSync(new URL('../../hooks/useKomaSync.ts', import.meta.url), 'utf8');
   const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
   const komaParent = readFileSync(new URL('../../components/KomaTomoChapter.tsx', import.meta.url), 'utf8');
@@ -77,7 +77,7 @@ test('tutorial spotlight layering, single-target pins, KomaTomo chrome dedup, an
 
 test('tutorial preserves smooth chapter slide, delayed cross-chapter recovery, 3-tab targets, and 120Hz rect stability', () => {
   const swipe = readFileSync(new URL('../../hooks/useChapterSwipe.ts', import.meta.url), 'utf8');
-  const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../../app/page.tsx', import.meta.url), 'utf8') + readFileSync(new URL('../../components/home/HomePageContent.tsx', import.meta.url), 'utf8');
   const overlays = readFileSync(new URL('../../components/AppOverlaysHost.tsx', import.meta.url), 'utf8');
   const workspaceSync = readFileSync(new URL('../../hooks/useKomaSync.ts', import.meta.url), 'utf8');
   const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
