@@ -255,7 +255,7 @@ test('fetchRemoteWorkspace restores myKomaProfile from komatomo_profiles when lo
 test('page.tsx and KomaTomoChapter.tsx wire remote.myKomaProfile hydration, logout cleanup, and draft sync', () => {
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   const workspaceSyncSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useWorkspaceSync.ts'), 'utf8');
-  const chatActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatAndKomaActions.ts'), 'utf8');
+  const chatActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useKomaTomoActions.ts'), 'utf8');
   const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
 
   assert.match(pageSrc, /useWorkspaceSync\(/);

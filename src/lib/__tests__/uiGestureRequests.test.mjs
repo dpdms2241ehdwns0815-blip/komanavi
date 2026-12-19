@@ -125,7 +125,7 @@ test('Accepting a request preserves the sender and does not echo the text to the
     && node.initializer?.expression?.getText(pageTree) === 'handleStartKomaChat');
   assert.ok(pageAttr, 'page.tsx must wire onStartChat={handleStartKomaChat}');
 
-  const hookTree = ast('../../hooks/useChatAndKomaActions.ts');
+  const hookTree = ast('../../hooks/useKomaTomoActions.ts');
   const decl = findNode(hookTree, node => ts.isVariableDeclaration(node) && node.name.getText(hookTree) === 'handleStartKomaChat');
   const cbCall = decl && ts.isCallExpression(decl.initializer) ? decl.initializer : null;
   assert.ok(cbCall && cbCall.arguments.length >= 1, 'Expected useCallback initializer for handleStartKomaChat');
