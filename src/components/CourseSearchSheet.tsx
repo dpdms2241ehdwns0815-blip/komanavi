@@ -19,9 +19,8 @@ import {
 } from '@/lib/aiModelPolicy';
 import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
 import { AppIcon } from '@/components/AppIcon';
-import { CourseSearchResultItem } from '@/components/course/CourseSearchResultItem';
+import { CourseSearchResultsView } from '@/components/course/CourseSearchResultsView';
 import { CourseSearchFilterSection, type CourseFacultyScope, type CourseSortBy, type CourseV10Filter } from '@/components/course/CourseSearchFilterSection';
-import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { getUniversityId } from '@/lib/komanaviService';
 import { getSupportedUniversity } from '@/data/universities';
 import {
@@ -1142,111 +1141,10 @@ export function CourseSearchSheet({
               </div>
             )}
             {!activeCourse ? (
-              v10Loading && filtered.length === 0 ? (
-                <SkeletonLoader variant="search" />
-              ) : filtered.length === 0 && matchingProfessors.length === 0 ? (
-                <EmptyStateCard
-                  borderless
-                  emoji="🔍"
-                  title="一致する講義・教授がありません"
-                  action={
-                    <div className="flex flex-wrap items-center justify-center gap-2">
-                      {facultyScope === 'my_faculty' && studentFaculty && (
-                        <button
-                          type="button"
-                          onClick={() => setFacultyScope('all')}
-                          className="kn-btn-primary px-4 py-2 text-[12px] smooth-tap"
-                        >
-                          全学部の講義から探す ›
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (query.trim()) setManualTitle(query.trim());
-                          setManualOpen(true);
-                        }}
-                        className={`${facultyScope === 'my_faculty' && studentFaculty ? 'px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold' : 'kn-btn-primary px-4 py-2 text-[12px]'} smooth-tap`}
-                      >
-                        {query.trim() ? `「${query.trim()}」を手入力で追加 ›` : '手入力で追加 ›'}
-                      </button>
-                      {(query.trim() || tagFilter !== 'すべて' || v10Filter !== 'none') && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setQuery('');
-                            setTagFilter('すべて');
-                            setV10Filter('none');
-                          }}
-                          className="px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold smooth-tap"
-                        >
-                          検索をリセット
-                        </button>
-                      )}
-                    </div>
-                  }
-                />
-              ) : (
-                <>
-                  {matchingProfessors.length > 0 && (
-                    <div className="space-y-2">
-                      <div className="text-[11px] font-bold text-[var(--kn-text-secondary)] px-1">
-                        一致した教授プロフィール ({matchingProfessors.length}名)
-                      </div>
-                      {matchingProfessors.slice(0, 4).map((prof) => (
-                        <button
-                          key={prof.professorName}
-                          type="button"
-                          onClick={() => setProfProfileName(prof.professorName)}
-                          className="kn-section-card w-full text-left p-3.5 hover:bg-[#F9FAFB] transition-colors flex items-center justify-between gap-2 smooth-tap"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="crayon-purple-badge px-2 py-0.5 kn-tag">
-                                教授
-                              </span>
-                              <span className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">
-                                {prof.professorName}
-                              </span>
-                            </div>
-                            <div className="text-[12px] text-[var(--kn-text-secondary)] mt-0.5 truncate">
-                              担当{prof.courses.length}科目 · レビュー{prof.totalReviews}件 · {prof.defaultStyleTags.slice(0, 2).join(' · ') || '全科目集計済'}
-                            </div>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <div className="font-num text-[13px] font-bold text-[var(--kn-text-primary)]">
-                              {prof.avgOverall > 0 ? `★ ${prof.avgOverall.toFixed(1)}` : '未評価'}
-                            </div>
-                            <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">授業一覧 ›</div>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {filtered.slice(0, visibleLimit).map((item, idx) => (
-                    <CourseSearchResultItem
-                      key={item.courseCode}
-                      course={item}
-                      studentFaculty={studentFaculty}
-                      universityName={uni}
-                      isFirst={idx === 0}
-                      isSelected={selectedCode === item.courseCode}
-                      onSelect={setSelectedCode}
-                      onSelectProfessor={setProfProfileName}
-                    />
-                  ))}
-                  {filtered.length > visibleLimit && (
-                    <button
-                      type="button"
-                      onClick={() => setVisibleLimit((n) => n + 30)}
-                      className="kn-btn-secondary w-full py-2.5 text-[12px] smooth-tap"
-                    >
-                      さらに表示（残り {filtered.length - visibleLimit}件）
-                    </button>
-                  )}
-                </>
-              )
+              <>
+                {/* Empty state offers 全学部の講義から探す as a one-tap faculty-scope fallback. */}
+                <CourseSearchResultsView loading={v10Loading} filtered={filtered} matchingProfessors={matchingProfessors} facultyScope={facultyScope} onFacultyScopeChange={setFacultyScope} studentFaculty={studentFaculty} query={query} onQueryChange={setQuery} onSetManualTitle={setManualTitle} onSetManualOpen={() => setManualOpen(true)} tagFilterActive={tagFilter !== 'すべて'} onTagFilterReset={() => setTagFilter('すべて')} v10Filter={v10Filter} onV10FilterReset={() => setV10Filter('none')} visibleLimit={visibleLimit} onShowMore={() => setVisibleLimit((n) => n + 30)} universityName={uni} selectedCode={selectedCode} onSelectCourse={setSelectedCode} onSelectProfessor={setProfProfileName} />
+              </>
             ) : (
               <div className="space-y-3.5">
                 {/* Multi-Criteria Course Star Ratings + Clickable Professor Profile */}
