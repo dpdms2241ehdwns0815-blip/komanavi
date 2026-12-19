@@ -214,6 +214,7 @@ function mountSheet(name, { reduced = false, initialState = 'default' } = {}) {
   const motion = loadModule('../motionTokens.ts', globals);
   const hooks = loadModule('../useSwipeToClose.ts', globals, {
     react, '@/lib/motionTokens': motion,
+    '@/lib/swipeUtils': loadModule('../swipeUtils.ts', globals),
     '@/lib/edgeDragTouchGuard': loadModule('../edgeDragTouchGuard.ts', globals),
   });
   const sheet = new Element();

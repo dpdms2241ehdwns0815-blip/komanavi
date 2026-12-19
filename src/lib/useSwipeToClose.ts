@@ -4,6 +4,26 @@ import type React from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { attachEdgeDragTouchGuard } from '@/lib/edgeDragTouchGuard';
 import { EASE_GRACEFUL_IN, EASE_GRACEFUL_OUT, MOTION_DURATIONS_MS } from '@/lib/motionTokens';
+import {
+  BODY_EXPAND_SCROLL_TOLERANCE_PX,
+  DEFAULT_MAX_UP_PX,
+  HEADER_DRAG_DISTANCE_PX,
+  SWIPE_LOCK_DISTANCE_PX,
+  SWIPE_START_EDGE_PX,
+  classifySwipeLock,
+  expandableDragY,
+  isHorizontalHeaderDrag,
+  isUpwardSheetDrag,
+  isVerticalSheetDrag,
+  resolveDefaultCloseThresholdPx,
+  resolveExpandableSheetAction,
+  resolveFullscreenDirectClosePx,
+  resolveFlipStartY,
+  resolveMaxUpPx,
+  shouldCloseSwipe,
+  swipeVelocity,
+} from '@/lib/swipeUtils';
+import type { ExpandableSheetState } from '@/lib/swipeUtils';
 
 interface SwipeToCloseOptions {
   onClose: () => void;
@@ -124,7 +144,7 @@ export function useSwipeToClose({
       el.style.animation = 'none';
       el.style.transition = 'none';
       el.style.willChange = 'transform';
-    } else if (atTop || (allowHorizontalEdge && relX >= 0 && relX < 36)) {
+    } else if (atTop || (allowHorizontalEdge && relX >= 0 && relX < SWIPE_START_EDGE_PX)) {
       dragRef.current = {
         active: true,
         mode: atTop ? 'pulldown' : 'edgeswipe',
@@ -152,16 +172,17 @@ export function useSwipeToClose({
     const rawDy = y - d.sy;
 
     if (!d.locked) {
-      if (Math.hypot(rawDx, rawDy) < 12) return;
       const atTop = (scrollRef.current?.scrollTop ?? 0) <= 0;
-      if (atTop && rawDy > 0 && rawDy > Math.abs(rawDx) * 1.5) {
+      const lock = classifySwipeLock(rawDx, rawDy, atTop, allowHorizontalEdge, d.sx - d.cachedLeft);
+      if (lock === 'pending') return;
+      if (lock === 'pulldown') {
         d.mode = 'pulldown';
         d.locked = true;
         d.sy = y;
         el.style.animation = 'none';
         el.style.transition = 'none';
         el.style.willChange = 'transform';
-      } else if (allowHorizontalEdge && rawDx > 0 && rawDx > Math.abs(rawDy) * 1.5 && d.sx - d.cachedLeft < 44) {
+      } else if (lock === 'edgeswipe') {
         d.mode = 'edgeswipe';
         d.locked = true;
         d.sx = x;
@@ -192,21 +213,15 @@ export function useSwipeToClose({
 
     const mode = d.mode;
     const wasLocked = d.locked;
-    const elapsed = Math.max(1, Date.now() - d.startTime);
     const dy = d.dy;
     const dx = d.dx;
-    const velocityY = dy / elapsed;
-    const velocityX = dx / elapsed;
+    const endTime = Date.now();
 
     d.active = false;
     d.mode = null;
     d.locked = false;
 
-    const shouldClose =
-      !cancelled &&
-      wasLocked &&
-      ((mode === 'pulldown' && (dy > threshold || (dy > 42 && velocityY > 0.42))) ||
-        (mode === 'edgeswipe' && (dx > threshold || (dx > 42 && velocityX > 0.42))));
+    const shouldClose = shouldCloseSwipe(mode, wasLocked, cancelled, dx, dy, d.startTime, endTime, threshold);
 
     const reduceMotion =
       typeof window !== 'undefined' &&
@@ -285,27 +300,10 @@ export function useSwipeToClose({
   return { sheetRef, scrollRef, sheetHandlers, handleHandlers };
 }
 
-export type ExpandableSheetState = 'default' | 'fullscreen';
+export type { ExpandableSheetState } from '@/lib/swipeUtils';
 
-const SHEET_EXPAND_UP_THRESHOLD_PX = 36;
-const SHEET_COLLAPSE_DOWN_THRESHOLD_PX = 56;
-const SHEET_CLOSE_DOWN_THRESHOLD_PX = 76;
-const SHEET_FULLSCREEN_DIRECT_CLOSE_PX = 240;
-const SHEET_FLICK_VELOCITY_PX_MS = 0.36;
 const SHEET_SNAP_TRANSITION = `transform ${MOTION_DURATIONS_MS.popup}ms ${EASE_GRACEFUL_OUT}`;
 const SHEET_CLOSE_TRANSITION = `transform ${MOTION_DURATIONS_MS.exit}ms ${EASE_GRACEFUL_IN}`;
-
-function resolveDefaultCloseThresholdPx(sheetEl: HTMLElement | null): number {
-  const h = sheetEl?.getBoundingClientRect().height ?? 0;
-  if (!h || h <= 0) return SHEET_CLOSE_DOWN_THRESHOLD_PX;
-  return Math.min(SHEET_CLOSE_DOWN_THRESHOLD_PX, Math.max(48, Math.round(h * 0.22)));
-}
-
-function resolveFullscreenDirectClosePx(sheetEl: HTMLElement | null): number {
-  const h = sheetEl?.getBoundingClientRect().height ?? 0;
-  if (!h || h <= 0) return SHEET_FULLSCREEN_DIRECT_CLOSE_PX;
-  return Math.max(SHEET_FULLSCREEN_DIRECT_CLOSE_PX, Math.round(h * 0.42));
-}
 
 function getCurrentTranslateY(el: HTMLElement): number {
   if (typeof window === 'undefined') return 0;
@@ -399,7 +397,7 @@ export function useExpandableSheet({
     dy: 0,
     fingerDy: 0,
     startTime: 0,
-    maxUpPx: 140,
+    maxUpPx: DEFAULT_MAX_UP_PX,
   });
 
   const clearPendingAnimations = useCallback(() => {
@@ -518,7 +516,7 @@ export function useExpandableSheet({
     clearPendingAnimations();
 
     const nextH = el.getBoundingClientRect().height;
-    const startY = Math.round((nextH - prevH + dragDy) * 10) / 10;
+    const startY = resolveFlipStartY(nextH, prevH, dragDy);
 
     el.style.animation = 'none';
     el.style.transition = 'none';
@@ -615,7 +613,7 @@ export function useExpandableSheet({
       overlayRef.current?.getBoundingClientRect().height ??
       (typeof window !== 'undefined' ? window.innerHeight : 800);
     const sheetH = el.getBoundingClientRect().height;
-    const maxUpPx = Math.max(80, overlayH - sheetH);
+    const maxUpPx = resolveMaxUpPx(overlayH, sheetH);
 
     if (!startedOnControl) {
       clearPendingAnimations();
@@ -658,11 +656,11 @@ export function useExpandableSheet({
 
     const rawDx = e.clientX - d.sx;
     const fingerDy = e.clientY - d.sy;
-    if (!d.hasMoved && Math.hypot(rawDx, fingerDy) < 6) return;
+    if (!d.hasMoved && Math.hypot(rawDx, fingerDy) < HEADER_DRAG_DISTANCE_PX) return;
 
     if (!d.hasMoved) {
       // Yield horizontal swipes inside scrollable header tabs/chips so they never get hijacked
-      if (Math.abs(rawDx) > Math.abs(fingerDy) * 1.2) {
+      if (isHorizontalHeaderDrag(rawDx, fingerDy)) {
         d.active = false;
         d.source = null;
         d.locked = false;
@@ -693,14 +691,7 @@ export function useExpandableSheet({
     d.fingerDy = fingerDy;
 
     const rawY = d.baseY + fingerDy;
-    let nextY: number;
-    if (sheetStateRef.current === 'fullscreen') {
-      nextY = Math.max(0, rawY);
-    } else if (rawY < -d.maxUpPx) {
-      nextY = -d.maxUpPx + (rawY + d.maxUpPx) * 0.2;
-    } else {
-      nextY = rawY;
-    }
+    const nextY = expandableDragY(rawY, d.maxUpPx, sheetStateRef.current);
 
     d.dy = nextY;
     scheduleExpandableDragY(nextY);
@@ -724,7 +715,7 @@ export function useExpandableSheet({
     const startedOnControl = d.startedOnControl;
     const dy = d.dy;
     const fingerDy = d.fingerDy;
-    const elapsed = Math.max(1, performance.now() - d.startTime);
+    const endTime = performance.now();
 
     d.active = false;
     d.source = null;
@@ -752,44 +743,19 @@ export function useExpandableSheet({
       return;
     }
 
-    const velocityY = fingerDy / elapsed;
-    if (sheetStateRef.current === 'default') {
-      if (
-        dy <= -SHEET_EXPAND_UP_THRESHOLD_PX ||
-        fingerDy <= -SHEET_EXPAND_UP_THRESHOLD_PX ||
-        (fingerDy <= -16 && velocityY <= -SHEET_FLICK_VELOCITY_PX_MS)
-      ) {
-        transitionSheetState('fullscreen', dy);
-        return;
-      }
-      const closeThreshold = resolveDefaultCloseThresholdPx(sheetRef.current);
-      if (
-        dy >= closeThreshold ||
-        (fingerDy >= 36 && velocityY >= SHEET_FLICK_VELOCITY_PX_MS)
-      ) {
-        animateClose();
-        return;
-      }
-      snapBackToRest();
-      return;
-    }
-
-    if (
-      dy >= resolveFullscreenDirectClosePx(sheetRef.current) ||
-      (dy >= 180 && velocityY >= 1.2)
-    ) {
-      animateClose();
-      return;
-    }
-
-    if (
-      dy >= SHEET_COLLAPSE_DOWN_THRESHOLD_PX ||
-      (fingerDy >= 28 && velocityY >= SHEET_FLICK_VELOCITY_PX_MS)
-    ) {
-      transitionSheetState('default', dy);
-      return;
-    }
-    snapBackToRest();
+    const height = sheetRef.current?.getBoundingClientRect().height ?? 0;
+    const action = resolveExpandableSheetAction(
+      sheetStateRef.current,
+      dy,
+      fingerDy,
+      swipeVelocity(fingerDy, d.startTime, endTime),
+      resolveDefaultCloseThresholdPx(height),
+      resolveFullscreenDirectClosePx(height)
+    );
+    if (action === 'expand') transitionSheetState('fullscreen', dy);
+    else if (action === 'collapse') transitionSheetState('default', dy);
+    else if (action === 'close') animateClose();
+    else snapBackToRest();
   };
 
   const handleGrabberClick = () => {
@@ -818,7 +784,7 @@ export function useExpandableSheet({
       dy: 0,
       fingerDy: 0,
       startTime: performance.now(),
-      maxUpPx: 140,
+      maxUpPx: DEFAULT_MAX_UP_PX,
     };
   };
 
@@ -831,15 +797,14 @@ export function useExpandableSheet({
     const rawDy = clientY - d.sy;
 
     if (!d.locked) {
-      if (Math.hypot(rawDx, rawDy) < 12) return;
+      if (Math.hypot(rawDx, rawDy) < SWIPE_LOCK_DISTANCE_PX) return;
       const scroller = scrollRef.current;
       const bodyCanExpandUp =
         sheetStateRef.current === 'default' &&
-        rawDy < 0 &&
-        Math.abs(rawDy) > Math.abs(rawDx) * 1.5 &&
-        (!scroller || scroller.scrollHeight <= scroller.clientHeight + 4);
+        isUpwardSheetDrag(rawDx, rawDy) &&
+        (!scroller || scroller.scrollHeight <= scroller.clientHeight + BODY_EXPAND_SCROLL_TOLERANCE_PX);
       const bodyCanPullDown =
-        isNestedScrollAtTop(target) && rawDy > 0 && rawDy > Math.abs(rawDx) * 1.5;
+        isNestedScrollAtTop(target) && isVerticalSheetDrag(rawDx, rawDy);
       if (bodyCanExpandUp || bodyCanPullDown) {
         const baseY =
           snapTimerRef.current !== null || rafRef.current !== null ? getCurrentTranslateY(el) : 0;
@@ -847,7 +812,7 @@ export function useExpandableSheet({
         const overlayH =
           overlayRef.current?.getBoundingClientRect().height ??
           (typeof window !== 'undefined' ? window.innerHeight : 800);
-        d.maxUpPx = Math.max(80, overlayH - el.getBoundingClientRect().height);
+        d.maxUpPx = resolveMaxUpPx(overlayH, el.getBoundingClientRect().height);
         d.locked = true;
         d.hasMoved = true;
         d.baseY = baseY;
@@ -864,12 +829,7 @@ export function useExpandableSheet({
     }
 
     const rawY = d.baseY + rawDy;
-    const nextY =
-      sheetStateRef.current === 'fullscreen'
-        ? Math.max(0, rawY)
-        : rawY < -d.maxUpPx
-          ? -d.maxUpPx + (rawY + d.maxUpPx) * 0.2
-          : rawY;
+    const nextY = expandableDragY(rawY, d.maxUpPx, sheetStateRef.current);
     d.fingerDy = rawDy;
     d.dy = nextY;
     scheduleExpandableDragY(nextY);
@@ -890,7 +850,7 @@ export function useExpandableSheet({
     const wasLocked = d.locked;
     const dy = d.dy;
     const fingerDy = d.fingerDy;
-    const elapsed = Math.max(1, performance.now() - d.startTime);
+    const endTime = performance.now();
 
     d.active = false;
     d.source = null;
@@ -898,44 +858,19 @@ export function useExpandableSheet({
 
     if (!wasLocked) return;
 
-    const velocityY = fingerDy / elapsed;
-    if (sheetStateRef.current === 'fullscreen') {
-      if (
-        dy >= resolveFullscreenDirectClosePx(sheetRef.current) ||
-        (dy >= 180 && velocityY >= 1.2)
-      ) {
-        animateClose();
-        return;
-      }
-      if (
-        dy >= SHEET_COLLAPSE_DOWN_THRESHOLD_PX ||
-        (fingerDy >= 28 && velocityY >= SHEET_FLICK_VELOCITY_PX_MS)
-      ) {
-        transitionSheetState('default', dy);
-        return;
-      }
-      snapBackToRest();
-      return;
-    }
-
-    if (
-      dy <= -SHEET_EXPAND_UP_THRESHOLD_PX ||
-      fingerDy <= -SHEET_EXPAND_UP_THRESHOLD_PX ||
-      (fingerDy <= -16 && velocityY <= -SHEET_FLICK_VELOCITY_PX_MS)
-    ) {
-      transitionSheetState('fullscreen', dy);
-      return;
-    }
-
-    const closeThreshold = resolveDefaultCloseThresholdPx(sheetRef.current);
-    if (
-      dy >= closeThreshold ||
-      (fingerDy >= 36 && velocityY >= SHEET_FLICK_VELOCITY_PX_MS)
-    ) {
-      animateClose();
-      return;
-    }
-    snapBackToRest();
+    const height = sheetRef.current?.getBoundingClientRect().height ?? 0;
+    const action = resolveExpandableSheetAction(
+      sheetStateRef.current,
+      dy,
+      fingerDy,
+      swipeVelocity(fingerDy, d.startTime, endTime),
+      resolveDefaultCloseThresholdPx(height),
+      resolveFullscreenDirectClosePx(height)
+    );
+    if (action === 'expand') transitionSheetState('fullscreen', dy);
+    else if (action === 'collapse') transitionSheetState('default', dy);
+    else if (action === 'close') animateClose();
+    else snapBackToRest();
   };
 
   return {
