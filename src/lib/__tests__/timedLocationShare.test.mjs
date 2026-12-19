@@ -71,7 +71,7 @@ test('MapChapter, MyPageOverlay, and page.tsx share TimedLocationShareModal, Pro
   const modal = read('src/components/map/TimedLocationShareModal.tsx');
   const controller = read('src/hooks/useTimedLocationShareController.ts');
   const cleanupHook = read('src/hooks/useAccountCleanup.ts');
-  const profileMapActions = read('src/hooks/useProfileAndMapActions.ts');
+  const mapActions = read('src/hooks/useMapActions.ts');
   const page = read('src/app/page.tsx');
 
   assert.ok(modal.includes('時間指定で位置を共有'));
@@ -90,7 +90,7 @@ test('MapChapter, MyPageOverlay, and page.tsx share TimedLocationShareModal, Pro
   assert.equal(/var\(--kn-[^)]+\)\/\d+|transition-all|backdrop-blur|backdrop-filter/.test(modal), false);
 
   assert.ok(page.includes('useProfileAndMapActions('));
-  assert.ok(profileMapActions.includes("stopTimedLocationShare('user_stopped')"));
+  assert.ok(mapActions.includes("stopTimedLocationShare('user_stopped')"));
   assert.ok(page.includes('useAccountCleanup('));
   assert.ok(cleanupHook.includes("stopTimedLocationShare('logout')"));
   assert.ok(cleanupHook.includes("stopTimedLocationShare('account_delete')"));
