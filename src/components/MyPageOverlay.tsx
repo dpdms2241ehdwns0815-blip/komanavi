@@ -26,8 +26,8 @@ import { loadLocalReviewRewardStatus } from '@/lib/iapService';
 import type { LegalDocTab } from '@/data/legalDocuments';
 import { ReviewBoostBanner } from '@/components/ReviewBoostBanner';
 import { UserAvatar, isDefaultDoodleAssetUrl } from '@/components/UserAvatar';
-import { MyPageDoodlePicker, MyPageProfileEditOverlay } from '@/components/MyPageProfileEditOverlay';
-import { MyPageProfileEditForm } from '@/components/MyPageProfileEditForm';
+import { MyPageDoodlePicker } from '@/components/MyPageProfileEditOverlay';
+import { MyPageProfileHeader } from '@/components/MyPageProfileHeader';
 import { AppIcon } from '@/components/AppIcon';
 import {
   buildFriendInviteUrl,
@@ -661,23 +661,12 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             onClick={() => props.onOpenAcJpUpgrade?.()}
           />
         )}
-        <MyPageProfileEditOverlay
-          uni={props.uni}
-          email={props.email}
-          isAdminUser={props.isAdminUser}
-          nickname={props.nickname}
-          faculty={props.faculty}
-          year={props.year}
-          doodleIdx={props.doodleIdx}
-          customPhotoUrl={props.customPhotoUrl}
-          exp={props.exp}
-          peerDriftPts={props.peerDriftPts}
-          accountRoleMode={props.accountRoleMode}
-          verificationTier={props.verificationTier}
-          isGuest={props.isGuest}
-          syncStatusLabel={props.syncStatusLabel}
-          pendingSyncCount={props.pendingSyncCount}
-          isRemoteSynced={props.isRemoteSynced}
+        <MyPageProfileHeader
+          userProfile={props}
+          onEditProfile={props.onSaveNickname}
+          onChangeFaculty={props.onChangeFaculty}
+          onChangeYear={props.onChangeYear}
+          onChangeGuestProfileMeta={props.onChangeGuestProfileMeta}
           onOpenRank={props.onOpenRank}
           onRollRandomDoodle={props.onRollRandomDoodle}
           onRemovePhoto={props.onRemovePhoto}
@@ -689,20 +678,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           }}
           onPhotoFile={handlePhotoFile}
           photoUploadError={photoUploadError}
-          editForm={
-            <MyPageProfileEditForm
-              uni={props.uni}
-              nickname={props.nickname}
-              faculty={props.faculty}
-              year={props.year}
-              isGuest={props.isGuest}
-              guestAdmissionYear={props.guestAdmissionYear}
-              onSaveNickname={props.onSaveNickname}
-              onChangeFaculty={props.onChangeFaculty}
-              onChangeYear={props.onChangeYear}
-              onChangeGuestProfileMeta={props.onChangeGuestProfileMeta}
-            />
-          }
         />
 
         {/* AI API Integration Card */}
