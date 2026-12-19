@@ -2,11 +2,12 @@
 
 import { BoardPostDetailOverlay } from '@/components/board/BoardPostDetailOverlay';
 import { BoardSearchOverlay } from '@/components/board/BoardSearchOverlay';
-import { BoardPostCreateOverlay, type ComposeImageDraft } from '@/components/board/BoardPostCreateOverlay';
+import { BoardPostCreateOverlay, BoardPostCreateSpotPicker, type ComposeImageDraft } from '@/components/board/BoardPostCreateOverlay';
+import { BoardMiniBoardOverlays } from '@/components/board/BoardMiniBoardOverlays';
 import type { HomeBoardChapter } from '@/components/HomeBoardChapter';
 import type { ComponentProps } from 'react';
 import type { BoardPostImage, PostItem } from '@/types/komanavi';
-import type { MiniBoardApplicationDraft, MiniBoardApplicationRecord, MiniBoardMetaRecord } from '@/lib/miniBoardSystem';
+import type { MiniBoardApplicationRecord, MiniBoardMetaRecord } from '@/lib/miniBoardSystem';
 import { AppIcon } from '@/components/AppIcon';
 import { BoardImageLightboxModal } from '@/components/BoardMediaComponents';
 import { CafeteriaNoticeInteractivePanel } from '@/components/CafeteriaNoticeInteractivePanel';
@@ -14,17 +15,15 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DEFAULT_CAFETERIA_USER_PREFS, normalizeCafeteriaNoticePayload } from '@/lib/cafeteriaPayload';
 import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
-import { FLEA_MEETUP_SPOTS } from '@/data/constants';
 import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
 import { InlineRichBody } from '@/components/InlineRichBody';
-import { KomaNaviSpotPickerModal, KomaNaviSpotViewerModal } from '@/components/map/KomaNaviSpotMapModals';
-import { MiniBoardApplyModal, MiniBoardManagerModal } from '@/components/MiniBoardModals';
+import { KomaNaviSpotViewerModal } from '@/components/map/KomaNaviSpotMapModals';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { ShuttleTimetablePanel } from '@/components/ShuttleTimetablePanel';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { TossActionPopup } from '@/components/TossActionPopup';
 import { TransitFavoriteConfirmModal } from '@/components/TransitFavoriteConfirmModal';
-import { getMiniBoardRole, saveMiniBoardApplications, saveMiniBoardMetaMap } from '@/lib/miniBoardSystem';
+import { getMiniBoardRole, saveMiniBoardMetaMap } from '@/lib/miniBoardSystem';
 import { formatHomeNoticeSummaryCard, resolveNoticeCardLineBudget } from '@/lib/noticeEngine';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { getExpandableSheetFrameClass, getExpandableSheetOverlayClass } from '@/lib/useSwipeToClose';
@@ -47,7 +46,6 @@ type OverlayValues = {
 export function BoardOverlays({ values }: { values: OverlayValues }) {
   const {
     HOME_NOTICE_FILTER_TABS,
-    activeBoardRoom,
     activeNotice,
     allNoticesOpen,
     allNoticesSheet,
@@ -55,14 +53,11 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
     blockedManagerSheet,
     cardActionMenuId,
     closeImagePreview,
-    composeFleaCoords,
-    composeFleaSpot,
     confirmImagePreview,
     customTransitInput,
     defaultMapCenter,
     detailPostId,
     enrichedNoticeMap,
-    fleaPickerOpen,
     getHomeNoticeDisplayRank,
     handleDeleteRecentBoard,
     handleTogglePinRecentBoard,
@@ -74,13 +69,11 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
     matchesHomeNoticeFilterTab,
     miniActorId,
     miniApps,
-    miniBoardInitialName,
     miniMetaMap,
     noticeDetailLoadingUrl,
     noticeFilterDrag,
     noticeFilterTab,
     noticeSheet,
-    openBoardRoom,
     pendingConfirm,
     pendingTransitAdd,
     pinnedRecentSet,
@@ -89,27 +82,18 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
     recentBoardMenuName,
     recentBoardNames,
     resolveNoticeSpotEmoji,
-    setActiveBoardRoom,
     setActiveNotice,
     setCardActionMenuId,
-    setComposeFleaCoords,
-    setComposeFleaSpot,
     setCustomTransitInput,
     setDetailPostId,
-    setFleaPickerOpen,
     setLightboxState,
-    setMiniApps,
     setMiniMetaMap,
     setNoticeFilterTab,
     setPendingConfirm,
     setPendingTransitAdd,
     setRecentBoardMenuName,
-    setShowMiniManager,
-    setShowMiniModal,
     setTransitRefreshing,
     setViewingFleaSpot,
-    showMiniManager,
-    showMiniModal,
     transitRefreshing,
     viewingFleaSpot
   } = values;
@@ -117,105 +101,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
     <>
       <BoardSearchOverlay values={values} />
 
-      {/* Create / Manage Minor Board Modal (DCInside-style 2-step system) */}
-      {showMiniModal && (
-        <MiniBoardApplyModal
-          initialName={miniBoardInitialName}
-          existingBoards={props.boardDirectory}
-          applications={miniApps}
-          actorId={miniActorId}
-          actorName={props.nickname || '在学生'}
-          isMasterUser={props.isMasterUser}
-          onSubmitApplication={(draft: MiniBoardApplicationDraft, options?: { instantApprove?: boolean }) => {
-            const cleanName = draft.name.trim();
-            const cleanSlug = (draft.slug ?? '').trim().toLowerCase() || `mini-${Date.now().toString(36)}`;
-            const nowIso = new Date().toISOString();
-            // DCInside Mini-Gallery model: any student can open a mini-board immediately (no admin approval gate)
-            const appId = `mb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-            const record: MiniBoardApplicationRecord = {
-              id: appId,
-              universityName: props.uni,
-              applicantId: miniActorId,
-              applicantName: props.nickname || '在学生',
-              visibility: draft.visibility ?? 'public',
-              memberOnly: draft.memberOnly,
-              privateMemberView: Boolean(draft.privateMemberView),
-              name: cleanName,
-              description: draft.description.trim(),
-              slug: cleanSlug,
-              category: draft.category,
-              reason: draft.reason.trim(),
-              status: 'approved',
-              createdAt: nowIso,
-              reviewedAt: nowIso,
-              boardId: `bm_${Date.now()}`,
-            };
-            const nextApps = [record, ...miniApps];
-            saveMiniBoardApplications(props.uni, nextApps);
-            setMiniApps(nextApps);
-
-            const meta: MiniBoardMetaRecord = {
-              boardId: record.boardId,
-              name: cleanName,
-              slug: cleanSlug,
-              description: record.description,
-              category: record.category,
-              visibility: record.visibility,
-              memberOnly: record.memberOnly,
-              privateMemberView: record.privateMemberView,
-              managerId: miniActorId,
-              managerName: props.nickname || '在学生',
-              subManagerIds: [],
-              memberIds: [miniActorId],
-              pendingMemberRequests: [],
-              createdAt: nowIso,
-            };
-            const nextMap = { ...miniMetaMap, [cleanName]: meta };
-            saveMiniBoardMetaMap(props.uni, nextMap);
-            setMiniMetaMap(nextMap);
-            props.onCreateMiniBoard(cleanName, meta);
-            setShowMiniModal(false);
-            return { ok: true, openedImmediately: true };
-          }}
-          onOpenBoardRoom={openBoardRoom}
-          onToast={props.onToast}
-          onClose={() => setShowMiniModal(false)}
-        />
-      )}
-
-      {showMiniManager && activeBoardRoom && miniMetaMap[activeBoardRoom] && (
-        <MiniBoardManagerModal
-          boardName={activeBoardRoom}
-          meta={miniMetaMap[activeBoardRoom]}
-          actorId={miniActorId}
-          actorName={props.nickname || '在学生'}
-          actorFaculty={props.faculty}
-          isMasterUser={props.isMasterUser}
-          onUpdateMeta={(nextMeta, renamedFrom) => {
-            const nextMap = { ...miniMetaMap };
-            if (renamedFrom && renamedFrom !== nextMeta.name) {
-              delete nextMap[renamedFrom];
-              nextMap[nextMeta.name] = nextMeta;
-              saveMiniBoardMetaMap(props.uni, nextMap);
-              setMiniMetaMap(nextMap);
-              const nextApps = miniApps.map((a: MiniBoardApplicationRecord) =>
-                a.slug === nextMeta.slug ? { ...a, name: nextMeta.name } : a
-              );
-              saveMiniBoardApplications(props.uni, nextApps);
-              setMiniApps(nextApps);
-              props.onRenameMiniBoard?.(renamedFrom, nextMeta.name);
-              setActiveBoardRoom(nextMeta.name);
-            } else {
-              nextMap[activeBoardRoom] = nextMeta;
-              saveMiniBoardMetaMap(props.uni, nextMap);
-              setMiniMetaMap(nextMap);
-            }
-          }}
-          onToast={props.onToast}
-          onClose={() => setShowMiniManager(false)}
-        />
-      )}
-
+      <BoardMiniBoardOverlays values={values} />
       {/* All Campus Notices & Convenience Info Filter Sheet */}
       {allNoticesOpen && (
         <ModalPortal>
@@ -948,21 +834,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
         );
       })()}
 
-      <KomaNaviSpotPickerModal
-        open={fleaPickerOpen}
-        defaultCenter={defaultMapCenter}
-        initialSpot={{
-          label: composeFleaSpot,
-          coords: composeFleaCoords,
-        }}
-        presets={FLEA_MEETUP_SPOTS}
-        onClose={() => setFleaPickerOpen(false)}
-        onConfirm={(selection) => {
-          setComposeFleaSpot(selection.label);
-          setComposeFleaCoords(selection.coords);
-          setFleaPickerOpen(false);
-        }}
-      />
+      <BoardPostCreateSpotPicker values={values} />
 
       <KomaNaviSpotViewerModal
         open={Boolean(viewingFleaSpot)}

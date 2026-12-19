@@ -7,6 +7,7 @@ import { AppIcon } from '@/components/AppIcon';
 import { BOARD_MAX_EMBED_LINKS, BOARD_MAX_IMAGES, sanitizeExternalMediaUrl } from '@/lib/boardMedia';
 import { BoardExternalEmbedList } from '@/components/BoardMediaComponents';
 import { FLEA_MEETUP_SPOTS } from '@/data/constants';
+import { KomaNaviSpotPickerModal } from '@/components/map/KomaNaviSpotMapModals';
 import { formatCoordsSummary, normalizeFleaPrice } from '@/lib/fleaMeetupSpot';
 import { InlineBodyComposer } from '@/components/InlineBodyComposer';
 import { ModalPortal } from '@/components/ModalPortal';
@@ -30,6 +31,36 @@ type BoardPostCreateOverlayValues = {
   myCourseTagOptions: string[];
   [key: string]: any;
 };
+
+export function BoardPostCreateSpotPicker({ values }: { values: BoardPostCreateOverlayValues }) {
+  const {
+    composeFleaCoords,
+    composeFleaSpot,
+    defaultMapCenter,
+    fleaPickerOpen,
+    setComposeFleaCoords,
+    setComposeFleaSpot,
+    setFleaPickerOpen,
+  } = values;
+
+  return (
+    <KomaNaviSpotPickerModal
+      open={fleaPickerOpen}
+      defaultCenter={defaultMapCenter}
+      initialSpot={{
+        label: composeFleaSpot,
+        coords: composeFleaCoords,
+      }}
+      presets={FLEA_MEETUP_SPOTS}
+      onClose={() => setFleaPickerOpen(false)}
+      onConfirm={(selection) => {
+        setComposeFleaSpot(selection.label);
+        setComposeFleaCoords(selection.coords);
+        setFleaPickerOpen(false);
+      }}
+    />
+  );
+}
 
 export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOverlayValues }) {
   const {
