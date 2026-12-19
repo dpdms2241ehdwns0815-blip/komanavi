@@ -373,12 +373,14 @@ test('Home board layout swap: top 最近訪問 fallback + bottom 公式ボード
   );
 
   const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardFeedSection.tsx'), 'utf8');
   assert.ok(homeSrc.includes("useState<'official' | 'favorite'>('official')"));
   assert.ok(homeSrc.includes('DEFAULT_RECENT_FALLBACK_BOARDS'));
-  assert.ok(homeSrc.includes('公式ボード'));
-  assert.ok(homeSrc.includes('お気に入り'));
-  assert.ok(homeSrc.includes('+ ミニ板を作る'));
-  assert.ok(homeSrc.includes('長押しで固定'));
+  assert.ok(homeSrc.includes('<HomeBoardFeedSection'));
+  assert.ok(feedSrc.includes('公式ボード'));
+  assert.ok(feedSrc.includes('お気に入り'));
+  assert.ok(feedSrc.includes('+ ミニ板を作る'));
+  assert.ok(feedSrc.includes('長押しで固定'));
   assert.ok(homeSrc.includes("b.fav ? 'text-[#FE9800]' : 'text-[var(--kn-text-muted)]'"));
   assert.equal(homeSrc.includes('最近訪問した掲示板はありません'), false);
   assert.equal(homeSrc.includes('ユーザー作成ミニ板'), false);
