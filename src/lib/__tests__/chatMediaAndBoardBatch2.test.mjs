@@ -304,12 +304,13 @@ test('Chat photo upload progress reaches 100% strictly after message delivery co
 
   // UI wiring verification across DM / KomaTomo / OpenChat
   const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const threadWindowSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useRichChatThreadWindow.ts'), 'utf8');
   const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
   const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
   const openChatRoomViewSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupChatRoomView.tsx'), 'utf8');
 
   assert.ok(richChatSrc.includes('scaleChatUploadProgress') && richChatSrc.includes('finalizeChatPhotoUploadProgress'));
-  assert.ok(richChatSrc.includes('pendingUploadingMsgIds') && richChatSrc.includes('!pendingUploadingMsgIds.has(message.id)'));
+  assert.ok(richChatSrc.includes('useRichChatThreadWindow') && threadWindowSrc.includes('pendingUploadingMsgIds') && threadWindowSrc.includes('!pendingUploadingMsgIds.has(message.id)'));
   assert.ok(attachSheetSrc.includes('scaleChatUploadProgress') && attachSheetSrc.includes('finalizeChatPhotoUploadProgress'));
   assert.ok(openChatSrc.includes('<CampusGroupChatRoomView'));
   assert.ok(openChatRoomViewSrc.includes('pendingUploadMsgIds') && openChatRoomViewSrc.includes('!pendingUploadMsgIds.has(msg.id)'));

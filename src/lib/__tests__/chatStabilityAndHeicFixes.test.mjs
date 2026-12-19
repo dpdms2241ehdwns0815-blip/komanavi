@@ -74,6 +74,7 @@ test('useProgressiveList caches heights by item key instead of resetting on item
 
 test('Chat scroll, camera capture, and anti-flicker contracts hold across DM and OpenChat', () => {
   const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const threadWindowSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useRichChatThreadWindow.ts'), 'utf8');
   const composerHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatDraftComposer.ts'), 'utf8');
   const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
   const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
@@ -110,7 +111,7 @@ test('Chat scroll, camera capture, and anti-flicker contracts hold across DM and
   // Smooth scroll-to-bottom guard + key-based virtualization
   assert.ok(richChatSrc.includes('programmaticScrollBottomUntilRef'));
   assert.ok(openChatSrc.includes('openChatProgrammaticScrollUntilRef'));
-  assert.ok(richChatSrc.includes('getItemKey: (m) => m.id'));
+  assert.ok(richChatSrc.includes('useRichChatThreadWindow') && threadWindowSrc.includes('getItemKey: (m) => m.id'));
 
   // Zero flicker classes on chat media bubbles/tiles and zero Tailwind var(--kn-*)/NN syntax
   assert.equal(richChatSrc.includes('kn-media-reveal'), false);
