@@ -2,6 +2,7 @@
 import { GroupAvatarTile } from './GroupAvatarTile';
 import { CampusGroupListItem } from './CampusGroupListItem';
 import { CampusGroupCategoryFilter } from './CampusGroupCategoryFilter';
+import { CampusGroupSearchBar } from './CampusGroupSearchBar';
 import { CampusOpenChatListItem } from './CampusOpenChatListItem';
 import { CampusGroupOverlays } from './CampusGroupOverlays';
 import { CampusGroupChatRoomView } from './CampusGroupChatRoomView';
@@ -52,7 +53,6 @@ import type { KomaProfile } from '@/types/komanavi';
 import { campusGroupError, deleteCampusGroup, fetchCampusGroupMessages, fetchCampusGroups, sendCampusGroupSystemEvent, updateCampusGroup, uploadGroupCoverImage } from '@/lib/campusGroupService';
 import { loadCachedGroupRooms, mergeCachedMessageList, readCachedGroupMessagesSync, readCachedGroupRoomsSync, removeCachedGroupRoom, saveCachedGroupMessages, saveCachedGroupRooms } from '@/lib/localChatStore';
 import { supabase } from '@/lib/supabase';
-import { cleanSearchInput } from '@/lib/searchInput';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
 import { hapticLight } from '@/lib/haptics';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
@@ -2984,31 +2984,12 @@ export function CampusGroupsAndOpenChat({
         }`}
       >
         {searchOpen && (
-          <div className="mx-4 mb-2 relative flex items-center">
-            <AppIcon name="search" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] absolute left-3.5 pointer-events-none" />
-            <input
-              type="search"
-              value={searchQuery}
-              name="komanavi-group-search"
-              autoComplete="new-password"
-              onFocus={(e) => { if (e.currentTarget.value.trim() && cleanSearchInput(e.currentTarget.value) === '') setSearchQuery(''); }}
-              onChange={(e) => setSearchQuery(cleanSearchInput(e.target.value))}
-              autoFocus
-              placeholder="グループ・場所を検索"
-              aria-label="グループ・場所を検索"
-              className="w-full min-h-[44px] pl-9 pr-10 rounded-2xl bg-[var(--kn-surface)] border border-transparent focus:border-[var(--kn-border-focus)] text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none transition-colors"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                aria-label="検索クリア"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-0 w-[44px] h-[44px] rounded-full text-[var(--kn-text-secondary)] flex items-center justify-center"
-              >
-                <AppIcon name="close" className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+          <CampusGroupSearchBar
+            value={searchQuery}
+            onChange={setSearchQuery}
+            onClear={() => setSearchQuery('')}
+            placeholder="グループ・場所を検索"
+          />
         )}
 
         <CampusGroupCategoryFilter
