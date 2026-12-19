@@ -121,9 +121,9 @@ test('Unread filter and dots agree on visible unmuted conversations, including p
 
 test('Accepting a request preserves the sender and does not echo the text to the network', async () => {
   const pageTree = ast('../../app/page.tsx');
-  const pageAttr = findNode(pageTree, node => ts.isJsxAttribute(node) && node.name.getText(pageTree) === 'onStartChat'
-    && node.initializer?.expression?.getText(pageTree) === 'handleStartKomaChat');
-  assert.ok(pageAttr, 'page.tsx must wire onStartChat={handleStartKomaChat}');
+  const pageAttr = findNode(pageTree, node => ts.isPropertyAssignment(node) && node.name.getText(pageTree) === 'onStartChat'
+    && node.initializer.getText(pageTree) === 'handleStartKomaChat');
+  assert.ok(pageAttr, 'page.tsx must wire onStartChat to handleStartKomaChat');
 
   const hookTree = ast('../../hooks/useKomaTomoActions.ts');
   const decl = findNode(hookTree, node => ts.isVariableDeclaration(node) && node.name.getText(hookTree) === 'handleStartKomaChat');

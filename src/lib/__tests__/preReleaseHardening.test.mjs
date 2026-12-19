@@ -258,6 +258,6 @@ test('admin auth hardening, secret redaction, and anonymous SQL masking migratio
   assert.ok(serviceSrc.includes("export * from '@/lib/komanavi/authProfileService'"));
   assert.ok(authSrc.includes("process.env.NODE_ENV !== 'production'"));
 
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
-  assert.ok(pageSrc.includes("import dynamic from 'next/dynamic'"));
+  const homeViewSrc = fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeAppView.tsx'), 'utf8');
+  assert.ok(homeViewSrc.includes("import dynamic from 'next/dynamic'"));
 });

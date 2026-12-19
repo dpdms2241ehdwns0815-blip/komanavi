@@ -134,8 +134,8 @@ test('[P0-09] page.tsx & useBoardAndSafetyActions await createRemotePost with ro
   const boardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
 
   assert.ok(pageSrc.includes('useBoardAndSafetyActions('));
-  assert.ok(pageSrc.includes('onCreatePost={handleCreatePost}'));
-  assert.ok(pageSrc.includes('onAddComment={handleAddComment}'));
+  assert.ok(pageSrc.includes('onCreatePost: handleCreatePost,'));
+  assert.ok(pageSrc.includes('onAddComment: handleAddComment,'));
 
   // onCreatePost must await createRemotePost (no fire-and-forget `void createRemotePost`)
   assert.equal(boardHookSrc.includes('void createRemotePost('), false, 'onCreatePost must await createRemotePost');

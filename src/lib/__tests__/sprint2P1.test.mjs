@@ -81,7 +81,7 @@ test('[Sprint2 Track 1] Guest re-entry restores existingGuest.plans into React s
   // useCourseRoutine skips orphan pruning until remoteSynced is true
   assert.ok(routineSrc.includes('remoteSynced?: boolean;'));
   assert.ok(routineSrc.includes('if (hydratedScope !== scopeKey || tutorialActive || !remoteSynced) return;'));
-  assert.ok(pageSrc.includes('remoteSynced={remoteSynced}'));
+  assert.ok(pageSrc.includes('remoteSynced: remoteSynced,'));
 
   // Member course routine & hidden posts survive logout clearPersistedState
   assert.ok(svcSrc.includes("'komanavi_course_routine_v1_'"));
@@ -110,9 +110,9 @@ test('[Sprint2 Track 2] Block/Hide SSOT separates UUID blocks, anonymous post bl
   assert.ok(liveSocialSrc.includes('export function applyHiddenPostIds<'));
 
   // Page persists hidden post IDs and passes blockedPostIds separately
-  assert.ok(pageSrc.includes('onHidePost={handleHidePost}'));
+  assert.ok(pageSrc.includes('onHidePost: handleHidePost,'));
   assert.ok(boardHookSrc.includes('saveHiddenPostIds(p.hiddenPostsScope, nextHidden)'));
-  assert.ok(pageSrc.includes('blockedPostIds={blockedAnonPostIds}'));
+  assert.ok(pageSrc.includes('blockedPostIds: blockedAnonPostIds,'));
   assert.ok(boardSrc.includes('blockedPostIds?: string[];'));
   assert.ok(boardSrc.includes('blockedPostIdSet.has(p.id)'));
 
@@ -181,7 +181,7 @@ test('[Sprint2 Track 4] Timetable atomic swap, AI tab gate, widget tutorial guar
   // Atomic swap prop used instead of 2 stale-closure onUpdateCourse calls
   assert.ok(ttSrc.includes('onSwapCourses?: ('));
   assert.ok(ttSrc.includes('propsRef.current.onSwapCourses('));
-  assert.ok(pageSrc.includes('onSwapCourses={handleSwapCourses}'));
+  assert.ok(pageSrc.includes('onSwapCourses: handleSwapCourses,'));
   assert.ok(timetableActionsSrc.includes('void curSyncPlanCoursesToRemote(targetPlan, nextList);'));
 
   // Auto AI tips fetch only fires on detailTab === 'ai'

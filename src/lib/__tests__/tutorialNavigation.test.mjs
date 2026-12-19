@@ -23,7 +23,7 @@ test('signup and replay share the mounted intro while device prompts wait for it
   const tutorialFlow = readFileSync(new URL('../../components/useTutorialFlow.ts', import.meta.url), 'utf8');
   const overlays = readFileSync(new URL('../../components/AppOverlaysHost.tsx', import.meta.url), 'utf8');
   const authHook = readFileSync(new URL('../../hooks/useAuthSession.ts', import.meta.url), 'utf8');
-  assert.match(page, /onComplete=\{handleOnboardingComplete\}/);
+  assert.match(page, /onComplete: handleOnboardingComplete,/);
   assert.match(authHook, /const handleOnboardingComplete = useCallback\(\(\) => \{[\s\S]*?p\.setOnboarded\(true\);\s*p\.requestTutorialIntro\('signup'\)/);
   assert.match(page, /<AppOverlaysHost/);
   assert.match(overlays, /onReplayTutorial=\{\(\) => requestTutorialIntro\('manual'\)\}/);

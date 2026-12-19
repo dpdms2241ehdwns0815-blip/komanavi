@@ -66,7 +66,7 @@ test('Flea Market post detail wires 出品者にメッセージする CTA to DM 
   assert.match(boardSrc, /取引完了済み/);
 
   // Ensure onMessageFleaSeller is wired exactly once in page.tsx (on HomeBoardChapter only)
-  const matches = pageSrc.match(/onMessageFleaSeller=/g) ?? [];
+  const matches = pageSrc.match(/onMessageFleaSeller: handleMessageFleaSeller,/g) ?? [];
   assert.equal(matches.length, 1);
 });
 

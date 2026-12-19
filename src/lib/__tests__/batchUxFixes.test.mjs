@@ -79,7 +79,7 @@ test('MapChapter displays friend status message bubble, message button, and enab
   const map = read('src/components/MapChapter.tsx');
   const page = read('src/app/page.tsx');
 
-  assert.ok(page.includes('friendNotes={friendNotes}'));
+  assert.ok(page.includes('friendNotes: friendNotes,'));
   assert.ok(map.includes('pinStatusMessage'));
   assert.ok(map.includes('onSendMessageFromMap(activePin.threadId, activePin.name, activeKey)'));
   const allowCount = (map.match(/data-allow-chapter-swipe="true"/g) ?? []).length;

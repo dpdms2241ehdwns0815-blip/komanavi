@@ -203,7 +203,7 @@ test('Board media lifecycle & feed thumbnail optimization contracts hold', () =>
   assert.ok(homeSrc.includes('deferConfirm: true'), 'compose upload must defer confirm until publish');
   assert.ok(homeSrc.includes('confirmUploadedMediaAsset'), 'publish must transition pending -> attached');
   assert.ok(homeSrc.includes('markUploadedMediaAssetDeleted'), 'cancel/remove must mark pending assets deleted');
-  assert.ok(pageSrc.includes('onDeletePost={handleDeletePost}'));
+  assert.ok(pageSrc.includes('onDeletePost: handleDeletePost,'));
   assert.ok(boardHookSrc.includes('markUploadedMediaAssetDeleted'), 'post deletion must mark attached assets deleted');
 
   assert.ok(mediaCompSrc.includes('img.thumbUrl'), 'feed strip must load 320px thumbUrl');

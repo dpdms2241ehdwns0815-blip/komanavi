@@ -566,7 +566,7 @@ test('Talk request inbox & join system notices deduplicate and skip purpose tags
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   const boardHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useBoardAndSafetyActions.ts'), 'utf8');
   assert.match(boardSrc, /\.\.\.\(!p\.isMine\s*\?\s*\[[\s\S]*?key: 'report'[\s\S]*?label: '通報する'/);
-  assert.ok(pageSrc.includes('onReportPost={handleReportPost}'));
+  assert.ok(pageSrc.includes('onReportPost: handleReportPost,'));
   assert.match(
     boardHookSrc,
     /const handleReportPost = useCallback\(\(id: string\) => \{\s*const p = latestRef\.current;\s*const previousPost = p\.posts\.find\(\(post\) => post\.id === id\);\s*if \(previousPost\?\.isMine\) return;/

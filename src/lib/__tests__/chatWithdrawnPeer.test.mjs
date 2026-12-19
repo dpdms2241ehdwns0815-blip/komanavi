@@ -72,8 +72,8 @@ test('Client services map missing/withdrawn peers to 退会済みユーザー an
   assert.match(chatParentSrc, /useChatActions\(params\)/);
   // 1:1 DMs delete silently without posting a group-leave system banner to the peer
   assert.match(messagesSrc, /activeThread && activeThread\.category === 'サークル'/);
-  assert.ok(pageSrc.includes('onLeaveThread={handleLeaveDmThread}'));
-  assert.ok(pageSrc.includes('onDeleteThread={handleDeleteDmThread}'));
+  assert.ok(pageSrc.includes('onLeaveThread: handleLeaveDmThread,'));
+  assert.ok(pageSrc.includes('onDeleteThread: handleDeleteDmThread,'));
   const onLeaveBlock = chatActionsSrc.slice(
     chatActionsSrc.indexOf('const handleLeaveDmThread = useCallback('),
     chatActionsSrc.indexOf('const handleRenameDmThread = useCallback(')

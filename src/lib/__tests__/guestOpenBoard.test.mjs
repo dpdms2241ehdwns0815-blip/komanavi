@@ -47,8 +47,8 @@ test('Client board, tutorial, and legal docs enforce guest read-only general off
 
   // Page handlers block unauthenticated guest board writes at entry (wired via useBoardAndSafetyActions)
   const boardHookSrc = read('src/hooks/useBoardAndSafetyActions.ts');
-  assert.ok(pageSrc.includes('onAddComment={handleAddComment}'));
-  assert.ok(pageSrc.includes('onCreatePost={handleCreatePost}'));
+  assert.ok(pageSrc.includes('onAddComment: handleAddComment,'));
+  assert.ok(pageSrc.includes('onCreatePost: handleCreatePost,'));
 
   const onAddCommentBlock = boardHookSrc.slice(
     boardHookSrc.indexOf('const handleAddComment = useCallback('),

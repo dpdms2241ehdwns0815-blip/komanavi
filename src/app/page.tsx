@@ -1,15 +1,12 @@
 'use client';
 
-import { HomeChapterViewport } from '@/components/HomeChapterViewport';
-
+import { HomeAppView } from '@/components/home/HomeAppView';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import dynamic from 'next/dynamic';
 import {
   formatCommunityRankLabel,
-  getRankForExp,
   normalizeGradeForUni,
 } from '@/data/constants';
 import {
@@ -27,27 +24,24 @@ import { useChapterSwipe } from '@/hooks/useChapterSwipe';
 import { subscribeVisualViewportHeight } from '@/lib/visualViewport';
 import { useKomaProfileState } from '@/hooks/useKomaProfileState';
 import { useLiveNoticeAlerts } from '@/hooks/useLiveNoticeAlerts';
+import { useLiveSyncEffects } from '@/hooks/useLiveSyncEffects';
 import { useProfileAndMapActions } from '@/hooks/useProfileAndMapActions';
 import { useQaAmbientSimulation } from '@/hooks/useQaAmbientSimulation';
 import { useSupabaseSessionSync } from '@/hooks/useSupabaseSessionSync';
 import { useTimetableActions } from '@/hooks/useTimetableActions';
 import { useUniversityCatalogLoader } from '@/hooks/useUniversityCatalogLoader';
-import { useUniversityLiveSocial } from '@/hooks/useUniversityLiveSocial';
 import { useUnreadPreferencesState } from '@/hooks/useUnreadPreferencesState';
 import { useWorkspaceSync } from '@/hooks/useWorkspaceSync';
 import { useUserAccountStore, userAccountStore } from '@/stores/userAccountStore';
 import { buildCampusDataForUniversity, useTimetableCatalogStore } from '@/stores/timetableCatalogStore';
 import { useCommunityFeedStore } from '@/stores/communityFeedStore';
 import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
-import { mergeThreadsWithOptimisticMessages } from '@/lib/chatEngine';
 import { parseFriendInvitePayload } from '@/lib/appUrl';
 import { syncAndroidDeviceSystemFont } from '@/lib/nativeDeviceFont';
 import {
   applyHiddenPostIds,
   fetchLiveBoardPosts,
-  fetchLiveKomaThreads,
   loadHiddenPostIds,
-  syncUserRankExpRemote,
   upsertMyStatusNoteRemote,
 } from '@/lib/liveSocialService';
 import {
@@ -57,10 +51,7 @@ import {
   reconcileFriendNotesWithClock,
   resolveMyStatusNoteState,
 } from '@/lib/statusNoteTimer';
-import {
-  fetchIncomingIcebreakerRequests,
-  type IncomingIcebreakerRequest,
-} from '@/lib/campusFeedService';
+import type { IncomingIcebreakerRequest } from '@/lib/campusFeedService';
 import { FIRST_RELEASE_FEATURE_FLAGS, isAdsEnabled } from '@/config/appMode';
 import {
   getActiveDailyFreeRequestLimit,
@@ -69,20 +60,13 @@ import { getSupportedUniversity, getUniversityMeta } from '@/data/universities';
 import { normalizeFacultyForUniversity, resolveCampusForFaculty } from '@/data/universityFaculties';
 import type { ScheduleNoticeDraft } from '@/components/ScheduleNoticeApplyModal';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import {
-  markUploadedMediaAssetDeleted,
-  prewarmRecentPrivateChatThumbsFromDisk,
-} from '@/lib/media/mediaUploadClient';
+import { prewarmRecentPrivateChatThumbsFromDisk } from '@/lib/media/mediaUploadClient';
 import { prewarmPublicImagesFromDisk } from '@/lib/media/publicImageCache';
 import {
   clearDeviceIndexedDbCaches,
   clearPersistedState,
-  deleteRemoteCourseReview,
-  deleteRemotePost,
-  deleteRemotePostComment,
   getUniversityId,
   loadPersistedState,
-  saveMemberUserPrefs,
   submitRemotePostReport,
   updateRemoteUserSettings,
   type RemoteUserAppPrefs,
@@ -119,29 +103,18 @@ import {
   stripDemoPinsFromCampusData,
 } from '@/data/seedCore';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
-import { OfflineStatusBanner } from '@/components/OfflineStatusBanner';
 import { registerKomaNaviServiceWorker } from '@/lib/pwaRegister';
 import { subscribeForegroundResume } from '@/lib/native';
 import { resolveChapterSystemBarTheme, setBaseSystemBarTheme } from '@/lib/systemBarTheme';
-import { reconcileThreadReadState } from '@/lib/unreadState';
 import { getSemesterCapForStudent } from '@/data/universities';
-import {
-  flushOfflineMutations,
-  usePendingOfflineSyncCount,
-} from '@/lib/offlineSyncQueue';
+import { usePendingOfflineSyncCount } from '@/lib/offlineSyncQueue';
 import {
   initializeNativeAdMob,
   markIosAttPrompted,
   requestIosAttAndInitAdMob,
   shouldShowIosAttPrePrompt,
 } from '@/lib/admobService';
-import {
-  ensureNativePushChannel,
-  registerNativePushToken,
-  resolveNativePushPermissionGranted,
-  syncCafeteriaPrefsToPushTokens,
-  syncPushPreferences,
-} from '@/lib/liveLocationAndPush';
+import { syncCafeteriaPrefsToPushTokens } from '@/lib/liveLocationAndPush';
 import {
   normalizeCafeteriaUserPrefs,
   type CafeteriaUserPrefs,
@@ -156,18 +129,12 @@ import type { ProvisionalStatus, VerificationTier } from '@/types/komanavi';
 import { AppOverlaysHost } from '@/components/AppOverlaysHost';
 import { useTutorialFlow } from '@/components/useTutorialFlow';
 
-const OnboardingView = dynamic(
-  () => import('@/components/OnboardingView').then((m) => m.OnboardingView),
-  { ssr: false }
-);
 import {
   type FontPresetId,
   type PlanCode,
   type TimetableCourse,
   type UniversityName,
 } from '@/types/komanavi';
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function KomaNaviAppPageInner() {
   useEffect(subscribeVisualViewportHeight, []);
@@ -226,7 +193,6 @@ function KomaNaviAppPageInner() {
   const [komaResetSignal, setKomaResetSignal] = useState(0);
   const [homeRefreshSignal, setHomeRefreshSignal] = useState(0);
   const fontId: FontPresetId = 'standard';
-  const prevRankLvRef = useRef<number | null>(null);
 
   const {
     boardDirectory, setBoardDirectory,
@@ -1001,210 +967,18 @@ function KomaNaviAppPageInner() {
     void updateRemoteUserSettings(pending.userId, pending.payload);
   }, []);
 
-  useEffect(() => {
-    if (!hydrated || !onboarded || isGuest || !sessionUserId || !remoteSynced) return;
-    saveMemberUserPrefs(sessionUserId, currentUserPrefsSnapshot);
-    const payload = {
-      selected_campus: selectedCampus,
-      first_period_reminder: firstPeriodReminder,
-      academic_notice_push: academicNoticePush,
-      app_prefs: currentUserPrefsSnapshot,
-    };
-    const jsonKey = JSON.stringify(payload);
-    if (jsonKey === lastSyncedRemotePrefsJsonRef.current) return;
-    pendingRemotePrefsRef.current = {
-      userId: sessionUserId,
-      payload,
-      jsonKey,
-    };
-    if (remotePrefsSyncTimerRef.current !== null) {
-      window.clearTimeout(remotePrefsSyncTimerRef.current);
-    }
-    remotePrefsSyncTimerRef.current = window.setTimeout(() => {
-      flushPendingRemoteUserPrefs(sessionUserId);
-    }, 800);
-    return () => {
-      if (remotePrefsSyncTimerRef.current !== null) {
-        window.clearTimeout(remotePrefsSyncTimerRef.current);
-        remotePrefsSyncTimerRef.current = null;
-      }
-    };
-  }, [
-    hydrated,
-    onboarded,
-    isGuest,
-    sessionUserId,
-    remoteSynced,
-    selectedCampus,
-    firstPeriodReminder,
-    academicNoticePush,
-    currentUserPrefsSnapshot,
-    flushPendingRemoteUserPrefs,
-  ]);
-
-  useEffect(() => {
-    if (!sessionUserId || !isSupabaseConfigured) return;
-    const runFlush = () => {
-      void flushOfflineMutations(offlineQueueScope, async (item) => {
-        if (item.type === 'delete_post') {
-          const ok = await deleteRemotePost(String(item.payload.postId ?? ''), sessionUserId);
-          if (ok && Array.isArray(item.payload.assetIds)) {
-            for (const rawId of item.payload.assetIds) {
-              if (typeof rawId === 'string' && rawId.trim()) {
-                void markUploadedMediaAssetDeleted(rawId);
-              }
-            }
-          }
-          return ok;
-        }
-        if (item.type === 'delete_comment') {
-          return deleteRemotePostComment(String(item.payload.commentId ?? ''), sessionUserId);
-        }
-        if (item.type === 'delete_course_review') {
-          return deleteRemoteCourseReview(String(item.payload.reviewId ?? ''), sessionUserId);
-        }
-        return true;
-      });
-    };
-    runFlush();
-    window.addEventListener('online', runFlush);
-    return () => window.removeEventListener('online', runFlush);
-  }, [sessionUserId, offlineQueueScope]);
-
-  useEffect(() => {
-    const nextLv = getRankForExp(exp, uni, peerDriftPts).lv;
-    if (prevRankLvRef.current !== null && prevRankLvRef.current !== nextLv) {
-      setLastRankDelta(nextLv > prevRankLvRef.current ? 'promoted' : 'demoted');
-    }
-    prevRankLvRef.current = nextLv;
-    if (sessionUserId && hydrated) {
-      void syncUserRankExpRemote({
-        userId: sessionUserId,
-        universityId: getUniversityId(uni),
-        expPoints: exp,
-      });
-    }
-  }, [exp, uni, peerDriftPts, sessionUserId, hydrated, setLastRankDelta]);
-
-  useUniversityLiveSocial({
-    uni,
-    onboarded,
-    isGuest,
-    sessionUserId,
-    email,
-    komaWatermarksRef,
-    komaPrefsRef,
-    blockedAuthorsRef,
-    setPosts,
-    setKomaProfiles,
-    setFriendNotes,
-    setKomaThreads,
-    setBlockedAuthors,
+  useLiveSyncEffects({
+    hydrated, onboarded, isGuest, sessionUserId, remoteSynced, uni, email,
+    selectedCampus, firstPeriodReminder, academicNoticePush,
+    currentUserPrefsSnapshot, flushPendingRemoteUserPrefs,
+    remotePrefsSyncTimerRef, pendingRemotePrefsRef, lastSyncedRemotePrefsJsonRef,
+    offlineQueueScope, exp, peerDriftPts, setLastRankDelta,
+    pushToggleBusyRef, setPermPush, reloadLocalReadPreferences,
+    syncFromSupabase, setIncomingIcebreakerRequests, activeChapter,
+    tutorialLiveActive, tutorialLiveRef,
+    komaWatermarksRef, komaPrefsRef, blockedAuthorsRef,
+    setPosts, setKomaProfiles, setFriendNotes, setKomaThreads, setBlockedAuthors,
   });
-
-  // Foreground resume & network recovery: refresh local watermarks and pull REST delta safely
-  useEffect(() => {
-    if (!onboarded) return;
-    let lastResumeSyncAt = 0;
-    const unsubResume = subscribeForegroundResume(() => {
-      reloadLocalReadPreferences();
-      ensureNativePushChannel();
-      void resolveNativePushPermissionGranted().then((osGranted) => {
-        const currentPermPush = userAccountStore.getState().permPush;
-        const currentConvPrefs = userAccountStore.getState().conveniencePushPrefs;
-        const activeUid = sessionUserId || email || '';
-        if (!osGranted) {
-          if (currentPermPush && !pushToggleBusyRef.current) setPermPush(false);
-          if (!isGuest && activeUid) {
-            void syncPushPreferences({
-              userId: activeUid,
-              firstPeriodEnabled: firstPeriodReminder,
-              academicNoticeEnabled: academicNoticePush,
-              conveniencePushPrefs: currentConvPrefs,
-              pushEnabled: false,
-            });
-          }
-          return;
-        }
-        if (!currentPermPush) {
-          if (!isGuest && activeUid) {
-            void syncPushPreferences({
-              userId: activeUid,
-              firstPeriodEnabled: firstPeriodReminder,
-              academicNoticeEnabled: academicNoticePush,
-              conveniencePushPrefs: currentConvPrefs,
-              pushEnabled: false,
-            });
-          }
-          return;
-        }
-        if (!isGuest && activeUid) {
-          void registerNativePushToken({
-            userId: activeUid,
-            universityId: getUniversityId(uni),
-            firstPeriodEnabled: firstPeriodReminder,
-            academicNoticeEnabled: academicNoticePush,
-            conveniencePushPrefs: currentConvPrefs,
-            pushEnabled: true,
-          });
-        }
-      });
-      const now = Date.now();
-      if (now - lastResumeSyncAt < 3000) return;
-      lastResumeSyncAt = now;
-      if (!isGuest && sessionUserId && isSupabaseConfigured && !tutorialLiveRef.current) {
-        void syncFromSupabase(sessionUserId, uni);
-        void fetchIncomingIcebreakerRequests(sessionUserId).then(setIncomingIcebreakerRequests);
-        void fetchLiveKomaThreads(getUniversityId(uni), sessionUserId).then((liveThreads) => {
-          if (liveThreads.length === 0) return;
-          setKomaThreads((prev) =>
-            reconcileThreadReadState({
-              threads: mergeThreadsWithOptimisticMessages(liveThreads, prev),
-              watermarks: komaWatermarksRef.current,
-              deletedIds: komaPrefsRef.current.deleted,
-              mutedIds: komaPrefsRef.current.muted,
-              blockedIds: blockedAuthorsRef.current,
-            })
-          );
-        });
-      }
-    });
-    return unsubResume;
-  }, [
-    onboarded,
-    isGuest,
-    sessionUserId,
-    email,
-    uni,
-    firstPeriodReminder,
-    academicNoticePush,
-    setPermPush,
-    reloadLocalReadPreferences,
-    syncFromSupabase,
-    blockedAuthorsRef,
-    komaPrefsRef,
-    komaWatermarksRef,
-    setKomaThreads,
-  ]);
-
-  const lastMessagesTabSyncRef = useRef(0);
-  useEffect(() => {
-    if (
-      activeChapter !== 2 ||
-      isGuest ||
-      !onboarded ||
-      !sessionUserId ||
-      !UUID_RE.test(sessionUserId) ||
-      !isSupabaseConfigured ||
-      tutorialLiveActive
-    ) {
-      return;
-    }
-    const now = Date.now();
-    if (now - lastMessagesTabSyncRef.current < 3000) return;
-    lastMessagesTabSyncRef.current = now;
-    void syncFromSupabase(sessionUserId, uni);
-  }, [activeChapter, isGuest, onboarded, sessionUserId, uni, tutorialLiveActive, syncFromSupabase]);
 
   // Phase 3: Native iOS ATT Pre-Prompt, Google AdMob Banner, & Native Push Token Registration
   useEffect(() => {
@@ -2325,268 +2099,262 @@ function KomaNaviAppPageInner() {
       : '端末保存中';
 
   return (
-    <div className="komanavi-app-frame relative flex flex-col overflow-hidden text-[var(--kn-text-primary)]">
-      {!onboarded ? (
-        <div className="flex-1 h-full min-h-0 flex flex-col overflow-hidden bg-[var(--kn-bg)]">
-          <OnboardingView
-            uni={uni}
-            email={email}
-            initialAuthMode={authPrefill.mode}
-            initialSignupStep={authPrefill.signupStep}
-            initialUniPreselected={Boolean(authPrefill.uniPreselected)}
-            initialAdmissionYear={authPrefill.admissionYear}
-            authPrefillSeq={authPrefill.seq}
-            onRequestGuestMode={() => {
-              setGuestEntryPopup({
-                open: true,
-                variant: 'entry',
-                initialSubStep: 'uni_picker',
-              });
-            }}
-            doodleIdx={doodleIdx}
-            customPhotoUrl={customPhotoUrl}
-            nickname={nickname}
-            faculty={faculty}
-            year={year}
-            accountRoleMode={accountRoleMode}
-            onChangeAccountRoleMode={setAccountRoleMode}
-            permPush={permPush}
-            permLocation={deviceLocationAllowed}
-            permStorage={permStorage}
-            permClipboard={permClipboard}
-            permCamera={permCamera}
-            permMicrophone={permMicrophone}
-            permCalendar={permCalendar}
-            onChangeUni={applyUniversityContext}
-            onChangeEmail={setEmail}
-            onSelectDoodle={(idx) => {
-              setDoodleIdx(idx);
-              setCustomPhotoUrl(null);
-            }}
-            onRollRandomDoodle={rollRandomDoodle}
-            onUploadPhoto={handleOnboardingUploadPhoto}
-            onChangeNickname={setNickname}
-            onChangeFaculty={setFaculty}
-            onChangeYear={setYear}
-            onTogglePush={() => setPermPush((v) => !v)}
-            onToggleLocation={() => setDeviceLocationAllowed(v => !v)}
-            onToggleStorage={() => setPermStorage((v) => !v)}
-            onToggleClipboard={() => setPermClipboard((v) => !v)}
-            onToggleCamera={() => setPermCamera((v) => !v)}
-            onToggleMicrophone={FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures ? () => setPermMicrophone((v) => !v) : undefined}
-            onToggleCalendar={() => setPermCalendar((v) => !v)}
-            onSetPermission={(key, allow) => {
-              if (key === 'push') setPermPush(allow);
-              else if (key === 'location') setDeviceLocationAllowed(allow);
-              else if (key === 'storage') setPermStorage(allow);
-              else if (key === 'camera') setPermCamera(allow);
-              else if (key === 'microphone' && FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures) setPermMicrophone(allow);
-              else if (key === 'clipboard') setPermClipboard(allow);
-              else if (key === 'calendar') setPermCalendar(allow);
-            }}
-            onComplete={handleOnboardingComplete}
-            onLoginSuccess={() => setOnboarded(true)}
-            onToast={showToast}
-          />
-        </div>
-      ) : (
-        <>
-          {notice && <div className="kn-feedback" role="status">{notice}</div>}
-          <OfflineStatusBanner pendingSyncCount={pendingSyncCount} />
-          <HomeChapterViewport
-            accountRoleMode={accountRoleMode}
-            activeChapter={activeChapter}
-            activeDmId={activeDmId}
-            activePlan={activePlan}
-            assignedCampus={selectedCampus && campusData[selectedCampus] ? selectedCampus : assignedCampus}
-            blockedPostIds={blockedAnonPostIds}
-            blockedAuthors={blockedAuthors}
-            byokAiProvider={byokAiProvider}
-            byokGeminiKey={byokGeminiKey}
-            cafeteriaPrefs={cafeteriaPrefs}
-            campusData={campusData}
-            changeSharing={changeSharing}
-            chapterViewportProps={chapterViewportProps}
-            courseCatalog={courseCatalog}
-            currentUserPrefsSnapshot={currentUserPrefsSnapshot}
-            customPhotoUrl={customPhotoUrl}
-            dailyLikesUsed={dailyLikesUsed}
-            dismissedTips={dismissedTips}
-            dmWatermarks={dmWatermarks}
-            doodleIdx={doodleIdx}
-            email={email}
-            exp={exp}
-            externalKomaTarget={externalKomaTarget}
-            faculty={faculty}
-            favoriteLines={favoriteLines}
-            favoriteStations={favoriteStations}
-            friendNotes={friendNotes}
-            graduationSettings={graduationSettings}
-            onAddComment={handleAddComment}
-            handleAddCourseReview={handleAddCourseReview}
-            handleAddCustomTransitFavorite={handleAddCustomTransitFavorite}
-            handleAddSingleCourse={handleAddSingleCourse}
-            handleAddTimetableReview={handleAddTimetableReview}
-            handleApplyCancelNoticeToTimetable={handleApplyCancelNoticeToTimetable}
-            handleApplyOfficialAccount={handleApplyOfficialAccount}
-            handleBlockAuthor={handleBlockAuthor}
-            handleBlockDmUser={handleBlockDmUser}
-            handleBlockKomaProfile={handleBlockKomaProfile}
-            handleChangeMapRadius={handleChangeMapRadius}
-            handleClearExternalOpenGroupId={handleClearExternalOpenGroupId}
-            handleClearExternalOpenKomaTarget={handleClearExternalOpenKomaTarget}
-            handleCreateDmThread={handleCreateDmThread}
-            handleCreateMiniBoard={handleCreateMiniBoard}
-            onCreatePost={handleCreatePost}
-            handleCreatePrivateKonomiCard={handleCreatePrivateKonomiCard}
-            handleCycleFleaStatus={handleCycleFleaStatus}
-            handleDeleteComment={handleDeleteComment}
-            handleDeleteCourse={handleDeleteCourse}
-            handleDeleteCourseReview={handleDeleteCourseReview}
-            onDeleteThread={handleDeleteDmThread}
-            onDeletePost={handleDeletePost}
-            handleDeleteSemesterArchive={handleDeleteSemesterArchive}
-            handleEnsureDmRoomId={handleEnsureDmRoomId}
-            handleEnsureKomaThreadId={handleEnsureKomaThreadId}
-            handleExitKomaChapter={handleExitKomaChapter}
-            onHidePost={handleHidePost}
-            handleInviteToDmThread={handleInviteToDmThread}
-            handleKickDmThreadMember={handleKickDmThreadMember}
-            handleKomaSafetyReport={handleKomaSafetyReport}
-            onLeaveThread={handleLeaveDmThread}
-            handleMarkDmThreadRead={handleMarkDmThreadRead}
-            handleMarkKomaOneTimeOpened={handleMarkKomaOneTimeOpened}
-            handleMarkKomaThreadRead={handleMarkKomaThreadRead}
-            onMessageFleaSeller={handleMessageFleaSeller}
-            handleOpenCourseSearchForUni={handleOpenCourseSearchForUni}
-            handleOpenDmThread={handleOpenDmThread}
-            handleOpenPostView={handleOpenPostView}
-            handlePromoteKomaToMap={handlePromoteKomaToMap}
-            handleRefreshHomeBoards={handleRefreshHomeBoards}
-            handleRenameDmThread={handleRenameDmThread}
-            handleRenameMiniBoard={handleRenameMiniBoard}
-            handleReplaceActivePlanCourses={handleReplaceActivePlanCourses}
-            onReportPost={handleReportPost}
-            handleRespondIcebreakerRequest={handleRespondIcebreakerRequest}
-            handleRestoreHiddenPosts={handleRestoreHiddenPosts}
-            handleRetryDmMessage={handleRetryDmMessage}
-            handleSaveSemesterArchive={handleSaveSemesterArchive}
-            handleSelectBoardFromDrawer={handleSelectBoardFromDrawer}
-            handleSelectPlan={handleSelectPlan}
-            handleSendDm={handleSendDm}
-            handleSendKomaOneTimePhoto={handleSendKomaOneTimePhoto}
-            handleSendKomaText={handleSendKomaText}
-            handleSendMessageFromMap={handleSendMessageFromMap}
-            onStartChat={handleStartKomaChat}
-            handleSubmitMiniBoardRequest={handleSubmitMiniBoardRequest}
-            onSwapCourses={handleSwapCourses}
-            handleToggleBoardFav={handleToggleBoardFav}
-            handleToggleFavoriteLine={handleToggleFavoriteLine}
-            handleToggleFavoriteStation={handleToggleFavoriteStation}
-            handleToggleKomaLike={handleToggleKomaLike}
-            handleToggleLocationSharing={handleToggleLocationSharing}
-            handleTogglePostLike={handleTogglePostLike}
-            handleUnblockAuthor={handleUnblockAuthor}
-            handleUnblockKomaProfile={handleUnblockKomaProfile}
-            onUpdateCourse={handleUpdateCourse}
-            handleUpdateCourseTips={handleUpdateCourseTips}
-            onUpdateThreadCircleBadge={handleUpdateDmThreadCircleBadge}
-            handleUpdateGraduationSettings={handleUpdateGraduationSettings}
-            onUpdateMyKomaProfile={handleUpdateMyKomaProfile}
-            handleVoteComment={handleVoteComment}
-            homeRefreshSignal={homeRefreshSignal}
-            homeSearchOpen={homeSearchOpen}
-            incomingIcebreakerRequests={incomingIcebreakerRequests}
-            isAdminUser={isAdminUser}
-            isGuest={isGuest}
-            isMasterEmail={isMasterEmail}
-            komaGenderSelf={komaGenderSelf}
-            komaProfiles={komaProfiles}
-            komaPurposeBadge={komaPurposeBadge}
-            komaResetSignal={komaResetSignal}
-            komaShowFaculty={komaShowFaculty}
-            komaShowGender={komaShowGender}
-            komaShowGrade={komaShowGrade}
-            komaThreads={komaThreads}
-            mapRadiusMeters={mapRadiusMeters}
-            msgResetToAllSignal={msgResetToAllSignal}
-            msgToggleFilterSignal={msgToggleFilterSignal}
-            myKonomiCards={myKonomiCards}
-            myPhotos={myPhotos}
-            myPrivateCustomCards={myPrivateCustomCards}
-            myQaAnswers={myQaAnswers}
-            mySpecs={mySpecs}
-            nickname={nickname}
-            notices={notices}
-            officialAccountVerified={officialAccountVerified}
-            offlineQueueScope={offlineQueueScope}
-            onboarded={onboarded}
-            openAcJpUpgradeModal={openAcJpUpgradeModal}
-            peerDriftPts={peerDriftPts}
-            pendingBoardPostId={pendingBoardPostId}
-            pendingGroupInviteId={pendingGroupInviteId}
-            pendingGroupOpenMode={pendingGroupOpenMode}
-            pendingHomeNoticeTarget={pendingHomeNoticeTarget}
-            pendingMiniSlug={pendingMiniSlug}
-            pendingTimetableCourseTarget={pendingTimetableCourseTarget}
-            permCalendar={permCalendar}
-            permLocation={permLocation}
-            plans={plans}
-            posts={posts}
-            provisionalReadOnly={provisionalReadOnly}
-            provisionalStatus={provisionalStatus}
-            purchasedLikes={purchasedLikes}
-            qaTypingThreadIds={qaTypingThreadIds}
-            qaUnreadPendingThreadIds={qaUnreadPendingThreadIds}
-            refreshLiveTransit={refreshLiveTransit}
-            releaseBoardDirectory={releaseBoardDirectory}
-            remoteSyncInFlight={remoteSyncInFlight}
-            remoteSynced={remoteSynced}
-            requireAuthGate={requireAuthGate}
-            selectedCampus={selectedCampus}
-            semesterArchives={semesterArchives}
-            sessionUserId={sessionUserId}
-            setCafeteriaPrefs={setCafeteriaPrefs}
-            setCourseSearchOpen={setCourseSearchOpen}
-            setCourseSearchQuery={setCourseSearchQuery}
-            setCourseSearchTargetCode={setCourseSearchTargetCode}
-            setCourseSearchTargetProfessor={setCourseSearchTargetProfessor}
-            setDismissedTips={setDismissedTips}
-            setFocusMyPageSection={setFocusMyPageSection}
-            setHomeSearchOpen={setHomeSearchOpen}
-            setLegalCenterState={setLegalCenterState}
-            setMsgToggleFilterSignal={setMsgToggleFilterSignal}
-            setPendingBoardPostId={setPendingBoardPostId}
-            setPendingHomeNoticeTarget={setPendingHomeNoticeTarget}
-            setPendingMiniSlug={setPendingMiniSlug}
-            setPendingTimetableCourseTarget={setPendingTimetableCourseTarget}
-            setPosts={setPosts}
-            setScheduleNoticeDraft={setScheduleNoticeDraft}
-            setSelectedCampus={setSelectedCampus}
-            setShowMyPage={setShowMyPage}
-            setShowNotificationInbox={setShowNotificationInbox}
-            setShowRankSheet={setShowRankSheet}
-            sharingDisplay={sharingDisplay}
-            sharingPending={sharingPending}
-            showToast={showToast}
-            showTutorial={showTutorial}
-            switchChapter={switchChapter}
-            syllabusCourses={syllabusCourses}
-            trackRef={trackRef}
-            tutorialLiveActive={tutorialLiveActive}
-            tutorialLiveStepIdx={tutorialLiveStepIdx}
-            uni={uni}
-            unreadSummary={unreadSummary}
-            verificationTier={verificationTier}
-            viewportRef={viewportRef}
-            welcomePackPurchased={welcomePackPurchased}
-            year={year}
-          />
-        </>
-      )}
+    <HomeAppView
+      onboarded={onboarded}
+      notice={notice}
+      pendingSyncCount={pendingSyncCount}
+      onboardingProps={{
+        uni: uni,
+        email: email,
+        initialAuthMode: authPrefill.mode,
+        initialSignupStep: authPrefill.signupStep,
+        initialUniPreselected: Boolean(authPrefill.uniPreselected),
+        initialAdmissionYear: authPrefill.admissionYear,
+        authPrefillSeq: authPrefill.seq,
+        onRequestGuestMode: () => {
+          setGuestEntryPopup({
+            open: true,
+            variant: 'entry',
+            initialSubStep: 'uni_picker',
+          });
+        },
+        doodleIdx: doodleIdx,
+        customPhotoUrl: customPhotoUrl,
+        nickname: nickname,
+        faculty: faculty,
+        year: year,
+        accountRoleMode: accountRoleMode,
+        onChangeAccountRoleMode: setAccountRoleMode,
+        permPush: permPush,
+        permLocation: deviceLocationAllowed,
+        permStorage: permStorage,
+        permClipboard: permClipboard,
+        permCamera: permCamera,
+        permMicrophone: permMicrophone,
+        permCalendar: permCalendar,
+        onChangeUni: applyUniversityContext,
+        onChangeEmail: setEmail,
+        onSelectDoodle: (idx) => {
+          setDoodleIdx(idx);
+          setCustomPhotoUrl(null);
+        },
+        onRollRandomDoodle: rollRandomDoodle,
+        onUploadPhoto: handleOnboardingUploadPhoto,
+        onChangeNickname: setNickname,
+        onChangeFaculty: setFaculty,
+        onChangeYear: setYear,
+        onTogglePush: () => setPermPush((v) => !v),
+        onToggleLocation: () => setDeviceLocationAllowed(v => !v),
+        onToggleStorage: () => setPermStorage((v) => !v),
+        onToggleClipboard: () => setPermClipboard((v) => !v),
+        onToggleCamera: () => setPermCamera((v) => !v),
+        onToggleMicrophone: FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures ? () => setPermMicrophone((v) => !v) : undefined,
+        onToggleCalendar: () => setPermCalendar((v) => !v),
+        onSetPermission: (key, allow) => {
+          if (key === 'push') setPermPush(allow);
+          else if (key === 'location') setDeviceLocationAllowed(allow);
+          else if (key === 'storage') setPermStorage(allow);
+          else if (key === 'camera') setPermCamera(allow);
+          else if (key === 'microphone' && FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures) setPermMicrophone(allow);
+          else if (key === 'clipboard') setPermClipboard(allow);
+          else if (key === 'calendar') setPermCalendar(allow);
+        },
+        onComplete: handleOnboardingComplete,
+        onLoginSuccess: () => setOnboarded(true),
+        onToast: showToast,
+      }}
+      chapterProps={{
+        accountRoleMode: accountRoleMode,
+        activeChapter: activeChapter,
+        activeDmId: activeDmId,
+        activePlan: activePlan,
+        assignedCampus: selectedCampus && campusData[selectedCampus] ? selectedCampus : assignedCampus,
+        blockedPostIds: blockedAnonPostIds,
+        blockedAuthors: blockedAuthors,
+        byokAiProvider: byokAiProvider,
+        byokGeminiKey: byokGeminiKey,
+        cafeteriaPrefs: cafeteriaPrefs,
+        campusData: campusData,
+        changeSharing: changeSharing,
+        chapterViewportProps: chapterViewportProps,
+        courseCatalog: courseCatalog,
+        currentUserPrefsSnapshot: currentUserPrefsSnapshot,
+        customPhotoUrl: customPhotoUrl,
+        dailyLikesUsed: dailyLikesUsed,
+        dismissedTips: dismissedTips,
+        dmWatermarks: dmWatermarks,
+        doodleIdx: doodleIdx,
+        email: email,
+        exp: exp,
+        externalKomaTarget: externalKomaTarget,
+        faculty: faculty,
+        favoriteLines: favoriteLines,
+        favoriteStations: favoriteStations,
+        friendNotes: friendNotes,
+        graduationSettings: graduationSettings,
+        onAddComment: handleAddComment,
+        handleAddCourseReview: handleAddCourseReview,
+        handleAddCustomTransitFavorite: handleAddCustomTransitFavorite,
+        handleAddSingleCourse: handleAddSingleCourse,
+        handleAddTimetableReview: handleAddTimetableReview,
+        handleApplyCancelNoticeToTimetable: handleApplyCancelNoticeToTimetable,
+        handleApplyOfficialAccount: handleApplyOfficialAccount,
+        handleBlockAuthor: handleBlockAuthor,
+        handleBlockDmUser: handleBlockDmUser,
+        handleBlockKomaProfile: handleBlockKomaProfile,
+        handleChangeMapRadius: handleChangeMapRadius,
+        handleClearExternalOpenGroupId: handleClearExternalOpenGroupId,
+        handleClearExternalOpenKomaTarget: handleClearExternalOpenKomaTarget,
+        handleCreateDmThread: handleCreateDmThread,
+        handleCreateMiniBoard: handleCreateMiniBoard,
+        onCreatePost: handleCreatePost,
+        handleCreatePrivateKonomiCard: handleCreatePrivateKonomiCard,
+        handleCycleFleaStatus: handleCycleFleaStatus,
+        handleDeleteComment: handleDeleteComment,
+        handleDeleteCourse: handleDeleteCourse,
+        handleDeleteCourseReview: handleDeleteCourseReview,
+        onDeleteThread: handleDeleteDmThread,
+        onDeletePost: handleDeletePost,
+        handleDeleteSemesterArchive: handleDeleteSemesterArchive,
+        handleEnsureDmRoomId: handleEnsureDmRoomId,
+        handleEnsureKomaThreadId: handleEnsureKomaThreadId,
+        handleExitKomaChapter: handleExitKomaChapter,
+        onHidePost: handleHidePost,
+        handleInviteToDmThread: handleInviteToDmThread,
+        handleKickDmThreadMember: handleKickDmThreadMember,
+        handleKomaSafetyReport: handleKomaSafetyReport,
+        onLeaveThread: handleLeaveDmThread,
+        handleMarkDmThreadRead: handleMarkDmThreadRead,
+        handleMarkKomaOneTimeOpened: handleMarkKomaOneTimeOpened,
+        handleMarkKomaThreadRead: handleMarkKomaThreadRead,
+        onMessageFleaSeller: handleMessageFleaSeller,
+        handleOpenCourseSearchForUni: handleOpenCourseSearchForUni,
+        handleOpenDmThread: handleOpenDmThread,
+        handleOpenPostView: handleOpenPostView,
+        handlePromoteKomaToMap: handlePromoteKomaToMap,
+        handleRefreshHomeBoards: handleRefreshHomeBoards,
+        handleRenameDmThread: handleRenameDmThread,
+        handleRenameMiniBoard: handleRenameMiniBoard,
+        handleReplaceActivePlanCourses: handleReplaceActivePlanCourses,
+        onReportPost: handleReportPost,
+        handleRespondIcebreakerRequest: handleRespondIcebreakerRequest,
+        handleRestoreHiddenPosts: handleRestoreHiddenPosts,
+        handleRetryDmMessage: handleRetryDmMessage,
+        handleSaveSemesterArchive: handleSaveSemesterArchive,
+        handleSelectBoardFromDrawer: handleSelectBoardFromDrawer,
+        handleSelectPlan: handleSelectPlan,
+        handleSendDm: handleSendDm,
+        handleSendKomaOneTimePhoto: handleSendKomaOneTimePhoto,
+        handleSendKomaText: handleSendKomaText,
+        handleSendMessageFromMap: handleSendMessageFromMap,
+        onStartChat: handleStartKomaChat,
+        handleSubmitMiniBoardRequest: handleSubmitMiniBoardRequest,
+        onSwapCourses: handleSwapCourses,
+        handleToggleBoardFav: handleToggleBoardFav,
+        handleToggleFavoriteLine: handleToggleFavoriteLine,
+        handleToggleFavoriteStation: handleToggleFavoriteStation,
+        handleToggleKomaLike: handleToggleKomaLike,
+        handleToggleLocationSharing: handleToggleLocationSharing,
+        handleTogglePostLike: handleTogglePostLike,
+        handleUnblockAuthor: handleUnblockAuthor,
+        handleUnblockKomaProfile: handleUnblockKomaProfile,
+        onUpdateCourse: handleUpdateCourse,
+        handleUpdateCourseTips: handleUpdateCourseTips,
+        onUpdateThreadCircleBadge: handleUpdateDmThreadCircleBadge,
+        handleUpdateGraduationSettings: handleUpdateGraduationSettings,
+        onUpdateMyKomaProfile: handleUpdateMyKomaProfile,
+        handleVoteComment: handleVoteComment,
+        homeRefreshSignal: homeRefreshSignal,
+        homeSearchOpen: homeSearchOpen,
+        incomingIcebreakerRequests: incomingIcebreakerRequests,
+        isAdminUser: isAdminUser,
+        isGuest: isGuest,
+        isMasterEmail: isMasterEmail,
+        komaGenderSelf: komaGenderSelf,
+        komaProfiles: komaProfiles,
+        komaPurposeBadge: komaPurposeBadge,
+        komaResetSignal: komaResetSignal,
+        komaShowFaculty: komaShowFaculty,
+        komaShowGender: komaShowGender,
+        komaShowGrade: komaShowGrade,
+        komaThreads: komaThreads,
+        mapRadiusMeters: mapRadiusMeters,
+        msgResetToAllSignal: msgResetToAllSignal,
+        msgToggleFilterSignal: msgToggleFilterSignal,
+        myKonomiCards: myKonomiCards,
+        myPhotos: myPhotos,
+        myPrivateCustomCards: myPrivateCustomCards,
+        myQaAnswers: myQaAnswers,
+        mySpecs: mySpecs,
+        nickname: nickname,
+        notices: notices,
+        officialAccountVerified: officialAccountVerified,
+        offlineQueueScope: offlineQueueScope,
+        onboarded: true,
+        openAcJpUpgradeModal: openAcJpUpgradeModal,
+        peerDriftPts: peerDriftPts,
+        pendingBoardPostId: pendingBoardPostId,
+        pendingGroupInviteId: pendingGroupInviteId,
+        pendingGroupOpenMode: pendingGroupOpenMode,
+        pendingHomeNoticeTarget: pendingHomeNoticeTarget,
+        pendingMiniSlug: pendingMiniSlug,
+        pendingTimetableCourseTarget: pendingTimetableCourseTarget,
+        permCalendar: permCalendar,
+        permLocation: permLocation,
+        plans: plans,
+        posts: posts,
+        provisionalReadOnly: provisionalReadOnly,
+        provisionalStatus: provisionalStatus,
+        purchasedLikes: purchasedLikes,
+        qaTypingThreadIds: qaTypingThreadIds,
+        qaUnreadPendingThreadIds: qaUnreadPendingThreadIds,
+        refreshLiveTransit: refreshLiveTransit,
+        releaseBoardDirectory: releaseBoardDirectory,
+        remoteSyncInFlight: remoteSyncInFlight,
+        remoteSynced: remoteSynced,
+        requireAuthGate: requireAuthGate,
+        selectedCampus: selectedCampus,
+        semesterArchives: semesterArchives,
+        sessionUserId: sessionUserId,
+        setCafeteriaPrefs: setCafeteriaPrefs,
+        setCourseSearchOpen: setCourseSearchOpen,
+        setCourseSearchQuery: setCourseSearchQuery,
+        setCourseSearchTargetCode: setCourseSearchTargetCode,
+        setCourseSearchTargetProfessor: setCourseSearchTargetProfessor,
+        setDismissedTips: setDismissedTips,
+        setFocusMyPageSection: setFocusMyPageSection,
+        setHomeSearchOpen: setHomeSearchOpen,
+        setLegalCenterState: setLegalCenterState,
+        setMsgToggleFilterSignal: setMsgToggleFilterSignal,
+        setPendingBoardPostId: setPendingBoardPostId,
+        setPendingHomeNoticeTarget: setPendingHomeNoticeTarget,
+        setPendingMiniSlug: setPendingMiniSlug,
+        setPendingTimetableCourseTarget: setPendingTimetableCourseTarget,
+        setPosts: setPosts,
+        setScheduleNoticeDraft: setScheduleNoticeDraft,
+        setSelectedCampus: setSelectedCampus,
+        setShowMyPage: setShowMyPage,
+        setShowNotificationInbox: setShowNotificationInbox,
+        setShowRankSheet: setShowRankSheet,
+        sharingDisplay: sharingDisplay,
+        sharingPending: sharingPending,
+        showToast: showToast,
+        showTutorial: showTutorial,
+        switchChapter: switchChapter,
+        syllabusCourses: syllabusCourses,
+        trackRef: trackRef,
+        tutorialLiveActive: tutorialLiveActive,
+        tutorialLiveStepIdx: tutorialLiveStepIdx,
+        uni: uni,
+        unreadSummary: unreadSummary,
+        verificationTier: verificationTier,
+        viewportRef: viewportRef,
+        welcomePackPurchased: welcomePackPurchased,
+        year: year,
+      }}
 
-      <AppOverlaysHost {...{ onboarded, tutorialLiveActive, tutorialLiveStepIdx, activeChapter, tutorialCompletedSteps, doodleIdx, customPhotoUrl, isGuest, clearPendingRecovery, tutorialStepRef, setTutorialLiveStepIdx, switchChapter, recoverStepContext, setTutorialCompletedSteps, endTutorialTour, tutorialCompleteBanner, setTutorialCompleteBanner, courseSearchOpen, uni, faculty, activePlan, requireAuthGate, courseSearchQuery, courseSearchTargetCode, courseSearchTargetProfessor, courseCatalog, catalogAvailability, byokAiProvider, byokGeminiKey, sessionUserId, email, isAdminUser, showToast, setCourseSearchOpen, setCourseSearchTargetCode, setCourseSearchTargetProfessor, setFocusMyPageSection, setShowMyPage, handleAddSingleCourse, setSearchTriggeredImportOpen, handleAddCourseReview, handleDeleteCourseReview, handleUpdateCourseTips, setLegalCenterState, searchTriggeredImportOpen, year, assignedCampus, plans, setCourseSearchQuery, handleReplaceActivePlanCourses, acJpUpgradeModalOpen, acJpUpgradeReason, setAcJpUpgradeModalOpen, setAcJpUpgradeReason, setEmail, setVerificationTier, setProvisionalStatus, setAcJpUpgradeDeadline, syncFromSupabase, showMyPage, guestAdmissionYear, handleChangeGuestProfileMeta, handleRequestRegisterFromGuest, verificationTier, provisionalStatus, provisionalReadOnly, openAcJpUpgradeModal, handleAdminChangeUni, nickname, exp, peerDriftPts, accountRoleMode, saveByokProvider, sharingDisplay, permPush, permStorage, permClipboard, permCamera, permMicrophone, permCalendar, firstPeriodReminder, academicNoticePush, conveniencePushPrefs, syncStatusLabel, remoteSynced, blockedAuthors, handleCloseMyPage, handleOpenRankSheet, handleToggleAccountRoleMode, saveByokApiKey, rollRandomDoodle, handleSelectDoodle, handleUploadProfilePhoto, handleRemoveProfilePhoto, handleSaveNickname, focusMyPageSection, handleClearMyPageFocusSection, handleChangeFaculty, handleChangeYear, selectedCampus, campusData, mapRadiusMeters, sharingPending, handleToggleLocationSharing, changeSharing, handleTogglePush, handleToggleStorage, handleToggleClipboard, handleToggleCamera, handleToggleMicrophone, handleToggleCalendar, handleToggleFirstPeriodReminder, handleToggleAcademicNoticePush, handleToggleConveniencePushKind, aiLiveSimEnabled, handleToggleAiLiveSim, handleOpenLegalCenter, pendingSyncCount, handleExportBackup, handleImportBackup, handleClearBlockedAuthors, handleLogout, handleDeleteAccount, requestTutorialIntro, handleQrFriendAdded, showRankSheet, lastRankDelta, setShowRankSheet, showAttModal, setShowAttModal, showTutorial, suppressTutorialLockPopupRef, setShowTutorial, tourSnapshot, tutorialLiveRef, setTutorialLiveActive, setTutorialSeen, isGuestRef, maybeOpenPostTutorialGuestPopup, maybeOpenInitialSetup, showNotificationInbox, visibleNotifications, handleNotificationGroupInviteAccepted, handleMarkAllNotificationsRead, handleDeleteNotificationItem, handleClearAllNotifications, handleSelectNotificationItem, handleCloseNotificationInbox, legalCenterState, handleSubmitTakedownReport, scheduleNoticeDraft, setScheduleNoticeDraft, handleApplyScheduleNoticePayload, guestEntryPopup, setGuestEntryPopup, handleChooseAuthFromGuest, handleEnterGuest, handleContinueGuest, showInitialSetup, favoriteStations, favoriteLines, explicitCampusOverrideRef, setSelectedCampus, setFaculty, setYear, handleToggleFavoriteStation, handleToggleFavoriteLine, handleAddCustomTransitFavorite, handleReplaceTransitFavorites, setFirstPeriodReminder, setAcademicNoticePush, handleCompleteInitialSetup, authGate, setAuthGate, openAuthFromGuest, migrationConflict, chooseServerTimetable, chooseAddGuestAsSeparatePlan, foregroundPushBanner, setForegroundPushBanner, applyPushNavigation, splashPhase }} />
-    </div>
+      overlays={<AppOverlaysHost {...{ onboarded, tutorialLiveActive, tutorialLiveStepIdx, activeChapter, tutorialCompletedSteps, doodleIdx, customPhotoUrl, isGuest, clearPendingRecovery, tutorialStepRef, setTutorialLiveStepIdx, switchChapter, recoverStepContext, setTutorialCompletedSteps, endTutorialTour, tutorialCompleteBanner, setTutorialCompleteBanner, courseSearchOpen, uni, faculty, activePlan, requireAuthGate, courseSearchQuery, courseSearchTargetCode, courseSearchTargetProfessor, courseCatalog, catalogAvailability, byokAiProvider, byokGeminiKey, sessionUserId, email, isAdminUser, showToast, setCourseSearchOpen, setCourseSearchTargetCode, setCourseSearchTargetProfessor, setFocusMyPageSection, setShowMyPage, handleAddSingleCourse, setSearchTriggeredImportOpen, handleAddCourseReview, handleDeleteCourseReview, handleUpdateCourseTips, setLegalCenterState, searchTriggeredImportOpen, year, assignedCampus, plans, setCourseSearchQuery, handleReplaceActivePlanCourses, acJpUpgradeModalOpen, acJpUpgradeReason, setAcJpUpgradeModalOpen, setAcJpUpgradeReason, setEmail, setVerificationTier, setProvisionalStatus, setAcJpUpgradeDeadline, syncFromSupabase, showMyPage, guestAdmissionYear, handleChangeGuestProfileMeta, handleRequestRegisterFromGuest, verificationTier, provisionalStatus, provisionalReadOnly, openAcJpUpgradeModal, handleAdminChangeUni, nickname, exp, peerDriftPts, accountRoleMode, saveByokProvider, sharingDisplay, permPush, permStorage, permClipboard, permCamera, permMicrophone, permCalendar, firstPeriodReminder, academicNoticePush, conveniencePushPrefs, syncStatusLabel, remoteSynced, blockedAuthors, handleCloseMyPage, handleOpenRankSheet, handleToggleAccountRoleMode, saveByokApiKey, rollRandomDoodle, handleSelectDoodle, handleUploadProfilePhoto, handleRemoveProfilePhoto, handleSaveNickname, focusMyPageSection, handleClearMyPageFocusSection, handleChangeFaculty, handleChangeYear, selectedCampus, campusData, mapRadiusMeters, sharingPending, handleToggleLocationSharing, changeSharing, handleTogglePush, handleToggleStorage, handleToggleClipboard, handleToggleCamera, handleToggleMicrophone, handleToggleCalendar, handleToggleFirstPeriodReminder, handleToggleAcademicNoticePush, handleToggleConveniencePushKind, aiLiveSimEnabled, handleToggleAiLiveSim, handleOpenLegalCenter, pendingSyncCount, handleExportBackup, handleImportBackup, handleClearBlockedAuthors, handleLogout, handleDeleteAccount, requestTutorialIntro, handleQrFriendAdded, showRankSheet, lastRankDelta, setShowRankSheet, showAttModal, setShowAttModal, showTutorial, suppressTutorialLockPopupRef, setShowTutorial, tourSnapshot, tutorialLiveRef, setTutorialLiveActive, setTutorialSeen, isGuestRef, maybeOpenPostTutorialGuestPopup, maybeOpenInitialSetup, showNotificationInbox, visibleNotifications, handleNotificationGroupInviteAccepted, handleMarkAllNotificationsRead, handleDeleteNotificationItem, handleClearAllNotifications, handleSelectNotificationItem, handleCloseNotificationInbox, legalCenterState, handleSubmitTakedownReport, scheduleNoticeDraft, setScheduleNoticeDraft, handleApplyScheduleNoticePayload, guestEntryPopup, setGuestEntryPopup, handleChooseAuthFromGuest, handleEnterGuest, handleContinueGuest, showInitialSetup, favoriteStations, favoriteLines, explicitCampusOverrideRef, setSelectedCampus, setFaculty, setYear, handleToggleFavoriteStation, handleToggleFavoriteLine, handleAddCustomTransitFavorite, handleReplaceTransitFavorites, setFirstPeriodReminder, setAcademicNoticePush, handleCompleteInitialSetup, authGate, setAuthGate, openAuthFromGuest, migrationConflict, chooseServerTimetable, chooseAddGuestAsSeparatePlan, foregroundPushBanner, setForegroundPushBanner, applyPushNavigation, splashPhase }} />}
+    />
   );
 }
 

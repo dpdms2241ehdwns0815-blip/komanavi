@@ -259,7 +259,7 @@ test('page.tsx and KomaTomoChapter.tsx wire remote.myKomaProfile hydration, logo
   const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
 
   assert.match(pageSrc, /useWorkspaceSync\(/);
-  assert.match(pageSrc, /onUpdateMyKomaProfile=\{handleUpdateMyKomaProfile\}/);
+  assert.match(pageSrc, /onUpdateMyKomaProfile: handleUpdateMyKomaProfile,/);
   assert.match(workspaceSyncSrc, /if \(remote\.myKomaProfile\) \{[\s\S]*?setMyPhotos\(mk\.photos\)/);
   assert.match(workspaceSyncSrc, /setMyQaAnswers\(mk\.qa\)/);
   assert.match(chatActionsSrc, /プロフィールを保存できませんでした/);

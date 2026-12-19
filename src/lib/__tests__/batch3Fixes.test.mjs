@@ -265,7 +265,7 @@ test('Item 3 & Item 5: timetable slot UUID update wired, March academic year con
   // Page.tsx wires useTimetableActions which applies idBySlot on slot move / span resize
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8');
   const timetableActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useTimetableActions.ts'), 'utf8');
-  assert.match(pageSrc, /onUpdateCourse=\{handleUpdateCourse\}/);
+  assert.match(pageSrc, /onUpdateCourse: handleUpdateCourse,/);
   assert.match(timetableActionsSrc, /slotChanged[\s\S]*?replaceRemoteTimetablePlanAtomic[\s\S]*?curApplySyncedPlanSlotIds\(course,\s*result\.idBySlot\)/);
 
   // fetchLiveV6CoursesByUniversity paginates past 1,000 rows in lightweight & full modes

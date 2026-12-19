@@ -27,7 +27,7 @@ test('[Batch2-Auth] Onboarding resolves latest uid via getUser(), uploads data: 
   const authSrc = readSrc('lib/komanavi/authProfileService.ts');
 
   assert.match(pageSrc, /useAuthSession\(/);
-  assert.match(pageSrc, /onComplete=\{handleOnboardingComplete\}/);
+  assert.match(pageSrc, /onComplete: handleOnboardingComplete,/);
   assert.match(authHookSrc, /supabase\.auth\.getUser\(\)/);
   assert.match(authHookSrc, /customPhotoUrl\s*&&\s*customPhotoUrl\.startsWith\('data:'\)/);
   assert.match(authHookSrc, /uploadImageToBucket\('avatars',\s*latestUid,\s*customPhotoUrl,\s*'profile'\)/);

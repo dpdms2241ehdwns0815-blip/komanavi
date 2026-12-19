@@ -143,7 +143,7 @@ test('MessagesChapter, ChatInviteModal, and RichChatThreadView expose visible Ci
   assert.ok(msgSrc.includes('circleBadge: draftThread.circleBadge'));
   assert.ok(msgSrc.includes('onUpdateCircleBadge'));
   assert.ok(msgSrc.includes("useState<CircleBadgeTone>('blue')"));
-  assert.ok(pageSrc.includes('komaThreads={komaThreads}'));
+  assert.ok(pageSrc.includes('komaThreads: komaThreads,'));
   assert.ok(pageSrc.includes('onUpdateThreadCircleBadge'));
   assert.ok(chatParentSrc.includes('useChatActions(params)'));
   assert.ok(chatActionsSrc.includes('updateRemoteChatCircleBadge'));
