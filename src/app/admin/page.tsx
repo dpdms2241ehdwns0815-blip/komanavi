@@ -30,7 +30,7 @@ import {
   reviewAdminFreshmanAdmission,
 } from '@/lib/freshmanAdmission';
 import type { FreshmanAdmissionVerificationRow, SupportTicketItem } from '@/types/komanavi';
-import AdminUserSection from './AdminUserSection';
+import AdminUserSection from '@/components/admin/AdminUserSection';
 import AdminNoticeSection from '@/components/admin/AdminNoticeSection';
 
 type AdminTab = 'overview' | 'moderation' | 'tickets' | 'notices';
@@ -1599,7 +1599,6 @@ export default function AdminDashboardPage() {
                 openAppForUniversity={openAppForUniversity}
               />
 
-              {/* All 55 Universities Selector */}
               <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-[var(--kn-text-primary)]">全55大学別 会員数 &amp; クイック切替</h3>
