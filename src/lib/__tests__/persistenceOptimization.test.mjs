@@ -306,7 +306,9 @@ test('tutorialStepMeta stays 1:1 with tutorial definitions and lazy chunks isola
   const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
   assert.ok(richChatSrc.includes('const RichChatComposer = React.memo('), 'RichChatThreadView composer must stay isolated');
   const groupChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
+  const composerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/OpenChatComposer.tsx'), 'utf8');
   assert.ok(groupChatSrc.includes('const OpenChatComposer = React.memo('), 'OpenChat composer must stay isolated');
+  assert.ok(composerSrc.includes('export function OpenChatComposer('), 'OpenChat composer implementation must stay isolated');
 });
 
 test('offline university catalog uses compressed .json.gz, no static seed leak in page hooks, and CSS skips GPU filter keyframes', async () => {

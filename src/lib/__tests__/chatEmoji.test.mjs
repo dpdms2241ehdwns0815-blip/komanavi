@@ -53,6 +53,7 @@ test('chat emoji picker and outside-dismiss contracts hold across DM, open chat,
   const dismissSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/useDismissOnOutside.ts'), 'utf8');
   const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
   const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
+  const openChatComposerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/OpenChatComposer.tsx'), 'utf8');
   const openChatRoomViewSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupChatRoomView.tsx'), 'utf8');
   const inboxSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaInboxModal.tsx'), 'utf8');
 
@@ -75,7 +76,8 @@ test('chat emoji picker and outside-dismiss contracts hold across DM, open chat,
   assert.match(fs.readFileSync(path.join(repoRoot, 'src/components/RichChatMessageItem.tsx'), 'utf8'), /isStandaloneEmojiMessage\(m\.text\)/);
 
   // OpenChat: swipeable picker, context menu outside-dismiss + scroll click dismiss, bubbleless jumbo emoji
-  assert.match(openChatSrc, /<ChatEmojiPicker/);
+  assert.match(openChatSrc, /import \{ OpenChatComposer as OpenChatComposerContent \} from '\.\/OpenChatComposer'/);
+  assert.match(openChatComposerSrc, /<ChatEmojiPicker/);
   assert.match(openChatSrc, /useDismissOnOutside\(\s*Boolean\(openChatContextMenuMsgId\)/);
   assert.match(openChatSrc, /<CampusGroupChatRoomView/);
   assert.match(openChatRoomViewSrc, /onClick=\{\(\) => setOpenChatContextMenuMsgId\(null\)\}/);
