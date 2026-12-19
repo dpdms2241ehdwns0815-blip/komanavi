@@ -59,6 +59,7 @@ test('tutorial spotlight layering, single-target pins, KomaTomo chrome dedup, an
   const koma = komaParent + '\n' + readFileSync(new URL('../../components/koma/KomaTomoOverlays.tsx', import.meta.url), 'utf8');
   const messages = readFileSync(new URL('../../components/MessagesChapter.tsx', import.meta.url), 'utf8');
   const timetable = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');
+  const timetableGrid = readFileSync(new URL('../../components/timetable/TimetableMainGrid.tsx', import.meta.url), 'utf8');
 
   assert.match(overlay, /id="komanavi-tutorial-layer"[\s\S]*?z-\[500\]/);
   assert.match(overlay, /const modalRoot = document\.getElementById\('komanavi-modal-root'\)/);
@@ -68,7 +69,8 @@ test('tutorial spotlight layering, single-target pins, KomaTomo chrome dedup, an
   assert.match(messages, /if \(draftThread\.isTutorialDemo \|\| props\.tutorialActive\)/);
   assert.match(page, /useWorkspaceSync\(/);
   assert.match(workspaceSync, /isTutorialDemoDmThread\(staleTutorialRoom\)/);
-  assert.match(timetable, /c\.id === firstTutorialCourseId \? 'tutorial-timetable-course' : undefined/);
+  assert.match(timetable, /<TimetableMainGrid[\s\S]*?firstTutorialCourseId=\{firstTutorialCourseId\}/);
+  assert.match(timetableGrid, /c\.id === firstTutorialCourseId \? 'tutorial-timetable-course' : undefined/);
 });
 
 test('tutorial preserves smooth chapter slide, delayed cross-chapter recovery, 3-tab targets, and 120Hz rect stability', () => {

@@ -123,10 +123,12 @@ test('resolveCoursePeriodTimeWindow falls back gracefully when period exceeds cl
 
 test('TimetableChapter, komanaviService, and sync hooks wire live clocks, timetable Realtime, and foreground catchup', () => {
   const ttSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
+  const gridSrc = fs.readFileSync(path.join(repoRoot, 'src/components/timetable/TimetableMainGrid.tsx'), 'utf8');
   assert.ok(ttSrc.includes('useChatClockTick'));
   assert.ok(ttSrc.includes('resolveLiveTimetableStatus'));
-  assert.ok(ttSrc.includes('liveTimetableStatus.activePeriodNum'));
-  assert.ok(ttSrc.includes('countUpcomingTasksWithin7Days(routineStore.tasks, routineKey, liveNowDate)'));
+  assert.ok(ttSrc.includes('<TimetableMainGrid') && ttSrc.includes('tasks={routineStore.tasks}') && ttSrc.includes('now={liveNowDate}'));
+  assert.ok(gridSrc.includes('liveTimetableStatus.activePeriodNum'));
+  assert.ok(gridSrc.includes('countUpcomingTasksWithin7Days(tasks, routineKey, now)'));
 
   const svcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
   const timetableServiceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/timetableCourseService.ts'), 'utf8');
