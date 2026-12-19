@@ -178,13 +178,15 @@ test('DM, KomaTomo, Open Chat, and Supabase SQL wire realtime, remote system eve
     path.join(repoRoot, 'src/hooks/useChatAndKomaActions.ts'),
     'utf8'
   );
+  const extractedChatActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatActions.ts'), 'utf8');
   const chatMessagingSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatMessaging.ts'), 'utf8');
   const sessionSyncSrc = fs.readFileSync(
     path.join(repoRoot, 'src/hooks/useSupabaseSessionSync.ts'),
     'utf8'
   );
   assert.ok(appSrc.includes('useChatAndKomaActions('));
-  assert.ok(chatActionsSrc.includes('useChatMessaging(params)'));
+  assert.ok(chatActionsSrc.includes('useChatActions(params)'));
+  assert.ok(extractedChatActionsSrc.includes('useChatMessaging(params)'));
   assert.ok(chatMessagingSrc.includes('subscribeRemoteDmRoomMessages(activeDmId'));
   assert.ok(sessionSyncSrc.includes('subscribeRemoteUpdates(uni, triggerDebouncedSync, sessionUserId'));
   assert.ok(chatMessagingSrc.includes("document.visibilityState === 'visible'"));

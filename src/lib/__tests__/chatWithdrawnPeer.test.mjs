@@ -67,7 +67,9 @@ test('Client services map missing/withdrawn peers to 退会済みユーザー an
   assert.match(komaChapterSrc, /退会したユーザーとはメッセージのやり取りができません/);
   assert.match(komaInboxSrc, /kth\.peerWithdrawn/);
 
-  const chatActionsSrc = read('src/hooks/useChatAndKomaActions.ts');
+  const chatParentSrc = read('src/hooks/useChatAndKomaActions.ts');
+  const chatActionsSrc = read('src/hooks/useChatActions.ts');
+  assert.match(chatParentSrc, /useChatActions\(params\)/);
   // 1:1 DMs delete silently without posting a group-leave system banner to the peer
   assert.match(messagesSrc, /activeThread && activeThread\.category === 'サークル'/);
   assert.ok(pageSrc.includes('onLeaveThread={handleLeaveDmThread}'));
