@@ -1,6 +1,7 @@
 'use client';
 import { GroupAvatarTile } from './GroupAvatarTile';
 import { CampusGroupListItem } from './CampusGroupListItem';
+import { CampusGroupCategoryFilter } from './CampusGroupCategoryFilter';
 import { CampusOpenChatListItem } from './CampusOpenChatListItem';
 import { CampusGroupOverlays } from './CampusGroupOverlays';
 import { CampusGroupChatRoomView } from './CampusGroupChatRoomView';
@@ -746,7 +747,6 @@ export function CampusGroupsAndOpenChat({
     };
   }, [openChatVisibleLimit, activeRoomId, triggerOpenChatHighlight]);
   const chatNowMs = useChatClockTick();
-  const topicDrag = useHorizontalDragScroll();
   const subFilterDrag = useHorizontalDragScroll();
   const joinedDrag = useHorizontalDragScroll();
   const chatToolDrag = useHorizontalDragScroll();
@@ -3011,38 +3011,12 @@ export function CampusGroupsAndOpenChat({
           </div>
         )}
 
-        <div className="pb-2">
-          <div
-            {...topicDrag.handlers}
-            onClickCapture={(e) => {
-              if (topicDrag.didDrag()) {
-                e.preventDefault();
-                e.stopPropagation();
-              }
-            }}
-            style={{ WebkitOverflowScrolling: 'touch' }}
-            className="kn-topics flex items-center gap-1.5 overflow-x-auto px-4 no-scrollbar touch-pan-x touch-pan-y select-none cursor-grab active:cursor-grabbing"
-          >
-          {GROUP_FILTERS.map((cat) => {
-            const active = catFilter === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCatFilter(cat)}
-                aria-pressed={active}
-                className={`px-3 min-h-[32px] kn-control text-[12px] whitespace-nowrap shrink-0 transition-colors smooth-tap ${
-                  active
-                    ? 'bg-[#191F28] text-white font-bold'
-                    : 'bg-[var(--kn-surface)] border-0 font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                }`}
-              >
-                {cat}
-              </button>
-            );
-          })}
-          </div>
-        </div>
+        <CampusGroupCategoryFilter
+          className="kn-topics flex items-center gap-1.5 overflow-x-auto px-4 no-scrollbar touch-pan-x touch-pan-y select-none cursor-grab active:cursor-grabbing"
+          selectedCategoryId={catFilter}
+          categories={GROUP_FILTERS}
+          onSelectCategory={setCatFilter}
+        />
       </div>
 
       {/* Status & Error Banners */}
