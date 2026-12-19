@@ -147,6 +147,7 @@ test('Non-profit mode stays locked on and emergency read-only override toggles s
 test('KomaTomo UI has zero HeartSvg/heart symbols, hides connected cards, and PWA shell artifacts exist', () => {
   const komaFiles = [
     'src/components/KomaTomoChapter.tsx',
+    'src/components/koma/KomaTomoCommunityView.tsx',
     'src/components/koma/komaShared.tsx',
     'src/components/koma/KomaOnboardingWizard.tsx',
     'src/components/koma/KomaProfileDetailModal.tsx',
@@ -161,7 +162,8 @@ test('KomaTomo UI has zero HeartSvg/heart symbols, hides connected cards, and PW
     assert.equal(content.includes('♥'), false, `${rel} must not contain ♥ symbol`);
   }
 
-  const komaChapter = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  const komaChapter = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaTomoCommunityView.tsx'), 'utf8');
   assert.ok(komaChapter.includes('if (p.matched) return false;'), 'Connected profiles must be hidden from discovery feed');
   assert.ok(komaChapter.includes('CampusGroupsAndOpenChat'), 'KomaTomoChapter must embed 3+ Campus Groups & Open Chat');
 

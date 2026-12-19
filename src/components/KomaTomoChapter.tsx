@@ -3,7 +3,6 @@
 import { CampusIcon } from '@/components/ui/CampusIcon';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
 import {
   fetchMyFollowingIdsRemote,
   removeLocalFollowingIds,
@@ -45,20 +44,13 @@ import type { KomaIncomingTalkRequest } from '@/components/koma/KomaInboxModal';
 import { KomaOnboardingWizard, parseFocusAreaList, type KomaWizardStepNum } from '@/components/koma/KomaOnboardingWizard';
 import { KOMA_QA_LEGACY_KEY, formatKomaProfileMetaLine, getScopedKomaQaStorageKey } from '@/components/koma/komaShared';
 import { ModalPortalThemeProvider } from '@/components/ModalPortal';
+import { KomaTomoCommunityView } from '@/components/koma/KomaTomoCommunityView';
 import { KomaTomoOverlays } from '@/components/koma/KomaTomoOverlays';
 import { AppIcon } from '@/components/AppIcon';
 import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
 import { prewarmPrivateChatThumbsFromDisk } from '@/lib/media/mediaUploadClient';
 import { AppHeader } from '@/components/ui/AppHeader';
 
-const CampusGroupsAndOpenChat = dynamic(
-  () => import('@/components/koma/CampusGroupsAndOpenChat').then((m) => m.CampusGroupsAndOpenChat),
-  { ssr: false }
-);
-const CampusInstagramFeed = dynamic(
-  () => import('@/components/koma/CampusInstagramFeed').then((m) => m.CampusInstagramFeed),
-  { ssr: false }
-);
 import { TALK_REQUEST_COST, getActiveDailyFreeRequestLimit, getJstResetCountdownLabel } from '@/lib/iapService';
 import { FIRST_RELEASE_FEATURE_FLAGS, isIapEnabled } from '@/config/appMode';
 import { useExpandableSheet } from '@/lib/useSwipeToClose';
@@ -96,7 +88,7 @@ const VOICE_INTRO_ERRORS: Record<VoiceIntroError, string> = {
   empty: '音声が入っていませんでした。もう一度試してください',
 };
 
-interface KomaTomoChapterProps {
+export interface KomaTomoChapterProps {
   onExit: () => void;
   onSwipeToMap?: () => void;
   uni: UniversityName;
@@ -1830,169 +1822,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     );
   }
 
-  return (
-    <ModalPortalThemeProvider themeClassName="kn-koma-theme">
-    <div
-      ref={komaPull.containerRef}
-      {...komaPull.handlers}
-      className="kn-koma-theme relative h-full w-full max-w-full overflow-hidden bg-[var(--kn-surface)]"
-    >
-      <PullToRefreshIndicator
-        indicatorRef={komaPull.indicatorRef}
-        pullPx={komaPull.pullPx}
-        refreshing={komaPull.refreshing}
-        armed={komaPull.armed}
-      />
-      <div
-        ref={komaPull.contentRef}
-        style={komaPull.contentStyle}
-        {...communitySwipe}
-        data-no-chapter-swipe="strict"
-        title="コマ友"
-        className={`relative z-10 h-full w-full max-w-full flex flex-col overflow-hidden touch-pan-y bg-[var(--kn-surface)] ${komaPull.contentClassName}`}
-      >
-        {renderCommunityChrome(komaMainView, undefined, 'header')}
-        <div
-          ref={komaScrollRef}
-          data-campus-feed-scroll
-          data-community-panel
-          className={`${inboxOpen ? '' : subtabAnimClass} relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-[calc(148px+var(--sab))] overscroll-y-contain touch-pan-y bg-[var(--kn-surface)]`}
-        >
-        <div className="min-h-full">
-        <div className={komaMainView === 'groups' ? 'min-h-full' : 'hidden'}>
-          <CampusGroupsAndOpenChat
-            catFilter={groupFilter}
-            setCatFilter={chooseGroup}
-            resetSignal={groupResetSeq}
-            isActive={komaMainView === 'groups'}
-            searchOpen={searchTab === 'groups'}
-            key={`${props.uni}:${props.userId ?? ''}:${komaTourActive}:${isMasterUser}:${Boolean(props.isGuest)}`}
-            uni={props.uni}
-            userId={props.userId}
-            isGuest={Boolean(props.isGuest)}
-            isMasterUser={isMasterUser}
-            practice={komaTourActive}
-            myName={props.myName || 'キャンパスメンバー'}
-            myFaculty={props.myFaculty}
-            myYear={props.myYear}
-            myDoodleIdx={props.doodleIdx ?? 0}
-            myAvatarUrl={props.customPhotoUrl ?? props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
-            myFreeSlotLabels={props.myFreeSlotLabels}
-            myInterestTags={props.myKonomiCards}
-            komaProfiles={props.profiles}
-            externalOpenCreateSignal={openCreateGroupSeq}
-            onConsumedCreate={() => setOpenCreateGroupSeq(0)}
-            externalOpenRoomId={openLinkedGroupId}
-            externalOpenRoomMode={openLinkedGroupMode ?? props.externalOpenGroupMode}
-            externalCloseModalsSignal={komaTourCloseModalsSeq}
-            onClearExternalRoomId={() => {
-              setOpenLinkedGroupId(null);
-              setOpenLinkedGroupMode(undefined);
-            }}
-            onJoinedRoomsChange={setJoinedGroupRooms}
-            pinnedGroupRoomIds={pinnedGroupRoomIds}
-            mutedGroupRoomIds={mutedGroupRoomIds}
-            unreadGroupIds={unreadGroupIds}
-            onRoomRead={markGroupRoomRead}
-            onOpenMemberProfile={(memberId, memberName) => {
-              const matched = props.profiles.find(
-                (p) => p.id === memberId || p.name.trim() === memberName.trim()
-              );
-              if (matched) {
-                openProfileSheet(matched);
-              } else {
-                props.onToast?.('このメンバーのコマ友プロフィールはまだ公開されていません');
-              }
-            }}
-            onTogglePinGroupRoom={toggleGroupRoomPin}
-            onToggleMuteGroupRoom={toggleGroupRoomMute}
-            onRegisterRefresh={(fn) => {
-              groupsRefreshRef.current = fn;
-            }}
-            onShareToFeed={FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed ? (room: CampusGroupRoom) => {
-              if (!room.joined) return;
-              setPendingShareFeedGroup({
-                id: room.id,
-                title: room.title,
-                category: room.category,
-              });
-              setKomaMainView('feed');
-            } : undefined}
-            blockedUserIds={props.blockedUserIds}
-            onBlockUser={props.onBlockProfile}
-            onToast={props.onToast}
-          />
-        </div>
-        {FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed && <div className={komaMainView === 'feed' ? 'min-h-full' : 'hidden'}>
-          <CampusInstagramFeed
-              catFilter={feedFilter} setCatFilter={chooseFeed}
-            resetSignal={feedResetSeq}
-            searchOpen={searchTab === 'feed'}
-            profileSearchOpen={searchTab === 'my'}
-            savedSignal={savedSignal}
-            onSwipeToTalk={() => selectCommunityTab('talk', 'requests')}
-            renderMyChrome={(close, part) => renderCommunityChrome('my', close, part)}
-            isActive={komaMainView === 'feed'}
-            uni={props.uni}
-            userId={props.userId || 'local-student'}
-            isGuest={Boolean(props.isGuest)}
-            isMasterUser={isMasterUser}
-            myName={props.myName || 'キャンパスメンバー'}
-            myFaculty={props.myFaculty}
-            myYear={props.myYear}
-            myDoodleIdx={props.doodleIdx ?? 0}
-            myAvatarUrl={props.customPhotoUrl ?? props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
-            myPhotos={props.myPhotos}
-            myShowFaculty={props.myShowFaculty}
-            myShowGrade={props.myShowGrade}
-            myAge={props.mySpecs.age}
-            myBirthplace={props.mySpecs.birthplace}
-            myPurposeBadge={props.myPurposeBadge}
-            myLifeStyle={props.mySpecs.meetPref}
-            myFocusAreas={parseFocusAreaList(props.mySpecs.holiday)}
-            myInterestTags={[...props.myKonomiCards, ...props.myPrivateCustomCards]}
-            myVoiceIntro={voiceIntro}
-            komaProfiles={props.profiles}
-            blockedUserIds={props.blockedUserIds}
-            onBlockUser={props.onBlockProfile}
-            onUnblockUser={props.onUnblockProfile}
-            followingIds={followingIds}
-            onToggleFollow={handleToggleFollowUser}
-            onRequireAuthGate={props.onRequireAuthGate}
-            externalOpenMyProfileSignal={openMyIgProfileSeq}
-            externalOpenComposerSignal={openComposerSeq}
-            externalCloseModalsSignal={komaTourCloseModalsSeq}
-            externalShareGroup={pendingShareFeedGroup}
-            externalOpenFeedPostId={feedExternalPostId}
-            onConsumedExternalProfile={() => setOpenMyIgProfileSeq(0)}
-            onConsumedExternalComposer={() => setOpenComposerSeq(0)}
-            onConsumedExternalShareGroup={() => setPendingShareFeedGroup(null)}
-            onConsumedExternalFeedPost={() => setFeedExternalPostId(null)}
-            onRegisterRefresh={(fn) => {
-              feedRefreshRef.current = fn;
-            }}
-            onOpenLinkedGroup={(gid) => {
-              setKomaMainView('groups');
-              setOpenLinkedGroupMode('detail');
-              setOpenLinkedGroupId(gid);
-            }}
-            onOpenProfileSettings={openProfileSettings}
-            onMyProfileClosed={() => {
-              if (menuOriginTabRef.current === 'my') {
-                menuOrigin.current = undefined;
-                menuOriginTabRef.current = null;
-              }
-              setSearchTab((prev) => (prev === 'my' ? null : prev));
-            }}
-            onToast={props.onToast}
-          />
-        </div>}
-          </div>
-        </div>
-      </div>
-      {renderCommunityChrome(komaMainView, undefined, 'nav')}
-
-      <KomaTomoOverlays values={{
+  const communityValues = {
         KOMA_DISCOVERY_FILTERS,
         activeThread,
         blockedSet,
@@ -2126,11 +1956,31 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         visibleProfiles,
         voiceCapture,
         voiceError,
-        voiceIntro
-      }} />
-    </div>
-    </ModalPortalThemeProvider>
-  );
+        voiceIntro,
+        komaPull,
+        communitySwipe,
+        komaScrollRef,
+        komaMainView,
+        subtabAnimClass,
+        groupFilter,
+        chooseGroup,
+        groupResetSeq,
+        openCreateGroupSeq,
+        openLinkedGroupId,
+        openLinkedGroupMode,
+        setJoinedGroupRooms,
+        setPendingShareFeedGroup,
+        feedFilter,
+        chooseFeed,
+        feedResetSeq,
+        savedSignal,
+        openMyIgProfileSeq,
+        openComposerSeq,
+        pendingShareFeedGroup,
+        feedExternalPostId,
+        feedRefreshRef,
+  };
+  return <KomaTomoCommunityView values={communityValues} overlays={<KomaTomoOverlays values={communityValues} />} />;
 }
 
 export const KomaTomoChapter = memoWithStableCallbacks(KomaTomoChapterInner);

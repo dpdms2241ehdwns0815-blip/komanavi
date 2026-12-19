@@ -45,7 +45,7 @@ test('Board & Feed support Block, Unblock, Hide Post, and preserve anonymous blo
   assert.match(boardParent, /<BoardOverlays\b/);
   const board = boardParent + '\n' + read('src/components/board/BoardOverlays.tsx');
   const feed = read('src/components/koma/CampusInstagramFeed.tsx') + '\n' + read('src/components/koma/CampusInstagramFeedOverlays.tsx') + '\n' + read('src/components/koma/InstagramFeedSearchOverlay.tsx');
-  const koma = read('src/components/KomaTomoChapter.tsx');
+  const koma = read('src/components/KomaTomoChapter.tsx') + '\n' + read('src/components/koma/KomaTomoCommunityView.tsx');
 
   // Card menu bugfix: passes { postId, authorId, isAnon }
   assert.match(board, /props\.onBlockAuthor\?\.\(p\.author,\s*\{\s*postId:\s*p\.id,\s*authorId:\s*p\.authorId,\s*isAnon:\s*p\.anon,?\s*\}\)/);

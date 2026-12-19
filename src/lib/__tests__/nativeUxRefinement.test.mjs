@@ -719,7 +719,8 @@ test('Canceled or lost-capture community swipes clear click suppression immediat
 test('KomaTomo chrome forwarding and touch lockup guards stay intact', () => {
   const komaTomoParent = fs.readFileSync(new URL('../../components/KomaTomoChapter.tsx', import.meta.url), 'utf8');
   assert.match(komaTomoParent, /<KomaTomoOverlays\b/);
-  const komaTomo = komaTomoParent + fs.readFileSync(new URL('../../components/koma/KomaTomoOverlays.tsx', import.meta.url), 'utf8');
+  const komaTomo = komaTomoParent + fs.readFileSync(new URL('../../components/koma/KomaTomoCommunityView.tsx', import.meta.url), 'utf8')
+    + fs.readFileSync(new URL('../../components/koma/KomaTomoOverlays.tsx', import.meta.url), 'utf8');
   assert.match(komaTomo, /renderChrome=\{\(close, part\) => renderCommunityChrome\('talk', close, part\)\}/);
   assert.match(komaTomo, /renderMyChrome=\{\(close, part\) => renderCommunityChrome\('my', close, part\)\}/);
 

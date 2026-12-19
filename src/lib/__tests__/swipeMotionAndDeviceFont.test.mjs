@@ -127,7 +127,7 @@ test('3. Pull-to-refresh uses zero-re-render compositor refs, native passive-fal
   const homeHeaderIdx = homeSrc.indexOf('<AppHeader');
   assert.ok(homePtrIdx !== -1 && homeContentIdx > homePtrIdx && homeHeaderIdx > homeContentIdx, 'Home PullToRefresh pulls from very top including AppHeader');
 
-  const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaTomoCommunityView.tsx'), 'utf8');
   const komaPtrIdx = komaSrc.lastIndexOf('indicatorRef={komaPull.indicatorRef}');
   const komaContentIdx = komaSrc.lastIndexOf('ref={komaPull.contentRef}');
   const komaHeaderIdx = komaSrc.indexOf('title="コマ友"');

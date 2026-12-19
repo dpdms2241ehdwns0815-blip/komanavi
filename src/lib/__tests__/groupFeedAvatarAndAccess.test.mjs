@@ -194,7 +194,7 @@ test('Group UI and Supabase migration enforce chat membership and peer avatars c
   assert.match(feedUi, /setCommentDraft\(''\);\s*\r?\n\s*setReplyTargetComment\(null\);\s*\r?\n\s*\}, \[commentSheetPostId\]\);/);
   assert.match(feedUi, /bio: authorBio\?\.trim\(\) \|\| matched\?\.specs\.bio \|\| ''/);
 
-  const komaChapter = readRepoFile('src/components/KomaTomoChapter.tsx');
+  const komaChapter = readRepoFile('src/components/KomaTomoChapter.tsx') + '\n' + readRepoFile('src/components/koma/KomaTomoCommunityView.tsx');
   assert.match(komaChapter, /onOpenLinkedGroup=\{\(gid\) => \{\s*setKomaMainView\('groups'\);\s*setOpenLinkedGroupMode\('detail'\);/);
 
   const migration = readRepoFile('supabase/migrations/20261217030000_fix_groups_feed_avatars_and_membership.sql');
