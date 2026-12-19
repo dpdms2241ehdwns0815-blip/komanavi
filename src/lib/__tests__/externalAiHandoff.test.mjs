@@ -107,9 +107,16 @@ test('MyPageOverlay My QR view renders fullscreen inside ModalPortal without gra
     path.join(repoRoot, 'src/components/MyPageOverlay.tsx'),
     'utf8'
   );
-  assert.equal(myPageSrc.includes('QR_CARD_THEMES'), false);
-  assert.equal(myPageSrc.includes('createLinearGradient'), false);
-  assert.ok(myPageSrc.includes('aria-label="マイQR"'));
-  assert.ok(myPageSrc.includes('className={`absolute inset-0 z-[80] w-full h-full flex flex-col overflow-hidden anim-fade'));
+  const qrModalSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/mypage/MyPageQrModal.tsx'),
+    'utf8'
+  );
+  assert.ok(myPageSrc.includes("import { MyPageQrModal } from '@/components/mypage/MyPageQrModal'"));
+  assert.ok(myPageSrc.includes('<MyPageQrModal'));
+  assert.equal((myPageSrc + qrModalSrc).includes('QR_CARD_THEMES'), false);
+  assert.equal((myPageSrc + qrModalSrc).includes('createLinearGradient'), false);
+  assert.ok(qrModalSrc.includes('<ModalPortal>'));
+  assert.ok(qrModalSrc.includes('aria-label="マイQR"'));
+  assert.ok(qrModalSrc.includes('className={`absolute inset-0 z-[80] w-full h-full flex flex-col overflow-hidden anim-fade'));
   assert.match(myPageSrc, /useSystemBarOverride\(\s*showQrModal,/);
 });
