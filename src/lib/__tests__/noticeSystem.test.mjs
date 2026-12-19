@@ -1028,7 +1028,8 @@ test('14. Home horizontal summary cards format 交通フォロー & 履修中 wi
 
   const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
   assert.match(homeSrcParent, /<BoardOverlays\b/);
-  const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
+  const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeNoticeStrip.tsx'), 'utf8')
+    + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
   assert.ok(homeSrc.includes('w-[272px] sm:w-[300px]'));
   assert.ok(homeSrc.includes('formatHomeNoticeSummaryCard'));
   assert.ok(homeSrc.includes('resolveNoticeCardLineBudget'));
@@ -1130,7 +1131,8 @@ test('15. Campus convenience notices (cafeteria, academic calendar, shuttle, lib
   assert.ok(convWf.includes('sync-campus-convenience'));
   const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
   assert.match(homeSrcParent, /<BoardOverlays\b/);
-  const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
+  const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeNoticeStrip.tsx'), 'utf8')
+    + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
   assert.ok(homeSrc.includes('HOME_NOTICE_FILTER_TABS') && homeSrc.includes('すべて見る'));
 });
 

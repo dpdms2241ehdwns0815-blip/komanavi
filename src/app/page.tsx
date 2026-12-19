@@ -1,6 +1,6 @@
 'use client';
 
-import { HomeChapterViewport } from '@/components/Home/HomeChapterViewport';
+import { HomeChapterViewport } from '@/components/HomeChapterViewport';
 
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';

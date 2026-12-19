@@ -314,9 +314,9 @@ test('Swiping left past the last campus notice card transitions from Home to Tim
   handlers.onTouchEnd();
   assert.deepEqual(switched, [1]);
 
-  // Verify HomeBoardChapter campus notice strip uses edge passthrough instead of strict lock
+  // Verify the extracted campus notice strip uses edge passthrough instead of strict lock
   const homeBoardSrc = fs.readFileSync(
-    new URL('../../components/HomeBoardChapter.tsx', import.meta.url),
+    new URL('../../components/home/HomeNoticeStrip.tsx', import.meta.url),
     'utf8'
   );
   const noticeStripIdx = homeBoardSrc.indexOf('ref={noticeScrollRef}');
