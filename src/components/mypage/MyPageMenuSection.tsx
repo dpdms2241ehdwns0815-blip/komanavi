@@ -4,7 +4,6 @@ import { Capacitor } from '@capacitor/core';
 import { AppIcon } from '@/components/AppIcon';
 import { UNIVERSITIES, getUniversitySchoolColor } from '@/data/universities';
 import { buildAdminExternalUrl } from '@/lib/pushNavigation';
-import type { LegalDocTab } from '@/data/legalDocuments';
 import type { UniversityName } from '@/types/komanavi';
 
 interface MyPageMenuSectionProps {
@@ -12,16 +11,10 @@ interface MyPageMenuSectionProps {
   isGuest?: boolean;
   isAdminUser?: boolean;
   onAdminChangeUni?: (uni: UniversityName) => void;
-  onOpenSupport: () => void;
-  onStartInteractiveTutorial?: () => void;
-  onReplayTutorial?: () => void;
-  tutorialCompletedCount?: number;
-  tutorialTotalCount?: number;
   onExportBackup?: () => void;
   onImportBackup?: (jsonText: string) => void;
   onClearBlockedAuthors?: () => void;
   blockedAuthorsCount?: number;
-  onOpenLegalCenter?: (tab?: LegalDocTab) => void;
   onRequestLogout: () => void;
   onRequestDelete: () => void;
 }
@@ -29,7 +22,7 @@ interface MyPageMenuSectionProps {
 export function MyPageMenuSection(menuProps: MyPageMenuSectionProps) {
   return (
     <div className="space-y-2">
-      <div className="px-1 text-[12px] font-bold tracking-wide text-[var(--kn-text-secondary)]">サポート・アカウント</div>
+      <div className="px-1 text-[12px] font-bold tracking-wide text-[var(--kn-text-secondary)]">アカウント</div>
       <div className="kn-section-card w-full min-w-0 max-w-full box-border divide-y divide-[var(--kn-border-subtle)] text-[13px] overflow-hidden">
         {!menuProps.isGuest && Boolean(menuProps.isAdminUser) && (
           <>
@@ -91,34 +84,6 @@ export function MyPageMenuSection(menuProps: MyPageMenuSectionProps) {
             )}
           </>
         )}
-        <button
-          type="button"
-          onClick={menuProps.onOpenSupport}
-          className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
-        >
-          <div>
-            <div className="font-semibold text-[var(--kn-text-primary)]">お問い合わせ・バグ報告</div>
-            <div className="text-[11px] text-[var(--kn-text-secondary)]">不具合報告・改善要望</div>
-          </div>
-          <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-        </button>
-        {(menuProps.onStartInteractiveTutorial || menuProps.onReplayTutorial) && (
-          <button
-            type="button"
-            onClick={() => (menuProps.onStartInteractiveTutorial ?? menuProps.onReplayTutorial)?.()}
-            className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
-          >
-            <span className="font-semibold text-[var(--kn-text-primary)]">使い方ガイド</span>
-            <span className="flex items-center gap-1.5">
-              {typeof menuProps.tutorialCompletedCount === 'number' && typeof menuProps.tutorialTotalCount === 'number' && (
-                <span className="font-num px-2 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]">
-                  {menuProps.tutorialCompletedCount} / {menuProps.tutorialTotalCount}
-                </span>
-              )}
-              <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-            </span>
-          </button>
-        )}
         {menuProps.onExportBackup && (
           <div className="px-4 py-3.5 flex items-center justify-between gap-2">
             <div>
@@ -164,22 +129,6 @@ export function MyPageMenuSection(menuProps: MyPageMenuSectionProps) {
             <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
           </button>
         )}
-        <button type="button" onClick={() => menuProps.onOpenLegalCenter?.('terms')} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
-          <span className="font-medium text-[var(--kn-text-primary)]">利用規約</span>
-          <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-        </button>
-        <button type="button" onClick={() => menuProps.onOpenLegalCenter?.('privacy')} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
-          <span className="font-medium text-[var(--kn-text-primary)]">プライバシーポリシー</span>
-          <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-        </button>
-        <button type="button" onClick={() => menuProps.onOpenLegalCenter?.('copyright')} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
-          <span className="font-medium text-[var(--kn-text-primary)]">著作権・権利侵害申告</span>
-          <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-        </button>
-        <button type="button" onClick={() => menuProps.onOpenLegalCenter?.('official')} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
-          <span className="font-medium text-[var(--kn-text-primary)]">大学法人・公式アカウント案内</span>
-          <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-        </button>
         <button type="button" onClick={menuProps.onRequestLogout} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
           <span className="font-semibold text-[var(--kn-text-primary)]">ログアウト</span>
           <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />

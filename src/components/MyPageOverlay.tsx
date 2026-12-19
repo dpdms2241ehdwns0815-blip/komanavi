@@ -49,6 +49,7 @@ import { AppHeader } from '@/components/ui/AppHeader';
 import { MyPageSettingsOverlay } from '@/components/mypage/MyPageSettingsOverlay';
 import { MyPageSettingsSection } from '@/components/MyPageSettingsSection';
 import { MyPageAccountSection } from '@/components/MyPageAccountSection';
+import { MyPageSupportSection } from '@/components/mypage/MyPageSupportSection';
 import {
   formatLocationRadiusLabel,
   useTimedLocationShareController,
@@ -809,25 +810,23 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           onOpenPushSettings={() => setShowPushSettings(true)}
         />
 
+        <MyPageSupportSection
+          {...props}
+          focusSupport={focusSection === 'support'}
+          onClearFocusSection={onClearFocusSection}
+        />
+
         <MyPageAccountSection
           uni={props.uni}
-          email={props.email}
           isGuest={props.isGuest}
           isAdminUser={props.isAdminUser}
           onAdminChangeUni={props.onAdminChangeUni}
-          onStartInteractiveTutorial={props.onStartInteractiveTutorial}
-          onReplayTutorial={props.onReplayTutorial}
-          tutorialCompletedCount={props.tutorialCompletedCount}
-          tutorialTotalCount={props.tutorialTotalCount}
           onExportBackup={props.onExportBackup}
           onImportBackup={props.onImportBackup}
           onClearBlockedAuthors={props.onClearBlockedAuthors}
           blockedAuthorsCount={props.blockedAuthorsCount}
-          onOpenLegalCenter={props.onOpenLegalCenter}
           onLogout={props.onLogout}
           onDeleteAccount={props.onDeleteAccount}
-          focusSupport={focusSection === 'support'}
-          onClearFocusSection={onClearFocusSection}
         />
       </div>
 
