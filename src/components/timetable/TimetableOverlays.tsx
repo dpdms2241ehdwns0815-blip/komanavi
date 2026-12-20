@@ -150,7 +150,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
 {toolsMenuOpen && (
   <ModalPortal>
     <div ref={toolsSheet.overlayRef} className={getExpandableSheetOverlayClass(toolsSheet.isFullscreen, 'z-40')}>
-      <div onClick={toolsSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+      <div onClick={toolsSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
       <div
         ref={toolsSheet.sheetRef}
         {...toolsSheet.bodyHandlers}
@@ -170,7 +170,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
               type="button"
               aria-label="閉じる"
               onClick={toolsSheet.animateClose}
-              className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+              className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors kn-press"
             >
               <AppIcon name="close" className="w-4 h-4" />
             </button>
@@ -184,7 +184,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
               setToolsMenuOpen(false);
               setImportOpen(true);
             }}
-            className="min-h-[44px] kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors smooth-tap"
+            className="min-h-[44px] kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors kn-press"
           >
             <div className="min-w-0 pr-2">
               <div className="text-[13px] font-bold text-[var(--kn-text-primary)] flex items-center gap-2">
@@ -203,7 +203,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
               setToolsMenuOpen(false);
               setShareOpen(true);
             }}
-            className="min-h-[44px] kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors smooth-tap"
+            className="min-h-[44px] kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors kn-press"
           >
             <div className="min-w-0 pr-2">
               <div className="text-[13px] font-bold text-[var(--kn-text-primary)] flex items-center gap-2">
@@ -246,7 +246,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
                 shareParams: { gpa, credits: String(totalCredits), plan: props.activePlan },
               });
             }}
-            className="min-h-[44px] kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors smooth-tap"
+            className="min-h-[44px] kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors kn-press"
           >
             <div className="min-w-0 pr-2">
               <div className="text-[13px] font-bold text-[var(--kn-text-primary)] flex items-center gap-2">
@@ -265,7 +265,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
             onClick={() => {
               void handleSyncTimetableToCalendar();
             }}
-            className="min-h-[44px] kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors smooth-tap disabled:opacity-60"
+            className="min-h-[44px] kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors kn-press disabled:opacity-60"
           >
             <div className="min-w-0 pr-2">
               <div className="text-[13px] font-bold text-[var(--kn-text-primary)] flex items-center gap-2">
@@ -284,13 +284,13 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
             </div>
             <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
           </button>
-          <div className="border-t border-[#F2F4F6] pt-2">
+          <div className="border-t border-[var(--kn-border-subtle)] pt-2">
             <button
               type="button"
               disabled={clearingAll || courses.length === 0}
               onClick={() => { setToolsMenuOpen(false); requestClearAllCourses(); }}
               aria-label={`Plan ${props.activePlan} の講義をすべて削除`}
-              className="w-full min-h-[44px] px-3 text-[#F04452] text-[14px] font-bold inline-flex items-center justify-center gap-2 disabled:opacity-40 kn-press"
+              className="w-full min-h-[44px] px-3 text-[var(--kn-status-danger)] text-[14px] font-bold inline-flex items-center justify-center gap-2 disabled:opacity-40 kn-press"
             >
               <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M3 6h18" />
@@ -456,7 +456,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
     <div className="absolute inset-0 z-[60] flex items-center justify-center p-5">
       <div
         onClick={() => setApiKeyRequiredOpen(false)}
-        className="absolute inset-0 bg-[#191F28]/40 anim-fade"
+        className="absolute inset-0 kn-overlay-scrim anim-fade"
       />
       <div className="relative w-full max-w-[340px] bg-[var(--kn-surface-elevated)] rounded-[var(--kn-radius-sheet)] border border-[var(--kn-border-subtle)] p-5 shadow-[var(--kn-shadow-sheet)] anim-pop space-y-3 text-center">
         <div className="w-10 h-10 rounded-full bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-primary)]">
@@ -470,7 +470,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
           <button
             type="button"
             onClick={() => setApiKeyRequiredOpen(false)}
-            className="min-w-[44px] h-[44px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[13px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] transition-colors smooth-tap"
+            className="min-w-[44px] h-[44px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[13px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] transition-colors kn-press"
           >
             閉じる
           </button>
@@ -481,7 +481,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
               setDetailCourseId(null);
               props.onNavigateToAiSettings?.();
             }}
-            className="min-w-[44px] h-[44px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap"
+            className="min-w-[44px] h-[44px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors kn-press"
           >
             API設定へ ›
           </button>
@@ -496,7 +496,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
     <div className="absolute inset-0 z-[60] flex items-center justify-center p-5">
       <div
         onClick={() => setCapOverflowPopupOpen(false)}
-        className="absolute inset-0 bg-[#191F28]/40 anim-fade"
+        className="absolute inset-0 kn-overlay-scrim anim-fade"
       />
       <div
         role="dialog"
@@ -511,21 +511,21 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
           <h3 id="cap-overflow-popup-title" className="text-[16px] font-extrabold tracking-[-0.02em] text-[var(--kn-text-primary)]">
             履修CAP上限を超過しています
           </h3>
-          <p className="text-[12.5px] leading-[1.6] text-[var(--kn-text-secondary)]">
+          <p className="text-[13px] leading-[1.6] text-[var(--kn-text-secondary)]">
             Plan {props.activePlan} が履修CAP上限（{studentCapSpec.basisLabel}{' '}
             <span className="font-num font-bold text-[var(--kn-text-primary)]">{effectiveCapLimit}単位</span>）を
-            <span className="font-num font-bold text-[#E11D48]">{capOverflowCredits}単位</span>超過しています。
+            <span className="font-num font-bold text-[var(--kn-status-danger)]">{capOverflowCredits}単位</span>超過しています。
           </p>
         </div>
         <div className="kn-toss-soft-coral-surface rounded-2xl px-4 py-3 flex items-center justify-between text-left font-num">
           <div>
-            <div className="text-[11px] font-semibold text-[#9F1239]">現在の登録単位</div>
-            <div className="text-[18px] font-extrabold text-[#BE123C] tabular-nums mt-0.5">
+            <div className="text-[11px] font-semibold text-[var(--kn-badge-pink-ink)]">現在の登録単位</div>
+            <div className="text-[18px] font-extrabold text-[var(--kn-status-danger)] tabular-nums mt-0.5">
               {totalCredits}
-              <span className="text-[12px] font-semibold text-[#9F1239] ml-0.5">/ {effectiveCapLimit}単位</span>
+              <span className="text-[12px] font-semibold text-[var(--kn-badge-pink-ink)] ml-0.5">/ {effectiveCapLimit}単位</span>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full bg-[#FFE4E6] text-[#BE123C] text-[12px] font-extrabold tabular-nums">
+          <span className="px-2.5 py-1 rounded-full crayon-pink-badge text-[12px] font-extrabold tabular-nums">
             +{capOverflowCredits}単位
           </span>
         </div>
@@ -536,14 +536,14 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
               setCapOverflowPopupOpen(false);
               setGpaModalOpen(true);
             }}
-            className="kn-toss-btn-gradient w-full h-[44px] rounded-[14px] text-[13.5px] font-bold smooth-tap"
+            className="kn-toss-btn-gradient w-full h-[44px] rounded-[14px] text-[14px] font-bold kn-press"
           >
             単位・CAPを確認する
           </button>
           <button
             type="button"
             onClick={() => setCapOverflowPopupOpen(false)}
-            className="w-full h-[44px] rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[13px] font-bold transition-colors smooth-tap"
+            className="w-full h-[44px] rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[13px] font-bold transition-colors kn-press"
           >
             閉じる
           </button>
@@ -558,7 +558,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
     <div className="absolute inset-0 z-[60] flex items-center justify-center p-5">
       <div
         onClick={() => setCalendarSyncPopupResult(null)}
-        className="absolute inset-0 bg-[#191F28]/40 anim-fade"
+        className="absolute inset-0 kn-overlay-scrim anim-fade"
       />
       <div
         role="dialog"
@@ -588,7 +588,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
           <button
             type="button"
             onClick={() => setCalendarSyncPopupResult(null)}
-            className="w-full h-[44px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap"
+            className="w-full h-[44px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors kn-press"
           >
             OK
           </button>

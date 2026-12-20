@@ -209,7 +209,7 @@ export function OnboardingStepRenderer({
                   入学年度
                 </label>
                 {isFreshmanTrack ? (
-                  <span className="text-[14px] font-bold text-[var(--kn-brand)]">
+                  <span className="font-num text-[14px] font-bold text-[var(--kn-brand)]">
                     2027年度入学（新入生仮登録）
                   </span>
                 ) : (
@@ -226,7 +226,7 @@ export function OnboardingStepRenderer({
                         props.onChangeYear(deriveGradeFromAdmissionYear(yr, selectedUniversity.name));
                       }
                     }}
-                    className="appearance-none bg-transparent pr-5 py-0.5 text-right text-[14px] font-semibold text-[var(--kn-brand)] focus:outline-none"
+                    className="min-h-[36px] appearance-none bg-transparent pr-5 py-0.5 text-right font-num text-[14px] font-semibold text-[var(--kn-brand)] focus:outline-none"
                   >
                     <option value="" disabled hidden>
                       選択してください
@@ -270,7 +270,7 @@ export function OnboardingStepRenderer({
                       type="button"
                       aria-label="検索をクリア"
                       onClick={() => setUniQuery('')}
-                      className="text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)] shrink-0"
+                      className="w-9 h-9 -my-2 -mr-1.5 flex items-center justify-center rounded-full text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)] kn-press shrink-0"
                     >
                       <AppIcon name="close" className="w-3.5 h-3.5" />
                     </button>
@@ -282,7 +282,7 @@ export function OnboardingStepRenderer({
                 </div>
 
                 {visibleUnis.length === 0 ? (
-                  <p className="flex-1 px-4 py-8 text-center text-xs text-[var(--kn-text-secondary)]">
+                  <p className="flex-1 px-4 py-8 text-center text-[12px] text-[var(--kn-text-secondary)]">
                     一致する大学がありません
                   </p>
                 ) : (
@@ -310,7 +310,7 @@ export function OnboardingStepRenderer({
                               );
                             }
                           }}
-                          className={`w-full px-4 py-2.5 text-left flex items-center justify-between gap-2.5 transition-colors smooth-tap ${
+                          className={`min-h-[44px] w-full px-4 py-2.5 text-left flex items-center justify-between gap-2.5 transition-colors kn-press ${
                             isSel
                               ? 'crayon-blue-badge'
                               : 'hover:bg-[var(--kn-surface-subtle)]'
@@ -358,7 +358,7 @@ export function OnboardingStepRenderer({
                     className="w-1.5 h-1.5 rounded-full shrink-0"
                     style={{ backgroundColor: getUniversitySchoolColor(props.uni) }}
                   />
-                  <span className="truncate">
+                  <span className="font-num truncate">
                     {props.uni} ・ {admissionYear}年度入学
                   </span>
                 </div>
@@ -404,7 +404,7 @@ export function OnboardingStepRenderer({
                     <button
                       type="button"
                       onClick={() => setProfileImageMode('photo')}
-                      className={`px-3 py-1 kn-control text-[11px] font-bold transition-colors smooth-tap ${
+                      className={`min-h-[36px] px-3 py-1 kn-control text-[11px] font-bold transition-colors kn-press ${
                         profileImageMode === 'photo'
                           ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -419,7 +419,7 @@ export function OnboardingStepRenderer({
                         setHasChosenBasicIcon(true);
                         props.onSelectDoodle(Math.floor(Math.random() * DOODLE_LIST.length));
                       }}
-                      className={`px-3 py-1 kn-control text-[11px] font-bold transition-colors smooth-tap ${
+                      className={`min-h-[36px] px-3 py-1 kn-control text-[11px] font-bold transition-colors kn-press ${
                         profileImageMode === 'doodle'
                           ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -440,7 +440,7 @@ export function OnboardingStepRenderer({
                           sizeClass="w-16 h-16"
                         />
                       ) : (
-                        <span className="w-16 h-16 rounded-full bg-[var(--kn-surface)] flex items-center justify-center text-[#029359] shrink-0 shadow-[var(--kn-shadow-xs)]">
+                        <span className="w-16 h-16 rounded-full bg-[var(--kn-surface)] flex items-center justify-center text-[var(--kn-status-success)] shrink-0 shadow-[var(--kn-shadow-xs)]">
                           <AppIcon name="camera" className="w-6 h-6" />
                         </span>
                       )}
@@ -508,7 +508,7 @@ export function OnboardingStepRenderer({
                                 setHasChosenBasicIcon(true);
                                 props.onRollRandomDoodle();
                               }}
-                        className="px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] smooth-tap shrink-0"
+                        className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] kn-press shrink-0"
                       >
                         ランダム
                       </button>
@@ -526,7 +526,7 @@ export function OnboardingStepRenderer({
                                 setHasChosenBasicIcon(true);
                                 props.onSelectDoodle(idx);
                               }}
-                              className={`p-1 rounded-xl border flex flex-col items-center transition-colors ${
+                              className={`p-1 rounded-xl border flex flex-col items-center transition-colors kn-press ${
                                 isSel
                                 ? 'border-[var(--kn-brand)] border-[1.5px] bg-[var(--kn-surface)]'
                                   : 'border-transparent bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)]'
@@ -570,7 +570,7 @@ export function OnboardingStepRenderer({
                     className="w-1.5 h-1.5 rounded-full shrink-0"
                     style={{ backgroundColor: getUniversitySchoolColor(props.uni) }}
                   />
-                  <span className="truncate">
+                  <span className="font-num truncate">
                     {props.uni} ・ {isFreshmanTrack ? '2027年度入学（仮登録）' : `${admissionYear}年度入学`}
                   </span>
                 </div>
@@ -619,7 +619,7 @@ export function OnboardingStepRenderer({
                       type="button"
                       disabled={otpSending || resendLeft > 0}
                       onClick={() => void handleSendSignupOtp()}
-                      className="px-3 py-1.5 kn-control bg-[#191F28] text-[#FFFFFF] text-[12px] font-bold shrink-0 disabled:opacity-45 kn-press"
+                      className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-text-primary)] text-[var(--kn-surface)] font-num text-[12px] font-bold shrink-0 disabled:opacity-45 kn-press"
                     >
                       {otpSending
                         ? '送信中...'
@@ -631,7 +631,7 @@ export function OnboardingStepRenderer({
                     </button>
                   </div>
                   {!isFreshmanTrack && !IS_DEMO_SEED_ENABLED && props.email.includes('@') && !isEmailExempt && !isValidAcademicEmail(props.email, props.uni) && (
-                    <p className="pt-0.5 text-[11px] font-semibold text-ink-secondary break-words [word-break:normal]">
+                    <p className="pt-0.5 text-[11px] font-semibold text-[var(--kn-text-secondary)] break-words [word-break:normal]">
                       末尾 <span className="font-num font-bold">{universityDomain}</span> の学生メールを入力してください。
                     </p>
                   )}
@@ -646,13 +646,13 @@ export function OnboardingStepRenderer({
                     >
                       <span>認証コード（{OTP_LENGTH}桁）</span>
                       {otpVerified && (
-                        <span className="text-[#029359] font-bold">✓ 認証済み</span>
+                        <span className="text-[var(--kn-status-success)] font-bold">✓ 認証済み</span>
                       )}
                     </label>
                     <button
                       type="button"
                       onClick={() => void tryClipboardAutoPaste()}
-                      className="text-[11px] font-semibold text-[var(--kn-link)] hover:underline inline-flex items-center gap-1 smooth-tap"
+                      className="min-h-[36px] -my-2 px-1 text-[11px] font-semibold text-[var(--kn-link)] hover:underline inline-flex items-center gap-1 kn-press"
                     >
                       <AppIcon name="clipboard" className="w-3 h-3" />
                       <span>貼り付け</span>
@@ -680,7 +680,7 @@ export function OnboardingStepRenderer({
                       type="button"
                       disabled={otpVerifying || otpVerified || otp.length !== OTP_LENGTH}
                       onClick={() => void handleVerifySignupOtp()}
-                      className={`px-3.5 py-1.5 kn-control text-[12px] font-bold shrink-0 disabled:opacity-45 kn-press ${
+                      className={`min-h-[36px] px-3.5 py-1.5 kn-control text-[12px] font-bold shrink-0 disabled:opacity-45 kn-press ${
                         otpVerified
                           ? 'crayon-green-badge'
                           : otp.length === OTP_LENGTH
@@ -718,13 +718,13 @@ export function OnboardingStepRenderer({
                       type="button"
                       aria-label={showSignupPassword ? 'パスワードを隠す' : 'パスワードを表示'}
                       onClick={() => setShowSignupPassword((v) => !v)}
-                      className="p-1 text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)] smooth-tap shrink-0"
+                      className="w-9 h-9 -mr-1.5 flex items-center justify-center rounded-full text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)] kn-press shrink-0"
                     >
                       <PasswordEyeIcon visible={showSignupPassword} />
                     </button>
                   </div>
                   {signupPassword.length > 0 && signupPassword.length < MIN_PASSWORD_LENGTH && (
-                    <p className="pt-0.5 text-[11px] font-medium text-[var(--kn-status-danger)]">
+                    <p className="pt-0.5 font-num text-[11px] font-medium text-[var(--kn-status-danger)]">
                       あと{MIN_PASSWORD_LENGTH - signupPassword.length}文字必要です
                     </p>
                   )}
@@ -732,7 +732,7 @@ export function OnboardingStepRenderer({
               </div>
 
               {otpDeliveryHint && (
-                <p className="px-1 text-[12px] font-medium text-[#027648]">
+                <p className="px-1 text-[12px] font-medium text-[var(--kn-status-success)]">
                   {otpDeliveryHint}
                 </p>
               )}
@@ -772,13 +772,13 @@ export function OnboardingStepRenderer({
                           setCertImageName(null);
                           setCertError(null);
                         }}
-                        className="text-[11px] font-semibold text-[var(--kn-status-danger)] hover:underline"
+                        className="min-h-[36px] -my-2 px-1 text-[11px] font-semibold text-[var(--kn-status-danger)] hover:underline kn-press"
                       >
                         削除
                       </button>
                     )}
                   </div>
-                  <p className="text-[11.5px] leading-relaxed text-[var(--kn-text-secondary)]">
+                  <p className="text-[12px] leading-relaxed text-[var(--kn-text-secondary)]">
                     {ADMISSION_CERT_UPLOAD_GUIDE_TEXT}
                   </p>
                   <label className="w-full rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-dashed border-[var(--kn-border-strong)] p-3.5 flex items-center gap-3 cursor-pointer transition-colors">
@@ -858,19 +858,19 @@ export function OnboardingStepRenderer({
                       : '私は18歳以上であり、利用規約およびプライバシーポリシーに同意します'}
                   </span>
                 </label>
-                <div className="px-4 py-2.5 flex items-center justify-between gap-2 text-[12px]">
+                <div className="px-4 py-1.5 flex items-center justify-between gap-2 text-[12px]">
                   <div className="flex items-center gap-3 font-medium text-[var(--kn-text-secondary)]">
                     <button
                       type="button"
                       onClick={() => setLegalModalTab('terms')}
-                      className="hover:text-[var(--kn-text-primary)]"
+                      className="min-h-[36px] inline-flex items-center hover:text-[var(--kn-text-primary)] kn-press"
                     >
                       利用規約
                     </button>
                     <button
                       type="button"
                       onClick={() => setLegalModalTab('privacy')}
-                      className="hover:text-[var(--kn-text-primary)]"
+                      className="min-h-[36px] inline-flex items-center hover:text-[var(--kn-text-primary)] kn-press"
                     >
                       プライバシーポリシー
                     </button>
@@ -878,7 +878,7 @@ export function OnboardingStepRenderer({
                   <button
                     type="button"
                     onClick={() => setPermModalOpen(true)}
-                    className="font-semibold text-[var(--kn-link)] hover:underline"
+                    className="min-h-[36px] inline-flex items-center font-semibold text-[var(--kn-link)] hover:underline kn-press"
                   >
                     端末権限設定 ›
                   </button>

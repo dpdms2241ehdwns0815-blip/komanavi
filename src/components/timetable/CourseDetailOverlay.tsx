@@ -131,7 +131,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
 {activeCourse && (
   <ModalPortal>
     <div ref={courseSheet.overlayRef} className={getExpandableSheetOverlayClass(courseSheet.isFullscreen, 'z-40')}>
-    <div onClick={courseSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+    <div onClick={courseSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
     <div
       ref={courseSheet.sheetRef}
       {...courseSheet.bodyHandlers}
@@ -161,7 +161,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
               <button
                 type="button"
                 onClick={() => setProfProfileName(activeCourse.prof)}
-                className="min-h-[44px] min-w-[44px] max-w-full text-left [overflow-wrap:anywhere] font-semibold text-[var(--kn-text-primary)] hover:opacity-75 smooth-tap"
+                className="min-h-[44px] min-w-[44px] max-w-full text-left [overflow-wrap:anywhere] font-semibold text-[var(--kn-text-primary)] hover:opacity-75 kn-press"
               >
                 {activeCourse.prof} ›
               </button>
@@ -177,7 +177,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                       key={st.id}
                       type="button"
                       onClick={() => props.onUpdateCourse(activeCourse.id, { status: st.id })}
-                      className={`min-h-[44px] min-w-[44px] px-2 py-0.5 kn-control text-[11px] font-semibold whitespace-nowrap transition-colors smooth-tap ${
+                      className={`min-h-[44px] min-w-[44px] px-2 py-0.5 kn-control text-[11px] font-semibold whitespace-nowrap transition-colors kn-press ${
                         isActiveStatus
                           ? st.id === 'cancelled'
                             ? 'crayon-pink-badge'
@@ -203,7 +203,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                   const url = buildGoogleCalendarCourseUrl(props.uni, activeCourse, calRange);
                   window.open(url, '_blank', 'noopener,noreferrer');
                 }}
-                className="min-h-[44px] min-w-[44px] px-2.5 py-0.5 kn-control text-[11px] font-semibold bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors"
+                className="min-h-[44px] min-w-[44px] px-2.5 py-0.5 kn-control text-[11px] font-semibold bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors kn-press"
               >
                 <AppIcon name="calendar" className="w-3 h-3" />
                 <span>カレンダー追加 ↗</span>
@@ -214,7 +214,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={(e) => e.stopPropagation()}
-                  className="min-h-[44px] min-w-[44px] px-2.5 py-0.5 kn-control text-[11px] font-semibold bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors"
+                  className="min-h-[44px] min-w-[44px] px-2.5 py-0.5 kn-control text-[11px] font-semibold bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors kn-press"
                 >
                   <AppIcon name="book" className="w-3 h-3" />
                   <span>公式シラバス ↗</span>
@@ -226,14 +226,14 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
             <button
               type="button"
               onClick={() => setArchiveOpen(true)}
-              className="min-h-[44px] min-w-[44px] px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] whitespace-nowrap shrink-0 transition-colors smooth-tap"
+              className="min-h-[44px] min-w-[44px] px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] whitespace-nowrap shrink-0 transition-colors kn-press"
             >
               まとめ
             </button>
             <button
               onClick={courseSheet.animateClose}
               aria-label="閉じる"
-              className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+              className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors kn-press"
             >
               <AppIcon name="close" className="w-4 h-4" />
             </button>
@@ -288,7 +288,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
               <span className="text-[12px] font-bold text-[var(--kn-text-primary)]">
                 休講・教室変更を共有（今日の学生報告）
               </span>
-              <span className="text-[11px] font-semibold text-[var(--kn-text-muted)] shrink-0">
+              <span className="font-num text-[11px] font-semibold text-[var(--kn-text-muted)] shrink-0">
                 {DAYS[activeCourse.day] ?? '月'}曜{formatCoursePeriodLabel(activeCourse)}
               </span>
             </div>
@@ -319,7 +319,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-600">
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-bold crayon-blue-badge">
                             {formatCourseReportLabel(row.reportType)}
                           </span>
                           <span className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">
@@ -361,7 +361,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                   type="button"
                   disabled={crowdReportSubmitting}
                   onClick={() => void handleSubmitCourseCrowdReport(item.type)}
-                  className="min-w-[44px] h-[44px] px-2 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] active:scale-[0.98] disabled:opacity-50"
+                  className="min-w-[44px] h-[44px] px-2 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] kn-press disabled:opacity-50"
                 >
                   {item.label}
                 </button>
@@ -380,7 +380,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                     key={t.id}
                     type="button"
                     onClick={() => setGradeTab(t.id)}
-                    className={`min-h-[44px] min-w-[44px] px-2.5 py-1 kn-control text-[11px] font-bold transition-colors ${
+                    className={`min-h-[44px] min-w-[44px] px-2.5 py-1 kn-control text-[11px] font-bold transition-colors kn-press ${
                       gradeTab === t.id
                         ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                         : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -424,7 +424,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                             }
                       )
                     }
-                    className={`min-h-[44px] min-w-[44px] py-2 rounded-[var(--kn-radius-sm)] text-center transition-colors smooth-tap ${
+                    className={`min-h-[44px] min-w-[44px] py-2 rounded-[var(--kn-radius-sm)] text-center transition-colors kn-press ${
                       active
                         ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                         : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)]'
@@ -501,7 +501,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                       onClick={() => {
                         props.onUpdateCourse(activeCourse.id, { spanPeriods: spanOpt });
                       }}
-                      className={`min-h-[44px] min-w-[44px] px-2.5 py-1 kn-control font-num text-[11px] font-bold transition-colors smooth-tap disabled:opacity-40 ${
+                      className={`min-h-[44px] min-w-[44px] px-2.5 py-1 kn-control font-num text-[11px] font-bold transition-colors kn-press disabled:opacity-40 ${
                         currentSpan === spanOpt
                           ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -556,7 +556,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                   key={index}
                   onClick={() => props.onUpdateCourse(activeCourse.id, { colorIdx: index, colorLocked: true })}
                   aria-label={`カラー ${index + 1}`}
-                  className={`min-w-[44px] h-[44px] ${color} kn-control border smooth-tap ${
+                  className={`min-w-[44px] h-[44px] ${color} kn-control border kn-press ${
                     resolveCourseColorIdx(activeCourse) === index
                       ? 'border-[var(--kn-border-focus)] border-[2px] scale-105'
                       : 'border-[var(--kn-border-subtle)]'
@@ -582,7 +582,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                 },
               })
             }
-            className="w-full h-[44px] rounded-[var(--kn-radius-md)] bg-[#FFEEEE] hover:bg-[#FFEEEE] text-[#D22030] text-[13px] font-bold whitespace-nowrap shrink-0 transition-colors smooth-tap"
+            className="w-full h-[44px] rounded-[var(--kn-radius-md)] bg-[var(--kn-badge-pink-bg)] text-[var(--kn-status-danger)] text-[13px] font-bold whitespace-nowrap shrink-0 transition-colors kn-press"
           >
             この講義を削除
           </button>
@@ -596,7 +596,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
             <div className="kn-toss-ai-aurora px-3.5 py-2.5 flex items-center justify-between gap-1.5">
               <div className="flex items-center gap-1.5 min-w-0 text-left flex-wrap">
                 <AppIcon name="sparkles" className="w-3.5 h-3.5 text-white shrink-0" />
-                <span className="text-[12.5px] font-extrabold text-white truncate">過去問傾向・AI試験対策</span>
+                <span className="text-[13px] font-extrabold text-white truncate">過去問傾向・AI試験対策</span>
                 <span className="font-num px-2 py-0.5 rounded-full bg-white/20 text-[11px] font-bold text-white whitespace-nowrap shrink-0">
                   {resolvedExamTips.length || 8}項目
                 </span>
@@ -612,7 +612,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                     type="button"
                     disabled={examTipsRefreshing}
                     onClick={() => void handleRefreshLinkedExamTips(true)}
-                    className="min-h-[44px] min-w-[44px] px-2.5 py-1 kn-control bg-white/20 hover:bg-white/30 border border-white/25 text-[11px] font-bold text-white disabled:opacity-50 whitespace-nowrap shrink-0 smooth-tap"
+                    className="min-h-[44px] min-w-[44px] px-2.5 py-1 kn-control bg-white/20 hover:bg-white/30 border border-white/25 text-[11px] font-bold text-white disabled:opacity-50 whitespace-nowrap shrink-0 kn-press"
                   >
                     {examTipsRefreshing ? '分析中...' : '↻ 再分析'}
                   </button>
@@ -645,7 +645,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                       <button
                         type="button"
                         onClick={props.onNavigateToAiSettings}
-                        className="min-h-[44px] min-w-[44px] px-3 py-1 rounded-[var(--kn-radius-xs)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold smooth-tap"
+                        className="min-h-[44px] min-w-[44px] px-3 py-1 rounded-[var(--kn-radius-xs)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold kn-press"
                       >
                         AI設定を開く →
                       </button>
@@ -654,7 +654,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
               )}
               {collectiveSignal && collectiveSignal.activeUpdateUnlocked && (
                 <div className="p-2.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] space-y-0.5">
-                  <div className="text-[11px] font-bold text-[var(--kn-text-primary)]">
+                  <div className="font-num text-[11px] font-bold text-[var(--kn-text-primary)]">
                     今期の受講生メモを反映（{collectiveSignal.signalCount}件）
                   </div>
                   {collectiveSignal.topTopics.length > 0 && (
@@ -699,7 +699,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                       type="button"
                       data-tutorial-target="tutorial-past-exam-more"
                       onClick={() => setExamTipsShowAll((v: boolean) => !v)}
-                      className="min-h-[44px] w-full py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] text-[12px] font-bold text-[var(--kn-text-primary)] smooth-tap"
+                      className="min-h-[44px] w-full py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] font-num text-[12px] font-bold text-[var(--kn-text-primary)] kn-press"
                     >
                       {examTipsShowAll
                         ? '5〜8項目を折りたたむ ∧'
@@ -757,7 +757,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                 type="button"
                 data-tutorial-target="tutorial-prof-profile-btn"
                 onClick={() => setProfProfileName(activeCourse.prof)}
-                className="min-h-[44px] min-w-[44px] px-3 py-1 kn-control bg-[#191F28] text-white text-[11px] font-bold whitespace-nowrap shrink-0 smooth-tap"
+                className="min-h-[44px] min-w-[44px] px-3 py-1 kn-control bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold whitespace-nowrap shrink-0 kn-press"
               >
                 教授プロフィール ›
               </button>
@@ -783,7 +783,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
           {/* Student Reviews + Dynamic AI Summary */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2 px-0.5">
-              <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">
+              <div className="font-num text-[12px] font-bold text-[var(--kn-text-primary)]">
                 在学生レビュー・過去問メモ · {linkedCatalog ? linkedCatalog.userReviews.length : activeCourse.reviews.length}件
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -800,7 +800,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                       }
                       setAllReviewsOpen(true);
                     }}
-                    className="min-h-[44px] min-w-[44px] text-[11px] font-bold text-[var(--kn-text-primary)] underline smooth-tap"
+                    className="min-h-[44px] min-w-[44px] font-num text-[11px] font-bold text-[var(--kn-text-primary)] underline kn-press"
                   >
                     全{linkedCatalog.userReviews.length}件 ›
                   </button>
@@ -823,7 +823,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                     }
                     setReviewWriteOpen(true);
                   }}
-                  className="min-h-[44px] min-w-[44px] px-2.5 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold smooth-tap"
+                  className="min-h-[44px] min-w-[44px] px-2.5 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold kn-press"
                 >
                   レビューを投稿
                 </button>
@@ -895,7 +895,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
               <button
                 type="button"
                 onClick={() => setAllReviewsOpen(true)}
-                className="min-h-[44px] kn-btn-secondary w-full py-2.5 text-[12px] smooth-tap"
+                className="min-h-[44px] kn-btn-secondary w-full py-2.5 font-num text-[12px] kn-press"
               >
                 すべてのレビューを見る（全{linkedCatalog.userReviews.length}件）＆ AI 5項目要約 ›
               </button>
@@ -930,7 +930,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                     }
                     setReviewWriteOpen(true);
                   }}
-                  className="min-h-[44px] min-w-[44px] px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold smooth-tap"
+                  className="min-h-[44px] min-w-[44px] px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold kn-press"
                 >
                   最初のレビューを投稿する
                 </button>

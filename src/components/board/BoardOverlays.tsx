@@ -106,7 +106,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
       {allNoticesOpen && (
         <ModalPortal>
           <div ref={allNoticesSheet.overlayRef} className={getExpandableSheetOverlayClass(allNoticesSheet.isFullscreen, 'z-50')}>
-            <div onClick={allNoticesSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+            <div onClick={allNoticesSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
             <div
               ref={allNoticesSheet.sheetRef}
               {...allNoticesSheet.bodyHandlers}
@@ -128,7 +128,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                     type="button"
                     onClick={allNoticesSheet.animateClose}
                     aria-label="閉じる"
-                    className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                    className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors kn-press"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
                   </button>
@@ -145,7 +145,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                         key={tab.id}
                         type="button"
                         onClick={() => setNoticeFilterTab(tab.id)}
-                        className={`px-3 py-1.5 rounded-full text-[12px] font-bold shrink-0 inline-flex items-center gap-1 transition-colors smooth-tap ${
+                        className={`min-h-[36px] px-3 py-1.5 rounded-full text-[12px] font-bold shrink-0 inline-flex items-center gap-1 transition-colors kn-press ${
                           active
                             ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                             : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -184,7 +184,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                         key={n.id}
                         type="button"
                         onClick={() => setActiveNotice(n)}
-                        className="kn-section-card w-full text-left px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap space-y-1"
+                        className="kn-section-card w-full text-left px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] transition-colors kn-press space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold ${tagColorClass}`}>
@@ -198,7 +198,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                           </span>
                         </div>
                         <div
-                          className={`text-[13.5px] font-bold text-[var(--kn-text-primary)] leading-[1.32] ${
+                          className={`text-[14px] font-bold text-[var(--kn-text-primary)] leading-[1.32] ${
                             lineBudget.titleMaxLines === 1 ? 'line-clamp-1' : 'line-clamp-2'
                           }`}
                         >
@@ -206,7 +206,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                         </div>
                         {card.subtitleLines.length > 0 && (
                           <p
-                            className={`text-[11.5px] text-[var(--kn-text-secondary)] leading-[1.35] ${
+                            className={`text-[12px] text-[var(--kn-text-secondary)] leading-[1.35] ${
                               lineBudget.bodyMaxLines === 1 ? 'line-clamp-1' : 'line-clamp-2'
                             }`}
                           >
@@ -229,7 +229,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
         return (
         <ModalPortal>
           <div ref={noticeSheet.overlayRef} className={getExpandableSheetOverlayClass(noticeSheet.isFullscreen, 'z-50')}>
-            <div onClick={noticeSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+            <div onClick={noticeSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
             <div
               ref={noticeSheet.sheetRef}
               {...noticeSheet.bodyHandlers}
@@ -249,8 +249,8 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                       {resolveNoticeSpotEmoji(currentNotice.tag, currentNotice.title)}
                     </span>
                     <span className={`${isUrgentNoticeTag(currentNotice) ? 'text-[var(--kn-status-danger)]' : 'text-[var(--kn-brand)]'} shrink-0`}>{currentNotice.tag}</span>
-                    <span className="text-[var(--kn-text-tertiary)] shrink-0">·</span>
-                    <span className="truncate font-semibold text-[var(--kn-text-secondary)]">
+                    <span className="text-[var(--kn-text-muted)] shrink-0">·</span>
+                    <span className="font-num truncate font-semibold text-[var(--kn-text-secondary)]">
                       {formatNoticeRelativeDate(currentNotice.publishedAtIso || currentNotice.time, { now: liveNowMs })}
                     </span>
                   </span>
@@ -258,7 +258,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                     type="button"
                     onClick={noticeSheet.animateClose}
                     aria-label="閉じる"
-                    className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                    className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors kn-press"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
                   </button>
@@ -403,7 +403,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                                   setTransitRefreshing(false);
                                 });
                               }}
-                              className="px-3 py-1.5 kn-control bg-[var(--kn-surface)] text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0 smooth-tap"
+                              className="min-h-[36px] min-w-[36px] px-3 py-1.5 kn-control bg-[var(--kn-surface)] text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0 kn-press"
                             >
                               {transitRefreshing ? '更新中...' : '更新'}
                             </button>
@@ -429,7 +429,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                                       setPendingTransitAdd({ kind: 'station', value: st });
                                     }
                                   }}
-                                  className={`px-3 py-1 kn-control text-[11px] font-semibold smooth-tap inline-flex items-center gap-1 transition-colors ${
+                                  className={`min-h-[36px] px-3 py-1 kn-control text-[11px] font-semibold kn-press inline-flex items-center gap-1 transition-colors ${
                                     activeFav
                                       ? 'kn-transit-star'
                                       : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -462,7 +462,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                                       setPendingTransitAdd({ kind: 'line', value: ln });
                                     }
                                   }}
-                                  className={`px-3 py-1 kn-control text-[11px] font-semibold smooth-tap inline-flex items-center gap-1 transition-colors ${
+                                  className={`min-h-[36px] px-3 py-1 kn-control text-[11px] font-semibold kn-press inline-flex items-center gap-1 transition-colors ${
                                     activeFav
                                       ? 'kn-transit-star'
                                       : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -505,7 +505,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                                   value: clean,
                                 });
                               }}
-                              className="px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 kn-press"
+                              className="min-h-[36px] px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 kn-press"
                             >
                               追加
                             </button>
@@ -548,7 +548,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                             setActiveNotice(null);
                             props.onApplyNoticeCourseStatus?.(target);
                           }}
-                          className="flex-1 min-w-[150px] h-11 px-4 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap"
+                          className="flex-1 min-w-[150px] h-11 px-4 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors kn-press"
                         >
                           {currentNotice.noticeAction === 'cancelled'
                             ? '時間割に休講を反映'
@@ -564,7 +564,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                           href={targetUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className={`flex-1 min-w-[150px] h-11 px-4 rounded-[var(--kn-radius-md)] text-[13px] font-bold flex items-center justify-center transition-colors smooth-tap ${
+                          className={`flex-1 min-w-[150px] h-11 px-4 rounded-[var(--kn-radius-md)] text-[13px] font-bold flex items-center justify-center transition-colors kn-press ${
                             hasCourseAction
                               ? 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
                               : 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
@@ -858,14 +858,14 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
       {blockedManagerOpen && props.onUnblockAuthor && (
         <ModalPortal>
           <div ref={blockedManagerSheet.overlayRef} className={getExpandableSheetOverlayClass(blockedManagerSheet.isFullscreen, 'z-[85]')}>
-            <div onClick={blockedManagerSheet.animateClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
+            <div onClick={blockedManagerSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
             <div
               ref={blockedManagerSheet.sheetRef}
               {...blockedManagerSheet.bodyHandlers}
               role="dialog"
               aria-modal="true"
               aria-label="ブロック中の投稿者"
-              className={`${getExpandableSheetFrameClass(blockedManagerSheet.isFullscreen, blockedManagerSheet.hasSheetInteracted, 'h-[74dvh]')} sm:max-w-[430px] shadow-[var(--kn-shadow-lg)]`}
+              className={`${getExpandableSheetFrameClass(blockedManagerSheet.isFullscreen, blockedManagerSheet.hasSheetInteracted, 'h-[74dvh]')} sm:max-w-[430px] shadow-[var(--kn-shadow-sheet)]`}
             >
               <div
                 ref={blockedManagerSheet.headerDragZoneRef}
@@ -879,7 +879,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                     type="button"
                     aria-label="閉じる"
                     onClick={blockedManagerSheet.animateClose}
-                    className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
+                    className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center kn-press"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
                   </button>
@@ -917,7 +917,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                               }
                             });
                           }}
-                          className="px-3 py-1.5 rounded-[12px] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[12px] font-bold text-[var(--kn-text-primary)] shrink-0 smooth-tap"
+                          className="min-h-[36px] px-3 py-1.5 rounded-[12px] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[12px] font-bold text-[var(--kn-text-primary)] shrink-0 kn-press"
                         >
                           解除する
                         </button>

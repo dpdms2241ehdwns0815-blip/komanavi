@@ -181,7 +181,7 @@ export function OnboardingAuthPanel({
                     type="button"
                     aria-label={showLoginPassword ? 'パスワードを隠す' : 'パスワードを表示'}
                     onClick={() => setShowLoginPassword((v) => !v)}
-                    className="-mr-3 w-11 h-11 grid place-items-center text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)] smooth-tap shrink-0"
+                    className="-mr-3 w-11 h-11 grid place-items-center text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)] kn-press shrink-0"
                   >
                     <PasswordEyeIcon visible={showLoginPassword} />
                   </button>
@@ -204,7 +204,7 @@ export function OnboardingAuthPanel({
                   setForgotPwTurnstileToken(null);
                   setForgotPwOpen(true);
                 }}
-                className="py-2 text-[12px] font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
+                className="min-h-[36px] py-2 text-[12px] font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] kn-press"
               >
                 パスワードをお忘れですか？
               </button>
@@ -257,7 +257,7 @@ export function OnboardingAuthPanel({
                   setSignupStep(1);
                   setAuthMode('signup');
                 }}
-                className="text-[13px] py-2 font-bold text-[var(--kn-link)] hover:underline smooth-tap"
+                className="min-h-[36px] text-[13px] py-2 font-bold text-[var(--kn-link)] hover:underline kn-press"
               >
                 新規登録
               </button>
@@ -282,11 +282,11 @@ export function OnboardingAuthPanel({
                 setSignupStep(1);
                 setAuthMode('signup');
               }}
-              className="w-full px-3.5 py-2.5 rounded-[var(--kn-radius-md)] bg-[#EEF5FF] hover:bg-[#E0ECFF] text-left flex items-center justify-between gap-2.5 transition-colors kn-press"
+              className="w-full px-3.5 py-2.5 rounded-[var(--kn-radius-md)] crayon-blue-badge hover:opacity-90 text-left flex items-center justify-between gap-2.5 transition-opacity kn-press"
             >
               <div className="min-w-0">
-                <div className="text-[12px] font-bold text-[#1B64DA] flex items-center gap-1.5 min-w-0">
-                  <span className="px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[11px] font-bold shrink-0">
+                <div className="text-[12px] font-bold text-[var(--kn-badge-blue-ink)] flex items-center gap-1.5 min-w-0">
+                  <span className="font-num px-1.5 py-0.5 rounded-md bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0">
                     2027新入生
                   </span>
                   <span className="truncate">今なら合格通知書で仮登録できます</span>
@@ -295,13 +295,13 @@ export function OnboardingAuthPanel({
                   大学メール発行前でも、1枚撮るだけで先行スタート
                 </p>
               </div>
-              <AppIcon name="chevronRight" className="w-4 h-4 text-[#1B64DA] shrink-0" />
+              <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-badge-blue-ink)] shrink-0" />
             </button>
-            <div className="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--kn-text-muted)] pt-3">
+            <div className="flex items-center justify-center flex-wrap gap-x-2 gap-y-1 text-[11px] text-[var(--kn-text-muted)] pt-3">
               <button
                 type="button"
                 onClick={() => setLegalModalTab('terms')}
-                className="hover:text-[var(--kn-text-primary)]"
+                className="min-h-[36px] px-1 hover:text-[var(--kn-text-primary)] kn-press"
               >
                 利用規約
               </button>
@@ -309,7 +309,7 @@ export function OnboardingAuthPanel({
               <button
                 type="button"
                 onClick={() => setLegalModalTab('privacy')}
-                className="hover:text-[var(--kn-text-primary)]"
+                className="min-h-[36px] px-1 hover:text-[var(--kn-text-primary)] kn-press"
               >
                 プライバシーポリシー
               </button>
@@ -317,7 +317,7 @@ export function OnboardingAuthPanel({
               <button
                 type="button"
                 onClick={() => setLegalModalTab('safety')}
-                className="hover:text-[var(--kn-text-primary)]"
+                className="min-h-[36px] px-1 hover:text-[var(--kn-text-primary)] kn-press"
               >
                 お問い合わせ
               </button>
@@ -342,7 +342,7 @@ export function OnboardingAuthPanel({
                   setAuthMode('login');
                 }
               }}
-              className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--kn-link)] hover:underline py-1 smooth-tap"
+              className="min-h-[36px] inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--kn-link)] hover:underline py-1 kn-press"
             >
               <AppIcon name="chevronLeft" className="w-4 h-4" />
               <span>{signupStep === 1 ? 'ログイン' : '戻る'}</span>
@@ -377,7 +377,7 @@ export function OnboardingAuthPanel({
                 setSignupError(null);
                 setCertError(null);
               }}
-              className={`px-2 py-2 rounded-[10px] text-[11.5px] font-bold leading-tight transition-colors smooth-tap ${
+              className={`min-h-[36px] px-2 py-2 rounded-[10px] text-[12px] font-bold leading-tight transition-colors kn-press ${
                 !isFreshmanTrack
                   ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                   : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -402,7 +402,7 @@ export function OnboardingAuthPanel({
                 setSignupError(null);
                 setCertError(null);
               }}
-              className={`px-2 py-2 rounded-[10px] text-[11.5px] font-bold leading-tight transition-colors smooth-tap ${
+              className={`min-h-[36px] px-2 py-2 rounded-[10px] text-[12px] font-bold leading-tight transition-colors kn-press ${
                 isFreshmanTrack
                   ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                   : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
