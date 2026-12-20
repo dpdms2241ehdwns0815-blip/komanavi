@@ -49,7 +49,7 @@ test('Koma discovery filters expose same course, same faculty, and same free slo
 });
 
 test('Repeated community bottom-tab taps never open the menu; changing tabs still navigates', () => {
-  const tree = ast('../../components/KomaTomoChapter.tsx');
+  const tree = ast('../../components/koma/useKomaTomoCommunityNavigation.tsx');
   const tabProps = findNode(tree, (node) => ts.isVariableDeclaration(node) && node.name.getText(tree) === 'tabProps');
   const click = findNode(tabProps, (node) => ts.isPropertyAssignment(node) && node.name.getText(tree) === 'onClick');
   assert.ok(click);
@@ -78,7 +78,7 @@ test('Light accent tokens use Toss blue', () => {
 test('Received requests open by tab, swipe and direct navigation even with outbound requests off', () => {
   const flags = { enableKomaPersonalRequests: false };
   const inbox = ast('../../components/koma/KomaInboxModal.tsx');
-  const chapter = ast('../../components/KomaTomoChapter.tsx');
+  const chapter = ast('../../components/koma/useKomaTomoCommunityNavigation.tsx');
   function binding(tree, name, globals) {
     const variable = findNode(tree, node => ts.isVariableDeclaration(node) && node.name.getText(tree) === name);
     return evaluate(variable.initializer.getText(tree), { FIRST_RELEASE_FEATURE_FLAGS: flags, ...globals });

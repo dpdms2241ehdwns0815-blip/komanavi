@@ -58,7 +58,8 @@ test('tutorial spotlight layering, single-target pins, KomaTomo chrome dedup, an
   const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
   const komaParent = readFileSync(new URL('../../components/KomaTomoChapter.tsx', import.meta.url), 'utf8');
   assert.match(komaParent, /<KomaTomoOverlays\b/);
-  const koma = komaParent + '\n' + readFileSync(new URL('../../components/koma/KomaTomoOverlays.tsx', import.meta.url), 'utf8');
+  const koma = komaParent + '\n' + readFileSync(new URL('../../components/koma/KomaTomoOverlays.tsx', import.meta.url), 'utf8')
+    + readFileSync(new URL('../../components/koma/useKomaTomoCommunityNavigation.tsx', import.meta.url), 'utf8');
   const messages = readFileSync(new URL('../../components/MessagesChapter.tsx', import.meta.url), 'utf8');
   const timetable = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');
   const timetableGrid = readFileSync(new URL('../../components/timetable/TimetableMainGrid.tsx', import.meta.url), 'utf8');

@@ -356,7 +356,8 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.equal(viralRenderer.includes('コマナビで始める'), false, 'Promo CTA コマナビで始める must be removed');
   assert.equal(viralRenderer.includes('無料で使ってみる'), false, 'Promo CTA 無料で使ってみる must be removed');
 
-  const komaChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  const komaChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/koma/useKomaTomoCommunityNavigation.tsx'), 'utf8');
   const komaInboxCheckSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaInboxModal.tsx'), 'utf8');
   assert.equal(komaChapterSrc.includes('w-2 h-2 rounded-full bg-[#FFFFFF]'), false, 'KomaTomo message unread dot must not be white');
   assert.ok(komaChapterSrc.includes('bg-[#F04452]') && komaInboxCheckSrc.includes('w-2 h-2 rounded-full bg-[#F04452]'), 'KomaTomo & inbox unread dots must be red');
@@ -395,7 +396,8 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.equal(notifModal.includes('マッチ'), false);
   assert.equal(notifModal.includes('足あと'), false);
 
-  const komaChapter = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  const komaChapter = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/koma/useKomaTomoCommunityNavigation.tsx'), 'utf8');
   assert.equal(komaChapter.includes('いいね'), false);
   assert.equal(komaChapter.includes('マッチ'), false);
   assert.equal(komaChapter.includes('足あと'), false, 'Removed profile visits must have no UI entry');

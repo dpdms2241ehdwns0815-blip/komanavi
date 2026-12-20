@@ -1,7 +1,5 @@
 'use client';
 
-import { CampusIcon } from '@/components/ui/CampusIcon';
-
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   fetchMyFollowingIdsRemote,
@@ -17,19 +15,15 @@ import {
   resolveKomatomoUnlockAliases,
   type KomatomoUnlockStatus,
 } from '@/lib/komatomoUnlockService';
-import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
 import { triggerLightHaptic } from '@/lib/native';
-import { supabase } from '@/lib/supabase';
 import {
   getKomaRequestBlockStatus,
   recordKomaRequestSent,
 } from '@/lib/komaRequestCooldown';
 import { readCachedJson, readCachedString, writeCachedJson, writeCachedString } from '@/lib/localJsonCache';
 import type { ViralCardInput } from '@/lib/viralCardRenderer';
-import { FEED_FILTERS, type FeedFilter } from '@/lib/campusFeed';
 import type { CampusGroupRoom } from '@/lib/campusGroups';
-import { GROUP_FILTERS, type GroupFilter } from '@/lib/campusGroups';
-import { categorySwipeOptions, useCommunitySwipe } from '@/components/koma/useCommunitySwipe';
+import { useKomaTomoCommunityNavigation, type CommunityTab } from '@/components/koma/useKomaTomoCommunityNavigation';
 import { formatKomaProfileMetaLine } from '@/components/koma/komaShared';
 import { useKomaTomoInboxState } from '@/components/koma/useKomaTomoInboxState';
 import { KomaTomoCommunityView } from '@/components/koma/KomaTomoCommunityView';
@@ -37,7 +31,6 @@ import { KomaTomoChapterEntryViews } from '@/components/koma/KomaTomoChapterEntr
 import { KomaTomoOverlays } from '@/components/koma/KomaTomoOverlays';
 import { ModalPortalThemeProvider } from '@/components/ModalPortal';
 import { prewarmPrivateChatThumbsFromDisk } from '@/lib/media/mediaUploadClient';
-import { AppHeader } from '@/components/ui/AppHeader';
 import { useKomaTomoProfileEditor, useKomaTomoProfileEditorActions } from '@/components/koma/useKomaTomoProfileEditor';
 
 import { TALK_REQUEST_COST, getActiveDailyFreeRequestLimit, getJstResetCountdownLabel } from '@/lib/iapService';
@@ -58,11 +51,6 @@ import type {
   TimetableCourse,
   UniversityName,
 } from '@/types/komanavi';
-
-type CommunityTab = 'groups' | 'feed' | 'talk' | 'my';
-const communityTitles = { groups: '募集', feed: 'フィード', talk: 'トーク', my: 'マイページ' } as const;
-
-const communityIcons = { groups: 'users', feed: 'note', talk: 'plane', my: 'user' } as const;
 
 export interface KomaTomoChapterProps {
   onExit: () => void;
@@ -863,226 +851,55 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     });
   };
 
-  useEffect(() => {
-    if (!inboxOpen && searchTab === 'talk') setSearchTab(null);
-  }, [inboxOpen, searchTab]);
-
-  const selectCommunityTab = (tab: CommunityTab, talkTab: 'threads' | 'requests' = 'threads') => {
-    setSearchTab(null);
-    if (tab === 'talk' || tab === 'my') {
-      if (props.isGuest) {
-        props.onRequireAuthGate?.('在学生認証後に利用できます。', 'コマ友');
-        return;
-      }
-      if (tab === 'talk') {
-        setActiveKthId(null);
-        setSheetProfileId(null);
-        setInboxTab(talkTab);
-        setInboxOpen(true);
-      } else {
-        setInboxOpen(false);
-        setActiveKthId(null);
-        setSheetProfileId(null);
-        if (FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed) setOpenMyIgProfileSeq((s) => s + 1);
-        else openProfileSettings();
-      }
-    } else {
-      setInboxOpen(false);
-      setActiveKthId(null);
-      switchKomaMainView(tab);
-    }
-  };
-
-  // One gesture owner covers the header, topic strip, results and empty space.
-  // When crossing sections, enter on the adjacent topic so a reverse swipe undoes it.
-  const [groupFilter, setGroupFilter] = useState<GroupFilter>('すべて');
-  const [feedFilter, setFeedFilter] = useState<FeedFilter>('すべて');
-  const [groupResetSeq, setGroupResetSeq] = useState(0);
-  const [feedResetSeq, setFeedResetSeq] = useState(0);
-  const onKomaRefreshRef = useRef(props.onRefresh);
-  onKomaRefreshRef.current = props.onRefresh;
-  const scrollToTop = useCallback(() => komaScrollRef.current?.scrollTo({ top: 0 }), [komaScrollRef]);
-  const chooseGroup = (filter: GroupFilter) => { setGroupFilter(filter); scrollToTop(); };
-  const chooseFeed = (filter: FeedFilter) => { setFeedFilter(filter); scrollToTop(); };
-  const resetCurrentTab = (id: CommunityTab) => {
-    setSearchTab(null);
-    if (id === 'groups') {
-      setGroupFilter('すべて');
-      setGroupResetSeq((s) => s + 1);
-      scrollToTop();
-      void groupsRefreshRef.current?.();
-    } else if (id === 'feed') {
-      setFeedFilter('すべて');
-      setFeedResetSeq((s) => s + 1);
-      scrollToTop();
-      void feedRefreshRef.current?.();
-    }
-  };
-  useEffect(() => {
-    if (!props.resetSignal) return;
-    setSearchTab(null);
-    setGroupFilter('すべて');
-    setFeedFilter('すべて');
-    setGroupResetSeq((s) => s + 1);
-    setFeedResetSeq((s) => s + 1);
-    scrollToTop();
-    void onKomaRefreshRef.current?.();
-    void groupsRefreshRef.current?.();
-    void feedRefreshRef.current?.();
-  }, [props.resetSignal, groupsRefreshRef, feedRefreshRef, scrollToTop]);
-  const swipeOptions = { onLock: komaPull.cancelPull, disabled: inboxOpen || quickActionOpen };
-  const groupsSwipe = categorySwipeOptions(props.isGuest ? ['すべて'] : GROUP_FILTERS, groupFilter, chooseGroup, {
-    ...swipeOptions,
-    right: props.onSwipeToMap,
-    left: () => {
-      if (!FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed) return selectCommunityTab('talk');
-      chooseFeed('すべて');
-      selectCommunityTab('feed');
-    },
+  const {
+    closeMenuDrawerOnly,
+    communitySwipe,
+    chooseFeed,
+    chooseGroup,
+    feedFilter,
+    feedResetSeq,
+    groupFilter,
+    groupResetSeq,
+    navigateFromMenu,
+    openProfileSettings,
+    renderCommunityChrome,
+    selectCommunityTab,
+  } = useKomaTomoCommunityNavigation({
+    props,
+    komaMainView,
+    switchKomaMainView,
+    inboxOpen,
+    setInboxOpen,
+    setInboxTab,
+    setActiveKthId,
+    setSheetProfileId,
+    setOpenMyIgProfileSeq,
+    setOpenCreateGroupSeq,
+    setOpenComposerSeq,
+    searchTab,
+    setSearchTab,
+    quickActionOpen,
+    setQuickActionOpen,
+    komaScrollRef,
+    groupsRefreshRef,
+    feedRefreshRef,
+    cancelPull: komaPull.cancelPull,
+    unreadCount,
+    hasUnreadGroups,
+    hasUnseenRequests: incomingRequests.some((request) => !seenRequestIds.includes(request.id)),
+    komaUnreadNotifCount,
+    komaTourActive,
+    menuOrigin,
+    menuOriginTabRef,
+    setMyEditOpen,
+    setDraftNickname,
+    setDraftSpecs,
+    setDraftKonomi,
+    setDraftPhotos,
+    setDraftPurpose,
+    setDraftShowFaculty,
+    setDraftShowGrade,
   });
-  const feedSwipe = categorySwipeOptions(props.isGuest ? ['すべて'] : FEED_FILTERS, feedFilter, chooseFeed, {
-    ...swipeOptions,
-    right: () => {
-      chooseGroup(props.isGuest ? 'すべて' : GROUP_FILTERS[GROUP_FILTERS.length - 1]);
-      selectCommunityTab('groups');
-    },
-    left: () => selectCommunityTab('talk'),
-  });
-  const communitySwipe = useCommunitySwipe(komaMainView === 'groups' ? groupsSwipe : feedSwipe);
-
-  const openProfileSettings = () => {
-    setDraftNickname(props.myName ?? '');
-    setDraftSpecs(props.mySpecs);
-    setDraftKonomi(props.myKonomiCards.filter((c) => OFFICIAL_CARD_SET.has(c)));
-    setDraftPhotos(props.myPhotos);
-    setDraftPurpose(props.myPurposeBadge);
-    setDraftShowFaculty(props.myShowFaculty);
-    setDraftShowGrade(props.myShowGrade);
-    setMyEditOpen(true);
-  };
-
-  const closeMenuDrawerOnly = () => {
-    setQuickActionOpen(false);
-    setSearchTab(null);
-  };
-
-  const navigateFromMenu = () => {
-    menuOrigin.current?.();
-    menuOrigin.current = undefined;
-    menuOriginTabRef.current = null;
-    setSheetProfileId(null);
-    setQuickActionOpen(false);
-    setSearchTab(null);
-  };
-
-  const renderCommunityChrome = (tab: CommunityTab, close?: () => void, part: 'all' | 'header' | 'nav' = 'all') => {
-    const showTutorialTargets = !close;
-    const openMenu = () => {
-      menuOrigin.current = close;
-      menuOriginTabRef.current = tab;
-      setQuickActionOpen(true);
-    };
-    const tabProps = (id: CommunityTab) => ({
-      'aria-current': tab === id ? 'page' as const : undefined,
-      onClick: () => {
-        if (tab === id && typeof resetCurrentTab === 'function') resetCurrentTab(id);
-        if (tab === id) return;
-        close?.();
-        selectCommunityTab(id);
-      },
-      className: 'kn-press flex min-w-0 flex-1 flex-col gap-0.5 items-center justify-center min-h-[48px] whitespace-nowrap text-[11px] leading-[15px] ' +
-        (tab === id ? 'font-bold text-[var(--kn-link)]' : 'font-medium text-[var(--kn-text-muted)]'),
-      children: (
-        <>
-          <span className="relative">
-            <CampusIcon name={communityIcons[id]} className={tab === id ? 'w-6 h-6 text-[var(--kn-brand)]' : 'w-6 h-6'} />
-            {id === 'talk' && (unreadCount > 0 || hasUnreadGroups || incomingRequests.some((r) => !seenRequestIds.includes(r.id))) && (
-              <span aria-label="未読メッセージあり" className="absolute -right-1 top-0 w-2 h-2 rounded-full bg-[#F04452]" />
-            )}
-          </span>
-          {id === 'my' ? 'マイ' : communityTitles[id]}
-        </>
-      ),
-    });
-
-    return (
-    <>
-      {part !== 'nav' && (
-      <div className={`shrink-0 bg-[var(--kn-surface)] ${tab === 'feed' ? 'pb-1' : tab === 'talk' || tab === 'my' ? 'pb-[14px]' : ''} ${close ? 'pt-[var(--sat)]' : ''}`}>
-        <AppHeader variant="canvas" title={communityTitles[tab]}
-          className="!bg-[var(--kn-surface)]" right={
-          <div className="flex gap-1">
-            <button type="button" aria-label="検索" aria-expanded={searchTab === tab}
-              className="grid place-items-center w-[40px] h-[40px] bg-brand text-white rounded-full kn-press outline-none focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--kn-border-focus)] focus-visible:outline-offset-2"
-              onClick={() => {
-                if (props.isGuest) return props.onRequireAuthGate?.('検索には在学生認証が必要です。', 'コマ友');
-                if (!close) komaScrollRef.current?.scrollTo({ top: 0 });
-                setSearchTab(searchTab === tab ? null : tab);
-              }}>
-              <CampusIcon name="search" className="w-[24px] h-[24px]" />
-            </button>
-            <button type="button" aria-label="メニュー" className="relative grid place-items-center w-[40px] h-[40px] text-ink-primary rounded-full kn-press outline-none focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--kn-border-focus)]"
-              onClick={() => props.isGuest ? props.onRequireAuthGate?.('在学生認証後に利用できます。', 'コマ友') : openMenu()}>
-              <CampusIcon name="menu" className="w-[23px] h-[23px]" />
-              {komaUnreadNotifCount > 0 && <span aria-label="未読通知あり" className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#F04452]" />}
-            </button>
-          </div>
-        } />
-      </div>
-      )}
-      {part !== 'header' && (
-      <>
-      {!props.isGuest && (tab === 'groups' || tab === 'feed') && (
-        <button
-          type="button"
-          aria-label={tab === 'groups' ? 'グループを作成' : '投稿を作成'}
-          data-tutorial-target={showTutorialTargets && tab === 'groups' ? 'tutorial-koma-create-group' : undefined}
-          data-no-chapter-swipe="strict"
-          data-community-control
-          disabled={tab === 'groups' && !komaTourActive && !(supabase && props.userId) && !IS_DEMO_SEED_ENABLED}
-          onClick={() => {
-            if (tab === 'groups') setOpenCreateGroupSeq((s) => s + 1);
-            else setOpenComposerSeq((s) => s + 1);
-          }}
-          className="absolute z-40 right-5 bottom-[calc(env(safe-area-inset-bottom)+82px)] grid place-items-center w-[52px] h-[52px] rounded-full bg-[var(--kn-brand)] text-white shadow-[var(--kn-shadow-sm)] disabled:opacity-40 kn-press"
-        >
-          {tab === 'groups' ? (
-            <CampusIcon name="plus" className="w-[26px] h-[26px]" />
-          ) : (
-            <CampusIcon name="edit" className="w-[23px] h-[23px]" />
-          )}
-        </button>
-      )}
-      <nav aria-label="コマ友" data-community-control data-no-chapter-swipe="strict" data-no-pull-refresh="true"
-         className="absolute inset-x-3 bottom-[calc(var(--sab)+10px)] z-40 mx-auto max-w-lg flex flex-nowrap items-center rounded-full bg-[var(--kn-surface)] shadow-[0_4px_20px_rgba(25,31,40,0.12)] px-2 py-1.5">
-        <button type="button" aria-label="コマナビに戻る" onClick={() => { close?.(); setInboxOpen(false); setActiveKthId(null); setQuickActionOpen(false); setSearchTab(null); props.onExit(); }}
-          className="grid w-12 shrink-0 place-items-center min-h-[48px] kn-press">
-          <span className="grid place-items-center w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">
-            <CampusIcon name="back" className="w-[24px] h-[24px]" />
-          </span>
-        </button>
-        {showTutorialTargets ? (
-          <>
-            <button type="button" data-tutorial-target="tutorial-koma-tab-groups" {...tabProps('groups')} />
-            {FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed && <button type="button" data-tutorial-target="tutorial-koma-tab-feed" {...tabProps('feed')} />}
-            <button type="button" {...tabProps('talk')} />
-            <button type="button" data-tutorial-target="tutorial-koma-profile-btn" {...tabProps('my')} />
-          </>
-        ) : (
-          <>
-            <button type="button" {...tabProps('groups')} />
-            {FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed && <button type="button" {...tabProps('feed')} />}
-            <button type="button" {...tabProps('talk')} />
-            <button type="button" {...tabProps('my')} />
-          </>
-        )}
-      </nav>
-      </>
-      )}
-    </>
-    );
-  };
-
   if (!komaTourActive && (!unlockLoaded || !unlockStatus.isUnlocked)) {
     return (
       <ModalPortalThemeProvider themeClassName="kn-koma-theme">
