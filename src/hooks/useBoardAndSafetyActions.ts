@@ -95,7 +95,9 @@ export function useBoardAndSafetyActions(params: UseBoardAndSafetyActionsParams)
     if (typeof window !== 'undefined') {
       try {
         window.localStorage.setItem('komanavi_board_fav_touched_v1', '1');
-      } catch {}
+      } catch (error) {
+        console.error('Board action error:', error);
+      }
     }
     const target = p.boardDirectory.find((b) => b.id === id);
     const nextFav = target ? !target.fav : true;

@@ -362,7 +362,7 @@ export function KomaNaviSpotPickerModal({
             className="pointer-events-none absolute inset-0 z-[390] flex items-center justify-center"
           >
             <div className="flex flex-col items-center -translate-y-1/2">
-              <div className="px-2.5 py-0.5 rounded-full bg-[#191F28] text-[#FFFFFF] text-[10px] font-bold whitespace-nowrap shadow-md">
+              <div className="px-2.5 py-0.5 rounded-full bg-slate-900 text-white text-[11px] font-bold whitespace-nowrap shadow-md">
                 待ち合わせピン
               </div>
               <svg

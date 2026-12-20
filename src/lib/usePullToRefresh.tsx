@@ -525,7 +525,7 @@ export function PullToRefreshIndicator({
           height: refreshing ? `${PULL_HOLD_PX}px` : `${pullPx > 4 ? pullPx : 0}px`,
           opacity: active ? 1 : 0,
         }}
-        className="w-full flex items-center justify-center overflow-hidden text-[10.5px] font-semibold text-[var(--kn-text-muted)] select-none pointer-events-none"
+        className="w-full flex items-center justify-center overflow-hidden text-[11px] font-semibold text-[var(--kn-text-muted)] select-none pointer-events-none"
       >
         <div className="inline-flex items-center gap-2">
           <svg

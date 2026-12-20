@@ -190,7 +190,7 @@ export function ClubManagerModal({
           >
             <span>メンバー ({members.length})</span>
             {pendingRequests.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-[#F04452] text-[10.5px] font-bold text-[#FFFFFF] leading-none">
+              <span className="px-1.5 py-0.5 rounded-full bg-red-500 text-[11px] font-bold text-white leading-none">
                 {pendingRequests.length}
               </span>
             )}

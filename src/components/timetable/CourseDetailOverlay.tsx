@@ -319,7 +319,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EFF6FF] text-[#2563EB]">
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-600">
                             {formatCourseReportLabel(row.reportType)}
                           </span>
                           <span className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">

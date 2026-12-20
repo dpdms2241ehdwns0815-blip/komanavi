@@ -290,7 +290,7 @@ export function OnboardingAuthPanel({
             >
               <div className="min-w-0">
                 <div className="text-[12px] font-bold text-[#1B64DA] flex items-center gap-1.5 min-w-0">
-                  <span className="px-1.5 py-0.5 rounded-md bg-[#2563EB] text-[#FFFFFF] text-[10px] font-bold shrink-0">
+                  <span className="px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[11px] font-bold shrink-0">
                     2027新入生
                   </span>
                   <span className="truncate">今なら合格通知書で仮登録できます</span>

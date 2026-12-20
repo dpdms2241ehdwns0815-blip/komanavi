@@ -141,7 +141,7 @@ export const renderHomeBoardPostCard = (p: PostItem, idx: number, isHotFeed: boo
                       className={`w-full h-full object-cover ${isCompleted ? 'opacity-60' : ''}`}
                     />
                     {p.images && p.images.length > 1 && (
-                      <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/60 text-white font-num text-[10px] font-semibold leading-none">
+                      <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/60 text-white font-num text-[11px] font-semibold leading-none">
                         1/{p.images.length}
                       </span>
                     )}

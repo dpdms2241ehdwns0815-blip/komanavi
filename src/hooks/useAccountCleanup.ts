@@ -591,7 +591,9 @@ export function useAccountCleanup({
               k.startsWith('komanavi_recent_pinned_boards_v1_')
           )
           .forEach((k) => window.localStorage.removeItem(k));
-      } catch {}
+      } catch (error) {
+        console.error('Account cleanup error:', error);
+      }
     }
     setCampusData(buildCampusDataForUniversity('立命館大学', IS_DEMO_SEED_ENABLED));
     localAlertedRefsRef.current.clear();
