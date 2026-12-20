@@ -51,7 +51,8 @@ test('isStandaloneEmojiMessage identifies 1-3 visual emojis and rejects numbers,
 test('chat emoji picker and outside-dismiss contracts hold across DM, open chat, and inbox views', () => {
   const pickerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatEmojiPicker.tsx'), 'utf8');
   const dismissSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/useDismissOnOutside.ts'), 'utf8');
-  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/hooks/useRichChatThreadReactions.ts'), 'utf8');
   const richChatComposerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/RichChatComposer.tsx'), 'utf8');
   const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
   const openChatComposerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/OpenChatComposer.tsx'), 'utf8');

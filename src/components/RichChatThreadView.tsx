@@ -53,12 +53,11 @@ import { useChatClockTick, useChatFloatingDate } from '@/lib/useChatFloatingDate
 import { buildGoogleMapsDirectionsUrl, openExternalMapUrl } from '@/lib/externalMapLinks';
 import { useProgressiveList, useVirtualListWindow } from '@/hooks/useProgressiveList';
 import {
-  readCachedJson,
   readCachedString,
   removeCachedStorageKey,
-  writeCachedJson,
   writeCachedString,
 } from '@/lib/localJsonCache';
+import { useRichChatThreadReactions } from '@/hooks/useRichChatThreadReactions';
 import type { MediaQualityMode } from '@/lib/media/imageProcessor';
 import { ChatLocationPicker } from '@/components/chat/ChatLocationPicker';
 import { ChatInviteModal } from '@/components/chat/ChatInviteModal';
@@ -323,6 +322,26 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     closeImagePreview, confirmImagePreview, imagePreviewTask, openImagePreview,
   } = useChatDraftComposer({ props, draftStorageKey, replyTarget, setReplyTarget, scrollThreadToBottomRef });
 
+  const {
+    serverReactionCounts,
+    myReactions,
+    refreshThreadReactions,
+    toggleReaction,
+    handleBubblePointerDown,
+    handleBubblePointerUp,
+    handleBubbleTap,
+  } = useRichChatThreadReactions({
+    threadId: props.threadId,
+    userId: props.userId,
+    storageKey: rxStorageKey,
+    fallbackStorageKey: `komanavi_dm_my_rx_${props.threadId}`,
+    doubleTapReaction: QUICK_REACTIONS[0],
+    contextMenuMsgId,
+    setContextMenuMsgId,
+    setLocalMessages,
+    onUpdateMessage: props.onUpdateMessage,
+  });
+
   // Voice playback
   const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
   const [voiceSpeed, setVoiceSpeed] = useState<1 | 1.5>(1);
@@ -440,9 +459,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     setTgAttachTab(null);
   });
 
-  const lastTapRef = useRef<{ id: string; at: number } | null>(null);
-  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const longPressTriggeredRef = useRef(false);
   const [partnerTyping, setPartnerTyping] = useState(false);
   const [spotDrawerOpen, setSpotDrawerOpen] = useState(false);
   const spotDrawerRef = useRef<HTMLDivElement | null>(null);
@@ -468,45 +484,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
   });
   useOverlayLock(mapPickerOpen, () => setMapPickerOpen(false));
   useOverlayLock(Boolean(viewingMeetupPin), () => setViewingMeetupPin(null));
-  const [serverReactionCounts, setServerReactionCounts] = useState<Record<string, Record<string, number>>>({});
-  const [myReactions, setMyReactions] = useState<Record<string, string>>(() => {
-    const scoped = readCachedJson<Record<string, string> | null>(rxStorageKey, null);
-    if (scoped && Object.keys(scoped).length > 0) return scoped;
-    return readCachedJson<Record<string, string>>(`komanavi_dm_my_rx_${props.threadId}`, {});
-  });
-
-  const refreshThreadReactions = useCallback(async () => {
-    const uid = props.userId;
-    if (!isSupabaseConfigured || !supabase || !uid || !/^[0-9a-f-]{36}$/i.test(uid) || !props.threadId) return;
-    const { data, error } = await supabase
-      .from('message_reactions')
-      .select('user_id, message_id, emoji')
-      .eq('thread_id', props.threadId);
-    if (error || !data) return;
-    const countsByMsg: Record<string, Record<string, number>> = {};
-    const mine: Record<string, string> = {};
-    for (const r of data as Array<{ user_id?: string | null; message_id?: string | null; emoji?: string | null }>) {
-      const mid = r.message_id ? String(r.message_id) : '';
-      const emoji = r.emoji ? String(r.emoji) : '';
-      if (!mid || !emoji) continue;
-      if (!countsByMsg[mid]) countsByMsg[mid] = {};
-      countsByMsg[mid][emoji] = (countsByMsg[mid][emoji] ?? 0) + 1;
-      if (r.user_id === uid) {
-        mine[mid] = emoji;
-      }
-    }
-    setServerReactionCounts(countsByMsg);
-    setMyReactions((prev) => {
-      const merged = { ...prev, ...mine };
-      writeCachedJson(rxStorageKey, merged, { debounceMs: 250 });
-      return merged;
-    });
-  }, [props.threadId, props.userId, rxStorageKey]);
-
-  useEffect(() => {
-    setServerReactionCounts({});
-    void refreshThreadReactions();
-  }, [refreshThreadReactions]);
   const typingChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
 
   const onMarkReadRef = useRef(props.onMarkThreadRead);
@@ -676,133 +653,6 @@ export function RichChatThreadView(props: RichChatThreadViewProps) {
     if (targetId) {
       scrollToMessage(targetId, false);
     }
-  };
-
-  useEffect(() => {
-    const scoped = readCachedJson<Record<string, string> | null>(rxStorageKey, null);
-    if (scoped && Object.keys(scoped).length > 0) {
-      setMyReactions(scoped);
-      return;
-    }
-    setMyReactions(readCachedJson<Record<string, string>>(`komanavi_dm_my_rx_${props.threadId}`, {}));
-  }, [props.threadId, rxStorageKey]);
-
-  const toggleReaction = (msgId: string, emojiRaw: string) => {
-    const emoji = normalizeReactionEmoji(emojiRaw);
-    void triggerLightHaptic();
-    const prevMineRaw = myReactions[msgId];
-    const prevMine = prevMineRaw ? normalizeReactionEmoji(prevMineRaw) : undefined;
-    const nextMineMap = { ...myReactions };
-    if (prevMine === emoji) {
-      delete nextMineMap[msgId];
-    } else {
-      nextMineMap[msgId] = emoji;
-    }
-    setMyReactions(nextMineMap);
-    writeCachedJson(rxStorageKey, nextMineMap, { debounceMs: 250 });
-    if (isSupabaseConfigured && supabase && props.userId && /^[0-9a-f-]{36}$/i.test(props.userId) && props.threadId) {
-      if (prevMine === emoji) {
-        void supabase
-          .from('message_reactions')
-          .delete()
-          .eq('user_id', props.userId)
-          .eq('thread_id', props.threadId)
-          .eq('message_id', msgId);
-      } else {
-        void supabase.from('message_reactions').upsert({
-          user_id: props.userId,
-          thread_id: props.threadId,
-          message_id: msgId,
-          emoji,
-          updated_at: new Date().toISOString(),
-        });
-      }
-    }
-
-    setServerReactionCounts((prev) => {
-      const next = { ...prev };
-      const msgRx = { ...(next[msgId] ?? {}) };
-      if (prevMineRaw && msgRx[prevMineRaw]) {
-        const dec = msgRx[prevMineRaw] - 1;
-        if (dec <= 0) delete msgRx[prevMineRaw];
-        else msgRx[prevMineRaw] = dec;
-      } else if (prevMine && msgRx[prevMine]) {
-        const dec = msgRx[prevMine] - 1;
-        if (dec <= 0) delete msgRx[prevMine];
-        else msgRx[prevMine] = dec;
-      }
-      if (prevMine !== emoji) {
-        msgRx[emoji] = (msgRx[emoji] ?? 0) + 1;
-      }
-      next[msgId] = msgRx;
-      return next;
-    });
-
-    setLocalMessages((prev) =>
-      prev.map((m) => {
-        if (m.id !== msgId) return m;
-        const nextRx = { ...(m.reactions ?? {}) };
-        if (prevMineRaw && nextRx[prevMineRaw]) {
-          const decremented = nextRx[prevMineRaw] - 1;
-          if (decremented <= 0) delete nextRx[prevMineRaw];
-          else nextRx[prevMineRaw] = decremented;
-        } else if (prevMine && nextRx[prevMine]) {
-          const decremented = nextRx[prevMine] - 1;
-          if (decremented <= 0) delete nextRx[prevMine];
-          else nextRx[prevMine] = decremented;
-        }
-        if (prevMine !== emoji) {
-          nextRx[emoji] = (nextRx[emoji] ?? 0) + 1;
-        }
-        props.onUpdateMessage?.(msgId, {
-          reactions: nextRx,
-          myReaction: prevMine === emoji ? undefined : emoji,
-        });
-        return {
-          ...m,
-          reactions: nextRx,
-          myReaction: prevMine === emoji ? undefined : emoji,
-        };
-      })
-    );
-    setContextMenuMsgId(null);
-  };
-
-  const handleBubblePointerDown = (msgId: string) => {
-    longPressTriggeredRef.current = false;
-    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
-    holdTimerRef.current = setTimeout(() => {
-      longPressTriggeredRef.current = true;
-      void triggerLightHaptic();
-      setContextMenuMsgId(msgId);
-    }, 450);
-  };
-
-  const handleBubblePointerUp = () => {
-    if (holdTimerRef.current) {
-      clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-  };
-
-  const handleBubbleTap = (msg: UnifiedChatMessage, e?: React.MouseEvent) => {
-    if (longPressTriggeredRef.current) {
-      e?.stopPropagation();
-      longPressTriggeredRef.current = false;
-      return;
-    }
-    if (contextMenuMsgId) {
-      e?.stopPropagation();
-      setContextMenuMsgId(null);
-      return;
-    }
-    const now = Date.now();
-    if (lastTapRef.current && lastTapRef.current.id === msg.id && now - lastTapRef.current.at < 280) {
-      toggleReaction(msg.id, '❤️');
-      lastTapRef.current = null;
-      return;
-    }
-    lastTapRef.current = { id: msg.id, at: now };
   };
 
   const isEarlyChat = localMessages.filter((m) => m.from === 'me').length < 2;
