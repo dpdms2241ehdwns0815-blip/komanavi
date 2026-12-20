@@ -114,14 +114,14 @@ export function TimetableImportManualForm({
         value={quickTitle}
         onChange={(e) => setQuickTitle(e.target.value)}
         placeholder="授業名"
-        className="w-full px-3 py-2.5 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[13px] font-bold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
+        className="min-h-[44px] w-full px-3 py-2.5 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[13px] font-bold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
       />
       <div className="grid grid-cols-3 gap-1.5">
         <select
           value={quickDay}
           onChange={(e) => setQuickDay(Number(e.target.value))}
           aria-label="曜日"
-          className="bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-xl px-2 py-2 text-[12px] font-bold text-[var(--kn-text-primary)]"
+          className="min-h-[44px] min-w-[44px] bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-xl px-2 py-2 text-[12px] font-bold text-[var(--kn-text-primary)]"
         >
           {DAY_LABELS_WITH_SAT.map((d, di) => (
             <option key={d} value={di}>{d}曜</option>
@@ -131,7 +131,7 @@ export function TimetableImportManualForm({
           value={quickPeriod}
           onChange={(e) => setQuickPeriod(Number(e.target.value))}
           aria-label="開始時限"
-          className="bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-xl px-2 py-2 text-[12px] font-bold text-[var(--kn-text-primary)]"
+          className="min-h-[44px] min-w-[44px] bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-xl px-2 py-2 text-[12px] font-bold text-[var(--kn-text-primary)]"
         >
           {[1, 2, 3, 4, 5, 6, 7].map((p) => (
             <option key={p} value={p}>{p}限</option>
@@ -141,7 +141,7 @@ export function TimetableImportManualForm({
           value={quickSpanPeriods}
           onChange={(e) => setQuickSpanPeriods(Number(e.target.value))}
           aria-label="連続コマ数"
-          className="bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-xl px-2 py-2 text-[12px] font-bold text-[var(--kn-text-primary)]"
+          className="min-h-[44px] min-w-[44px] bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-xl px-2 py-2 text-[12px] font-bold text-[var(--kn-text-primary)]"
         >
           <option value={1}>1コマ</option>
           <option value={2}>2コマ連続</option>
@@ -154,14 +154,14 @@ export function TimetableImportManualForm({
           value={quickRoom}
           onChange={(e) => setQuickRoom(e.target.value)}
           placeholder="教室"
-          className="px-2.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
+          className="min-h-[44px] min-w-[44px] px-2.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
         />
         <input
           type="text"
           value={quickProf}
           onChange={(e) => setQuickProf(e.target.value)}
           placeholder="担当教員"
-          className="px-2.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
+          className="min-h-[44px] min-w-[44px] px-2.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
         />
         <input
           type="number"
@@ -170,13 +170,13 @@ export function TimetableImportManualForm({
           value={quickCredits}
           onChange={(e) => setQuickCredits(Number(e.target.value) || 2)}
           placeholder="単位"
-          className="px-2.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12px] font-num text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
+          className="min-h-[44px] min-w-[44px] px-2.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12px] font-num text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
         />
       </div>
       <button
         type="submit"
         disabled={!quickTitle.trim()}
-        className="w-full py-2.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] disabled:bg-[var(--kn-border-subtle)] disabled:text-[var(--kn-text-secondary)] text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
+        className="min-h-[44px] w-full py-2.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] disabled:bg-[var(--kn-border-subtle)] disabled:text-[var(--kn-text-secondary)] text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
       >
         Plan {activePlan} にそのまま追加
       </button>

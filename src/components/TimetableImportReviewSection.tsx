@@ -117,7 +117,7 @@ export function TimetableImportReviewSection({
                     <button
                       type="button"
                       onClick={() => setCandidateReviewOpen(true)}
-                      className="w-full rounded-[12px] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] border-0 px-4 py-3 flex items-center justify-between gap-3 transition-colors smooth-tap"
+                      className="min-h-[44px] w-full rounded-[12px] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] border-0 px-4 py-3 flex items-center justify-between gap-3 transition-colors smooth-tap"
                     >
                       <span className="inline-flex items-center gap-2 min-w-0">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#D97706] shrink-0" aria-hidden="true" />
@@ -153,7 +153,7 @@ export function TimetableImportReviewSection({
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-start gap-2.5 flex-1 min-w-0">
-                            <label className="relative inline-flex items-center justify-center w-4 h-4 mt-0.5 shrink-0 cursor-pointer">
+                            <label className="relative inline-flex items-center justify-center size-[44px] shrink-0 cursor-pointer">
                               <input
                                 type="checkbox"
                                 checked={it.included}
@@ -232,7 +232,7 @@ export function TimetableImportReviewSection({
                                 onClick={() =>
                                   setExpandedAltId((prev) => (prev === it.id ? null : it.id))
                                 }
-                                className={`${actionChipBase} ${
+                                className={`min-h-[44px] min-w-[44px] ${actionChipBase} ${
                                   showCandidates ? actionChipActive : actionChipIdle
                                 }`}
                               >
@@ -249,7 +249,7 @@ export function TimetableImportReviewSection({
                                   setInlineSearchQuery(it.editedName || it.extracted.rawTitle);
                                 }
                               }}
-                              className={`${actionChipBase} ${
+                              className={`min-h-[44px] min-w-[44px] ${actionChipBase} ${
                                 showInlineSearch ? actionChipActive : actionChipIdle
                               }`}
                             >
@@ -260,7 +260,7 @@ export function TimetableImportReviewSection({
                               onClick={() =>
                                 setEditingItemId((prev) => (prev === it.id ? null : it.id))
                               }
-                              className={`${actionChipBase} ${
+                              className={`min-h-[44px] min-w-[44px] ${actionChipBase} ${
                                 showEditForm ? actionChipActive : actionChipIdle
                               }`}
                             >
@@ -285,7 +285,7 @@ export function TimetableImportReviewSection({
                                     key={`${cand.course.courseCode}-${cIdx}`}
                                     type="button"
                                     onClick={() => handleSelectCandidate(it.id, cand.course)}
-                                    className={`w-full px-2.5 py-2 rounded-xl border text-left transition-colors smooth-tap flex items-center justify-between gap-2 ${
+                                    className={`min-h-[44px] w-full px-2.5 py-2 rounded-xl border text-left transition-colors smooth-tap flex items-center justify-between gap-2 ${
                                       picked
                                         ? 'bg-[var(--kn-text-primary)] border-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                                         : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] hover:border-[var(--kn-text-primary)] text-[var(--kn-text-primary)]'
@@ -332,7 +332,7 @@ export function TimetableImportReviewSection({
                                 value={inlineSearchQuery}
                                 onChange={(e) => setInlineSearchQuery(e.target.value)}
                                 placeholder="講義名・教員名・科目コードで検索"
-                                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
+                                className="min-h-[44px] flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
                               />
                               {onOpenCourseSearch && (
                                 <button
@@ -341,7 +341,7 @@ export function TimetableImportReviewSection({
                                     onClose();
                                     onOpenCourseSearch(inlineSearchQuery || it.editedName);
                                   }}
-                                  className="text-[11px] font-bold text-[var(--kn-text-secondary)] underline shrink-0"
+                                  className="min-h-[44px] min-w-[44px] text-[11px] font-bold text-[var(--kn-text-secondary)] underline shrink-0"
                                 >
                                   詳細検索
                                 </button>
@@ -365,7 +365,7 @@ export function TimetableImportReviewSection({
                                       handleSelectCandidate(it.id, cand);
                                       setSearchingItemId(null);
                                     }}
-                                    className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] hover:border-[var(--kn-brand)] text-left smooth-tap"
+                                    className="min-h-[44px] w-full px-2.5 py-1.5 rounded-lg bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] hover:border-[var(--kn-brand)] text-left smooth-tap"
                                   >
                                     <div className="text-[11px] font-bold text-[var(--kn-text-primary)] truncate">
                                       {cand.title}
@@ -388,7 +388,7 @@ export function TimetableImportReviewSection({
                                 value={it.editedName}
                                 onChange={(e) => patchReviewItem(it.id, { editedName: e.target.value })}
                                 placeholder="講義名"
-                                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12px] font-bold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
+                                className="min-h-[44px] flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12px] font-bold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
                               />
                               <select
                                 value={it.editedDay}
@@ -396,7 +396,7 @@ export function TimetableImportReviewSection({
                                   patchReviewItem(it.id, { editedDay: Number(e.target.value) })
                                 }
                                 aria-label="曜日"
-                                className="bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[var(--kn-text-primary)]"
+                                className="min-h-[44px] min-w-[44px] bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[var(--kn-text-primary)]"
                               >
                                 {dayLabels.map((d, di) => (
                                   <option key={d} value={di}>
@@ -410,7 +410,7 @@ export function TimetableImportReviewSection({
                                   patchReviewItem(it.id, { editedPeriod: Number(e.target.value) })
                                 }
                                 aria-label="時限"
-                                className="bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[var(--kn-text-primary)]"
+                                className="min-h-[44px] min-w-[44px] bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] rounded-lg px-2 py-1.5 text-[11px] font-bold text-[var(--kn-text-primary)]"
                               >
                                 {[1, 2, 3, 4, 5, 6, 7].map((p) => (
                                   <option key={p} value={p}>
@@ -425,13 +425,13 @@ export function TimetableImportReviewSection({
                                 value={it.editedProf}
                                 onChange={(e) => patchReviewItem(it.id, { editedProf: e.target.value })}
                                 placeholder="担当教員"
-                                className="px-2 py-1.5 rounded-lg bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
+                                className="min-h-[44px] min-w-[44px] px-2 py-1.5 rounded-lg bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
                               />
                               <input
                                 value={it.editedRoom}
                                 onChange={(e) => patchReviewItem(it.id, { editedRoom: e.target.value })}
                                 placeholder="教室"
-                                className="px-2 py-1.5 rounded-lg bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
+                                className="min-h-[44px] min-w-[44px] px-2 py-1.5 rounded-lg bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
                               />
                               <select
                                 value={it.editedCategory}
@@ -441,7 +441,7 @@ export function TimetableImportReviewSection({
                                   })
                                 }
                                 aria-label="科目区分"
-                                className="px-1.5 py-1.5 rounded-lg bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
+                                className="min-h-[44px] min-w-[44px] px-1.5 py-1.5 rounded-lg bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
                               >
                                 {COURSE_CATEGORIES.map((cat) => (
                                   <option key={cat} value={cat}>

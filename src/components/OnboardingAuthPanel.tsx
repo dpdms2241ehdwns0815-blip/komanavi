@@ -6,7 +6,7 @@ import { AppIcon } from '@/components/AppIcon';
 import { OnboardingStepRenderer } from '@/components/OnboardingStepRenderer';
 import type { OnboardingStepRendererProps } from '@/components/OnboardingStepRenderer';
 import { PasswordEyeIcon } from '@/components/PasswordResetModal';
-import { TurnstileWidget, isTurnstileConfigured } from '@/components/TurnstileWidget';
+import { TurnstileWidget } from '@/components/TurnstileWidget';
 import { PROVISIONAL_INTAKE_YEAR } from '@/lib/freshmanAdmission';
 import type { LegalDocTab } from '@/data/legalDocuments';
 import type { OnboardingViewProps } from '@/components/OnboardingView.types';
@@ -210,16 +210,12 @@ export function OnboardingAuthPanel({
               </button>
             </div>
 
-            {isTurnstileConfigured() && (
-              <div className="flex justify-center">
-                <TurnstileWidget
-                  action="auth_login"
-                  theme="light"
-                  resetSignal={turnstileResetSignal}
-                  onToken={setTurnstileToken}
-                />
-              </div>
-            )}
+            <TurnstileWidget
+              action="auth_login"
+              useLocalTestKey
+              resetSignal={turnstileResetSignal}
+              onToken={setTurnstileToken}
+            />
 
             {loginError && (
               <p

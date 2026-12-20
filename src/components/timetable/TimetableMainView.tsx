@@ -177,14 +177,14 @@ export function TimetableMainView({
   classHours, children, grid, trashZone,
 }: TimetableMainViewProps) {
   return (
-    <div className="h-full overflow-y-auto no-scrollbar flex flex-col bg-[var(--kn-surface)]">
+    <div className="h-full min-w-0 overflow-x-hidden overflow-y-auto no-scrollbar flex flex-col bg-[var(--kn-surface)]">
       <AppHeader
         variant="canvas"
         className="max-[359px]:!px-2.5 max-[359px]:!gap-1"
         left={
           <div data-plan-picker className="relative min-w-0">
             <button type="button" aria-expanded={planMenuOpen}
-              className="kn-press min-h-[44px] max-w-full flex items-center gap-1 whitespace-nowrap text-[14px] font-bold tracking-tight"
+              className="min-w-[44px] kn-press min-h-[44px] max-w-full flex items-center gap-1 whitespace-nowrap text-[14px] font-bold tracking-tight"
               onClick={onTogglePlanMenu}>
               <span className="kn-chapter-title shrink-0 inline-flex h-7 items-center !leading-none">時間割</span>
               <span className="inline-flex h-7 min-w-0 items-center leading-none">
@@ -218,7 +218,7 @@ export function TimetableMainView({
               type="button"
               aria-label={`課題一覧${incompleteTaskCount > 0 ? `（未完了${incompleteTaskCount}件）` : ''}`}
               onClick={() => onOpenTasks()}
-              className="min-h-[44px] min-w-[40px] px-1 min-[380px]:px-2.5 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1 transition-colors kn-press"
+              className="min-h-[44px] min-w-[44px] px-1 min-[380px]:px-2.5 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1 transition-colors kn-press"
             >
               <CampusIcon name="note" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)]" />
               {incompleteTaskCount > 0 && (
@@ -230,6 +230,7 @@ export function TimetableMainView({
             <HeaderPill
               type="button"
               data-tutorial-target="tutorial-course-search-btn"
+              className="!h-[44px] min-w-[44px] before:hidden"
               aria-label="講義検索"
               onClick={() => onOpenCourseSearch()}
             >
@@ -241,7 +242,7 @@ export function TimetableMainView({
               data-tutorial-target="tutorial-timetable-import"
               aria-label="時間割の管理・取込メニュー"
               onClick={() => onOpenTools()}
-              className="min-h-[44px] px-1 kn-control text-[var(--kn-text-primary)] text-[12px] font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-0.5 transition-colors kn-press"
+              className="min-w-[44px] min-h-[44px] px-1 kn-control text-[var(--kn-text-primary)] text-[12px] font-semibold whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-0.5 transition-colors kn-press"
             >
               <span className="hidden min-[360px]:inline">管理</span>
               <CampusIcon name="chevronDown" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] max-[359px]:!hidden" />
@@ -262,7 +263,7 @@ export function TimetableMainView({
       )}
 
       {campusTravelConflicts.length > 0 && (
-        <div className="mx-3.5 mt-1.5 rounded-xl bg-[#FFF9E7] px-3 py-2 text-[11px] font-semibold text-[#333D4B]">
+        <div className="mx-3.5 mt-1.5 rounded-xl bg-[#FFF9E7] px-3 py-2 [overflow-wrap:anywhere] text-[11px] font-semibold text-[#333D4B]">
           キャンパス間の移動時間に注意（例: {campusTravelConflicts[0].fromCampus} → {campusTravelConflicts[0].toCampus}）
         </div>
       )}
@@ -275,7 +276,7 @@ export function TimetableMainView({
             if (!nextHudCourse) return;
             onOpenCourse(nextHudCourse);
           }}
-          className={`${
+          className={`min-h-[44px] ${
             liveTimetableStatus.mode === 'in_progress'
               ? 'kn-toss-soft-mint-surface rounded-[18px]'
               : 'kn-toss-soft-card'
@@ -337,7 +338,7 @@ export function TimetableMainView({
               </div>
               <span className="h-7 w-px bg-white/25 shrink-0" aria-hidden="true" />
               <div className="flex-[1.2] min-w-0 space-y-1.5">
-                <div className="flex items-center justify-between gap-1.5 whitespace-nowrap">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 whitespace-nowrap">
                   <div className="flex items-baseline gap-1">
                     <span className="text-[11px] font-semibold text-white/85">CAP</span>
                     <span className="font-extrabold text-[17px] leading-none tracking-[-0.02em] tabular-nums text-white">
@@ -352,7 +353,7 @@ export function TimetableMainView({
                         e.stopPropagation();
                         onOpenCapOverflow();
                       }}
-                      className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[11px] font-bold text-white whitespace-nowrap smooth-tap"
+                      className="min-h-[44px] min-w-[44px] inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[11px] font-bold text-white whitespace-nowrap smooth-tap"
                     >
                       +{capOverflowCredits}超過
                     </button>
@@ -396,7 +397,7 @@ export function TimetableMainView({
                       onClick={() => {
                         onOpenCourse(c);
                       }}
-                      className="px-3 py-1.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] font-num text-[11px] font-bold text-[var(--kn-text-primary)] transition-colors kn-press"
+                      className="min-h-[44px] min-w-[44px] max-w-full [overflow-wrap:anywhere] px-3 py-1.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] font-num text-[11px] font-bold text-[var(--kn-text-primary)] transition-colors kn-press"
                     >
                       {dayCh}{formatCoursePeriodLabel(c)} · {classHours?.[c.period - 1]?.[0] ? `${classHours[c.period - 1][0]} · ` : ''}{c.name}
                     </button>

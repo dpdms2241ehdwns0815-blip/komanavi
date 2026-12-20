@@ -575,7 +575,7 @@ export function TimetableImportModal({
               <button
                 type="button"
                 onClick={() => setTab('file')}
-                className={`py-2 px-1.5 rounded-[12px] text-[11px] font-bold smooth-tap inline-flex items-center justify-center gap-1 transition ${
+                className={`min-h-[44px] min-w-[44px] py-2 px-1.5 rounded-[12px] text-[11px] font-bold smooth-tap inline-flex items-center justify-center gap-1 transition ${
                   tab === 'file'
                     ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                     : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -587,7 +587,7 @@ export function TimetableImportModal({
               <button
                 type="button"
                 onClick={() => setTab('text')}
-                className={`py-2 px-1.5 rounded-[12px] text-[11px] font-bold smooth-tap inline-flex items-center justify-center gap-1 transition ${
+                className={`min-h-[44px] min-w-[44px] py-2 px-1.5 rounded-[12px] text-[11px] font-bold smooth-tap inline-flex items-center justify-center gap-1 transition ${
                   tab === 'text'
                     ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                     : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -599,7 +599,7 @@ export function TimetableImportModal({
               <button
                 type="button"
                 onClick={() => setTab('manual')}
-                className={`py-2 px-1.5 rounded-[12px] text-[11px] font-bold smooth-tap inline-flex items-center justify-center gap-1 transition ${
+                className={`min-h-[44px] min-w-[44px] py-2 px-1.5 rounded-[12px] text-[11px] font-bold smooth-tap inline-flex items-center justify-center gap-1 transition ${
                   tab === 'manual'
                     ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                     : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -646,7 +646,7 @@ export function TimetableImportModal({
                           setRawText(SAMPLE_PORTAL_TEXT);
                           setStatusNote(null);
                         }}
-                        className="text-[11px] font-bold text-[var(--kn-text-primary)] underline"
+                        className="min-h-[44px] min-w-[44px] text-[11px] font-bold text-[var(--kn-text-primary)] underline"
                       >
                         入力例をセット
                       </button>
@@ -657,12 +657,12 @@ export function TimetableImportModal({
                     value={rawText}
                     onChange={(e) => setRawText(e.target.value)}
                     placeholder="曜日・時限・講義名・教員名・教室を入力"
-                    className="w-full rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] p-3 text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
+                    className="min-h-[44px] w-full rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] p-3 text-[12px] text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-brand)]"
                   />
                   <button
                     type="button"
                     onClick={() => void handleParseText()}
-                    className="w-full py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] hover:border-[var(--kn-border-strong)] text-[12px] font-bold text-[var(--kn-text-primary)] smooth-tap"
+                    className="min-h-[44px] w-full py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] hover:border-[var(--kn-border-strong)] text-[12px] font-bold text-[var(--kn-text-primary)] smooth-tap"
                   >
                     テキストを解析してシラバス照合する
                   </button>
@@ -695,7 +695,7 @@ export function TimetableImportModal({
                   <div className="ocr-dialog-panel">
                     <header className="flex items-center justify-between gap-3">
                       <span className="text-xs font-semibold text-[var(--kn-text-secondary)] font-num">残り {pendingCandidates.length} 件</span>
-                      <button type="button" onClick={() => setCandidateReviewOpen(false)} className="min-h-11 px-2 text-sm text-[#4E5968]">あとで確認</button>
+                      <button type="button" onClick={() => setCandidateReviewOpen(false)} className="min-w-[44px] min-h-[44px] px-2 text-sm text-[#4E5968]">あとで確認</button>
                     </header>
                     <div>
                       <p className="text-xs text-[#6B7684]">{DAY_LABELS_WITH_SAT[activeCandidateItem.editedDay]}曜 {activeCandidateItem.editedPeriod}限</p>
@@ -705,7 +705,7 @@ export function TimetableImportModal({
                       {activeCandidateItem.candidates.slice(0, 5).map(({ course }, index) => (
                         <button type="button" key={`${course.courseCode}-${index}`}
                           onClick={() => handleSelectCandidate(activeCandidateItem.id, course)}
-                          className="min-h-12 rounded-2xl border border-[#E5E8EB] bg-[#F2F4F6] px-4 py-2 text-left hover:border-[#191F28] hover:bg-[#E5E8EB] transition-colors">
+                          className="min-w-[44px] min-h-12 rounded-2xl border border-[#E5E8EB] bg-[#F2F4F6] px-4 py-2 text-left hover:border-[#191F28] hover:bg-[#E5E8EB] transition-colors">
                           <span className="block text-sm font-bold text-[#191F28]">{course.professor || '担当教員未掲載'}</span>
                           <span className="block text-xs text-[#4E5968]">{[course.title, course.campus, course.room, course.courseCode].filter(Boolean).join(' · ')}</span>
                         </button>
@@ -755,7 +755,7 @@ export function TimetableImportModal({
                   data-tutorial-target="tutorial-import-apply-btn"
                   disabled={summary.includedCount === 0 || busy || saving}
                   onClick={handleConfirmReplaceTimetable}
-                  className="w-full py-3.5 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[var(--kn-border-subtle)] disabled:text-[var(--kn-text-muted)] text-white text-[13px] font-bold transition-colors smooth-tap"
+                  className="min-h-[44px] w-full py-3.5 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[var(--kn-border-subtle)] disabled:text-[var(--kn-text-muted)] text-white text-[13px] font-bold transition-colors smooth-tap"
                 >
                   {saving ? '保存中…' : tutorialActive ? 'サンプルを時間割に表示' : `今の時間割を入れ替えて登録（${summary.includedCount}件）`}
                 </button>

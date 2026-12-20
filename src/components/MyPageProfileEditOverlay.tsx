@@ -88,13 +88,13 @@ export function MyPageDoodlePicker(props: MyPageDoodlePickerProps) {
             <button
               type="button"
               onClick={props.onRollRandomDoodle}
-              className="shrink-0 px-2 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] smooth-tap"
+              className="min-h-[44px] min-w-[44px] shrink-0 px-2 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] smooth-tap"
             >
               ランダム切替
             </button>
           </div>
           <div className="w-full min-w-0 max-w-full max-h-[210px] overflow-x-hidden overflow-y-auto no-scrollbar pr-0.5">
-            <div className="grid w-full min-w-0 max-w-full grid-cols-5 gap-1.5">
+            <div className="grid w-full min-w-0 max-w-full grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-1.5">
               {DOODLE_LIST.map((d, idx) => {
                 const isSel = !props.customPhotoUrl && props.doodleIdx === idx;
                 return (
@@ -102,7 +102,7 @@ export function MyPageDoodlePicker(props: MyPageDoodlePickerProps) {
                     key={d.no}
                     type="button"
                     onClick={() => props.onSelectDoodle(idx)}
-                    className={`w-full min-w-0 max-w-full p-1 rounded-xl border flex flex-col items-center transition-colors ${
+                    className={`min-h-[44px] w-full min-w-0 max-w-full p-1 rounded-xl border flex flex-col items-center transition-colors ${
                       isSel
                         ? 'border-[var(--kn-brand)] border-[1.5px] bg-[var(--kn-surface)]'
                         : 'border-transparent bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)]'

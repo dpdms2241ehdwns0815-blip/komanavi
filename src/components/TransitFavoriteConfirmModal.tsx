@@ -50,14 +50,14 @@ export function TransitFavoriteConfirmModal({
             <button
               type="button"
               onClick={onCancel}
-              className="py-2.5 rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[13px] font-semibold transition-colors smooth-tap"
+              className="min-h-[44px] min-w-[44px] py-2.5 rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[13px] font-semibold transition-colors smooth-tap"
             >
               キャンセル
             </button>
             <button
               type="button"
               onClick={onConfirm}
-              className="py-2.5 rounded-[14px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap"
+              className="min-h-[44px] min-w-[44px] py-2.5 rounded-[14px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap"
             >
               追加する
             </button>

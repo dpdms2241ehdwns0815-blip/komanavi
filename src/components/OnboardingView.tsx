@@ -330,7 +330,7 @@ export function OnboardingView(props: OnboardingViewProps) {
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loginLoading) return;
-    if (isTurnstileConfigured() && !turnstileToken) {
+    if (isTurnstileConfigured(true) && !turnstileToken) {
       setLoginError('セキュリティ確認を完了してください');
       return;
     }
@@ -341,7 +341,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     setLoginLoading(false);
     if (!res.ok) {
       // Turnstile tokens are single-use; auto-reset immediately so retry has a fresh token
-      if (isTurnstileConfigured()) {
+      if (isTurnstileConfigured(true)) {
         setTurnstileToken(null);
         setTurnstileResetSignal((n) => n + 1);
       }
@@ -514,7 +514,7 @@ export function OnboardingView(props: OnboardingViewProps) {
       }
     }
     if (otpSending || resendLeft > 0) return;
-    if (isTurnstileConfigured() && !turnstileToken) {
+    if (isTurnstileConfigured(true) && !turnstileToken) {
       setOtpError('セキュリティ確認を完了してください');
       return;
     }
@@ -542,7 +542,7 @@ export function OnboardingView(props: OnboardingViewProps) {
       : await requestUniversityEmailOtp(cleanEmail, props.uni, turnstileToken);
     setOtpSending(false);
     // Turnstile tokens are single-use; immediately load a fresh token for resend or final signup
-    if (isTurnstileConfigured()) {
+    if (isTurnstileConfigured(true)) {
       setTurnstileToken(null);
       setTurnstileResetSignal((n) => n + 1);
     }
@@ -672,7 +672,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     const pwRes = await setUniversityAccountPassword(signupPassword, props.email, turnstileToken, props.uni);
     setCompletingSignup(false);
     if (!pwRes.ok) {
-      if (isTurnstileConfigured()) {
+      if (isTurnstileConfigured(true)) {
         setTurnstileToken(null);
         setTurnstileResetSignal((n) => n + 1);
       }
@@ -765,7 +765,7 @@ export function OnboardingView(props: OnboardingViewProps) {
   };
 
   return (
-    <div className={authMode === 'login' ? 'kn-login no-scrollbar anim-fade' : 'h-full min-h-0 w-full max-w-xl mx-auto flex flex-col justify-between overflow-hidden px-4 pt-[clamp(0.75rem,2.2dvh,1.25rem)] pb-[max(clamp(0.85rem,2.4dvh,1.35rem),env(safe-area-inset-bottom,0px))] bg-[var(--kn-bg)] text-[var(--kn-text-primary)] anim-fade'}>
+    <div className={authMode === 'login' ? 'kn-login no-scrollbar anim-fade' : 'h-full min-h-0 w-full max-w-xl mx-auto flex flex-col justify-between px-4 pt-[clamp(0.75rem,2.2dvh,1.25rem)] pb-[max(clamp(0.85rem,2.4dvh,1.35rem),env(safe-area-inset-bottom,0px))] bg-[var(--kn-bg)] text-[var(--kn-text-primary)] anim-fade'}>
       <OnboardingAuthPanel
         {...{
           authMode,

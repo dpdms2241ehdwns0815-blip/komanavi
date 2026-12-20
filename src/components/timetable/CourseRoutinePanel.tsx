@@ -145,7 +145,7 @@ export function CourseRoutinePanel({
   };
 
   return (
-    <div className="mt-3 p-3.5 rounded-[18px] bg-[#F9FAFB] space-y-3">
+    <div className="mt-3 p-4 rounded-[18px] bg-[#F9FAFB] space-y-4">
       {/* Attendance Header */}
       <div className="flex items-center justify-between gap-2 min-w-0">
         <div className="min-w-0">
@@ -164,7 +164,7 @@ export function CourseRoutinePanel({
           <button
             type="button"
             onClick={() => setSettingsOpen((prev) => !prev)}
-            className={`px-2 py-0.5 kn-control text-[11px] font-semibold border transition-colors whitespace-nowrap ${
+            className={`min-h-[44px] min-w-[44px] px-2 py-0.5 kn-control text-[11px] font-semibold border transition-colors whitespace-nowrap ${
               settingsOpen
                 ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
                 : 'bg-[#FFFFFF] border-line-subtle text-ink-secondary hover:border-[#191F28]'
@@ -178,9 +178,9 @@ export function CourseRoutinePanel({
       {/* Collapsible Settings Drawer */}
       {settingsOpen && (
         <div className="p-2.5 rounded-xl bg-[#FFFFFF] border border-line-subtle space-y-2">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-ink-secondary">欠席上限</span>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               {MAX_ABSENCE_PRESETS.map((lim) => (
                 <button
                   key={lim}
@@ -189,7 +189,7 @@ export function CourseRoutinePanel({
                     void hapticLight();
                     onUpdateAttendance(course, (prev) => ({ ...prev, maxAbsences: lim }));
                   }}
-                  className={`px-1.5 py-0.5 rounded font-num text-[11px] font-bold border transition-colors ${
+                  className={`min-h-[44px] min-w-[44px] px-1.5 py-0.5 rounded font-num text-[11px] font-bold border transition-colors ${
                     evalState.maxAbsences === lim
                       ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
                       : 'bg-[#F9FAFB] border-line-subtle text-[var(--kn-text-muted)]'
@@ -211,7 +211,7 @@ export function CourseRoutinePanel({
                   latePerAbsence: prev.latePerAbsence > 0 ? 0 : DEFAULT_LATE_PER_ABSENCE,
                 }));
               }}
-              className={`px-2.5 py-0.5 kn-control text-[11px] font-semibold font-num border transition-colors ${
+              className={`min-h-[44px] min-w-[44px] px-2.5 py-0.5 kn-control text-[11px] font-semibold font-num border transition-colors ${
                 lateConversionOn
                   ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
                   : 'bg-[#F9FAFB] border-line-subtle text-[var(--kn-text-muted)]'
@@ -224,7 +224,7 @@ export function CourseRoutinePanel({
       )}
 
       {/* 3-Column Present / Late / Absent Stepper (360px safe) */}
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(90px,1fr))] gap-1.5">
         {(
           [
             { key: 'present' as const, label: '出席', value: attendance.present, sub: '', accent: 'text-ink-primary' },
@@ -240,19 +240,19 @@ export function CourseRoutinePanel({
         ).map((col) => (
           <div
             key={col.key}
-            className="rounded-[12px] bg-[#FFFFFF] px-1.5 py-2 flex flex-col items-center gap-1 min-w-0"
+            className="rounded-[12px] bg-[#FFFFFF] py-2 flex flex-col items-center gap-1 min-w-0"
           >
             <span className="text-[11px] font-bold text-[var(--kn-text-muted)]">{col.label}</span>
-            <div className="flex items-center justify-center gap-1 w-full">
+            <div className="grid grid-cols-[repeat(2,44px)] justify-center gap-0.5">
               <button
                 type="button"
                 aria-label={`${col.label}を減らす`}
                 onClick={() => handleAttendanceDelta(col.key, -1)}
-                className="w-6 h-6 rounded-full bg-surface-subtle text-[12px] font-bold text-ink-primary flex items-center justify-center shrink-0 smooth-tap"
+                className="w-[44px] h-[44px] rounded-full bg-surface-subtle text-[12px] font-bold text-ink-primary flex items-center justify-center shrink-0 smooth-tap"
               >
                 −
               </button>
-              <span className={`font-num text-[13px] font-bold min-w-[20px] text-center ${col.accent}`}>
+              <span className={`col-span-2 row-start-1 font-num text-[13px] font-bold text-center ${col.accent}`}>
                 {col.value}
               </span>
               <button
@@ -260,7 +260,7 @@ export function CourseRoutinePanel({
                 aria-label={`${col.label}を増やす`}
                 data-tutorial-target={col.key === 'absent' ? 'tutorial-attendance-plus' : undefined}
                 onClick={() => handleAttendanceDelta(col.key, 1)}
-                className={`w-6 h-6 rounded-full text-[12px] font-bold flex items-center justify-center shrink-0 smooth-tap ${
+                className={`w-[44px] h-[44px] rounded-full text-[12px] font-bold flex items-center justify-center shrink-0 smooth-tap ${
                   col.key === 'absent'
                     ? 'bg-[#191F28] text-[#FFFFFF]'
                     : 'bg-surface-subtle text-ink-primary'
@@ -298,7 +298,7 @@ export function CourseRoutinePanel({
           <button
             type="button"
             onClick={() => setAddingTask((prev) => !prev)}
-            className="px-2.5 py-1 kn-control bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold whitespace-nowrap shrink-0 smooth-tap"
+            className="min-h-[44px] min-w-[44px] px-2.5 py-1 kn-control bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold whitespace-nowrap shrink-0 smooth-tap"
           >
             {addingTask ? '閉じる' : '+ 課題を追加'}
           </button>
@@ -312,7 +312,7 @@ export function CourseRoutinePanel({
               onChange={(e) => setTitleDraft(e.target.value)}
               placeholder="課題名・テスト範囲"
               maxLength={80}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-[#F9FAFB] border border-line-subtle text-[12px] text-ink-primary focus:outline-none focus:border-[#191F28]"
+              className="min-h-[44px] w-full px-2.5 py-1.5 rounded-lg bg-[#F9FAFB] border border-line-subtle text-[12px] text-ink-primary focus:outline-none focus:border-[#191F28]"
             />
             <div className="grid grid-cols-4 gap-1">
               {TASK_TYPES.map((tp) => (
@@ -320,7 +320,7 @@ export function CourseRoutinePanel({
                   key={tp}
                   type="button"
                   onClick={() => setTypeDraft(tp)}
-                  className={`py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                  className={`min-h-[44px] min-w-[44px] py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                     typeDraft === tp
                       ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
                       : 'bg-[#F9FAFB] border-line-subtle text-ink-secondary'
@@ -335,7 +335,7 @@ export function CourseRoutinePanel({
                 type="datetime-local"
                 value={dueDraft}
                 onChange={(e) => setDueDraft(e.target.value)}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-[#F9FAFB] border border-line-subtle font-num text-[11px] text-ink-primary focus:outline-none focus:border-[#191F28]"
+                className="min-h-[44px] w-full px-2.5 py-1.5 rounded-lg bg-[#F9FAFB] border border-line-subtle font-num text-[11px] text-ink-primary focus:outline-none focus:border-[#191F28]"
               />
               <div className="flex items-center justify-between gap-1.5 flex-wrap">
                 <span className="text-[11px] font-semibold text-[var(--kn-text-muted)] shrink-0">通知:</span>
@@ -345,7 +345,7 @@ export function CourseRoutinePanel({
                       key={opt.id}
                       type="button"
                       onClick={() => setReminderDraft(opt.id)}
-                      className={`px-2 py-0.5 kn-control text-[11px] font-semibold font-num border transition-colors ${
+                      className={`min-h-[44px] min-w-[44px] px-2 py-0.5 kn-control text-[11px] font-semibold font-num border transition-colors ${
                         reminderDraft === opt.id
                           ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
                           : 'bg-[#F9FAFB] border-line-subtle text-ink-secondary'
@@ -357,7 +357,7 @@ export function CourseRoutinePanel({
                 </div>
                 <button
                   type="submit"
-                  className="ml-auto px-3 py-1 kn-control bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold whitespace-nowrap smooth-tap"
+                  className="min-h-[44px] min-w-[44px] ml-auto px-3 py-1 kn-control bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold whitespace-nowrap smooth-tap"
                 >
                   追加
                 </button>
@@ -396,7 +396,7 @@ export function CourseRoutinePanel({
                       void hapticLight();
                       onToggleTask(task.id);
                     }}
-                    className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                    className={`w-[44px] h-[44px] rounded-full border flex items-center justify-center shrink-0 transition-colors ${
                       task.completed
                         ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
                         : 'bg-[#FFFFFF] border-[#8B95A1]'
@@ -436,7 +436,7 @@ export function CourseRoutinePanel({
                       void hapticLight();
                       onDeleteTask(task.id);
                     }}
-                    className="p-1 text-[#8B95A1] hover:text-[#F04452] transition-colors shrink-0"
+                    className="min-h-[44px] min-w-[44px] p-1 text-[#8B95A1] hover:text-[#F04452] transition-colors shrink-0"
                   >
                     <AppIcon name="close" className="w-3.5 h-3.5" />
                   </button>

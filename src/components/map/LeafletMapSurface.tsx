@@ -79,21 +79,22 @@ const LeafletMapSurface = forwardRef<LeafletMapSurfaceHandle, LeafletMapSurfaceP
         const safeName = escapeHtmlAttr(pin.name);
         const icon = L.divIcon({
           className: 'komanavi-zone-marker',
-          html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-58%);cursor:pointer;">
+          html: `<div style="display:flex;flex-direction:column;align-items:center;padding-top:6px;cursor:pointer;">
             <div style="width:32px;height:32px;border-radius:9999px;background:#ffffff;border:2px solid ${
               isSel ? '#191F28' : '#03B26C'
             };box-shadow:0 3px 8px rgba(0,0,0,0.22);display:flex;align-items:center;justify-content:center;overflow:hidden;">
               <img src="/assets/doodles/doodle_${doodle.no}.png" alt="${safeName}" loading="lazy" decoding="async" style="width:24px;height:24px;object-fit:contain;" />
             </div>
-            <div style="margin-top:3px;padding:1px 7px;border-radius:9999px;background:${
+            <div style="margin-top:3px;max-width:140px;padding:1px 7px;border-radius:9999px;background:${
               isSel ? '#191F28' : '#ffffff'
             };border:1px solid ${
               isSel ? '#191F28' : '#D1D6DB'
             };font-size:10px;font-weight:700;color:${
               isSel ? '#ffffff' : '#191F28'
-            };white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.12);">${safeName}</div>
+            };white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 6px rgba(0,0,0,0.12);">${safeName}</div>
           </div>`,
-          iconSize: [0, 0],
+          iconSize: [44, 44],
+          iconAnchor: [22, 36],
         });
 
         const marker = L.marker([pin.lat, pin.lng], { icon });

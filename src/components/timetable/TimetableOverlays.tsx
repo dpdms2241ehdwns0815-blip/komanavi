@@ -184,7 +184,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
               setToolsMenuOpen(false);
               setImportOpen(true);
             }}
-            className="kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors smooth-tap"
+            className="min-h-[44px] kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors smooth-tap"
           >
             <div className="min-w-0 pr-2">
               <div className="text-[13px] font-bold text-[var(--kn-text-primary)] flex items-center gap-2">
@@ -203,7 +203,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
               setToolsMenuOpen(false);
               setShareOpen(true);
             }}
-            className="kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors smooth-tap"
+            className="min-h-[44px] kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors smooth-tap"
           >
             <div className="min-w-0 pr-2">
               <div className="text-[13px] font-bold text-[var(--kn-text-primary)] flex items-center gap-2">
@@ -246,7 +246,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
                 shareParams: { gpa, credits: String(totalCredits), plan: props.activePlan },
               });
             }}
-            className="kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors smooth-tap"
+            className="min-h-[44px] kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors smooth-tap"
           >
             <div className="min-w-0 pr-2">
               <div className="text-[13px] font-bold text-[var(--kn-text-primary)] flex items-center gap-2">
@@ -265,7 +265,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
             onClick={() => {
               void handleSyncTimetableToCalendar();
             }}
-            className="kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors smooth-tap disabled:opacity-60"
+            className="min-h-[44px] kn-card-subtle w-full p-3.5 hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-left transition-colors smooth-tap disabled:opacity-60"
           >
             <div className="min-w-0 pr-2">
               <div className="text-[13px] font-bold text-[var(--kn-text-primary)] flex items-center gap-2">
@@ -470,7 +470,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
           <button
             type="button"
             onClick={() => setApiKeyRequiredOpen(false)}
-            className="h-10 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[13px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] transition-colors smooth-tap"
+            className="min-w-[44px] h-[44px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[13px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] transition-colors smooth-tap"
           >
             閉じる
           </button>
@@ -481,7 +481,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
               setDetailCourseId(null);
               props.onNavigateToAiSettings?.();
             }}
-            className="h-10 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap"
+            className="min-w-[44px] h-[44px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap"
           >
             API設定へ ›
           </button>
@@ -536,14 +536,14 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
               setCapOverflowPopupOpen(false);
               setGpaModalOpen(true);
             }}
-            className="kn-toss-btn-gradient w-full h-11 rounded-[14px] text-[13.5px] font-bold smooth-tap"
+            className="kn-toss-btn-gradient w-full h-[44px] rounded-[14px] text-[13.5px] font-bold smooth-tap"
           >
             単位・CAPを確認する
           </button>
           <button
             type="button"
             onClick={() => setCapOverflowPopupOpen(false)}
-            className="w-full h-10 rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[13px] font-bold transition-colors smooth-tap"
+            className="w-full h-[44px] rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[13px] font-bold transition-colors smooth-tap"
           >
             閉じる
           </button>
@@ -588,7 +588,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
           <button
             type="button"
             onClick={() => setCalendarSyncPopupResult(null)}
-            className="w-full h-10 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap"
+            className="w-full h-[44px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap"
           >
             OK
           </button>

@@ -35,7 +35,7 @@ export function MyPageMenuSection(menuProps: MyPageMenuSectionProps) {
                     window.open(adminUrl, '_blank', 'noopener,noreferrer');
                   }
                 }}
-                className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
+                className="min-h-[44px] w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
               >
                 <div>
                   <div className="font-semibold text-[var(--kn-text-primary)]">管理コンソールを開く (Web)</div>
@@ -46,7 +46,7 @@ export function MyPageMenuSection(menuProps: MyPageMenuSectionProps) {
             ) : (
               <a
                 href="/admin"
-                className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
+                className="min-h-[44px] w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors"
               >
                 <div>
                   <div className="font-semibold text-[var(--kn-text-primary)]">管理コンソールを開く (Web)</div>
@@ -72,7 +72,7 @@ export function MyPageMenuSection(menuProps: MyPageMenuSectionProps) {
                   aria-label="管理者プレビュー大学切替"
                   value={menuProps.uni}
                   onChange={(e) => menuProps.onAdminChangeUni?.(e.target.value as UniversityName)}
-                  className="kn-input max-w-[165px] px-2.5 py-1.5 text-[12px] font-semibold rounded-xl"
+                  className="min-h-[44px] min-w-[44px] kn-input max-w-[50%] px-2.5 py-1.5 text-[12px] font-semibold rounded-xl"
                 >
                   {UNIVERSITIES.map((u) => (
                     <option key={u.id} value={u.name}>
@@ -94,12 +94,12 @@ export function MyPageMenuSection(menuProps: MyPageMenuSectionProps) {
               <button
                 type="button"
                 onClick={menuProps.onExportBackup}
-                className="shrink-0 px-2 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] transition-colors smooth-tap"
+                className="min-h-[44px] min-w-[44px] shrink-0 px-2 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] transition-colors smooth-tap"
               >
                 書き出し
               </button>
               {menuProps.onImportBackup && (
-                <label className="shrink-0 px-2 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-semibold cursor-pointer">
+                <label className="min-h-[44px] min-w-[44px] shrink-0 inline-flex items-center justify-center px-2 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-semibold cursor-pointer">
                   復元
                   <input
                     type="file"
@@ -124,17 +124,17 @@ export function MyPageMenuSection(menuProps: MyPageMenuSectionProps) {
           </div>
         )}
         {menuProps.onClearBlockedAuthors && (menuProps.blockedAuthorsCount ?? 0) > 0 && (
-          <button type="button" onClick={menuProps.onClearBlockedAuthors} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
+          <button type="button" onClick={menuProps.onClearBlockedAuthors} className="min-h-[44px] w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
             <span className="font-medium text-[var(--kn-text-primary)]">ブロック中の投稿者を解除 · {menuProps.blockedAuthorsCount}名</span>
             <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
           </button>
         )}
-        <button type="button" onClick={menuProps.onRequestLogout} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
+        <button type="button" onClick={menuProps.onRequestLogout} className="min-h-[44px] w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
           <span className="font-semibold text-[var(--kn-text-primary)]">ログアウト</span>
           <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
         </button>
         {!menuProps.isGuest && (
-          <button type="button" onClick={menuProps.onRequestDelete} className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
+          <button type="button" onClick={menuProps.onRequestDelete} className="min-h-[44px] w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors">
             <span className="font-semibold text-[var(--kn-status-danger)]">アカウント削除</span>
             <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-status-danger)] shrink-0" />
           </button>

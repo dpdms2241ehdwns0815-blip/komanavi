@@ -167,7 +167,7 @@ export function MapChapterView({
             <button
               type="button"
               onClick={() => setTimedControlOpen(true)}
-              className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 shrink-0 smooth-tap"
+              className="min-h-[44px] min-w-[44px] px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 shrink-0 smooth-tap"
             >
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-status-success)] shrink-0" />
               <span className="font-num">{formatTimedLocationRemaining(timedStatus.expiresAtMs, timedTickNow)}</span>
@@ -209,8 +209,6 @@ export function MapChapterView({
 
       {/* Compact Campus Tabs + Radius Segment (Flat single-layer chrome) */}
       <div
-        data-allow-chapter-swipe="true"
-        style={{ touchAction: 'pan-y' }}
         className="px-4 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 min-w-0 shrink-0"
       >
         <div className="min-w-0 flex-1 inline-flex items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap select-none">
@@ -227,7 +225,7 @@ export function MapChapterView({
                 }}
                 title={camp}
                 aria-pressed={isSelected}
-                className={`shrink-0 min-h-[44px] px-2 text-[13px] kn-press inline-flex items-center justify-center border-b-2 transition-colors ${
+                className={`min-w-[44px] shrink-0 min-h-[44px] px-2 text-[13px] kn-press inline-flex items-center justify-center border-b-2 transition-colors ${
                   isSelected
                     ? 'border-[var(--kn-text-primary)] font-bold text-[var(--kn-text-primary)]'
                     : 'border-transparent font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -250,7 +248,7 @@ export function MapChapterView({
               onClick={() => props.onChangeRadius(r)}
               aria-pressed={props.radiusMeters === r}
               aria-label={`半径${formatRadiusLabel(r)}`}
-              className={`min-h-[36px] px-2 kn-control font-num text-[11px] text-center whitespace-nowrap kn-press transition-colors ${
+              className={`min-w-[44px] min-h-[44px] px-2 kn-control font-num text-[11px] text-center whitespace-nowrap kn-press transition-colors ${
                 props.radiusMeters === r
                   ? 'bg-[var(--kn-surface)] font-bold text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                   : 'font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -269,7 +267,7 @@ export function MapChapterView({
           data-allow-chapter-swipe="true"
           style={{ touchAction: 'pan-y' }}
           onClick={() => setStationModalOpen(true)}
-          className="w-full px-4 min-h-[36px] bg-[var(--kn-bg)] hover:bg-[var(--kn-surface-hover)] flex items-center gap-2 text-left shrink-0 smooth-tap"
+          className="w-full px-4 min-h-[44px] bg-[var(--kn-bg)] hover:bg-[var(--kn-surface-hover)] flex items-center gap-2 text-left shrink-0 smooth-tap"
           title="タップして利用駅・お気に入り路線を管理"
         >
           <span className="text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0">
@@ -331,8 +329,6 @@ export function MapChapterView({
       {/* Clean Single-Row Search Bar + Quick Category Pills (Toss-style, Swipe-friendly) */}
       {cInfo && outerCircle && (
         <div
-          data-allow-chapter-swipe="true"
-          style={{ touchAction: 'pan-y' }}
           className="px-4 py-2 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] space-y-2 shrink-0"
         >
           <div className="flex items-center gap-1.5 min-w-0">
@@ -362,7 +358,7 @@ export function MapChapterView({
                   }
                 }}
                 placeholder={`${activeKey}周辺を検索`}
-                className="w-full h-10 pl-9 pr-9 rounded-2xl bg-[var(--kn-surface-subtle)] border-0 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-2 focus:ring-[#3182F6]/30"
+                className="w-full h-[44px] pl-9 pr-[48px] rounded-2xl bg-[var(--kn-surface-subtle)] border-0 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-2 focus:ring-[#3182F6]/30"
               />
               {mapSearchQuery ? (
                 <button
@@ -375,7 +371,7 @@ export function MapChapterView({
                     setActiveQuickCategory(null);
                     setMapSearchOpen(false);
                   }}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-[var(--kn-border-strong)] text-[#FFFFFF] flex items-center justify-center smooth-tap"
+                  className="absolute right-0 top-1/2 -translate-y-1/2 w-[44px] h-[44px] rounded-full text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
                 >
                   <AppIcon name="close" className="w-3 h-3" />
                 </button>
@@ -386,13 +382,13 @@ export function MapChapterView({
                 type="button"
                 disabled={mapSearching}
                 onClick={() => void handleRunCampusSearch()}
-                className="h-10 px-3.5 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
+                className="min-w-[44px] h-[44px] px-3.5 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
               >
                 {mapSearching && !activeQuickCategory ? '検索中' : '検索'}
               </button>
             )}
           </div>
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar">
             {CAMPUS_QUICK_CATEGORIES.map((cat) => {
               const active = activeQuickCategory === cat.id && mapSearchOpen;
               return (
@@ -401,7 +397,7 @@ export function MapChapterView({
                   type="button"
                   onClick={() => void handleSelectQuickCategory(cat.id)}
                   aria-pressed={active}
-                  className={`shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
+                  className={`min-w-[44px] shrink-0 h-[44px] px-3 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
                     active
                       ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                       : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'

@@ -63,7 +63,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
       </div>
       <div
         ref={addSlotSheet.scrollRef}
-        className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 safe-sheet-pb flex flex-col"
+        className="flex-1 min-h-0 min-w-0 overflow-x-hidden overflow-y-auto no-scrollbar p-4 safe-sheet-pb flex flex-col"
       >
       <div className="flex items-center justify-between gap-2 mb-3">
         <SegmentedTabs
@@ -83,7 +83,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
                 key={lang}
                 type="button"
                 onClick={() => setSummaryLang(lang)}
-                className={`px-2.5 py-1 kn-control font-num text-[11px] font-bold uppercase transition-colors ${
+                className={`min-h-[44px] min-w-[44px] px-2.5 py-1 kn-control font-num text-[11px] font-bold uppercase transition-colors ${
                   summaryLang === lang
                     ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                     : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -105,14 +105,14 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
               value={addSlotQuery}
               onChange={(e) => setAddSlotQuery(e.target.value)}
               placeholder="講義名・教授名・コードで検索..."
-              className="kn-input w-full h-10 pl-10 pr-9 text-[13px]"
+              className="kn-input w-full h-[44px] pl-10 pr-[48px] text-[13px]"
             />
             {addSlotQuery.trim() && (
               <button
                 type="button"
                 onClick={() => setAddSlotQuery('')}
                 aria-label="クリア"
-                className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center"
+                className="absolute right-0 top-1/2 -translate-y-1/2 w-[44px] h-[44px] rounded-full text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center"
               >
                 <AppIcon name="close" className="w-3.5 h-3.5" />
               </button>
@@ -124,7 +124,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
               <button
                 type="button"
                 onClick={() => setAddSlotFacultyScope('my_faculty')}
-                className={`px-3 py-1 kn-control text-[11px] font-bold transition-colors smooth-tap ${
+                className={`min-h-[44px] min-w-[44px] px-3 py-1 kn-control text-[11px] font-bold transition-colors smooth-tap ${
                   addSlotFacultyScope === 'my_faculty'
                     ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                     : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -135,7 +135,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
               <button
                 type="button"
                 onClick={() => setAddSlotFacultyScope('all')}
-                className={`px-3 py-1 kn-control text-[11px] font-semibold transition-colors smooth-tap ${
+                className={`min-h-[44px] min-w-[44px] px-3 py-1 kn-control text-[11px] font-semibold transition-colors smooth-tap ${
                   addSlotFacultyScope === 'all'
                     ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                     : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -162,7 +162,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
                     <button
                       type="button"
                       onClick={() => setAddSlotFacultyScope('all')}
-                      className="kn-btn-primary px-4 py-2 text-[12px] font-bold smooth-tap"
+                      className="min-h-[44px] min-w-[44px] kn-btn-primary px-4 py-2 text-[12px] font-bold smooth-tap"
                     >
                       全学部の講義から探す ›
                     </button>
@@ -173,7 +173,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
                       if (addSlotQuery.trim()) setNewName(addSlotQuery.trim());
                       setAddMode('manual');
                     }}
-                    className={`${addSlotFacultyScope === 'my_faculty' && studentFaculty ? 'px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold' : 'kn-btn-primary px-4 py-2 text-[12px] font-bold'} smooth-tap`}
+                    className={`min-h-[44px] min-w-[44px] ${addSlotFacultyScope === 'my_faculty' && studentFaculty ? 'px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold' : 'kn-btn-primary px-4 py-2 text-[12px] font-bold'} smooth-tap`}
                   >
                     {addSlotQuery.trim()
                       ? `「${addSlotQuery.trim()}」を手入力で追加 ›`
@@ -194,7 +194,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
                     if (addSlotQuery.trim()) setNewName(addSlotQuery.trim());
                     setAddMode('manual');
                   }}
-                  className="text-[12px] font-bold text-[var(--kn-text-primary)] underline shrink-0 smooth-tap"
+                  className="min-h-[44px] min-w-[44px] text-[12px] font-bold text-[var(--kn-text-primary)] underline shrink-0 smooth-tap"
                 >
                   手入力で1秒登録 ›
                 </button>
@@ -248,7 +248,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
                         e.stopPropagation();
                         handlePickSyllabus(item);
                       }}
-                      className="px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 transition-colors smooth-tap"
+                      className="min-h-[44px] min-w-[44px] px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 transition-colors smooth-tap"
                     >
                       追加
                     </button>
@@ -309,7 +309,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
             setNewColorLocked(false);
             setAddSlot(null);
           }}
-          className={`flex flex-col ${addSlotSheet.isFullscreen ? 'flex-1 gap-4 pt-1' : 'gap-3'}`}
+          className={`flex min-w-0 flex-col gap-4 ${addSlotSheet.isFullscreen ? 'flex-1 pt-1' : ''}`}
         >
           <input
             type="text"
@@ -317,7 +317,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder="講義名"
-            className={`kn-input w-full px-3.5 font-bold ${
+            className={`min-h-[44px] kn-input w-full px-3.5 font-bold ${
               addSlotSheet.isFullscreen ? 'py-3.5 text-[15px]' : 'py-3 text-[14px]'
             }`}
           />
@@ -327,7 +327,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
               value={newRoom}
               onChange={(e) => setNewRoom(e.target.value)}
               placeholder="教室"
-              className={`kn-input px-3 font-semibold ${
+              className={`min-h-[44px] min-w-[44px] kn-input px-3 font-semibold ${
                 addSlotSheet.isFullscreen ? 'py-3 text-[14px]' : 'py-2.5 text-[13px]'
               }`}
             />
@@ -336,14 +336,14 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
               value={newProf}
               onChange={(e) => setNewProf(e.target.value)}
               placeholder="担当教員"
-              className={`kn-input px-3 font-semibold ${
+              className={`min-h-[44px] min-w-[44px] kn-input px-3 font-semibold ${
                 addSlotSheet.isFullscreen ? 'py-3 text-[14px]' : 'py-2.5 text-[13px]'
               }`}
             />
             <select
               value={newCredits}
               onChange={(e) => setNewCredits(Number(e.target.value))}
-              className={`kn-input px-2.5 font-num font-semibold ${
+              className={`min-h-[44px] min-w-[44px] kn-input px-2.5 font-num font-semibold ${
                 addSlotSheet.isFullscreen ? 'py-3 text-[14px]' : 'py-2.5 text-[13px]'
               }`}
             >
@@ -372,7 +372,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
                     type="button"
                     disabled={disabled}
                     onClick={() => setNewSpanPeriods(spanOpt)}
-                    className={`py-2 px-2 rounded-[var(--kn-radius-sm)] font-num text-[12px] font-bold border transition-colors smooth-tap disabled:opacity-40 ${
+                    className={`min-h-[44px] min-w-[44px] py-2 px-2 rounded-[var(--kn-radius-sm)] font-num text-[12px] font-bold border transition-colors smooth-tap disabled:opacity-40 ${
                       newSpanPeriods === spanOpt
                         ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] border-[var(--kn-brand)]'
                         : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] border-[var(--kn-border-subtle)] hover:text-[var(--kn-text-primary)]'
@@ -395,7 +395,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
                     setNewColorIdx(index);
                     setNewColorLocked(true);
                   }}
-                  className={`${addSlotSheet.isFullscreen ? 'h-9' : 'h-7'} ${color} kn-control border transition ${
+                  className={`min-h-[44px] min-w-[44px] ${color} kn-control border transition ${
                     normalizeTimetableColorIdx(newColorIdx) === index
                       ? 'border-[var(--kn-border-focus)] border-[2px] scale-105'
                       : 'border-[var(--kn-border-subtle)]'
@@ -409,7 +409,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
           <button
             type="submit"
             disabled={!newName.trim()}
-            className="mt-auto shrink-0 w-full h-11 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] disabled:opacity-45 text-[var(--kn-brand-ink)] text-[14px] font-bold transition-colors smooth-tap"
+            className="mt-auto shrink-0 w-full h-[44px] rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] disabled:opacity-45 text-[var(--kn-brand-ink)] text-[14px] font-bold transition-colors smooth-tap"
           >
             時間割に登録
           </button>

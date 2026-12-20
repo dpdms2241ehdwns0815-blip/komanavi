@@ -260,7 +260,7 @@ export function MapCanvas({
                   setMapSearchResults([]);
                   setMapSearchEmpty(false);
                 }}
-                className="text-[11px] font-semibold text-[var(--kn-text-secondary)] px-1.5 py-0.5 rounded-lg hover:bg-[var(--kn-surface-subtle)] smooth-tap"
+                className="min-h-[44px] min-w-[44px] text-[11px] font-semibold text-[var(--kn-text-secondary)] px-1.5 py-0.5 rounded-lg hover:bg-[var(--kn-surface-subtle)] smooth-tap"
               >
                 閉じる
               </button>
@@ -279,7 +279,7 @@ export function MapCanvas({
                   key={place.id}
                   type="button"
                   onClick={() => selectMapPlaceResult(place)}
-                  className="w-full px-2.5 py-2.5 hover:bg-[var(--kn-surface-subtle)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
+                  className="min-h-[44px] w-full px-2.5 py-2.5 hover:bg-[var(--kn-surface-subtle)] text-left flex items-center justify-between gap-3 transition-colors smooth-tap"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">
@@ -416,7 +416,7 @@ export function MapCanvas({
                       data-allow-chapter-swipe="true"
                       style={{ touchAction: 'pan-y' }}
                       onClick={() => props.onSendMessageFromMap(activePin.threadId, activePin.name, activeKey)}
-                      className="px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 smooth-tap"
+                      className="min-h-[44px] min-w-[44px] px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 smooth-tap"
                     >
                       メッセージ
                     </button>
@@ -511,7 +511,7 @@ export function MapCanvas({
                       travelMode: externalTravelMode,
                     })
                   }
-                  className="flex-1 min-h-[44px] px-3 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
+                  className="min-w-[44px] flex-1 min-h-[44px] px-3 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
                 >
                   <AppIcon name="externalLink" className="w-3.5 h-3.5 shrink-0" />
                   <span>Google マップで経路案内</span>
@@ -531,7 +531,7 @@ export function MapCanvas({
                   '近くの友だち表示は在学生限定です'
                 )
               }
-              className="pointer-events-auto max-w-full min-w-0 px-4 py-2.5 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] text-center smooth-tap"
+              className="min-h-[44px] pointer-events-auto max-w-full min-w-0 px-4 py-2.5 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] text-center smooth-tap"
             >
               <div className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">
                 近くの友だちを見る（在学生認証） ›
@@ -557,7 +557,7 @@ export function MapCanvas({
                   data-allow-chapter-swipe="true"
                   style={{ touchAction: 'pan-y' }}
                   onClick={handleLocationSwitchPress}
-                  className="px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap smooth-tap"
+                  className="min-h-[44px] min-w-[44px] px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap smooth-tap"
                 >
                   時間を選んで共有をON
                 </button>
@@ -574,7 +574,7 @@ export function MapCanvas({
                         travelMode: externalTravelMode,
                       })
                     }
-                    className="px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold inline-flex items-center gap-1 min-w-0 max-w-full smooth-tap"
+                    className="min-h-[44px] px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold inline-flex items-center gap-1 min-w-0 max-w-full smooth-tap"
                   >
                     <AppIcon name="externalLink" className="w-3 h-3 shrink-0" />
                     <span className="truncate">{activeKey}へ経路案内</span>
@@ -604,7 +604,7 @@ export function MapCanvas({
                   data-allow-chapter-swipe="true"
                   style={{ touchAction: 'pan-y' }}
                   onClick={() => setTimedControlOpen(true)}
-                  className="px-3 py-1 rounded-lg bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[11px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap smooth-tap"
+                  className="min-h-[44px] min-w-[44px] px-3 py-1 rounded-lg bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[11px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap smooth-tap"
                 >
                   <span>{timedShareActive ? '時間変更・停止' : '時間指定で共有'}</span>
                 </button>
@@ -621,7 +621,7 @@ export function MapCanvas({
                         travelMode: externalTravelMode,
                       })
                     }
-                    className="px-3 py-1 rounded-lg bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[11px] font-bold inline-flex items-center justify-center gap-1 min-w-0 max-w-full smooth-tap"
+                    className="min-h-[44px] px-3 py-1 rounded-lg bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[11px] font-bold inline-flex items-center justify-center gap-1 min-w-0 max-w-full smooth-tap"
                   >
                     <AppIcon name="externalLink" className="w-3 h-3 shrink-0" />
                     <span className="truncate">{activeKey}へ経路案内</span>
@@ -637,7 +637,7 @@ export function MapCanvas({
               data-allow-chapter-swipe="true"
               style={{ touchAction: 'pan-y' }}
               onClick={() => setTimedControlOpen(true)}
-              className="pointer-events-auto px-3 py-2 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold shadow-[var(--kn-shadow-xs)] inline-flex items-center gap-1.5 max-w-full smooth-tap"
+              className="min-h-[44px] min-w-[44px] pointer-events-auto px-3 py-2 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold shadow-[var(--kn-shadow-xs)] inline-flex items-center gap-1.5 max-w-full smooth-tap"
             >
               <span className="w-2 h-2 rounded-full bg-[var(--kn-status-success)] shrink-0" />
               <span className="truncate">
@@ -659,7 +659,7 @@ export function MapCanvas({
                   travelMode: externalTravelMode,
                 })
               }
-              className="pointer-events-auto px-3.5 py-2 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold shadow-[var(--kn-shadow-xs)] inline-flex items-center gap-1.5 min-w-0 max-w-full smooth-tap"
+              className="min-h-[44px] pointer-events-auto px-3.5 py-2 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold shadow-[var(--kn-shadow-xs)] inline-flex items-center gap-1.5 min-w-0 max-w-full smooth-tap"
             >
               <AppIcon name="externalLink" className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">{activeKey}へ経路案内</span>

@@ -162,7 +162,7 @@ export function GpaSimulatorModal({
                 type="button"
                 aria-label="閉じる"
                 onClick={swipe.animateClose}
-                className="w-8 h-8 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[12px] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[12px] flex items-center justify-center shrink-0 transition-colors smooth-tap"
               >
                 ✕
               </button>
@@ -262,7 +262,7 @@ export function GpaSimulatorModal({
                         targetGpa: clampGpa(safeTargetGpa, nextMax),
                       });
                     }}
-                    className={`py-2 px-2 rounded-xl text-[11.5px] font-bold transition-colors smooth-tap ${
+                    className={`min-h-[44px] min-w-[44px] py-2 px-2 rounded-xl text-[11.5px] font-bold transition-colors smooth-tap ${
                       settings.gpaScale === sc
                         ? 'kn-toss-btn-gradient'
                         : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -321,7 +321,7 @@ export function GpaSimulatorModal({
                         onUpdateSettings({ capLimit: clamped });
                       }
                     }}
-                    className="kn-input w-16 px-2 py-1.5 text-right font-num text-[12px] font-bold"
+                    className="min-h-[44px] kn-input w-16 px-2 py-1.5 text-right font-num text-[12px] font-bold"
                   />
                   <span className="text-[11px] font-semibold text-[var(--kn-text-muted)]">単位</span>
                 </div>
@@ -330,7 +330,7 @@ export function GpaSimulatorModal({
                 <button
                   type="button"
                   onClick={() => onUpdateSettings({ capLimit: recommendedCap })}
-                  className="text-[11px] font-semibold text-[var(--kn-brand)] underline underline-offset-2"
+                  className="min-h-[44px] min-w-[44px] text-[11px] font-semibold text-[var(--kn-brand)] underline underline-offset-2"
                 >
                   標準上限（{recommendedCap}単位）に戻す
                 </button>
@@ -354,7 +354,7 @@ export function GpaSimulatorModal({
                     type="button"
                     disabled={courses.length === 0}
                     onClick={() => onSaveSemesterArchive(activeSemesterLabel)}
-                    className="w-full py-2.5 px-3 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold transition-colors smooth-tap disabled:opacity-40"
+                    className="min-h-[44px] w-full py-2.5 px-3 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold transition-colors smooth-tap disabled:opacity-40"
                   >
                     {currentSemesterArchived
                       ? `${activeSemesterLabel}の累計を更新（${passedCredits}単位）`
@@ -391,7 +391,7 @@ export function GpaSimulatorModal({
                             type="button"
                             aria-label={`${rec.semesterLabel}の履歴を削除`}
                             onClick={() => onDeleteSemesterArchive(rec.id)}
-                            className="w-7 h-7 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-muted)] hover:text-[var(--kn-status-danger)] text-[11px] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                            className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-muted)] hover:text-[var(--kn-status-danger)] text-[11px] flex items-center justify-center shrink-0 transition-colors smooth-tap"
                           >
                             ✕
                           </button>
@@ -449,7 +449,7 @@ export function GpaSimulatorModal({
                           });
                         }
                       }}
-                      className="kn-input w-full px-3 py-1.5 font-num text-[12px] font-bold"
+                      className="min-h-[44px] kn-input w-full px-3 py-1.5 font-num text-[12px] font-bold"
                     />
                     <span className="text-[11px] font-semibold text-[var(--kn-text-muted)] shrink-0">単位</span>
                   </div>
@@ -492,7 +492,7 @@ export function GpaSimulatorModal({
                           onUpdateSettings({ requiredTotalCredits: clamped });
                         }
                       }}
-                      className="kn-input w-full px-3 py-1.5 font-num text-[12px] font-bold"
+                      className="min-h-[44px] kn-input w-full px-3 py-1.5 font-num text-[12px] font-bold"
                     />
                     <span className="text-[11px] font-semibold text-[var(--kn-text-muted)] shrink-0">単位</span>
                   </div>
@@ -519,7 +519,7 @@ export function GpaSimulatorModal({
                     onBlur={(e) => {
                       e.currentTarget.value = String(baseEarnedCredits === 0 ? 0 : safePriorGpa);
                     }}
-                    className="kn-input w-full px-3 py-1.5 font-num text-[12px] font-bold disabled:opacity-45"
+                    className="min-h-[44px] kn-input w-full px-3 py-1.5 font-num text-[12px] font-bold disabled:opacity-45"
                   />
                 </div>
                 <div>
@@ -536,7 +536,7 @@ export function GpaSimulatorModal({
                     onBlur={(e) => {
                       e.currentTarget.value = String(safeTargetGpa);
                     }}
-                    className="kn-input w-full px-3 py-1.5 font-num text-[12px] font-bold"
+                    className="min-h-[44px] kn-input w-full px-3 py-1.5 font-num text-[12px] font-bold"
                   />
                 </div>
               </div>

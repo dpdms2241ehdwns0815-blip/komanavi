@@ -5,7 +5,7 @@ import { ADMISSION_YEAR_OPTIONS, deriveGradeFromAdmissionYear, getOnboardingUniv
 import type { LegalDocTab } from '@/data/legalDocuments';
 import { AppIcon } from '@/components/AppIcon';
 import { UserAvatar } from '@/components/UserAvatar';
-import { TurnstileWidget, isTurnstileConfigured } from '@/components/TurnstileWidget';
+import { TurnstileWidget } from '@/components/TurnstileWidget';
 import { DOODLE_LIST } from '@/data/constants';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
 import { processImageForUpload } from '@/lib/media/imageProcessor';
@@ -751,16 +751,12 @@ export function OnboardingStepRenderer({
                 </div>
               )}
 
-              {isTurnstileConfigured() && (
-                <div className="flex justify-center">
-                  <TurnstileWidget
-                    action="auth_otp"
-                    theme="light"
-                    resetSignal={turnstileResetSignal}
-                    onToken={setTurnstileToken}
-                  />
-                </div>
-              )}
+              <TurnstileWidget
+                action="auth_otp"
+                useLocalTestKey
+                resetSignal={turnstileResetSignal}
+                onToken={setTurnstileToken}
+              />
 
               {isFreshmanTrack && (
                 <div className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-card)] p-4 space-y-2.5">

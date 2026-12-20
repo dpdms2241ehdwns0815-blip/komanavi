@@ -165,7 +165,7 @@ export function TimetableImportImageForm({
 
   return (
                 <div className="space-y-2.5">
-                  <label hidden={tutorialActive} className={`${tutorialActive ? "hidden" : "flex flex-col items-center"} p-5 rounded-[18px] bg-[var(--kn-bg)] border border-[var(--kn-border-subtle)] hover:bg-[var(--kn-surface-subtle)] cursor-pointer text-center gap-2 transition ${busy ? 'pointer-events-none opacity-85' : ''}`}>
+                  <label hidden={tutorialActive} className={`min-h-[44px] min-w-[44px] ${tutorialActive ? "hidden" : "flex flex-col items-center"} p-5 rounded-[18px] bg-[var(--kn-bg)] border border-[var(--kn-border-subtle)] hover:bg-[var(--kn-surface-subtle)] cursor-pointer text-center gap-2 transition ${busy ? 'pointer-events-none opacity-85' : ''}`}>
                     <div className="w-9 h-9 rounded-full bg-[var(--kn-surface)] shadow-xs flex items-center justify-center text-[var(--kn-text-primary)]">
                       <AppIcon name="camera" className="w-4 h-4" />
                     </div>
@@ -206,7 +206,7 @@ export function TimetableImportImageForm({
                         setSamplePreviewUrl(buildSampleTimetableImageDataUrl(uni || '大学ポータル'));
                         setSamplePreviewOpen(true);
                       }}
-                      className="w-full py-2.5 px-3.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-strong)] hover:border-[var(--kn-text-primary)] text-[12px] font-bold text-[var(--kn-text-primary)] flex items-center justify-between gap-2 transition-colors smooth-tap"
+                      className="min-h-[44px] w-full py-2.5 px-3.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-strong)] hover:border-[var(--kn-text-primary)] text-[12px] font-bold text-[var(--kn-text-primary)] flex items-center justify-between gap-2 transition-colors smooth-tap"
                     >
                       <span className="inline-flex items-center gap-2 text-left">
                         <AppIcon name="sparkles" className="w-4 h-4 shrink-0" />
@@ -235,8 +235,8 @@ export function TimetableImportImageForm({
                       />
                       {statusNote && <p role="status" className="text-sm">{statusNote}</p>}
                       <div className="flex items-center justify-end gap-3">
-                        <button type="button" data-tutorial-sample-back disabled={busy} onClick={() => setSamplePreviewOpen(false)} className="min-h-11 px-3.5 rounded-xl text-sm font-semibold text-[#4E5968] hover:bg-[#F2F4F6] transition-colors smooth-tap">閉じる</button>
-                        <button type="button" data-tutorial-target="tutorial-import-sample-read" disabled={busy} onClick={() => void handleRunSampleImageDemo()} className="min-h-11 kn-control bg-[#2563EB] hover:bg-[#1D4ED8] px-5 text-sm font-bold text-white inline-flex items-center justify-center whitespace-nowrap transition-colors smooth-tap tutorial-next-bounce">
+                        <button type="button" data-tutorial-sample-back disabled={busy} onClick={() => setSamplePreviewOpen(false)} className="min-w-[44px] min-h-[44px] px-3.5 rounded-xl text-sm font-semibold text-[#4E5968] hover:bg-[#F2F4F6] transition-colors smooth-tap">閉じる</button>
+                        <button type="button" data-tutorial-target="tutorial-import-sample-read" disabled={busy} onClick={() => void handleRunSampleImageDemo()} className="min-w-[44px] min-h-[44px] kn-control bg-[#2563EB] hover:bg-[#1D4ED8] px-5 text-sm font-bold text-white inline-flex items-center justify-center whitespace-nowrap transition-colors smooth-tap tutorial-next-bounce">
                           {busy ? (
                             <>
                               <span className="whitespace-nowrap">読み取り中</span>

@@ -93,9 +93,9 @@ export function MapChapterTransitSheet({
                 className="px-4 pt-3 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
               >
                 <SheetGrabberBar grabberProps={stationSheet.grabberProps} isFullscreen={stationSheet.isFullscreen} />
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-4">
                   <div className="min-w-0">
-                    <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate">
+                    <h3 className="kn-title [overflow-wrap:anywhere]">
                       {activeKey}の利用駅・路線
                     </h3>
                     <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
@@ -113,7 +113,7 @@ export function MapChapterTransitSheet({
                 </div>
               </div>
 
-              <div ref={stationSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 safe-sheet-pb space-y-4">
+              <div ref={stationSheet.scrollRef} className="flex-1 min-h-0 min-w-0 overflow-x-hidden overflow-y-auto no-scrollbar p-4 safe-sheet-pb space-y-4">
                 <div className="p-3 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
@@ -130,7 +130,7 @@ export function MapChapterTransitSheet({
                           key={mode}
                           type="button"
                           onClick={() => setExternalTravelMode(mode)}
-                          className={`px-2 py-1 rounded-md text-[11px] font-bold smooth-tap ${
+                          className={`min-h-[44px] min-w-[44px] px-2 py-1 rounded-md text-[11px] font-bold smooth-tap ${
                             externalTravelMode === mode
                               ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                               : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -152,7 +152,7 @@ export function MapChapterTransitSheet({
                           travelMode: externalTravelMode,
                         })
                       }
-                      className="py-2 px-2.5 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
+                      className="min-h-[44px] min-w-[44px] py-2 px-2.5 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
                     >
                       <AppIcon name="externalLink" className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">キャンパス経路案内</span>
@@ -165,7 +165,7 @@ export function MapChapterTransitSheet({
                           travelMode: externalTravelMode,
                         })
                       }
-                      className="py-2 px-2.5 rounded-xl bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
+                      className="min-h-[44px] min-w-[44px] py-2 px-2.5 rounded-xl bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
                     >
                       <AppIcon name="train" className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">駅へ経路案内</span>
@@ -192,14 +192,14 @@ export function MapChapterTransitSheet({
                               onRequestStationFavorite(st);
                             }
                           }}
-                          className={`px-2.5 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1 ${
+                          className={`min-h-[44px] min-w-[44px] max-w-full px-2.5 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1 ${
                             isFav
                               ? 'kn-transit-star'
                               : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
                           }`}
                         >
                           <AppIcon name="star" className={`w-3 h-3 ${isFav ? 'text-current' : 'text-[var(--kn-text-muted)]'}`} />
-                          <span>{st}</span>
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{st}</span>
                         </button>
                       );
                     })}
@@ -220,7 +220,7 @@ export function MapChapterTransitSheet({
                           yahooAreaCode
                         )
                       }
-                      className="px-2.5 py-1 kn-control bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold shrink-0 kn-press whitespace-nowrap"
+                      className="min-h-[44px] min-w-[44px] px-2.5 py-1 kn-control bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold shrink-0 kn-press whitespace-nowrap"
                     >
                       運行状況を見る ↗
                     </button>
@@ -257,7 +257,7 @@ export function MapChapterTransitSheet({
                                   onRequestLineFavorite(line);
                                 }
                               }}
-                              className="min-w-0 flex items-center gap-1.5 text-left smooth-tap"
+                              className="min-h-[44px] min-w-[44px] flex items-center gap-1.5 text-left smooth-tap"
                             >
                               <AppIcon
                                 name="star"
@@ -279,7 +279,7 @@ export function MapChapterTransitSheet({
                             <button
                               type="button"
                               onClick={() => openOfficialYahooTransitUrl(line, yahooAreaCode)}
-                              className="px-2.5 py-1.5 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-semibold text-[var(--kn-text-primary)] kn-press whitespace-nowrap"
+                              className="min-h-[44px] min-w-[44px] px-2.5 py-1.5 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-semibold text-[var(--kn-text-primary)] kn-press whitespace-nowrap"
                             >
                               運行状況を見る ↗
                             </button>
@@ -287,7 +287,7 @@ export function MapChapterTransitSheet({
                               type="button"
                               disabled={isBusy}
                               onClick={() => void handleReportLineStatus(line, 'delayed')}
-                              className="px-2.5 py-1.5 kn-control bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold disabled:opacity-50 kn-press whitespace-nowrap"
+                              className="min-h-[44px] min-w-[44px] px-2.5 py-1.5 kn-control bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold disabled:opacity-50 kn-press whitespace-nowrap"
                             >
                               {isBusy ? '送信中...' : '遅延を報告'}
                             </button>
@@ -296,7 +296,7 @@ export function MapChapterTransitSheet({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleReportLineStatus(line, 'resumed')}
-                                className="px-2.5 py-1.5 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-strong)] text-[11px] font-bold text-[var(--kn-text-primary)] disabled:opacity-50 kn-press whitespace-nowrap"
+                                className="min-h-[44px] min-w-[44px] px-2.5 py-1.5 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-strong)] text-[11px] font-bold text-[var(--kn-text-primary)] disabled:opacity-50 kn-press whitespace-nowrap"
                               >
                                 運転再開を報告
                               </button>
@@ -327,7 +327,7 @@ export function MapChapterTransitSheet({
                           });
                         }}
                         placeholder="駅・路線名"
-                        className="flex-1 bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] kn-control px-3.5 py-2 text-[12px] text-[var(--kn-text-primary)] focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] outline-none"
+                        className="min-h-[44px] min-w-0 flex-1 bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] kn-control px-3.5 py-2 text-[12px] text-[var(--kn-text-primary)] focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] outline-none"
                       />
                       <button
                         type="button"
@@ -339,7 +339,7 @@ export function MapChapterTransitSheet({
                             value: clean,
                           });
                         }}
-                        className="px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 kn-press"
+                        className="min-h-[44px] min-w-[44px] px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 kn-press"
                       >
                         追加
                       </button>

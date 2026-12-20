@@ -52,17 +52,17 @@ export function TimedLocationShareModal({
           aria-modal="true"
           aria-label="時間指定で位置を共有"
           onClick={(e) => e.stopPropagation()}
-          className="relative w-full max-w-[336px] rounded-[24px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[0_20px_50px_rgba(25,31,40,0.24)] p-5 overflow-hidden anim-pop"
+          className="relative w-full min-w-0 max-w-[336px] max-h-[calc(100dvh-3rem)] overflow-x-hidden overflow-y-auto rounded-[24px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[0_20px_50px_rgba(25,31,40,0.24)] p-4 anim-pop"
         >
           {/* Header */}
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <h2 className="text-[18px] font-bold tracking-[-0.015em] text-[var(--kn-text-primary)] leading-snug">
+              <h2 className="kn-title">
                 時間指定で位置を共有
               </h2>
               <p className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-[var(--kn-text-muted)] max-w-full">
                 <AppIcon name="pinOutline" className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{campusLabel || 'キャンパス'}周辺 · 半径{radiusLabel}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{campusLabel || 'キャンパス'}周辺 · 半径{radiusLabel}</span>
               </p>
             </div>
             <button
@@ -70,7 +70,7 @@ export function TimedLocationShareModal({
               aria-label="閉じる"
               disabled={starting}
               onClick={onClose}
-              className="w-8 h-8 -mr-1 -mt-1 rounded-full text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+              className="w-[44px] h-[44px] -mr-1 -mt-1 rounded-full text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
             >
               <AppIcon name="close" className="w-4 h-4" />
             </button>
@@ -87,7 +87,7 @@ export function TimedLocationShareModal({
                     type="button"
                     onClick={() => onSelectDuration(opt.minutes)}
                     aria-pressed={active}
-                    className={`h-10 py-2 px-2 rounded-xl text-[13px] flex items-center justify-center transition-colors smooth-tap ${
+                    className={`min-w-[44px] h-[44px] py-2 px-2 rounded-xl text-[13px] flex items-center justify-center transition-colors smooth-tap ${
                       active
                         ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] font-bold shadow-[0_2px_8px_rgba(25,31,40,0.08)]'
                         : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] font-semibold'

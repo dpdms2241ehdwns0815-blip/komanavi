@@ -3,11 +3,11 @@
 /**
  * Phase A3: Cloudflare Turnstile Bot Protection Widget
  *
- * - Renders only when `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is configured (zero friction in local dev)
+ * - Uses the configured site key, with an opt-in test key for loopback auth forms
  * - Loads Turnstile script lazily once (`render=explicit`) and emits fresh verification tokens
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 interface TurnstileGlobal {
   render: (
@@ -34,6 +34,19 @@ declare global {
 }
 
 const SITE_KEY = (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '').trim();
+const LOCAL_TEST_SITE_KEY = '1x00000000000000000000AA';
+
+function getLocalAuthSiteKey() {
+  return typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+    ? LOCAL_TEST_SITE_KEY
+    : SITE_KEY;
+}
+
+// The hostname is fixed for the lifetime of the page.
+const subscribeToSiteKey = () => () => {};
+const getConfiguredSiteKey = () => SITE_KEY;
+const getServerAuthSiteKey = () => '';
 
 let turnstileScriptPromise: Promise<void> | null = null;
 
@@ -82,8 +95,8 @@ function loadTurnstileScript(): Promise<void> {
   return turnstileScriptPromise;
 }
 
-export function isTurnstileConfigured(): boolean {
-  return Boolean(SITE_KEY);
+export function isTurnstileConfigured(useLocalTestKey = false): boolean {
+  return Boolean(useLocalTestKey ? getLocalAuthSiteKey() : SITE_KEY);
 }
 
 interface TurnstileWidgetProps {
@@ -93,6 +106,7 @@ interface TurnstileWidgetProps {
   resetSignal?: number;
   onToken: (token: string | null) => void;
   className?: string;
+  useLocalTestKey?: boolean;
 }
 
 export function TurnstileWidget({
@@ -102,7 +116,13 @@ export function TurnstileWidget({
   resetSignal = 0,
   onToken,
   className = '',
+  useLocalTestKey = false,
 }: TurnstileWidgetProps) {
+  const siteKey = useSyncExternalStore(
+    subscribeToSiteKey,
+    useLocalTestKey ? getLocalAuthSiteKey : getConfiguredSiteKey,
+    useLocalTestKey ? getServerAuthSiteKey : getConfiguredSiteKey,
+  );
   const containerRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
   const onTokenRef = useRef(onToken);
@@ -128,7 +148,7 @@ export function TurnstileWidget({
   };
 
   useEffect(() => {
-    if (!SITE_KEY) {
+    if (!siteKey) {
       onTokenRef.current(null);
       return;
     }
@@ -139,7 +159,7 @@ export function TurnstileWidget({
       .then(() => {
         if (disposed || !containerRef.current || !window.turnstile) return;
         widgetIdRef.current = window.turnstile.render(containerRef.current, {
-          sitekey: SITE_KEY,
+          sitekey: siteKey,
           action,
           theme,
           size: 'flexible',
@@ -180,12 +200,12 @@ export function TurnstileWidget({
       }
       widgetIdRef.current = null;
     };
-  }, [action, theme, language, retryCount]);
+  }, [action, theme, language, retryCount, siteKey]);
 
   useEffect(() => {
     if (prevResetSignalRef.current === resetSignal) return;
     prevResetSignalRef.current = resetSignal;
-    if (!SITE_KEY) return;
+    if (!siteKey) return;
     onTokenRef.current(null);
     setLoadFailed(false);
     setExpired(false);
@@ -196,13 +216,13 @@ export function TurnstileWidget({
         // ignore
       }
     }
-  }, [resetSignal]);
+  }, [resetSignal, siteKey]);
 
-  if (!SITE_KEY) return null;
+  if (!siteKey) return null;
 
   return (
     <div className={`w-full flex flex-col items-center gap-1.5 ${className}`}>
-      <div ref={containerRef} className="w-full flex justify-center min-h-[65px]" />
+      <div ref={containerRef} className="w-full flex justify-center min-h-[70px] shrink-0" />
       {(loadFailed || expired) && (
         <div className="flex items-center justify-center gap-2 text-[11px] text-[var(--kn-text-muted)]">
           <span>

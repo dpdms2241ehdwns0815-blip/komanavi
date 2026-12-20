@@ -86,7 +86,7 @@ export function TimetableExportOverlay({ values }: TimetableExportOverlayProps) 
                   type="button"
                   disabled={!sharePreviewUrl}
                   onClick={handleDownloadShareImage}
-                  className="h-11 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap disabled:opacity-50"
+                  className="min-w-[44px] h-[44px] rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap disabled:opacity-50"
                 >
                   PNGとして保存
                 </button>
@@ -94,7 +94,7 @@ export function TimetableExportOverlay({ values }: TimetableExportOverlayProps) 
                   type="button"
                   disabled={!sharePreviewUrl}
                   onClick={handleShareTimetableSheet}
-                  className="h-11 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[13px] font-bold transition-colors smooth-tap disabled:opacity-50"
+                  className="min-w-[44px] h-[44px] rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[13px] font-bold transition-colors smooth-tap disabled:opacity-50"
                 >
                   アプリへ共有
                 </button>

@@ -83,7 +83,7 @@ export function TaskOverviewSheet({
             <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-[15px] font-bold text-ink-primary truncate">
+                <h3 className="kn-title truncate">
                   課題・締切一覧 · Plan {activePlan}
                 </h3>
                 <p className="text-[11px] text-[var(--kn-text-muted)] mt-0.5">
@@ -94,7 +94,7 @@ export function TaskOverviewSheet({
                 type="button"
                 onClick={sheet.animateClose}
                 aria-label="閉じる"
-                className="w-8 h-8 rounded-full bg-surface-subtle text-ink-primary flex items-center justify-center shrink-0 smooth-tap"
+                className="w-[44px] h-[44px] rounded-full bg-surface-subtle text-ink-primary flex items-center justify-center shrink-0 smooth-tap"
               >
                 <AppIcon name="close" className="w-4 h-4" />
               </button>
@@ -112,7 +112,7 @@ export function TaskOverviewSheet({
                   key={tab.id}
                   type="button"
                   onClick={() => setFilter(tab.id)}
-                  className={`py-1.5 px-2 rounded-xl font-num text-[11px] font-bold whitespace-nowrap border transition-colors ${
+                  className={`min-h-[44px] min-w-[44px] py-1.5 px-2 rounded-xl font-num text-[11px] font-bold whitespace-nowrap border transition-colors ${
                     filter === tab.id
                       ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
                       : 'bg-[#F9FAFB] border-line-subtle text-ink-secondary'
@@ -126,7 +126,7 @@ export function TaskOverviewSheet({
 
           <div
             ref={sheet.scrollRef}
-            className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 py-3 pb-[calc(1rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] space-y-2"
+            className="flex-1 min-h-0 min-w-0 overflow-x-hidden overflow-y-auto no-scrollbar p-4 pb-[calc(1rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] space-y-2"
           >
             {visibleTasks.length === 0 ? (
               <div className="py-10 px-4 text-center rounded-2xl bg-[#F9FAFB] border border-dashed border-line-subtle">
@@ -162,7 +162,7 @@ export function TaskOverviewSheet({
                         void hapticLight();
                         onToggleTask(task.id);
                       }}
-                      className={`mt-0.5 w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                      className={`mt-0.5 w-[44px] h-[44px] rounded-full border flex items-center justify-center shrink-0 transition-colors ${
                         task.completed
                           ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
                           : 'bg-[#FFFFFF] border-[#8B95A1]'
@@ -196,7 +196,7 @@ export function TaskOverviewSheet({
                             onClose();
                             onJumpToCourse(course.id);
                           }}
-                          className="px-2 py-0.5 kn-control bg-[var(--kn-surface-subtle)] text-ink-primary font-semibold hover:bg-[#E5E8EB] disabled:opacity-60 truncate max-w-[160px]"
+                          className="min-h-[44px] min-w-[44px] max-w-full px-2 py-0.5 kn-control bg-[var(--kn-surface-subtle)] text-ink-primary font-semibold hover:bg-[#E5E8EB] disabled:opacity-60 truncate"
                         >
                           {course?.name ?? task.courseName ?? '講義'} ›
                         </button>
@@ -214,7 +214,7 @@ export function TaskOverviewSheet({
                         void hapticLight();
                         onDeleteTask(task.id);
                       }}
-                      className="p-1 text-[#8B95A1] hover:text-[#F04452] transition-colors shrink-0"
+                      className="min-h-[44px] min-w-[44px] p-1 text-[#8B95A1] hover:text-[#F04452] transition-colors shrink-0"
                     >
                       <AppIcon name="close" className="w-4 h-4" />
                     </button>

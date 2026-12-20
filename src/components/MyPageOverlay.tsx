@@ -645,7 +645,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             type="button"
             onClick={props.onClose}
             aria-label="閉じる"
-            className="relative w-[22px] h-[22px] shrink-0 inline-flex items-center justify-center rounded-full text-[var(--kn-text-primary)] before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 smooth-tap"
+            className="size-[44px] shrink-0 inline-flex items-center justify-center rounded-full text-[var(--kn-text-primary)] smooth-tap"
           >
             <AppIcon name="chevronLeft" className="w-4 h-4" />
           </button>
@@ -700,7 +700,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                   key={prov.id}
                   type="button"
                   onClick={() => props.onChangeByokProvider?.(prov.id)}
-                  className={`w-full min-w-0 max-w-full shrink-0 py-2 px-2 rounded-xl text-[12px] font-bold transition ${
+                  className={`min-h-[44px] w-full min-w-0 max-w-full shrink-0 py-2 px-2 rounded-xl text-[12px] font-bold transition ${
                     active
                       ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                       : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -716,7 +716,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               href={GEMINI_FREE_KEY_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full min-w-0 max-w-full py-2 px-3 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-semibold flex items-center justify-between smooth-tap"
+              className="min-h-[44px] w-full min-w-0 max-w-full py-2 px-3 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-semibold flex items-center justify-between smooth-tap"
             >
               <span className="min-w-0 [overflow-wrap:anywhere]">Gemini APIキーを取得（Google AI Studio）</span>
               <span className="shrink-0">↗</span>
@@ -739,7 +739,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 }
               }}
               placeholder={(props.byokAiProvider ?? 'gemini') === 'openai' ? 'sk-... OpenAI APIキー' : 'AIza... / AQ.... Gemini APIキー'}
-              className="flex-1 w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-3 py-2 text-[12px] font-num text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
+              className="min-h-[44px] flex-1 w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-3 py-2 text-[12px] font-num text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
             />
             <button
               type="button"
@@ -748,7 +748,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
                 props.onSaveByokGeminiKey(next);
                 setByokSavedMsg(next ? 'APIキーを保存しました' : 'APIキーを削除しました');
               }}
-              className="px-3.5 py-2 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 smooth-tap"
+              className="min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 smooth-tap"
             >
               保存
             </button>

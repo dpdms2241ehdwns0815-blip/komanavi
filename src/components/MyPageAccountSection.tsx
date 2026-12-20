@@ -64,7 +64,7 @@ export function MyPageAccountSection(props: MyPageAccountSectionProps) {
               退会するとアカウントデータを削除し、画像・音声も順次削除されます。再登録は退会後<strong className="text-[#F04452] font-num">30日間</strong>できません。
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <button onClick={() => setConfirmDelete(false)} className="py-2.5 rounded-2xl bg-surface-subtle border-0 text-[12px] font-semibold text-ink-primary kn-press">
+              <button onClick={() => setConfirmDelete(false)} className="min-h-[44px] min-w-[44px] py-2.5 rounded-2xl bg-surface-subtle border-0 text-[12px] font-semibold text-ink-primary kn-press">
                 キャンセル
               </button>
               <button
@@ -81,7 +81,7 @@ export function MyPageAccountSection(props: MyPageAccountSectionProps) {
                     setDeleteAccountBusy(false);
                   }
                 }}
-                className="py-2.5 rounded-2xl bg-[#F04452] text-[#FFFFFF] text-[12px] font-semibold kn-press disabled:opacity-60"
+                className="min-h-[44px] min-w-[44px] py-2.5 rounded-2xl bg-[#F04452] text-[#FFFFFF] text-[12px] font-semibold kn-press disabled:opacity-60"
               >
                 {deleteAccountBusy ? '削除中…' : '完全削除する'}
               </button>

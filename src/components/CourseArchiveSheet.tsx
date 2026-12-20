@@ -73,7 +73,7 @@ export function CourseArchiveSheet({
                 type="button"
                 aria-label="閉じる"
                 onClick={swipe.animateClose}
-                className="w-7 h-7 rounded-full bg-surface-subtle border border-line-subtle text-[var(--kn-text-muted)] text-[12px] shrink-0"
+                className="w-[44px] h-[44px] rounded-full bg-surface-subtle border border-line-subtle text-[var(--kn-text-muted)] text-[12px] shrink-0"
               >
                 ✕
               </button>
@@ -99,7 +99,7 @@ export function CourseArchiveSheet({
                       onClose();
                       onSelectCourse(c.courseCode, c.title);
                     }}
-                    className="w-full text-left p-3.5 rounded-2xl bg-[#FFFFFF] border border-line-subtle hover:border-[#191F28] transition space-y-1.5 smooth-tap"
+                    className="min-h-[44px] w-full text-left p-3.5 rounded-2xl bg-[#FFFFFF] border border-line-subtle hover:border-[#191F28] transition space-y-1.5 smooth-tap"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-num text-[12px] font-medium text-[var(--kn-text-secondary)]">
@@ -132,7 +132,7 @@ export function CourseArchiveSheet({
               type="button"
               disabled={safePage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="px-3 py-1.5 rounded-xl bg-surface-subtle border border-line-subtle text-[11px] font-bold text-ink-primary disabled:opacity-40 smooth-tap"
+              className="min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-xl bg-surface-subtle border border-line-subtle text-[11px] font-bold text-ink-primary disabled:opacity-40 smooth-tap"
             >
               ‹ 前へ
             </button>
@@ -143,7 +143,7 @@ export function CourseArchiveSheet({
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="px-3 py-1.5 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold disabled:opacity-40 smooth-tap"
+              className="min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold disabled:opacity-40 smooth-tap"
             >
               次へ ›
             </button>

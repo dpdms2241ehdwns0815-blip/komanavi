@@ -58,9 +58,9 @@ export function MyPageProfileEditForm(props: MyPageProfileEditFormProps) {
           <input id="my-page-nickname" type="text" maxLength={12} autoComplete="nickname" enterKeyHint="done"
             value={nickDraft} disabled={nicknameSaving}
             onChange={(event) => { setNickDraft(event.target.value); setNicknameSaveResult(''); }}
-            className="flex-1 w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-2xl px-3.5 py-2 text-[13px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]" />
+            className="min-h-[44px] flex-1 w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-2xl px-3.5 py-2 text-[13px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]" />
           <button type="submit" disabled={!nickDraft.trim() || nicknameSaving} aria-busy={nicknameSaving}
-            className="px-3.5 py-2 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-semibold shrink-0 disabled:opacity-40 smooth-tap">
+            className="min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-semibold shrink-0 disabled:opacity-40 smooth-tap">
             {nicknameSaving ? '保存中' : '保存'}
           </button>
         </div>
@@ -73,7 +73,7 @@ export function MyPageProfileEditForm(props: MyPageProfileEditFormProps) {
           <select
             value={props.faculty}
             onChange={(e) => props.onChangeFaculty?.(e.target.value)}
-            className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
+            className="min-h-[44px] w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
           >
             <option value="">選択</option>
             {facultyOptions.map((f) => (
@@ -91,7 +91,7 @@ export function MyPageProfileEditForm(props: MyPageProfileEditFormProps) {
               if (!e.target.value.trim()) return;
               props.onChangeYear?.(e.target.value);
             }}
-            className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
+            className="min-h-[44px] w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
           >
             <option value="" disabled={Boolean(props.year)}>選択</option>
             {yearOptions.map((y) => (
@@ -123,7 +123,7 @@ export function MyPageProfileEditForm(props: MyPageProfileEditFormProps) {
                   deriveGradeFromAdmissionYear(yrNum, nextUni, undefined, props.faculty)
                 );
               }}
-              className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
+              className="min-h-[44px] w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
             >
               {UNIVERSITIES.map((u) => (
                 <option key={u.id} value={u.name}>
@@ -142,7 +142,7 @@ export function MyPageProfileEditForm(props: MyPageProfileEditFormProps) {
                   deriveGradeFromAdmissionYear(yrNum, props.uni, undefined, props.faculty)
                 );
               }}
-              className="w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
+              className="min-h-[44px] w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2.5 py-1.5 text-[12px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
             >
               {ADMISSION_YEAR_OPTIONS.map((yr) => (
                 <option key={yr} value={String(yr)}>

@@ -46,15 +46,20 @@ export function SettingsToggleSwitch({
       aria-checked={checked}
       aria-label={`${label} ${checked ? 'ON' : 'OFF'}`}
       onClick={onToggle}
-      className={`relative inline-flex h-[24px] w-[42px] shrink-0 items-center rounded-full p-[2px] transition-colors disabled:opacity-50 smooth-tap ${
-        checked ? 'bg-[var(--kn-status-success)]' : 'bg-[#D1D6DB]'
-      }`}
+      className="size-[44px] shrink-0 inline-grid place-items-center rounded-full disabled:opacity-50 smooth-tap"
     >
       <span
-        className={`inline-block h-[20px] w-[20px] rounded-full bg-[#FFFFFF] shadow transition-transform duration-200 ${
-          checked ? 'translate-x-[18px]' : 'translate-x-0'
+        aria-hidden="true"
+        className={`inline-flex h-[24px] w-[42px] items-center rounded-full p-[2px] transition-colors ${
+          checked ? 'bg-[var(--kn-switch-on)]' : 'bg-[#D1D6DB]'
         }`}
-      />
+      >
+        <span
+          className={`inline-block h-[20px] w-[20px] rounded-full bg-white shadow transition-transform duration-200 ${
+            checked ? 'translate-x-[18px]' : 'translate-x-0'
+          }`}
+        />
+      </span>
     </button>
   );
 }
@@ -72,13 +77,13 @@ export function MyPageSettingsOverlay(props: MyPageSettingsOverlayProps) {
             type="button"
             onClick={props.onClose}
             aria-label="戻る"
-            className="relative w-[22px] h-[22px] shrink-0 inline-flex items-center justify-center rounded-full text-[var(--kn-text-primary)] before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 smooth-tap"
+            className="size-[44px] shrink-0 inline-flex items-center justify-center rounded-full text-[var(--kn-text-primary)] smooth-tap"
           >
             <AppIcon name="chevronLeft" className="w-4 h-4" />
           </button>
         }
       />
-      <div className="flex-1 w-full min-w-0 max-w-full min-h-0 overflow-x-hidden overflow-y-auto box-border no-scrollbar px-4 pt-1 pb-5 space-y-3.5 safe-sheet-pb">
+      <div className="flex-1 w-full min-w-0 max-w-full min-h-0 overflow-x-hidden overflow-y-auto box-border no-scrollbar px-4 pt-1 pb-5 space-y-4 safe-sheet-pb">
         <div className="kn-section-card w-full min-w-0 max-w-full box-border overflow-hidden">
           <div className="px-4 py-3.5 flex items-center justify-between gap-3">
             <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">プッシュ通知</div>
@@ -95,7 +100,7 @@ export function MyPageSettingsOverlay(props: MyPageSettingsOverlayProps) {
           <div className="kn-section-card w-full min-w-0 max-w-full box-border divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
             {props.onToggleAcademicNoticePush && (
               <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div>
+                <div className="min-w-0 [overflow-wrap:anywhere]">
                   <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">{props.academicNoticeTitle}</div>
                   <div className="text-[11px] text-[var(--kn-text-secondary)]">休講・教室変更・履修・試験</div>
                 </div>
@@ -143,7 +148,7 @@ export function MyPageSettingsOverlay(props: MyPageSettingsOverlayProps) {
                       <div className="min-w-0">
                         <div className="text-[13px] font-semibold text-[var(--kn-text-primary)] flex items-center gap-1.5">
                           <span aria-hidden="true" className="native-emoji text-[13px] leading-none">{item.emoji}</span>
-                          <span>{item.title}</span>
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{item.title}</span>
                         </div>
                         <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">{item.desc}</div>
                       </div>

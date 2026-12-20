@@ -99,7 +99,7 @@ export function SheetGrabberBar({
       <button
         {...grabberProps}
         type="button"
-        className="min-w-[84px] min-h-[28px] px-8 py-1.5 kn-control flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--kn-border-focus)]"
+        className="min-w-[84px] min-h-[44px] px-8 py-1.5 kn-control flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--kn-border-focus)]"
       >
         <span
           className={`h-1 rounded-full block transition-colors ${
