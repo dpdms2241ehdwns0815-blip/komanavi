@@ -309,7 +309,8 @@ test('Chat photo upload progress reaches 100% strictly after message delivery co
   const threadWindowSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useRichChatThreadWindow.ts'), 'utf8');
   const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
   const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
-  const openChatRoomViewSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupChatRoomView.tsx'), 'utf8');
+  const openChatRoomViewSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupChatRoomView.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupChatMessageCanvas.tsx'), 'utf8');
 
   assert.ok(richChatSrc.includes('scaleChatUploadProgress') && richChatSrc.includes('finalizeChatPhotoUploadProgress'));
   assert.ok(richChatSrc.includes('useRichChatThreadWindow') && threadWindowSrc.includes('pendingUploadingMsgIds') && threadWindowSrc.includes('!pendingUploadingMsgIds.has(message.id)'));
