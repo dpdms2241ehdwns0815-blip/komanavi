@@ -63,7 +63,7 @@ test('Board & Feed support Block, Unblock, Hide Post, and preserve anonymous blo
 test('ChatInviteModal renders KakaoTalk two-step invite flow for MessagesChapter and RichChatThreadView', () => {
   const modal = read('src/components/chat/ChatInviteModal.tsx');
   const msg = read('src/components/MessagesChapter.tsx');
-  const rich = read('src/components/RichChatThreadView.tsx');
+  const rich = read('src/components/RichChatThreadViewContent.tsx');
   const overlays = read('src/components/chat/ChatThreadOverlays.tsx');
 
   assert.ok(modal.includes('友だちを招待'));

@@ -296,7 +296,7 @@ test('6. official notice thread contains only its welcome message and database-b
     'src/data/seedCore.ts',
     'src/data/seed.ts',
     'src/components/MessagesChapter.tsx',
-    'src/components/RichChatThreadView.tsx',
+    'src/components/RichChatThreadViewContent.tsx',
   ]) {
     const source = fs.readFileSync(path.join(repoRoot, relPath), 'utf8');
     assert.equal(/春学期の履修登録確認・修正期間が始まっています|来週火曜2限「憲法[ⅠI]」（1号館101）は休講予定です/.test(source), false, `${relPath} has no fake official notices`);
@@ -689,7 +689,7 @@ test('11. PR/research/event notices are excluded from push, unified switch & rel
     'src/components/MessagesChapter.tsx',
     'src/components/koma/KomaInboxModal.tsx',
     'src/components/koma/CampusInstagramFeed.tsx',
-    'src/components/RichChatThreadView.tsx',
+    'src/components/RichChatThreadViewContent.tsx',
     'src/components/koma/CampusGroupsAndOpenChat.tsx',
   ]) {
     const src = fs.readFileSync(path.join(repoRoot, relPath), 'utf8');

@@ -79,7 +79,7 @@ test('useProgressiveList grows reverse window on new messages instead of hiding 
 });
 
 test('RichChatThreadView assigns client UUID immediately on send and avoids full sync on own DM insert', () => {
-  const richSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const richSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadViewContent.tsx'), 'utf8');
   assert.ok(
     richSrc.includes('const clientMsgId = generateClientMessageUuid();') &&
       richSrc.includes("deliveryStatus: 'sending'"),

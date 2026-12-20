@@ -45,7 +45,7 @@ test('localJsonCache removeCachedStorageKey cancels pending debounced draft writ
 });
 
 test('DM composers and thread containers isolate drafts across partners and clear before thread creation', () => {
-  const richSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const richSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadViewContent.tsx'), 'utf8');
   const richComposerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/RichChatComposer.tsx'), 'utf8');
   const composerHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatDraftComposer.ts'), 'utf8');
   const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8') +

@@ -162,7 +162,8 @@ test('uploadChatMediaFile fails closed (never returns ok:true with blob URL) whe
 });
 
 test('Chat components store up.path (not up.previewUrl), HomeBoardChapter confirms after publish, and SQL guards are intact', () => {
-  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadViewContent.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatThreadOverlays.tsx'), 'utf8');
   const composerHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatDraftComposer.ts'), 'utf8');
   const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
   const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
@@ -219,7 +220,8 @@ test('Board bottom composer toolbar and Telegram 3-column chat gallery sheet UI 
   const boardSrc = boardSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8') + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardPostCreateOverlay.tsx'), 'utf8');
   const gallerySrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramGalleryPanel.tsx'), 'utf8');
   const locationSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatLocationPicker.tsx'), 'utf8');
-  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadViewContent.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatThreadOverlays.tsx'), 'utf8');
   const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
 
   // Board composer uses conditional inline strip + fixed bottom toolbar
@@ -249,7 +251,7 @@ test('Board bottom composer toolbar and Telegram 3-column chat gallery sheet UI 
     ['HomeBoardChapter.tsx', boardSrc],
     ['TelegramGalleryPanel.tsx', gallerySrc],
     ['ChatLocationPicker.tsx', locationSrc],
-    ['RichChatThreadView.tsx', richChatSrc],
+    ['RichChatThreadViewContent.tsx', richChatSrc],
     ['TelegramAttachSheetModal.tsx', attachSheetSrc],
   ]) {
     assert.equal(/var\(--kn-[^)]+\)\/\d/.test(src), false, `${label} must not use var(--kn-*)/NN modifiers`);
@@ -305,7 +307,9 @@ test('Chat photo upload progress reaches 100% strictly after message delivery co
   assert.deepEqual(failEvents, ['dispatching', 'cleanup']);
 
   // UI wiring verification across DM / KomaTomo / OpenChat
-  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadViewContent.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatDraftComposer.ts'), 'utf8');
   const threadWindowSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useRichChatThreadWindow.ts'), 'utf8');
   const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
   const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
@@ -368,7 +372,9 @@ test('KakaoTalk chat parity: 6-photo bundled envelope stays <=490 chars, single 
   assert.ok(sysSendIdx > 0 && msgSendIdx > sysSendIdx);
 
   const uploadBubbleSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatUploadingPhotoBubble.tsx'), 'utf8');
-  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadViewContent.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatDraftComposer.ts'), 'utf8');
   const richChatComposerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/RichChatComposer.tsx'), 'utf8');
   const messagesSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8') +
     fs.readFileSync(path.join(repoRoot, 'src/components/chat/MessagesThreadModal.tsx'), 'utf8');

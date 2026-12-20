@@ -725,7 +725,7 @@ test('AdMob IDs Removed & Remaining Social/Tutor/Reaction Persistence Connected'
   assert.ok(sql.includes('CREATE TABLE IF NOT EXISTS public.ai_tutor_notebooks'));
   assert.ok(sql.includes('CREATE TABLE IF NOT EXISTS public.message_reactions'));
 
-  const chatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8')
+  const chatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadViewContent.tsx'), 'utf8')
     + fs.readFileSync(path.join(repoRoot, 'src/hooks/useRichChatThreadReactions.ts'), 'utf8');
   assert.ok(chatSrc.includes("from('message_reactions')"));
 

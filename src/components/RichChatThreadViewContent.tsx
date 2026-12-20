@@ -1,0 +1,996 @@
+'use client';
+
+import { ChatThreadOverlays } from '@/components/chat/ChatThreadOverlays';
+import { RichChatThreadLayout } from '@/components/RichChatThreadLayout';
+import { useChatDraftComposer } from '@/hooks/useChatDraftComposer';
+import { RichChatComposer } from '@/components/chat/RichChatComposer';
+import { RichChatThreadConversation } from '@/components/RichChatThreadConversation';
+import { useRichChatThreadWindow } from '@/hooks/useRichChatThreadWindow';
+import { getChatWallpaperSystemColors, loadChatWallpaper } from '@/lib/chatWallpaper';
+import { useReplySwipe } from '@/components/chat/MessageActions';
+import { normalizeReactionEmoji } from '@/components/RichChatMessageItem';
+import { isDirectPlayableMediaUrl, resolveChatMediaDisplayUrl, useResolvedChatMediaState } from '@/hooks/useResolvedChatMediaUrls';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChatPhotoLightbox, type ChatLightboxItem } from '@/components/chat/ChatPhotoLightbox';
+import type { CampusMapAdapterHandle } from '@/components/map/CampusMapAdapter';
+import { getChatMediaSignedUrl } from '@/lib/chatMediaService';
+import { generateClientMessageUuid } from '@/lib/chatEngine';
+import { normalizeStoredChatMessage } from '@/lib/chatMessageEnvelope';
+import { triggerLightHaptic } from '@/lib/native';
+import { resolvePublicAppOrigin } from '@/lib/appUrl';
+import { normalizeOfficialNoticeMessages } from '@/lib/universityNoticeService';
+import { formatChatBubbleTime } from '@/lib/chatTimestamp';
+import { useChatClockTick, useChatFloatingDate } from '@/lib/useChatFloatingDate';
+import { readCachedString, removeCachedStorageKey, writeCachedString } from '@/lib/localJsonCache';
+import { useRichChatThreadReactions } from '@/hooks/useRichChatThreadReactions';
+import { sortMessagesChronologically } from '@/lib/threadSort';
+import type { RoomReadWatermark } from '@/lib/unreadState';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { useOverlayLock } from '@/lib/overlayNavigation';
+import { useSystemBarOverride } from '@/lib/systemBarTheme';
+import { prewarmPrivateChatThumbsFromDisk } from '@/lib/media/mediaUploadClient';
+import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
+import { useExpandableSheet } from '@/lib/useSwipeToClose';
+import type { CircleBadgeTone } from '@/types/komanavi';
+import type { RichChatThreadViewProps, UnifiedChatMessage } from '@/components/RichChatThreadView';
+
+function getReplyPreviewText(target?: UnifiedChatMessage | null): string | undefined {
+  if (!target) return undefined;
+  const cleanText = target.text?.trim();
+  if (cleanText && cleanText !== 'メディアを送信しました') return cleanText;
+  if (target.fileName) return `[ファイル] ${target.fileName}`;
+  if (target.mediaType === 'image') return '写真への返信';
+  if (target.mediaType === 'video') return '動画への返信';
+  if (target.mediaType === 'audio') return 'ボイスメッセージ';
+  if (target.mediaType === 'file') return '添付ファイル';
+  return undefined;
+}
+
+const QUICK_REACTIONS = ['❤️', '👍', '😂', '😮', '😢', '🙏', '🔥'] as const;
+
+export function RichChatThreadViewContent(props: RichChatThreadViewProps) {
+  const userScope = (props.userId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const rxStorageKey = `komanavi_dm_my_rx_${userScope}_${props.threadId}`;
+  const draftStorageKey = `komanavi_dm_draft_${userScope}_${props.threadId}`;
+  const scrollThreadToBottomRef = useRef<(behavior?: ScrollBehavior) => void>(() => {});
+  const [localMessages, setLocalMessages] = useState<UnifiedChatMessage[]>(() =>
+    sortMessagesChronologically(
+      (props.isOfficialNoticeChannel ? normalizeOfficialNoticeMessages(props.messages) : props.messages).map(
+        normalizeStoredChatMessage
+      )
+    )
+  );
+  const composerFocusRef = useRef<(() => void) | null>(null);
+  const [wallpaperUrl, setWallpaperUrl] = useState<string | null>(() => loadChatWallpaper(userScope, props.threadId));
+  useEffect(() => {
+    setWallpaperUrl(loadChatWallpaper(userScope, props.threadId));
+  }, [userScope, props.threadId]);
+  const wallpaperInputRef = useRef<HTMLInputElement | null>(null);
+  const [replyTarget, setReplyTarget] = useState<UnifiedChatMessage | null>(null);
+  const [contextMenuMsgId, setContextMenuMsgId] = useState<string | null>(null);
+  const [locallyBlockedIds, setLocallyBlockedIds] = useState<string[]>([]);
+  const [, setHighlightedMsgId] = useState<string | null>(props.initialJumpMessageId ?? null);
+  const [chatSearchOpen, setChatSearchOpen] = useState(Boolean(props.initialSearchQuery));
+  const [chatSearchQuery, setChatSearchQuery] = useState(props.initialSearchQuery ?? '');
+
+  // Slide-over chat menu drawer (hamburger button + left/right 120fps swipe)
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerParticipantsExpanded, setDrawerParticipantsExpanded] = useState(false);
+  const [drawerMediaTab, setDrawerMediaTab] = useState<'media' | 'files'>('media');
+  const [renameEditing, setRenameEditing] = useState(false);
+  const [renameDraft, setRenameDraft] = useState(props.partnerName);
+  const [badgeEditing, setBadgeEditing] = useState(false);
+  const [badgeEnabled, setBadgeEnabled] = useState(Boolean(props.circleBadge?.label));
+  const [badgeLabel, setBadgeLabel] = useState(props.circleBadge?.label ?? '新歓中');
+  const [badgeTone, setBadgeTone] = useState<CircleBadgeTone>(props.circleBadge?.tone ?? 'blue');
+  const [drawerInviteOpen, setDrawerInviteOpen] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const drawerAsideRef = useRef<HTMLElement | null>(null);
+  const drawerBackdropRef = useRef<HTMLDivElement | null>(null);
+  const drawerSettingsRef = useRef<HTMLDivElement | null>(null);
+  const replySwipe = useReplySwipe();
+  const chatSwipeRef = useRef<{ x: number; y: number; dx: number; t0: number; active: boolean; dragging: boolean }>({
+    x: 0,
+    y: 0,
+    dx: 0,
+    t0: 0,
+    active: false,
+    dragging: false,
+  });
+  const drawerSwipeRef = useRef<{ x: number; y: number; dx: number; t0: number; active: boolean; dragging: boolean }>({
+    x: 0,
+    y: 0,
+    dx: 0,
+    t0: 0,
+    active: false,
+    dragging: false,
+  });
+  useOverlayLock(drawerOpen, () => {
+    setDrawerOpen(false);
+    setDrawerInviteOpen(false);
+    setRenameEditing(false);
+    setBadgeEditing(false);
+    setDeleteConfirm(false);
+  });
+  useOverlayLock(drawerInviteOpen, () => setDrawerInviteOpen(false));
+  useOverlayLock(deleteConfirm, () => setDeleteConfirm(false));
+  useOverlayLock(chatSearchOpen, () => {
+    setChatSearchOpen(false);
+    setChatSearchQuery('');
+  });
+
+  useEffect(() => {
+    setRenameDraft(props.partnerName);
+  }, [props.partnerName]);
+
+  useEffect(() => {
+    setBadgeEnabled(Boolean(props.circleBadge?.label));
+    setBadgeLabel(props.circleBadge?.label ?? '新歓中');
+    setBadgeTone(props.circleBadge?.tone ?? 'blue');
+    setBadgeEditing(false);
+  }, [props.threadId, props.circleBadge]);
+
+  const inlineMediaRefsKey = useMemo(() => {
+    const refs: string[] = [];
+    for (const m of localMessages) {
+      if (m.mediaUrl) refs.push(m.mediaUrl);
+      if (m.mediaUrls) {
+        for (const u of m.mediaUrls) {
+          if (u) refs.push(u);
+        }
+      }
+    }
+    return refs.join('\0');
+  }, [localMessages]);
+  const inlineMediaRefs = useMemo(
+    () => (inlineMediaRefsKey ? inlineMediaRefsKey.split('\0') : []),
+    [inlineMediaRefsKey]
+  );
+  const {
+    resolvedMap: resolvedMediaMap,
+    progressMap: mediaProgressMap,
+    failedMap: mediaFailedMap,
+    expiredMap: mediaExpiredMap,
+    retryRef: retryMediaRef,
+  } = useResolvedChatMediaState(inlineMediaRefs, { userId: props.userId });
+  useEffect(() => {
+    if (!props.userId || inlineMediaRefs.length === 0) return;
+    void prewarmPrivateChatThumbsFromDisk(inlineMediaRefs, props.userId);
+  }, [inlineMediaRefs, props.userId]);
+
+  const {
+    draftText, setDraftText, pendingPhoto, setPendingPhoto, pendingQualityMode, setPendingQualityMode,
+    groupStagedPhotos, setGroupStagedPhotos, photoUploadError, setPhotoUploadError, tgStagedUploadError,
+    setTgStagedUploadError, uploading, setUploading, recording, recordSec, audioElRef, tgAttachTab,
+    setTgAttachTab, tgStagedPhotos, setTgStagedPhotos, localUploadingPhotos, tgCaption, setTgCaption,
+    tgNativeCamInputRef, inlineToast, tgCameraVideoRef, bindVideo, tgCameraReady, deviceGalleryPhotos,
+    loadingGallery, galleryPermissionRequired, requestGalleryAccess, tgAttachSheet, handleToggleTgDevicePhoto,
+    handleCaptureTgCameraFrame, handlePickPhoto, handleSendPendingPhoto, handlePickTgPhotos,
+    handleSendTgPhotos, handlePickFile, startVoiceRecording, stopVoiceRecording,
+    closeImagePreview, confirmImagePreview, imagePreviewTask, openImagePreview,
+  } = useChatDraftComposer({ props, draftStorageKey, replyTarget, setReplyTarget, scrollThreadToBottomRef });
+
+  const {
+    serverReactionCounts,
+    myReactions,
+    refreshThreadReactions,
+    toggleReaction,
+    handleBubblePointerDown,
+    handleBubblePointerUp,
+    handleBubbleTap,
+  } = useRichChatThreadReactions({
+    threadId: props.threadId,
+    userId: props.userId,
+    storageKey: rxStorageKey,
+    fallbackStorageKey: `komanavi_dm_my_rx_${props.threadId}`,
+    doubleTapReaction: QUICK_REACTIONS[0],
+    contextMenuMsgId,
+    setContextMenuMsgId,
+    setLocalMessages,
+    onUpdateMessage: props.onUpdateMessage,
+  });
+
+  // Voice playback
+  const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
+  const [voiceSpeed, setVoiceSpeed] = useState<1 | 1.5>(1);
+
+  // Fullscreen photo & album lightbox with isolated pinch/double-tap zoom
+  const [viewer, setViewer] = useState<{
+    msgId: string;
+    items: ChatLightboxItem[];
+    initialIndex: number;
+  } | null>(null);
+  useOverlayLock(Boolean(viewer), () => setViewer(null));
+  useOverlayLock(Boolean(pendingPhoto), () => setPendingPhoto(null));
+
+  const wallpaperSystemColors = getChatWallpaperSystemColors(wallpaperUrl);
+  useSystemBarOverride(
+    true,
+    wallpaperSystemColors,
+    {
+      topColor: '#1C202B',
+      bottomColor: '#1C202B',
+    }
+  );
+  useSystemBarOverride(Boolean(pendingPhoto), { topColor: '#FFFFFF', bottomColor: '#FFFFFF', dark: false });
+  useSystemBarOverride(Boolean(viewer), { topColor: '#000000', bottomColor: '#000000', dark: true });
+
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const isNearBottomRef = useRef(!props.initialJumpMessageId);
+  const [isNearBottom, setIsNearBottom] = useState(!props.initialJumpMessageId);
+  const [scrolledNewCount, setScrolledNewCount] = useState(0);
+  const userScrolledUpRef = useRef(Boolean(props.initialJumpMessageId));
+  const entryPinToBottomRef = useRef(!props.initialJumpMessageId);
+  const userTouchActiveRef = useRef(false);
+  const touchStartYRef = useRef<number | null>(null);
+  const lastUserScrollGestureAtRef = useRef(0);
+  const programmaticScrollBottomUntilRef = useRef(0);
+  const prevThreadScrollKeyRef = useRef<string>('');
+  const prevTailMsgIdRef = useRef<string | null>(null);
+  const prependAnchorRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null);
+  const entryWatermarkRef = useRef<{ threadId: string; wm: RoomReadWatermark | null }>({
+    threadId: props.threadId,
+    wm: props.readWatermark ?? null,
+  });
+  if (entryWatermarkRef.current.threadId !== props.threadId) {
+    entryWatermarkRef.current = { threadId: props.threadId, wm: props.readWatermark ?? null };
+  }
+  const scrollThreadToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
+    const scroller = scrollContainerRef.current;
+    if (!scroller) return;
+    programmaticScrollBottomUntilRef.current = Date.now() + (behavior === 'smooth' ? 750 : 280);
+    if (behavior === 'smooth') {
+      scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+    } else {
+      scroller.scrollTop = scroller.scrollHeight;
+    }
+    isNearBottomRef.current = true;
+    userScrolledUpRef.current = false;
+    entryPinToBottomRef.current = true;
+    setIsNearBottom(true);
+    setScrolledNewCount(0);
+  }, []);
+  scrollThreadToBottomRef.current = scrollThreadToBottom;
+  const chatNowMs = useChatClockTick();
+  const {
+    floatingDateLabel,
+    floatingDateVisible,
+    handleChatScroll,
+    handleChatTouchMove,
+  } = useChatFloatingDate(scrollContainerRef, `${props.threadId}::${chatSearchQuery}`);
+  const msgRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const tgPhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [pinnedNoticeText, setPinnedNoticeText] = useState<string | null>(() => {
+    const saved = readCachedString(`komanavi_thread_pin_notice_${props.threadId}`, '');
+    return saved.trim() ? saved.trim() : null;
+  });
+  const [pinnedNoticeMsgId, setPinnedNoticeMsgId] = useState<string | null>(() => {
+    const saved = readCachedString(`komanavi_thread_pin_notice_msg_${props.threadId}`, '');
+    return saved.trim() ? saved.trim() : null;
+  });
+
+  useEffect(() => {
+    const saved = readCachedString(`komanavi_thread_pin_notice_${props.threadId}`, '');
+    setPinnedNoticeText(saved.trim() ? saved.trim() : null);
+    const savedId = readCachedString(`komanavi_thread_pin_notice_msg_${props.threadId}`, '');
+    setPinnedNoticeMsgId(savedId.trim() ? savedId.trim() : null);
+  }, [props.threadId]);
+
+  const canManagePinnedAnnouncement = !props.isGroupRoom || Boolean(props.isRoomManager);
+
+  const setPinnedAnnouncementMessage = (rawText: string | null, msgId?: string | null) => {
+    if (!canManagePinnedAnnouncement) {
+      setContextMenuMsgId(null);
+      props.onToast?.('グループのお知らせ固定はマネージャーのみ行えます');
+      return;
+    }
+    const clean = (rawText ?? '').replace(/\s+/g, ' ').trim().slice(0, 180);
+    setPinnedNoticeText(clean || null);
+    setPinnedNoticeMsgId(clean && msgId ? msgId : null);
+    if (clean) {
+      writeCachedString(`komanavi_thread_pin_notice_${props.threadId}`, clean);
+      if (msgId) {
+        writeCachedString(`komanavi_thread_pin_notice_msg_${props.threadId}`, msgId);
+      } else {
+        removeCachedStorageKey(`komanavi_thread_pin_notice_msg_${props.threadId}`);
+      }
+    } else {
+      removeCachedStorageKey(`komanavi_thread_pin_notice_${props.threadId}`);
+      removeCachedStorageKey(`komanavi_thread_pin_notice_msg_${props.threadId}`);
+    }
+    setContextMenuMsgId(null);
+  };
+
+  useOverlayLock(Boolean(tgAttachTab), () => {
+    setTgAttachTab(null);
+  });
+
+  const [partnerTyping, setPartnerTyping] = useState(false);
+  const [spotDrawerOpen, setSpotDrawerOpen] = useState(false);
+  const spotDrawerRef = useRef<HTMLDivElement | null>(null);
+  const [customSpotDraft, setCustomSpotDraft] = useState('');
+  const [mapPickerOpen, setMapPickerOpen] = useState(false);
+  const mapPickerSheet = useExpandableSheet({ onClose: () => setMapPickerOpen(false) });
+  const meetupViewerSheet = useExpandableSheet({ onClose: () => setViewingMeetupPin(null) });
+  const meetupViewerMapRef = useRef<CampusMapAdapterHandle | null>(null);
+  const defaultMapCenter: [number, number] = props.mapCenter ?? [35.0324, 135.7243];
+  const [pickedPin, setPickedPin] = useState<[number, number]>(defaultMapCenter);
+  const [pickedPinLabel, setPickedPinLabel] = useState('');
+  const [viewingMeetupPin, setViewingMeetupPin] = useState<{ label: string; lat: number; lng: number } | null>(null);
+  useOverlayLock(spotDrawerOpen, () => setSpotDrawerOpen(false));
+  useOverlayLock(Boolean(contextMenuMsgId), () => setContextMenuMsgId(null));
+  useDismissOnOutside(spotDrawerOpen, () => setSpotDrawerOpen(false), {
+    ignoreRefs: [spotDrawerRef],
+    ignoreSelectors: ['[data-spot-drawer-trigger]'],
+    dismissOnScroll: true,
+  });
+  useDismissOnOutside(Boolean(contextMenuMsgId), () => setContextMenuMsgId(null), {
+    ignoreSelectors: ['[data-rich-context-menu]'],
+    dismissOnScroll: true,
+  });
+  useOverlayLock(mapPickerOpen, () => setMapPickerOpen(false));
+  useOverlayLock(Boolean(viewingMeetupPin), () => setViewingMeetupPin(null));
+  const typingChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
+
+  const onMarkReadRef = useRef(props.onMarkThreadRead);
+  useEffect(() => {
+    onMarkReadRef.current = props.onMarkThreadRead;
+  }, [props.onMarkThreadRead]);
+
+  const incomingMsgCount = useMemo(
+    () => props.messages.reduce((acc, m) => (m.from === 'them' ? acc + 1 : acc), 0),
+    [props.messages]
+  );
+
+  // Mark room read on thread enter/exit and when new incoming messages arrive (never on outgoing sends)
+  useEffect(() => {
+    const tid = props.threadId;
+    if (!tid) return;
+    onMarkReadRef.current?.(tid);
+    return () => {
+      onMarkReadRef.current?.(tid);
+    };
+  }, [props.threadId, incomingMsgCount]);
+
+  useEffect(() => {
+    const normalized = sortMessagesChronologically(
+      (props.isOfficialNoticeChannel ? normalizeOfficialNoticeMessages(props.messages) : props.messages).map(
+        normalizeStoredChatMessage
+      )
+    );
+    setLocalMessages((prev) => {
+      const incomingIds = new Set(normalized.map((m) => m.id));
+      const pendingLocal = prev.filter((m) => m.deliveryStatus === 'sending' && !incomingIds.has(m.id));
+      return pendingLocal.length > 0 ? [...normalized, ...pendingLocal] : normalized;
+    });
+  }, [props.messages, props.isOfficialNoticeChannel]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !props.threadId) return;
+    const ch = supabase.channel(`koma_presence_${props.threadId}`, {
+      config: { broadcast: { self: false } },
+    });
+    ch.on('broadcast', { event: 'typing' }, (payload) => {
+      if (payload?.payload?.userId !== props.userId) {
+        setPartnerTyping(Boolean(payload?.payload?.typing));
+      }
+    });
+    if (/^[0-9a-f-]{36}$/i.test(props.threadId)) {
+      ch.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'message_reactions', filter: `thread_id=eq.${props.threadId}` },
+        () => {
+          void refreshThreadReactions();
+        }
+      );
+    }
+    ch.subscribe();
+    typingChannelRef.current = ch;
+    return () => {
+      void supabase?.removeChannel(ch);
+      typingChannelRef.current = null;
+    };
+  }, [props.threadId, props.userId, refreshThreadReactions]);
+
+  const lastTypingBroadcastRef = useRef<{ typing: boolean; at: number }>({ typing: false, at: 0 });
+  const broadcastTyping = (isTyping: boolean) => {
+    if (!typingChannelRef.current) return;
+    const now = Date.now();
+    const prev = lastTypingBroadcastRef.current;
+    if (isTyping && prev.typing && now - prev.at < 1500) return;
+    if (!isTyping && !prev.typing) return;
+    lastTypingBroadcastRef.current = { typing: isTyping, at: now };
+    void typingChannelRef.current.send({
+      type: 'broadcast',
+      event: 'typing',
+      payload: { userId: props.userId ?? 'anon', typing: isTyping },
+    });
+  };
+
+  // Keep message list anchored above mobile soft keyboard ONLY when the user has not scrolled up.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let rafId = 0;
+    const syncScrollOnKeyboard = () => {
+      if (userScrolledUpRef.current || !isNearBottomRef.current) return;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        const scroller = scrollContainerRef.current;
+        if (!scroller || userScrolledUpRef.current || !isNearBottomRef.current) return;
+        programmaticScrollBottomUntilRef.current = Date.now() + 120;
+        scroller.scrollTop = scroller.scrollHeight;
+      });
+    };
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', syncScrollOnKeyboard);
+    window.addEventListener('keyboardDidShow', syncScrollOnKeyboard);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      vv?.removeEventListener('resize', syncScrollOnKeyboard);
+      window.removeEventListener('keyboardDidShow', syncScrollOnKeyboard);
+    };
+  }, []);
+
+  const pendingScrollMsgRef = useRef<{ id: string; highlight: boolean } | null>(
+    props.initialJumpMessageId ? { id: props.initialJumpMessageId, highlight: true } : null
+  );
+  const ensureVisibleMessageCountRef = useRef<(count: number) => void>(() => {});
+  const visibleMessagesRef = useRef<UnifiedChatMessage[]>([]);
+  const highlightTimerRef = useRef<number | null>(null);
+
+  const triggerMessageHighlight = useCallback((id: string) => {
+    setHighlightedMsgId(id);
+    if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedMsgId((cur) => (cur === id ? null : cur));
+      highlightTimerRef.current = null;
+    }, 1500);
+  }, []);
+
+  useEffect(() => () => {
+    if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
+  }, []);
+
+  const scrollToMessage = useCallback((id: string, highlight = true) => {
+    entryPinToBottomRef.current = false;
+    userScrolledUpRef.current = true;
+    const el = msgRefs.current[id];
+    if (el) {
+      pendingScrollMsgRef.current = null;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (highlight) triggerMessageHighlight(id);
+      return true;
+    }
+    const list = visibleMessagesRef.current;
+    const targetIdx = list.findIndex((msg) => msg.id === id);
+    if (targetIdx < 0) return false;
+    pendingScrollMsgRef.current = { id, highlight };
+    const neededCount = list.length - targetIdx + 10;
+    ensureVisibleMessageCountRef.current(neededCount);
+    const scroller = scrollContainerRef.current;
+    if (scroller && list.length > 0) {
+      const ratio = targetIdx / Math.max(1, list.length - 1);
+      scroller.scrollTop = Math.max(0, Math.round(ratio * Math.max(0, scroller.scrollHeight - scroller.clientHeight)));
+    }
+    return true;
+  }, [triggerMessageHighlight]);
+
+  const handleJumpToPinnedNotice = () => {
+    if (!pinnedNoticeText) return;
+    let targetId: string | null =
+      pinnedNoticeMsgId && visibleMessages.some((msg) => msg.id === pinnedNoticeMsgId)
+        ? pinnedNoticeMsgId
+        : null;
+    if (!targetId) {
+      const normalizedPin = pinnedNoticeText.replace(/\s+/g, ' ').trim();
+      for (let i = visibleMessages.length - 1; i >= 0; i -= 1) {
+        const candidate = visibleMessages[i];
+        const candidateText = (candidate.text || getReplyPreviewText(candidate) || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 180);
+        if (candidateText && (candidateText === normalizedPin || candidateText.startsWith(normalizedPin))) {
+          targetId = candidate.id;
+          break;
+        }
+      }
+    }
+    if (targetId) {
+      scrollToMessage(targetId, false);
+    }
+  };
+
+  const isEarlyChat = localMessages.filter((m) => m.from === 'me').length < 2;
+
+  const handleSendCleanText = (clean: string) => {
+    const clientMsgId = generateClientMessageUuid();
+    const nowIso = new Date().toISOString();
+    const replySnapshot = replyTarget;
+    const replyPreview = replySnapshot ? getReplyPreviewText(replySnapshot) : undefined;
+    userScrolledUpRef.current = false;
+    isNearBottomRef.current = true;
+    setLocalMessages((prev) => [
+      ...prev,
+      {
+        id: clientMsgId,
+        senderId: props.userId ?? undefined,
+        from: 'me',
+        text: clean,
+        time: 'たった今',
+        createdAtIso: nowIso,
+        deliveryStatus: 'sending',
+        mediaType: 'text',
+        replyToId: replySnapshot?.id,
+        replyPreview,
+      },
+    ]);
+    setReplyTarget(null);
+    props.onSendMessage({
+      id: clientMsgId,
+      from: 'me',
+      text: clean,
+      mediaType: 'text',
+      replyToId: replySnapshot?.id,
+      replyPreview,
+    });
+  };
+
+  const openMediaBubble = async (m: UnifiedChatMessage, initialIndex = 0) => {
+    void triggerLightHaptic();
+    const rawList =
+      m.mediaUrls && m.mediaUrls.length >= 2
+        ? m.mediaUrls
+        : m.mediaUrl
+          ? [m.mediaUrl]
+          : [];
+    const resolvedSenderName =
+      m.senderName || (m.from === 'me' ? props.myMemberName || '自分' : props.partnerName);
+    const resolvedTimestamp = m.createdAtIso || m.time;
+    if (rawList.length === 0) {
+      setViewer({
+        msgId: m.id,
+        items: [{ scene: m.scene ?? 'vinyl_corner', fileName: m.fileName, senderName: resolvedSenderName, timestampLabel: resolvedTimestamp }],
+        initialIndex: 0,
+      });
+      return;
+    }
+    // Open immediately with cached preview URLs, then swap in full-res originals seamlessly
+    const immediateItems: ChatLightboxItem[] = rawList.map((ref) => ({
+      url: resolveChatMediaDisplayUrl(ref, resolvedMediaMap),
+      scene: m.scene ?? 'vinyl_corner',
+      fileName: m.fileName,
+      senderName: resolvedSenderName,
+      timestampLabel: resolvedTimestamp,
+    }));
+    setViewer({
+      msgId: m.id,
+      items: immediateItems,
+      initialIndex: Math.max(0, Math.min(initialIndex, rawList.length - 1)),
+    });
+    const fullUrls = await Promise.all(
+      rawList.map((ref) => getChatMediaSignedUrl(ref, { preferThumb: false, userId: props.userId }).catch(() => ''))
+    );
+    setViewer((cur) => {
+      if (!cur || cur.msgId !== m.id) return cur;
+      return {
+        ...cur,
+        items: cur.items.map((item, idx) => ({
+          ...item,
+          url: isDirectPlayableMediaUrl(fullUrls[idx]) ? fullUrls[idx] : item.url,
+        })),
+      };
+    });
+  };
+
+  const toggleVoicePlay = async (m: UnifiedChatMessage) => {
+    if (playingVoiceId === m.id) {
+      audioElRef.current?.pause();
+      setPlayingVoiceId(null);
+      return;
+    }
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+    }
+    setPlayingVoiceId(m.id);
+    if (m.mediaUrl) {
+      const url = await getChatMediaSignedUrl(m.mediaUrl);
+      const audio = new Audio(url);
+      audio.playbackRate = voiceSpeed;
+      audio.onended = () => setPlayingVoiceId(null);
+      audioElRef.current = audio;
+      void audio.play().catch(() => setPlayingVoiceId(null));
+    } else {
+      setTimeout(() => setPlayingVoiceId((cur) => (cur === m.id ? null : cur)), (m.voiceDurationSec ?? 3) * 1000);
+    }
+  };
+
+  const {
+    searchMatchIds, activeSearchIdx, jumpSearchMatch, visibleMessages, progressiveMessages,
+    hiddenMessageCount, hasMoreOlderMessages, loadMoreOlderMessages, firstUnreadMsgId,
+    chatListWrapperRef, renderedMessages, chatStartIdx, chatTopSpacerPx, chatBottomSpacerPx,
+    measureChatRowRef, repinBottomIfPinned,
+  } = useRichChatThreadWindow({
+    props, localMessages, localUploadingPhotos, chatSearchQuery, locallyBlockedIds, partnerTyping,
+    setChatSearchOpen, setChatSearchQuery, scrollToMessage, scrollThreadToBottom, triggerMessageHighlight,
+    scrollContainerRef, visibleMessagesRef, ensureVisibleMessageCountRef, entryWatermarkRef,
+    pendingScrollMsgRef, msgRefs, prependAnchorRef, userScrolledUpRef, userTouchActiveRef,
+    entryPinToBottomRef, isNearBottomRef, programmaticScrollBottomUntilRef, prevThreadScrollKeyRef,
+    prevTailMsgIdRef, setIsNearBottom, setScrolledNewCount, resolvedMediaMap,
+  });
+
+  const drawerMediaImages = React.useMemo(
+    () => localMessages.filter((m) => m.mediaType === 'image'),
+    [localMessages]
+  );
+
+  const drawerVoices = React.useMemo(
+    () => localMessages.filter((m) => m.mediaType === 'voice'),
+    [localMessages]
+  );
+
+  const drawerFiles = React.useMemo(
+    () => localMessages.filter((m) => m.mediaType === 'file' || Boolean(m.fileName)),
+    [localMessages]
+  );
+
+  const drawerLinks = React.useMemo(() => {
+    const list: Array<{ id: string; url: string; time: string }> = [];
+    for (const m of localMessages) {
+      const urls = m.text.match(/https?:\/\/[^\s]+/gi);
+      if (urls) {
+        for (const u of urls) {
+          list.push({
+            id: `${m.id}_${u}`,
+            url: u,
+            time: formatChatBubbleTime(m.createdAtIso, m.time, { now: chatNowMs }),
+          });
+        }
+      }
+    }
+    return list;
+  }, [localMessages, chatNowMs]);
+
+  const drawerParticipants = React.useMemo(() => {
+    const source = props.members?.length ? [...props.members] : [];
+    const selfName = props.myMemberName?.trim() || 'あなた';
+    const selfMemberIndex = source.findIndex(
+      (member) => member.id === props.userId || member.id === 'self' || member.name === selfName
+    );
+    if (selfMemberIndex < 0) {
+      source.unshift({
+        id: `self-${props.userId || 'local'}`,
+        name: selfName,
+        sub: '自分',
+        doodleIdx: props.myDoodleIdx ?? 0,
+        avatarUrl: props.myAvatarUrl,
+        role: 'member',
+      });
+    } else {
+      source[selfMemberIndex] = {
+        ...source[selfMemberIndex],
+        name: selfName,
+        sub: '自分',
+        doodleIdx: props.myDoodleIdx ?? 0,
+        avatarUrl: props.myAvatarUrl ?? null,
+      };
+    }
+    if (!props.isGroupRoom) {
+      source.push({
+        id: `partner-${props.threadId}`,
+        name: props.partnerName,
+        sub: props.partnerSub,
+        doodleIdx: 0,
+        role: 'member',
+      });
+    }
+    return source.filter((member, index, all) => all.findIndex((candidate) => candidate.name === member.name) === index);
+  }, [props.members, props.myMemberName, props.myDoodleIdx, props.myAvatarUrl, props.userId, props.isGroupRoom, props.partnerName, props.partnerSub, props.threadId]);
+
+  const handleShareThread = async () => {
+    const shareUrl = resolvePublicAppOrigin();
+    try {
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share({
+          title: `${props.partnerName} | コマナビ`,
+          text: 'コマナビでトークを始めましょう。',
+          url: shareUrl,
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(shareUrl);
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+      } catch {
+        props.onToast?.('共有できませんでした');
+      }
+    }
+  };
+
+  const cancelDrawerSwipe = () => {
+    for (const ref of [chatSwipeRef, drawerSwipeRef]) {
+      ref.current.active = false;
+      ref.current.dragging = false;
+    }
+    if (drawerAsideRef.current) {
+      drawerAsideRef.current.style.transition = 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)';
+      drawerAsideRef.current.parentElement?.classList.remove('kn-dragging-drawer');
+      drawerAsideRef.current.style.transform = drawerOpen ? 'translate3d(0%, 0, 0)' : 'translate3d(100%, 0, 0)';
+    }
+    if (drawerBackdropRef.current) {
+      drawerBackdropRef.current.style.transition = '';
+      drawerBackdropRef.current.style.opacity = '';
+    }
+  };
+
+  return (
+    <RichChatThreadLayout
+      wallpaperUrl={wallpaperUrl}
+      drawerOpen={drawerOpen}
+      viewerOpen={Boolean(viewer)}
+      mapPickerOpen={mapPickerOpen}
+      viewingMeetupPin={Boolean(viewingMeetupPin)}
+      chatSwipeRef={chatSwipeRef}
+      drawerAsideRef={drawerAsideRef}
+      drawerBackdropRef={drawerBackdropRef}
+      cancelDrawerSwipe={cancelDrawerSwipe}
+      onOpenDrawer={() => setDrawerOpen(true)}
+      partnerAvatar={props.partnerAvatar}
+      partnerName={props.partnerName}
+      partnerSub={props.partnerSub}
+      onBack={() => {
+        onMarkReadRef.current?.(props.threadId);
+        props.onBack();
+      }}
+      onOpenPartnerProfile={props.onOpenPartnerProfile}
+      circleBadge={props.circleBadge}
+      isMuted={props.isMuted}
+      headerRight={props.headerRight}
+      chatSearchOpen={chatSearchOpen}
+      setChatSearchOpen={setChatSearchOpen}
+      chatSearchQuery={chatSearchQuery}
+      setChatSearchQuery={setChatSearchQuery}
+      searchMatchIds={searchMatchIds}
+      activeSearchIdx={activeSearchIdx}
+      jumpSearchMatch={jumpSearchMatch}
+      subBanner={props.subBanner}
+      pinnedNoticeText={pinnedNoticeText}
+      handleJumpToPinnedNotice={handleJumpToPinnedNotice}
+      canManagePinnedAnnouncement={canManagePinnedAnnouncement}
+      setPinnedAnnouncementMessage={setPinnedAnnouncementMessage}
+    >
+      <RichChatThreadConversation
+        Composer={RichChatComposer}
+        onLoadCapture={() => {
+          repinBottomIfPinned();
+          window.requestAnimationFrame(repinBottomIfPinned);
+        }}
+        props={props}
+        state={{
+          floatingDateLabel,
+          floatingDateVisible,
+          scrollContainerRef,
+          userTouchActiveRef,
+          touchStartYRef,
+          programmaticScrollBottomUntilRef,
+          lastUserScrollGestureAtRef,
+          entryPinToBottomRef,
+          userScrolledUpRef,
+          isNearBottomRef,
+          repinBottomIfPinned,
+          isNearBottom,
+          scrolledNewCount,
+          setIsNearBottom,
+          setScrolledNewCount,
+          handleChatScroll,
+          handleChatTouchMove,
+          hasMoreOlderMessages,
+          loadMoreOlderMessages,
+          prependAnchorRef,
+          hiddenMessageCount,
+          setContextMenuMsgId,
+          messageListProps: {
+            messages: renderedMessages,
+            progressiveMessages,
+            localMessages,
+            chatStartIdx,
+            chatTopSpacerPx,
+            chatBottomSpacerPx,
+            chatListWrapperRef,
+            firstUnreadMsgId,
+            isGroupRoom: props.isGroupRoom,
+            isReadOnlyChannel: props.isReadOnlyChannel,
+            lastOutgoingRead: props.lastOutgoingRead,
+            chatNowMs,
+            chatSearchQuery,
+            measureChatRowRef,
+            msgRefs,
+            replySwipe,
+            setReplyTarget,
+            setContextMenuMsgId,
+            composerFocusRef,
+            handleBubblePointerDown,
+            handleBubblePointerUp,
+            handleBubbleTap,
+            scrollToMessage,
+            resolvedMediaMap,
+            mediaProgressMap,
+            mediaFailedMap,
+            mediaExpiredMap,
+            retryMediaRef,
+            openMediaBubble,
+            playingVoiceId,
+            toggleVoicePlay,
+            voiceSpeed,
+            setVoiceSpeed,
+            audioElRef,
+            setViewingMeetupPin,
+            onSendMessage: props.onSendMessage,
+            onApplyNoticeToTimetable: props.onApplyNoticeToTimetable,
+            serverReactionCounts,
+            myReactions,
+            toggleReaction,
+            onRetryMessage: props.onRetryMessage,
+          },
+          localUploadingPhotos,
+          partnerTyping,
+          scrollThreadToBottom,
+          replyTarget,
+          setReplyTarget,
+          getReplyPreviewText,
+          spotDrawerOpen,
+          spotDrawerRef,
+          setSpotDrawerOpen,
+          customSpotDraft,
+          setCustomSpotDraft,
+          defaultMapCenter,
+          setPickedPin,
+          setPickedPinLabel,
+          setMapPickerOpen,
+          inlineToast,
+          photoInputRef,
+          tgPhotoInputRef,
+          tgNativeCamInputRef,
+          fileInputRef,
+          handlePickPhoto,
+          handlePickTgPhotos,
+          handlePickFile,
+          composerProps: {
+            draftStorageKey,
+            text: draftText,
+            setText: setDraftText,
+            isEarlyChat,
+            recording,
+            recordSec,
+            uploading,
+            tgAttachTab,
+            spotDrawerOpen,
+            onOpenAttachTab: (tab) => {
+              setSpotDrawerOpen(false);
+              if (tab === 'location') setPickedPin(defaultMapCenter);
+              setTgAttachTab(tab);
+            },
+            onStartVoiceRecording: () => void startVoiceRecording(),
+            onStopVoiceRecording: (send) => void stopVoiceRecording(send),
+            onBroadcastTyping: broadcastTyping,
+            onSendCleanText: handleSendCleanText,
+            onToast: props.onToast,
+            focusRef: composerFocusRef,
+          },
+        }}
+      />
+      <ChatThreadOverlays
+        props={props}
+        state={{
+        badgeEditing,
+        badgeEnabled,
+        badgeLabel,
+        badgeTone,
+        bindVideo,
+        canManagePinnedAnnouncement,
+        cancelDrawerSwipe,
+        closeImagePreview,
+        composerFocusRef,
+        confirmImagePreview,
+        contextMenuMsgId,
+        defaultMapCenter,
+        deleteConfirm,
+        deviceGalleryPhotos,
+        drawerAsideRef,
+        drawerBackdropRef,
+        drawerFiles,
+        drawerInviteOpen,
+        drawerLinks,
+        drawerMediaImages,
+        drawerMediaTab,
+        drawerOpen,
+        drawerParticipants,
+        drawerParticipantsExpanded,
+        drawerSettingsRef,
+        drawerSwipeRef,
+        drawerVoices,
+        fileInputRef,
+        galleryPermissionRequired,
+        groupStagedPhotos,
+        handleCaptureTgCameraFrame,
+        handleSendPendingPhoto,
+        handleSendTgPhotos,
+        handleShareThread,
+        handleToggleTgDevicePhoto,
+        imagePreviewTask,
+        loadingGallery,
+        localMessages,
+        mapPickerOpen,
+        mapPickerSheet,
+        meetupViewerMapRef,
+        meetupViewerSheet,
+        myReactions,
+        openImagePreview,
+        openMediaBubble,
+        pendingPhoto,
+        pendingQualityMode,
+        photoUploadError,
+        pickedPin,
+        pickedPinLabel,
+        playingVoiceId,
+        renameDraft,
+        renameEditing,
+        requestGalleryAccess,
+        resolvedMediaMap,
+        setBadgeEditing,
+        setBadgeEnabled,
+        setBadgeLabel,
+        setBadgeTone,
+        setContextMenuMsgId,
+        setCustomSpotDraft,
+        setDeleteConfirm,
+        setDrawerInviteOpen,
+        setDrawerMediaTab,
+        setDrawerOpen,
+        setDrawerParticipantsExpanded,
+        setGroupStagedPhotos,
+        setLocallyBlockedIds,
+        setMapPickerOpen,
+        setPendingPhoto,
+        setPendingQualityMode,
+        setPickedPin,
+        setPickedPinLabel,
+        setPinnedAnnouncementMessage,
+        setRenameDraft,
+        setRenameEditing,
+        setReplyTarget,
+        setSpotDrawerOpen,
+        setTgAttachTab,
+        setTgCaption,
+        setTgStagedPhotos,
+        setViewer,
+        setViewingMeetupPin,
+        setWallpaperUrl,
+        startVoiceRecording,
+        tgAttachSheet,
+        tgAttachTab,
+        tgCameraReady,
+        tgCaption,
+        tgPhotoInputRef,
+        tgStagedPhotos,
+        tgStagedUploadError,
+        toggleReaction,
+        toggleVoicePlay,
+        uploading,
+        userScope,
+        viewer,
+        viewingMeetupPin,
+        wallpaperInputRef,
+        wallpaperUrl,
+        getReplyPreviewText,
+        normalizeReactionEmoji,
+        QUICK_REACTIONS,
+        }}
+      />
+    </RichChatThreadLayout>
+  );
+}

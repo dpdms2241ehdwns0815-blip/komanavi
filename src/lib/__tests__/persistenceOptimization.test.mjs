@@ -303,7 +303,7 @@ test('tutorialStepMeta stays 1:1 with tutorial definitions and lazy chunks isola
     'INTERACTIVE_TUTORIAL_STEP_META ids must stay in exact 1:1 parity with TutorialStepDefinitions.ts'
   );
 
-  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadViewContent.tsx'), 'utf8');
   const richChatComposerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/RichChatComposer.tsx'), 'utf8');
   assert.ok(richChatSrc.includes("import { RichChatComposer } from '@/components/chat/RichChatComposer'"), 'RichChatThreadView must use the isolated composer');
   assert.ok(richChatComposerSrc.includes('export const RichChatComposer = React.memo('), 'RichChatThreadView composer must stay isolated');

@@ -137,13 +137,15 @@ test('Static invariants: useQaAmbientSimulation stays light and zero var(--kn-*)
   const ambientSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useQaAmbientSimulation.ts'), 'utf8');
   assert.equal(ambientSrc.includes("from '@/data/seed'"), false);
 
-  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadViewContent.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/hooks/useRichChatThreadWindow.ts'), 'utf8');
   assert.ok(richChatSrc.includes('externalPartnerTyping'));
   assert.ok(richChatSrc.includes('lastOutgoingRead'));
 
   const touchedFiles = [
     'src/app/page.tsx',
-    'src/components/RichChatThreadView.tsx',
+    'src/components/RichChatThreadViewContent.tsx',
     'src/components/MessagesChapter.tsx',
     'src/components/KomaTomoChapter.tsx',
     'src/components/koma/CampusGroupsAndOpenChat.tsx',

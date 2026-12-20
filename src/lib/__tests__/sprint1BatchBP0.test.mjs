@@ -94,7 +94,7 @@ test('[P0-07] TelegramAttachSheetModal & RichChatThreadView enforce 6-photo cap 
     'utf8'
   );
   const threadSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/RichChatThreadView.tsx'),
+    path.join(repoRoot, 'src/components/RichChatThreadViewContent.tsx'),
     'utf8'
   );
   const groupSvcSrc = fs.readFileSync(

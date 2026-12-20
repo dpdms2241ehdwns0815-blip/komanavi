@@ -160,7 +160,7 @@ test('[Batch2-DemoSeed] With NEXT_PUBLIC_ENABLE_DEMO_SEED=false, catalog and rel
 
 test('[Batch2-ChatMedia] Chat media stores up.path (r2chat:) and never returns ok:true on upload failure', () => {
   const chatMediaSrc = readSrc('lib/chatMediaService.ts');
-  const richChatSrc = readSrc('components/RichChatThreadView.tsx');
+  const richChatSrc = readSrc('components/RichChatThreadViewContent.tsx');
   const composerHookSrc = readSrc('hooks/useChatDraftComposer.ts');
   const attachSheetSrc = readSrc('components/chat/TelegramAttachSheetModal.tsx');
   const openChatSrc = readSrc('components/koma/CampusGroupsAndOpenChat.tsx');

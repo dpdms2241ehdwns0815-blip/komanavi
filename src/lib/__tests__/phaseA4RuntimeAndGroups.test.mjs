@@ -267,7 +267,7 @@ test('Persistent clubs do not auto-expire and mergeClubExtras applies schedules,
   );
 
   const richChatSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/RichChatThreadView.tsx'),
+    path.join(repoRoot, 'src/components/RichChatThreadViewContent.tsx'),
     'utf8'
   );
   const richChatLayoutSrc = fs.readFileSync(

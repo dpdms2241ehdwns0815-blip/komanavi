@@ -39,7 +39,7 @@ test('KakaoTalk-style expired chat media state is wired from client fetch 404 to
   const clientSrc = read('src/lib/media/mediaUploadClient.ts');
   const hookSrc = read('src/hooks/useResolvedChatMediaUrls.ts');
   const bubbleSrc = read('src/components/chat/ChatUploadingPhotoBubble.tsx');
-  const threadSrc = read('src/components/RichChatThreadView.tsx') + read('src/components/RichChatMessageItem.tsx');
+  const threadSrc = read('src/components/RichChatThreadViewContent.tsx') + read('src/components/RichChatMessageItem.tsx');
 
   assert.match(read('src/components/RichChatMessageList.tsx'), /<RichChatMessageItem/);
   assert.match(clientSrc, /export function isPrivateChatMediaExpired/);
@@ -93,7 +93,7 @@ test('No Tailwind v3 var(--kn-*)/NN opacity syntax introduced in modified files'
   const files = [
     'src/app/page.tsx',
     'src/components/HomeBoardChapter.tsx',
-    'src/components/RichChatThreadView.tsx',
+    'src/components/RichChatThreadViewContent.tsx',
     'src/components/chat/ChatUploadingPhotoBubble.tsx',
     'src/components/chat/ChatInviteModal.tsx',
     'src/components/chat/TelegramAttachSheetModal.tsx',

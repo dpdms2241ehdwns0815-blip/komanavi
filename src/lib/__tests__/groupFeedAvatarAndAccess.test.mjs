@@ -250,7 +250,7 @@ test('mapRemoteFeedPost preserves likes, bookmarks, and nested reply metadata', 
 });
 
 test('Messages, Groups, and Feed sync reactions, unreads, likes, bookmarks, replies, and post edits', () => {
-  const richChat = readRepoFile('src/components/RichChatThreadView.tsx');
+  const richChat = readRepoFile('src/components/RichChatThreadViewContent.tsx');
   assert.match(richChat, /serverReactionCounts/);
   assert.match(richChat, /table:\s*'message_reactions'/);
 

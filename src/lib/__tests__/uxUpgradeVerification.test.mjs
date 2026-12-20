@@ -248,7 +248,8 @@ test('5. Chronological sorting, KomaTomo 3-day/1-month cooldowns, Release demo i
   );
   assert.deepEqual(sortedThreads.map((t) => t.id), ['newer', 'older']);
 
-  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadViewContent.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/hooks/useRichChatThreadWindow.ts'), 'utf8');
   assert.ok(richChatSrc.includes('scrollThreadToBottom'));
   assert.ok(richChatSrc.includes('useLayoutEffect'));
   assert.ok(richChatSrc.includes('prependAnchorRef'));

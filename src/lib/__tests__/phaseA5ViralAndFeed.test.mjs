@@ -283,7 +283,7 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.ok(universitiesData.includes('export function getDefaultHomeLocationForUniversity'));
   assert.ok(universitiesData.includes("fallbackPrefByRegion") && universitiesData.includes("東京都") && universitiesData.includes("京都府"));
 
-  const chatView = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const chatView = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadViewContent.tsx'), 'utf8');
   assert.equal(chatView.includes("replyPreview: replyTarget?.text || (replyTarget?.fileName ? `[ファイル] ${replyTarget.fileName}` : 'メディア')"), false);
 
   const tutorialOverlay = fs.readFileSync(path.join(repoRoot, 'src/components/TutorialOverlay.tsx'), 'utf8');
@@ -371,7 +371,7 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.equal(notifModalSrc.includes('bg-[#EFF6FF]'), false, 'Notification inbox badges must be monochrome');
   assert.equal(notifModalSrc.includes('bg-[#FEF3C7]'), false, 'Notification inbox badges must be monochrome');
 
-  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
+  const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadViewContent.tsx'), 'utf8');
   const richChatOverlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatThreadOverlays.tsx'), 'utf8');
   assert.ok(richChatSrc.includes('<ChatThreadOverlays'));
   assert.ok(richChatOverlaysSrc.includes('地図アプリで開く') && richChatOverlaysSrc.includes('freeZoom'), 'Meetup map viewer must support zoom & external maps app');

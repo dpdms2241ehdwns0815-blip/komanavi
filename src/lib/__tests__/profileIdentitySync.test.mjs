@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const liveSocial = read('../social/socialInteractionService.ts');
 const shared = read('../../components/koma/komaShared.tsx');
 const messages = read('../../components/MessagesChapter.tsx') + read('../../components/chat/MessagesThreadModal.tsx');
-const chatThread = read('../../components/RichChatThreadView.tsx');
+const chatThread = read('../../components/RichChatThreadViewContent.tsx');
 const campusFeed = read('../../components/koma/CampusInstagramFeed.tsx') + read('../../components/koma/CampusInstagramPostItem.tsx') + read('../../components/koma/InstagramFeedItem.tsx') + read('../../components/koma/CampusInstagramFeedOverlays.tsx') + read('../../components/koma/InstagramPostDetailOverlay.tsx');
 const identityService = read('../komanaviService.ts');
 const workspaceAndRealtimeService = read('../komanavi/workspaceService.ts');
