@@ -145,13 +145,20 @@ test('DM, KomaTomo, Open Chat, and Supabase SQL wire realtime, remote system eve
     path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'),
     'utf8'
   );
+  const groupActionHandlersSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/campusGroupActionHandlers.ts'),
+    'utf8'
+  );
   const openChatRoomHookSrc = fs.readFileSync(
     path.join(repoRoot, 'src/hooks/useCampusGroupRoom.ts'),
     'utf8'
   );
   assert.ok(openChatSrc.includes('useCampusGroupRoom'));
   assert.ok(openChatRoomHookSrc.includes('subscribeCampusGroupRealtime'));
-  assert.ok(openChatSrc.includes('sendCampusGroupSystemEvent'));
+  assert.ok(openChatSrc.includes('createCampusGroupActionHandlers'));
+  assert.ok(openChatSrc.includes('handleLeaveRoom,'));
+  assert.ok(groupActionHandlersSrc.includes('handleLeaveRoom,'));
+  assert.ok(groupActionHandlersSrc.includes('sendCampusGroupSystemEvent'));
   assert.ok(openChatSrc.includes('reconcileOptimisticChatMessages'));
   assert.ok(openChatSrc.includes('computeMessageClusters'));
   assert.ok(openChatRoomHookSrc.includes('handleRetryOpenChatMessage'));

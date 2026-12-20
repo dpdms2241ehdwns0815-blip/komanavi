@@ -7,8 +7,6 @@ import { CampusGroupOverlays } from './CampusGroupOverlays';
 import { CampusGroupDetailModal } from './CampusGroupDetailModal';
 import { CampusGroupCreateModal } from './CampusGroupCreateModal';
 import { CampusGroupChatRoomView } from './CampusGroupChatRoomView';
-import { createCampusGroupActivityHandlers } from './campusGroupActivityHandlers';
-import { createCampusGroupMembershipHandlers } from './campusGroupMembershipHandlers';
 import { createCampusGroupCreationHandlers, GROUP_DEFAULT_COVER } from './campusGroupCreationHandlers';
 import { OpenChatComposer as OpenChatComposerContent } from './OpenChatComposer';
 import type { ChatLightboxItem } from '@/components/chat/ChatPhotoLightbox';
@@ -24,8 +22,6 @@ import {
 import { getChatWallpaperSystemColors } from '@/lib/chatWallpaper';
 import { useReplySwipe } from '@/components/chat/MessageActions';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
-import { Share } from '@capacitor/share';
 import { useDelayedLoading } from '@/hooks/useDelayedLoading';
 import { ChatFloatingDatePill, ChatInlineDateDivider } from '@/components/ChatFloatingDatePill';
 import { prewarmPrivateChatThumbsFromDisk } from '@/lib/media/mediaUploadClient';
@@ -36,22 +32,20 @@ import { sortMessagesChronologically } from '@/lib/threadSort';
 import {
   computeMessageClusters,
   findChatSearchMatchIds,
-  generateClientMessageUuid,
   hasRecentSystemNotice,
   reconcileOptimisticChatMessages,
 } from '@/lib/chatEngine';
-import { createSystemChatEvent } from '@/lib/chatMessageEnvelope';
 import {
   formatChatBubbleTime,
   formatChatDateDividerLabel,
   getChatDateBucketKey,
 } from '@/lib/chatTimestamp';
 import { useChatClockTick, useChatFloatingDate } from '@/lib/useChatFloatingDate';
-import { GROUP_FILTERS, type GroupFilter, applyMannerFeedback, buildDefaultCampusGroups, isDemoCampusGroupId, isGroupAutoArchived, loadCampusGroups, loadClubExtrasMap, mergeClubExtras, saveCampusGroups, saveClubExtrasMap, type CampusGroupCategory, type CampusGroupGenderPolicy, type CampusGroupRoom, type CampusOpenChatMessage, type CircleBadgeTone, type ClubExtrasData, type MannerFeedbackId } from '@/lib/campusGroups';
+import { GROUP_FILTERS, type GroupFilter, buildDefaultCampusGroups, isDemoCampusGroupId, isGroupAutoArchived, loadCampusGroups, loadClubExtrasMap, mergeClubExtras, saveCampusGroups, saveClubExtrasMap, type CampusGroupCategory, type CampusGroupGenderPolicy, type CampusGroupRoom, type CampusOpenChatMessage, type CircleBadgeTone, type ClubExtrasData } from '@/lib/campusGroups';
 import { loadChatWallpaper } from '@/lib/chatWallpaper';
 import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
 import type { KomaProfile, UniversityName } from '@/types/komanavi';
-import { campusGroupError, fetchCampusGroupMessages, fetchCampusGroups, sendCampusGroupSystemEvent, updateCampusGroup, uploadGroupCoverImage } from '@/lib/campusGroupService';
+import { campusGroupError, fetchCampusGroupMessages, fetchCampusGroups, updateCampusGroup } from '@/lib/campusGroupService';
 import { loadCachedGroupRooms, mergeCachedMessageList, readCachedGroupMessagesSync, readCachedGroupRoomsSync, saveCachedGroupMessages, saveCachedGroupRooms } from '@/lib/localChatStore';
 import { supabase } from '@/lib/supabase';
 import { hapticLight } from '@/lib/haptics';
@@ -67,6 +61,7 @@ import { useExpandableSheet } from '@/lib/useSwipeToClose';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { IS_DEMO_SEED_ENABLED, mergeQaDemoById } from '@/data/seedCore';
+import { createCampusGroupActionHandlers } from './campusGroupActionHandlers';
 import {
   computeReadDelayMs,
   computeTypingDelayMs,
@@ -77,7 +72,6 @@ import { ChatSentPhotoThumb, ChatUploadingPhotoBubble } from '@/components/chat/
 import { CHAT_DISPATCH_PHASE_PCT, formatFileSizeLabel, getChatMediaSignedUrl } from '@/lib/chatMediaService';
 import { parseMeetupText } from '@/lib/meetupMessage';
 import { isAndroidNativeApp, saveMediaUrlFile } from '@/lib/nativeFileSaver';
-import { resolvePublicAppOrigin } from '@/lib/appUrl';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const isRemoteGroupUuid = (groupId: string): boolean => UUID_PATTERN.test(groupId);
@@ -1223,189 +1217,6 @@ export function CampusGroupsAndOpenChat({
 
   const canShare = true;
 
-  const performRemoteAction = async (
-    action: Parameters<typeof updateCampusGroup>[0],
-    groupId: string,
-    input: Parameters<typeof updateCampusGroup>[2],
-    onSuccess: () => void,
-    initialExtras?: ClubExtrasData
-  ) => {
-    if (!remoteUserId || savingRef.current) return;
-    savingRef.current = true;
-    setSaving(true);
-    setActionError(null);
-    try {
-      await updateCampusGroup(action, groupId, input);
-      if (action === 'create' && initialExtras && Object.keys(initialExtras).length > 0) {
-        const {
-          joinedOverride: _joinedOverride,
-          deletedOverride: _deletedOverride,
-          myClubProfile: _myClubProfile,
-          ...shareableInitialExtras
-        } = initialExtras;
-        void _joinedOverride;
-        void _deletedOverride;
-        void _myClubProfile;
-        if (Object.keys(shareableInitialExtras).length > 0) {
-          try {
-            await updateCampusGroup('update_extras', groupId, shareableInitialExtras as Record<string, unknown>);
-          } catch {
-            // Non-fatal fallback: client also mirrors shared extras locally below
-          }
-        }
-      }
-      try {
-        const [room] = await fetchCampusGroups(uni, remoteUserId, undefined, groupId);
-        if (room) {
-          const hydratedRoom = initialExtras ? mergeClubExtras(room, initialExtras) : room;
-          setRemoteGroups((previous) => {
-            const exists = previous.some((item) => item.id === groupId);
-            if (action === 'create' || !exists) {
-              return [hydratedRoom, ...previous.filter((item) => item.id !== groupId)];
-            }
-            return previous.map((item) => (item.id === groupId ? hydratedRoom : item));
-          });
-        }
-        if (action === 'send' || action === 'check_in' || action === 'join') {
-          const controller = new AbortController();
-          const freshMessages = await fetchCampusGroupMessages(groupId, remoteUserId, controller.signal);
-          setRemoteMessages({ groupId, messages: freshMessages });
-          setChatError(null);
-        }
-      } catch (error) {
-        setGroupError(campusGroupError(error));
-      }
-      onSuccess();
-      setRefreshKey((key) => key + 1);
-    } catch (error) {
-      const message = campusGroupError(error);
-      if (action === 'create') setFormError(message);
-      else {
-        if (action === 'update_cover') setRoomCoverError(message);
-        setActionError(message);
-        onToast?.(message);
-      }
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
-    }
-  };
-
-  const applyCreateCoverFile = async (file: File) => {
-    setFormError(null);
-    setCoverUploading(true);
-    try {
-      const result = await uploadGroupCoverImage(file, remoteUserId, Boolean(remoteUserId));
-      if (!result.ok) {
-        setFormError(result.error);
-        onToast?.(result.error);
-        return;
-      }
-      setNewCoverImageUrl(result.url);
-    } finally {
-      setCoverUploading(false);
-    }
-  };
-
-  const handleSelectCreateCover = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    void openImagePreview(
-      file,
-      (edited) => applyCreateCoverFile(edited[0]),
-      {
-        title: 'グループ代表画像の調整',
-        defaultAspect: '1:1',
-        allowAspectPresets: ['1:1', '4:3', '16:9', 'original'],
-        defaultMaxSide: 1280,
-      }
-    );
-  };
-
-  const commitRoomCoverFile = async (room: CampusGroupRoom, file: File | null) => {
-    if (!isClubManager(room) || isGroupAutoArchived(room)) {
-      const msg = '代表画像の変更はマネージャーのみ行えます';
-      setRoomCoverError(msg);
-      onToast?.(msg);
-      return;
-    }
-    setRoomCoverError(null);
-    setRoomCoverUploading(true);
-    try {
-      let nextCoverUrl = '';
-      if (file) {
-        const uploaded = await uploadGroupCoverImage(file, remoteUserId, Boolean(remoteUserId));
-        if (!uploaded.ok) {
-          setRoomCoverError(uploaded.error);
-          setActionError(uploaded.error);
-          onToast?.(uploaded.error);
-          return;
-        }
-        nextCoverUrl = uploaded.url;
-      }
-
-      if (remoteUserId && isRemoteGroupUuid(room.id)) {
-        await performRemoteAction(
-          'update_cover',
-          room.id,
-          { cover_image_url: nextCoverUrl },
-          () => {
-            setShowCoverSettings(false);
-            onToast?.(nextCoverUrl ? '代表画像を更新しました' : '代表画像を削除しました');
-          }
-        );
-        return;
-      }
-
-      const next = groups.map((g) =>
-        g.id === room.id ? { ...g, coverImageUrl: nextCoverUrl || null } : g
-      );
-      persistLocalOnly(next);
-      setShowCoverSettings(false);
-      onToast?.(nextCoverUrl ? '代表画像を更新しました' : '代表画像を削除しました');
-    } finally {
-      setRoomCoverUploading(false);
-    }
-  };
-
-  const handleUpdateRoomCover = (room: CampusGroupRoom, file: File | null) => {
-    if (!file) {
-      void commitRoomCoverFile(room, null);
-      return;
-    }
-    void openImagePreview(
-      file,
-      (edited) => commitRoomCoverFile(room, edited[0]),
-      {
-        title: 'グループ代表画像の調整',
-        defaultAspect: '1:1',
-        allowAspectPresets: ['1:1', '4:3', '16:9', 'original'],
-        defaultMaxSide: 1280,
-      }
-    );
-  };
-
-  const handleRateManner = (roomId: string, feedbackId: MannerFeedbackId) => {
-    void hapticLight();
-    if (remoteUserId && isRemoteGroupUuid(roomId)) {
-      void performRemoteAction('rate', roomId, { feedback_code: feedbackId }, () => {
-        setShowMannerPicker(false);
-      });
-      return;
-    }
-    const next = groups.map((g) =>
-      g.id === roomId
-        ? {
-            ...g,
-            ratedByMe: true,
-            hostTrustTemp: applyMannerFeedback(g.hostTrustTemp, feedbackId),
-          }
-        : g
-    );
-    persistLocalOnly(next);
-    setShowMannerPicker(false);
-  };
 
   const myDisplayTag = `${myName.trim() || 'あなた'}（${myFaculty ? myFaculty.slice(0, 3) : '在学生'}${myYear ? myYear.slice(0, 1) : ''}）`;
   const persistLocalOnly = (nextAll: CampusGroupRoom[]) => {
@@ -1413,150 +1224,39 @@ export function CampusGroupsAndOpenChat({
   };
 
   const {
+    performRemoteAction,
+    handleSelectCreateCover,
+    handleUpdateRoomCover,
+    handleRateManner,
     applyJoinClubUpdates,
     handleDirectJoin,
     handleJoinAndOpen,
     handleToggleClubInterest,
-  } = createCampusGroupMembershipHandlers({
-    myName,
-    myFaculty,
-    myYear,
-    myDoodleIdx,
-    myAvatarUrl,
-    remoteUserId,
-    groups,
-    setRemoteOptimisticMsgs,
-    setRemoteGroups,
-    setRefreshKey,
-    setActiveRoomId,
-    setDetailRoomId,
-    updateClubExtras,
-    persistLocalOnly,
-    isClubManager,
-    isRemoteGroupUuid,
-    performRemoteAction,
-    openRoomChat,
-    onToast,
-  });
-  const {
-    handleCreateScheduleOrLightning, handleToggleJoinSchedule, handleToggleEndSchedule,
-    handleCreatePoll, handleVotePoll, handleSaveManagerSettings, handleChangeMemberRole,
-    handleRemoveMember, handleApproveJoinRequest, handleRejectJoinRequest,
-    handleArchiveClub, handleDeleteClub,
-  } = createCampusGroupActivityHandlers({
-    myName, myFaculty, myYear, remoteUserId, readRemoteUserId, uni,
-    localGroups, remoteGroups, remoteMessages, setRemoteMessages, setRemoteGroups,
-    setClubExtrasMap, setRefreshKey, setPendingConfirm, setManagerRoomId,
-    setActiveRoomId, setDetailRoomId, updateClubExtras, persistLocalOnly,
-    isClubManager, isRemoteGroupUuid, onToast,
+    handleCreateScheduleOrLightning,
+    handleToggleJoinSchedule,
+    handleToggleEndSchedule,
+    handleCreatePoll,
+    handleVotePoll,
+    handleSaveManagerSettings,
+    handleChangeMemberRole,
+    handleRemoveMember,
+    handleApproveJoinRequest,
+    handleRejectJoinRequest,
+    handleArchiveClub,
+    handleDeleteClub,
+    requestShareGroupInvite,
+    handleLeaveRoom,
+  } = createCampusGroupActionHandlers({
+    myName, myFaculty, myYear, myDoodleIdx, myAvatarUrl, myDisplayTag,
+    remoteUserId, readRemoteUserId, uni, groups, localGroups, remoteGroups, remoteMessages,
+    setRemoteMessages, setRemoteOptimisticMsgs, setRemoteGroups, setClubExtrasMap, setRefreshKey,
+    setSaving, savingRef, setActionError, setGroupError, setChatError, setFormError,
+    setRoomCoverError, setCoverUploading, setRoomCoverUploading, setNewCoverImageUrl,
+    setShowCoverSettings, setShowMannerPicker, setPendingConfirm, setManagerRoomId,
+    setActiveRoomId, setDetailRoomId, updateClubExtras, persistLocalOnly, isClubManager,
+    isRemoteGroupUuid, openRoomChat, onToast, practice, openImagePreview,
   });
 
-  const shareGroupInviteLink = async (room: CampusGroupRoom) => {
-    const shareUrl = `${resolvePublicAppOrigin()}/?group=${encodeURIComponent(room.id)}`;
-    const shareTitle = `「${room.title}」の招待リンク`;
-    const shareText = `「${room.title}」に参加しませんか？`;
-    if (Capacitor.isNativePlatform()) {
-      try {
-        await Share.share({
-          title: shareTitle,
-          text: shareText,
-          url: shareUrl,
-          dialogTitle: '共有先を選択',
-        });
-        return;
-      } catch {
-        // Fall through to the Web Share API or clipboard if native sharing fails.
-      }
-    }
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ title: shareTitle, text: shareText, url: shareUrl });
-        return;
-      } catch (error) {
-        // Canceling the native share sheet is an expected user action.
-        if (error instanceof Error && error.name === 'AbortError') return;
-      }
-    }
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shareUrl);
-        return;
-      }
-    } catch {
-      // Fallback below
-    }
-    onToast?.(`招待URL: ${shareUrl}`);
-  };
-
-  const requestShareGroupInvite = (room: CampusGroupRoom) => void shareGroupInviteLink(room);
-
-  const handleLeaveRoom = async (roomId: string) => {
-    const targetRoom = groups.find((g) => g.id === roomId);
-    const nick = myName.trim() || targetRoom?.myClubProfile?.nickname || 'あなた';
-    const isRemote = Boolean(remoteUserId && isRemoteGroupUuid(roomId));
-    const leaveEv = createSystemChatEvent({
-      id: isRemote ? generateClientMessageUuid() : `sys_leave_${Date.now()}`,
-      kind: 'leave',
-      actorName: nick,
-    });
-    updateClubExtras(roomId, (prev, base) => ({
-      ...prev,
-      joinedOverride: false,
-      members: (prev.members ?? base.members ?? []).filter((m) => m.name !== nick),
-      extraMessages: isRemote
-        ? prev.extraMessages
-        : [
-            ...(prev.extraMessages ?? []),
-            {
-              id: leaveEv.id,
-              senderName: 'システム',
-              senderMeta: 'グループチャット',
-              text: leaveEv.text,
-              time: leaveEv.time,
-              createdAtIso: leaveEv.createdAtIso,
-              msgType: 'system',
-              sysKind: 'leave',
-              actorName: nick,
-            },
-          ],
-    }));
-    if (isRemote) {
-      // Send the system notice BEFORE leaving while membership check still permits `send`
-      await sendCampusGroupSystemEvent({
-        groupId: roomId,
-        messageId: leaveEv.id,
-        kind: 'leave',
-        actorName: nick,
-        text: leaveEv.text,
-      }).catch(() => false);
-      void performRemoteAction('leave', roomId, undefined, () => {
-        setClubExtrasMap((prev) => {
-          const entry = prev[roomId];
-          if (!entry || entry.joinedOverride === undefined) return prev;
-          const nextEntry = { ...entry };
-          delete nextEntry.joinedOverride;
-          const nextMap = { ...prev, [roomId]: nextEntry };
-          if (!practice) saveClubExtrasMap(uni, nextMap);
-          return nextMap;
-        });
-        setActiveRoomId(null);
-        setDetailRoomId(null);
-      });
-      return;
-    }
-    const next = groups.map((g) =>
-      g.id === roomId
-        ? {
-            ...g,
-            joined: false,
-            memberNames: g.memberNames.filter((m) => m !== myDisplayTag && !m.startsWith(`${nick}（`)),
-          }
-        : g
-    );
-    persistLocalOnly(next);
-    setActiveRoomId(null);
-    setDetailRoomId(null);
-  };
 
   const getOpenChatReplyPreview = (target?: CampusOpenChatMessage | null): string | undefined => {
     if (!target) return undefined;
