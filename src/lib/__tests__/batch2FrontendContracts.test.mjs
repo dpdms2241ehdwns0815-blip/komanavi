@@ -20,7 +20,7 @@ function walkFiles(dir) {
 test('[Batch2-Auth] Onboarding resolves latest uid via getUser(), uploads data: avatar before upsert/identity save, and limits nickname to 12 chars', () => {
   const pageSrc = readSrc('app/page.tsx') + readSrc('components/home/HomePageContent.tsx');
   const authHookSrc = readSrc('hooks/useAuthSession.ts');
-  const onboardingSrc = ['OnboardingView.tsx', 'OnboardingStepRenderer.tsx']
+  const onboardingSrc = ['OnboardingView.tsx', 'OnboardingStepRenderer.tsx', 'OnboardingOverlayModals.tsx']
     .map((file) => readSrc(`components/${file}`))
     .join('\n');
   const serviceSrc = readSrc('lib/komanaviService.ts');

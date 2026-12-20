@@ -63,7 +63,9 @@ test('AppPermissionsPlugin and OnboardingView Step 4 auto-request all required s
   assert.match(plugin, /public void requestPermission\(/);
   assert.match(plugin, /public void openAppSettings\(/);
 
-  const onboarding = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
+  const onboarding =
+    fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8') +
+    fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingOverlayModals.tsx'), 'utf8');
   assert.match(onboarding, /requestAllSignupPermissions\(\)/);
   for (const key of ["key: 'push'", "key: 'storage'", "key: 'location'", "key: 'camera'", "key: 'microphone'"]) {
     assert.ok(onboarding.includes(key), `OnboardingView Step 4 must expose ${key}`);
