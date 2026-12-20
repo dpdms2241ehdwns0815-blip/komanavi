@@ -733,7 +733,8 @@ test('KomaTomo chrome forwarding and touch lockup guards stay intact', () => {
   const ttImport = fs.readFileSync(new URL('../../components/TimetableImportModal.tsx', import.meta.url), 'utf8');
   assert.match(ttImport, /onLostPointerCapture=\{\(e\) => finishHeaderDrag\(e, true\)\}/);
 
-  const homeBoard = fs.readFileSync(new URL('../../components/HomeBoardChapter.tsx', import.meta.url), 'utf8');
+  const homeBoard = fs.readFileSync(new URL('../../components/HomeBoardChapter.tsx', import.meta.url), 'utf8')
+    + fs.readFileSync(new URL('../../components/home/HomeBoardChapterMainView.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(homeBoard, /\btouch-pan-x\b(?!\s+touch-pan-y)/);
   assert.match(homeBoard, /ref=\{setHomeRootRef\}/);
   assert.match(homeBoard, /ref=\{homeScrollRef\}/);

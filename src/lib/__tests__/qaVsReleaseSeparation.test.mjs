@@ -372,7 +372,8 @@ test('Home board layout swap: top 最近訪問 fallback + bottom 公式ボード
     ['カフェ巡り部', '就活・院試', '何でも板']
   );
 
-  const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const homeSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeBoardChapterMainView.tsx'), 'utf8');
   const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardFeedSection.tsx'), 'utf8');
   assert.ok(homeSrc.includes("useState<'official' | 'favorite'>('official')"));
   assert.ok(homeSrc.includes('DEFAULT_RECENT_FALLBACK_BOARDS'));

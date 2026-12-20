@@ -32,7 +32,6 @@ import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { useProgressiveList, useVirtualListWindow } from '@/hooks/useProgressiveList';
 import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
 import {
-  DEFAULT_RECENT_FALLBACK_BOARDS,
   HIDDEN_OFFICIAL_DIRECTORY_BOARDS,
   recordRecentBoardVisit,
   removeRecentBoardEntry,
@@ -71,22 +70,14 @@ import {
   type MiniBoardApplicationRecord,
   type MiniBoardMetaRecord,
 } from '@/lib/miniBoardSystem';
-import { AppIcon } from '@/components/AppIcon';
 import {
   BoardDetailImageGallery,
   BoardImageLightboxModal,
 } from '@/components/BoardMediaComponents';
-import { AppHeader } from '@/components/ui/AppHeader';
-import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { useDelayedLoading } from '@/hooks/useDelayedLoading';
-import { UserAvatar } from '@/components/UserAvatar';
 import type { AccountRoleMode, BoardDirectoryItem, BoardPostImage, NoticeItem, PostComment, PostItem, TimetableCourse, UniversityName } from '@/types/komanavi';
-import { HeaderPill } from '@/components/ui/AppHeader';
-import { HomeSearchOverlay } from '@/components/HomeSearchOverlay';
-import { HomeBoardFeedSection } from '@/components/HomeBoardFeedSection';
 import { useHomeBoardComposer } from '@/components/home/useHomeBoardComposer';
-import { ProvisionalUpgradeBanner } from '@/components/AcJpUpgradeModal';
-import { cleanSearchInput } from '@/lib/searchInput';
+import { HomeBoardChapterMainView } from '@/components/home/HomeBoardChapterMainView';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import type { ProvisionalStatus, VerificationTier } from '@/types/komanavi';
 
@@ -1291,264 +1282,74 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         style={homePull.contentStyle}
         className={`relative z-10 flex-1 min-h-0 flex flex-col overflow-hidden ${homePull.contentClassName}`}
       >
-      <AppHeader
-        variant="canvas"
-        className="!static shrink-0"
-        left={<span className="kn-chapter-title min-w-0 truncate">{props.uni}</span>}
-        right={
-          <>
-            <HeaderPill
-              onClick={props.onOpenRank}
-            >
-              <span>{rankBadge.communityLabel}</span>
-            </HeaderPill>
-            {props.onOpenNotifications && (
-              <button
-                type="button"
-                onClick={props.onOpenNotifications}
-                aria-label="通知ボックス"
-                className="kn-home-disc relative w-[38px] h-[38px] rounded-full before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 hover:bg-[var(--kn-surface-hover)] flex items-center justify-center text-[var(--kn-text-primary)] transition-colors smooth-tap"
-              >
-                <AppIcon name="bellOutline" className="w-5 h-5" />
-                {(props.unreadNotificationsCount ?? 0) > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F04452] text-white ring-2 ring-white font-num text-[11px] leading-none font-bold flex items-center justify-center">
-                    {props.unreadNotificationsCount}
-                  </span>
-                )}
-              </button>
-            )}
-            <button onClick={props.onOpenMyPage} aria-label="マイページ" className="w-[38px] h-[38px] rounded-full overflow-hidden smooth-tap flex items-center justify-center shrink-0">
-              <UserAvatar doodleIdx={props.doodleIdx} customPhotoUrl={props.customPhotoUrl} sizeClass="w-full h-full" />
-            </button>
-          </>
-        }
-      />
-      {searchOpen && <HomeSearchOverlay
-        query={searchQuery}
-        uni={props.uni}
-        boards={searchableBoards}
-        posts={searchablePosts}
-        courses={props.courseCatalog}
-        now={liveNowMs}
-        onQueryChange={setSearchQuery}
-        onClose={closeHomeSearch}
-        onOpenBoard={(name) => { closeHomeSearch(); openBoardRoom(name); }}
-        onOpenPost={(post) => { closeHomeSearch(); void openPostWithGuestMetering(post); }}
-        onOpenCourse={(course) => {
-          closeHomeSearch();
-          if (props.onOpenCourseDetailFromSearch) props.onOpenCourseDetailFromSearch(course);
-          else props.onOpenCourseSearch?.(course.title);
-        }}
-        onOpenProfessor={(profName) => {
-          closeHomeSearch();
-          if (props.onOpenProfessorFromSearch) props.onOpenProfessorFromSearch(profName);
-          else props.onOpenCourseSearch?.(profName);
-        }}
-        onCreateBoard={(name) => {
-          if (requireAuthForGuest('ミニ板の作成には在学生認証が必要です。', '在学生認証が必要です')) return;
-          setMiniBoardInitialName(name);
-          closeHomeSearch();
-          setShowMiniModal(true);
-        }}
-      />}
-
-      <div
-        ref={homeScrollRef}
-        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar pb-4"
-      >
-      {props.accountRoleMode === 'obog' && (
-        <div className="mx-3.5 mt-2 px-4 py-2.5 kn-section-card flex items-center justify-between gap-2 text-[12px]">
-          <span className="font-bold text-[var(--kn-text-primary)] inline-flex items-center gap-1.5">
-            <AppIcon name="gradCap" className="w-3.5 h-3.5 text-[var(--kn-text-primary)]" />
-            <span>OB・OG モード</span>
-          </span>
-          <span className="text-[var(--kn-text-secondary)] truncate">キャリア相談専用</span>
-        </div>
-      )}
-
-      {/* Unified Search + Course/Professor Entry + Horizontal Board Launcher */}
-      <div className="mx-3.5 mt-2 mb-3.5 kn-section-card p-3.5 space-y-1">
-        <div className="relative">
-          <AppIcon
-            name="searchOutline"
-            className="w-4 h-4 text-[var(--kn-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-          />
-          <input
-            type="search"
-            name="komanavi-board-search"
-            autoComplete="new-password"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            value={searchQuery}
-            onClick={() => setSearchOpen(true)}
-            onFocus={(e) => {
-              if (e.currentTarget.value.trim() && cleanSearchInput(e.currentTarget.value) === '') setSearchQuery('');
-              e.currentTarget.blur();
-              if (Date.now() < searchCloseCooldownUntilRef.current) return;
-              setSearchOpen(true);
-            }}
-            onChange={(e) => {
-              setSearchQuery(cleanSearchInput(e.target.value));
-              setHotPage(1);
-            }}
-            placeholder="掲示板・投稿・講義・先生を検索"
-            className="kn-input w-full h-[46px] pl-10 pr-9"
-          />
-          {searchQuery && (
-            <button
-              aria-label="検索をクリア"
-              onClick={() => {
-                setSearchQuery('');
-                setHotPage(1);
-              }}
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center"
-            >
-              <AppIcon name="close" className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-        {!props.isGuest && props.verificationTier === 'provisional_freshman' && props.onOpenAcJpUpgrade && (
-          <ProvisionalUpgradeBanner
-            provisionalStatus={props.provisionalStatus}
-            readOnly={props.provisionalReadOnly}
-            onClick={() => props.onOpenAcJpUpgrade?.()}
-          />
-        )}
-        {props.onOpenCourseSearch && (
-          <button
-            type="button"
-            data-tutorial-target="tutorial-course-search"
-            onClick={() => props.onOpenCourseSearch?.('')}
-            className="w-full px-1 py-3 rounded-[var(--kn-radius-xs)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-between text-[13px] transition-colors smooth-tap"
-          >
-            <span className="font-semibold text-[var(--kn-text-primary)] truncate inline-flex items-center gap-2">
-              <span aria-hidden="true" className="text-[15px] leading-none shrink-0 native-emoji">📖</span>
-              <span className="truncate">講義・先生・授業評価を探す</span>
-            </span>
-            <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
-          </button>
-        )}
-
-        {/* Horizontal Recent Board Launcher ('最近訪問', fallback to default primary boards when empty) */}
-        <div
-          ref={boardChipScrollRef}
-          data-no-chapter-swipe="strict"
-          onTouchStart={() => { hStripDidDragRef.current = false; }}
-          onPointerDown={startHScrollDrag}
-          onPointerMove={moveHScrollDrag}
-          onPointerUp={endHScrollDrag}
-          onPointerCancel={endHScrollDrag}
-          onPointerLeave={endHScrollDrag}
-          onLostPointerCapture={endHScrollDrag}
-          data-no-sheet-drag="true"
-          onClickCapture={(e) => {
-            if (hStripDidDragRef.current) {
-              e.preventDefault();
-              e.stopPropagation();
-              hStripDidDragRef.current = false;
-            }
-          }}
-          style={{ WebkitOverflowScrolling: 'touch' }}
-          className="-mx-3.5 px-3.5 flex items-center gap-2 overflow-x-auto overscroll-x-contain no-scrollbar touch-pan-x touch-pan-y cursor-grab active:cursor-grabbing"
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setHotCategory('話題');
-              goToHotPage(1);
-            }}
-            className="kn-control px-4 py-2 bg-[var(--kn-brand)] text-[13px] font-bold shrink-0 text-[var(--kn-brand-ink)] whitespace-nowrap smooth-tap"
-          >
-            話題
-          </button>
-          {topRecentBoardItems.length === 0 ? (
-            DEFAULT_RECENT_FALLBACK_BOARDS.filter((boardName) => boardName !== '話題').map((boardName) => (
-              <button
-                key={boardName}
-                type="button"
-                data-tutorial-target={boardName === '履修・過去問' ? 'tutorial-board-chip' : undefined}
-                onClick={() => openBoardRoom(boardName)}
-                className="kn-control px-3.5 py-2 text-[13px] font-medium shrink-0 bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap whitespace-nowrap"
-              >
-                {boardName}
-              </button>
-            ))
-          ) : (
-            topRecentBoardItems.filter((b) => b.name !== '話題').map((b) => {
-              const isPinned = pinnedRecentSet.has(b.name);
-              const pinHandlers = getRecentPinHandlers(b.name, true);
-              return (
-                <button
-                  key={b.id}
-                  type="button"
-                  data-tutorial-target={b.name === '履修・過去問' ? 'tutorial-board-chip' : undefined}
-                  {...pinHandlers}
-                  onClick={() => {
-                    if (recentBoardLongPressedRef.current) {
-                      recentBoardLongPressedRef.current = false;
-                      return;
-                    }
-                    openBoardRoom(b.name);
-                  }}
-                  className={`kn-control px-3.5 py-2 text-[13px] shrink-0 inline-flex items-center gap-1.5 transition-colors smooth-tap whitespace-nowrap ${
-                    isPinned
-                      ? 'bg-[var(--kn-surface)] font-bold text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
-                      : 'bg-[var(--kn-surface-subtle)] font-medium text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
-                  }`}
-                >
-                  {isPinned && (
-                    <svg className="w-3 h-3 text-[var(--kn-brand)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M12 17v5" />
-                      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
-                    </svg>
-                  )}
-                  <span>{b.name}</span>
-                </button>
-              );
-            })
-          )}
-        </div>
-      </div>
-
-      <HomeBoardFeedSection
+      <HomeBoardChapterMainView
         props={props}
-        drawerTab={drawerTab}
-        setDrawerTab={setDrawerTab}
-        drawerOpen={drawerOpen}
-        setDrawerOpen={setDrawerOpen}
-        favoriteDirectoryItems={favoriteDirectoryItems}
-        officialDirectoryItems={officialDirectoryItems}
-        openCreateMiniBoardModal={openCreateMiniBoardModal}
-        renderBoardDirectoryCell={renderBoardDirectoryCell}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
+        searchOpen={searchOpen}
+        setSearchOpen={setSearchOpen}
+        searchCloseCooldownUntilRef={searchCloseCooldownUntilRef}
+        closeHomeSearch={closeHomeSearch}
+        searchableBoards={searchableBoards}
+        searchablePosts={searchablePosts}
+        rankBadge={rankBadge}
         liveNowMs={liveNowMs}
-        noticeScrollRef={noticeScrollRef}
+        openBoardRoom={openBoardRoom}
+        openPostWithGuestMetering={openPostWithGuestMetering}
+        requireAuthForGuest={requireAuthForGuest}
+        setMiniBoardInitialName={setMiniBoardInitialName}
+        setShowMiniModal={setShowMiniModal}
+        homeScrollRef={homeScrollRef}
+        boardChipScrollRef={boardChipScrollRef}
         hStripDidDragRef={hStripDidDragRef}
         startHScrollDrag={startHScrollDrag}
         moveHScrollDrag={moveHScrollDrag}
         endHScrollDrag={endHScrollDrag}
-        setActiveNotice={setActiveNotice}
-        setNoticeFilterTab={setNoticeFilterTab}
-        setAllNoticesOpen={setAllNoticesOpen}
-        setBlockedManagerOpen={setBlockedManagerOpen}
-        hotSectionTopRef={hotSectionTopRef}
-        hotCategory={hotCategory}
+        topRecentBoardItems={topRecentBoardItems}
+        pinnedRecentSet={pinnedRecentSet}
+        recentBoardLongPressedRef={recentBoardLongPressedRef}
+        getRecentPinHandlers={getRecentPinHandlers}
         setHotCategory={setHotCategory}
         goToHotPage={goToHotPage}
-        activeCourseTagFilter={activeCourseTagFilter}
-        setActiveCourseTagFilter={setActiveCourseTagFilter}
         setHotPage={setHotPage}
-        pagedHotPosts={pagedHotPosts}
-        homeRefreshing={homePull.refreshing}
-        showHomeFeedSkeleton={showHomeFeedSkeleton}
-        renderPostCard={renderPostCard}
-        hotTotalPages={hotTotalPages}
-        clampedHotPage={clampedHotPage}
-        hiddenCount={hiddenCount}
-        getHomeNoticeDisplayRank={getHomeNoticeDisplayRank}
-        resolveNoticeSpotEmoji={resolveNoticeSpotEmoji}
+        feedProps={{
+          props,
+          drawerTab,
+          setDrawerTab,
+          drawerOpen,
+          setDrawerOpen,
+          favoriteDirectoryItems,
+          officialDirectoryItems,
+          openCreateMiniBoardModal,
+          renderBoardDirectoryCell,
+          liveNowMs,
+          noticeScrollRef,
+          hStripDidDragRef,
+          startHScrollDrag,
+          moveHScrollDrag,
+          endHScrollDrag,
+          setActiveNotice,
+          setNoticeFilterTab,
+          setAllNoticesOpen,
+          setBlockedManagerOpen,
+          hotSectionTopRef,
+          hotCategory,
+          setHotCategory,
+          goToHotPage,
+          activeCourseTagFilter,
+          setActiveCourseTagFilter,
+          setHotPage,
+          pagedHotPosts,
+          homeRefreshing: homePull.refreshing,
+          showHomeFeedSkeleton,
+          renderPostCard,
+          hotTotalPages,
+          clampedHotPage,
+          hiddenCount,
+          getHomeNoticeDisplayRank,
+          resolveNoticeSpotEmoji,
+        }}
       />
-      </div>
     </div>
 
     <BoardOverlays values={{
