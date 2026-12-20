@@ -1,0 +1,356 @@
+'use client';
+
+import type { Dispatch, SetStateAction } from 'react';
+import { AppIcon } from '@/components/AppIcon';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import type { PendingTransitFavoriteDraft } from '@/components/TransitFavoriteConfirmModal';
+import type { useExpandableSheet } from '@/lib/useSwipeToClose';
+import { getExpandableSheetFrameClass, getExpandableSheetOverlayClass } from '@/lib/useSwipeToClose';
+import {
+  normalizeTransitLineKey,
+  openOfficialYahooTransitUrl,
+  type TransitDelayReportStatus,
+  type TransitLineDelaySummary,
+} from '@/lib/transitDelayReport';
+import type { CampusMapData, CampusName, UniversityName } from '@/types/komanavi';
+import type { ExternalTravelMode } from '@/lib/externalMapLinks';
+
+type TransitSheetChapterProps = {
+  uni: UniversityName;
+  favoriteStations?: string[];
+  favoriteLines?: string[];
+  onToggleFavoriteStation?: (station: string) => void;
+  onToggleFavoriteLine?: (line: string) => void;
+  onAddCustomTransitFavorite?: (kind: 'station' | 'line', value: string) => void;
+};
+
+interface MapChapterTransitSheetProps {
+  stationModalOpen: boolean;
+  stationSheet: ReturnType<typeof useExpandableSheet>;
+  cInfo: CampusMapData | undefined;
+  props: TransitSheetChapterProps;
+  activeKey: CampusName | string;
+  cInfoStations: string[];
+  cInfoLines: string[];
+  externalTravelMode: ExternalTravelMode;
+  setExternalTravelMode: (mode: ExternalTravelMode) => void;
+  openGoogleMapsDirections: (target: {
+    lat?: number | null;
+    lng?: number | null;
+    label?: string | null;
+    placeId?: string | null;
+    travelMode?: ExternalTravelMode;
+  }) => void;
+  yahooAreaCode: number;
+  delayFeedback: string | null;
+  delaySummaries: Record<string, TransitLineDelaySummary>;
+  reportingLineKey: string | null;
+  handleReportLineStatus: (lineName: string, status: TransitDelayReportStatus) => Promise<void>;
+  customLineInput: string;
+  setCustomLineInput: Dispatch<SetStateAction<string>>;
+  setPendingTransitAdd: Dispatch<SetStateAction<PendingTransitFavoriteDraft | null>>;
+  onRequestStationFavorite: (station: string) => void;
+  onRequestLineFavorite: (line: string) => void;
+}
+
+export function MapChapterTransitSheet({
+  stationModalOpen,
+  stationSheet,
+  cInfo,
+  props,
+  activeKey,
+  cInfoStations,
+  cInfoLines,
+  externalTravelMode,
+  setExternalTravelMode,
+  openGoogleMapsDirections,
+  yahooAreaCode,
+  delayFeedback,
+  delaySummaries,
+  reportingLineKey,
+  handleReportLineStatus,
+  customLineInput,
+  setCustomLineInput,
+  setPendingTransitAdd,
+  onRequestStationFavorite,
+  onRequestLineFavorite,
+}: MapChapterTransitSheetProps) {
+  return (
+    <>
+      {/* Campus Stations & Favorite Lines Expandable Sheet */}
+      {stationModalOpen && cInfo && (
+        <ModalPortal>
+          <div ref={stationSheet.overlayRef} className={getExpandableSheetOverlayClass(stationSheet.isFullscreen, 'z-50')}>
+            <div onClick={stationSheet.animateClose} className="absolute inset-0 bg-black/35 anim-fade" />
+            <div
+              ref={stationSheet.sheetRef}
+              {...stationSheet.bodyHandlers}
+              className={getExpandableSheetFrameClass(stationSheet.isFullscreen, stationSheet.hasSheetInteracted, 'h-[76dvh]')}
+            >
+              <div
+                ref={stationSheet.headerDragZoneRef}
+                {...stationSheet.headerHandlers}
+                className="px-4 pt-3 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
+              >
+                <SheetGrabberBar grabberProps={stationSheet.grabberProps} isFullscreen={stationSheet.isFullscreen} />
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate">
+                      {activeKey}の利用駅・路線
+                    </h3>
+                    <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
+                      ★登録で遅延時に通知
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={stationSheet.animateClose}
+                    aria-label="閉じる"
+                    className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
+                  >
+                    <AppIcon name="close" className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div ref={stationSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 safe-sheet-pb space-y-4">
+                <div className="p-3 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">
+                        {props.uni} {activeKey}
+                      </div>
+                      <div className="text-[11px] text-[var(--kn-text-secondary)] truncate">
+                        最寄り: {cInfo.station}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-0.5 bg-[var(--kn-surface)] p-0.5 rounded-lg border border-[var(--kn-border-subtle)] shrink-0">
+                      {(['walking', 'transit'] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setExternalTravelMode(mode)}
+                          className={`px-2 py-1 rounded-md text-[11px] font-bold smooth-tap ${
+                            externalTravelMode === mode
+                              ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                              : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                          }`}
+                        >
+                          {mode === 'walking' ? '徒歩' : '電車'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openGoogleMapsDirections({
+                          lat: cInfo.center[0],
+                          lng: cInfo.center[1],
+                          label: `${props.uni} ${activeKey}`,
+                          travelMode: externalTravelMode,
+                        })
+                      }
+                      className="py-2 px-2.5 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
+                    >
+                      <AppIcon name="externalLink" className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">キャンパス経路案内</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openGoogleMapsDirections({
+                          label: cInfo.station.endsWith('駅') ? cInfo.station : `${cInfo.station}駅`,
+                          travelMode: externalTravelMode,
+                        })
+                      }
+                      className="py-2 px-2.5 rounded-xl bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
+                    >
+                      <AppIcon name="train" className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">駅へ経路案内</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-[12px] font-bold text-[var(--kn-text-primary)] flex items-center gap-1">
+                    <AppIcon name="pin" className="w-3.5 h-3.5 text-[var(--kn-text-primary)]" />
+                    <span>利用駅（全{cInfoStations.length}駅）</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {cInfoStations.map((st) => {
+                      const isFav = props.favoriteStations?.includes(st) ?? false;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => {
+                            if (isFav) {
+                              props.onToggleFavoriteStation?.(st);
+                            } else {
+                              onRequestStationFavorite(st);
+                            }
+                          }}
+                          className={`px-2.5 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1 ${
+                            isFav
+                              ? 'kn-transit-star'
+                              : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
+                          }`}
+                        >
+                          <AppIcon name="star" className={`w-3 h-3 ${isFav ? 'text-current' : 'text-[var(--kn-text-muted)]'}`} />
+                          <span>{st}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[12px] font-bold text-[var(--kn-text-primary)] flex items-center gap-1 min-w-0">
+                      <AppIcon name="train" className="w-3.5 h-3.5 text-[var(--kn-text-primary)] shrink-0" />
+                      <span className="truncate">対象路線 · 遅延報告</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openOfficialYahooTransitUrl(
+                          props.favoriteLines?.[0] ?? cInfoLines[0] ?? null,
+                          yahooAreaCode
+                        )
+                      }
+                      className="px-2.5 py-1 kn-control bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold shrink-0 kn-press whitespace-nowrap"
+                    >
+                      運行状況を見る ↗
+                    </button>
+                  </div>
+
+                  {delayFeedback && (
+                    <div
+                      role="status"
+                      className="px-3 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[12px] font-semibold text-[var(--kn-text-primary)]"
+                    >
+                      {delayFeedback}
+                    </div>
+                  )}
+
+                  <div className="space-y-2">
+                    {Array.from(new Set([...(props.favoriteLines ?? []), ...cInfoLines])).map((line) => {
+                      const isFav = props.favoriteLines?.includes(line) ?? false;
+                      const lineKey = normalizeTransitLineKey(line);
+                      const summary = delaySummaries[lineKey];
+                      const isDelayed = Boolean(summary?.isDelayed);
+                      const isBusy = reportingLineKey === lineKey;
+                      return (
+                        <div
+                          key={line}
+                          className="p-2.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] space-y-2 min-w-0"
+                        >
+                          <div className="flex items-center justify-between gap-2 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isFav) {
+                                  props.onToggleFavoriteLine?.(line);
+                                } else {
+                                  onRequestLineFavorite(line);
+                                }
+                              }}
+                              className="min-w-0 flex items-center gap-1.5 text-left smooth-tap"
+                            >
+                              <AppIcon
+                                name="star"
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  isFav ? 'text-[#F59E0B]' : 'text-[var(--kn-text-muted)]'
+                                }`}
+                              />
+                              <span className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">
+                                {line}
+                              </span>
+                            </button>
+                            {isDelayed && summary?.badgeLabel && (
+                              <span className="px-2 py-0.5 kn-tag bg-[#F04452] text-[#FFFFFF] font-num shrink-0 whitespace-nowrap">
+                                {summary.badgeLabel}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openOfficialYahooTransitUrl(line, yahooAreaCode)}
+                              className="px-2.5 py-1.5 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-semibold text-[var(--kn-text-primary)] kn-press whitespace-nowrap"
+                            >
+                              運行状況を見る ↗
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleReportLineStatus(line, 'delayed')}
+                              className="px-2.5 py-1.5 kn-control bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold disabled:opacity-50 kn-press whitespace-nowrap"
+                            >
+                              {isBusy ? '送信中...' : '遅延を報告'}
+                            </button>
+                            {isDelayed && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleReportLineStatus(line, 'resumed')}
+                                className="px-2.5 py-1.5 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-strong)] text-[11px] font-bold text-[var(--kn-text-primary)] disabled:opacity-50 kn-press whitespace-nowrap"
+                              >
+                                運転再開を報告
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {props.onAddCustomTransitFavorite && (
+                  <div className="pt-2.5 border-t border-[var(--kn-border-subtle)] space-y-1.5">
+                    <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">お気に入りの駅・路線を追加</div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={customLineInput}
+                        onChange={(e) => setCustomLineInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key !== 'Enter') return;
+                          e.preventDefault();
+                          const clean = customLineInput.trim();
+                          if (!clean) return;
+                          setPendingTransitAdd({
+                            kind: clean.endsWith('駅') ? 'station' : 'line',
+                            value: clean,
+                          });
+                        }}
+                        placeholder="駅・路線名"
+                        className="flex-1 bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] kn-control px-3.5 py-2 text-[12px] text-[var(--kn-text-primary)] focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const clean = customLineInput.trim();
+                          if (!clean) return;
+                          setPendingTransitAdd({
+                            kind: clean.endsWith('駅') ? 'station' : 'line',
+                            value: clean,
+                          });
+                        }}
+                        className="px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 kn-press"
+                      >
+                        追加
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+    </>
+    );
+}
