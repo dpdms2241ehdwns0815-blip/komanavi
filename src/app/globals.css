@@ -75,10 +75,29 @@
   --kn-brand: #2563EB;
   --kn-brand-hover: #2272EB;
   --kn-brand-ink: #FFFFFF;
+  /* Use the base brand color so white bubble text keeps its contrast in KomaTomo. */
+  --kn-chat-accent: var(--kn-brand);
+  --kn-chat-highlight: #FFE066;
+  --kn-chat-photo-tint: rgba(255, 255, 255, 0.22);
+  --kn-chat-media-scrim: rgba(25, 31, 40, 0.25);
 
   --kn-status-success: #027648;
   --kn-status-warning: #E45600;
   --kn-status-danger: #D22030;
+  --kn-scrim: rgba(25, 31, 40, 0.36);
+
+  --kn-badge-blue-bg: #E8F3FF;
+  --kn-badge-blue-ink: #1B64DA;
+  --kn-badge-yellow-bg: #FFF7DA;
+  --kn-badge-yellow-ink: #5C4300;
+  --kn-badge-green-bg: #E8FAF0;
+  --kn-badge-green-ink: #027A48;
+  --kn-badge-pink-bg: #FFEBEF;
+  --kn-badge-pink-ink: #C91D3A;
+  --kn-badge-purple-bg: #F4EEFF;
+  --kn-badge-purple-ink: #6E34B8;
+  --kn-badge-amber-bg: #FFF1E0;
+  --kn-badge-amber-ink: #8A4500;
 
   --kn-radius-xs: 12px;
   --kn-radius-sm: 12px;
@@ -752,13 +771,13 @@ html, body, body *:not(.kn-logo-title):not(.kn-logo-title *) {
 }
 
 /* Tone and shape stay independent. Some actions also use these color pairs. */
-.crayon-blue-badge { background-color: #E8F3FF; color: #1B64DA; }
-.crayon-yellow-badge { background-color: #FFF7DA; color: #5C4300; }
-.crayon-green-badge { background-color: #E8FAF0; color: #027A48; }
-.crayon-pink-badge { background-color: #FFEBEF; color: #C91D3A; }
-.crayon-purple-badge { background-color: #F4EEFF; color: #6E34B8; }
-.crayon-amber-badge { background-color: #FFF1E0; color: #8A4500; }
-.crayon-neutral-badge { background-color: #F2F4F6; color: #4E5968; }
+.crayon-blue-badge { background-color: var(--kn-badge-blue-bg); color: var(--kn-badge-blue-ink); }
+.crayon-yellow-badge { background-color: var(--kn-badge-yellow-bg); color: var(--kn-badge-yellow-ink); }
+.crayon-green-badge { background-color: var(--kn-badge-green-bg); color: var(--kn-badge-green-ink); }
+.crayon-pink-badge { background-color: var(--kn-badge-pink-bg); color: var(--kn-badge-pink-ink); }
+.crayon-purple-badge { background-color: var(--kn-badge-purple-bg); color: var(--kn-badge-purple-ink); }
+.crayon-amber-badge { background-color: var(--kn-badge-amber-bg); color: var(--kn-badge-amber-ink); }
+.crayon-neutral-badge { background-color: var(--kn-surface-subtle); color: var(--kn-text-secondary); }
 .crayon-deepblue-badge { background-color: #D6E7FF; color: #1344A0; }
 
 .kn-tag,
@@ -787,6 +806,10 @@ html, body, body *:not(.kn-logo-title):not(.kn-logo-title *) {
 }
 
 .kn-chat-paper-bg { background-color: var(--kn-surface); }
+.kn-chat-header {
+  background: var(--kn-surface);
+  background: color-mix(in srgb, var(--kn-surface) 90%, transparent);
+}
 .kn-chat-grid-bg, .crayon-chat-blue-bg { background-color: var(--kn-bg); }
 
 /* Editorial monochrome styling for Leaflet map panes */
@@ -1782,7 +1805,7 @@ input[type=checkbox][role=switch]:checked + span { background-color: var(--kn-sw
 
 /* Unified overlay scrim & right-side drawer layer tokens */
 .kn-overlay-scrim {
-  background-color: rgba(25, 31, 40, 0.36);
+  background-color: var(--kn-scrim);
 }
 .kn-koma-menu-backdrop {
   background-color: rgba(25, 31, 40, 0.36);
@@ -1819,13 +1842,44 @@ input[type=checkbox][role=switch]:checked + span { background-color: var(--kn-sw
 [data-reply-bubble] .whitespace-pre-wrap { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 
 .kn-dragging-drawer { opacity:1!important; transition:none!important; }
-.kn-chat-grid-bg { --paper:#f6f9fc; --grid:#8399ac1c; --peer:#fff; background-color:var(--paper); background-image:linear-gradient(to right,var(--grid) 1px,transparent 1px),linear-gradient(to bottom,var(--grid) 1px,transparent 1px); background-size:22px 22px; }
-[data-paper=sky] { --paper:#e5f1fc; --peer:#fafdff; background-image:linear-gradient(160deg,#cfe5fa,transparent 70%); background-size:100% 100%; }
-[data-paper=mint] { --paper:#e3f3ed; --peer:#f8fffc; background-image:radial-gradient(#72998638 .9px,transparent 1px); background-size:16px 16px; }
-[data-paper=cream] { --paper:#faf2e6; --peer:#fffdf7; --grid:#b796631c; }
-[data-paper=plain] { --paper:var(--kn-surface); --peer:var(--kn-bg); background-image:none; }
-[data-paper=photo] { --peer:#fffffff2; background:transparent; }
-.kn-chat-grid-bg .kn-chat-peer { background-color:var(--peer)!important; color:var(--kn-text-primary); }
+.kn-chat-grid-bg {
+  --kn-wallpaper-surface: #F6F9FC;
+  --kn-wallpaper-pattern: #8399AC1C;
+  --kn-wallpaper-peer: var(--kn-surface-elevated);
+  background-color: var(--kn-wallpaper-surface);
+  background-image: linear-gradient(to right, var(--kn-wallpaper-pattern) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--kn-wallpaper-pattern) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+[data-paper=sky] {
+  --kn-wallpaper-surface: #E5F1FC;
+  --kn-wallpaper-pattern: #CFE5FA;
+  --kn-wallpaper-peer: #FAFDFF;
+  background-image: linear-gradient(160deg, var(--kn-wallpaper-pattern), transparent 70%);
+  background-size: 100% 100%;
+}
+[data-paper=mint] {
+  --kn-wallpaper-surface: #E3F3ED;
+  --kn-wallpaper-pattern: #72998638;
+  --kn-wallpaper-peer: #F8FFFC;
+  background-image: radial-gradient(var(--kn-wallpaper-pattern) 0.9px, transparent 1px);
+  background-size: 16px 16px;
+}
+[data-paper=cream] {
+  --kn-wallpaper-surface: #FAF2E6;
+  --kn-wallpaper-pattern: #B796631C;
+  --kn-wallpaper-peer: #FFFDF7;
+}
+[data-paper=plain] {
+  --kn-wallpaper-surface: var(--kn-surface);
+  --kn-wallpaper-peer: var(--kn-bg);
+  background-image: none;
+}
+[data-paper=photo] {
+  --kn-wallpaper-peer: #FFFFFFF2;
+  background: transparent;
+}
+.kn-chat-grid-bg .kn-chat-peer { background-color:var(--kn-wallpaper-peer)!important; color:var(--kn-text-primary); }
 .kn-wallpapers { display:flex; gap:8px; padding:10px 0; }
 .kn-wallpapers button { flex:1; font-size:11px; font-weight:500; }
 .kn-wallpapers span { display:block; height:40px; border-radius:11px; border:1px solid var(--kn-border-subtle); margin-bottom:5px; }

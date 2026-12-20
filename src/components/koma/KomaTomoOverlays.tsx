@@ -289,7 +289,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
       {activeThread && (
         <ModalPortal>
           <div className="absolute inset-0 z-40 flex items-center justify-center">
-            <div data-chat-drawer="dm" className="kn-thread-drawer relative w-full h-full bg-[#FFFFFF] overflow-hidden flex flex-col anim-slide">
+            <div data-chat-drawer="dm" className="kn-thread-drawer relative w-full h-full bg-[var(--kn-surface)] overflow-hidden flex flex-col anim-slide">
               {(() => {
                 const prof = props.profiles.find((p) => p.id === activeThread.profileId);
                 const isPromoted = prof?.promotedToMap ?? false;
@@ -331,7 +331,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
                     myAvatarUrl={props.customPhotoUrl ?? props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
                     partnerAvatar={
                       isWithdrawnPeer ? (
-                        <div className="w-8 h-8 rounded-full bg-[#E5E8EB] text-[#8B95A1] flex items-center justify-center shrink-0">
+                        <div className="w-8 h-8 rounded-full bg-[var(--kn-surface-hover)] text-[var(--kn-text-muted)] flex items-center justify-center shrink-0">
                           <AppIcon name="user" className="w-4 h-4" />
                         </div>
                       ) : (
@@ -376,11 +376,12 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
                     headerRight={
                       isWithdrawnPeer ? undefined : (
                         <button
+                          type="button"
                           onClick={() => props.onPromoteToMap(activeThread.id)}
-                          className={`px-3 py-1.5 kn-control text-[11px] font-bold shrink-0 transition-colors smooth-tap inline-flex items-center gap-1 ${
+                          className={`max-w-[28vw] px-2 py-1.5 sm:px-3 kn-control text-[11px] font-bold shrink-0 transition-colors smooth-tap inline-flex items-center gap-1 ${
                             isPromoted
                               ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
-                              : 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                              : 'bg-[var(--kn-chat-accent)] text-[var(--kn-brand-ink)]'
                           }`}
                         >
                           {isPromoted ? (

@@ -97,20 +97,20 @@ export const RichChatComposer = React.memo(function RichChatComposer({
   return (
     <>
       {safetyWarning && (
-        <div className="mx-3 mb-1.5 px-3.5 py-2.5 rounded-[18px] bg-[#FFF9E7] border border-[#FFEFBF] flex items-center justify-between gap-2 shrink-0 shadow-xs">
-          <div className="text-xs font-semibold text-[#333D4B] leading-snug">{safetyWarning}</div>
-          <div className="flex items-center gap-1.5 shrink-0">
+        <div className="mx-2.5 mb-1.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--kn-status-warning)] bg-[var(--kn-surface-subtle)] px-3 py-2">
+          <div className="grow basis-36 text-xs font-semibold text-[var(--kn-text-primary)] leading-snug">{safetyWarning}</div>
+          <div className="ml-auto flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setSafetyWarning(null)}
-              className="min-h-[36px] px-3.5 py-1.5 kn-control bg-[#FFFFFF] border border-[#FFEFBF] text-xs font-bold text-[#333D4B]"
+              className="min-h-9 px-3 py-1.5 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-xs font-bold text-[var(--kn-text-primary)]"
             >
               やめる
             </button>
             <button
               type="button"
               onClick={() => handleSendText(true)}
-                    className="min-h-[36px] px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-xs font-bold"
+              className="min-h-9 px-3 py-1.5 kn-control bg-[var(--kn-chat-accent)] text-[var(--kn-brand-ink)] text-xs font-bold"
             >
               送信
             </button>
@@ -131,18 +131,18 @@ export const RichChatComposer = React.memo(function RichChatComposer({
         enableOverlayLock={false}
       />
 
-      <div className="px-3 pt-1.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] sm:pb-3 bg-transparent shrink-0">
+      <div className="px-2 sm:px-3">
         {recording ? (
-          <div className="flex items-center justify-between gap-2 px-3 py-2 kn-control bg-[#FFFFFF] shadow-[0_2px_12px_rgba(25,31,40,0.08)]">
+          <div className="flex items-center justify-between gap-2 px-3 py-1 kn-control bg-[var(--kn-surface-subtle)]">
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#191F28] kn-live-breathe" />
-              <span className="font-num text-[12px] font-bold text-ink-primary">録音中 {recordSec}s</span>
+              <span className="size-2 rounded-full bg-[var(--kn-status-danger)] kn-live-breathe" />
+              <span className="font-num text-[12px] font-bold text-[var(--kn-text-primary)]">録音中 {recordSec}s</span>
             </div>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => onStopVoiceRecording(false)}
-                className="px-3 py-1 kn-control bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)]"
+                className="min-h-11 px-2.5 kn-control bg-[var(--kn-surface)] text-[11px] font-semibold text-[var(--kn-text-secondary)]"
               >
                 キャンセル
               </button>
@@ -150,7 +150,7 @@ export const RichChatComposer = React.memo(function RichChatComposer({
                 type="button"
                 onClick={() => onStopVoiceRecording(true)}
                 aria-label="送信"
-                className="w-9 h-9 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] flex items-center justify-center shrink-0 smooth-tap"
+                className="size-[44px] rounded-full bg-[var(--kn-chat-accent)] text-[var(--kn-brand-ink)] flex items-center justify-center shrink-0 smooth-tap"
               >
                 <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <line x1="12" y1="19" x2="12" y2="5" />
@@ -160,7 +160,7 @@ export const RichChatComposer = React.memo(function RichChatComposer({
             </div>
           </div>
         ) : (
-          <div className="flex items-end gap-1.5 px-2 py-1.5 rounded-[24px] bg-[#FFFFFF] shadow-[0_2px_14px_rgba(25,31,40,0.09)]">
+          <div className="flex items-end gap-1">
             <button
               type="button"
               disabled={uploading}
@@ -169,8 +169,8 @@ export const RichChatComposer = React.memo(function RichChatComposer({
                 onOpenAttachTab('gallery');
               }}
               aria-label="写真・カメラ"
-              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
-                tgAttachTab === 'gallery' ? 'bg-[#191F28] text-[#FFFFFF]' : 'bg-surface-subtle text-ink-primary'
+              className={`w-10 h-[44px] rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+                tgAttachTab === 'gallery' ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]' : 'text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)]'
               }`}
             >
               <svg className="w-[19px] h-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -186,8 +186,8 @@ export const RichChatComposer = React.memo(function RichChatComposer({
                 onOpenAttachTab('file');
               }}
               aria-label="ファイル添付"
-              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
-                tgAttachTab === 'file' ? 'bg-[#191F28] text-[#FFFFFF]' : 'bg-surface-subtle text-ink-primary'
+              className={`w-10 h-[44px] rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+                tgAttachTab === 'file' ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]' : 'text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)]'
               }`}
             >
               <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -203,8 +203,8 @@ export const RichChatComposer = React.memo(function RichChatComposer({
                 onOpenAttachTab('location');
               }}
               aria-label="学内待ち合わせスポット"
-              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
-                tgAttachTab === 'location' || spotDrawerOpen ? 'bg-[#191F28] text-[#FFFFFF]' : 'bg-surface-subtle text-ink-primary'
+              className={`w-10 h-[44px] rounded-full flex items-center justify-center shrink-0 smooth-tap transition ${
+                tgAttachTab === 'location' || spotDrawerOpen ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]' : 'text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)]'
               }`}
             >
               <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -213,7 +213,7 @@ export const RichChatComposer = React.memo(function RichChatComposer({
               </svg>
             </button>
 
-            <div className="flex-1 flex items-center min-w-0 min-h-[36px]">
+            <div className="flex flex-1 items-end min-w-0 min-h-[44px] rounded-2xl bg-[var(--kn-surface-subtle)] focus-within:ring-1 focus-within:ring-[var(--kn-border-focus)]">
               <textarea
                 ref={textareaRef}
                 rows={1}
@@ -231,16 +231,18 @@ export const RichChatComposer = React.memo(function RichChatComposer({
                     handleSendText();
                   }
                 }}
+                aria-label="メッセージ"
                 placeholder="メッセージ..."
-                className="w-full bg-transparent px-2 py-[8px] text-[13px] leading-[20px] text-ink-primary placeholder:text-[#8B95A1] focus:outline-none resize-none max-h-[110px]"
+                className="flex-1 min-w-0 min-h-[44px] max-h-[110px] resize-none rounded-2xl bg-transparent py-2.5 pl-2.5 text-[16px] leading-5 text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
               />
               <button
                 ref={emojiTriggerRef}
                 type="button"
                 onClick={() => setEmojiOpen((v) => !v)}
                 aria-label="絵文字"
-                className={`w-9 h-9 flex items-center justify-center shrink-0 rounded-full transition smooth-tap ${
-                  emojiOpen ? 'bg-surface-subtle scale-110' : 'hover:bg-[#F2F4F6]/70 opacity-85 hover:opacity-100'
+                aria-expanded={emojiOpen}
+                className={`w-10 h-[44px] flex items-center justify-center shrink-0 rounded-full transition smooth-tap ${
+                  emojiOpen ? 'bg-[var(--kn-surface-hover)]' : 'hover:bg-[var(--kn-surface-hover)]'
                 }`}
               >
                 <span className="native-emoji text-[19px] leading-none block">😊</span>
@@ -252,7 +254,7 @@ export const RichChatComposer = React.memo(function RichChatComposer({
                 type="button"
                 onClick={() => handleSendText()}
                 aria-label="送信"
-                className="w-9 h-9 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] flex items-center justify-center shrink-0 transition-[transform,opacity] smooth-tap"
+                className="size-[44px] rounded-full bg-[var(--kn-chat-accent)] text-[var(--kn-brand-ink)] flex items-center justify-center shrink-0 transition-[transform,opacity] smooth-tap"
               >
                 <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <line x1="12" y1="19" x2="12" y2="5" />
@@ -264,7 +266,7 @@ export const RichChatComposer = React.memo(function RichChatComposer({
                 type="button"
                 onClick={onStartVoiceRecording}
                 aria-label="ボイスメッセージ"
-                className={`w-9 h-9 rounded-full bg-surface-subtle text-ink-primary flex items-center justify-center shrink-0 transition-[transform,opacity] smooth-tap ${FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures ? '' : 'hidden'}`}
+                className={`size-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-[transform,opacity] smooth-tap ${FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures ? '' : 'hidden'}`}
               >
                 <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />

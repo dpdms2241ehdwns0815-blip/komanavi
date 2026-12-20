@@ -464,7 +464,7 @@ test('Task 3: Japanese Timetable Normalization, Multi-Period Expansion, Ambiguit
   assert.equal(okReplace.plans.B[0].id, 'keepB');
 });
 
-test('Task 4: 120fps Graceful Motion Tokens, 0 transition-all / 0 backdrop-blur Audit, and Synchronized 3-Phase Tutorial Machine', () => {
+test('Task 4: Graceful Motion Tokens, Chat Header Blur, and Synchronized 3-Phase Tutorial Machine', () => {
   assert.equal(TUTORIAL_PHASE_TIMINGS_MS.fadeOut, 240);
   assert.equal(TUTORIAL_PHASE_TIMINGS_MS.fadeIn, 360);
   assert.equal(TUTORIAL_PHASE_TIMINGS_MS.popupStagger, 45);
@@ -499,6 +499,7 @@ test('Task 4: 120fps Graceful Motion Tokens, 0 transition-all / 0 backdrop-blur 
 
   const srcDir = path.join(repoRoot, 'src');
   const files = walkSourceFiles(srcDir);
+  const chatLayoutPath = path.join(srcDir, 'components/RichChatThreadLayout.tsx');
   let transitionAllCount = 0;
   let backdropBlurCount = 0;
 
@@ -506,12 +507,15 @@ test('Task 4: 120fps Graceful Motion Tokens, 0 transition-all / 0 backdrop-blur 
     const content = fs.readFileSync(fp, 'utf8');
     const taMatches = content.match(/transition-all/g);
     if (taMatches) transitionAllCount += taMatches.length;
-    const bbMatches = content.match(/backdrop-blur|backdrop-filter/g);
+    const auditedContent = fp === chatLayoutPath
+      ? content.replace(/<header className="kn-chat-header [^"]*\bbackdrop-blur-md\b[^"]*">/, '')
+      : content;
+    const bbMatches = auditedContent.match(/backdrop-blur|backdrop-filter/g);
     if (bbMatches) backdropBlurCount += bbMatches.length;
   }
 
   assert.equal(transitionAllCount, 0, `Expected 0 transition-all across src/, found ${transitionAllCount}`);
-  assert.equal(backdropBlurCount, 0, `Expected 0 backdrop-blur/backdrop-filter across src/, found ${backdropBlurCount}`);
+  assert.equal(backdropBlurCount, 0, `Expected blur only on the chat header, found ${backdropBlurCount} other uses`);
 
   const motionCss = fs.readFileSync(path.join(repoRoot, 'src/styles/motion.css'), 'utf8');
   assert.ok(motionCss.includes('--ease-graceful-out: cubic-bezier(0.22, 1, 0.36, 1)'));

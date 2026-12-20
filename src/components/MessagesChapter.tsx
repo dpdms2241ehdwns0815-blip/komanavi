@@ -503,7 +503,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   if (props.isGuest) {
     return (
       <div className="relative w-full max-w-full h-full overflow-y-auto bg-[var(--kn-bg)] flex flex-col pb-16">
-        <AppHeader title="メッセージ" className="!bg-[#FFFFFF]" />
+        <AppHeader title="メッセージ" className="kn-chat-header !px-3 sm:!px-4" />
         <div className="flex-1 flex items-center justify-center px-4 py-10">
           <div className="w-full max-w-[340px] kn-section-card p-6 text-center space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-primary)]">
@@ -558,7 +558,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
       >
         <AppHeader
           title="メッセージ"
-          className="!static !bg-[#FFFFFF] !border-b-0 shrink-0"
+          className="kn-chat-header !px-3 sm:!px-4"
           right={
             <HeaderPill
               type="button"
@@ -630,7 +630,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
       {partnerProfileOpen && activeThread && (
         <ModalPortal>
           <div ref={partnerProfileSheet.overlayRef} className={getExpandableSheetOverlayClass(partnerProfileSheet.isFullscreen, 'z-50')}>
-            <div onClick={partnerProfileSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+            <div onClick={partnerProfileSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
             <div
               ref={partnerProfileSheet.sheetRef}
               {...partnerProfileSheet.bodyHandlers}
@@ -646,7 +646,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                   <div className="flex items-center gap-3 min-w-0">
                     <UserAvatar doodleIdx={activeThread.doodleIdx} customPhotoUrl={activeThread.avatarUrl} sizeClass="w-11 h-11" />
                     <div className="min-w-0">
-                      <h3 className="text-[16px] font-bold text-ink-primary truncate">{activeThread.name}</h3>
+                      <h3 className="text-[16px] font-bold text-[var(--kn-text-primary)] truncate">{activeThread.name}</h3>
                       <p className="text-[11px] text-[var(--kn-text-secondary)] truncate">{activeThread.sub}</p>
                     </div>
                   </div>
@@ -694,7 +694,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                           const displayClasses = sharedClasses.length > 0 ? sharedClasses : partnerCourses;
                           if (displayClasses.length === 0) return null;
                           return (
-                            <div className="p-3 rounded-2xl bg-[#F9FAFB] border border-[var(--kn-border-subtle)] space-y-1.5">
+                            <div className="p-3 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] space-y-1.5">
                               <div className="text-[11px] font-bold text-[var(--kn-text-secondary)]">共通の履修授業</div>
                               <div className="flex flex-wrap gap-1">
                                 {displayClasses.map((cls) => (
@@ -720,7 +720,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                         )}
                       </>
                     ) : (
-                      <div className="p-3.5 rounded-2xl bg-[#F9FAFB] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-secondary)]">
+                      <div className="p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-secondary)]">
                         {activeThread.sub}
                       </div>
                     )}
@@ -737,7 +737,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
       {officialPortalOpen && (
         <ModalPortal>
           <div ref={portalSheet.overlayRef} className={getExpandableSheetOverlayClass(portalSheet.isFullscreen, 'z-50')}>
-            <div onClick={portalSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+            <div onClick={portalSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
             <div
               ref={portalSheet.sheetRef}
               {...portalSheet.bodyHandlers}
@@ -751,7 +751,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                 <SheetGrabberBar grabberProps={portalSheet.grabberProps} isFullscreen={portalSheet.isFullscreen} />
                 <div className="flex items-center justify-between">
                   <div className="min-w-0">
-                    <h3 className="text-[15px] font-bold text-ink-primary">大学公式アカウント連携申請</h3>
+                    <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)]">大学公式アカウント連携申請</h3>
                     <p className="text-[11px] text-[var(--kn-text-secondary)]">{props.uni} 教務・学生支援・広報室向け</p>
                   </div>
                   <button

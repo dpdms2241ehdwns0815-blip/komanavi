@@ -33,7 +33,7 @@ export function ChatPhotoProgressBadge({ progress = 0 }: { progress?: number }) 
       aria-valuemax={100}
       aria-valuenow={pct}
       aria-label={`読み込み ${pct}%`}
-      className="px-3 py-2.5 rounded-2xl bg-black/60 flex flex-col items-center justify-center gap-1 shadow-[0_2px_10px_rgba(0,0,0,0.22)]"
+      className="px-3 py-2.5 rounded-2xl bg-[var(--kn-text-primary)] text-[var(--kn-brand-ink)] flex flex-col items-center justify-center gap-1 shadow-[var(--kn-shadow-sm)]"
     >
       <svg className="w-9 h-9 -rotate-90" viewBox="0 0 40 40" aria-hidden="true">
         <circle
@@ -41,7 +41,8 @@ export function ChatPhotoProgressBadge({ progress = 0 }: { progress?: number }) 
           cy="20"
           r={RING_RADIUS}
           fill="none"
-          stroke="rgba(255,255,255,0.28)"
+          stroke="currentColor"
+          strokeOpacity="0.28"
           strokeWidth="3.5"
         />
         <circle
@@ -49,7 +50,7 @@ export function ChatPhotoProgressBadge({ progress = 0 }: { progress?: number }) 
           cy="20"
           r={RING_RADIUS}
           fill="none"
-          stroke="#FFFFFF"
+          stroke="currentColor"
           strokeWidth="3.5"
           strokeLinecap="round"
           strokeDasharray={RING_CIRCUMFERENCE}
@@ -57,7 +58,7 @@ export function ChatPhotoProgressBadge({ progress = 0 }: { progress?: number }) 
           style={{ transition: 'stroke-dashoffset 160ms linear' }}
         />
       </svg>
-      <span className="font-num tabular-nums text-[11px] font-bold leading-none text-white">
+      <span className="font-num tabular-nums text-[11px] font-bold leading-none">
         {pct}%
       </span>
     </div>
@@ -97,10 +98,10 @@ export function ChatUploadingPhotoBubble({
   if (albumUrls) {
     return (
       <div className="flex flex-col items-end mt-1.5">
-        <div className="rounded-2xl overflow-hidden w-[min(68vw,272px)] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)]">
+        <div className="rounded-2xl rounded-tr-sm overflow-hidden w-[min(68vw,272px)] bg-[var(--kn-chat-accent)] text-[var(--kn-brand-ink)] shadow-[var(--kn-shadow-xs)]">
           <div className="relative">
             <div
-              className={`grid gap-[2px] bg-[#E5E8EB] ${
+              className={`grid gap-[2px] bg-[var(--kn-surface-hover)] ${
                 albumUrls.length >= 5 ? 'grid-cols-3' : 'grid-cols-2'
               }`}
             >
@@ -109,7 +110,7 @@ export function ChatUploadingPhotoBubble({
                 return (
                   <div
                     key={`${url}-${idx}`}
-                    className={`relative overflow-hidden bg-[#F2F4F6] ${
+                    className={`relative overflow-hidden bg-[var(--kn-surface-subtle)] ${
                       spanFull ? 'col-span-2 aspect-[2/1]' : 'aspect-square'
                     }`}
                   >
@@ -123,12 +124,12 @@ export function ChatUploadingPhotoBubble({
                 );
               })}
             </div>
-            <div className="absolute inset-0 bg-black/25 flex items-center justify-center pointer-events-none">
+            <div className="absolute inset-0 bg-[var(--kn-chat-media-scrim)] flex items-center justify-center pointer-events-none">
               <ChatPhotoProgressBadge progress={progress} />
             </div>
           </div>
           {caption && (
-            <div className="px-3 py-2 text-[13px] text-[var(--kn-text-primary)] leading-snug break-words whitespace-pre-wrap">
+            <div className="px-3 py-2 text-[13px] leading-snug break-words whitespace-pre-wrap">
               {caption}
             </div>
           )}
@@ -139,14 +140,14 @@ export function ChatUploadingPhotoBubble({
 
   return (
     <div className="flex flex-col items-end mt-1.5">
-      <div className="w-fit max-w-[min(66vw,280px)] rounded-2xl overflow-hidden border border-line-subtle bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)]">
+      <div className="w-fit max-w-[min(66vw,280px)] rounded-2xl rounded-tr-sm overflow-hidden bg-[var(--kn-chat-accent)] text-[var(--kn-brand-ink)] shadow-[var(--kn-shadow-xs)]">
         <div
           style={
             box
               ? { width: `min(66vw, ${box.width}px)`, maxHeight: 320, ...aspectStyle }
               : { minWidth: 140, minHeight: 105 }
           }
-          className="relative flex items-center justify-center bg-[#F2F4F6]"
+          className="relative flex items-center justify-center bg-[var(--kn-surface-subtle)]"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -162,12 +163,12 @@ export function ChatUploadingPhotoBubble({
             }}
             className="block w-auto max-w-[min(66vw,280px)] max-h-[320px] h-auto object-contain opacity-90"
           />
-          <div className="absolute inset-0 bg-black/25 flex items-center justify-center pointer-events-none">
+          <div className="absolute inset-0 bg-[var(--kn-chat-media-scrim)] flex items-center justify-center pointer-events-none">
             <ChatPhotoProgressBadge progress={progress} />
           </div>
         </div>
         {caption && (
-          <div className="px-3 py-1.5 text-[13px] text-ink-primary whitespace-pre-wrap max-w-[min(66vw,280px)]">
+          <div className="px-3 py-1.5 text-[13px] whitespace-pre-wrap max-w-[min(66vw,280px)]">
             {caption}
           </div>
         )}
@@ -246,16 +247,16 @@ export function ChatSentPhotoThumb({
           width: `min(66vw, ${box.width}px)`,
           ...(hasKnownDims ? { aspectRatio: `${effWidth} / ${effHeight}`, maxHeight: maxH } : { height: box.height }),
         }}
-        className="relative flex items-center justify-center bg-[#F2F4F6]"
+        className="relative flex items-center justify-center bg-[var(--kn-surface-subtle)]"
       >
         {expired ? (
           <div className="px-3 py-2 text-center space-y-1">
-            <div className="text-[12px] font-semibold text-[#6B7684]">保存期間が終了しました</div>
+            <div className="text-[12px] font-semibold text-[var(--kn-text-muted)]">保存期間が終了しました</div>
           </div>
         ) : failed ? (
           <div className="px-3 py-2 text-center space-y-1">
-            <div className="text-[12px] font-semibold text-[#4E5968]">画像を読み込めません</div>
-            <div className="text-[11px] font-bold text-[#2563EB]">タップで再試行</div>
+            <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">画像を読み込めません</div>
+            <div className="text-[11px] font-bold text-[var(--kn-chat-accent)]">タップで再試行</div>
           </div>
         ) : downloadProgress > 0 ? (
           <ChatPhotoProgressBadge progress={downloadProgress} />
@@ -271,7 +272,7 @@ export function ChatSentPhotoThumb({
           ? { width: `min(66vw, ${box.width}px)`, aspectRatio: `${effWidth} / ${effHeight}`, maxHeight: maxH }
           : { minWidth: 140, minHeight: 105 }
       }
-      className="relative flex items-center justify-center bg-[#F2F4F6]"
+      className="relative flex items-center justify-center bg-[var(--kn-surface-subtle)]"
     >
       <Image
         ref={imgElRef}

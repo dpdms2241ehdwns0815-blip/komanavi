@@ -156,24 +156,21 @@ export function RichChatThreadLayout({
       style={
         wallpaperUrl?.startsWith('data:image/')
           ? {
-              backgroundImage: `linear-gradient(rgba(255,255,255,0.22), rgba(255,255,255,0.22)), url(${wallpaperUrl})`,
+              backgroundImage: `linear-gradient(var(--kn-chat-photo-tint), var(--kn-chat-photo-tint)), url(${wallpaperUrl})`,
               backgroundSize: 'cover',
               backgroundPosition: 'center',
             }
           : undefined
       }
-      className={`relative w-full h-full flex flex-col overflow-hidden kn-chat-grid-bg ${
-        wallpaperUrl?.startsWith('data:image/') ? 'bg-[#FFFFFF]' : ''
-      }`}
+      className="relative w-full h-full min-h-0 flex flex-col overflow-hidden kn-chat-grid-bg"
     >
-      {/* Top Header with Clickable Profile + Search + Menu Drawer — White Top Bar */}
-      <header className="px-2.5 sm:px-3.5 py-2.5 bg-[var(--kn-surface)] border-b border-black/[0.06] flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 w-full max-w-full">
+      <header className="kn-chat-header sticky top-0 z-20 flex w-full shrink-0 items-center justify-between gap-1 border-b border-[var(--kn-border-subtle)] px-2 pb-1 pt-[calc(var(--sat)+0.25rem)] backdrop-blur-md sm:gap-2 sm:px-3.5">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBack}
             aria-label="戻る"
-            className="p-1.5 rounded-full hover:bg-[#FFFFFF]/60 shrink-0"
+            className="flex size-[44px] shrink-0 items-center justify-center rounded-full text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] smooth-tap"
           >
             <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="15 18 9 12 15 6" />
@@ -184,40 +181,41 @@ export function RichChatThreadLayout({
             onClick={onOpenPartnerProfile}
             disabled={!onOpenPartnerProfile}
             aria-label={`${partnerName}のプロフィールを開く`}
-            className={`flex items-center gap-2 flex-1 min-w-0 text-left ${onOpenPartnerProfile ? 'cursor-pointer hover:opacity-80' : ''}`}
+            className={`flex min-h-[44px] items-center gap-1.5 sm:gap-2 flex-1 min-w-0 text-left ${onOpenPartnerProfile ? 'cursor-pointer hover:opacity-80' : ''}`}
           >
             {partnerAvatar}
             <div className="min-w-0 flex-1">
-              <div className="text-[13px] sm:text-[14px] font-bold text-ink-primary flex items-center flex-wrap gap-1 min-w-0">
+              <div className="text-[13px] sm:text-[14px] font-bold text-[var(--kn-text-primary)] flex items-center flex-wrap gap-1 min-w-0">
                 <span className="leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">{partnerName}</span>
                 {circleBadge?.label && (
-                  <span className={`px-2 py-0.5 kn-tag shrink-0 whitespace-nowrap ${getCircleBadgeClass(circleBadge.tone)}`}>
+                  <span className={`max-w-full truncate px-2 py-0.5 kn-tag ${getCircleBadgeClass(circleBadge.tone)}`}>
                     {circleBadge.label}
                   </span>
                 )}
                 {isMuted && (
-                  <span className="px-1.5 py-0.5 kn-tag bg-[#FFFFFF]/75 text-[var(--kn-text-secondary)] shrink-0">
+                  <span className="px-1.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0">
                     通知OFF
                   </span>
                 )}
               </div>
-              <div className="text-[11px] text-ink-secondary leading-[1.35] line-clamp-1 break-words [overflow-wrap:anywhere] [word-break:normal]">{partnerSub}</div>
+              <div className="text-[11px] text-[var(--kn-text-secondary)] leading-[1.35] line-clamp-1 break-words [overflow-wrap:anywhere] [word-break:normal]">{partnerSub}</div>
             </div>
           </button>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
           {headerRight}
           <button
             type="button"
             aria-label="トーク内検索"
+            aria-expanded={chatSearchOpen}
             onClick={() => {
               setChatSearchOpen((v) => !v);
               if (chatSearchOpen) setChatSearchQuery('');
             }}
-            className={`w-8 h-8 rounded-full flex items-center justify-center smooth-tap ${
+            className={`size-[44px] rounded-full flex items-center justify-center smooth-tap ${
               chatSearchOpen
-                ? 'bg-[#191F28] text-[#FFFFFF]'
-                : 'bg-[#FFFFFF]/75 text-ink-primary'
+                ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                : 'text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)]'
             }`}
           >
             <AppIcon name="search" className="w-3.5 h-3.5" />
@@ -225,8 +223,9 @@ export function RichChatThreadLayout({
           <button
             type="button"
             aria-label="トークメニュー"
+            aria-expanded={drawerOpen}
             onClick={() => onOpenDrawer()}
-            className="w-8 h-8 rounded-full bg-[#FFFFFF]/75 text-ink-primary flex items-center justify-center smooth-tap"
+            className="size-[44px] rounded-full text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center smooth-tap"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="w-4 h-4">
               <path d="M4 7h16M4 12h16M4 17h16" />
@@ -254,7 +253,7 @@ export function RichChatThreadLayout({
               }
             }}
             placeholder="トーク内のメッセージを検索..."
-            className="flex-1 min-w-0 bg-transparent text-[13px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
+            className="flex-1 min-w-0 bg-transparent text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
           />
           {chatSearchQuery && (
             <div className="flex items-center gap-1 shrink-0">
@@ -267,7 +266,7 @@ export function RichChatThreadLayout({
                     type="button"
                     aria-label="前の検索結果"
                     onClick={() => jumpSearchMatch(-1)}
-                    className="w-6 h-6 rounded-full bg-surface-subtle hover:bg-[var(--kn-surface-hover)] text-ink-primary text-[11px] font-bold flex items-center justify-center transition-colors smooth-tap"
+                    className="w-6 h-6 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-bold flex items-center justify-center transition-colors smooth-tap"
                   >
                     ↑
                   </button>
@@ -275,7 +274,7 @@ export function RichChatThreadLayout({
                     type="button"
                     aria-label="次の検索結果"
                     onClick={() => jumpSearchMatch(1)}
-                    className="w-6 h-6 rounded-full bg-surface-subtle hover:bg-[var(--kn-surface-hover)] text-ink-primary text-[11px] font-bold flex items-center justify-center transition-colors smooth-tap"
+                    className="w-6 h-6 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-bold flex items-center justify-center transition-colors smooth-tap"
                   >
                     ↓
                   </button>
@@ -287,7 +286,7 @@ export function RichChatThreadLayout({
             <button
               type="button"
               onClick={() => setChatSearchQuery('')}
-              className="text-[11px] font-bold text-[var(--kn-text-secondary)] hover:text-ink-primary shrink-0 px-1.5 py-0.5 rounded-lg bg-[var(--kn-surface-subtle)] smooth-tap"
+              className="text-[11px] font-bold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 px-1.5 py-0.5 rounded-lg bg-[var(--kn-surface-subtle)] smooth-tap"
             >
               クリア
             </button>
@@ -299,7 +298,7 @@ export function RichChatThreadLayout({
               setChatSearchOpen(false);
               setChatSearchQuery('');
             }}
-            className="w-6 h-6 rounded-full text-[var(--kn-text-muted)] hover:text-ink-primary hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+            className="w-6 h-6 rounded-full text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
           >
             <AppIcon name="close" className="w-3.5 h-3.5" />
           </button>
@@ -309,15 +308,15 @@ export function RichChatThreadLayout({
       {subBanner}
 
       {pinnedNoticeText && (
-        <div className="mx-3 mt-1.5 px-3.5 py-2 rounded-[12px] bg-[#FFFFFF] border border-line-subtle shadow-[0_2px_8px_rgba(25,31,40,0.06)] flex items-start gap-2 shrink-0">
+        <div className="mx-3 mt-1.5 px-3.5 py-2 rounded-[12px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] flex items-start gap-2 shrink-0">
           <button
             type="button"
             onClick={handleJumpToPinnedNotice}
             aria-label="お知らせのメッセージへ移動"
             className="flex items-start gap-2 flex-1 min-w-0 text-left smooth-tap"
           >
-            <AppIcon name="bell" className="w-3.5 h-3.5 text-ink-primary shrink-0 mt-0.5" />
-            <span className="text-[12px] font-semibold text-ink-primary leading-[1.35] break-words [overflow-wrap:anywhere] [word-break:normal] flex-1 min-w-0">{pinnedNoticeText}</span>
+            <AppIcon name="bell" className="w-3.5 h-3.5 text-[var(--kn-text-primary)] shrink-0 mt-0.5" />
+            <span className="text-[12px] font-semibold text-[var(--kn-text-primary)] leading-[1.35] break-words [overflow-wrap:anywhere] [word-break:normal] flex-1 min-w-0">{pinnedNoticeText}</span>
           </button>
           {canManagePinnedAnnouncement && (
             <button

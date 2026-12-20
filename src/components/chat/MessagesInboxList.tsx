@@ -138,7 +138,7 @@ export function MessagesInboxList({
             >
               {filter === 'all' ? 'すべて' : '未読'}
               {filter === 'unread' && unreadCount > 0 && (
-                <span className="font-num inline-flex min-w-5 h-5 px-1 items-center justify-center rounded-full bg-[#F04452] text-[12px] text-white">
+                <span className="font-num inline-flex min-w-5 h-5 px-1 items-center justify-center rounded-full bg-[var(--kn-status-danger)] text-[12px] text-[var(--kn-brand-ink)]">
                   {unreadCount > 99 ? '99+' : unreadCount}
                 </span>
               )}
@@ -307,7 +307,7 @@ export function MessagesInboxList({
               ) : (
                 <>
               {isWithdrawnPeer ? (
-                <div className="w-12 h-12 rounded-full bg-[#E5E8EB] text-[#8B95A1] flex items-center justify-center shrink-0">
+                <div className="w-12 h-12 rounded-full bg-[var(--kn-surface-hover)] text-[var(--kn-text-muted)] flex items-center justify-center shrink-0">
                   <AppIcon name="user" className="w-6 h-6" />
                 </div>
               ) : (

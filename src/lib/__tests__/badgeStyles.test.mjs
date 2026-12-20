@@ -10,6 +10,18 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
 const css = postcss.parse(fs.readFileSync(new URL('../../app/globals.css', import.meta.url), 'utf8'));
 const tones = ['blue', 'yellow', 'green', 'pink', 'purple', 'amber', 'neutral', 'deepblue'];
+const tokens = new Map();
+css.walkRules(':root', rule => {
+  rule.walkDecls(/^--kn-/, decl => tokens.set(decl.prop, decl.value));
+});
+
+function resolveColor(value) {
+  const token = /^var\((--kn-[\w-]+)\)$/.exec(value)?.[1];
+  if (!token) return value;
+  const resolved = tokens.get(token);
+  assert.ok(resolved, `Missing color token ${token}`);
+  return resolved;
+}
 
 function luminance(hex) {
   assert.match(hex, /^#[0-9a-f]{6}$/i);
@@ -37,14 +49,15 @@ test('flat badge tones have readable contrast in light mode and no dark-theme ru
   const backgrounds = new Set();
   for (const tone of tones) {
     const style = badgeStyle(tone);
-    const paper = luminance(style['background-color']);
-    const ink = luminance(style.color);
+    const background = resolveColor(style['background-color']);
+    const paper = luminance(background);
+    const ink = luminance(resolveColor(style.color));
     assert.ok(paper > ink, tone);
     assert.ok((Math.max(paper, ink) + 0.05) / (Math.min(paper, ink) + 0.05) >= 4.5, tone);
     assert.equal(style['background-image'], undefined, tone);
     assert.equal(style.border, undefined, tone);
     assert.equal(style['box-shadow'], undefined, tone);
-    backgrounds.add(style['background-color']);
+    backgrounds.add(background);
   }
   assert.equal(backgrounds.size, tones.length);
 });

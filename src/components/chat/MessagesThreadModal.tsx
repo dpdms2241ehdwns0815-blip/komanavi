@@ -253,7 +253,7 @@ export function MessagesThreadModal({
             <div className="absolute inset-0 z-40 flex items-center justify-center">
               <div
                 data-chat-drawer={currentView.category === '公式・通知' ? 'official' : isGroupRoom ? 'group' : 'dm'}
-                className="kn-thread-drawer relative w-full h-full bg-[#FFFFFF] overflow-hidden flex flex-col anim-slide"
+                className="kn-thread-drawer relative w-full h-full bg-[var(--kn-surface)] overflow-hidden flex flex-col anim-slide"
               >
                 <RichChatThreadView
                   key={activeThread?.clientTempId || draftThread?.draftKey || currentView.id}
@@ -278,7 +278,7 @@ export function MessagesThreadModal({
                   }
                   partnerAvatar={
                     currentView.category === '公式・通知' ? null : currentView.peerWithdrawn ? (
-                      <div className="w-8 h-8 rounded-full bg-[#E5E8EB] text-[#8B95A1] flex items-center justify-center shrink-0">
+                      <div className="w-8 h-8 rounded-full bg-[var(--kn-surface-hover)] text-[var(--kn-text-muted)] flex items-center justify-center shrink-0">
                         <AppIcon name="user" className="w-4 h-4" />
                       </div>
                     ) : (
@@ -454,7 +454,7 @@ export function MessagesThreadModal({
                   }
                   subBanner={
                     currentView.category === '公式・通知' ? (
-                      <div className="px-4 py-2 bg-[#F9FAFB] border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 shrink-0">
+                      <div className="px-4 py-2 bg-[var(--kn-surface-subtle)] border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 shrink-0">
                         <span className="text-[11px] text-[var(--kn-text-secondary)] truncate">
                           {currentView.officialVerified
                             ? `✓ ${props.uni} 公式組織として認証・直接運用中`
@@ -463,13 +463,13 @@ export function MessagesThreadModal({
                         <button
                           type="button"
                           onClick={() => setOfficialPortalOpen(true)}
-                          className="px-2.5 py-1 kn-control bg-[#FFFFFF] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-ink-primary hover:border-[#191F28] shrink-0 smooth-tap"
+                          className="px-2.5 py-1 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] hover:border-[var(--kn-border-strong)] shrink-0 smooth-tap"
                         >
                           {currentView.officialVerified ? '公式管理' : '大学公式認証 ›'}
                         </button>
                       </div>
                     ) : isDraft ? (
-                      <div className="px-4 py-1.5 bg-[#F9FAFB] border-b border-[var(--kn-border-subtle)] text-[11px] text-[var(--kn-text-secondary)] text-center shrink-0">
+                      <div className="px-4 py-1.5 bg-[var(--kn-surface-subtle)] border-b border-[var(--kn-border-subtle)] text-[11px] text-[var(--kn-text-secondary)] text-center shrink-0">
                         最初のメッセージを送るとトークが始まります
                       </div>
                     ) : undefined

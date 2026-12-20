@@ -84,12 +84,12 @@ export function ChatEmojiPicker({
     <div
       ref={pickerRef}
       data-chat-emoji-picker="true"
-      className={`${className} px-3 pt-2 pb-2.5 rounded-[18px] bg-[#FFFFFF] shadow-[0_8px_26px_rgba(25,31,40,0.12)] ring-1 ring-black/[0.06] shrink-0 anim-fade select-none`}
+      className={`${className} px-3 pt-2 pb-2.5 rounded-2xl bg-[var(--kn-surface-elevated)] shadow-[var(--kn-shadow-sm)] ring-1 ring-[var(--kn-border-subtle)] shrink-0 anim-fade select-none`}
     >
       {/* Category Tabs */}
       <div
         {...categoryTabsDrag.handlers}
-        className="flex items-center gap-1 pb-1.5 mb-1.5 border-b border-[#F2F4F6] overflow-x-auto no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing"
+        className="flex items-center gap-1 pb-1.5 mb-1.5 border-b border-[var(--kn-border-subtle)] overflow-x-auto no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing"
       >
         {CHAT_EMOJI_PAGES.map((page, idx) => {
           const active = idx === activePage;
@@ -103,8 +103,8 @@ export function ChatEmojiPicker({
               }}
               className={`px-2.5 py-1 kn-control text-[11px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors smooth-tap ${
                 active
-                  ? 'bg-[#191F28] text-[#FFFFFF]'
-                  : 'bg-surface-subtle text-ink-secondary hover:text-ink-primary'
+                  ? 'bg-[var(--kn-text-primary)] text-[var(--kn-brand-ink)]'
+                  : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
               }`}
             >
               <span className="native-emoji text-[12px] leading-none">{page.icon}</span>
@@ -183,7 +183,7 @@ export function ChatEmojiPicker({
                   onSelectEmoji(em);
                   onClose();
                 }}
-                className="native-emoji h-9 rounded-xl hover:bg-surface-subtle active:scale-90 text-[22px] leading-none flex items-center justify-center transition-transform"
+                className="native-emoji h-9 rounded-xl hover:bg-[var(--kn-surface-subtle)] active:scale-90 text-[22px] leading-none flex items-center justify-center transition-transform"
               >
                 {em}
               </button>
@@ -201,7 +201,7 @@ export function ChatEmojiPicker({
             aria-label={`${page.label} ページ`}
             onClick={() => goToPage(idx)}
             className={`h-1.5 rounded-full transition-[width,background-color] duration-150 ${
-              idx === activePage ? 'w-4 bg-[#191F28]' : 'w-1.5 bg-[#D1D6DB]'
+              idx === activePage ? 'w-4 bg-[var(--kn-text-primary)]' : 'w-1.5 bg-[var(--kn-border-strong)]'
             }`}
           />
         ))}
