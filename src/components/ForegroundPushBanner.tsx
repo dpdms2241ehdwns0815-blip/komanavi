@@ -16,23 +16,50 @@ function getPushBannerIcon(type: string): {
   fg: string;
 } {
   if (type === 'post_like') {
-    return { icon: 'heart', bg: 'bg-[#FFEEEE]', fg: 'text-[#D22030]' };
+    return {
+      icon: 'heart',
+      bg: 'bg-[var(--kn-badge-pink-bg)]',
+      fg: 'text-[var(--kn-badge-pink-ink)]',
+    };
   }
-  if (
-    type === 'dm' ||
-    type === 'koma_dm'
-  ) {
-    return { icon: 'plane', bg: 'bg-[#191F28]', fg: 'text-[#FFFFFF]' };
+  if (type === 'transit_notice') {
+    return {
+      icon: 'alert',
+      bg: 'bg-[var(--kn-badge-pink-bg)]',
+      fg: 'text-[var(--kn-badge-pink-ink)]',
+    };
+  }
+  if (type === 'dm' || type === 'koma_dm') {
+    return {
+      icon: 'plane',
+      bg: 'bg-[var(--kn-badge-blue-bg)]',
+      fg: 'text-[var(--kn-badge-blue-ink)]',
+    };
   }
   if (
     type === 'group_chat' ||
     type === 'koma_match' ||
     type === 'talk_request'
   ) {
-    return { icon: 'message', bg: 'bg-[#191F28]', fg: 'text-[#FFFFFF]' };
+    return {
+      icon: 'message',
+      bg: 'bg-[var(--kn-badge-blue-bg)]',
+      fg: 'text-[var(--kn-badge-blue-ink)]',
+    };
   }
-  if (type === 'post_comment' || type === 'feed_comment') {
-    return { icon: 'users', bg: 'bg-surface-subtle', fg: 'text-ink-primary' };
+  if (type === 'shuttle_notice') {
+    return {
+      icon: 'clock',
+      bg: 'bg-[var(--kn-badge-blue-bg)]',
+      fg: 'text-[var(--kn-badge-blue-ink)]',
+    };
+  }
+  if (type === 'academic_notice' || type === 'campus_life_notice') {
+    return {
+      icon: 'school',
+      bg: 'bg-[var(--kn-badge-blue-bg)]',
+      fg: 'text-[var(--kn-badge-blue-ink)]',
+    };
   }
   if (
     type === 'cancel_notice' ||
@@ -41,21 +68,31 @@ function getPushBannerIcon(type: string): {
     type === 'task_reminder' ||
     type === 'calendar_notice'
   ) {
-    return { icon: 'calendar', bg: 'bg-[#FFF9E7]', fg: 'text-[#E45600]' };
+    return {
+      icon: 'calendar',
+      bg: 'bg-[var(--kn-badge-amber-bg)]',
+      fg: 'text-[var(--kn-badge-amber-ink)]',
+    };
   }
   if (type === 'cafeteria_notice') {
-    return { icon: 'utensils', bg: 'bg-[#FFF7ED]', fg: 'text-[#EA580C]' };
+    return {
+      icon: 'utensils',
+      bg: 'bg-[var(--kn-badge-amber-bg)]',
+      fg: 'text-[var(--kn-badge-amber-ink)]',
+    };
   }
-  if (type === 'shuttle_notice') {
-    return { icon: 'clock', bg: 'bg-[#EFF6FF]', fg: 'text-[#2563EB]' };
+  if (type === 'post_comment' || type === 'feed_comment') {
+    return {
+      icon: 'users',
+      bg: 'bg-[var(--kn-surface-subtle)]',
+      fg: 'text-[var(--kn-text-primary)]',
+    };
   }
-  if (type === 'transit_notice') {
-    return { icon: 'alert', bg: 'bg-[#FEF2F2]', fg: 'text-[#DC2626]' };
-  }
-  if (type === 'academic_notice' || type === 'campus_life_notice') {
-    return { icon: 'school', bg: 'bg-[#EFF6FF]', fg: 'text-[#1D4ED8]' };
-  }
-  return { icon: 'bell', bg: 'bg-surface-subtle', fg: 'text-ink-primary' };
+  return {
+    icon: 'bell',
+    bg: 'bg-[var(--kn-surface-subtle)]',
+    fg: 'text-[var(--kn-text-primary)]',
+  };
 }
 
 export function ForegroundPushBanner({
@@ -78,7 +115,7 @@ export function ForegroundPushBanner({
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-x-0 top-[calc(var(--sat)+8px)] z-[85] px-3 pointer-events-none flex justify-center"
+      className="fixed inset-x-0 top-[calc(var(--sat)+8px)] z-[85] px-4 pointer-events-none flex justify-center"
     >
       <div
         onPointerDown={(e) => {
@@ -92,7 +129,7 @@ export function ForegroundPushBanner({
           }
         }}
         onClick={() => onPress(banner)}
-        className="pointer-events-auto w-full max-w-[410px] rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-sm)] px-3.5 py-2.5 flex items-center gap-3 cursor-pointer active:scale-[0.985] transition-transform duration-150 anim-slide"
+        className="pointer-events-auto w-full max-w-[410px] rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] px-4 py-2.5 flex items-center gap-3 cursor-pointer kn-press anim-slide"
       >
         <div
           className={`w-9 h-9 rounded-full ${badge.bg} ${badge.fg} flex items-center justify-center shrink-0`}
@@ -116,9 +153,11 @@ export function ForegroundPushBanner({
             e.stopPropagation();
             onDismiss();
           }}
-          className="w-7 h-7 rounded-full text-[var(--kn-text-muted)] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center shrink-0"
+          className="w-9 h-9 -mr-1.5 flex items-center justify-center shrink-0 kn-press group"
         >
-          <AppIcon name="close" className="w-3.5 h-3.5" />
+          <span className="w-8 h-8 rounded-full text-[var(--kn-text-muted)] group-hover:bg-[var(--kn-surface-subtle)] group-hover:text-[var(--kn-text-primary)] flex items-center justify-center transition-colors">
+            <AppIcon name="close" className="w-4 h-4" />
+          </span>
         </button>
       </div>
     </div>

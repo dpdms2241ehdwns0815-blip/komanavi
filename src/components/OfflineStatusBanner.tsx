@@ -32,15 +32,15 @@ export function OfflineStatusBanner({ pendingSyncCount = 0 }: OfflineStatusBanne
   return (
     <div
       role="status"
-      className="px-3.5 py-1.5 bg-[#191F28] text-[#FFFFFF] text-[11px] font-semibold flex items-center justify-between gap-2 shrink-0"
+      className="px-4 py-1.5 bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-semibold flex items-center justify-between gap-2 shrink-0"
     >
-      <span className="truncate">
+      <span className="min-w-0 truncate">
         {readOnly
           ? '閲覧専用モード：時間割・講義検索のみ使えます'
           : 'オフライン中：時間割・講義検索は使えます'}
       </span>
       {pendingSyncCount > 0 && (
-        <span className="font-num px-2 py-0.5 kn-tag bg-[#FFFFFF]/15 shrink-0">
+        <span className="font-num tabular-nums px-2 py-0.5 rounded-full bg-white/15 text-[11px] leading-[1.35] font-semibold whitespace-nowrap shrink-0">
           同期待ち {pendingSyncCount}
         </span>
       )}

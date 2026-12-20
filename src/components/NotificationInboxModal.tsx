@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
@@ -24,15 +25,15 @@ interface NotificationInboxModalProps {
   onClose: () => void;
 }
 
-const KIND_BADGE: Record<AppNotificationItem['kind'], { label: string; cls: string }> = {
-  reply: { label: 'コメント', cls: 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]' },
-  match: { label: 'グループチャット', cls: 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]' },
-  like: { label: 'リクエスト', cls: 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]' },
-  footprint: { label: 'フィード', cls: 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]' },
-  koma_msg: { label: 'メッセージ', cls: 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]' },
-  cancel: { label: '休講・授業', cls: 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]' },
-  verify: { label: 'お知らせ', cls: 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]' },
-  system: { label: 'お知らせ', cls: 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]' },
+const KIND_BADGE: Record<AppNotificationItem['kind'], { label: string }> = {
+  reply: { label: 'コメント' },
+  match: { label: 'グループチャット' },
+  like: { label: 'リクエスト' },
+  footprint: { label: 'フィード' },
+  koma_msg: { label: 'メッセージ' },
+  cancel: { label: '休講・授業' },
+  verify: { label: 'お知らせ' },
+  system: { label: 'お知らせ' },
 };
 
 export function NotificationInboxModal({
@@ -67,8 +68,8 @@ export function NotificationInboxModal({
             <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-[16px] font-bold tracking-[-0.015em] text-[var(--kn-text-primary)] truncate">{title}</h3>
-                <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 truncate">
+                <h3 className="text-[15px] font-bold tracking-[-0.01em] text-[var(--kn-text-primary)] truncate">{title}</h3>
+                <p className="font-num tabular-nums text-[12px] text-[var(--kn-text-secondary)] mt-0.5 truncate">
                   未読 {unreadCount}件 · {subtitle ?? '返信・休講・お知らせ'}
                 </p>
               </div>
@@ -76,22 +77,24 @@ export function NotificationInboxModal({
                 type="button"
                 onClick={swipe.animateClose}
                 aria-label="閉じる"
-                className="w-8 h-8 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[12px] flex items-center justify-center transition-colors smooth-tap shrink-0"
+                className="w-9 h-9 -mr-1 flex items-center justify-center shrink-0 kn-press group"
               >
-                ✕
+                <span className="w-8 h-8 rounded-full bg-[var(--kn-surface)] group-hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center transition-colors">
+                  <AppIcon name="close" className="w-4 h-4" />
+                </span>
               </button>
             </div>
             {items.length > 0 && (unreadCount > 0 || onClearAll) && (
               <div className="mt-2.5 flex items-center justify-between gap-2">
-                <span className="font-num text-[11px] font-medium text-[var(--kn-text-muted)]">
+                <span className="font-num tabular-nums text-[12px] font-medium text-[var(--kn-text-muted)]">
                   全 {items.length}件
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2 shrink-0">
                   {unreadCount > 0 && (
                     <button
                       type="button"
                       onClick={onMarkAllRead}
-                      className="px-2.5 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold smooth-tap"
+                      className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap shrink-0 transition-colors kn-press"
                     >
                       すべて既読
                     </button>
@@ -100,7 +103,7 @@ export function NotificationInboxModal({
                     <button
                       type="button"
                       onClick={onClearAll}
-                      className="px-2.5 py-1 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[11px] font-semibold transition-colors smooth-tap"
+                      className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[12px] font-semibold whitespace-nowrap shrink-0 transition-colors kn-press"
                     >
                       すべて削除
                     </button>
@@ -110,10 +113,18 @@ export function NotificationInboxModal({
             )}
           </div>
 
-          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pt-1 pb-6 bg-[var(--kn-bg)]">
+          <div
+            ref={swipe.scrollRef}
+            className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-1 pb-[calc(1.5rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] bg-[var(--kn-bg)]"
+          >
             {items.length === 0 ? (
-              <div className="kn-section-card py-14 text-center text-[13px] text-[var(--kn-text-secondary)]">
-                新しい通知はありません
+              <div className="kn-section-card py-14 px-4 text-center space-y-2">
+                <div className="w-10 h-10 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)] mx-auto flex items-center justify-center">
+                  <AppIcon name="bell" className="w-5 h-5" />
+                </div>
+                <p className="text-[13px] font-medium text-[var(--kn-text-secondary)]">
+                  新しい通知はありません
+                </p>
               </div>
             ) : (
               <div className="kn-section-card divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
@@ -122,26 +133,32 @@ export function NotificationInboxModal({
                   return (
                     <div
                       key={item.id}
-                      className={`flex items-stretch transition-colors ${
-                        item.read ? 'bg-[var(--kn-surface)] hover:bg-[#F9FAFB]' : 'bg-[#F9FAFB]'
-                      }`}
+                      className="flex items-stretch bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)] transition-colors"
                     >
                       <button
                         type="button"
                         onClick={() => onSelectItem(item)}
-                        className="flex-1 min-w-0 text-left px-4 py-3.5 space-y-1"
+                        className={`flex-1 min-w-0 text-left py-3.5 space-y-1 kn-press ${
+                          onDeleteItem ? 'pl-4 pr-2' : 'px-4'
+                        }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${badge.cls}`}>
+                          <span
+                            className={`text-[11px] leading-[1.35] font-semibold px-2 py-0.5 rounded-full ${
+                              item.read
+                                ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                                : 'bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)]'
+                            }`}
+                          >
                             {badge.label}
                           </span>
-                          <span className="font-num text-[11px] text-[var(--kn-text-secondary)] flex items-center gap-1.5">
+                          <span className="font-num tabular-nums text-[11px] text-[var(--kn-text-muted)] flex items-center gap-1.5 shrink-0">
                             {!item.read && <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-brand)]" />}
                             {formatNoticeRelativeDate(item.createdAtIso || item.time, { now: liveNowMs })}
                           </span>
                         </div>
                         <div className="text-[13px] font-bold text-[var(--kn-text-primary)] flex items-center justify-between gap-2">
-                          <span className="truncate">{item.title}</span>
+                          <span className="min-w-0 truncate">{item.title}</span>
                           {(item.targetPostId ||
                             item.targetThreadId ||
                             item.targetGroupId ||
@@ -157,12 +174,11 @@ export function NotificationInboxModal({
                           type="button"
                           onClick={() => onDeleteItem(item)}
                           aria-label="通知を削除"
-                          className="shrink-0 self-start mt-2.5 mr-2.5 w-7 h-7 rounded-full text-[var(--kn-text-muted)] hover:text-[#191F28] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center transition-colors smooth-tap"
+                          className="shrink-0 self-start mt-2 mr-1.5 w-9 h-9 flex items-center justify-center kn-press group"
                         >
-                          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <line x1="18" y1="6" x2="6" y2="18" />
-                            <line x1="6" y1="6" x2="18" y2="18" />
-                          </svg>
+                          <span className="w-8 h-8 rounded-full text-[var(--kn-text-muted)] group-hover:text-[var(--kn-text-primary)] group-hover:bg-[var(--kn-surface-hover)] flex items-center justify-center transition-colors">
+                            <AppIcon name="close" className="w-3.5 h-3.5" />
+                          </span>
                         </button>
                       )}
                     </div>
