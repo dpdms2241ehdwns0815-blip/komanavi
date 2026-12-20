@@ -98,6 +98,7 @@ import { TimetableMainView, TimetableRoomMarquee, formatCourseNameForDisplay } f
 import { TimetableMainGrid } from '@/components/timetable/TimetableMainGrid';
 import { useTimetableDrag } from '@/components/timetable/useTimetableDrag';
 import { useTimetableShareCard } from '@/components/useTimetableShareCard';
+import { TimetableChapterLayout } from '@/components/timetable/TimetableChapterLayout';
 
 import type { ViralCardInput } from '@/lib/viralCardRenderer';
 import { loadLocalReviewRewardStatus, type ReviewRewardStatus } from '@/lib/iapService';
@@ -1119,98 +1120,53 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     setDetailCourseId(course.id);
   };
 
+  // <TimetableOverlays /> is composed by TimetableChapterLayout.
   return (
-    <TimetableMainView
-      activePlan={props.activePlan}
-      accountRoleMode={props.accountRoleMode}
-      uni={props.uni}
-      planMenuOpen={planMenuOpen}
-      enabledPlans={enabledPlans}
-      onTogglePlanMenu={() => setPlanMenuOpen(!planMenuOpen)}
-      onSelectPlan={(plan) => { setPlanMenuOpen(false); props.onSelectPlan(plan); }}
-      onAddPlan={() => { setPlanMenuOpen(false); setEnabledPlans(['A', 'B', 'C']); props.onSelectPlan('C'); }}
-      incompleteTaskCount={incompleteTaskCount}
-      onOpenTasks={() => setTaskOverviewOpen(true)}
-      onOpenCourseSearch={() => props.onOpenCourseSearch()}
-      onOpenTools={() => setToolsMenuOpen(true)}
-      campusTravelConflicts={campusTravelConflicts}
-      nextHudCourse={nextHudCourse}
-      nextHudSchedule={nextHudSchedule}
-      liveTimetableStatus={liveTimetableStatus}
-      onOpenCourse={(course) => { setAiOutput(null); setAiPrompt(''); setDetailCourseId(course.id); }}
-      gpa={gpa}
-      gpaScaleMax={scaleSpec.max}
-      totalCredits={totalCredits}
-      effectiveCapLimit={effectiveCapLimit}
-      capOverflowCredits={capOverflowCredits}
-      onOpenGpa={() => setGpaModalOpen(true)}
-      onOpenCapOverflow={() => setCapOverflowPopupOpen(true)}
-      ttGridRef={ttGridRef}
-      ttTrashRef={ttTrashRef}
-      ttDragState={ttDragState}
-      courses={courses}
-      displayPeriods={displayPeriods}
-      tasks={routineStore.tasks}
-      liveNowDate={liveNowDate}
-      getAttendanceRecord={getAttendanceRecord}
-      resolveCourseColorIdx={resolveCourseColorIdx}
-      courseTone={courseTone}
-      firstTutorialCourseId={firstTutorialCourseId}
-      ttPressCourseId={ttPressCourseId}
-      ttDropBounceId={ttDropBounceId}
-      handleEmptySlotClick={handleEmptySlotClick}
-      handleGridCourseClick={handleGridCourseClick}
-      handleCoursePointerDown={handleCoursePointerDown}
-      classHours={classHours}
-      grid={
-        <TimetableMainGrid
-          timetable={courses}
-          displayPeriods={displayPeriods}
-          liveTimetableStatus={liveTimetableStatus}
-          university={props.uni}
-          tasks={routineStore.tasks}
-          now={liveNowDate}
-          getAttendanceRecord={getAttendanceRecord}
-          resolveCourseColorIdx={resolveCourseColorIdx}
-          courseTone={courseTone}
-          formatCourseNameForDisplay={formatCourseNameForDisplay}
-          renderRoom={(room) => <TimetableRoomMarquee room={room} />}
-          firstTutorialCourseId={firstTutorialCourseId}
-          selectedCourseId={ttPressCourseId}
-          ttDropBounceId={ttDropBounceId}
-          ttDragState={ttDragState}
-          onEmptySlotClick={handleEmptySlotClick}
-          onCourseClick={handleGridCourseClick}
-          onCoursePointerDown={handleCoursePointerDown}
-        />
-      }
-      trashZone={ttDragState && (
-        <div className="absolute inset-x-0 bottom-3 px-4 flex justify-center">
-          <div
-            ref={ttTrashRef}
-            data-tt-trash-zone="true"
-            className={`w-full max-w-[360px] py-3.5 px-4 rounded-2xl border-2 flex items-center justify-center gap-2 transition-[transform,opacity] duration-150 tt-trash-slide-up ${
-              ttDragState.overTrash ? 'scale-[1.04] shadow-xl' : 'shadow-xl'
-            }`}
-            style={{
-              backgroundColor: ttDragState.overTrash ? '#D22030' : '#191F28',
-              borderColor: ttDragState.overTrash ? '#A51926' : '#333D4B',
-              color: '#FFFFFF',
-            }}
-          >
-            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 6h18" />
-              <path d="M8 6V4h8v2" />
-              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-            </svg>
-            <span className="text-[12px] font-bold tracking-wide">
-              {ttDragState.overTrash ? '指を離して時間割から削除' : '下にドラッグして時間割から削除'}
-            </span>
-          </div>
-        </div>
-      )}
-    >
-      <TimetableOverlays values={{
+    <TimetableChapterLayout
+      mainViewProps={{
+        activePlan: props.activePlan,
+        accountRoleMode: props.accountRoleMode,
+        uni: props.uni,
+        planMenuOpen,
+        enabledPlans,
+        onTogglePlanMenu: () => setPlanMenuOpen(!planMenuOpen),
+        onSelectPlan: (plan) => { setPlanMenuOpen(false); props.onSelectPlan(plan); },
+        onAddPlan: () => { setPlanMenuOpen(false); setEnabledPlans(['A', 'B', 'C']); props.onSelectPlan('C'); },
+        incompleteTaskCount,
+        onOpenTasks: () => setTaskOverviewOpen(true),
+        onOpenCourseSearch: () => props.onOpenCourseSearch(),
+        onOpenTools: () => setToolsMenuOpen(true),
+        campusTravelConflicts,
+        nextHudCourse,
+        nextHudSchedule,
+        liveTimetableStatus,
+        onOpenCourse: (course) => { setAiOutput(null); setAiPrompt(''); setDetailCourseId(course.id); },
+        gpa,
+        gpaScaleMax: scaleSpec.max,
+        totalCredits,
+        effectiveCapLimit,
+        capOverflowCredits,
+        onOpenGpa: () => setGpaModalOpen(true),
+        onOpenCapOverflow: () => setCapOverflowPopupOpen(true),
+        ttGridRef,
+        ttTrashRef,
+        ttDragState,
+        courses,
+        displayPeriods,
+        tasks: routineStore.tasks,
+        liveNowDate,
+        getAttendanceRecord,
+        resolveCourseColorIdx,
+        courseTone,
+        firstTutorialCourseId,
+        ttPressCourseId,
+        ttDropBounceId,
+        handleEmptySlotClick,
+        handleGridCourseClick,
+        handleCoursePointerDown,
+        classHours,
+      }}
+      overlayValues={{
         activeCourse,
         activeCourseByKey,
         activePlanTasks,
@@ -1328,8 +1284,8 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         totalCredits,
         updateCourseAttendance,
         viralShareInput
-      }} />
-    </TimetableMainView>
+      }}
+    />
   );
 }
 

@@ -165,12 +165,13 @@ test('getClassHours provides 6th period start times for supported 6+ period univ
 
 test('TimetableChapter, CourseSearchSheet, TimetableImportModal, and komanaviService wire 6 periods, instant manual entry, and single-course span integrity', () => {
   const ttParent = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableChapter.tsx'), 'utf8');
+  const ttLayout = fs.readFileSync(path.join(repoRoot, 'src/components/timetable/TimetableChapterLayout.tsx'), 'utf8');
   const ttGrid = fs.readFileSync(path.join(repoRoot, 'src/components/timetable/TimetableMainGrid.tsx'), 'utf8');
   const ttOverlays = fs.readFileSync(path.join(repoRoot, 'src/components/timetable/TimetableOverlays.tsx'), 'utf8');
   const ttPeriodDetail = fs.readFileSync(path.join(repoRoot, 'src/components/timetable/TimetablePeriodDetailOverlay.tsx'), 'utf8');
-  assert.match(ttParent, /<TimetableOverlays\b/);
-  assert.match(ttParent, /<TimetableMainGrid\b/);
-  const ttChapter = `${ttParent}\n${ttGrid}\n${ttOverlays}\n${ttPeriodDetail}`;
+  assert.match(ttLayout, /<TimetableOverlays\b/);
+  assert.match(ttLayout, /<TimetableMainGrid\b/);
+  const ttChapter = `${ttParent}\n${ttLayout}\n${ttGrid}\n${ttOverlays}\n${ttPeriodDetail}`;
   const searchSheet = [
     'src/components/CourseSearchSheet.tsx',
     'src/components/course/CourseSearchSheetPanel.tsx',

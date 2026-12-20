@@ -36,7 +36,8 @@ test('signup and replay share the mounted intro while device prompts wait for it
 test('tutorial timetable recovery opens the local course without persisting practice actions', () => {
   const page = readPageMainViewSource() + readFileSync(new URL('../../components/home/HomePageContent.tsx', import.meta.url), 'utf8');
   const timetableActions = readFileSync(new URL('../../hooks/useTimetableActions.ts', import.meta.url), 'utf8');
-  const timetable = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');
+  const timetable = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8')
+    + readFileSync(new URL('../../components/timetable/TimetableChapterLayout.tsx', import.meta.url), 'utf8');
   assert.match(page, /useTimetableActions\(/);
   assert.match(timetableActions, /if \(!curTutorialLiveRef\.current && curSessionUserId && remotePlanId\) \{\s*void addRemoteTimetableCourse/);
   assert.match(timetableActions, /if \(!curTutorialLiveRef\.current && curSessionUserId && UUID_RE\.test\(courseId\)\) \{\s*void updateRemoteTimetableCourse/);
@@ -62,7 +63,8 @@ test('tutorial spotlight layering, single-target pins, KomaTomo chrome dedup, an
   const koma = komaParent + '\n' + readFileSync(new URL('../../components/koma/KomaTomoOverlays.tsx', import.meta.url), 'utf8')
     + readFileSync(new URL('../../components/koma/useKomaTomoCommunityNavigation.tsx', import.meta.url), 'utf8');
   const messages = readFileSync(new URL('../../components/MessagesChapter.tsx', import.meta.url), 'utf8');
-  const timetable = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8');
+  const timetable = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8')
+    + readFileSync(new URL('../../components/timetable/TimetableChapterLayout.tsx', import.meta.url), 'utf8');
   const timetableGrid = readFileSync(new URL('../../components/timetable/TimetableMainGrid.tsx', import.meta.url), 'utf8');
 
   assert.match(overlay, /id="komanavi-tutorial-layer"[\s\S]*?z-\[500\]/);
