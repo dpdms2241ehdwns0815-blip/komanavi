@@ -165,8 +165,8 @@ export function TimetableImportImageForm({
 
   return (
                 <div className="space-y-2.5">
-                  <label hidden={tutorialActive} className={`min-h-[44px] min-w-[44px] ${tutorialActive ? "hidden" : "flex flex-col items-center"} p-5 rounded-[18px] bg-[var(--kn-bg)] border border-[var(--kn-border-subtle)] hover:bg-[var(--kn-surface-subtle)] cursor-pointer text-center gap-2 transition ${busy ? 'pointer-events-none opacity-85' : ''}`}>
-                    <div className="w-9 h-9 rounded-full bg-[var(--kn-surface)] shadow-xs flex items-center justify-center text-[var(--kn-text-primary)]">
+                  <label hidden={tutorialActive} className={`min-h-[44px] min-w-[44px] ${tutorialActive ? "hidden" : "flex flex-col items-center"} p-5 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] cursor-pointer text-center gap-2 transition-colors kn-press ${busy ? 'pointer-events-none opacity-85' : ''}`}>
+                    <div className="w-10 h-10 rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] flex items-center justify-center text-[var(--kn-text-primary)]">
                       <AppIcon name="camera" className="w-4 h-4" />
                     </div>
                     <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
@@ -206,24 +206,24 @@ export function TimetableImportImageForm({
                         setSamplePreviewUrl(buildSampleTimetableImageDataUrl(uni || '大学ポータル'));
                         setSamplePreviewOpen(true);
                       }}
-                      className="min-h-[44px] w-full py-2.5 px-3.5 rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-strong)] hover:border-[var(--kn-text-primary)] text-[12px] font-bold text-[var(--kn-text-primary)] flex items-center justify-between gap-2 transition-colors smooth-tap"
+                      className="min-h-[44px] w-full py-2.5 px-4 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[13px] font-bold text-[var(--kn-text-primary)] flex items-center justify-between gap-2 transition-colors kn-press smooth-tap"
                     >
                       <span className="inline-flex items-center gap-2 text-left">
-                        <AppIcon name="sparkles" className="w-4 h-4 shrink-0" />
+                        <AppIcon name="sparkles" className="w-4 h-4 shrink-0 text-[var(--kn-brand)]" />
                         <span>サンプルで試す</span>
                       </span>
-
+                      <AppIcon name="chevronRight" className="w-4 h-4 shrink-0 text-[var(--kn-text-muted)]" />
                     </button>
                   )}
 
                   {tutorialActive && samplePreviewOpen && samplePreviewUrl && (
-                    <div data-no-sheet-drag role="dialog" aria-modal="true" aria-label="サンプル時間割" className="ocr-dialog-scrim tutorial-mask-reveal">
+                    <div data-no-sheet-drag role="dialog" aria-modal="true" aria-label="サンプル時間割" className="ocr-dialog-scrim kn-overlay-scrim tutorial-mask-reveal">
                       <div className="ocr-dialog-panel tutorial-popup-spring">
-                      <div className="flex items-center justify-between gap-2 px-1">
-                        <div className="text-[12px] font-bold text-[#191F28]">
+                      <div className="flex items-center justify-between gap-2 px-0.5">
+                        <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
                           サンプル時間割
                         </div>
-                        <span className="text-[11px] font-semibold text-[#3182F6]">
+                        <span className="text-[11px] font-semibold text-[var(--kn-brand)] whitespace-nowrap">
                           「読み取る」をタップして体験
                         </span>
                       </div>
@@ -231,12 +231,12 @@ export function TimetableImportImageForm({
                         src={samplePreviewUrl}
                         alt="サンプル時間割"
                         {...SAMPLE_TIMETABLE_IMAGE_SIZE}
-                        className="w-full h-auto max-h-[52dvh] object-contain rounded-xl border border-[#E5E8EB]"
+                        className="w-full h-auto max-h-[52dvh] object-contain rounded-[var(--kn-radius-sm)] border border-[var(--kn-border-subtle)]"
                       />
-                      {statusNote && <p role="status" className="text-sm">{statusNote}</p>}
-                      <div className="flex items-center justify-end gap-3">
-                        <button type="button" data-tutorial-sample-back disabled={busy} onClick={() => setSamplePreviewOpen(false)} className="min-w-[44px] min-h-[44px] px-3.5 rounded-xl text-sm font-semibold text-[#4E5968] hover:bg-[#F2F4F6] transition-colors smooth-tap">閉じる</button>
-                        <button type="button" data-tutorial-target="tutorial-import-sample-read" disabled={busy} onClick={() => void handleRunSampleImageDemo()} className="min-w-[44px] min-h-[44px] kn-control bg-[#2563EB] hover:bg-[#1D4ED8] px-5 text-sm font-bold text-white inline-flex items-center justify-center whitespace-nowrap transition-colors smooth-tap tutorial-next-bounce">
+                      {statusNote && <p role="status" className="text-[13px] text-[var(--kn-text-secondary)]">{statusNote}</p>}
+                      <div className="flex items-center justify-end gap-2">
+                        <button type="button" data-tutorial-sample-back disabled={busy} onClick={() => setSamplePreviewOpen(false)} className="min-w-[44px] min-h-[40px] px-3.5 rounded-[var(--kn-radius-sm)] text-[13px] font-semibold text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)] transition-colors whitespace-nowrap kn-press smooth-tap">閉じる</button>
+                        <button type="button" data-tutorial-target="tutorial-import-sample-read" disabled={busy} onClick={() => void handleRunSampleImageDemo()} className="min-w-[44px] min-h-[40px] kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] px-5 text-[13px] font-bold text-[var(--kn-brand-ink)] inline-flex items-center justify-center whitespace-nowrap transition-colors kn-press smooth-tap tutorial-next-bounce">
                           {busy ? (
                             <>
                               <span className="whitespace-nowrap">読み取り中</span>
