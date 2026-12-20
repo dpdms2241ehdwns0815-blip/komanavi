@@ -21,16 +21,9 @@ import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
 import { triggerLightHaptic } from '@/lib/native';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
-import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
-import { setActiveForegroundKomaThread } from '@/lib/pushNavigation';
-import { fetchKomaRequestCooldownTimestamps, fetchKomaRequestStatuses, upsertKomaRequestStatus } from '@/lib/liveSocialService';
 import {
   getKomaRequestBlockStatus,
-  loadKomaRequestCooldowns,
-  recordKomaRequestRejected,
   recordKomaRequestSent,
-  saveKomaRequestCooldowns,
-  type KomaRequestCooldownMap,
 } from '@/lib/komaRequestCooldown';
 import { readCachedJson, readCachedString, writeCachedJson, writeCachedString } from '@/lib/localJsonCache';
 import { isDuplicateKomaPhoto } from '@/lib/komaPhotoDedup';
@@ -39,9 +32,9 @@ import { FEED_FILTERS, type FeedFilter } from '@/lib/campusFeed';
 import type { CampusGroupRoom } from '@/lib/campusGroups';
 import { GROUP_FILTERS, type GroupFilter } from '@/lib/campusGroups';
 import { categorySwipeOptions, useCommunitySwipe } from '@/components/koma/useCommunitySwipe';
-import type { KomaIncomingTalkRequest } from '@/components/koma/KomaInboxModal';
 import { parseFocusAreaList, type KomaWizardStepNum } from '@/components/koma/KomaOnboardingWizard';
 import { KOMA_QA_LEGACY_KEY, formatKomaProfileMetaLine, getScopedKomaQaStorageKey } from '@/components/koma/komaShared';
+import { useKomaTomoInboxState } from '@/components/koma/useKomaTomoInboxState';
 import { KomaTomoCommunityView } from '@/components/koma/KomaTomoCommunityView';
 import { KomaTomoChapterEntryViews } from '@/components/koma/KomaTomoChapterEntryViews';
 import { KomaTomoOverlays } from '@/components/koma/KomaTomoOverlays';
@@ -52,14 +45,9 @@ import { AppHeader } from '@/components/ui/AppHeader';
 
 import { TALK_REQUEST_COST, getActiveDailyFreeRequestLimit, getJstResetCountdownLabel } from '@/lib/iapService';
 import { FIRST_RELEASE_FEATURE_FLAGS, isIapEnabled } from '@/config/appMode';
-import { useExpandableSheet } from '@/lib/useSwipeToClose';
-import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { KOMA_POST_ONBOARDING_STEPS } from '@/components/TutorialOverlay';
-import { hapticLight, hapticSuccess } from '@/lib/haptics';
 import { useOverlayLock } from '@/lib/overlayNavigation';
-import { useSystemBarOverride } from '@/lib/systemBarTheme';
-import { derivePendingKomaRequests, type IncomingIcebreakerLike } from '@/lib/unreadState';
-import { updateIcebreakerRequestStatus } from '@/lib/campusFeedService';
+import type { IncomingIcebreakerLike } from '@/lib/unreadState';
 import { createVoiceIntroRecorder, VOICE_INTRO_LIMIT_SECONDS, type VoiceIntroError, type VoiceIntroState } from '@/lib/media/voiceIntroRecorder';
 import type {
   AccountRoleMode,
@@ -682,235 +670,57 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     setMyEditOpen(false);
   };
 
-  const [inboxOpen, setInboxOpen] = useState(false);
-  const [inboxTab, setInboxTab] = useState<'threads' | 'requests'>('threads');
-  const [komaNotifOpen, setKomaNotifOpen] = useState(false);
-  const [respondedRequestIds, setRespondedRequestIds] = useState<Record<string, 'accepted' | 'declined'>>(() =>
-    readCachedJson<Record<string, 'accepted' | 'declined'>>(`komanavi_koma_req_status_${props.userId ?? 'anon'}`, {})
-  );
-  const readNotifStorageKey = `komanavi_koma_notif_read_v1_${props.userId ?? 'anon'}`;
-  const deletedNotifStorageKey = `komanavi_koma_notif_deleted_v1_${props.userId ?? 'anon'}`;
-  const seenRequestStorageKey = `komanavi_koma_req_seen_v1_${props.userId ?? 'anon'}`;
-  const loadStoredIds = (key: string): string[] => {
-    const parsed = readCachedJson<unknown[]>(key, []);
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
-  };
-  const [readKomaNotifIds, setReadKomaNotifIdsRaw] = useState<string[]>(() => loadStoredIds(readNotifStorageKey));
-  const [deletedKomaNotifIds, setDeletedKomaNotifIdsRaw] = useState<string[]>(() => loadStoredIds(deletedNotifStorageKey));
-  const [seenRequestIds, setSeenRequestIdsRaw] = useState<string[]>(() => loadStoredIds(seenRequestStorageKey));
-  const persistIds = (key: string, ids: string[]) => {
-    writeCachedJson(key, ids.slice(-200));
-  };
-  const setReadKomaNotifIds = (updater: string[] | ((prev: string[]) => string[])) => {
-    setReadKomaNotifIdsRaw((prev) => {
-      const next = typeof updater === 'function' ? updater(prev) : updater;
-      persistIds(readNotifStorageKey, next);
-      return next;
-    });
-  };
-  const setDeletedKomaNotifIds = (updater: string[] | ((prev: string[]) => string[])) => {
-    setDeletedKomaNotifIdsRaw((prev) => {
-      const next = typeof updater === 'function' ? updater(prev) : updater;
-      persistIds(deletedNotifStorageKey, next);
-      return next;
-    });
-  };
-  const markRequestsSeen = (ids: string[]) => {
-    if (ids.every((id) => seenRequestIds.includes(id))) return;
-    const next = Array.from(new Set([...seenRequestIds, ...ids]));
-    setSeenRequestIdsRaw(next);
-    persistIds(seenRequestStorageKey, next);
-    window.dispatchEvent(new CustomEvent('komanavi-koma-prefs-changed'));
-  };
-  const [activeKthId, setActiveKthId] = useState<string | null>(null);
-  useEffect(() => {
-    setActiveForegroundKomaThread(activeKthId);
-    return () => setActiveForegroundKomaThread(null);
-  }, [activeKthId]);
-  const [viewer, setViewer] = useState<{ kthId: string; scene: KomaPhotoItem['scene'] } | null>(null);
-
-  const myEditSheet = useExpandableSheet({ onClose: closeMyEdit });
-  const msgLikeSheet = useExpandableSheet({ onClose: () => setMsgLikeTarget(null) });
-  const komaScrollRef = useRef<HTMLDivElement>(null);
-  const groupsRefreshRef = useRef<(() => Promise<void>) | null>(null);
-  const feedRefreshRef = useRef<(() => Promise<void>) | null>(null);
-  const komaPull = usePullToRefresh({
-    getScrollTop: () => komaScrollRef.current?.scrollTop ?? 0,
-    onRefresh: async () => {
-      const unlockTask = fetchKomatomoUnlockStatus(props.uni, { forceRefresh: true }).then((next) => {
-        setUnlockStatus(next);
-        setUnlockLoaded(true);
-      });
-      await Promise.all([
-        unlockTask,
-        props.onRefresh?.(),
-        komaMainView === 'groups' ? groupsRefreshRef.current?.() : feedRefreshRef.current?.(),
-      ]);
-    },
+  const {
+    inboxOpen,
+    setInboxOpen,
+    inboxTab,
+    setInboxTab,
+    komaNotifOpen,
+    setKomaNotifOpen,
+    readKomaNotifIds,
+    setReadKomaNotifIds,
+    deletedKomaNotifIds,
+    setDeletedKomaNotifIds,
+    seenRequestIds,
+    markRequestsSeen,
+    activeKthId,
+    setActiveKthId,
+    viewer,
+    setViewer,
+    myEditSheet,
+    msgLikeSheet,
+    komaScrollRef,
+    groupsRefreshRef,
+    feedRefreshRef,
+    komaPull,
+    blockedSet,
+    unreadCount,
+    cooldownScope,
+    komaCooldowns,
+    setKomaCooldowns,
+    incomingRequests,
+    handleAcceptIncomingRequest,
+    handleBlockFromRequest,
+    handleDeclineIncomingRequest,
+  } = useKomaTomoInboxState({
+    props,
+    deletedKthIds,
+    mutedKthIds,
+    persistKomaThreadPrefs,
+    komaMainView,
+    setUnlockStatus,
+    setUnlockLoaded,
+    searchTab,
+    setSearchTab,
+    quickActionOpen,
+    sheetProfileId,
+    setSheetProfileId,
+    myEditOpen,
+    closeMyEdit,
+    msgLikeTarget,
+    setMsgLikeTarget,
   });
 
-  useOverlayLock(inboxOpen && !activeKthId, () => setInboxOpen(false));
-  useOverlayLock(Boolean(searchTab) && !quickActionOpen && !inboxOpen, () => setSearchTab(null));
-  useOverlayLock(Boolean(activeKthId), () => setActiveKthId(null));
-  useOverlayLock(Boolean(sheetProfileId), () => setSheetProfileId(null));
-  useOverlayLock(myEditOpen, closeMyEdit);
-  useOverlayLock(Boolean(msgLikeTarget), () => setMsgLikeTarget(null));
-  useOverlayLock(Boolean(viewer), () => setViewer(null));
-  useSystemBarOverride(
-    Boolean(viewer),
-    { topColor: '#191F28', bottomColor: '#191F28', dark: true },
-    { topColor: '#191F28', bottomColor: '#191F28', dark: true }
-  );
-  const blockedSet = useMemo(() => new Set(props.blockedUserIds ?? []), [props.blockedUserIds]);
-  const unreadCount = props.threads.filter(
-    (t) => t.unread && !blockedSet.has(t.profileId) && !mutedKthIds.includes(t.id) && !deletedKthIds.includes(t.id)
-  ).length;
-
-  const cooldownScope = props.userId ?? 'local';
-  const [komaCooldowns, setKomaCooldowns] = useState<KomaRequestCooldownMap>(() =>
-    loadKomaRequestCooldowns(cooldownScope)
-  );
-  useEffect(() => {
-    setKomaCooldowns(loadKomaRequestCooldowns(cooldownScope));
-  }, [cooldownScope]);
-
-  const incomingRequests = useMemo<KomaIncomingTalkRequest[]>(
-    () =>
-      derivePendingKomaRequests({
-        profiles: props.profiles,
-        threads: props.threads,
-        incomingIcebreakers: props.incomingIcebreakerRequests,
-        deletedThreadIds: deletedKthIds,
-        blockedIds: props.blockedUserIds,
-        respondedRequestIds,
-        allowDemoFallback: IS_DEMO_SEED_ENABLED,
-      }),
-    [props.profiles, props.threads, props.incomingIcebreakerRequests, deletedKthIds, props.blockedUserIds, respondedRequestIds]
-  );
-
-  useEffect(() => {
-    const uid = props.userId;
-    if (!uid || !/^[0-9a-f-]{36}$/i.test(uid)) return;
-    let cancelled = false;
-    void fetchKomaRequestStatuses(uid).then((remote) => {
-      if (cancelled || Object.keys(remote).length === 0) return;
-      setRespondedRequestIds((prev) => {
-        const next = { ...remote, ...prev };
-        if (typeof window !== 'undefined') {
-          writeCachedJson(`komanavi_koma_req_status_${uid}`, next);
-          window.dispatchEvent(new CustomEvent('komanavi-koma-prefs-changed'));
-        }
-        return next;
-      });
-    });
-    void fetchKomaRequestCooldownTimestamps(uid).then((remoteTimes) => {
-      if (cancelled || Object.keys(remoteTimes).length === 0) return;
-      setKomaCooldowns((prev) => {
-        let changed = false;
-        const next: KomaRequestCooldownMap = { ...prev };
-        for (const [peerId, info] of Object.entries(remoteTimes)) {
-          if (info.declinedAtMs && !next[peerId]?.rejectedAtMs) {
-            next[peerId] = { ...(next[peerId] ?? {}), rejectedAtMs: info.declinedAtMs };
-            changed = true;
-          }
-        }
-        if (!changed) return prev;
-        saveKomaRequestCooldowns(cooldownScope, next);
-        return next;
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [props.userId, cooldownScope]);
-
-  const markRequestStatus = (profileId: string, decision: 'accepted' | 'declined'): Promise<void> => {
-    const remotePromise =
-      props.userId && /^[0-9a-f-]{36}$/i.test(props.userId)
-        ? upsertKomaRequestStatus(props.userId, profileId, decision)
-        : Promise.resolve();
-    setRespondedRequestIds((prev) => {
-      const next = { ...prev, [profileId]: decision };
-      if (typeof window !== 'undefined') {
-        writeCachedJson(`komanavi_koma_req_status_${props.userId ?? 'anon'}`, next);
-        window.dispatchEvent(new CustomEvent('komanavi-koma-prefs-changed'));
-      }
-      return next;
-    });
-    return remotePromise;
-  };
-
-  const handleAcceptIncomingRequest = (req: KomaIncomingTalkRequest) => {
-    const icePromise = req.icebreakerId
-      ? updateIcebreakerRequestStatus(req.icebreakerId, 'accepted')
-      : Promise.resolve(true);
-    if (req.icebreakerId) {
-      props.onRespondIcebreakerRequest?.(req.icebreakerId, 'accepted');
-    }
-    const statusWritePromise = Promise.all([
-      markRequestStatus(req.profile.id, 'accepted'),
-      icePromise,
-    ]).then(() => undefined);
-    let matchPushSent = false;
-    const triggerMatchPush = (remoteThreadId?: string) => {
-      if (matchPushSent) return;
-      if (!props.userId || !/^[0-9a-f-]{36}$/i.test(req.profile.id)) return;
-      matchPushSent = true;
-      void statusWritePromise.finally(() => {
-        void dispatchSocialPushEvent({
-          eventType: 'koma_match',
-          targetUserId: req.profile.id,
-          threadId: remoteThreadId && /^[0-9a-f-]{36}$/i.test(remoteThreadId) ? remoteThreadId : undefined,
-        });
-      });
-    };
-    const kthId = props.onStartChat(req.profile.id, {
-      name: req.profile.name,
-      sub: `${props.uni} ${req.profile.faculty}`,
-      doodleIdx: 0,
-      receivedRequest: req.message.trim(),
-      onRemoteThreadReady: (remoteThreadId) => {
-        triggerMatchPush(remoteThreadId);
-      },
-    });
-    if (deletedKthIds.includes(kthId)) {
-      persistKomaThreadPrefs({ deleted: deletedKthIds.filter((id) => id !== kthId) });
-    }
-    props.onMarkThreadRead(kthId);
-    setInboxTab('threads');
-    setActiveKthId(kthId);
-    if (/^[0-9a-f-]{36}$/i.test(kthId)) {
-      triggerMatchPush(kthId);
-    }
-    void hapticSuccess();
-  };
-
-  const handleDeclineIncomingRequest = (req: KomaIncomingTalkRequest) => {
-    if (req.icebreakerId) {
-      void updateIcebreakerRequestStatus(req.icebreakerId, 'declined');
-      props.onRespondIcebreakerRequest?.(req.icebreakerId, 'declined');
-    }
-    markRequestStatus(req.profile.id, 'declined');
-    setKomaCooldowns(recordKomaRequestRejected(cooldownScope, req.profile.id));
-    void hapticLight();
-  };
-
-  const handleBlockFromRequest = async (req: KomaIncomingTalkRequest) => {
-    if (!props.onBlockProfile || !props.userId) {
-      props.onToast?.('ログイン状態を確認できません。再ログインしてください');
-      return;
-    }
-    try {
-      await props.onBlockProfile(req.profile.id, req.profile.name);
-      if (req.icebreakerId) {
-        await updateIcebreakerRequestStatus(req.icebreakerId, 'declined');
-        props.onRespondIcebreakerRequest?.(req.icebreakerId, 'declined');
-      }
-      await markRequestStatus(req.profile.id, 'declined');
-    } catch {
-      props.onToast?.('ブロックできませんでした。もう一度試してください');
-    }
-  };
 
   // Match strictly on Official Konomi Cards
   const { myKonomiCards, myCourseNames } = props;
@@ -959,7 +769,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       writeCachedString(komaTourSeenKey, '1');
     });
     return () => cancelAnimationFrame(id);
-  }, [hasRequiredKomaPhotos, komaTourPending, komaTourSeenKey]);
+  }, [hasRequiredKomaPhotos, komaTourPending, komaTourSeenKey, setInboxOpen, setKomaNotifOpen]);
 
   // Keep KomaTomo tutorial tab in sync with step requirements so spotlight target is always mounted
   useEffect(() => {
@@ -1059,7 +869,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     if (activeThread && activeKthId && activeThread.id !== activeKthId) {
       setActiveKthId(activeThread.id);
     }
-  }, [activeThread, activeKthId]);
+  }, [activeThread, activeKthId, setActiveKthId]);
   const markThreadReadRef = React.useRef(props.onMarkThreadRead);
   markThreadReadRef.current = props.onMarkThreadRead;
   useEffect(() => {
@@ -1432,7 +1242,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   const [feedResetSeq, setFeedResetSeq] = useState(0);
   const onKomaRefreshRef = useRef(props.onRefresh);
   onKomaRefreshRef.current = props.onRefresh;
-  const scrollToTop = () => komaScrollRef.current?.scrollTo({ top: 0 });
+  const scrollToTop = useCallback(() => komaScrollRef.current?.scrollTo({ top: 0 }), [komaScrollRef]);
   const chooseGroup = (filter: GroupFilter) => { setGroupFilter(filter); scrollToTop(); };
   const chooseFeed = (filter: FeedFilter) => { setFeedFilter(filter); scrollToTop(); };
   const resetCurrentTab = (id: CommunityTab) => {
@@ -1460,7 +1270,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     void onKomaRefreshRef.current?.();
     void groupsRefreshRef.current?.();
     void feedRefreshRef.current?.();
-  }, [props.resetSignal]);
+  }, [props.resetSignal, groupsRefreshRef, feedRefreshRef, scrollToTop]);
   const swipeOptions = { onLock: komaPull.cancelPull, disabled: inboxOpen || quickActionOpen };
   const groupsSwipe = categorySwipeOptions(props.isGuest ? ['すべて'] : GROUP_FILTERS, groupFilter, chooseGroup, {
     ...swipeOptions,

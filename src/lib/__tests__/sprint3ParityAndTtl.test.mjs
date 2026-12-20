@@ -63,11 +63,11 @@ test('[Sprint3 Track 1] capacitor.config.ts suppresses duplicate iOS foreground 
   assert.equal(shouldSuppressForegroundBanner(parsePushNavigatePayload({ type: 'group_chat', groupId: 'grp-2' })), false);
   setActiveForegroundGroupRoom(null);
 
-  const komaSrc = readRepoFile('src/components/KomaTomoChapter.tsx');
+  const komaInboxSrc = readRepoFile('src/components/koma/useKomaTomoInboxState.ts');
   const groupUiSrc = readRepoFile('src/components/koma/CampusGroupsAndOpenChat.tsx');
   const pageSrc = readRepoFile('src/app/page.tsx');
   const profileMapActionsSrc = readRepoFile('src/hooks/useProfileAndMapActions.ts');
-  assert.ok(komaSrc.includes('setActiveForegroundKomaThread(activeKthId)'));
+  assert.ok(komaInboxSrc.includes('setActiveForegroundKomaThread(activeKthId)'));
   assert.ok(groupUiSrc.includes('setActiveForegroundGroupRoom(activeRoomId)'));
   assert.ok(pageSrc.includes('useProfileAndMapActions('));
   assert.ok(profileMapActionsSrc.includes('syncNativeAppBadge(totalBadge)'));

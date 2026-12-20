@@ -728,8 +728,9 @@ test('AdMob IDs Removed & Remaining Social/Tutor/Reaction Persistence Connected'
   const chatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
   assert.ok(chatSrc.includes("from('message_reactions')"));
 
-  const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
-  assert.ok(komaSrc.includes('fetchKomaRequestStatuses') && komaSrc.includes('upsertKomaRequestStatus'));
+  const komaInboxSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/useKomaTomoInboxState.ts'), 'utf8');
+  assert.ok(komaInboxSrc.includes('fetchKomaRequestStatuses'));
+  assert.ok(komaInboxSrc.includes('upsertKomaRequestStatus'));
 });
 
 test('Workers media API allows Android https://localhost origin and push registration guards plugin availability cleanly', () => {
