@@ -131,7 +131,8 @@ test('[P0-08] komanaviService removes broken courses->course_ai_tips PostgREST e
 test('[P0-09] page.tsx & useBoardAndSafetyActions await createRemotePost with rollback/ID-sync and eliminate React 19 onAddComment updater race', () => {
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const boardHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useBoardAndSafetyActions.ts'), 'utf8');
-  const boardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const boardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/home/useHomeBoardChapterOverlayState.ts'), 'utf8');
 
   assert.ok(pageSrc.includes('useBoardAndSafetyActions('));
   assert.ok(pageSrc.includes('onCreatePost: handleCreatePost,'));

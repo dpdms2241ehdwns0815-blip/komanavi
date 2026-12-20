@@ -487,7 +487,10 @@ test('bottom sheets use expandable sheet hooks, grabber bars, and animated close
     };
     const overlay = overlayMap[rel];
     const overlayRel = overlay?.[0] ?? null;
-    const src = overlayRel ? `${chapterSrc}\n${readComponent(overlayRel)}` : chapterSrc;
+    const stateHookSrc = rel === 'HomeBoardChapter.tsx'
+      ? `\n${readComponent('home/useHomeBoardChapterOverlayState.ts')}`
+      : '';
+    const src = overlayRel ? `${chapterSrc}\n${readComponent(overlayRel)}${stateHookSrc}` : chapterSrc;
     if (overlay) assert.match(chapterSrc, overlay[1]);
     assert.doesNotMatch(src, /useSwipeToClose\s*\(/, `${rel} should not call legacy useSwipeToClose`);
     assert.match(src, /useExpandableSheet\s*\(/, `${rel} should use useExpandableSheet`);
