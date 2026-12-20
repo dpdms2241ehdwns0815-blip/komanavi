@@ -6,8 +6,8 @@ import type { TimetableMainViewProps } from '@/components/timetable/TimetableMai
 import { TimetableMainGrid } from '@/components/timetable/TimetableMainGrid';
 import { TimetableOverlays } from '@/components/timetable/TimetableOverlays';
 
-type MainViewLayoutProps = Omit<TimetableMainViewProps, 'children' | 'grid' | 'trashZone'>;
-type OverlayValues = Parameters<typeof TimetableOverlays>[0]['values'];
+export type MainViewLayoutProps = Omit<TimetableMainViewProps, 'children' | 'grid' | 'trashZone'>;
+export type OverlayValues = Parameters<typeof TimetableOverlays>[0]['values'];
 
 interface TimetableChapterLayoutProps {
   mainViewProps: MainViewLayoutProps;
