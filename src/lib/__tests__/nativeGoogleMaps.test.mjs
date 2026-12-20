@@ -167,7 +167,8 @@ test('native map transparency ref-counting isolates chapter vs modal modes and r
 });
 
 test('native Google Maps wiring enforces fixed viewport, touch toggle, PNG marker renderer, and native config placeholders', () => {
-  const adapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'), 'utf8');
+  const adapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/map/NativeGoogleMapSurface.tsx'), 'utf8');
   const modalsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/KomaNaviSpotMapModals.tsx'), 'utf8');
   const mapChapterSrc = readMapChapterSource();
   const globalsCss = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
@@ -312,6 +313,7 @@ test('parseOverpassBuildingPois and matchNearestBuildingPoi snap map taps onto s
 
 test('CampusMapAdapter enforces native minZoom and radius clamping and MapChapter snaps tapped spots to buildings', () => {
   const adapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/map/NativeGoogleMapSurface.tsx'), 'utf8')
     + fs.readFileSync(path.join(repoRoot, 'src/components/map/LeafletMapSurface.tsx'), 'utf8');
   const mapChapterSrc = readMapChapterSource();
 
@@ -461,7 +463,8 @@ test('Android MapPoiTapPlugin and JS map surfaces wire built-in Google POI click
     path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/MainActivity.java'),
     'utf8'
   );
-  const adapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'), 'utf8');
+  const adapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/map/NativeGoogleMapSurface.tsx'), 'utf8');
   const mapChapterSrc = readMapChapterSource();
   const chatPickerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatLocationPicker.tsx'), 'utf8');
   const spotModalsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/KomaNaviSpotMapModals.tsx'), 'utf8');
@@ -496,7 +499,8 @@ test('Android NativeMapTouchGuard prevents WebView touch freeze and unlocks reli
     path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/MainActivity.java'),
     'utf8'
   );
-  const adapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'), 'utf8');
+  const adapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/map/NativeGoogleMapSurface.tsx'), 'utf8');
   const mapChapterSrc = readMapChapterSource();
   const swipeHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChapterSwipe.ts'), 'utf8');
   const modalPortalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/ModalPortal.tsx'), 'utf8');
@@ -649,7 +653,7 @@ test('native Android snapshot bridge, proguard keep rules, swipe hook, and Campu
   const adapterSrc = fs.readFileSync(
     path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'),
     'utf8'
-  );
+  ) + fs.readFileSync(path.join(repoRoot, 'src/components/map/NativeGoogleMapSurface.tsx'), 'utf8');
 
   // Android native plugin exposes visibility toggle, loaded callback, and compressed snapshot capture
   assert.ok(boundsPluginSrc.includes('public void setMapVisible(PluginCall call)'));
