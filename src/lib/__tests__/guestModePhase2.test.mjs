@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { readPageMainViewSource } from './pageMainViewSource.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -295,7 +296,7 @@ test('Tutorial copy branching & Phase 2 realtime/UI/CSS safety guarantees', () =
   const liveNoticeSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/hooks/useLiveNoticeAlerts.ts'), 'utf8');
   assert.match(liveNoticeSrc, /enableRealtime:\s*Boolean\(sessionUserId\s*&&\s*!isGuest\)/);
 
-  const pageSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(REPO_ROOT, 'src/components/home/HomePageContent.tsx'), 'utf8');
+  const pageSrc = readPageMainViewSource() + fs.readFileSync(path.join(REPO_ROOT, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const tutorialFlowSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/components/useTutorialFlow.ts'), 'utf8');
   assert.match(pageSrc, /maybeOpenPostTutorialGuestPopup[\s\S]*?\} = useTutorialFlow\(/);
   // Post-tutorial popup is strictly gated by isGuestRef.current

@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { readPageMainViewSource } from './pageMainViewSource.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -72,7 +73,7 @@ test('MapChapter, MyPageOverlay, and page.tsx share TimedLocationShareModal, Pro
   const controller = read('src/hooks/useTimedLocationShareController.ts');
   const cleanupHook = read('src/hooks/useAccountCleanup.ts');
   const mapActions = read('src/hooks/useMapActions.ts');
-  const page = read('src/app/page.tsx') + read('src/components/home/HomePageContent.tsx');
+  const page = readPageMainViewSource() + read('src/components/home/HomePageContent.tsx');
 
   assert.ok(modal.includes('時間指定で位置を共有'));
   assert.ok(modal.includes('通知バーに表示され'));

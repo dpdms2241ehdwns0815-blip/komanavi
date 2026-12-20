@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readPageMainViewSource } from './pageMainViewSource.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -120,7 +121,7 @@ test('stored notes expire for compatibility without exposing status messages in 
   assert.ok(storeSrc.includes('myNoteExpiresAt'));
   assert.ok(storeSrc.includes('setMyNoteExpiresAt'));
 
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
+  const pageSrc = readPageMainViewSource() + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   assert.ok(pageSrc.includes('resolveMyStatusNoteState'));
   assert.ok(pageSrc.includes('reconcileFriendNotesWithClock'));
   assert.ok(pageSrc.includes('getNextStatusNoteTickDelayMs'));

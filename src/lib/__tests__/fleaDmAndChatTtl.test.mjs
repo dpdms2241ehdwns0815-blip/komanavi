@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pageMainViewSourceFiles, readPageMainViewSource } from './pageMainViewSource.mjs';
 
 const rootDir = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(rootDir, rel), 'utf8');
@@ -53,7 +54,7 @@ test('Flea Market post detail wires 出品者にメッセージする CTA to DM 
   const boardSrcParent = read('src/components/HomeBoardChapter.tsx') + read('src/components/home/HomeBoardChapterView.tsx');
   assert.match(boardSrcParent, /<BoardOverlays\b/);
   const boardSrc = boardSrcParent + '\n' + read('src/components/board/BoardOverlays.tsx') + '\n' + read('src/components/board/BoardPostDetailOverlay.tsx');
-  const pageSrc = read('src/app/page.tsx') + read('src/components/home/HomePageContent.tsx');
+  const pageSrc = readPageMainViewSource() + read('src/components/home/HomePageContent.tsx');
   const serviceSrc = read('src/lib/komanaviService.ts');
   const workspaceSvcSrc = read('src/lib/komanavi/workspaceService.ts');
   const dmServiceSrc = read('src/lib/komanavi/dmChatService.ts');
@@ -91,7 +92,7 @@ test('Verbose explanatory UI copy and example placeholders are removed across co
 
 test('No Tailwind v3 var(--kn-*)/NN opacity syntax introduced in modified files', () => {
   const files = [
-    'src/app/page.tsx',
+    ...pageMainViewSourceFiles,
     'src/components/HomeBoardChapter.tsx',
     'src/components/RichChatThreadViewContent.tsx',
     'src/components/chat/ChatUploadingPhotoBubble.tsx',

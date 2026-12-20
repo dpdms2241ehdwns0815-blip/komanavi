@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { readPageMainViewSource } from './pageMainViewSource.mjs';
 
 const rootDir = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(rootDir, rel), 'utf8');
@@ -32,7 +33,7 @@ test('Client board, tutorial, and legal docs enforce guest read-only general off
   assert.match(boardSrcParent, /<BoardOverlays\b/);
   const boardSrc = boardSrcParent + '\n' + read('src/components/board/BoardOverlays.tsx') + '\n' + read('src/components/board/BoardPostDetailOverlay.tsx');
   const serviceSrc = read('src/lib/guestBoardService.ts');
-  const pageSrc = read('src/app/page.tsx') + read('src/components/home/HomePageContent.tsx');
+  const pageSrc = readPageMainViewSource() + read('src/components/home/HomePageContent.tsx');
   const tutorialSrc = read('src/components/TutorialOverlay.tsx') + '\n' + read('src/components/tutorial/TutorialStepDefinitions.ts');
   const entrySrc = read('src/components/GuestEntryPopup.tsx');
   const legalSrc = read('src/data/legalDocuments.ts');

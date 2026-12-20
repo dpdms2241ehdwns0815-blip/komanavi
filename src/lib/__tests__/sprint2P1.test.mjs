@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readPageMainViewSource } from './pageMainViewSource.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,7 +18,7 @@ function readRepoFile(relPath) {
 // ============================================================================
 
 test('[Sprint2 Track 1] page.tsx & useAccountCleanup & useSupabaseSessionSync unify logout / session-expiry / delete reset and cancel 1st-period reminder', () => {
-  const pageSrc = readRepoFile('src/app/page.tsx') + readRepoFile('src/components/home/HomePageContent.tsx');
+  const pageSrc = readPageMainViewSource() + readRepoFile('src/components/home/HomePageContent.tsx');
   const overlaysSrc = readRepoFile('src/components/AppOverlaysHost.tsx');
   const cleanupHookSrc = readRepoFile('src/hooks/useAccountCleanup.ts');
   const syncSrc = readRepoFile('src/hooks/useSupabaseSessionSync.ts');
@@ -44,7 +45,7 @@ test('[Sprint2 Track 1] page.tsx & useAccountCleanup & useSupabaseSessionSync un
 });
 
 test('[Sprint2 Track 1] onDeleteAccount executes deleteRemoteUserAccount BEFORE wiping widget/reminders/caches', () => {
-  const pageSrc = readRepoFile('src/app/page.tsx') + readRepoFile('src/components/home/HomePageContent.tsx');
+  const pageSrc = readPageMainViewSource() + readRepoFile('src/components/home/HomePageContent.tsx');
   const overlaysSrc = readRepoFile('src/components/AppOverlaysHost.tsx');
   const cleanupHookSrc = readRepoFile('src/hooks/useAccountCleanup.ts');
   assert.ok(pageSrc.includes('<AppOverlaysHost'));
@@ -67,7 +68,7 @@ test('[Sprint2 Track 1] onDeleteAccount executes deleteRemoteUserAccount BEFORE 
 });
 
 test('[Sprint2 Track 1] Guest re-entry restores existingGuest.plans into React state and useCourseRoutine guards pruning with remoteSynced', () => {
-  const pageSrc = readRepoFile('src/app/page.tsx') + readRepoFile('src/components/home/HomePageContent.tsx');
+  const pageSrc = readPageMainViewSource() + readRepoFile('src/components/home/HomePageContent.tsx');
   const overlaysSrc = readRepoFile('src/components/AppOverlaysHost.tsx');
   const authHookSrc = readRepoFile('src/hooks/useAuthSession.ts');
   const routineSrc = readRepoFile('src/hooks/useCourseRoutine.ts');
@@ -96,7 +97,7 @@ test('[Sprint2 Track 1] Guest re-entry restores existingGuest.plans into React s
 
 test('[Sprint2 Track 2] Block/Hide SSOT separates UUID blocks, anonymous post blocks, and persisted hidden posts', () => {
   const liveSocialSrc = readRepoFile('src/lib/liveSocialService.ts');
-  const pageSrc = readRepoFile('src/app/page.tsx') + readRepoFile('src/components/home/HomePageContent.tsx');
+  const pageSrc = readPageMainViewSource() + readRepoFile('src/components/home/HomePageContent.tsx');
   const boardHookSrc = readRepoFile('src/hooks/useBoardAndSafetyActions.ts');
   const boardParent = readRepoFile('src/components/HomeBoardChapter.tsx') + readRepoFile('src/components/home/HomeBoardChapterView.tsx');
   assert.match(boardParent, /<BoardOverlays\b/);
@@ -149,7 +150,7 @@ test('[Sprint2 Track 2] dispatch-social-push masks anonymous peer DM push title 
 // ============================================================================
 
 test('[Sprint2 Track 3] Store review risks removed: no bulk 5-permission prompt, Prominent Disclosure in InitialSetupModal, OnboardingView track reset & overlay locks', () => {
-  const pageSrc = readRepoFile('src/app/page.tsx') + readRepoFile('src/components/home/HomePageContent.tsx');
+  const pageSrc = readPageMainViewSource() + readRepoFile('src/components/home/HomePageContent.tsx');
   const setupSrc = readRepoFile('src/components/InitialSetupModal.tsx');
   const onboardingSrc =
     readRepoFile('src/components/OnboardingView.tsx') +
@@ -179,7 +180,7 @@ test('[Sprint2 Track 3] Store review risks removed: no bulk 5-permission prompt,
 
 test('[Sprint2 Track 4] Timetable atomic swap, AI tab gate, widget tutorial guard, Plan C switcher sync', () => {
   const ttSrc = readRepoFile('src/components/TimetableChapter.tsx');
-  const pageSrc = readRepoFile('src/app/page.tsx') + readRepoFile('src/components/home/HomePageContent.tsx');
+  const pageSrc = readPageMainViewSource() + readRepoFile('src/components/home/HomePageContent.tsx');
   const timetableActionsSrc = readRepoFile('src/hooks/useTimetableActions.ts');
 
   // Atomic swap prop used instead of 2 stale-closure onUpdateCourse calls

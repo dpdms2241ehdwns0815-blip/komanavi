@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { readPageMainViewSource } from './pageMainViewSource.mjs';
 
 const rootDir = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(rootDir, rel), 'utf8');
@@ -40,7 +41,7 @@ test('Client services map missing/withdrawn peers to 退会済みユーザー an
   const workspaceSvc = read('src/lib/komanavi/workspaceService.ts');
   const dmChatSvc = read('src/lib/komanavi/dmChatService.ts');
   const liveSocialSvc = read('src/lib/liveSocialService.ts');
-  const pageSrc = read('src/app/page.tsx') + read('src/components/home/HomePageContent.tsx');
+  const pageSrc = readPageMainViewSource() + read('src/components/home/HomePageContent.tsx');
   const messagesSrc = read('src/components/MessagesChapter.tsx') + read('src/components/chat/MessagesThreadModal.tsx');
   const komaParentSrc = read('src/components/KomaTomoChapter.tsx');
   assert.match(komaParentSrc, /<KomaTomoOverlays\b/);

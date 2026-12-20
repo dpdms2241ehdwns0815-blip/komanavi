@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readPageMainViewSource } from './pageMainViewSource.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -138,7 +139,7 @@ test('4. Push token registration syncs permPush, falls back to OS permission, av
   assert.ok(pushSrc.includes('dm_enabled: pushEnabled'), 'syncPushPreferences must propagate pushEnabled OFF/ON to dm_enabled');
   assert.ok(pushSrc.includes('if (!isAppHidden && typeof window !== \'undefined\')'), 'Active foreground push must show single in-app banner without duplicate local banner');
 
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
+  const pageSrc = readPageMainViewSource() + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const chatActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatAndKomaActions.ts'), 'utf8');
   const extractedChatActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatActions.ts'), 'utf8');
   const chatMessagingSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatMessaging.ts'), 'utf8');

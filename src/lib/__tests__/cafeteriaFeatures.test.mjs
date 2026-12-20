@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { readPageMainViewSource } from './pageMainViewSource.mjs';
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..');
 
@@ -232,7 +233,7 @@ test('migration, UI components, and MyPage push subpage contracts are cleanly wi
   assert.ok(myPageSrc.includes('useOverlayLock(showPushSettings'));
   assert.ok(panelSrc.includes('resolveDefaultCafeteriaSelection'));
 
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
+  const pageSrc = readPageMainViewSource() + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   assert.ok(
     pageSrc.includes('selectedCampus && campusData[selectedCampus]'),
     'page.tsx should pass the user-registered selectedCampus (falling back to assignedCampus) to HomeBoardChapter'

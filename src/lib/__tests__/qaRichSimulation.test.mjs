@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pageMainViewSourceFiles, readPageMainViewSource } from './pageMainViewSource.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -144,7 +145,7 @@ test('Static invariants: useQaAmbientSimulation stays light and zero var(--kn-*)
   assert.ok(richChatSrc.includes('lastOutgoingRead'));
 
   const touchedFiles = [
-    'src/app/page.tsx',
+    ...pageMainViewSourceFiles,
     'src/components/RichChatThreadViewContent.tsx',
     'src/components/MessagesChapter.tsx',
     'src/components/KomaTomoChapter.tsx',
@@ -198,7 +199,7 @@ test('Guest tutorial curation, pastel badges, matte-black CTAs, and post-tutoria
   assert.equal(komaSrc.includes('同性空きコマメイト'), false, 'removes 同性空きコマメイト from KomaTomoChapter');
   assert.equal(tutorialSrc.includes('同性空きコマメイト'), false, 'removes 同性空きコマメイト from TutorialOverlay');
 
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
+  const pageSrc = readPageMainViewSource() + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
   const authHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAuthSession.ts'), 'utf8');
   const enterGuestStart = authHookSrc.indexOf('const handleEnterGuest = useCallback(');

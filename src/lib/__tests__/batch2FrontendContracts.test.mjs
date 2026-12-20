@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { readPageMainViewSource } from './pageMainViewSource.mjs';
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
 const readSrc = (relPath) => fs.readFileSync(path.join(repoRoot, 'src', relPath), 'utf8');
@@ -18,7 +19,7 @@ function walkFiles(dir) {
 }
 
 test('[Batch2-Auth] Onboarding resolves latest uid via getUser(), uploads data: avatar before upsert/identity save, and limits nickname to 12 chars', () => {
-  const pageSrc = readSrc('app/page.tsx') + readSrc('components/home/HomePageContent.tsx');
+  const pageSrc = readPageMainViewSource() + readSrc('components/home/HomePageContent.tsx');
   const authHookSrc = readSrc('hooks/useAuthSession.ts');
   const onboardingSrc = ['OnboardingView.tsx', 'OnboardingStepRenderer.tsx', 'OnboardingOverlayModals.tsx']
     .map((file) => readSrc(`components/${file}`))
@@ -87,7 +88,7 @@ test('[Batch2-Privacy] Zero dummy personal email is0482kr remains anywhere in sr
 });
 
 test('[Batch2-Cleanup] Logout and account deletion clear active scope, opt-in keys, IndexedDB caches, and BYOK key', () => {
-  const pageSrc = readSrc('app/page.tsx') + readSrc('components/home/HomePageContent.tsx');
+  const pageSrc = readPageMainViewSource() + readSrc('components/home/HomePageContent.tsx');
   const overlaysSrc = readSrc('components/AppOverlaysHost.tsx');
   const cleanupHookSrc = readSrc('hooks/useAccountCleanup.ts');
   const serviceSrc = readSrc('lib/komanaviService.ts');
@@ -128,7 +129,7 @@ test('[Batch2-Timetable-Alias] University aliases, 1..14 periods, ICS Saturday e
   const timetableSvcSrc = readSrc('lib/komanavi/timetableCourseService.ts');
   const nativeSrc = readSrc('lib/native.ts');
   const reviewModalSrc = readSrc('components/ReviewWriteModal.tsx');
-  const pageSrc = readSrc('app/page.tsx') + readSrc('components/home/HomePageContent.tsx');
+  const pageSrc = readPageMainViewSource() + readSrc('components/home/HomePageContent.tsx');
   const timetableActionsSrc = readSrc('hooks/useTimetableActions.ts');
 
   assert.match(universitiesSrc, /chibakoudai:\s*'chibatech'/);
@@ -176,7 +177,7 @@ test('[Batch2-ChatMedia] Chat media stores up.path (r2chat:) and never returns o
 });
 
 test('[Batch2-Security-Notifications] Official account submit stays pending, client IAP skips RPC, and notifications sync UUID + feed:/ticket:', () => {
-  const pageSrc = readSrc('app/page.tsx') + readSrc('components/home/HomePageContent.tsx');
+  const pageSrc = readPageMainViewSource() + readSrc('components/home/HomePageContent.tsx');
   const overlaysSrc = readSrc('components/AppOverlaysHost.tsx');
   const profileMapActionsSrc = readSrc('hooks/useProfileAndMapActions.ts');
   const iapSrc = readSrc('lib/iapService.ts');

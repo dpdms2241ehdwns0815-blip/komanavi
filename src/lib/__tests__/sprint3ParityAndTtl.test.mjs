@@ -65,7 +65,7 @@ test('[Sprint3 Track 1] capacitor.config.ts suppresses duplicate iOS foreground 
 
   const komaInboxSrc = readRepoFile('src/components/koma/useKomaTomoInboxState.ts');
   const groupUiSrc = readRepoFile('src/components/koma/CampusGroupsAndOpenChat.tsx');
-  const pageSrc = readRepoFile('src/app/page.tsx');
+  const pageSrc = readRepoFile('src/app/PageMainView.tsx');
   const profileMapActionsSrc = readRepoFile('src/hooks/useProfileAndMapActions.ts');
   assert.ok(komaInboxSrc.includes('setActiveForegroundKomaThread(activeKthId)'));
   assert.ok(groupUiSrc.includes('setActiveForegroundGroupRoom(activeRoomId)'));

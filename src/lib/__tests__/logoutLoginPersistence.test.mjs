@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import ts from 'typescript';
 import vm from 'node:vm';
+import { readPageMainViewSource } from './pageMainViewSource.mjs';
 
 const repoRoot = process.cwd();
 
@@ -283,7 +284,7 @@ test('Logout -> Login restore contracts exist in page.tsx, InitialSetupModal.tsx
   assert.ok(alertsSrc.includes('hydrateRemoteTransitFavorites'));
   assert.ok(alertsSrc.includes('if (!remoteSynced && favoriteStations.length === 0 && favoriteLines.length === 0) return;'));
 
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
+  const pageSrc = readPageMainViewSource() + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const tutorialFlowSrc = fs.readFileSync(path.join(repoRoot, 'src/components/useTutorialFlow.ts'), 'utf8');
   const cleanupHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAccountCleanup.ts'), 'utf8');
   assert.match(pageSrc, /maybeOpenInitialSetup[\s\S]*?\} = useTutorialFlow\(/);
@@ -403,7 +404,7 @@ test('upsertRemoteProfile coerces valid DB grade, fetchRemoteWorkspace rescues u
   assert.equal(snap?.profile?.faculty, '基幹理工学部');
   assert.equal(snap?.profile?.year, '3年生');
 
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
+  const pageSrc = readPageMainViewSource() + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   assert.ok(fs.readFileSync(path.join(repoRoot, 'src/hooks/useAccountSessionBootstrap.ts'), 'utf8').includes('restoredGuestFaculty'));
   assert.ok(pageSrc.includes('pendingProfileFieldLockRef'));
 });

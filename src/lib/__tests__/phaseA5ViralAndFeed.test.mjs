@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readPageMainViewSource } from './pageMainViewSource.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
@@ -307,7 +308,7 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   const profileModal = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaProfileDetailModal.tsx'), 'utf8');
   assert.equal(profileModal.includes('ExpandableBioText'), false, 'KomaTomo profile detail must omit 自己紹介 bio section');
 
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
+  const pageSrc = readPageMainViewSource() + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   assert.equal(pageSrc.includes('global-touch-ripple'), false, 'Unwanted global touch circle ripple must be removed');
 
   const importModalSrc = [
@@ -568,7 +569,7 @@ test('Talk request inbox & join system notices deduplicate and skip purpose tags
     + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeBoardChapterView.tsx'), 'utf8');
   assert.match(boardParent, /<BoardOverlays\b/);
   const boardSrc = boardParent + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
+  const pageSrc = readPageMainViewSource() + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const boardHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useBoardAndSafetyActions.ts'), 'utf8');
   assert.match(boardSrc, /\.\.\.\(!p\.isMine\s*\?\s*\[[\s\S]*?key: 'report'[\s\S]*?label: '通報する'/);
   assert.ok(pageSrc.includes('onReportPost: handleReportPost,'));

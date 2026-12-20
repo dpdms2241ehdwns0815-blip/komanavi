@@ -100,17 +100,17 @@ test('instant 0ms chat photo hydration: sync lookup, send seeding, disk prewarm,
 test('publicImageCache enforces LRU eviction, URL filtering, UI wiring, and logout cleanup', async () => {
   const pubCache = await import('../publicImageCache.ts');
   const serviceSrc = fs.readFileSync(
-    path.join(ROOT, 'src/lib/komanaviService.ts'),
+    path.join(ROOT, 'src/lib/komanavi/authProfileService.ts'),
     'utf8'
   );
-  const pageSrc = fs.readFileSync(path.join(ROOT, 'src/app/page.tsx'), 'utf8');
+  const pageSrc = fs.readFileSync(path.join(ROOT, 'src/app/usePageRuntime.ts'), 'utf8');
   const avatarSrc = fs.readFileSync(path.join(ROOT, 'src/components/UserAvatar.tsx'), 'utf8');
   const boardMediaSrc = fs.readFileSync(
     path.join(ROOT, 'src/components/BoardMediaComponents.tsx'),
     'utf8'
   );
-  const feedSrc = fs.readFileSync(
-    path.join(ROOT, 'src/components/koma/CampusInstagramFeed.tsx'),
+  const postItemSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/koma/CampusInstagramPostItem.tsx'),
     'utf8'
   );
 
@@ -140,7 +140,7 @@ test('publicImageCache enforces LRU eviction, URL filtering, UI wiring, and logo
   assert.match(pageSrc, /prewarmRecentPrivateChatThumbsFromDisk\(/);
   assert.match(avatarSrc, /useCachedImageSrc\(/);
   assert.match(boardMediaSrc, /useCachedImageSrc\(/);
-  assert.match(feedSrc, /prefetchPublicImages\(/);
+  assert.match(postItemSrc, /prefetchPublicImages\(/);
 });
 
 test('Supabase chat-media paths persist in IndexedDB across restarts and cached bubbles suppress spinner flash', () => {

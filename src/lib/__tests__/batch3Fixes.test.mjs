@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import ts from 'typescript';
 import vm from 'node:vm';
+import { readPageMainViewSource } from './pageMainViewSource.mjs';
 
 const repoRoot = process.cwd();
 
@@ -103,7 +104,7 @@ test('0-2 & Item 4 contracts: migration timestamps unique, logout cancels timers
   assert.ok(deletedDbs.includes('komanavi_device_gallery_v1'));
   assert.ok(deletedDbs.includes('komanavi_catalog_v3'));
 
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
+  const pageSrc = readPageMainViewSource() + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
   const cleanupHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useAccountCleanup.ts'), 'utf8');
   const cleanupSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/sessionCleanup.ts'), 'utf8');
@@ -264,7 +265,7 @@ test('Item 3 & Item 5: timetable slot UUID update wired, March academic year con
   assert.equal(catalogCache.getCatalogAcademicYear(mar01Jst), 2027);
 
   // Page.tsx wires useTimetableActions which applies idBySlot on slot move / span resize
-  const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
+  const pageSrc = readPageMainViewSource() + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const timetableActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useTimetableActions.ts'), 'utf8');
   assert.match(pageSrc, /onUpdateCourse: handleUpdateCourse,/);
   assert.match(timetableActionsSrc, /slotChanged[\s\S]*?replaceRemoteTimetablePlanAtomic[\s\S]*?curApplySyncedPlanSlotIds\(course,\s*result\.idBySlot\)/);

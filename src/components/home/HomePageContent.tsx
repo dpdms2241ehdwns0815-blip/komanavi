@@ -2,7 +2,7 @@
 
 import { HomeAppView } from '@/components/home/HomeAppView';
 import { AppOverlaysHost } from '@/components/AppOverlaysHost';
-import type { PageViewBindings } from '@/app/page';
+import type { PageViewBindings } from '@/app/PageMainView';
 
 export function HomePageContent({
     FIRST_RELEASE_FEATURE_FLAGS, acJpUpgradeModalOpen, acJpUpgradeReason, academicNoticePush, accountRoleMode, activeChapter, activeDmId, activePlan,
