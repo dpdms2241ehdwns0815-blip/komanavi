@@ -4,6 +4,7 @@ import { useGalleryPreview } from '@/hooks/useGalleryPreview';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import {
   TelegramAttachBottomDock,
   TelegramAttachSheetHeader,
@@ -403,7 +404,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
   return (
     <ModalPortal>
       <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[130]')}>
-        <div onClick={sheet.animateClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
+        <div onClick={sheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           ref={sheet.sheetRef}
           data-attach-tab={activeTab}
@@ -412,10 +413,10 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
           className={`${getExpandableSheetFrameClass(
             sheet.isFullscreen,
             sheet.hasSheetInteracted,
-            `kn-attach-size rounded-t-[24px] ${
+            `kn-attach-size rounded-t-[var(--kn-radius-sheet)] ${
               activeTab === 'file' ? 'bg-[var(--kn-bg)]' : 'bg-[var(--kn-surface)]'
             }`
-          )} shadow-2xl`}
+          )} shadow-[var(--kn-shadow-sheet)]`}
         >
           <TelegramAttachSheetHeader
             activeTab={activeTab}
@@ -486,7 +487,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
             {sheetError && (
               <div
                 role="alert"
-                className="mx-3 mt-2 px-3 py-2 rounded-xl bg-[#FEE2E2] text-[12px] font-semibold text-[#DC2626] shrink-0"
+                className="mx-4 mt-2 px-3.5 py-2.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-badge-pink-bg)] text-[12px] font-semibold text-[var(--kn-status-danger)] shrink-0"
               >
                 {sheetError}
               </div>
@@ -536,14 +537,14 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
             )}
 
             {activeTab === 'file' && (
-              <div className="flex-1 min-h-0 flex flex-col overflow-y-auto no-scrollbar p-3 pb-[calc(76px+var(--sab))] gap-3">
-                <div className="rounded-[18px] bg-[var(--kn-surface)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden shrink-0">
+              <div className="flex-1 min-h-0 flex flex-col overflow-y-auto no-scrollbar px-4 py-3 pb-[calc(76px+var(--sab))] gap-3">
+                <div className="kn-section-card divide-y divide-[var(--kn-border-subtle)] overflow-hidden shrink-0">
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition smooth-tap"
+                    className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition kn-press"
                   >
-                    <div className="w-10 h-10 rounded-[12px] bg-[#E5F7F0] text-[#0F9D58] flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-[var(--kn-radius-xs)] bg-[var(--kn-badge-green-bg)] text-[var(--kn-badge-green-ink)] flex items-center justify-center shrink-0">
                       <AppIcon name="folder" className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -555,9 +556,9 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                   <button
                     type="button"
                     onClick={() => galleryInputRef.current?.click()}
-                    className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition smooth-tap"
+                    className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition kn-press"
                   >
-                    <div className="w-10 h-10 rounded-[12px] bg-[#FFF2E2] text-[#D97706] flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-[var(--kn-radius-xs)] bg-[var(--kn-badge-amber-bg)] text-[var(--kn-badge-amber-ink)] flex items-center justify-center shrink-0">
                       <AppIcon name="image" className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -569,9 +570,9 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                   <button
                     type="button"
                     onClick={() => audioInputRef.current?.click()}
-                    className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition smooth-tap"
+                    className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition kn-press"
                   >
-                    <div className="w-10 h-10 rounded-[12px] bg-[#E8F3FF] text-[#3182F6] flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-[var(--kn-radius-xs)] bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] flex items-center justify-center shrink-0">
                       <AppIcon name="mic" className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -581,15 +582,15 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                   </button>
                 </div>
 
-                <div className="flex-1 flex flex-col rounded-[18px] bg-[var(--kn-surface)] p-3.5 space-y-2">
-                  <div className="text-[13px] font-bold text-[#3182F6] px-1">最近のファイル</div>
+                <div className="flex-1 flex flex-col kn-section-card p-4 space-y-2">
+                  <div className="text-[13px] font-bold text-[var(--kn-brand)]">最近のファイル</div>
                   {recentList.length === 0 ? (
-                    <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
-                      <div className="w-10 h-10 rounded-2xl bg-[var(--kn-bg)] flex items-center justify-center text-[var(--kn-text-muted)] mb-2">
-                        <AppIcon name="folder" className="w-5 h-5" />
-                      </div>
-                      <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">最近のファイルはありません</div>
-                    </div>
+                    <EmptyStateCard
+                      icon="folder"
+                      title="最近のファイルはありません"
+                      borderless
+                      className="flex-1 flex flex-col items-center justify-center py-8"
+                    />
                   ) : (
                     <div className="divide-y divide-[var(--kn-border-subtle)]">
                       {recentList.slice(0, 12).map((rf) => {
@@ -616,7 +617,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                               ]);
                               onClose();
                             }}
-                            className="w-full py-2.5 px-1 flex items-center gap-3 text-left hover:bg-[var(--kn-surface-subtle)] rounded-xl transition smooth-tap"
+                            className="w-full py-2.5 px-1 flex items-center gap-3 text-left hover:bg-[var(--kn-surface-subtle)] rounded-xl transition kn-press"
                           >
                             <div
                               className="w-10 h-10 rounded-xl flex items-center justify-center text-[11px] font-extrabold shrink-0"
@@ -626,7 +627,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">{rf.name}</div>
-                              <div className="font-num text-[11px] text-[var(--kn-text-muted)]">
+                              <div className="font-num tabular-nums text-[11px] text-[var(--kn-text-muted)]">
                                 {formatFileSizeLabel(rf.size)}
                               </div>
                             </div>
@@ -640,7 +641,7 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
             )}
 
             {activeTab === 'article' && (
-              <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-3.5 pb-[calc(76px+var(--sab))] space-y-2.5">
+              <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-3.5 pb-[calc(76px+var(--sab))] space-y-3">
                 {courseContext && (
                   <button
                     type="button"
@@ -653,10 +654,10 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                       setArticleTitle(`${courseContext.courseTitle} メモ`);
                       setArticleBody((prev) => (prev.trim() ? `${prev}\n\n${summary}` : summary));
                     }}
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-bold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap"
+                    className="w-full min-h-[40px] px-3.5 py-2 kn-btn-secondary !rounded-[var(--kn-radius-sm)] !text-[12px] font-bold flex items-center justify-between gap-2 kn-press"
                   >
-                    <span>開いている講義のシラバス情報を本文に挿入</span>
-                    <span>＋ 挿入</span>
+                    <span className="truncate">開いている講義のシラバス情報を本文に挿入</span>
+                    <span className="whitespace-nowrap shrink-0 text-[var(--kn-brand)]">＋ 挿入</span>
                   </button>
                 )}
 
@@ -665,26 +666,26 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                   value={articleTitle}
                   onChange={(e) => setArticleTitle(e.target.value)}
                   placeholder="タイトル"
-                  className="w-full px-3.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] text-[12px] text-[var(--kn-text-primary)] outline-none"
+                  className="kn-input w-full min-h-[44px] px-3.5 py-2.5"
                 />
                 <input
                   type="url"
                   value={articleUrl}
                   onChange={(e) => setArticleUrl(e.target.value)}
                   placeholder="参考URL"
-                  className="w-full px-3.5 py-2 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] text-[12px] text-[var(--kn-text-primary)] outline-none"
+                  className="kn-input w-full min-h-[44px] px-3.5 py-2.5"
                 />
                 <textarea
                   rows={5}
                   value={articleBody}
                   onChange={(e) => setArticleBody(e.target.value)}
                   placeholder="本文を貼り付け"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)] text-[12px] text-[var(--kn-text-primary)] outline-none resize-none"
+                  className="kn-input w-full px-3.5 py-2.5 resize-none"
                 />
                 <button
                   type="button"
                   onClick={handleAttachArticle}
-                  className="w-full py-2.5 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
+                  className="w-full min-h-[44px] py-2.5 kn-btn-primary kn-press"
                 >
                   アーティクルを添付
                 </button>

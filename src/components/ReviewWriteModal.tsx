@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { isReviewBoostEnabled } from '@/config/appMode';
+import { AppIcon } from '@/components/AppIcon';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { StarRatingPickerModal } from '@/components/CourseReviewsSheet';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
@@ -217,7 +218,7 @@ export function ReviewWriteModal({
                 <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate">
                   {celebrationStock !== null ? 'レビュー投稿完了' : `授業レビューを投稿 · ${courseTitle}`}
                 </h3>
-                <p className="text-[11px] text-[var(--kn-text-secondary)]">
+                <p className="text-[12px] text-[var(--kn-text-secondary)]">
                   {celebrationStock !== null
                     ? 'レビューを3件投稿しました'
                     : isFirstEventActive
@@ -229,27 +230,31 @@ export function ReviewWriteModal({
                 type="button"
                 aria-label="閉じる"
                 onClick={swipe.animateClose}
-                className="w-8 h-8 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[12px] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                className="w-9 h-9 -mr-1 flex items-center justify-center shrink-0 kn-press group"
               >
-                ✕
+                <span className="w-8 h-8 rounded-full bg-[var(--kn-surface)] group-hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center transition-colors">
+                  <AppIcon name="close" className="w-4 h-4" />
+                </span>
               </button>
             </div>
           </div>
 
           <div
             ref={swipe.scrollRef}
-            className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pt-1 pb-[calc(1rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] flex flex-col gap-3 bg-[var(--kn-bg)]"
+            className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-1 pb-[calc(1rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] flex flex-col gap-3 bg-[var(--kn-bg)]"
           >
             {celebrationStock !== null ? (
               <div className="kn-section-card p-5 text-center space-y-3 anim-pop">
-                <div className="text-[28px]">★</div>
+                <div className="w-12 h-12 rounded-full bg-[var(--kn-badge-blue-bg)] text-[var(--kn-brand)] mx-auto flex items-center justify-center">
+                  <AppIcon name="star" className="w-6 h-6" />
+                </div>
                 <div className="text-[15px] font-bold text-[var(--kn-text-primary)]">
                   講義レビューを投稿しました
                 </div>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="w-full py-2.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap"
+                  className="w-full min-h-[44px] py-2.5 kn-btn-primary kn-press"
                 >
                   とじる
                 </button>
@@ -260,11 +265,11 @@ export function ReviewWriteModal({
                 <button
                   type="button"
                   onClick={() => setStarPopupOpen(true)}
-                  className="kn-section-card w-full p-3.5 hover:bg-[#F9FAFB] text-left space-y-2 transition-colors smooth-tap"
+                  className="kn-section-card w-full p-4 hover:bg-[var(--kn-surface-subtle)] text-left space-y-2 transition-colors kn-press"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[11.5px] font-bold text-[var(--kn-text-primary)]">星評価</span>
-                    <span className="text-[11px] font-bold text-[var(--kn-brand)]">詳しく選ぶ ›</span>
+                    <span className="text-[12px] font-bold text-[var(--kn-text-primary)]">星評価</span>
+                    <span className="text-[12px] font-bold text-[var(--kn-brand)]">詳しく選ぶ ›</span>
                   </div>
                   <div className="grid grid-cols-4 gap-1.5 text-center">
                     {[
@@ -275,25 +280,25 @@ export function ReviewWriteModal({
                     ].map((row) => (
                       <div key={row.label} className="py-1.5 px-1 rounded-xl bg-[var(--kn-surface-subtle)]">
                         <div className="text-[11px] text-[var(--kn-text-muted)]">{row.label}</div>
-                        <div className="font-num text-[12px] font-bold text-[var(--kn-text-primary)]">★ {row.val}</div>
+                        <div className="font-num tabular-nums text-[12px] font-bold text-[var(--kn-text-primary)]">★ {row.val}</div>
                       </div>
                     ))}
                   </div>
                 </button>
 
-                <div className="kn-section-card p-3.5 space-y-3">
+                <div className="kn-section-card p-4 space-y-3">
                   <div className="space-y-1.5">
-                    <div className="text-[11.5px] font-bold text-[var(--kn-text-secondary)]">出席確認</div>
+                    <div className="text-[12px] font-bold text-[var(--kn-text-secondary)]">出席確認</div>
                     <div className="flex flex-wrap gap-1.5">
                       {ATTENDANCE_CHIPS.map((opt) => (
                         <button
                           key={opt}
                           type="button"
                           onClick={() => setAttendance(opt)}
-                          className={`px-3 py-1.5 kn-control text-[11.5px] font-semibold transition-colors smooth-tap ${
+                          className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold transition-colors kn-press ${
                             attendance === opt
-                              ? 'bg-[#191F28] text-[#FFFFFF]'
-                              : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)]'
+                              ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                              : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
                           }`}
                         >
                           {opt}
@@ -303,17 +308,17 @@ export function ReviewWriteModal({
                   </div>
 
                   <div className="space-y-1.5">
-                    <div className="text-[11.5px] font-bold text-[var(--kn-text-secondary)]">試験・評価形式</div>
+                    <div className="text-[12px] font-bold text-[var(--kn-text-secondary)]">試験・評価形式</div>
                     <div className="flex flex-wrap gap-1.5">
                       {EXAM_FORMAT_CHIPS.map((opt) => (
                         <button
                           key={opt}
                           type="button"
                           onClick={() => setExamFormat(opt)}
-                          className={`px-3 py-1.5 kn-control text-[11.5px] font-semibold transition-colors smooth-tap ${
+                          className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold transition-colors kn-press ${
                             examFormat === opt
-                              ? 'bg-[#191F28] text-[#FFFFFF]'
-                              : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)]'
+                              ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                              : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
                           }`}
                         >
                           {opt}
@@ -323,12 +328,12 @@ export function ReviewWriteModal({
                   </div>
                 </div>
 
-                <div className={`kn-section-card p-3.5 flex flex-col gap-1.5 ${swipe.isFullscreen ? 'flex-1 min-h-[180px]' : ''}`}>
-                  <div className="flex items-center justify-between text-[11.5px] shrink-0">
+                <div className={`kn-section-card p-4 flex flex-col gap-1.5 ${swipe.isFullscreen ? 'flex-1 min-h-[180px]' : ''}`}>
+                  <div className="flex items-center justify-between text-[12px] shrink-0">
                     <span className="font-bold text-[var(--kn-text-secondary)]">
                       受講コメント
                     </span>
-                    <span className={`font-num font-bold ${trimmedLen >= requiredChars && !hasRepeatSpam ? 'text-[#03B26C]' : 'text-[var(--kn-text-muted)]'}`}>
+                    <span className={`font-num tabular-nums font-bold ${trimmedLen >= requiredChars && !hasRepeatSpam ? 'text-[var(--kn-status-success)]' : 'text-[var(--kn-text-muted)]'}`}>
                       {trimmedLen} / {requiredChars}文字
                     </span>
                   </div>
@@ -340,14 +345,14 @@ export function ReviewWriteModal({
                       if (errorMsg) setErrorMsg(null);
                     }}
                     placeholder="レビューを入力"
-                    className={`kn-input w-full p-3 resize-none ${
-                      swipe.isFullscreen ? 'flex-1 min-h-[160px] text-[14px] leading-relaxed' : 'text-[12.5px]'
+                    className={`kn-input w-full p-3 resize-none text-[14px] leading-relaxed ${
+                      swipe.isFullscreen ? 'flex-1 min-h-[160px]' : ''
                     }`}
                   />
                 </div>
 
                 {errorMsg && (
-                  <p role="alert" className="px-1 text-[12px] font-semibold text-[#F04452] shrink-0">
+                  <p role="alert" className="px-1 text-[12px] font-semibold text-[var(--kn-status-danger)] shrink-0">
                     {errorMsg}
                   </p>
                 )}
@@ -356,7 +361,7 @@ export function ReviewWriteModal({
                   type="button"
                   disabled={submitting}
                   onClick={() => void handleRequestSubmit()}
-                  className="mt-auto shrink-0 w-full py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold disabled:opacity-50 transition-colors smooth-tap"
+                  className="mt-auto shrink-0 w-full min-h-[48px] py-3.5 kn-btn-primary disabled:opacity-50 kn-press"
                 >
                   {submitting ? '内容を確認中...' : 'レビューを投稿する'}
                 </button>

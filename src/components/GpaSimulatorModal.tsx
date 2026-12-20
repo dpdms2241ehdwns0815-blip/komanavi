@@ -7,6 +7,7 @@ import {
   computeCumulativeAcademicSummary,
   formatSemesterCodeLabel,
 } from '@/lib/academicCredits';
+import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import {
   getExpandableSheetFrameClass,
@@ -156,38 +157,40 @@ export function GpaSimulatorModal({
             <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-[16px] font-bold text-[var(--kn-text-primary)] truncate">単位・GPAシミュレーター</h3>
+                <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate">単位・GPAシミュレーター</h3>
               </div>
               <button
                 type="button"
                 aria-label="閉じる"
                 onClick={swipe.animateClose}
-                className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[12px] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                className="w-10 h-10 -mr-1 flex items-center justify-center shrink-0 kn-press group"
               >
-                ✕
+                <span className="w-8 h-8 rounded-full bg-[var(--kn-surface)] group-hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center transition-colors">
+                  <AppIcon name="close" className="w-4 h-4" />
+                </span>
               </button>
             </div>
           </div>
 
-          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pt-1 pb-[calc(1rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] space-y-3 bg-[var(--kn-bg)]">
+          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-1 pb-[calc(1rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] space-y-3 bg-[var(--kn-bg)]">
             {/* Toss-style Fluid Aurora Hero Card */}
-            <div className={`kn-toss-credit-card ${registeredCredits > settings.capLimit ? 'kn-toss-credit-card-warn' : ''} rounded-[24px] p-[18px] space-y-4`}>
+            <div className={`kn-toss-credit-card ${registeredCredits > settings.capLimit ? 'kn-toss-credit-card-warn' : ''} rounded-[24px] p-4 space-y-4`}>
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/20 text-[11px] font-bold text-white whitespace-nowrap">
                   <span className="w-1.5 h-1.5 rounded-full bg-white" aria-hidden="true" />
                   <span>{confirmedCount > 0 ? `今期実績(${confirmedCount}確定) · Plan ${activePlan}` : `Plan ${activePlan} 履修中`}</span>
                 </span>
-                <span className="font-num text-[11px] font-semibold text-white/85 whitespace-nowrap">
+                <span className="font-num tabular-nums text-[11px] font-semibold text-white/85 whitespace-nowrap">
                   {scaleSpec.max.toFixed(1)}満点スケール
                 </span>
               </div>
 
               <div className="flex items-end justify-between gap-3">
                 <div>
-                  <div className="text-[11.5px] font-semibold text-white/85">
+                  <div className="text-[12px] font-semibold text-white/85">
                     {earnedTotal > 0 ? '通算予想 GPA' : '今期予想 GPA'}
                   </div>
-                  <div className="mt-1 flex items-baseline gap-1 font-num">
+                  <div className="mt-1 flex items-baseline gap-1 font-num tabular-nums">
                     <span className="text-[36px] leading-none font-extrabold tracking-[-0.03em] tabular-nums text-white">
                       {cumulativeGpa.toFixed(2)}
                     </span>
@@ -197,10 +200,10 @@ export function GpaSimulatorModal({
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-[11px] font-semibold text-white/80">卒業見込単位</div>
+                  <div className="text-[12px] font-semibold text-white/80">卒業見込単位</div>
                   <div className="font-num text-[18px] font-extrabold tabular-nums text-white mt-0.5">
                     {projectedTotal}
-                    <span className="text-[11.5px] font-semibold text-white/80 ml-0.5">
+                    <span className="text-[12px] font-semibold text-white/80 ml-0.5">
                       /{safeRequiredCredits}単位
                     </span>
                   </div>
@@ -214,7 +217,7 @@ export function GpaSimulatorModal({
                     style={{ transform: `scaleX(${Math.max(0.02, Math.min(1, progressPct / 100))})` }}
                   />
                 </div>
-                <div className="flex items-center justify-between text-[11px] font-num font-semibold text-white/90">
+                <div className="flex items-center justify-between text-[11px] font-num tabular-nums font-semibold text-white/90">
                   <span>卒業要件達成率 {progressPct}%</span>
                   <span>残り {remainingAfterTerm}単位</span>
                 </div>
@@ -247,8 +250,8 @@ export function GpaSimulatorModal({
             </div>
 
             {/* Scale Selector */}
-            <div className="kn-toss-soft-card p-3.5 space-y-2">
-              <div className="text-[11.5px] font-bold text-[var(--kn-text-secondary)]">GPA計算方式</div>
+            <div className="kn-toss-soft-card p-4 space-y-2">
+              <div className="text-[12px] font-bold text-[var(--kn-text-secondary)]">GPA計算方式</div>
               <div className="grid grid-cols-3 gap-1.5">
                 {(['5.0', '4.3', '4.0'] as GpaScaleId[]).map((sc) => (
                   <button
@@ -262,9 +265,9 @@ export function GpaSimulatorModal({
                         targetGpa: clampGpa(safeTargetGpa, nextMax),
                       });
                     }}
-                    className={`min-h-[44px] min-w-[44px] py-2 px-2 rounded-xl text-[11.5px] font-bold transition-colors smooth-tap ${
+                    className={`min-h-[44px] min-w-[44px] py-2 px-2 rounded-xl text-[12px] font-bold transition-colors kn-press ${
                       settings.gpaScale === sc
-                        ? 'kn-toss-btn-gradient'
+                        ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                         : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                     }`}
                   >
@@ -275,10 +278,10 @@ export function GpaSimulatorModal({
             </div>
 
             {/* Editable Semi-Annual CAP Setting */}
-            <div className="kn-toss-soft-card p-3.5 space-y-1.5">
+            <div className="kn-toss-soft-card p-4 space-y-1.5">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] truncate">
+                  <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">
                     半期CAP上限{capBasisLabel ? ` · ${capBasisLabel}` : ''}
                   </div>
                   <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">
@@ -321,16 +324,16 @@ export function GpaSimulatorModal({
                         onUpdateSettings({ capLimit: clamped });
                       }
                     }}
-                    className="min-h-[44px] kn-input w-16 px-2 py-1.5 text-right font-num text-[12px] font-bold"
+                    className="min-h-[44px] kn-input w-16 px-2 py-1.5 text-right font-num tabular-nums text-[14px] font-bold"
                   />
-                  <span className="text-[11px] font-semibold text-[var(--kn-text-muted)]">単位</span>
+                  <span className="text-[12px] font-semibold text-[var(--kn-text-muted)]">単位</span>
                 </div>
               </div>
               {typeof recommendedCap === 'number' && settings.capLimit !== recommendedCap && (
                 <button
                   type="button"
                   onClick={() => onUpdateSettings({ capLimit: recommendedCap })}
-                  className="min-h-[44px] min-w-[44px] text-[11px] font-semibold text-[var(--kn-brand)] underline underline-offset-2"
+                  className="min-h-[36px] inline-flex items-center text-[12px] font-semibold text-[var(--kn-brand)] underline underline-offset-2 kn-press"
                 >
                   標準上限（{recommendedCap}単位）に戻す
                 </button>
@@ -340,8 +343,8 @@ export function GpaSimulatorModal({
             {/* Automatic Cumulative Credits & Semester History Card */}
             <div className="kn-toss-soft-card p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">累計単位・自動記録</div>
-                <span className="font-num text-[11px] font-semibold text-[var(--kn-text-secondary)]">
+                <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">累計単位・自動記録</div>
+                <span className="font-num tabular-nums text-[11px] font-semibold text-[var(--kn-text-secondary)]">
                   {currentSemesterArchived
                     ? `累計 ${earnedTotal}単位（今期反映済）`
                     : `累計 ${earnedTotal} + 今期 ${passedCredits} = ${projectedTotal}単位`}
@@ -354,7 +357,7 @@ export function GpaSimulatorModal({
                     type="button"
                     disabled={courses.length === 0}
                     onClick={() => onSaveSemesterArchive(activeSemesterLabel)}
-                    className="min-h-[44px] w-full py-2.5 px-3 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold transition-colors smooth-tap disabled:opacity-40"
+                    className="min-h-[44px] w-full py-2.5 px-3 kn-btn-primary kn-press disabled:opacity-40"
                   >
                     {currentSemesterArchived
                       ? `${activeSemesterLabel}の累計を更新（${passedCredits}単位）`
@@ -370,7 +373,7 @@ export function GpaSimulatorModal({
                 <div className="space-y-1.5 pt-1 border-t border-[var(--kn-border-subtle)]">
                   <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--kn-text-secondary)]">
                     <span>確定済み学期履歴</span>
-                    <span className="font-num">計 {archivedEarnedCredits}単位</span>
+                    <span className="font-num tabular-nums">計 {archivedEarnedCredits}単位</span>
                   </div>
                   <div className="space-y-1.5">
                     {semesterArchives.map((rec) => (
@@ -382,7 +385,7 @@ export function GpaSimulatorModal({
                           <div className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">
                             {rec.semesterLabel}
                           </div>
-                          <div className="font-num text-[11px] text-[var(--kn-text-secondary)]">
+                          <div className="font-num tabular-nums text-[11px] text-[var(--kn-text-secondary)]">
                             取得 {rec.earnedCredits}単位 · GPA {rec.termGpa.toFixed(2)}
                           </div>
                         </div>
@@ -391,9 +394,11 @@ export function GpaSimulatorModal({
                             type="button"
                             aria-label={`${rec.semesterLabel}の履歴を削除`}
                             onClick={() => onDeleteSemesterArchive(rec.id)}
-                            className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-muted)] hover:text-[var(--kn-status-danger)] text-[11px] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                            className="w-9 h-9 flex items-center justify-center shrink-0 kn-press group"
                           >
-                            ✕
+                            <span className="w-8 h-8 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-muted)] group-hover:text-[var(--kn-status-danger)] flex items-center justify-center transition-colors">
+                              <AppIcon name="close" className="w-3.5 h-3.5" />
+                            </span>
                           </button>
                         )}
                       </div>
@@ -449,9 +454,9 @@ export function GpaSimulatorModal({
                           });
                         }
                       }}
-                      className="min-h-[44px] kn-input w-full px-3 py-1.5 font-num text-[12px] font-bold"
+                      className="min-h-[44px] kn-input w-full px-3 py-1.5 font-num tabular-nums text-[14px] font-bold"
                     />
-                    <span className="text-[11px] font-semibold text-[var(--kn-text-muted)] shrink-0">単位</span>
+                    <span className="text-[12px] font-semibold text-[var(--kn-text-muted)] shrink-0">単位</span>
                   </div>
                 </div>
                 <div>
@@ -492,9 +497,9 @@ export function GpaSimulatorModal({
                           onUpdateSettings({ requiredTotalCredits: clamped });
                         }
                       }}
-                      className="min-h-[44px] kn-input w-full px-3 py-1.5 font-num text-[12px] font-bold"
+                      className="min-h-[44px] kn-input w-full px-3 py-1.5 font-num tabular-nums text-[14px] font-bold"
                     />
-                    <span className="text-[11px] font-semibold text-[var(--kn-text-muted)] shrink-0">単位</span>
+                    <span className="text-[12px] font-semibold text-[var(--kn-text-muted)] shrink-0">単位</span>
                   </div>
                 </div>
               </div>
@@ -502,7 +507,7 @@ export function GpaSimulatorModal({
 
             {/* Target GPA Back-Calculator */}
             <div className="kn-toss-soft-card p-4 space-y-2.5">
-              <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">目標GPA 逆算シミュレーター</div>
+              <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">目標GPA 逆算シミュレーター</div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-[11px] text-[var(--kn-text-muted)] mb-1">利用前の通算GPA</label>
@@ -519,7 +524,7 @@ export function GpaSimulatorModal({
                     onBlur={(e) => {
                       e.currentTarget.value = String(baseEarnedCredits === 0 ? 0 : safePriorGpa);
                     }}
-                    className="min-h-[44px] kn-input w-full px-3 py-1.5 font-num text-[12px] font-bold disabled:opacity-45"
+                    className="min-h-[44px] kn-input w-full px-3 py-1.5 font-num tabular-nums text-[14px] font-bold disabled:opacity-45"
                   />
                 </div>
                 <div>
@@ -536,7 +541,7 @@ export function GpaSimulatorModal({
                     onBlur={(e) => {
                       e.currentTarget.value = String(safeTargetGpa);
                     }}
-                    className="min-h-[44px] kn-input w-full px-3 py-1.5 font-num text-[12px] font-bold"
+                    className="min-h-[44px] kn-input w-full px-3 py-1.5 font-num tabular-nums text-[14px] font-bold"
                   />
                 </div>
               </div>
@@ -546,7 +551,7 @@ export function GpaSimulatorModal({
                 </p>
               ) : (
                 archivedEarnedCredits > 0 && (
-                  <p className="font-num text-[11px] text-[var(--kn-text-muted)]">
+                  <p className="font-num tabular-nums text-[11px] text-[var(--kn-text-muted)]">
                     前期までの反映GPA: {effectivePriorGpa.toFixed(2)}（{effectivePriorGpaCredits}単位分）
                   </p>
                 )
@@ -554,14 +559,16 @@ export function GpaSimulatorModal({
               <div
                 className={`p-3 rounded-xl flex items-center justify-between gap-2 text-[12px] ${
                   neededTermGpa !== null && neededTermGpa > scaleSpec.max
-                    ? 'kn-toss-soft-coral-surface'
-                    : 'bg-[#EFF6FF] border border-[#DBEAFE]'
+                    ? 'bg-[var(--kn-badge-pink-bg)]'
+                    : 'bg-[var(--kn-badge-blue-bg)]'
                 }`}
               >
                 <span className="text-[var(--kn-text-secondary)] font-medium">目標達成に必要な今期GPA:</span>
                 <span
-                  className={`font-num font-bold text-right ${
-                    neededTermGpa !== null && neededTermGpa > scaleSpec.max ? 'text-[#E11D48]' : 'text-[#1B64DA]'
+                  className={`font-num tabular-nums font-bold text-right ${
+                    neededTermGpa !== null && neededTermGpa > scaleSpec.max
+                      ? 'text-[var(--kn-status-danger)]'
+                      : 'text-[var(--kn-badge-blue-ink)]'
                   }`}
                 >
                   {gpaCredits === 0 || neededTermGpa === null
