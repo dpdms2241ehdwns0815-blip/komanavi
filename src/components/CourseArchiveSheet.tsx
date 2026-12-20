@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { AppIcon } from '@/components/AppIcon';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { DAYS } from '@/data/constants';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import { splitAiTipHeading } from '@/lib/aiClient';
@@ -52,20 +54,20 @@ export function CourseArchiveSheet({
         <div
           ref={swipe.sheetRef}
           {...swipe.bodyHandlers}
-          className={getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[80dvh]')}
+          className={`${getExpandableSheetFrameClass(swipe.isFullscreen, swipe.hasSheetInteracted, 'h-[80dvh]')} !bg-[var(--kn-bg)]`}
         >
           <div
             ref={swipe.headerDragZoneRef}
             {...swipe.headerHandlers}
-            className="p-4 pb-3 border-b border-line-subtle shrink-0 cursor-grab active:cursor-grabbing select-none"
+            className="px-4 pt-2.5 pb-3 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] shrink-0 cursor-grab active:cursor-grabbing select-none"
           >
             <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-[16px] font-bold text-ink-primary truncate">
+                <h3 className="kn-title truncate">
                   講義の評価まとめ
                 </h3>
-                <p className="text-[12px] text-[var(--kn-text-muted)] truncate">
+                <p className="font-num text-[12px] text-[var(--kn-text-secondary)] truncate mt-0.5">
                   {uni} · 全{ownCatalog.length}科目
                 </p>
               </div>
@@ -73,21 +75,23 @@ export function CourseArchiveSheet({
                 type="button"
                 aria-label="閉じる"
                 onClick={swipe.animateClose}
-                className="w-[44px] h-[44px] rounded-full bg-surface-subtle border border-line-subtle text-[var(--kn-text-muted)] text-[12px] shrink-0"
+                className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors kn-press"
               >
-                ✕
+                <AppIcon name="close" className="w-4 h-4" />
               </button>
             </div>
           </div>
 
           <div
             ref={swipe.scrollRef}
-            className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 space-y-2.5"
+            className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-3.5 space-y-2.5 bg-[var(--kn-bg)]"
           >
             {pageItems.length === 0 ? (
-              <div className="py-12 text-center text-[12px] text-[var(--kn-text-muted)] bg-[#F9FAFB] rounded-2xl border border-line-subtle">
-                まとめ表示できる講義がありません
-              </div>
+              <EmptyStateCard
+                borderless
+                icon="book"
+                title="まとめ表示できる講義がありません"
+              />
             ) : (
               pageItems.map((c) => {
                 const topTip = c.aiStudyTips[0] ? splitAiTipHeading(c.aiStudyTips[0]) : null;
@@ -99,25 +103,25 @@ export function CourseArchiveSheet({
                       onClose();
                       onSelectCourse(c.courseCode, c.title);
                     }}
-                    className="min-h-[44px] w-full text-left p-3.5 rounded-2xl bg-[#FFFFFF] border border-line-subtle hover:border-[#191F28] transition space-y-1.5 smooth-tap"
+                    className="min-h-[44px] w-full text-left kn-section-card p-4 space-y-1.5 transition-colors kn-press"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-num text-[12px] font-medium text-[var(--kn-text-secondary)]">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <span className="font-num text-[12px] font-medium text-[var(--kn-text-secondary)] truncate">
                         {DAYS[c.day] ?? '月'}{c.period} · {c.credits}単位
                       </span>
-                      <span className="font-num text-[12px] font-bold text-ink-primary">
+                      <span className="font-num text-[12px] font-bold text-[var(--kn-text-primary)] shrink-0">
                         ★ {c.overallRating.toFixed(1)} · 楽単 {c.easinessRating.toFixed(1)}
                       </span>
                     </div>
-                    <div className="text-[14px] font-bold text-ink-primary">{c.title}</div>
-                    <div className="text-[11px] text-[var(--kn-text-muted)]">
+                    <div className="text-[14px] font-bold text-[var(--kn-text-primary)] break-words">{c.title}</div>
+                    <div className="text-[11px] text-[var(--kn-text-muted)] truncate">
                       {c.professor} · {c.evalBreakdown}
                     </div>
-                    <p className="text-[11px] text-[#191F28]/90 leading-[1.6] line-clamp-2">
+                    <p className="text-[12px] text-[var(--kn-text-secondary)] leading-[1.55] line-clamp-2">
                       {c.summary.jp}
                     </p>
                     {topTip && (
-                      <div className="p-2 rounded-xl bg-[#F9FAFB] border border-line-subtle text-[11px] text-[#333D4B] line-clamp-2">
+                      <div className="p-2.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface-subtle)] text-[12px] text-[var(--kn-text-secondary)] leading-[1.5] line-clamp-2">
                         {topTip.heading ? `${topTip.heading} ` : ''}{topTip.body}
                       </div>
                     )}
@@ -127,23 +131,23 @@ export function CourseArchiveSheet({
             )}
           </div>
 
-          <div className="p-3.5 pb-[calc(0.875rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] border-t border-line-subtle bg-[#FFFFFF] flex items-center justify-between gap-2 shrink-0">
+          <div className="px-4 py-3 pb-[calc(0.75rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
               disabled={safePage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-xl bg-surface-subtle border border-line-subtle text-[11px] font-bold text-ink-primary disabled:opacity-40 smooth-tap"
+              className="min-h-[40px] min-w-[76px] px-3.5 kn-btn-secondary text-[12px] font-bold disabled:opacity-40 kn-press whitespace-nowrap"
             >
               ‹ 前へ
             </button>
-            <span className="font-num text-[11px] font-bold text-[var(--kn-text-muted)]">
+            <span className="font-num text-[12px] font-semibold text-[var(--kn-text-secondary)]">
               {safePage} / {totalPages} ページ
             </span>
             <button
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold disabled:opacity-40 smooth-tap"
+              className="min-h-[40px] min-w-[76px] px-3.5 kn-btn-primary text-[12px] font-bold disabled:opacity-40 kn-press whitespace-nowrap"
             >
               次へ ›
             </button>
