@@ -271,7 +271,7 @@ test('Messages, Groups, and Feed sync reactions, unreads, likes, bookmarks, repl
   assert.match(groupService, /GROUP_CANNOT_KICK_HOST/);
   assert.match(groupService, /eventType:\s*'group_join'/);
 
-  const feedUi = readRepoFile('src/components/koma/CampusInstagramFeed.tsx') + '\n' + readRepoFile('src/components/koma/CampusInstagramFeedOverlays.tsx');
+  const feedUi = readRepoFile('src/components/koma/CampusInstagramFeed.tsx') + '\n' + readRepoFile('src/components/koma/CampusInstagramFeedOverlays.tsx') + '\n' + readRepoFile('src/components/koma/CampusFeedPostHandlers.ts');
   assert.match(feedUi, /toggleLiveCampusFeedLike/);
   assert.match(feedUi, /toggleLiveCampusFeedBookmark/);
   assert.match(feedUi, /updateLiveCampusFeedPost/);
