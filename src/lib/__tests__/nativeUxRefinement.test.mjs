@@ -595,20 +595,26 @@ test('viewport: repeated mount/cleanup restores inline styles without leaking li
 });
 
 function importSheetBodyHarness(fullscreen = false) {
-  const source = fs.readFileSync(new URL('../../components/TimetableImportModal.tsx', import.meta.url), 'utf8');
-  const ast = ts.createSourceFile('TimetableImportModal.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const source = fs.readFileSync(new URL('../../components/useTimetableImportSheet.ts', import.meta.url), 'utf8');
+  const modalSource = fs.readFileSync(new URL('../../components/TimetableImportModal.tsx', import.meta.url), 'utf8');
+  const ast = ts.createSourceFile('useTimetableImportSheet.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const modalAst = ts.createSourceFile('TimetableImportModal.tsx', modalSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const declarations = new Map();
   let cancelHandler;
   function visit(node) {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
       declarations.set(node.name.text, node.getText(ast));
     }
-    if (ts.isJsxAttribute(node) && node.name.getText(ast) === 'onTouchCancel' && ts.isJsxExpression(node.initializer)) {
-      cancelHandler = node.initializer.expression.getText(ast);
-    }
     ts.forEachChild(node, visit);
   }
   visit(ast);
+  function findCancelHandler(node) {
+    if (ts.isJsxAttribute(node) && node.name.getText(modalAst) === 'onTouchCancel' && ts.isJsxExpression(node.initializer)) {
+      cancelHandler = node.initializer.expression.getText(modalAst);
+    }
+    ts.forEachChild(node, findCancelHandler);
+  }
+  findCancelHandler(modalAst);
   // Evaluate the actual local handlers, without starting OCR, catalog loading or rendering.
   const names = [
     'SHEET_COLLAPSE_DOWN_THRESHOLD_PX', 'SHEET_CLOSE_DOWN_THRESHOLD_PX', 'SHEET_FLICK_VELOCITY_PX_MS',
