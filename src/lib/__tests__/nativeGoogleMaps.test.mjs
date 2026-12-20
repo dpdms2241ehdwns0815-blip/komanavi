@@ -322,7 +322,7 @@ test('CampusMapAdapter enforces native minZoom and radius clamping and MapChapte
   assert.ok(adapterSrc.includes('maxBoundsViscosity: isFreeZoom ? 0 : 1.0'));
   assert.ok(adapterSrc.includes('bounceAtZoomLimits: !isFreeZoom'));
   assert.ok(adapterSrc.includes('inertia: true'));
-  assert.ok(adapterSrc.includes('Math.max(11, fitZoom - 1.15)'));
+  assert.ok(adapterSrc.includes('Math.max(11, fitZoom - 0.35)'));
   assert.ok(adapterSrc.includes('pickerLabel'));
 
   assert.ok(mapChapterSrc.includes('prefetchCampusBuildings'));

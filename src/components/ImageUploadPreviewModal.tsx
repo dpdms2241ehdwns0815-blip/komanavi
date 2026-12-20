@@ -1,16 +1,30 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
+import { ImageEditorCropStage } from '@/components/ImageEditorCropStage';
 import {
-  computeCropAndOutputMetrics,
-  formatImageByteSize,
-  prepareBrowserRenderableImageFile,
-  renderEditedImageFile,
-  type ImageAspectPreset,
-  type ImageEditTransform,
-} from '@/lib/media/imageFileSupport';
+  cloneEditorState,
+  createDefaultEditorState,
+  createInitialCropRect,
+  EDITOR_DRAW_COLORS,
+  EDITOR_STICKER_EMOJIS,
+  FULL_CROP_RECT,
+  hasEditorChanges,
+  mapCropPointToImage,
+  mapImagePointToCropPixel,
+  paintAnnotationsOnCanvas,
+  renderFinalEditedImageFile,
+  renderRotatedBaseUrl,
+  rotateEditorStateCw90,
+  type DrawStroke,
+  type ImageEditorState,
+  type MosaicStroke,
+  type NormalizedPoint,
+  type StickerOverlay,
+  type TextOverlay,
+} from '@/lib/media/imageEditorCanvas';
+import type { ImageAspectPreset } from '@/lib/media/imageFileSupport';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
 
@@ -33,62 +47,11 @@ interface ImageUploadPreviewModalProps {
   onCancel: () => void;
 }
 
-const ASPECT_LABELS: Record<ImageAspectPreset, string> = {
-  original: 'オリジナル',
-  '1:1': '1:1',
-  '4:5': '4:5',
-  '4:3': '4:3',
-  '16:9': '16:9',
-};
+type EditorMode = 'preview' | 'edit' | 'crop';
+type EditTool = 'none' | 'draw' | 'text' | 'mosaic' | 'sticker';
 
-const MAX_SIDE_PRESETS: Array<{ value: number; label: string; sub: string }> = [
-  { value: 800, label: '小', sub: '800px' },
-  { value: 1280, label: '標準', sub: '1280px' },
-  { value: 1920, label: '大', sub: '1920px' },
-  { value: 0, label: '原寸', sub: 'そのまま' },
-];
-
-const QUALITY_PRESETS: Array<{ value: number; label: string }> = [
-  { value: 0.68, label: '軽量' },
-  { value: 0.84, label: '標準' },
-  { value: 0.94, label: '高画質' },
-];
-
-async function createOrientedPreviewUrl(
-  file: File,
-  rotationDeg: 0 | 90 | 180 | 270
-): Promise<{ url: string; width: number; height: number; isObjectUrl: boolean }> {
-  const ready = await prepareBrowserRenderableImageFile(file);
-  if (rotationDeg === 0) {
-    const url = URL.createObjectURL(ready);
-    try {
-      const dims = await new Promise<{ width: number; height: number }>((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => resolve({ width: img.naturalWidth || img.width, height: img.naturalHeight || img.height });
-        img.onerror = () => reject(new Error('PREVIEW_DECODE_FAILED'));
-        img.src = url;
-      });
-      return { url, width: dims.width, height: dims.height, isObjectUrl: true };
-    } catch {
-      URL.revokeObjectURL(url);
-    }
-  }
-  const rendered = await renderEditedImageFile({
-    sourceFile: ready,
-    transform: {
-      aspect: 'original',
-      maxSide: 1600,
-      quality: 0.9,
-      zoom: 1,
-      panX: 0,
-      panY: 0,
-      rotationDeg,
-      format: 'auto',
-    },
-    includeDataUrl: false,
-  });
-  const url = URL.createObjectURL(rendered.blob);
-  return { url, width: rendered.width, height: rendered.height, isObjectUrl: true };
+function makeId(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
 export function ImageUploadPreviewModal({
@@ -98,130 +61,147 @@ export function ImageUploadPreviewModal({
   onCancel,
 }: ImageUploadPreviewModalProps) {
   const active = files.length > 0;
-  useOverlayLock(active, onCancel);
-  useSystemBarOverride(active, { topColor: '#FFFFFF', bottomColor: '#FFFFFF', dark: false });
+  const [mode, setMode] = useState<EditorMode>('preview');
 
-  const defaultTransform = useCallback((): ImageEditTransform => {
-    const cap = options?.maxSideCap;
-    const rawDefaultMax = options?.defaultMaxSide ?? 1280;
-    const maxSide = cap && cap > 0 ? Math.min(cap, rawDefaultMax || cap) : rawDefaultMax;
-    return {
-      aspect: options?.defaultAspect ?? 'original',
-      maxSide,
-      quality: options?.defaultQuality ?? 0.84,
-      zoom: 1,
-      panX: 0,
-      panY: 0,
-      rotationDeg: 0,
-      format: options?.preferredFormat ?? 'auto',
-    };
-  }, [options]);
+  const handleHardwareBack = useCallback(() => {
+    if (mode === 'crop') {
+      setMode('edit');
+      return;
+    }
+    if (mode === 'edit') {
+      setMode('preview');
+      return;
+    }
+    onCancel();
+  }, [mode, onCancel]);
+
+  useOverlayLock(active, handleHardwareBack);
+  useSystemBarOverride(active, {
+    topColor: mode === 'crop' ? '#121212' : '#000000',
+    bottomColor: mode === 'crop' ? '#121212' : '#000000',
+    dark: true,
+  });
+
+  const makeDefaultState = useCallback(
+    () =>
+      createDefaultEditorState({
+        aspect: options?.defaultAspect ?? 'original',
+        maxSide: options?.defaultMaxSide ?? 1280,
+        maxSideCap: options?.maxSideCap,
+        quality: options?.defaultQuality ?? 0.84,
+        format: options?.preferredFormat ?? 'auto',
+      }),
+    [options]
+  );
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [completedFiles, setCompletedFiles] = useState<File[]>([]);
-  const [transform, setTransform] = useState<ImageEditTransform>(() => defaultTransform());
-  const [showAdvancedSize, setShowAdvancedSize] = useState(false);
-  const [isDraggingCrop, setIsDraggingCrop] = useState(false);
-  const [previewState, setPreviewState] = useState<{
+  const [includedFlags, setIncludedFlags] = useState<boolean[]>([]);
+  const [savedState, setSavedState] = useState<ImageEditorState>(() => makeDefaultState());
+  const [draftState, setDraftState] = useState<ImageEditorState>(() => makeDefaultState());
+  const [cropDraft, setCropDraft] = useState<ImageEditorState | null>(null);
+  const [editTool, setEditTool] = useState<EditTool>('none');
+  const [drawColor, setDrawColor] = useState<string>('#EF4444');
+  const [mosaicBrush, setMosaicBrush] = useState<number>(0.075);
+  const [textInput, setTextInput] = useState('');
+  const [textColor, setTextColor] = useState<string>('#FFFFFF');
+  const [activeOverlay, setActiveOverlay] = useState<{ kind: 'text' | 'sticker'; id: string } | null>(null);
+  const [applying, setApplying] = useState(false);
+
+  const [baseImage, setBaseImage] = useState<{
     url: string;
-    naturalWidth: number;
-    naturalHeight: number;
+    width: number;
+    height: number;
+    rotationDeg: 0 | 90 | 180 | 270;
     loading: boolean;
     error: string | null;
   }>({
     url: '',
-    naturalWidth: 0,
-    naturalHeight: 0,
+    width: 0,
+    height: 0,
+    rotationDeg: 0,
     loading: true,
     error: null,
   });
-  const [estimatedOutput, setEstimatedOutput] = useState<{
-    width: number;
-    height: number;
-    bytes: number;
-  } | null>(null);
-  const [applying, setApplying] = useState(false);
 
-  const previewUrlRef = useRef<string>('');
-  const dragStateRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    startPanX: number;
-    startPanY: number;
-    frameW: number;
-    frameH: number;
-  } | null>(null);
-  const frameRef = useRef<HTMLDivElement | null>(null);
+  const baseUrlRef = useRef<string>('');
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const [stageBox, setStageBox] = useState<{ w: number; h: number }>({ w: 300, h: 320 });
-
-  useEffect(() => {
-    const el = stageRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const measure = () => {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        setStageBox({
-          w: Math.max(120, Math.floor(rect.width - 32)),
-          h: Math.max(140, Math.floor(rect.height - 32)),
-        });
-      }
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [active, showAdvancedSize]);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const drawStrokeRef = useRef<{ kind: 'draw' | 'mosaic'; id: string } | null>(null);
+  const overlayDragRef = useRef<{
+    pointerId: number;
+    kind: 'text' | 'sticker';
+    id: string;
+    offsetX: number;
+    offsetY: number;
+  } | null>(null);
+  const [stageBox, setStageBox] = useState<{ w: number; h: number }>({ w: 360, h: 480 });
+  const initialCropAppliedRef = useRef<string>('');
 
   const currentFile = files[currentIndex] ?? null;
+  const activeState = mode === 'crop' && cropDraft ? cropDraft : mode === 'edit' ? draftState : savedState;
 
+  // Reset batch when files change
   useEffect(() => {
     setCurrentIndex(0);
     setCompletedFiles([]);
-    setTransform(defaultTransform());
-    setEstimatedOutput(null);
-    setShowAdvancedSize(false);
-  }, [files, defaultTransform]);
+    setIncludedFlags(files.map(() => true));
+    const fresh = makeDefaultState();
+    setSavedState(fresh);
+    setDraftState(cloneEditorState(fresh));
+    setCropDraft(null);
+    setMode('preview');
+    setEditTool('none');
+    setActiveOverlay(null);
+    initialCropAppliedRef.current = '';
+  }, [files, makeDefaultState]);
 
+  // Load oriented base preview URL for the active rotation
   useEffect(() => {
     if (!currentFile) return;
     let cancelled = false;
-    setPreviewState((prev) => ({ ...prev, loading: true, error: null }));
+    setBaseImage((prev) => ({ ...prev, loading: true, error: null }));
 
     void (async () => {
       try {
-        const res = await createOrientedPreviewUrl(currentFile, transform.rotationDeg);
+        const res = await renderRotatedBaseUrl(currentFile, activeState.rotationDeg);
         if (cancelled) {
-          if (res.isObjectUrl) URL.revokeObjectURL(res.url);
+          URL.revokeObjectURL(res.url);
           return;
         }
-        if (previewUrlRef.current && previewUrlRef.current.startsWith('blob:')) {
-          try {
-            URL.revokeObjectURL(previewUrlRef.current);
-          } catch {
-            // ignore
-          }
+        if (baseUrlRef.current) {
+          URL.revokeObjectURL(baseUrlRef.current);
         }
-        previewUrlRef.current = res.url;
-        setPreviewState({
+        baseUrlRef.current = res.url;
+        setBaseImage({
           url: res.url,
-          naturalWidth: res.width,
-          naturalHeight: res.height,
+          width: res.width,
+          height: res.height,
+          rotationDeg: activeState.rotationDeg,
           loading: false,
           error: null,
         });
+
+        // Apply preset initial crop once per picked file (e.g. 1:1 for avatar/group cover)
+        const key = `${currentIndex}_${currentFile.name}_${currentFile.size}`;
+        if (initialCropAppliedRef.current !== key && activeState.rotationDeg === 0) {
+          initialCropAppliedRef.current = key;
+          const presetAspect = options?.defaultAspect ?? 'original';
+          if (presetAspect !== 'original') {
+            const initCrop = createInitialCropRect(presetAspect, res.width, res.height);
+            setSavedState((prev) => ({ ...prev, aspect: presetAspect, crop: initCrop }));
+            setDraftState((prev) => ({ ...prev, aspect: presetAspect, crop: initCrop }));
+          }
+        }
       } catch (err) {
         if (cancelled) return;
-        setPreviewState({
+        setBaseImage({
           url: '',
-          naturalWidth: 0,
-          naturalHeight: 0,
+          width: 0,
+          height: 0,
+          rotationDeg: activeState.rotationDeg,
           loading: false,
-          error:
-            err instanceof Error && err.message
-              ? err.message
-              : '画像を読み込めませんでした',
+          error: err instanceof Error && err.message ? err.message : '画像を読み込めませんでした',
         });
       }
     })();
@@ -229,58 +209,119 @@ export function ImageUploadPreviewModal({
     return () => {
       cancelled = true;
     };
-  }, [currentFile, transform.rotationDeg]);
+  }, [currentFile, currentIndex, activeState.rotationDeg, options?.defaultAspect]);
 
   useEffect(() => {
     return () => {
-      if (previewUrlRef.current && previewUrlRef.current.startsWith('blob:')) {
-        try {
-          URL.revokeObjectURL(previewUrlRef.current);
-        } catch {
-          // ignore
-        }
+      if (baseUrlRef.current) {
+        URL.revokeObjectURL(baseUrlRef.current);
+        baseUrlRef.current = '';
       }
     };
   }, []);
 
-  const previewMetrics = useMemo(() => {
-    if (!previewState.naturalWidth || !previewState.naturalHeight) return null;
-    return computeCropAndOutputMetrics({
-      srcWidth: previewState.naturalWidth,
-      srcHeight: previewState.naturalHeight,
-      transform: { ...transform, rotationDeg: 0 },
-    });
-  }, [previewState.naturalWidth, previewState.naturalHeight, transform]);
-
-  // Only compute output byte size estimate when the user opens the size/quality tray
+  // Measure available stage size (edge-to-edge width on 360px phones)
   useEffect(() => {
-    if (!showAdvancedSize || !currentFile || previewState.loading || previewState.error || !previewMetrics) {
-      return;
-    }
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void renderEditedImageFile({
-        sourceFile: currentFile,
-        transform,
-        includeDataUrl: false,
-      })
-        .then((res) => {
-          if (cancelled) return;
-          setEstimatedOutput({
-            width: res.width,
-            height: res.height,
-            bytes: res.bytes,
-          });
-        })
-        .catch(() => {
-          if (!cancelled) setEstimatedOutput(null);
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setStageBox({
+          w: Math.max(120, Math.floor(rect.width)),
+          h: Math.max(120, Math.floor(rect.height)),
         });
-    }, 140);
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [active, mode, editTool]);
+
+  const croppedPixelAspect = useMemo(() => {
+    if (!baseImage.width || !baseImage.height) return 1;
+    const cw = Math.max(1, activeState.crop.w * baseImage.width);
+    const ch = Math.max(1, activeState.crop.h * baseImage.height);
+    return cw / ch;
+  }, [baseImage.width, baseImage.height, activeState.crop.w, activeState.crop.h]);
+
+  const displaySize = useMemo(() => {
+    const w = Math.max(80, Math.floor(Math.min(stageBox.w, stageBox.h * croppedPixelAspect)));
+    const h = Math.max(80, Math.floor(w / Math.max(0.05, croppedPixelAspect)));
+    return { w, h };
+  }, [stageBox.w, stageBox.h, croppedPixelAspect]);
+
+  // Paint live composited preview onto canvas in 'preview' and 'edit' modes
+  useEffect(() => {
+    if (mode === 'crop') return;
+    const canvas = canvasRef.current;
+    if (!canvas || !baseImage.url || baseImage.loading || baseImage.error) return;
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (cancelled || !canvasRef.current) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cw = Math.max(1, Math.round(displaySize.w * dpr));
+      const ch = Math.max(1, Math.round(displaySize.h * dpr));
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const srcX = activeState.crop.x * img.naturalWidth;
+      const srcY = activeState.crop.y * img.naturalHeight;
+      const srcW = Math.max(1, activeState.crop.w * img.naturalWidth);
+      const srcH = Math.max(1, activeState.crop.h * img.naturalHeight);
+
+      const srcCanvas = document.createElement('canvas');
+      srcCanvas.width = cw;
+      srcCanvas.height = ch;
+      const sCtx = srcCanvas.getContext('2d');
+      if (!sCtx) {
+        ctx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, cw, ch);
+        return;
+      }
+      sCtx.imageSmoothingEnabled = true;
+      sCtx.imageSmoothingQuality = 'high';
+      sCtx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, cw, ch);
+
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.drawImage(srcCanvas, 0, 0);
+
+      // In edit mode, render texts/stickers interactively via DOM when dragging is enabled,
+      // and bake strokes + mosaics directly onto canvas for 60fps smoothness.
+      paintAnnotationsOnCanvas({
+        ctx,
+        sourceCanvas: srcCanvas,
+        crop: activeState.crop,
+        outW: cw,
+        outH: ch,
+        strokes: activeState.strokes,
+        mosaics: activeState.mosaics,
+        texts: mode === 'edit' ? [] : activeState.texts,
+        stickers: mode === 'edit' ? [] : activeState.stickers,
+      });
+      srcCanvas.width = 0;
+      srcCanvas.height = 0;
+    };
+    img.src = baseImage.url;
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
     };
-  }, [showAdvancedSize, currentFile, previewState.loading, previewState.error, previewMetrics, transform]);
+  }, [
+    mode,
+    baseImage.url,
+    baseImage.loading,
+    baseImage.error,
+    displaySize.w,
+    displaySize.h,
+    activeState.crop,
+    activeState.strokes,
+    activeState.mosaics,
+    activeState.texts,
+    activeState.stickers,
+  ]);
 
   const allowedAspects: ImageAspectPreset[] = options?.allowAspectPresets ?? [
     'original',
@@ -289,409 +330,764 @@ export function ImageUploadPreviewModal({
     '4:3',
     '16:9',
   ];
-  const visibleMaxSides = useMemo(() => {
-    const cap = options?.maxSideCap;
-    if (!cap || cap <= 0) return MAX_SIDE_PRESETS;
-    return MAX_SIDE_PRESETS.filter((p) => p.value > 0 && p.value <= cap);
-  }, [options?.maxSideCap]);
 
-  const baseDef = useMemo(() => defaultTransform(), [defaultTransform]);
-  const isEdited =
-    transform.aspect !== baseDef.aspect ||
-    transform.rotationDeg !== 0 ||
-    Math.abs(transform.zoom - 1) > 0.01 ||
-    Math.abs(transform.panX) > 0.01 ||
-    Math.abs(transform.panY) > 0.01 ||
-    transform.maxSide !== baseDef.maxSide ||
-    Math.abs(transform.quality - baseDef.quality) > 0.01;
+  const isMulti = files.length > 1;
+  const remainingCount = files.length - currentIndex - 1;
+  const isCurrentIncluded = includedFlags[currentIndex] ?? true;
+  const previewUnavailable = baseImage.loading || Boolean(baseImage.error);
+  const controlsDisabled = applying || previewUnavailable;
 
-  const handleReset = () => {
-    setTransform(defaultTransform());
+  // Enter edit mode (Image 2)
+  const enterEditMode = () => {
+    setDraftState(cloneEditorState(savedState));
+    setEditTool('none');
+    setActiveOverlay(null);
+    setMode('edit');
   };
 
-  const handleRotate = () => {
-    setTransform((prev) => ({
-      ...prev,
-      rotationDeg: (((prev.rotationDeg + 90) % 360) as 0 | 90 | 180 | 270),
-      panX: 0,
-      panY: 0,
-    }));
+  // Discard edit draft (× in Image 2)
+  const cancelEditMode = () => {
+    setDraftState(cloneEditorState(savedState));
+    setEditTool('none');
+    setActiveOverlay(null);
+    setMode('preview');
   };
 
-  const handleConfirmCurrent = async (applyToRemaining = false) => {
-    if (!currentFile || applying || previewState.error) return;
+  // Commit edit draft (完了 in Image 2)
+  const commitEditMode = () => {
+    setSavedState(cloneEditorState(draftState));
+    setEditTool('none');
+    setActiveOverlay(null);
+    setMode('preview');
+  };
+
+  // Enter crop mode (Image 3)
+  const enterCropMode = () => {
+    setCropDraft(cloneEditorState(draftState));
+    setEditTool('none');
+    setActiveOverlay(null);
+    setMode('crop');
+  };
+
+  const handleConfirmBatch = async () => {
+    if (!currentFile || applying || baseImage.error) return;
     setApplying(true);
     try {
-      const rendered = await renderEditedImageFile({
-        sourceFile: currentFile,
-        transform,
-        includeDataUrl: false,
-      });
-      const nextBatch = [...completedFiles, rendered.file];
-
-      if (applyToRemaining && currentIndex + 1 < files.length) {
-        for (let i = currentIndex + 1; i < files.length; i += 1) {
-          const restRes = await renderEditedImageFile({
-            sourceFile: files[i],
-            transform: {
-              ...defaultTransform(),
-              maxSide: transform.maxSide,
-              quality: transform.quality,
-            },
-            includeDataUrl: false,
-          });
-          nextBatch.push(restRes.file);
-        }
-        await onConfirm(nextBatch);
-        return;
+      const nextBatch = [...completedFiles];
+      if (isCurrentIncluded) {
+        const rendered = await renderFinalEditedImageFile({
+          sourceFile: currentFile,
+          state: savedState,
+        });
+        nextBatch.push(rendered.file);
       }
 
       if (currentIndex + 1 < files.length) {
         setCompletedFiles(nextBatch);
         setCurrentIndex((prev) => prev + 1);
-        setTransform(defaultTransform());
+        const fresh = makeDefaultState();
+        setSavedState(fresh);
+        setDraftState(cloneEditorState(fresh));
+        setCropDraft(null);
+        setMode('preview');
+        setEditTool('none');
+        setActiveOverlay(null);
       } else {
+        if (nextBatch.length === 0) {
+          onCancel();
+          return;
+        }
         await onConfirm(nextBatch);
       }
     } catch (err) {
-      setPreviewState((prev) => ({
+      setBaseImage((prev) => ({
         ...prev,
-        error:
-          err instanceof Error && err.message
-            ? err.message
-            : '画像の処理に失敗しました',
+        error: err instanceof Error && err.message ? err.message : '画像の処理に失敗しました',
       }));
     } finally {
       setApplying(false);
     }
   };
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!frameRef.current || !previewMetrics) return;
-    const rect = frameRef.current.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
+  const handleCenterCheckPress = () => {
+    if (controlsDisabled) return;
+    if (isMulti) {
+      setIncludedFlags((prev) => {
+        const copy = prev.length === files.length ? [...prev] : files.map(() => true);
+        copy[currentIndex] = !(copy[currentIndex] ?? true);
+        return copy;
+      });
+      return;
+    }
+    void handleConfirmBatch();
+  };
+
+  // Pointer helpers for drawing & mosaic inside Image 2
+  const getCropNormPoint = (clientX: number, clientY: number): NormalizedPoint | null => {
+    const el = canvasRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const cropPt = {
+      x: Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)),
+      y: Math.max(0, Math.min(1, (clientY - rect.top) / rect.height)),
+    };
+    return mapCropPointToImage(cropPt, draftState.crop);
+  };
+
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (mode !== 'edit') return;
+    if (editTool !== 'draw' && editTool !== 'mosaic') {
+      setActiveOverlay(null);
+      return;
+    }
+    const imgPt = getCropNormPoint(e.clientX, e.clientY);
+    if (!imgPt) return;
+    setActiveOverlay(null);
     e.currentTarget.setPointerCapture(e.pointerId);
-    setIsDraggingCrop(true);
-    dragStateRef.current = {
+    if (editTool === 'draw') {
+      const id = makeId('stroke');
+      const stroke: DrawStroke = {
+        id,
+        color: drawColor,
+        width: 0.014,
+        points: [imgPt],
+      };
+      drawStrokeRef.current = { kind: 'draw', id };
+      setDraftState((prev) => ({ ...prev, strokes: [...prev.strokes, stroke] }));
+    } else {
+      const id = makeId('mosaic');
+      const mosaic: MosaicStroke = {
+        id,
+        brush: mosaicBrush,
+        points: [imgPt],
+      };
+      drawStrokeRef.current = { kind: 'mosaic', id };
+      setDraftState((prev) => ({ ...prev, mosaics: [...prev.mosaics, mosaic] }));
+    }
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const active = drawStrokeRef.current;
+    if (!active) return;
+    const imgPt = getCropNormPoint(e.clientX, e.clientY);
+    if (!imgPt) return;
+    if (active.kind === 'draw') {
+      setDraftState((prev) => ({
+        ...prev,
+        strokes: prev.strokes.map((s) =>
+          s.id === active.id ? { ...s, points: [...s.points, imgPt] } : s
+        ),
+      }));
+    } else {
+      setDraftState((prev) => ({
+        ...prev,
+        mosaics: prev.mosaics.map((m) =>
+          m.id === active.id ? { ...m, points: [...m.points, imgPt] } : m
+        ),
+      }));
+    }
+  };
+
+  const handleCanvasPointerUp = () => {
+    drawStrokeRef.current = null;
+  };
+
+  const handleUndo = () => {
+    if (editTool === 'draw' && draftState.strokes.length > 0) {
+      setDraftState((prev) => ({ ...prev, strokes: prev.strokes.slice(0, -1) }));
+      return;
+    }
+    if (editTool === 'mosaic' && draftState.mosaics.length > 0) {
+      setDraftState((prev) => ({ ...prev, mosaics: prev.mosaics.slice(0, -1) }));
+      return;
+    }
+    if (draftState.strokes.length > 0) {
+      setDraftState((prev) => ({ ...prev, strokes: prev.strokes.slice(0, -1) }));
+    } else if (draftState.mosaics.length > 0) {
+      setDraftState((prev) => ({ ...prev, mosaics: prev.mosaics.slice(0, -1) }));
+    }
+  };
+
+  const handleAddText = () => {
+    const trimmed = textInput.trim();
+    if (!trimmed) return;
+    const center = mapCropPointToImage({ x: 0.5, y: 0.5 }, draftState.crop);
+    const next: TextOverlay = {
+      id: makeId('txt'),
+      text: trimmed,
+      color: textColor,
+      x: center.x,
+      y: center.y,
+      scale: 1,
+    };
+    setDraftState((prev) => ({ ...prev, texts: [...prev.texts, next] }));
+    setActiveOverlay({ kind: 'text', id: next.id });
+    setTextInput('');
+  };
+
+  const handleAddSticker = (emoji: string) => {
+    const center = mapCropPointToImage({ x: 0.5, y: 0.5 }, draftState.crop);
+    const next: StickerOverlay = {
+      id: makeId('stk'),
+      emoji,
+      x: center.x,
+      y: center.y,
+      scale: 1,
+    };
+    setDraftState((prev) => ({ ...prev, stickers: [...prev.stickers, next] }));
+    setActiveOverlay({ kind: 'sticker', id: next.id });
+  };
+
+  const handleOverlayPointerDown = (
+    kind: 'text' | 'sticker',
+    id: string,
+    x: number,
+    y: number,
+    e: React.PointerEvent
+  ) => {
+    e.stopPropagation();
+    const imgPt = getCropNormPoint(e.clientX, e.clientY);
+    if (!imgPt) return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setActiveOverlay({ kind, id });
+    overlayDragRef.current = {
       pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      startPanX: transform.panX,
-      startPanY: transform.panY,
-      frameW: rect.width,
-      frameH: rect.height,
+      kind,
+      id,
+      offsetX: x - imgPt.x,
+      offsetY: y - imgPt.y,
     };
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const ds = dragStateRef.current;
-    if (!ds || ds.pointerId !== e.pointerId || !previewMetrics) return;
-    const dx = e.clientX - ds.startX;
-    const dy = e.clientY - ds.startY;
-    const headroomX = Math.max(0, previewMetrics.rotatedWidth - previewMetrics.cropWidth);
-    const headroomY = Math.max(0, previewMetrics.rotatedHeight - previewMetrics.cropHeight);
-    const scaleX = previewMetrics.cropWidth / ds.frameW;
-    const scaleY = previewMetrics.cropHeight / ds.frameH;
-
-    const deltaPanX = headroomX > 1 ? (2 * dx * scaleX) / headroomX : 0;
-    const deltaPanY = headroomY > 1 ? (2 * dy * scaleY) / headroomY : 0;
-
-    setTransform((prev) => ({
-      ...prev,
-      panX: Math.max(-1, Math.min(1, ds.startPanX + deltaPanX)),
-      panY: Math.max(-1, Math.min(1, ds.startPanY + deltaPanY)),
-    }));
+  const handleOverlayPointerMove = (e: React.PointerEvent) => {
+    const ds = overlayDragRef.current;
+    if (!ds || ds.pointerId !== e.pointerId) return;
+    const imgPt = getCropNormPoint(e.clientX, e.clientY);
+    if (!imgPt) return;
+    const nextX = Math.max(0, Math.min(1, imgPt.x + ds.offsetX));
+    const nextY = Math.max(0, Math.min(1, imgPt.y + ds.offsetY));
+    if (ds.kind === 'text') {
+      setDraftState((prev) => ({
+        ...prev,
+        texts: prev.texts.map((t) => (t.id === ds.id ? { ...t, x: nextX, y: nextY } : t)),
+      }));
+    } else {
+      setDraftState((prev) => ({
+        ...prev,
+        stickers: prev.stickers.map((s) => (s.id === ds.id ? { ...s, x: nextX, y: nextY } : s)),
+      }));
+    }
   };
 
-  const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (dragStateRef.current?.pointerId === e.pointerId) {
-      dragStateRef.current = null;
-      setIsDraggingCrop(false);
+  const handleOverlayPointerUp = (e: React.PointerEvent) => {
+    if (overlayDragRef.current?.pointerId === e.pointerId) {
+      overlayDragRef.current = null;
     }
   };
 
   if (!active || !currentFile) return null;
 
-  const remainingCount = files.length - currentIndex - 1;
-  const previewUnavailable = previewState.loading || Boolean(previewState.error);
-  const controlsDisabled = applying || previewUnavailable;
-  const sizeLabel =
-    visibleMaxSides.find((p) => p.value === transform.maxSide)?.label ?? '標準';
-  const qualityLabel =
-    QUALITY_PRESETS.find((q) => Math.abs(q.value - transform.quality) < 0.03)?.label ?? '標準';
+  const canUndo = draftState.strokes.length > 0 || draftState.mosaics.length > 0;
+  const confirmButtonLabel = applying
+    ? '処理中…'
+    : remainingCount > 0
+      ? '次へ'
+      : options?.confirmLabel ?? '選択';
+  const showCirclePreviewMask =
+    Boolean(options?.circleMask) && activeState.aspect === '1:1' && mode === 'preview';
 
   return (
     <ModalPortal>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={options?.title ?? '写真の調整'}
-        className="fixed inset-0 z-[130] flex flex-col overflow-hidden bg-white text-gray-900 anim-slide"
-      >
-        <header data-app-header className="grid shrink-0 grid-cols-[5.5rem_minmax(0,1fr)_5.5rem] items-center gap-2 border-b border-gray-200 px-4 pb-2 pt-[calc(var(--sat)+6px)]">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={applying}
-            aria-label="閉じる"
-            className="flex h-11 w-11 items-center justify-center justify-self-start rounded-full enabled:hover:bg-gray-100 disabled:opacity-45 smooth-tap"
-          >
-            <AppIcon name="close" className="w-5 h-5" />
-          </button>
-
-          <h2 className="break-all text-center text-base font-semibold leading-tight">
-            {options?.title ?? '写真の調整'}
-          </h2>
-
-          <button
-            type="button"
-            disabled={controlsDisabled}
-            onClick={() => void handleConfirmCurrent()}
-            className="justify-self-end whitespace-nowrap rounded-full bg-blue-600 px-4 py-1.5 text-sm font-medium text-white enabled:hover:bg-blue-700 disabled:opacity-45 smooth-tap"
-          >
-            {applying ? '処理中…' : remainingCount > 0 ? '次へ' : options?.confirmLabel ?? '完了'}
-          </button>
-        </header>
-
-        {/* Hero Crop Stage */}
+      {mode === 'crop' && cropDraft && baseImage.url ? (
+        <ImageEditorCropStage
+          imageUrl={baseImage.url}
+          naturalWidth={baseImage.width}
+          naturalHeight={baseImage.height}
+          rotationDeg={cropDraft.rotationDeg}
+          crop={cropDraft.crop}
+          aspect={cropDraft.aspect}
+          allowAspectPresets={allowedAspects}
+          circleMask={options?.circleMask}
+          strokes={cropDraft.strokes}
+          mosaics={cropDraft.mosaics}
+          texts={cropDraft.texts}
+          stickers={cropDraft.stickers}
+          onChangeCrop={(nextCrop) =>
+            setCropDraft((prev) => (prev ? { ...prev, crop: nextCrop } : prev))
+          }
+          onChangeAspect={(nextAspect, nextCrop) =>
+            setCropDraft((prev) =>
+              prev ? { ...prev, aspect: nextAspect, crop: nextCrop } : prev
+            )
+          }
+          onRotate={() =>
+            setCropDraft((prev) => (prev ? rotateEditorStateCw90(prev) : prev))
+          }
+          onResetCrop={() =>
+            setCropDraft((prev) => {
+              if (!prev) return prev;
+              const isQuarter = prev.rotationDeg === 90 || prev.rotationDeg === 270;
+              const origW = isQuarter ? baseImage.height : baseImage.width;
+              const origH = isQuarter ? baseImage.width : baseImage.height;
+              const initAspect = options?.defaultAspect ?? 'original';
+              return {
+                ...prev,
+                rotationDeg: 0,
+                aspect: initAspect,
+                crop:
+                  initAspect === 'original'
+                    ? { ...FULL_CROP_RECT }
+                    : createInitialCropRect(initAspect, origW, origH),
+              };
+            })
+          }
+          onCancel={() => {
+            setCropDraft(null);
+            setMode('edit');
+          }}
+          onApply={() => {
+            if (cropDraft) {
+              setDraftState(cloneEditorState(cropDraft));
+            }
+            setCropDraft(null);
+            setMode('edit');
+          }}
+        />
+      ) : (
         <div
-          ref={stageRef}
-          className="relative flex min-h-[172px] flex-1 items-center justify-center overflow-hidden bg-[#111318] p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={options?.title ?? '写真の確認'}
+          className="fixed inset-0 z-[130] flex flex-col overflow-hidden bg-[#000000] text-white anim-fade"
         >
-          {previewState.loading ? (
-            <div className="text-[13px] font-medium text-[#9CA3AF]">
-              読み込み中...
-            </div>
-          ) : previewState.error ? (
-            <div role="alert" className="px-4 text-center space-y-1.5 max-w-[280px]">
-              <div className="text-[13px] font-bold text-[#F87171]">画像を読み込めませんでした</div>
-              <p className="text-[12px] text-[#D1D5DB] leading-relaxed">{previewState.error}</p>
-            </div>
-          ) : previewMetrics && previewState.url ? (() => {
-            const cropAspect = Math.max(0.1, previewMetrics.cropWidth / previewMetrics.cropHeight);
-            const frameW = Math.max(80, Math.floor(Math.min(stageBox.w, stageBox.h * cropAspect)));
-            const frameH = Math.max(80, Math.floor(frameW / cropAspect));
-            return (
-              <div
-                ref={frameRef}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerEnd}
-                onPointerCancel={handlePointerEnd}
-                style={{
-                  width: `${frameW}px`,
-                  height: `${frameH}px`,
-                }}
-                className="relative overflow-hidden rounded-[8px] bg-[#1D2028] touch-none select-none cursor-grab active:cursor-grabbing ring-1 ring-[#FFFFFF]/80"
+          {/* Minimal Top Bar — Image 1: `<` | Image 2: `×` */}
+          <header
+            data-app-header
+            className="shrink-0 flex items-center justify-between px-3 pb-2 pt-[calc(var(--sat)+6px)] bg-[#000000]"
+          >
+            <button
+              type="button"
+              disabled={applying}
+              onClick={mode === 'edit' ? cancelEditMode : onCancel}
+              aria-label={mode === 'edit' ? '編集を閉じる' : '戻る'}
+              className="w-11 h-11 rounded-full flex items-center justify-center text-white hover:bg-white/10 disabled:opacity-40 transition-colors smooth-tap shrink-0"
+            >
+              {mode === 'edit' ? (
+                <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" className="w-7 h-7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M15 18l-6-6 6-6" />
+                </svg>
+              )}
+            </button>
+
+            {mode === 'preview' && isMulti ? (
+              <span className="px-2.5 py-1 rounded-full bg-white/15 text-[12px] font-bold font-num text-white shrink-0">
+                {currentIndex + 1} / {files.length}
+              </span>
+            ) : (
+              <span aria-hidden="true" className="w-4" />
+            )}
+
+            {mode === 'edit' && canUndo ? (
+              <button
+                type="button"
+                onClick={handleUndo}
+                className="min-h-[36px] px-3 rounded-full bg-white/15 text-[12px] font-semibold text-white whitespace-nowrap shrink-0 hover:bg-white/25 transition-colors smooth-tap"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={previewState.url}
-                  alt="プレビュー"
-                  draggable={false}
-                  style={{
-                    position: 'absolute',
-                    left: `${(-previewMetrics.cropX / previewMetrics.cropWidth) * 100}%`,
-                    top: `${(-previewMetrics.cropY / previewMetrics.cropHeight) * 100}%`,
-                    width: `${(previewMetrics.rotatedWidth / previewMetrics.cropWidth) * 100}%`,
-                    height: `${(previewMetrics.rotatedHeight / previewMetrics.cropHeight) * 100}%`,
-                    maxWidth: 'none',
-                    maxHeight: 'none',
-                  }}
-                  className="pointer-events-none select-none"
+                元に戻す
+              </button>
+            ) : (
+              <span aria-hidden="true" className="w-11 shrink-0" />
+            )}
+          </header>
+
+          {/* Edge-to-Edge Fullscreen Image Stage */}
+          <div
+            ref={stageRef}
+            className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden bg-[#000000]"
+          >
+            {baseImage.loading ? (
+              <div className="text-[13px] font-medium text-white/60">読み込み中...</div>
+            ) : baseImage.error ? (
+              <div role="alert" className="px-5 text-center space-y-2 max-w-[300px]">
+                <div className="text-[14px] font-bold text-[#F87171]">画像を読み込めませんでした</div>
+                <p className="text-[12px] text-white/80 leading-relaxed">{baseImage.error}</p>
+              </div>
+            ) : (
+              <div
+                className="relative select-none"
+                style={{ width: `${displaySize.w}px`, height: `${displaySize.h}px` }}
+              >
+                <canvas
+                  ref={canvasRef}
+                  onPointerDown={handleCanvasPointerDown}
+                  onPointerMove={handleCanvasPointerMove}
+                  onPointerUp={handleCanvasPointerUp}
+                  onPointerCancel={handleCanvasPointerUp}
+                  className={`block w-full h-full ${
+                    mode === 'edit' && (editTool === 'draw' || editTool === 'mosaic')
+                      ? 'touch-none cursor-crosshair'
+                      : 'touch-manipulation'
+                  }`}
                 />
 
-                {options?.circleMask && transform.aspect === '1:1' ? (
+                {showCirclePreviewMask && (
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#FFFFFF] shadow-[0_0_0_9999px_rgba(0,0,0,0.48)]"
+                    className="pointer-events-none absolute inset-0 rounded-full border-2 border-white shadow-[0_0_0_9999px_rgba(0,0,0,0.62)]"
                   />
-                ) : isDraggingCrop ? (
-                  <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
-                    <span className="border-r border-b border-[#FFFFFF]/35" />
-                    <span className="border-r border-b border-[#FFFFFF]/35" />
-                    <span className="border-b border-[#FFFFFF]/35" />
-                    <span className="border-r border-b border-[#FFFFFF]/35" />
-                    <span className="border-r border-b border-[#FFFFFF]/35" />
-                    <span className="border-b border-[#FFFFFF]/35" />
-                    <span className="border-r border-[#FFFFFF]/35" />
-                    <span className="border-r border-[#FFFFFF]/35" />
-                    <span />
+                )}
+
+                {/* Draggable DOM overlays in Edit mode for silky 60fps positioning */}
+                {mode === 'edit' &&
+                  draftState.stickers.map((st) => {
+                    const px = mapImagePointToCropPixel(
+                      { x: st.x, y: st.y },
+                      draftState.crop,
+                      displaySize.w,
+                      displaySize.h
+                    );
+                    const isSelected = activeOverlay?.kind === 'sticker' && activeOverlay.id === st.id;
+                    const sizePx = Math.max(24, Math.round(Math.min(displaySize.w, displaySize.h) * 0.14 * st.scale));
+                    return (
+                      <div
+                        key={st.id}
+                        onPointerDown={(e) => handleOverlayPointerDown('sticker', st.id, st.x, st.y, e)}
+                        onPointerMove={handleOverlayPointerMove}
+                        onPointerUp={handleOverlayPointerUp}
+                        onPointerCancel={handleOverlayPointerUp}
+                        style={{
+                          left: `${px.x}px`,
+                          top: `${px.y}px`,
+                          transform: 'translate(-50%, -50%)',
+                          fontSize: `${sizePx}px`,
+                        }}
+                        className={`absolute leading-none touch-none cursor-grab active:cursor-grabbing ${
+                          isSelected ? 'ring-1 ring-white/80 rounded-lg p-0.5' : ''
+                        }`}
+                      >
+                        <span className="native-emoji">{st.emoji}</span>
+                        {isSelected && (
+                          <button
+                            type="button"
+                            aria-label="削除"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDraftState((prev) => ({
+                                ...prev,
+                                stickers: prev.stickers.filter((item) => item.id !== st.id),
+                              }));
+                              setActiveOverlay(null);
+                            }}
+                            className="absolute -top-2.5 -right-2.5 w-5 h-5 rounded-full bg-[#EF4444] text-white text-[11px] font-bold flex items-center justify-center"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                {mode === 'edit' &&
+                  draftState.texts.map((t) => {
+                    const px = mapImagePointToCropPixel(
+                      { x: t.x, y: t.y },
+                      draftState.crop,
+                      displaySize.w,
+                      displaySize.h
+                    );
+                    const isSelected = activeOverlay?.kind === 'text' && activeOverlay.id === t.id;
+                    const fontSize = Math.max(14, Math.round(Math.min(displaySize.w, displaySize.h) * 0.068 * t.scale));
+                    return (
+                      <div
+                        key={t.id}
+                        onPointerDown={(e) => handleOverlayPointerDown('text', t.id, t.x, t.y, e)}
+                        onPointerMove={handleOverlayPointerMove}
+                        onPointerUp={handleOverlayPointerUp}
+                        onPointerCancel={handleOverlayPointerUp}
+                        style={{
+                          left: `${px.x}px`,
+                          top: `${px.y}px`,
+                          transform: 'translate(-50%, -50%)',
+                          fontSize: `${fontSize}px`,
+                          color: t.color,
+                          textShadow:
+                            t.color.toUpperCase() === '#FFFFFF'
+                              ? '0 1px 4px rgba(0,0,0,0.85)'
+                              : '0 1px 3px rgba(255,255,255,0.9)',
+                        }}
+                        className={`absolute font-bold whitespace-nowrap touch-none cursor-grab active:cursor-grabbing ${
+                          isSelected ? 'ring-1 ring-white/80 rounded-md px-1' : ''
+                        }`}
+                      >
+                        {t.text}
+                        {isSelected && (
+                          <button
+                            type="button"
+                            aria-label="テキストを削除"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDraftState((prev) => ({
+                                ...prev,
+                                texts: prev.texts.filter((item) => item.id !== t.id),
+                              }));
+                              setActiveOverlay(null);
+                            }}
+                            className="absolute -top-2.5 -right-2.5 w-5 h-5 rounded-full bg-[#EF4444] text-white text-[11px] font-bold flex items-center justify-center"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </div>
+
+          {/* Sub-tool tray (only visible in edit mode when a tool is selected) */}
+          {mode === 'edit' && editTool !== 'none' && (
+            <div className="shrink-0 px-4 py-2 bg-[#0D0D0F] border-t border-white/10">
+              {editTool === 'draw' && (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    {EDITOR_DRAW_COLORS.map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        aria-label={`色 ${hex}`}
+                        onClick={() => setDrawColor(hex)}
+                        style={{ backgroundColor: hex }}
+                        className={`w-7 h-7 rounded-full border-2 shrink-0 smooth-tap ${
+                          drawColor === hex ? 'border-[#3182F6] scale-110' : 'border-white/40'
+                        }`}
+                      />
+                    ))}
                   </div>
-                ) : null}
-              </div>
-            );
-          })() : null}
-        </div>
+                  <span className="text-[11px] text-white/60 whitespace-nowrap shrink-0">なぞって描画</span>
+                </div>
+              )}
 
-        <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain px-4 pt-3 pb-[max(0.85rem,var(--sab))]">
-          <div className="flex items-center gap-3">
-            <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-gray-600">
-              ズーム
-              <input
-                type="range"
-                min={1}
-                max={3}
-                step={0.05}
-                value={transform.zoom}
-                disabled={controlsDisabled}
-                onChange={(e) => {
-                  const nextZoom = Number.parseFloat(e.target.value);
-                  setTransform((prev) => ({
-                    ...prev,
-                    zoom: Number.isFinite(nextZoom) ? nextZoom : 1,
-                  }));
-                }}
-                className="h-9 min-w-0 flex-1 cursor-pointer accent-blue-600 disabled:cursor-default"
-              />
-              <span aria-hidden="true" className="w-9 shrink-0 text-right font-num">
-                {transform.zoom.toFixed(1)}×
-              </span>
-            </label>
-            <button
-              type="button"
-              onClick={handleRotate}
-              disabled={controlsDisabled}
-              aria-label="90度回転"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-gray-700 enabled:hover:bg-gray-100 disabled:opacity-45 smooth-tap"
-            >
-              <span aria-hidden="true">↻</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleReset}
-              disabled={applying || !isEdited}
-              className="min-h-11 shrink-0 rounded-full px-2 text-xs font-medium text-blue-700 enabled:hover:bg-blue-50 disabled:opacity-45 smooth-tap"
-            >
-              リセット
-            </button>
-          </div>
-
-          {/* Aspect Ratio Row + Quality Toggle */}
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {allowedAspects.map((aspect) => {
-                const selected = transform.aspect === aspect;
-                return (
-                  <button
-                    key={aspect}
-                    type="button"
-                    aria-pressed={selected}
-                    disabled={applying}
-                    onClick={() =>
-                      setTransform((prev) => ({
-                        ...prev,
-                        aspect,
-                        panX: 0,
-                        panY: 0,
-                      }))
-                    }
-                    className={`h-8 px-3 rounded-full text-xs font-medium whitespace-nowrap transition-colors smooth-tap ${
-                      selected
-                        ? 'bg-blue-50 text-blue-700'
-                        : 'text-gray-600 enabled:hover:bg-gray-100'
-                    }`}
-                  >
-                    {ASPECT_LABELS[aspect]}
-                  </button>
-                );
-              })}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowAdvancedSize((v) => !v)}
-              aria-expanded={showAdvancedSize}
-              className={`h-8 px-2.5 rounded-full text-xs font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors smooth-tap ${
-                showAdvancedSize
-                  ? 'bg-blue-50 text-blue-700'
-                  : 'text-gray-600 hover:bg-gray-100'
-              }`}
-            >
-              <span>{sizeLabel} · {qualityLabel}</span>
-              <AppIcon name="chevronDown" className={`w-3.5 h-3.5 transition-transform ${showAdvancedSize ? 'rotate-180' : ''}`} />
-            </button>
-          </div>
-
-          {/* Expandable Size & Quality Options (Hidden by default for clean UI) */}
-          {showAdvancedSize && (
-            <div className="space-y-2.5 border-t border-gray-200 pt-2.5 anim-fade">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-semibold text-[#4E5968] shrink-0">サイズ</span>
-                <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                  {visibleMaxSides.map((preset) => {
-                    const selected = transform.maxSide === preset.value;
-                    return (
+              {editTool === 'mosaic' && (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    {(
+                      [
+                        { label: '細', value: 0.045 },
+                        { label: '中', value: 0.075 },
+                        { label: '太', value: 0.12 },
+                      ] as const
+                    ).map((b) => (
                       <button
-                        key={preset.value}
+                        key={b.label}
                         type="button"
-                        aria-pressed={selected}
-                        disabled={applying}
-                        onClick={() => setTransform((prev) => ({ ...prev, maxSide: preset.value }))}
-                        className={`h-8 rounded-full px-3 text-xs font-medium transition-colors smooth-tap ${
-                          selected
-                            ? 'bg-blue-50 text-blue-700'
-                            : 'text-gray-600 enabled:hover:bg-gray-100'
+                        onClick={() => setMosaicBrush(b.value)}
+                        className={`h-8 px-3 rounded-full text-[12px] font-semibold whitespace-nowrap shrink-0 transition-colors smooth-tap ${
+                          Math.abs(mosaicBrush - b.value) < 0.005
+                            ? 'bg-[#3182F6] text-white'
+                            : 'bg-white/15 text-white/80'
                         }`}
                       >
-                        {preset.label}
+                        {b.label}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
+                  <span className="text-[11px] text-white/60 whitespace-nowrap shrink-0">なぞってモザイク</span>
                 </div>
-              </div>
+              )}
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-semibold text-[#4E5968] shrink-0">画質</span>
-                <div className="flex items-center gap-1.5">
-                  {QUALITY_PRESETS.map((q) => {
-                    const selected = Math.abs(transform.quality - q.value) < 0.03;
-                    return (
+              {editTool === 'text' && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      maxLength={40}
+                      value={textInput}
+                      onChange={(e) => setTextInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleAddText();
+                      }}
+                      placeholder="テキストを入力"
+                      style={{ backgroundColor: '#262629', color: '#FFFFFF', caretColor: '#FFFFFF' }}
+                      className="flex-1 min-w-0 h-9 px-3 rounded-full bg-[#262629] border border-white/20 text-[13px] font-medium text-white placeholder:text-white/50 outline-none focus:border-[#3182F6]"
+                    />
+                    <button
+                      type="button"
+                      disabled={!textInput.trim()}
+                      onClick={handleAddText}
+                      className="h-9 px-3.5 rounded-full bg-[#3182F6] text-white text-[12px] font-bold whitespace-nowrap shrink-0 disabled:opacity-40 smooth-tap"
+                    >
+                      追加
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {EDITOR_DRAW_COLORS.map((hex) => (
                       <button
-                        key={q.value}
+                        key={hex}
                         type="button"
-                        aria-pressed={selected}
-                        disabled={applying}
-                        onClick={() => setTransform((prev) => ({ ...prev, quality: q.value }))}
-                        className={`h-8 rounded-full px-3 text-xs font-medium transition-colors smooth-tap ${
-                          selected
-                            ? 'bg-blue-50 text-blue-700'
-                            : 'text-gray-600 enabled:hover:bg-gray-100'
+                        aria-label={`文字色 ${hex}`}
+                        onClick={() => setTextColor(hex)}
+                        style={{ backgroundColor: hex }}
+                        className={`w-6 h-6 rounded-full border-2 shrink-0 smooth-tap ${
+                          textColor === hex ? 'border-[#3182F6] scale-110' : 'border-white/40'
                         }`}
-                      >
-                        {q.label}
-                      </button>
-                    );
-                  })}
+                      />
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
-              {estimatedOutput && (
-                <div className="text-right text-[11px] text-[#8B95A1] font-num">
-                  出力目安 {estimatedOutput.width} × {estimatedOutput.height} · 約 {formatImageByteSize(estimatedOutput.bytes)}
+              {editTool === 'sticker' && (
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+                  {EDITOR_STICKER_EMOJIS.map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      onClick={() => handleAddSticker(em)}
+                      className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-[22px] shrink-0 native-emoji smooth-tap"
+                    >
+                      {em}
+                    </button>
+                  ))}
                 </div>
               )}
             </div>
           )}
-          {files.length > 1 && (
-            <div className="flex min-h-9 items-center justify-between gap-2 text-xs">
-              <span className="font-num text-gray-600">
-                {currentIndex + 1}/{files.length}
-              </span>
-              {remainingCount > 0 && (
+
+          {/* Bottom Action Bar */}
+          {mode === 'preview' ? (
+            /* Image 1 Bottom Bar: Left `編集` | Center circular check | Right pill `選択` */
+            <footer className="shrink-0 bg-[#000000] px-5 pt-3 pb-[max(1rem,var(--sab))] flex items-center justify-between gap-3">
+              <button
+                type="button"
+                disabled={controlsDisabled}
+                onClick={enterEditMode}
+                className="min-h-[44px] px-1 text-[15px] font-medium text-white disabled:opacity-40 whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity smooth-tap"
+              >
+                {hasEditorChanges(savedState, options?.defaultAspect ?? 'original') ? '編集済み' : '編集'}
+              </button>
+
+              <button
+                type="button"
+                disabled={controlsDisabled}
+                onClick={handleCenterCheckPress}
+                aria-label={isMulti ? (isCurrentIncluded ? '選択を解除' : 'この写真を含める') : '決定'}
+                className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-colors smooth-tap disabled:opacity-40 ${
+                  !isMulti || isCurrentIncluded
+                    ? 'bg-[#3182F6] text-white'
+                    : 'bg-transparent border-2 border-white/50 text-white/50'
+                }`}
+              >
+                <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                disabled={controlsDisabled}
+                onClick={() => void handleConfirmBatch()}
+                className="h-10 px-5 rounded-full bg-[#3182F6] hover:bg-[#2272EB] text-white text-[14px] font-bold whitespace-nowrap shrink-0 disabled:opacity-40 transition-colors smooth-tap"
+              >
+                {confirmButtonLabel}
+              </button>
+            </footer>
+          ) : (
+            /* Image 2 Bottom Bar: Crop | Draw | Text | Mosaic | Sticker | Pill `完了` */
+            <footer className="shrink-0 bg-[#000000] px-3 pt-2.5 pb-[max(0.9rem,var(--sab))] flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-0.5 min-w-0">
                 <button
                   type="button"
-                  disabled={controlsDisabled}
-                  onClick={() => void handleConfirmCurrent(true)}
-                  className="rounded-full px-3 py-2 font-medium text-blue-700 enabled:hover:bg-blue-50 disabled:opacity-45 smooth-tap"
+                  onClick={enterCropMode}
+                  aria-label="切り抜き・回転"
+                  className="w-10 h-10 rounded-full flex items-center justify-center text-white hover:bg-white/15 transition-colors smooth-tap shrink-0"
                 >
-                  残り{remainingCount + 1}枚をすべて適用
+                  <svg viewBox="0 0 24 24" className="w-[22px] h-[22px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+                    <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+                  </svg>
                 </button>
-              )}
-            </div>
+
+                <button
+                  type="button"
+                  aria-pressed={editTool === 'draw'}
+                  onClick={() => setEditTool((prev) => (prev === 'draw' ? 'none' : 'draw'))}
+                  aria-label="ペン"
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors smooth-tap shrink-0 ${
+                    editTool === 'draw' ? 'bg-white/20 text-[#3182F6]' : 'text-white hover:bg-white/15'
+                  }`}
+                >
+                  <svg viewBox="0 0 24 24" className="w-[21px] h-[21px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+                  </svg>
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={editTool === 'text'}
+                  onClick={() => setEditTool((prev) => (prev === 'text' ? 'none' : 'text'))}
+                  aria-label="テキスト"
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors smooth-tap shrink-0 ${
+                    editTool === 'text' ? 'bg-white/20 text-[#3182F6]' : 'text-white hover:bg-white/15'
+                  }`}
+                >
+                  <svg viewBox="0 0 24 24" className="w-[22px] h-[22px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="4" y="4" width="16" height="16" rx="2.5" />
+                    <path d="M8.5 9h7M12 9v7" />
+                  </svg>
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={editTool === 'mosaic'}
+                  onClick={() => setEditTool((prev) => (prev === 'mosaic' ? 'none' : 'mosaic'))}
+                  aria-label="モザイク"
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors smooth-tap shrink-0 ${
+                    editTool === 'mosaic' ? 'bg-white/20 text-[#3182F6]' : 'text-white hover:bg-white/15'
+                  }`}
+                >
+                  <svg viewBox="0 0 24 24" className="w-[21px] h-[21px]" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="4" y="4" width="16" height="16" rx="2.5" />
+                    <rect x="4" y="4" width="8" height="8" fill="currentColor" stroke="none" />
+                    <rect x="12" y="12" width="8" height="8" fill="currentColor" stroke="none" />
+                  </svg>
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={editTool === 'sticker'}
+                  onClick={() => setEditTool((prev) => (prev === 'sticker' ? 'none' : 'sticker'))}
+                  aria-label="スタンプ"
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors smooth-tap shrink-0 ${
+                    editTool === 'sticker' ? 'bg-white/20 text-[#3182F6]' : 'text-white hover:bg-white/15'
+                  }`}
+                >
+                  <svg viewBox="0 0 24 24" className="w-[21px] h-[21px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M8.5 14s1.3 2 3.5 2 3.5-2 3.5-2" />
+                    <circle cx="9" cy="10" r="1" fill="currentColor" stroke="none" />
+                    <circle cx="15" cy="10" r="1" fill="currentColor" stroke="none" />
+                  </svg>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={commitEditMode}
+                className="h-9 px-4 rounded-full bg-[#3182F6] hover:bg-[#2272EB] text-white text-[13px] font-bold whitespace-nowrap shrink-0 transition-colors smooth-tap"
+              >
+                完了
+              </button>
+            </footer>
           )}
         </div>
-      </div>
+      )}
     </ModalPortal>
   );
 }

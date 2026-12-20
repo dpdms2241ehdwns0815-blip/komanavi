@@ -127,14 +127,17 @@ test('computeCropAndOutputMetrics handles aspect ratios, rotation, zoom, pan, an
 
 test('Group management cover upload and app-wide preview modal wiring regressions stay fixed', () => {
   const groupsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
+  const groupHandlersSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/campusGroupActionHandlers.ts'), 'utf8');
+  const groupDetailSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupDetailModal.tsx'), 'utf8');
+  const groupSrcCombined = `${groupsSrc}\n${groupHandlersSrc}\n${groupDetailSrc}`;
   const clubModalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/ClubManagerModal.tsx'), 'utf8');
   const groupSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/campusGroupService.ts'), 'utf8');
   const previewModalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/ImageUploadPreviewModal.tsx'), 'utf8');
 
   // Critical bug fix: remote cover updates must use UUID check instead of active-room-only currentRemoteRoomId
-  assert.ok(groupsSrc.includes("isRemoteGroupUuid(room.id)"));
-  assert.equal(/handleUpdateRoomCover[\s\S]*currentRemoteRoomId === room\.id/.test(groupsSrc), false);
-  assert.ok(groupsSrc.includes('ImageUploadPreviewModal'));
+  assert.ok(groupSrcCombined.includes("isRemoteGroupUuid(room.id)"));
+  assert.equal(/handleUpdateRoomCover[\s\S]*currentRemoteRoomId === room\.id/.test(groupSrcCombined), false);
+  assert.ok(groupSrcCombined.includes('ImageUploadPreviewModal'));
   assert.ok(clubModalSrc.includes('UNIVERSAL_IMAGE_ACCEPT'));
   assert.ok(clubModalSrc.includes('onUpdateCoverFile(null)'));
   assert.ok(clubModalSrc.includes('coverError'));

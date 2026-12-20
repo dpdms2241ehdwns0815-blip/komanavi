@@ -175,7 +175,7 @@ export function CampusGroupCreateModal({ values }: CampusGroupCreateModalProps) 
                           value={newTargetCondition}
                           onChange={(e) => setNewTargetCondition(e.target.value)}
                           placeholder="全学部・全学年"
-                          className="flex-1 bg-transparent text-[14px] font-normal text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] text-right outline-none"
+                          className="flex-1 min-w-0 bg-transparent text-[14px] font-normal text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] text-right outline-none"
                         />
                       </div>
 

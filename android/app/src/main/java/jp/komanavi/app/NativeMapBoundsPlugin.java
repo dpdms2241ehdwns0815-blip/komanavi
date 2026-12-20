@@ -12,8 +12,10 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.gms.maps.CameraUpdateFactory;
 import com.google.android.gms.maps.GoogleMap;
 import com.google.android.gms.maps.MapView;
+import com.google.android.gms.maps.model.LatLng;
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -97,6 +99,63 @@ public class NativeMapBoundsPlugin extends Plugin {
                 // Ignore transient state when map is unmounting
             }
             call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void animateCameraSnappy(PluginCall call) {
+        final String mapId = call.getString("mapId", "");
+        final Double lat = call.getDouble("lat");
+        final Double lng = call.getDouble("lng");
+        final Double zoom = call.getDouble("zoom");
+        final int durationMsRaw = call.getInt("durationMs", 220);
+        final int durationMs = Math.max(80, Math.min(600, durationMsRaw));
+
+        if (mapId == null || mapId.isEmpty() || lat == null || lng == null || !Double.isFinite(lat) || !Double.isFinite(lng)) {
+            JSObject out = new JSObject();
+            out.put("animated", false);
+            call.resolve(out);
+            return;
+        }
+
+        getBridge().executeOnMainThread(() -> {
+            try {
+                View rawView = findNativeMapView(mapId);
+                if (!(rawView instanceof MapView)) {
+                    JSObject out = new JSObject();
+                    out.put("animated", false);
+                    call.resolve(out);
+                    return;
+                }
+                MapView mapView = (MapView) rawView;
+                mapView.getMapAsync(googleMap -> {
+                    if (googleMap == null) {
+                        JSObject out = new JSObject();
+                        out.put("animated", false);
+                        call.resolve(out);
+                        return;
+                    }
+                    try {
+                        LatLng target = new LatLng(lat, lng);
+                        if (zoom != null && Double.isFinite(zoom)) {
+                            googleMap.animateCamera(CameraUpdateFactory.newLatLngZoom(target, zoom.floatValue()), durationMs, null);
+                        } else {
+                            googleMap.animateCamera(CameraUpdateFactory.newLatLng(target), durationMs, null);
+                        }
+                        JSObject out = new JSObject();
+                        out.put("animated", true);
+                        call.resolve(out);
+                    } catch (Throwable ignored) {
+                        JSObject out = new JSObject();
+                        out.put("animated", false);
+                        call.resolve(out);
+                    }
+                });
+            } catch (Throwable ignored) {
+                JSObject out = new JSObject();
+                out.put("animated", false);
+                call.resolve(out);
+            }
         });
     }
 

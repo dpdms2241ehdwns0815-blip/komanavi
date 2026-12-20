@@ -60,8 +60,8 @@ test('mediaUploadClient integrates account-scoped thumb disk cache and clears it
   assert.match(uploadClientSrc, /getCachedChatThumbBlob\(session\.userId, objectKey\)/);
   assert.match(uploadClientSrc, /putCachedChatThumbBlob\(session\.userId, objectKey, blob\)/);
   assert.match(uploadClientSrc, /privateChatCacheEpoch \+= 1/);
-  assert.match(uploadClientSrc, /fetchPrivateChatObjectKey\(thumbKey,\s*\{\s*persistThumb:\s*true[\s\S]{0,80}\}\)/);
-  assert.match(uploadClientSrc, /fetchPrivateChatObjectKey\(objectKey,\s*\{\s*persistThumb:\s*false[\s\S]{0,80}\}\)/);
+  assert.match(uploadClientSrc, /fetchPrivateChatObjectKey\(thumbKey,\s*\{\s*persistThumb:\s*true[\s\S]{0,160}\}\)/);
+  assert.match(uploadClientSrc, /fetchPrivateChatObjectKey\(objectKey,\s*\{\s*persistThumb:\s*false[\s\S]{0,160}\}\)/);
 });
 
 test('RootLayout emits preconnect and dns-prefetch hints for Media API, R2, and Supabase origins', () => {

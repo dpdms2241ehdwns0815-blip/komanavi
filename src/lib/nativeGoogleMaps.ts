@@ -19,6 +19,13 @@ interface NativeMapBoundsPluginInterface {
     quality?: number;
   }): Promise<{ dataUrl?: string }>;
   waitForMapLoaded(options: { mapId: string; timeoutMs?: number }): Promise<{ loaded?: boolean }>;
+  animateCameraSnappy(options: {
+    mapId: string;
+    lat: number;
+    lng: number;
+    zoom?: number;
+    durationMs?: number;
+  }): Promise<{ animated?: boolean }>;
 }
 
 const NativeMapBounds = registerPlugin<NativeMapBoundsPluginInterface>('NativeMapBounds');
@@ -82,6 +89,28 @@ export async function waitForNativeMapLoaded(mapId: string, timeoutMs = 450): Pr
     await NativeMapBounds.waitForMapLoaded({ mapId, timeoutMs });
   } catch {
     // Fallback settle delay handled cleanly on unsupported platforms
+  }
+}
+
+export async function animateNativeMapCameraSnappy(options: {
+  mapId: string;
+  lat: number;
+  lng: number;
+  zoom?: number;
+  durationMs?: number;
+}): Promise<boolean> {
+  if (typeof window === 'undefined' || !Capacitor.isNativePlatform() || !options.mapId) return false;
+  try {
+    const res = await NativeMapBounds.animateCameraSnappy({
+      mapId: options.mapId,
+      lat: options.lat,
+      lng: options.lng,
+      zoom: options.zoom,
+      durationMs: options.durationMs ?? 220,
+    });
+    return Boolean(res?.animated);
+  } catch {
+    return false;
   }
 }
 

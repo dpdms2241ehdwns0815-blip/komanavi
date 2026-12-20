@@ -202,7 +202,7 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
                   value={chatSearchQuery}
                   onChange={(e) => setChatSearchQuery(e.target.value)}
                   placeholder="トーク内のメッセージを検索..."
-                  className="flex-1 bg-transparent text-[12px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
+                  className="flex-1 min-w-0 bg-transparent text-[12px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
                 />
                 {chatSearchQuery && (
                   <div className="flex items-center gap-1 shrink-0">

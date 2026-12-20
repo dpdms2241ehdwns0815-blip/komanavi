@@ -7,6 +7,7 @@ import { normalizeWorldCoordinates } from '@/lib/fleaMeetupSpot';
 import { clampCoordinateToRadius, computeRadiusBoundingBox, distanceMetersBetween } from '@/lib/geo';
 import {
   acquireNativeMapTransparency,
+  animateNativeMapCameraSnappy,
   applyNativeMapCameraConstraints,
   buildNativeGoogleMapCreateConfig,
   buildNativeMapSnapshotKey,
@@ -385,7 +386,7 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
       const { pickerPin, pickerLabel, hidePickerMarker } = latestPropsRef.current;
       if (!pickerPin || hidePickerMarker) return;
 
-      const resolvedTitle = (pickerLabel?.trim() || '?멩뒢?곁궧').slice(0, 26);
+      const resolvedTitle = (pickerLabel?.trim() || '選択地点').slice(0, 26);
       const spotIcon = renderSpotPinPngDataUrl(resolvedTitle);
       const markerConfig: Record<string, unknown> = {
         coordinate: { lat: pickerPin[0], lng: pickerPin[1] },
@@ -627,10 +628,21 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
                 nativeCameraCenterRef.current = [clampedCenter.lat, clampedCenter.lng];
                 nativeGestureActiveRef.current = false;
                 programmaticMoveRef.current = true;
-                void map.setCamera({
-                  coordinate: { lat: clampedCenter.lat, lng: clampedCenter.lng },
+                const durationMs = atMinZoom ? 250 : 220;
+                void animateNativeMapCameraSnappy({
+                  mapId: mapInstanceId,
+                  lat: clampedCenter.lat,
+                  lng: clampedCenter.lng,
                   zoom: targetZoom,
-                  animate: true,
+                  durationMs,
+                }).then((animated) => {
+                  if (!animated && nativeMapRef.current === map) {
+                    void map.setCamera({
+                      coordinate: { lat: clampedCenter.lat, lng: clampedCenter.lng },
+                      zoom: targetZoom,
+                      animate: true,
+                    });
+                  }
                 });
                 return;
               }
@@ -649,15 +661,15 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
           await syncNativePickerMarker(map);
 
           if (!isFreeZoom && snap.radiusMeters > 0) {
-            // Soft outer guardrails allow slight elastic pinch-out/pan give before onCameraIdle snaps back firmly.
+            // Tight elastic bounds & zoom give match Leaflet's snappy rubber-band feel.
             const elasticBounds = computeRadiusBoundingBox(
               snap.center,
-              Math.max(150, Math.round(snap.radiusMeters * 1.45))
+              Math.max(50, Math.round(snap.radiusMeters * 1.2))
             );
             void applyNativeMapCameraConstraints({
               mapId: mapInstanceId,
               bounds: elasticBounds,
-              minZoom: Math.max(11, fitZoom - 1.15),
+              minZoom: Math.max(11, fitZoom - 0.35),
               maxZoom: 20,
               edgeSwipeInsetDp: transparencyMode === 'chapter' ? 44 : 0,
             });
@@ -834,12 +846,12 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
       if (!props.freeZoom && props.radiusMeters > 0) {
         const elasticBounds = computeRadiusBoundingBox(
           [centerLat, centerLng],
-          Math.max(150, Math.round(props.radiusMeters * 1.45))
+          Math.max(50, Math.round(props.radiusMeters * 1.2))
         );
         void applyNativeMapCameraConstraints({
           mapId: mapInstanceId,
           bounds: elasticBounds,
-          minZoom: Math.max(11, fitZoom - 1.15),
+          minZoom: Math.max(11, fitZoom - 0.35),
           maxZoom: 20,
           edgeSwipeInsetDp: transparencyMode === 'chapter' ? 44 : 0,
         });

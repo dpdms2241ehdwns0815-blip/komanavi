@@ -162,7 +162,7 @@ export function ClubManagerModal({
               type="button"
               disabled={saving || title.trim().length < 4 || description.trim().length < 8}
               onClick={handleSave}
-              className="px-4 py-1.5 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold disabled:opacity-40 transition-colors smooth-tap"
+              className="px-4 py-1.5 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold whitespace-nowrap shrink-0 disabled:opacity-40 transition-colors smooth-tap"
             >
               保存
             </button>
@@ -203,25 +203,25 @@ export function ClubManagerModal({
             <>
               {/* Profile / Cover + Group Name (LINE / iOS Settings Style) */}
               <div className="bg-[var(--kn-surface)] rounded-[18px] overflow-hidden divide-y divide-[var(--kn-border-subtle)]">
-                <div className="p-4 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    {room.coverImageUrl ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={room.coverImageUrl}
-                        alt={`${room.title} の代表画像`}
-                        className="w-13 h-13 rounded-2xl object-cover shrink-0 bg-[var(--kn-surface-subtle)]"
-                      />
-                    ) : (
-                      <div className="w-13 h-13 rounded-2xl bg-[var(--kn-surface-subtle)] flex items-center justify-center text-[var(--kn-text-muted)] shrink-0">
-                        <AppIcon name="camera" className="w-5 h-5" />
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <div className="text-[14px] font-semibold text-[var(--kn-text-primary)]">カバー画像</div>
-                      <div className="text-[12px] text-[var(--kn-text-muted)] mt-0.5">
-                        {room.coverImageUrl ? '設定済み' : '未設定'}
-                      </div>
+                <div className="p-4 flex items-center gap-3 min-w-0">
+                  {room.coverImageUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={room.coverImageUrl}
+                      alt={`${room.title} の代表画像`}
+                      width={56}
+                      height={56}
+                      className="w-14 h-14 rounded-2xl object-cover shrink-0 bg-[var(--kn-surface-subtle)] overflow-hidden"
+                    />
+                  ) : (
+                    <div className="w-14 h-14 rounded-2xl bg-[var(--kn-surface-subtle)] flex items-center justify-center text-[var(--kn-text-muted)] shrink-0">
+                      <AppIcon name="camera" className="w-5 h-5" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[14px] font-semibold text-[var(--kn-text-primary)] truncate">カバー画像</div>
+                    <div className="text-[12px] text-[var(--kn-text-muted)] mt-0.5 truncate">
+                      {room.coverImageUrl ? '設定済み' : '未設定'}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -230,12 +230,12 @@ export function ClubManagerModal({
                         type="button"
                         disabled={coverUploading || saving}
                         onClick={() => onUpdateCoverFile(null)}
-                        className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] text-[12px] font-semibold text-[#DC2626] disabled:opacity-45 transition-colors smooth-tap"
+                        className="min-h-[36px] px-3 rounded-full bg-[var(--kn-surface-subtle)] text-[12px] font-semibold text-[#DC2626] whitespace-nowrap shrink-0 inline-flex items-center justify-center disabled:opacity-45 transition-colors smooth-tap"
                       >
                         削除
                       </button>
                     )}
-                    <label className="px-3.5 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] cursor-pointer transition-colors smooth-tap">
+                    <label className="min-h-[36px] px-3.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 inline-flex items-center justify-center cursor-pointer transition-colors smooth-tap">
                       {coverUploading ? '保存中...' : room.coverImageUrl ? '変更' : '選択'}
                       <input
                         type="file"

@@ -109,7 +109,7 @@ export function OpenChatComposer({
           </div>
         </div>
       ) : (
-        <div className="flex items-end gap-1.5 px-2 py-1.5 rounded-[24px] bg-[#FFFFFF] shadow-[var(--kn-shadow-sm)]">
+        <div className="flex items-end gap-1.5 w-full max-w-full min-w-0 px-2 py-1.5 rounded-[24px] bg-[#FFFFFF] shadow-[var(--kn-shadow-sm)]">
           <button
             type="button"
             disabled={saving}
@@ -183,7 +183,7 @@ export function OpenChatComposer({
               }
             }}
             placeholder="メッセージ..."
-            className="flex-1 bg-transparent px-1.5 py-1.5 text-[14px] leading-[1.4] text-ink-primary placeholder:text-[#8B95A1] outline-none resize-none max-h-[110px]"
+            className="flex-1 min-w-0 bg-transparent px-1.5 py-1.5 text-[14px] leading-[1.4] text-ink-primary placeholder:text-[#8B95A1] outline-none resize-none max-h-[110px]"
           />
           <button
             ref={emojiTriggerRef}

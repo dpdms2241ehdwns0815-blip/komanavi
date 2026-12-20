@@ -35,17 +35,17 @@ export function ChatThreadOverlays({
       {/* Photo Preview & Quality Sheet (Apple x Setlog Clean Sheet — Permanent Photo) */}
       {pendingPhoto && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50 bg-[#FFFFFF] text-ink-primary flex flex-col justify-between px-4 pt-3 pb-5">
-            <div className="flex items-center justify-between py-1">
+          <div className="absolute inset-0 z-50 bg-[#FFFFFF] text-ink-primary flex flex-col justify-between px-4 pt-[max(0.75rem,var(--sat))] pb-[max(1rem,var(--sab))]">
+            <div className="flex items-center justify-between gap-2 py-1 min-w-0">
               <button
                 type="button"
                 onClick={() => setPendingPhoto(null)}
                 aria-label="閉じる"
-                className="w-8 h-8 rounded-full bg-surface-subtle text-ink-primary flex items-center justify-center smooth-tap"
+                className="w-9 h-9 rounded-full bg-surface-subtle text-ink-primary flex items-center justify-center shrink-0 smooth-tap"
               >
                 <AppIcon name="close" className="w-4 h-4" />
               </button>
-              <span className="text-[14px] font-bold tracking-tight text-ink-primary">写真を確認・送信</span>
+              <span className="text-[14px] font-bold tracking-tight text-ink-primary truncate min-w-0">写真を確認・送信</span>
               <button
                 type="button"
                 onClick={() =>
@@ -70,9 +70,9 @@ export function ChatThreadOverlays({
                     }
                   )
                 }
-                className="px-2.5 py-1 rounded-full bg-surface-subtle hover:bg-surface-hover text-[11.5px] font-bold text-ink-primary smooth-tap"
+                className="px-3 py-1.5 rounded-full bg-surface-subtle hover:bg-surface-hover text-[12px] font-bold text-ink-primary whitespace-nowrap shrink-0 smooth-tap"
               >
-                サイズ・切り抜き
+                編集
               </button>
             </div>
             <div className="flex-1 my-3 rounded-[24px] overflow-hidden flex items-center justify-center bg-[#F9FAFB] p-3">
