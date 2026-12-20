@@ -21,7 +21,7 @@ const CampusInstagramFeed = dynamic(
   { ssr: false }
 );
 
-type CommunityViewValues = OverlayValues & {
+export type KomaTomoCommunityViewValues = OverlayValues & {
   komaPull: ReturnType<typeof usePullToRefresh>;
   communitySwipe: ReturnType<typeof useCommunitySwipe>;
   komaScrollRef: React.RefObject<HTMLDivElement | null>;
@@ -51,7 +51,7 @@ type CommunityViewValues = OverlayValues & {
   setSearchTab: React.Dispatch<React.SetStateAction<'groups' | 'feed' | 'talk' | 'my' | null>>;
 };
 
-export function KomaTomoCommunityView({ values, overlays }: { values: CommunityViewValues; overlays: React.ReactNode }) {
+export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCommunityViewValues; overlays: React.ReactNode }) {
   const {
     komaPull, communitySwipe, komaScrollRef, komaMainView, subtabAnimClass,
     groupFilter, chooseGroup, groupResetSeq, searchTab, openCreateGroupSeq,
