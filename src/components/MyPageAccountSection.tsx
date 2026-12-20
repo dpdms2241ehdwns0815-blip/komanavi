@@ -56,38 +56,48 @@ export function MyPageAccountSection(props: MyPageAccountSectionProps) {
 
       {!props.isGuest && confirmDelete && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50">
-          <div onClick={() => setConfirmDelete(false)} className="absolute inset-0 bg-[#191F28]/30" />
-          <div className="absolute inset-x-5 top-1/2 -translate-y-1/2 bg-surface-card rounded-[18px] p-5 border-0 shadow-xl">
-            <h3 className="text-[15px] font-bold text-ink-primary">アカウントを削除しますか？</h3>
-            <p className="text-[12px] text-ink-secondary mt-1.5 leading-relaxed">
-              退会するとアカウントデータを削除し、画像・音声も順次削除されます。再登録は退会後<strong className="text-[#F04452] font-num">30日間</strong>できません。
-            </p>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <button onClick={() => setConfirmDelete(false)} className="min-h-[44px] min-w-[44px] py-2.5 rounded-2xl bg-surface-subtle border-0 text-[12px] font-semibold text-ink-primary kn-press">
-                キャンセル
-              </button>
-              <button
-                disabled={deleteAccountBusy}
-                onClick={async () => {
-                  if (deleteAccountBusy) return;
-                  setDeleteAccountBusy(true);
-                  setDeleteAccountError(null);
-                  try {
-                    await props.onDeleteAccount();
-                  } catch {
-                    setDeleteAccountError('削除できませんでした。もう一度試してください');
-                  } finally {
-                    setDeleteAccountBusy(false);
-                  }
-                }}
-                className="min-h-[44px] min-w-[44px] py-2.5 rounded-2xl bg-[#F04452] text-[#FFFFFF] text-[12px] font-semibold kn-press disabled:opacity-60"
-              >
-                {deleteAccountBusy ? '削除中…' : '完全削除する'}
-              </button>
+          <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
+            <div onClick={() => setConfirmDelete(false)} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="アカウントを削除しますか？"
+              className="relative w-full max-w-[332px] bg-[var(--kn-surface)] rounded-[var(--kn-radius-sheet)] p-5 border-0 shadow-[var(--kn-shadow-sheet)] anim-pop"
+            >
+              <h3 className="kn-title">アカウントを削除しますか？</h3>
+              <p className="text-[13px] text-[var(--kn-text-secondary)] mt-1.5 leading-relaxed">
+                退会するとアカウントデータを削除し、画像・音声も順次削除されます。再登録は退会後<strong className="text-[var(--kn-status-danger)] font-num">30日間</strong>できません。
+              </p>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="min-h-[44px] min-w-[44px] py-2.5 rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border-0 text-[13px] font-semibold text-[var(--kn-text-primary)] transition-colors smooth-tap kn-press"
+                >
+                  キャンセル
+                </button>
+                <button
+                  type="button"
+                  disabled={deleteAccountBusy}
+                  onClick={async () => {
+                    if (deleteAccountBusy) return;
+                    setDeleteAccountBusy(true);
+                    setDeleteAccountError(null);
+                    try {
+                      await props.onDeleteAccount();
+                    } catch {
+                      setDeleteAccountError('削除できませんでした。もう一度試してください');
+                    } finally {
+                      setDeleteAccountBusy(false);
+                    }
+                  }}
+                  className="min-h-[44px] min-w-[44px] py-2.5 rounded-[14px] bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors smooth-tap kn-press disabled:opacity-60"
+                >
+                  {deleteAccountBusy ? '削除中…' : '完全削除する'}
+                </button>
+              </div>
+              {deleteAccountError && <p role="alert" className="mt-2 text-[12px] text-[var(--kn-status-danger)]">{deleteAccountError}</p>}
             </div>
-            {deleteAccountError && <p role="alert" className="mt-2 text-[12px] text-[#F04452]">{deleteAccountError}</p>}
-          </div>
           </div>
         </ModalPortal>
       )}

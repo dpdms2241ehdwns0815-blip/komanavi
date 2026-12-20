@@ -44,7 +44,7 @@ export function MyPageSupportSection(props: MyPageSupportSectionProps) {
 
   const verifiedEmail = props.email.trim();
   const effectiveSupportEmail = verifiedEmail || supportEmail.trim();
-  const rowClass = 'min-h-[44px] w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors';
+  const rowClass = 'min-h-[44px] w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-subtle)] transition-colors kn-press';
   const chevron = <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />;
 
   return (
@@ -89,11 +89,16 @@ export function MyPageSupportSection(props: MyPageSupportSectionProps) {
       {showSupportModal && (
         <ModalPortal>
           <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
-            <div onClick={() => setShowSupportModal(false)} className="absolute inset-0 bg-black/35" />
-            <div className="relative w-full min-w-0 max-w-[360px] max-h-[calc(100dvh-2rem)] overflow-x-hidden overflow-y-auto bg-surface-card rounded-[18px] border-0 p-4 space-y-4 shadow-xl anim-pop">
+            <div onClick={() => setShowSupportModal(false)} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="お問い合わせ・バグ報告"
+              className="relative w-full min-w-0 max-w-[360px] max-h-[calc(100dvh-2rem)] overflow-x-hidden overflow-y-auto bg-[var(--kn-surface)] rounded-[var(--kn-radius-sheet)] border-0 p-4 space-y-4 shadow-[var(--kn-shadow-sheet)] anim-pop"
+            >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="kn-title [overflow-wrap:anywhere]">お問い合わせ・バグ報告</h3>
-                <button type="button" aria-label="閉じる" onClick={() => setShowSupportModal(false)} className="w-[44px] h-[44px] rounded-full bg-surface-subtle text-ink-secondary flex items-center justify-center shrink-0 smooth-tap">
+                <button type="button" aria-label="閉じる" onClick={() => setShowSupportModal(false)} className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 transition-colors smooth-tap kn-press">
                   <AppIcon name="close" className="w-4 h-4" />
                 </button>
               </div>
@@ -104,17 +109,17 @@ export function MyPageSupportSection(props: MyPageSupportSectionProps) {
                   { id: 'account', label: '認証' },
                   { id: 'other', label: 'その他' },
                 ] as const).map((cat) => (
-                  <button key={cat.id} type="button" onClick={() => setSupportCategory(cat.id)} className={`min-h-[44px] min-w-[44px] py-1.5 rounded-xl text-[11px] font-bold transition ${supportCategory === cat.id ? 'bg-ink-primary text-surface-card' : 'bg-surface-subtle text-ink-secondary'}`}>
+                  <button key={cat.id} type="button" onClick={() => setSupportCategory(cat.id)} className={`min-h-[44px] min-w-[44px] py-1.5 rounded-xl text-[12px] font-bold whitespace-nowrap transition-colors smooth-tap kn-press ${supportCategory === cat.id ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'}`}>
                     {cat.label}
                   </button>
                 ))}
               </div>
               {!verifiedEmail && (
-                <input type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} placeholder="返信先メールアドレス" className="min-h-[44px] w-full min-w-0 max-w-full bg-surface-subtle border border-line-subtle rounded-xl px-3 py-2 text-[12px] text-ink-primary focus:outline-none focus:bg-surface-card focus:border-line-strong" />
+                <input type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} placeholder="返信先メールアドレス" className="kn-input min-h-[44px] w-full min-w-0 max-w-full px-3 py-2" />
               )}
-              <input type="text" value={supportSubject} onChange={(e) => setSupportSubject(e.target.value)} placeholder="件名" className="min-h-[44px] w-full min-w-0 max-w-full bg-surface-subtle border border-line-subtle rounded-xl px-3 py-2 text-[12px] text-ink-primary focus:outline-none focus:bg-surface-card focus:border-line-strong" />
-              <textarea rows={4} value={supportDetail} onChange={(e) => setSupportDetail(e.target.value)} placeholder="内容を入力" className="min-h-[44px] w-full min-w-0 max-w-full bg-surface-subtle border border-line-subtle rounded-xl px-3 py-2 text-[12px] text-ink-primary focus:outline-none focus:bg-surface-card focus:border-line-strong resize-none" />
-              {supportDone && <div className="p-2.5 rounded-xl bg-[#F0FAF6] border border-[#AEEFD5] text-[#027648] text-[11px] font-bold">{supportDone}</div>}
+              <input type="text" value={supportSubject} onChange={(e) => setSupportSubject(e.target.value)} placeholder="件名" className="kn-input min-h-[44px] w-full min-w-0 max-w-full px-3 py-2" />
+              <textarea rows={4} value={supportDetail} onChange={(e) => setSupportDetail(e.target.value)} placeholder="内容を入力" className="kn-input min-h-[44px] w-full min-w-0 max-w-full px-3 py-2.5 resize-none" />
+              {supportDone && <div role="status" className="p-2.5 rounded-xl bg-[var(--kn-badge-green-bg)] text-[var(--kn-badge-green-ink)] text-[12px] font-semibold">{supportDone}</div>}
               <button
                 type="button"
                 disabled={!supportSubject.trim() || !supportDetail.trim() || !effectiveSupportEmail}
@@ -131,7 +136,7 @@ export function MyPageSupportSection(props: MyPageSupportSectionProps) {
                     setSupportDone('保存しました。メールアプリから support@komanavi.app へそのまま送信できます。');
                   }
                 }}
-                className="min-h-[44px] w-full py-2.5 rounded-xl bg-brand text-brand-ink text-[13px] font-bold disabled:opacity-40 smooth-tap"
+                className="kn-btn-primary min-h-[44px] w-full py-2.5 rounded-xl text-[13px] font-bold disabled:opacity-40 smooth-tap kn-press"
               >
                 運営へ送信する
               </button>

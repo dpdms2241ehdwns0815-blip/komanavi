@@ -46,16 +46,16 @@ export function SettingsToggleSwitch({
       aria-checked={checked}
       aria-label={`${label} ${checked ? 'ON' : 'OFF'}`}
       onClick={onToggle}
-      className="size-[44px] shrink-0 inline-grid place-items-center rounded-full disabled:opacity-50 smooth-tap"
+      className="size-[44px] shrink-0 inline-grid place-items-center rounded-full disabled:opacity-50 smooth-tap kn-press"
     >
       <span
         aria-hidden="true"
         className={`inline-flex h-[24px] w-[42px] items-center rounded-full p-[2px] transition-colors ${
-          checked ? 'bg-[var(--kn-switch-on)]' : 'bg-[#D1D6DB]'
+          checked ? 'bg-[var(--kn-switch-on)]' : 'bg-[var(--kn-border-strong)]'
         }`}
       >
         <span
-          className={`inline-block h-[20px] w-[20px] rounded-full bg-white shadow transition-transform duration-200 ${
+          className={`inline-block h-[20px] w-[20px] rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] transition-transform duration-200 ${
             checked ? 'translate-x-[18px]' : 'translate-x-0'
           }`}
         />
@@ -77,7 +77,7 @@ export function MyPageSettingsOverlay(props: MyPageSettingsOverlayProps) {
             type="button"
             onClick={props.onClose}
             aria-label="戻る"
-            className="size-[44px] shrink-0 inline-flex items-center justify-center rounded-full text-[var(--kn-text-primary)] smooth-tap"
+            className="size-[44px] shrink-0 inline-flex items-center justify-center rounded-full text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] transition-colors smooth-tap kn-press"
           >
             <AppIcon name="chevronLeft" className="w-4 h-4" />
           </button>
@@ -173,8 +173,8 @@ export function MyPageSettingsOverlay(props: MyPageSettingsOverlayProps) {
               </div>
             )}
             {IS_DEMO_SEED_ENABLED && props.onToggleAiLiveSim && (
-              <div className="px-4 py-3.5 flex items-center justify-between gap-3 bg-[#FFF9E7]/60">
-                <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--kn-text-primary)]">
+              <div className="px-4 py-3.5 flex items-center justify-between gap-3 bg-[var(--kn-badge-yellow-bg)]">
+                <div className="min-w-0 flex items-center gap-1.5 flex-wrap text-[13px] font-semibold text-[var(--kn-text-primary)]">
                   <span>AIリアルタイム通知テスト</span>
                   <span className="px-1.5 py-0.5 kn-tag crayon-yellow-badge">
                     モック専用

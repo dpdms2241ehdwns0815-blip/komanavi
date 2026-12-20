@@ -77,7 +77,7 @@ export function MyPageQrModal({
             aria-modal="true"
             aria-label="マイQR"
             className={`absolute inset-0 z-[80] w-full h-full flex flex-col overflow-hidden anim-fade ${
-              qrCameraOn ? 'bg-[#191F28] text-white' : 'bg-[#F2F4F6] text-[#191F28]'
+              qrCameraOn ? 'bg-[#191F28] text-white' : 'bg-[var(--kn-bg)] text-[var(--kn-text-primary)]'
             }`}
           >
             {qrCameraOn ? (
@@ -88,7 +88,7 @@ export function MyPageQrModal({
                     type="button"
                     aria-label="マイQRへ戻る"
                     onClick={() => setQrCameraOn(false)}
-                    className="w-[44px] h-[44px] rounded-full bg-[#191F28]/70 text-white flex items-center justify-center smooth-tap"
+                    className="w-[44px] h-[44px] rounded-full bg-[#191F28]/70 text-white flex items-center justify-center smooth-tap kn-press"
                   >
                     <AppIcon name="chevronLeft" className="w-5 h-5" />
                   </button>
@@ -99,12 +99,12 @@ export function MyPageQrModal({
                     type="button"
                     aria-label="マイQRを表示"
                     onClick={() => setQrCameraOn(false)}
-                    className="w-[44px] h-[44px] rounded-full bg-white p-2 flex items-center justify-center smooth-tap"
+                    className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface)] p-2 flex items-center justify-center smooth-tap kn-press"
                   >
                     {qrDataUrl ? (
                       <NextImage src={qrDataUrl} alt="マイQR" width={26} height={26} className="w-full h-full object-contain" />
                     ) : (
-                      <AppIcon name="link" className="w-4 h-4 text-[#191F28]" />
+                      <AppIcon name="link" className="w-4 h-4 text-[var(--kn-text-primary)]" />
                     )}
                   </button>
                 </div>
@@ -124,7 +124,7 @@ export function MyPageQrModal({
                 </div>
 
                 <div className="relative z-10 px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] flex items-center justify-center">
-                  <label className="min-w-[44px] h-[44px] px-5 rounded-[12px] bg-white text-[#191F28] text-[13px] font-bold cursor-pointer inline-flex items-center gap-2 smooth-tap">
+                  <label className="min-w-[44px] h-[44px] px-5 rounded-[12px] bg-[var(--kn-surface)] text-[var(--kn-text-primary)] text-[13px] font-bold cursor-pointer inline-flex items-center gap-2 smooth-tap kn-press">
                     <AppIcon name="image" className="w-4 h-4" />
                     <span>画像から読み取る</span>
                     <input
@@ -152,12 +152,12 @@ export function MyPageQrModal({
                       setQrLinkBoxOpen(false);
                       setShowQrModal(false);
                     }}
-                    className="w-[44px] h-[44px] rounded-full bg-white text-[#191F28] flex items-center justify-center smooth-tap"
+                    className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap kn-press"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
                   </button>
 
-                  <h2 className="text-[16px] font-bold tracking-[-0.02em] text-[#191F28]">
+                  <h2 className="text-[16px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)]">
                     マイQR
                   </h2>
 
@@ -168,7 +168,7 @@ export function MyPageQrModal({
                       setQrScanStatus(null);
                       setQrCameraOn(true);
                     }}
-                    className="w-[44px] h-[44px] rounded-full bg-white text-[#191F28] flex items-center justify-center smooth-tap"
+                    className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap kn-press"
                   >
                     <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M3 7V5a2 2 0 0 1 2-2h2" />
@@ -186,7 +186,7 @@ export function MyPageQrModal({
                 {/* Centered Clean Flat QR Stage */}
                 <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 py-4 flex flex-col items-center justify-center">
                   <div className="w-full max-w-[336px] space-y-3">
-                    <div className="rounded-[24px] bg-white px-6 pt-6 pb-7 flex flex-col items-center text-center">
+                    <div className="rounded-[24px] bg-[var(--kn-surface)] px-6 pt-6 pb-7 flex flex-col items-center text-center">
                       <div className="flex items-center gap-2.5 mb-5 max-w-full">
                         <UserAvatar
                           doodleIdx={profile.doodleIdx}
@@ -194,10 +194,10 @@ export function MyPageQrModal({
                           sizeClass="w-10 h-10 shrink-0"
                         />
                         <div className="min-w-0 text-left">
-                          <div className="text-[16px] font-bold tracking-[-0.02em] text-[#191F28] truncate">
+                          <div className="text-[16px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)] truncate">
                             {(profile.nickname || 'guest').replace(/^@/, '')}
                           </div>
-                          <div className="text-[12px] text-[#6B7684] truncate">
+                          <div className="font-num text-[12px] text-[var(--kn-text-muted)] truncate">
                             {profile.uni}
                             {profile.faculty ? ` · ${profile.faculty}` : ''}
                             {profile.year ? ` ${profile.year}` : ''}
@@ -205,7 +205,7 @@ export function MyPageQrModal({
                         </div>
                       </div>
 
-                      <div className="relative w-[224px] h-[224px] bg-white flex items-center justify-center">
+                      <div className="relative w-[224px] h-[224px] bg-[var(--kn-surface)] flex items-center justify-center">
                         {qrDataUrl ? (
                           <NextImage
                             src={qrDataUrl}
@@ -216,12 +216,12 @@ export function MyPageQrModal({
                             className="w-full h-full object-contain block"
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[12px] text-[#6B7684]">
+                          <div className="w-full h-full flex items-center justify-center text-[12px] text-[var(--kn-text-muted)]">
                             読み込み中...
                           </div>
                         )}
                         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                          <div className="w-11 h-11 rounded-[12px] bg-white p-1 overflow-hidden flex items-center justify-center">
+                          <div className="w-11 h-11 rounded-[12px] bg-[var(--kn-surface)] p-1 overflow-hidden flex items-center justify-center">
                             <NextImage
                               src="/assets/brand/komanavi-logo.png"
                               alt="コマナビ"
@@ -273,7 +273,7 @@ export function MyPageQrModal({
                           await navigator.clipboard?.writeText(inviteUrl).catch(() => undefined);
                           setQrScanStatus('招待リンクをコピーしました');
                         }}
-                        className="min-h-[44px] min-w-[44px] rounded-[16px] bg-white py-3.5 px-2 flex flex-col items-center gap-1.5 text-[#191F28] smooth-tap"
+                        className="min-h-[44px] min-w-[44px] rounded-[16px] bg-[var(--kn-surface)] py-3.5 px-2 flex flex-col items-center gap-1.5 text-[var(--kn-text-primary)] smooth-tap kn-press"
                       >
                         <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <circle cx="18" cy="5" r="3" />
@@ -295,7 +295,7 @@ export function MyPageQrModal({
                             setQrScanStatus('リンクのコピーに失敗しました');
                           }
                         }}
-                        className="min-h-[44px] min-w-[44px] rounded-[16px] bg-white py-3.5 px-2 flex flex-col items-center gap-1.5 text-[#191F28] smooth-tap"
+                        className="min-h-[44px] min-w-[44px] rounded-[16px] bg-[var(--kn-surface)] py-3.5 px-2 flex flex-col items-center gap-1.5 text-[var(--kn-text-primary)] smooth-tap kn-press"
                       >
                         <AppIcon name="link" className="w-[18px] h-[18px]" />
                         <span className="text-[12px] font-semibold">リンクコピー</span>
@@ -321,7 +321,7 @@ export function MyPageQrModal({
                           });
                           setQrScanStatus(saved ? '画像を保存しました' : '画像を保存できませんでした');
                         }}
-                        className="min-h-[44px] min-w-[44px] rounded-[16px] bg-white py-3.5 px-2 flex flex-col items-center gap-1.5 text-[#191F28] smooth-tap"
+                        className="min-h-[44px] min-w-[44px] rounded-[16px] bg-[var(--kn-surface)] py-3.5 px-2 flex flex-col items-center gap-1.5 text-[var(--kn-text-primary)] smooth-tap kn-press"
                       >
                         <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -333,13 +333,13 @@ export function MyPageQrModal({
                     </div>
 
                     {qrLinkBoxOpen && (
-                      <div className="rounded-[16px] bg-white p-2.5 flex items-center gap-2 anim-fade">
+                      <div className="rounded-[16px] bg-[var(--kn-surface)] p-2.5 flex items-center gap-2 anim-fade">
                         <input
                           type="url"
                           value={qrLinkInput}
                           onChange={(e) => setQrLinkInput(e.target.value)}
                           placeholder="招待リンクを貼り付け"
-                          className="flex-1 min-w-0 h-[44px] bg-[#F2F4F6] rounded-[12px] px-3 text-[13px] text-[#191F28] placeholder:text-[#8B95A1] outline-none focus:ring-1 focus:ring-[#191F28]"
+                          className="kn-input flex-1 min-w-0 h-[44px] px-3"
                         />
                         <button
                           type="button"
@@ -354,7 +354,7 @@ export function MyPageQrModal({
                             setQrLinkBoxOpen(false);
                             setShowQrModal(false);
                           }}
-                          className="min-w-[44px] h-[44px] px-4 rounded-[12px] bg-[#191F28] text-white text-[13px] font-bold shrink-0 smooth-tap"
+                          className="min-w-[44px] h-[44px] px-4 rounded-[12px] bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[13px] font-bold shrink-0 smooth-tap kn-press"
                         >
                           追加
                         </button>
@@ -362,7 +362,7 @@ export function MyPageQrModal({
                     )}
 
                     {qrScanStatus && (
-                      <p role="status" aria-live="polite" className="text-[12px] font-medium text-[#4E5968] text-center pt-0.5">
+                      <p role="status" aria-live="polite" className="text-[12px] font-medium text-[var(--kn-text-secondary)] text-center pt-0.5">
                         {qrScanStatus}
                       </p>
                     )}
@@ -378,7 +378,7 @@ export function MyPageQrModal({
                         setQrScanStatus(null);
                         setQrCameraOn(true);
                       }}
-                      className="w-full h-12 rounded-[16px] bg-[#191F28] text-white text-[15px] font-bold flex items-center justify-center gap-2 smooth-tap"
+                      className="kn-btn-primary w-full h-12 rounded-[16px] text-[15px] font-bold flex items-center justify-center gap-2 smooth-tap kn-press"
                     >
                       <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M3 7V5a2 2 0 0 1 2-2h2" />
@@ -393,8 +393,8 @@ export function MyPageQrModal({
                       <span>QRコードをスキャン</span>
                     </button>
 
-                    <div className="flex items-center justify-center gap-5 text-[12px] font-medium text-[#6B7684]">
-                      <label className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center cursor-pointer py-1 hover:text-[#191F28] transition-colors smooth-tap">
+                    <div className="flex items-center justify-center gap-5 text-[12px] font-medium text-[var(--kn-text-muted)]">
+                      <label className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center cursor-pointer py-1 hover:text-[var(--kn-text-primary)] transition-colors smooth-tap kn-press">
                         <span>画像から読み取る</span>
                         <input
                           type="file"
@@ -407,14 +407,14 @@ export function MyPageQrModal({
                           }}
                         />
                       </label>
-                      <span className="text-[#D1D6DB]">|</span>
+                      <span className="text-[var(--kn-border-strong)]">|</span>
                       <button
                         type="button"
                         onClick={() => {
                           setQrScanStatus(null);
                           setQrLinkBoxOpen((prev) => !prev);
                         }}
-                        className="min-h-[44px] min-w-[44px] py-1 hover:text-[#191F28] transition-colors smooth-tap"
+                        className="min-h-[44px] min-w-[44px] py-1 hover:text-[var(--kn-text-primary)] transition-colors smooth-tap kn-press"
                       >
                         {qrLinkBoxOpen ? 'リンク入力を閉じる' : '招待リンクを入力'}
                       </button>
