@@ -22,26 +22,26 @@ export function ProvisionalUpgradeBanner(props: {
 }) {
   const statusBadge =
     props.readOnly || props.provisionalStatus === 'expired'
-      ? { label: '閲覧専用・本認証が必要', tone: 'bg-[#FFF0F1] text-[#D92D20]' }
+      ? { label: '閲覧専用・本認証が必要', tone: 'crayon-pink-badge' }
       : props.provisionalStatus === 'rejected'
-        ? { label: '書類再確認が必要', tone: 'bg-[#FFF0F1] text-[#D92D20]' }
+        ? { label: '書類再確認が必要', tone: 'crayon-pink-badge' }
         : props.provisionalStatus === 'pending_review'
-          ? { label: '仮登録 · 書類確認中', tone: 'bg-[#EEF5FF] text-[#1B64DA]' }
-          : { label: '2027新入生 仮登録中', tone: 'bg-[#EEF5FF] text-[#1B64DA]' };
+          ? { label: '仮登録 · 書類確認中', tone: 'crayon-blue-badge' }
+          : { label: '2027新入生 仮登録中', tone: 'crayon-blue-badge' };
 
   return (
     <button
       type="button"
       onClick={props.onClick}
-      className={`w-full text-left rounded-[16px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] px-3.5 py-3 flex items-center justify-between gap-2.5 shadow-[var(--kn-shadow-xs)] hover:bg-[var(--kn-surface-subtle)] transition-colors smooth-tap ${props.className ?? ''}`}
+      className={`w-full text-left kn-section-card px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[var(--kn-surface-subtle)] transition-colors kn-press ${props.className ?? ''}`}
     >
-      <div className="min-w-0 space-y-1">
+      <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-center gap-1.5 flex-wrap">
-          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${statusBadge.tone}`}>
+          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${statusBadge.tone}`}>
             {statusBadge.label}
           </span>
         </div>
-        <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)] leading-snug">
+        <div className="text-[13px] font-bold text-[var(--kn-text-primary)] leading-[1.45] break-words">
           {PROVISIONAL_UPGRADE_BANNER_TEXT}
         </div>
       </div>
@@ -147,13 +147,13 @@ export function AcJpUpgradeModal({
         className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center p-0 sm:p-4"
       >
         <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
-        <div className="relative w-full max-w-md rounded-t-[24px] sm:rounded-[24px] bg-[var(--kn-bg)] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-[var(--kn-shadow-sheet)] space-y-4 anim-sheet-up">
-          <div className="flex items-start justify-between gap-2">
-            <div className="space-y-1">
-              <h2 id="acjp-upgrade-title" className="text-[17px] font-bold text-[var(--kn-text-primary)]">
+        <div className="relative w-full max-w-md rounded-t-[var(--kn-radius-sheet)] sm:rounded-[var(--kn-radius-sheet)] bg-[var(--kn-bg)] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-[var(--kn-shadow-sheet)] space-y-4 anim-up">
+          <div className="flex items-start justify-between gap-2.5 min-w-0">
+            <div className="min-w-0 flex-1 space-y-1">
+              <h2 id="acjp-upgrade-title" className="text-[17px] font-bold tracking-[-0.02em] leading-[1.3] text-[var(--kn-text-primary)]">
                 大学メール（.ac.jp）本認証
               </h2>
-              <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed">
+              <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed break-words">
                 {reasonHint ||
                   '本認証を完了しても、今の友だち・トーク・投稿・時間割はそのまま引き継がれます。'}
               </p>
@@ -162,18 +162,20 @@ export function AcJpUpgradeModal({
               type="button"
               aria-label="閉じる"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] grid place-items-center shrink-0"
+              className="w-9 h-9 -mr-1 flex items-center justify-center shrink-0 kn-press group"
             >
-              ✕
+              <span className="w-8 h-8 rounded-full bg-[var(--kn-surface)] group-hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center transition-colors">
+                <AppIcon name="close" className="w-4 h-4" />
+              </span>
             </button>
           </div>
 
-          <div className="bg-[var(--kn-surface)] rounded-[16px] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+          <div className="kn-section-card divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
             <div className="px-4 py-3 space-y-1.5">
               <label htmlFor="upgrade-acjp-email" className="block text-[11px] font-semibold text-[var(--kn-text-muted)]">
                 {uni}の公式メールアドレス（{universityDomain}）
               </label>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <input
                   id="upgrade-acjp-email"
                   type="email"
@@ -192,7 +194,7 @@ export function AcJpUpgradeModal({
                   type="button"
                   disabled={sending || resendLeft > 0}
                   onClick={() => void handleSendOtp()}
-                  className="px-3 py-1.5 kn-control bg-[#191F28] text-[#FFFFFF] text-[12px] font-bold shrink-0 disabled:opacity-45"
+                  className="min-h-[36px] px-3 py-1.5 kn-btn-secondary !rounded-full !text-[12px] font-bold font-num tabular-nums whitespace-nowrap shrink-0 disabled:opacity-45 kn-press"
                 >
                   {sending ? '送信中...' : resendLeft > 0 ? `再送(${resendLeft}s)` : otpSent ? '再送信' : 'コード送信'}
                 </button>
@@ -200,7 +202,7 @@ export function AcJpUpgradeModal({
             </div>
 
             <div className="px-4 py-3 space-y-1.5">
-              <label htmlFor="upgrade-acjp-otp" className="block text-[11px] font-semibold text-[var(--kn-text-muted)]">
+              <label htmlFor="upgrade-acjp-otp" className="block text-[11px] font-semibold text-[var(--kn-text-muted)] font-num tabular-nums">
                 認証コード（{OTP_LENGTH}桁）
               </label>
               <input
@@ -215,7 +217,7 @@ export function AcJpUpgradeModal({
                   setErrorMsg(null);
                 }}
                 placeholder="000000"
-                className="w-full bg-transparent text-[16px] font-num tracking-[0.24em] font-bold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
+                className="w-full bg-transparent text-[15px] font-num tabular-nums tracking-[0.24em] font-bold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
               />
             </div>
           </div>
@@ -231,7 +233,7 @@ export function AcJpUpgradeModal({
             </div>
           )}
 
-          {infoMsg && <p className="px-1 text-[12px] font-medium text-[#027648]">{infoMsg}</p>}
+          {infoMsg && <p className="px-1 text-[12px] font-medium text-[var(--kn-status-success)]">{infoMsg}</p>}
           {errorMsg && (
             <p role="alert" className="px-1 text-[12px] font-semibold text-[var(--kn-status-danger)]">
               {errorMsg}
@@ -242,7 +244,7 @@ export function AcJpUpgradeModal({
             type="button"
             disabled={confirming || otp.length !== OTP_LENGTH}
             onClick={() => void handleConfirm()}
-            className="w-full py-3.5 rounded-[14px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-45 kn-press"
+            className="w-full min-h-[48px] px-4 py-3 kn-btn-primary !text-[14px] whitespace-nowrap disabled:opacity-45 kn-press"
           >
             {confirming ? '本認証を完了しています...' : '本認証を完了して切り替える'}
           </button>

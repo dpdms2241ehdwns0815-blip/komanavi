@@ -16,15 +16,25 @@ interface AttConsentModalProps {
 export function AttConsentModal({ onContinue, onLater }: AttConsentModalProps) {
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
-        <div onClick={onLater} className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
-        <div className="relative w-full max-w-[340px] rounded-3xl bg-[#FFFFFF] border border-line-subtle p-5 shadow-xl anim-pop space-y-4 text-center">
-          <div className="w-11 h-11 rounded-2xl bg-[#F9FAFB] border border-line-subtle mx-auto flex items-center justify-center text-ink-primary">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="att-consent-title"
+        className="absolute inset-0 z-50 flex items-center justify-center p-4"
+      >
+        <div onClick={onLater} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+        <div className="relative w-full max-w-[340px] rounded-[var(--kn-radius-sheet)] bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] anim-pop space-y-4 text-center">
+          <div className="w-11 h-11 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-primary)]">
             <AppIcon name="sparkles" className="w-5 h-5" />
           </div>
           <div className="space-y-1.5">
-            <h3 className="text-[16px] font-bold text-ink-primary">大学生活に合う情報を表示</h3>
-            <p className="text-[12px] text-[var(--kn-text-muted)] leading-[1.65]">
+            <h3
+              id="att-consent-title"
+              className="text-[17px] font-bold tracking-[-0.02em] leading-[1.35] text-[var(--kn-text-primary)]"
+            >
+              大学生活に合う情報を表示
+            </h3>
+            <p className="text-[13px] text-[var(--kn-text-secondary)] leading-[1.55]">
               許可すると大学生向けの案内が表示されます。
             </p>
           </div>
@@ -32,14 +42,14 @@ export function AttConsentModal({ onContinue, onLater }: AttConsentModalProps) {
             <button
               type="button"
               onClick={onContinue}
-              className="w-full py-3 rounded-2xl bg-[#191F28] text-[#FFFFFF] text-[13px] font-bold smooth-tap"
+              className="w-full min-h-[48px] px-4 py-3 kn-btn-primary !text-[14px] whitespace-nowrap kn-press"
             >
               次へ進む
             </button>
             <button
               type="button"
               onClick={onLater}
-              className="w-full py-2 rounded-2xl text-[12px] font-semibold text-[var(--kn-text-muted)] hover:text-ink-primary smooth-tap"
+              className="w-full min-h-[44px] px-4 py-2.5 kn-btn-secondary whitespace-nowrap kn-press"
             >
               あとで設定する
             </button>
