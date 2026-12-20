@@ -7,7 +7,7 @@ import {
   isTutorialDemoDmThread,
   shouldPreserveQaDemoData,
 } from '@/data/seedCore';
-import { generateClientMessageUuid } from '@/lib/chatEngine';
+import { appendOptimisticDmMessage, createOptimisticDmMessage, generateClientMessageUuid, promoteDmThread, settleOptimisticDmMessage } from '@/lib/chatEngine';
 import { buildChatSystemEventText } from '@/lib/chatMessageEnvelope';
 import {
   createRemoteChatRoom,
@@ -321,52 +321,21 @@ export function useChatActions(params: UseChatAndKomaActionsParams) {
         if (hasInitialMsg) {
           const existingRoomId = curDmTempIdMapRef.current.get(existing.id) ?? existing.id;
           const sendText = initText || 'メディアを送信しました';
-          const msgId =
-            payload.initialExtra?.id && UUID_RE.test(payload.initialExtra.id)
-              ? payload.initialExtra.id
-              : generateClientMessageUuid();
-          const sentIso = new Date().toISOString();
           const isRemote = Boolean(curSessionUserId && UUID_RE.test(existingRoomId));
+          const optimistic = createOptimisticDmMessage(sendText, payload.initialExtra, isRemote);
           curSetDmThreads((prev) =>
             prev.map((t) =>
               t.id === existing.id || t.id === existingRoomId
-                ? {
-                    ...t,
-                    unread: false,
-                    time: 'たった今',
-                    lastMessageAt: sentIso,
-                    messages: [
-                      ...t.messages,
-                      {
-                        id: msgId,
-                        from: 'me',
-                        text: sendText,
-                        time: 'たった今',
-                        createdAtIso: sentIso,
-                        deliveryStatus: isRemote ? 'sending' : 'sent',
-                        ...(payload.initialExtra ?? {}),
-                      },
-                    ],
-                  }
+                ? appendOptimisticDmMessage(t, optimistic)
                 : t
             )
           );
           if (isRemote && curSessionUserId) {
-            return sendRemoteDmMessage(existingRoomId, curSessionUserId, sendText, {
-              ...(payload.initialExtra ?? {}),
-              id: msgId,
-            }).then((res) => {
+            return sendRemoteDmMessage(existingRoomId, curSessionUserId, sendText, optimistic).then((res) => {
               curSetDmThreads((prev) =>
                 prev.map((t) =>
                   t.id === existing.id || t.id === existingRoomId
-                    ? {
-                        ...t,
-                        messages: t.messages.map((m) =>
-                          m.id === msgId
-                            ? { ...m, deliveryStatus: res.ok ? ('sent' as const) : ('failed' as const) }
-                            : m
-                        ),
-                      }
+                    ? settleOptimisticDmMessage(t, optimistic.id, res)
                     : t
                 )
               );
@@ -409,25 +378,12 @@ export function useChatActions(params: UseChatAndKomaActionsParams) {
           UUID_RE.test(curSessionUserId) &&
           (!IS_DEMO_SEED_ENABLED || memberUuids.length > 0)
       );
-      const initMsgUuid =
-        payload.initialExtra?.id && UUID_RE.test(payload.initialExtra.id)
-          ? payload.initialExtra.id
-          : generateClientMessageUuid();
+      const initialMessage = hasInitialMsg
+        ? createOptimisticDmMessage(initText || 'メディアを送信しました', payload.initialExtra, useRemoteRoom, msgIso)
+        : null;
       const initialMessages: ChatMessage[] = [
         ...(sysMsg ? [sysMsg] : []),
-        ...(hasInitialMsg
-          ? [
-              {
-                id: initMsgUuid,
-                from: 'me' as const,
-                text: initText || 'メディアを送信しました',
-                time: 'たった今',
-                createdAtIso: msgIso,
-                deliveryStatus: (useRemoteRoom ? 'sending' : 'sent') as 'sending' | 'sent',
-                ...(payload.initialExtra ?? {}),
-              },
-            ]
-          : []),
+        ...(initialMessage ? [initialMessage] : []),
       ];
       curSetDmThreads((prev) => [
         {
@@ -464,26 +420,21 @@ export function useChatActions(params: UseChatAndKomaActionsParams) {
           circleBadge: payload.circleBadge,
           memberUserIds: memberUuids,
           ...(sysMsg ? { initialSystemId: sysMsg.id, initialSystemText: sysMsg.text } : {}),
-          ...(hasInitialMsg
+          ...(initialMessage
             ? {
-                initialMessage: initText || 'メディアを送信しました',
-                initialExtra: { ...(payload.initialExtra ?? {}), id: initMsgUuid },
+                initialMessage: initialMessage.text,
+                initialExtra: initialMessage,
               }
             : {}),
         }).then((res) => {
           if (!res.ok || !res.roomId) {
             msgSentOk = false;
             if (res.error) curShowToast(`リモート同期待機中: ${res.error}`);
-            if (hasInitialMsg) {
+            if (initialMessage) {
               curSetDmThreads((prev) =>
                 prev.map((t) =>
                   t.id === tempId
-                    ? {
-                        ...t,
-                        messages: t.messages.map((m) =>
-                          m.id === initMsgUuid ? { ...m, deliveryStatus: 'failed' as const } : m
-                        ),
-                      }
+                    ? settleOptimisticDmMessage(t, initialMessage.id, { ok: false })
                     : t
                 )
               );
@@ -501,20 +452,9 @@ export function useChatActions(params: UseChatAndKomaActionsParams) {
           }
           curMarkDmThreadRead(rid);
           curSetDmThreads((prev) =>
-            prev.map((t) =>
-              t.id === tempId
-                ? {
-                    ...t,
-                    id: rid,
-                    clientTempId: t.clientTempId ?? tempId,
-                    messages: hasInitialMsg
-                      ? t.messages.map((m) =>
-                          m.id === initMsgUuid
-                            ? { ...m, deliveryStatus: msgSentOk ? ('sent' as const) : ('failed' as const) }
-                            : m
-                        )
-                      : t.messages,
-                  }
+            promoteDmThread(prev, tempId, rid).map((t) =>
+              t.id === rid && initialMessage
+                ? settleOptimisticDmMessage(t, initialMessage.id, { ok: msgSentOk, message: res.message })
                 : t
             )
           );

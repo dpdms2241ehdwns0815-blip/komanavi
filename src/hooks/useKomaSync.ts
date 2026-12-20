@@ -272,6 +272,7 @@ export function useKomaSync(
           );
           return {
             ...r,
+            clientTempId: localMatch.clientTempId,
             ...(mergedPeerReadAtMs > 0 ? { peerLastReadAtMs: mergedPeerReadAtMs } : {}),
             members: r.members && r.members.length > 0 ? r.members : localMatch.members,
             managerNames:
@@ -279,14 +280,17 @@ export function useKomaSync(
             messages: reconcileOptimisticChatMessages(r.messages, localMatch.messages),
           };
         });
-        const customPending = prev.filter(
+        const pendingLocalThreads = prev.filter(
           (t) =>
-            (t.id.startsWith('dm_qr_') || t.id.startsWith('dm_custom_')) &&
-            !reconciledRemoteThreads.some((r) => r.id === t.id || r.name === t.name)
+            !reconciledRemoteThreads.some((r) => r.id === t.id) && (
+              t.messages.some((message) => message.deliveryStatus === 'sending') ||
+              ((t.id.startsWith('dm_qr_') || t.id.startsWith('dm_custom_')) &&
+                !reconciledRemoteThreads.some((r) => r.name === t.name))
+            )
         );
         const mergedRemote =
-          reconciledRemoteThreads.length > 0 || customPending.length > 0
-            ? [...customPending, ...reconciledRemoteThreads]
+          reconciledRemoteThreads.length > 0 || pendingLocalThreads.length > 0
+            ? [...pendingLocalThreads, ...reconciledRemoteThreads]
             : [];
         const merged =
           remote.profile || mergedRemote.length > 0

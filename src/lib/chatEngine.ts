@@ -10,12 +10,13 @@
  */
 
 import { getChatDateBucketKey } from '@/lib/chatTimestamp';
-import { dedupeOneTimeSystemMessages } from '@/lib/localChatMerge';
+import { dedupeOneTimeSystemMessages, mergeChatMessagesById } from '@/lib/localChatMerge';
 import { getChatMessageTimestampMs, sortMessagesChronologically } from '@/lib/threadSort';
-import type { ChatDeliveryStatus, ChatSystemEventKind } from '@/types/komanavi';
+import type { ChatDeliveryStatus, ChatMessage, ChatSystemEventKind, DmThread } from '@/types/komanavi';
 
 export interface EngineChatMessageLike {
   id?: string;
+  clientMessageId?: string;
   from: 'me' | 'them' | 'system';
   senderName?: string;
   text?: string;
@@ -53,6 +54,70 @@ export function generateClientMessageUuid(): string {
   const part4b = ((Math.floor(Math.random() * 0x10000) & 0x0fff) | 0x4000).toString(16).padStart(4, '0');
   const part4c = ((Math.floor(Math.random() * 0x10000) & 0x3fff) | 0x8000).toString(16).padStart(4, '0');
   return `${part8}-${rnd()}-${part4b}-${part4c}-${rnd()}${rnd()}${rnd()}`;
+}
+
+export function createOptimisticDmMessage(
+  text: string, extra: Partial<ChatMessage> | undefined, isRemote: boolean,
+  createdAtIso = new Date().toISOString()
+): ChatMessage & { id: string } {
+  const suppliedId = extra?.clientMessageId ?? extra?.id;
+  const clientMessageId = suppliedId && UUID_ID_RE.test(suppliedId) ? suppliedId : generateClientMessageUuid();
+  return {
+    ...extra,
+    id: clientMessageId,
+    ...(isRemote ? { clientMessageId } : {}),
+    from: 'me',
+    text,
+    time: 'たった今',
+    createdAtIso,
+    deliveryStatus: isRemote ? 'sending' : 'sent',
+  };
+}
+
+export function appendOptimisticDmMessage(thread: DmThread, message: ChatMessage): DmThread {
+  return {
+    ...thread,
+    unread: false,
+    time: message.time,
+    lastMessageAt: message.createdAtIso,
+    messages: [...thread.messages, message],
+  };
+}
+
+/** Applies the same authoritative message fields for an INSERT, a send response, or a room delta. */
+export function mergeDmMessageUpdates(thread: DmThread, incoming: readonly ChatMessage[]): DmThread {
+  const messages = dedupeOneTimeSystemMessages(sortMessagesChronologically(
+    mergeChatMessagesById(thread.messages, incoming)
+  ));
+  const latest = messages[messages.length - 1];
+  return latest ? { ...thread, messages, time: latest.time, lastMessageAt: latest.createdAtIso ?? thread.lastMessageAt } : thread;
+}
+
+export function settleOptimisticDmMessage(
+  thread: DmThread, optimisticId: string, result: { ok: boolean; message?: ChatMessage }
+): DmThread {
+  if (result.message) return mergeDmMessageUpdates(thread, [result.message]);
+  return {
+    ...thread,
+    messages: thread.messages.map((message) =>
+      message.id === optimisticId && message.deliveryStatus === 'sending'
+        ? { ...message, deliveryStatus: result.ok ? 'sent' : 'failed' }
+        : message
+    ),
+  };
+}
+
+export function promoteDmThread(threads: DmThread[], tempId: string, roomId: string): DmThread[] {
+  const local = threads.find((thread) => thread.id === tempId);
+  if (!local || tempId === roomId) return threads;
+  const remote = threads.find((thread) => thread.id === roomId);
+  const promoted = remote
+    ? mergeDmMessageUpdates({ ...local, ...remote, messages: local.messages }, remote.messages)
+    : local;
+  return threads.flatMap((thread) => {
+    if (thread.id === tempId) return [{ ...promoted, id: roomId, clientTempId: local.clientTempId ?? tempId }];
+    return thread.id === roomId ? [] : [thread];
+  });
 }
 
 function isSpecialNonTextMessage(m: EngineChatMessageLike): boolean {
@@ -152,6 +217,7 @@ export function reconcileOptimisticChatMessages<T extends EngineChatMessageLike>
   const refNowMs = options?.refNowMs ?? Date.now();
   const pendingGraceMs = options?.pendingGraceMs ?? 45_000;
   const byId = new Map<string, T>();
+  const clientIds = new Set<string>();
   const ordered: T[] = [];
 
   for (const r of remoteMessages) {
@@ -161,11 +227,16 @@ export function reconcileOptimisticChatMessages<T extends EngineChatMessageLike>
       if (byId.has(r.id)) continue;
       byId.set(r.id, normalized);
     }
+    if (r.clientMessageId) {
+      if (clientIds.has(r.clientMessageId)) continue;
+      clientIds.add(r.clientMessageId);
+    }
     ordered.push(normalized);
   }
 
   for (const local of localMessages) {
     if (local.id && byId.has(local.id)) continue;
+    if (local.clientMessageId && clientIds.has(local.clientMessageId)) continue;
 
     const isPendingOrFailed = local.deliveryStatus === 'sending' || local.deliveryStatus === 'failed';
     const localTs = getChatMessageTimestampMs(local, refNowMs);
@@ -176,7 +247,7 @@ export function reconcileOptimisticChatMessages<T extends EngineChatMessageLike>
     }
 
     const localIsUuid = typeof local.id === 'string' && UUID_ID_RE.test(local.id);
-    const duplicateInRemote = ordered.some((r) => {
+    const duplicateInRemote = !local.clientMessageId && ordered.some((r) => {
       if (r.from !== local.from) return false;
       // Distinct RFC4122 UUIDs on non-system messages represent independent sends
       // (never drop consecutive identical messages such as "ok" or emojis).
@@ -201,6 +272,7 @@ export function reconcileOptimisticChatMessages<T extends EngineChatMessageLike>
     if (duplicateInRemote) continue;
 
     if (local.id) byId.set(local.id, local);
+    if (local.clientMessageId) clientIds.add(local.clientMessageId);
     ordered.push(local);
   }
 

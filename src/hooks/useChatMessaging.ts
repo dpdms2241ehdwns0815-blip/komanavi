@@ -2,13 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { shouldPreserveQaDemoData } from '@/data/seedCore';
-import { generateClientMessageUuid } from '@/lib/chatEngine';
+import { appendOptimisticDmMessage, createOptimisticDmMessage, generateClientMessageUuid, mergeDmMessageUpdates, promoteDmThread, settleOptimisticDmMessage } from '@/lib/chatEngine';
 import { createRemoteChatRoom, fetchRemoteDmRoomMessages, fetchRemoteRoomPeerReadAtMs, getUniversityId, sendRemoteDmMessage, subscribeRemoteDmRoomMessages } from '@/lib/komanaviService';
 import { markLiveOneTimePhotoOpenedRemote, sendLiveKomaMessageRemote } from '@/lib/liveSocialService';
-import { dedupeOneTimeSystemMessages } from '@/lib/localChatMerge';
 import { setActiveForegroundChatRoom } from '@/lib/pushNavigation';
 import { computeReadDelayMs, computeTypingDelayMs, generateQaDmReply, generateQaKomaReply } from '@/lib/qaLiveSimulation';
-import { sortMessagesChronologically } from '@/lib/threadSort';
 import { isMandatoryUniversityNoticeThread } from '@/lib/universityNoticeService';
 import type { ChatMessage } from '@/types/komanavi';
 import type { UseChatAndKomaActionsParams } from './useChatAndKomaActions.types';
@@ -84,6 +82,7 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
     let refreshQueued = false;
     const activeThread = dmThreadsRef.current.find((thread) => thread.id === activeDmId);
     let cursorIso = activeThread?.messages.reduce<string | null>((latest, message) => {
+      if (message.deliveryStatus === 'sending' || message.deliveryStatus === 'failed') return latest;
       const candidate = message.createdAtIso ?? null;
       return candidate && (!latest || candidate > latest) ? candidate : latest;
     }, null) ?? null;
@@ -115,23 +114,9 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
             cursorIso = message.createdAtIso;
           }
         }
-        setDmThreads((previous) => previous.map((thread) => {
-          if (thread.id !== activeDmId) return thread;
-          const byId = new Map(thread.messages.map((m) => [m.id, m]));
-          for (const incoming of messages) {
-            const existing = incoming.id ? byId.get(incoming.id) : undefined;
-            if (existing) {
-              byId.set(incoming.id, { ...existing, ...incoming });
-            } else if (incoming.id) {
-              byId.set(incoming.id, incoming);
-            }
-          }
-          const merged = dedupeOneTimeSystemMessages(
-            sortMessagesChronologically(Array.from(byId.values()))
-          );
-          const latest = merged[merged.length - 1];
-          return { ...thread, messages: merged, unread: false, ...(latest ? { time: latest.time } : {}) };
-        }));
+        setDmThreads((previous) => previous.map((thread) =>
+          thread.id === activeDmId ? { ...mergeDmMessageUpdates(thread, messages), unread: false } : thread
+        ));
         if (messages.some((message) => message.from === 'them')) {
           markDmThreadRead(activeDmId);
         }
@@ -153,29 +138,9 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
         if (insertedMsg.createdAtIso && (!cursorIso || insertedMsg.createdAtIso > cursorIso)) {
           cursorIso = insertedMsg.createdAtIso;
         }
-        setDmThreads((previous) => {
-          let changed = false;
-          const next = previous.map((thread) => {
-            if (thread.id !== activeDmId) return thread;
-            const existingIdx = thread.messages.findIndex((m) => m.id === insertedMsg.id);
-            if (
-              existingIdx >= 0 &&
-              insertedMsg.from === 'me' &&
-              thread.messages[existingIdx].deliveryStatus === 'sent'
-            ) {
-              return thread;
-            }
-            changed = true;
-            const nextList =
-              existingIdx >= 0
-                ? thread.messages.map((m, i) => (i === existingIdx ? { ...m, ...insertedMsg } : m))
-                : [...thread.messages, insertedMsg];
-            const merged = dedupeOneTimeSystemMessages(sortMessagesChronologically(nextList));
-            const latest = merged[merged.length - 1];
-            return { ...thread, messages: merged, unread: false, ...(latest ? { time: latest.time } : {}) };
-          });
-          return changed ? next : previous;
-        });
+        setDmThreads((previous) => previous.map((thread) =>
+          thread.id === activeDmId ? { ...mergeDmMessageUpdates(thread, [insertedMsg]), unread: false } : thread
+        ));
         if (insertedMsg.from === 'them') {
           markDmThreadRead(activeDmId);
         }
@@ -232,7 +197,8 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
     const pending = curPendingDmCreationRef.current.get(threadId);
     if (pending) {
       const createdId = await pending;
-      if (createdId && UUID_RE.test(createdId)) return createdId;
+      const roomId = curDmTempIdMapRef.current.get(threadId) ?? createdId;
+      if (roomId && UUID_RE.test(roomId)) return roomId;
     }
     if (!curSessionUserId || !UUID_RE.test(curSessionUserId)) return null;
     const targetThread = curDmThreadsRef.current.find(
@@ -259,13 +225,7 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
       const rid = res.roomId;
       curDmTempIdMapRef.current.set(threadId, rid);
       curMarkDmThreadRead(rid);
-      curSetDmThreads((prev) =>
-        prev.map((t) =>
-          t.id === threadId || t.clientTempId === threadId
-            ? { ...t, id: rid, clientTempId: t.clientTempId ?? threadId }
-            : t
-        )
-      );
+      curSetDmThreads((prev) => promoteDmThread(prev, threadId, rid));
       curSetActiveDmId((cur) => (cur === threadId ? rid : cur));
       return rid;
     }).finally(() => {
@@ -278,13 +238,8 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
   const handleRetryDmMessage = useCallback((threadId: string, failedMsg: ChatMessage) => {
     const {
       dmTempIdMapRef: curDmTempIdMapRef,
-      pendingDmCreationRef: curPendingDmCreationRef,
-      dmThreadsRef: curDmThreadsRef,
       sessionUserId: curSessionUserId,
-      uni: curUni,
       setDmThreads: curSetDmThreads,
-      markDmThreadRead: curMarkDmThreadRead,
-      setActiveDmId: curSetActiveDmId,
       showToast: curShowToast,
     } = latestRef.current;
 
@@ -297,99 +252,21 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
           ? {
               ...t,
               messages: t.messages.map((m) =>
-                m.id === msgId ? { ...m, deliveryStatus: 'sending' as const } : m
+                m.id === msgId && m.deliveryStatus === 'failed' ? { ...m, deliveryStatus: 'sending' as const } : m
               ),
             }
           : t
       )
     );
     const runRetry = async () => {
-      let targetRoomId = resolvedThreadId;
-      if (!UUID_RE.test(targetRoomId)) {
-        const pending = curPendingDmCreationRef.current.get(threadId);
-        if (pending) {
-          const created = await pending;
-          if (created) targetRoomId = created;
-        }
-      }
-      if (!UUID_RE.test(targetRoomId)) {
-        const targetThread = curDmThreadsRef.current.find(
-          (t) => t.id === threadId || t.clientTempId === threadId
-        );
-        if (targetThread && targetThread.category !== '公式・通知') {
-          const peerIds = Array.from(
-            new Set(
-              [
-                targetThread.profileId,
-                ...(targetThread.members?.map((m) => m.id) ?? []),
-              ].filter((id): id is string => Boolean(id && UUID_RE.test(id) && id !== curSessionUserId))
-            )
-          );
-          const createdRes = await createRemoteChatRoom({
-            universityId: getUniversityId(curUni),
-            creatorId: curSessionUserId,
-            roomType: targetThread.category === 'サークル' ? 'circle' : 'friend',
-            title: targetThread.name,
-            circleBadge: targetThread.circleBadge,
-            memberUserIds: peerIds,
-            initialMessage: failedMsg.text,
-            initialExtra: failedMsg,
-          });
-          if (createdRes.ok && createdRes.roomId) {
-            const rid = createdRes.roomId;
-            curDmTempIdMapRef.current.set(threadId, rid);
-            curMarkDmThreadRead(rid);
-            curSetDmThreads((prev) =>
-              prev.map((t) =>
-                t.id === threadId || t.clientTempId === threadId
-                  ? {
-                      ...t,
-                      id: rid,
-                      clientTempId: t.clientTempId ?? threadId,
-                      messages: t.messages.map((m) =>
-                        m.id === msgId
-                          ? { ...m, deliveryStatus: createdRes.messageSent !== false ? ('sent' as const) : ('failed' as const) }
-                          : m
-                      ),
-                    }
-                  : t
-              )
-            );
-            curSetActiveDmId((cur) => (cur === threadId ? rid : cur));
-            if (createdRes.messageSent === false && createdRes.error) {
-              curShowToast(`再送信に失敗しました: ${createdRes.error}`);
-            }
-            return;
-          }
-          curSetDmThreads((prev) =>
-            prev.map((t) =>
-              t.id === threadId
-                ? {
-                    ...t,
-                    messages: t.messages.map((m) =>
-                      m.id === msgId ? { ...m, deliveryStatus: 'failed' as const } : m
-                    ),
-                  }
-                : t
-            )
-          );
-          if (createdRes.error) curShowToast(`再送信に失敗しました: ${createdRes.error}`);
-          return;
-        }
-        return;
-      }
-      const res = await sendRemoteDmMessage(targetRoomId, curSessionUserId, failedMsg.text, failedMsg);
+      const targetRoomId = await handleEnsureDmRoomId(threadId);
+      const res = targetRoomId
+        ? await sendRemoteDmMessage(targetRoomId, curSessionUserId, failedMsg.text, failedMsg)
+        : { ok: false, error: 'トークを開けませんでした' };
       curSetDmThreads((prev) =>
         prev.map((t) =>
           t.id === threadId || t.id === targetRoomId
-            ? {
-                ...t,
-                messages: t.messages.map((m) =>
-                  m.id === msgId
-                    ? { ...m, deliveryStatus: res.ok ? ('sent' as const) : ('failed' as const) }
-                    : m
-                ),
-              }
+            ? settleOptimisticDmMessage(t, msgId, res)
             : t
         )
       );
@@ -398,7 +275,7 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
       }
     };
     void runRetry();
-  }, []);
+  }, [handleEnsureDmRoomId]);
 
   const handleSendDm = useCallback(
     (threadId: string, text: string, extra?: Partial<ChatMessage>) => {
@@ -430,7 +307,6 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
       if (targetCheck && (isMandatoryUniversityNoticeThread(targetCheck) || targetCheck.peerWithdrawn)) {
         return Promise.resolve(false);
       }
-      const sentIso = new Date().toISOString();
       const needsRemotePromotion = Boolean(
         curSessionUserId &&
           UUID_RE.test(curSessionUserId) &&
@@ -462,31 +338,14 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
             curPendingDmCreationRef.current.has(threadId) ||
             canPromoteRemote)
       );
-      const optimisticId =
-        extra?.id && UUID_RE.test(extra.id) ? extra.id : generateClientMessageUuid();
+      const optimistic = createOptimisticDmMessage(text, extra, isRemoteTarget);
+      const optimisticId = optimistic.id;
       curMarkDmThreadRead(threadId);
       if (resolvedThreadId !== threadId) curMarkDmThreadRead(resolvedThreadId);
       curSetDmThreads((prev) =>
         prev.map((t) =>
           t.id === threadId || t.id === resolvedThreadId
-            ? {
-                ...t,
-                unread: false,
-                time: 'たった今',
-                lastMessageAt: sentIso,
-                messages: [
-                  ...t.messages,
-                  {
-                    id: optimisticId,
-                    from: 'me',
-                    text,
-                    time: 'たった今',
-                    createdAtIso: sentIso,
-                    deliveryStatus: isRemoteTarget ? 'sending' : 'sent',
-                    ...(extra ?? {}),
-                  },
-                ],
-              }
+            ? appendOptimisticDmMessage(t, optimistic)
             : t
         )
       );
@@ -499,18 +358,13 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
           circleBadge: targetCheck.circleBadge,
           memberUserIds: promotionPeerIds,
           initialMessage: text,
-          initialExtra: { ...(extra ?? {}), id: optimisticId },
+          initialExtra: optimistic,
         }).then((res) => {
           if (!res.ok || !res.roomId) {
             curSetDmThreads((prev) =>
               prev.map((t) =>
                 t.id === threadId
-                  ? {
-                      ...t,
-                      messages: t.messages.map((m) =>
-                        m.id === optimisticId ? { ...m, deliveryStatus: 'failed' as const } : m
-                      ),
-                    }
+                  ? settleOptimisticDmMessage(t, optimisticId, { ok: false })
                   : t
               )
             );
@@ -521,18 +375,9 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
           curDmTempIdMapRef.current.set(threadId, rid);
           curMarkDmThreadRead(rid);
           curSetDmThreads((prev) =>
-            prev.map((t) =>
-              t.id === threadId
-                ? {
-                    ...t,
-                    id: rid,
-                    clientTempId: t.clientTempId ?? threadId,
-                    messages: t.messages.map((m) =>
-                      m.id === optimisticId
-                        ? { ...m, deliveryStatus: res.messageSent !== false ? ('sent' as const) : ('failed' as const) }
-                        : m
-                    ),
-                  }
+            promoteDmThread(prev, threadId, rid).map((t) =>
+              t.id === rid
+                ? settleOptimisticDmMessage(t, optimisticId, { ok: res.messageSent !== false, message: res.message })
                 : t
             )
           );
@@ -550,39 +395,24 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
             const pending = curPendingDmCreationRef.current.get(threadId);
             if (pending) {
               const createdId = await pending;
-              if (createdId) targetRoomId = createdId;
+              targetRoomId = curDmTempIdMapRef.current.get(threadId) ?? createdId ?? targetRoomId;
             }
           }
           if (!UUID_RE.test(targetRoomId)) {
             curSetDmThreads((prev) =>
               prev.map((t) =>
                 t.id === threadId
-                  ? {
-                      ...t,
-                      messages: t.messages.map((m) =>
-                        m.id === optimisticId ? { ...m, deliveryStatus: 'failed' as const } : m
-                      ),
-                    }
+                  ? settleOptimisticDmMessage(t, optimisticId, { ok: false })
                   : t
               )
             );
             return false;
           }
-          const res = await sendRemoteDmMessage(targetRoomId, curSessionUserId, text, {
-            ...(extra ?? {}),
-            id: optimisticId,
-          });
+          const res = await sendRemoteDmMessage(targetRoomId, curSessionUserId, text, optimistic);
           curSetDmThreads((prev) =>
             prev.map((t) =>
               t.id === threadId || t.id === targetRoomId
-                ? {
-                    ...t,
-                    messages: t.messages.map((m) =>
-                      m.id === optimisticId
-                        ? { ...m, deliveryStatus: res.ok ? ('sent' as const) : ('failed' as const) }
-                        : m
-                    ),
-                  }
+                ? settleOptimisticDmMessage(t, optimisticId, res)
                 : t
             )
           );

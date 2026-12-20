@@ -1,28 +1,41 @@
-import { formatChatBubbleTime } from '@/lib/chatTimestamp';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
 import { formatSocialChatPushPreview } from '@/lib/pushNavigation';
-import { buildChatSystemEventText, decodeRemoteChatBody, encodeRemoteChatBody, encodeRemoteCircleBadge } from '@/lib/chatMessageEnvelope';
+import { buildChatSystemEventText, encodeRemoteChatBody, encodeRemoteCircleBadge } from '@/lib/chatMessageEnvelope';
 import type { ChatMessage, ChatSystemEventKind, CircleBadgeConfig } from '@/types/komanavi';
 import { REMOTE_UUID_RE, nextRealtimeChannelSeq } from '@/lib/komanavi/shared';
+import { DM_MESSAGE_SELECT, mapRemoteDmMessageRow, type RemoteDmMessageRow } from '@/lib/komanavi/dmMessageRow';
 
 export async function sendRemoteDmMessage(
   roomId: string,
   senderId: string,
   body: string,
   extra?: Partial<ChatMessage>
-): Promise<{ ok: boolean; messageId?: string; error?: string }> {
+): Promise<{ ok: boolean; messageId?: string; message?: ChatMessage; error?: string }> {
   if (!isSupabaseConfigured || !supabase) return { ok: false, error: 'SUPABASE_NOT_CONFIGURED' };
-  const clientMsgId = extra?.id && REMOTE_UUID_RE.test(extra.id) ? extra.id : crypto.randomUUID();
+  const legacyId = extra?.id && REMOTE_UUID_RE.test(extra.id) ? extra.id : undefined;
+  const clientMessageId = extra?.clientMessageId ?? legacyId ?? crypto.randomUUID();
   const encodedBody = encodeRemoteChatBody(body, extra);
-  const { error } = await supabase.from('messages').insert({
-    id: clientMsgId,
+  const { data, error } = await supabase.from('messages').insert({
+    ...(legacyId && !extra?.clientMessageId ? { id: legacyId } : {}),
+    client_message_id: clientMessageId,
     room_id: roomId,
     sender_id: senderId,
     msg_type: 'text',
     body: encodedBody,
-  });
+  }).select(DM_MESSAGE_SELECT).single();
   if (error) {
+    if (error.code === '23505') {
+      // A retry may follow an insert whose response was lost. Only acknowledge a row in this room from this sender.
+      const { data: existing } = await supabase.from('messages')
+        .select(DM_MESSAGE_SELECT)
+        .eq('room_id', roomId)
+        .eq('sender_id', senderId)
+        .eq(legacyId && !extra?.clientMessageId ? 'id' : 'client_message_id', clientMessageId)
+        .maybeSingle();
+      const message = existing && mapRemoteDmMessageRow(existing, senderId);
+      if (message) return { ok: true, messageId: message.id, message };
+    }
     return { ok: false, error: error.message };
   }
   if (extra?.from !== 'system') {
@@ -35,7 +48,7 @@ export async function sendRemoteDmMessage(
     });
     void dispatchSocialPushEvent({ eventType: 'dm', roomId, previewText });
   }
-  return { ok: true, messageId: clientMsgId };
+  return { ok: true, messageId: data.id, message: mapRemoteDmMessageRow(data, senderId) ?? undefined };
 }
 
 export async function sendRemoteDmSystemEvent(params: {
@@ -92,7 +105,7 @@ export async function createRemoteChatRoom(params: {
   initialSystemText?: string;
   initialMessage?: string;
   initialExtra?: Partial<ChatMessage>;
-}): Promise<{ ok: boolean; roomId?: string; messageSent?: boolean; inviteWarning?: boolean; error?: string }> {
+}): Promise<{ ok: boolean; roomId?: string; messageSent?: boolean; message?: ChatMessage; inviteWarning?: boolean; error?: string }> {
   if (!isSupabaseConfigured || !supabase || !/^[0-9a-f-]{36}$/i.test(params.creatorId)) {
     return { ok: false, error: 'NOT_AUTHENTICATED' };
   }
@@ -171,6 +184,7 @@ export async function createRemoteChatRoom(params: {
       ok: true,
       roomId: resolvedRoomId,
       messageSent: msgRes.ok,
+      message: msgRes.message,
       inviteWarning,
       ...(msgRes.ok ? {} : { error: msgRes.error }),
     };
@@ -287,7 +301,7 @@ export async function fetchRemoteDmRoomMessages(
   if (sessionData.session?.user.id !== userId) return [];
   let query = supabase
     .from('messages')
-    .select('id, room_id, sender_id, body, created_at')
+    .select(DM_MESSAGE_SELECT)
     .eq('room_id', roomId)
     .order('created_at', { ascending: Boolean(afterIso) })
     .limit(500);
@@ -295,20 +309,7 @@ export async function fetchRemoteDmRoomMessages(
   const { data, error } = await query;
   if (error || !data) return [];
   const rows = afterIso ? data : [...data].reverse();
-  return rows.map((row) => {
-    const decoded = decodeRemoteChatBody(row.body);
-    const isSystem = decoded.extra.from === 'system';
-    return {
-      id: row.id,
-      senderId: row.sender_id,
-      text: decoded.text,
-      ...decoded.extra,
-      from: isSystem ? 'system' : row.sender_id === userId ? 'me' : 'them',
-      ...(isSystem ? {} : { deliveryStatus: 'sent' as const }),
-      time: formatChatBubbleTime(row.created_at),
-      createdAtIso: row.created_at,
-    };
-  });
+  return rows.map((row) => mapRemoteDmMessageRow(row, userId)).filter((msg): msg is ChatMessage => msg !== null);
 }
 
 export async function fetchRemoteRoomPeerReadAtMs(
@@ -337,25 +338,6 @@ export async function fetchRemoteRoomPeerReadAtMs(
   return maxMs;
 }
 
-function mapRemoteDmMessageRow(
-  row: { id?: string; sender_id?: string; body?: string; created_at?: string },
-  currentUserId?: string | null
-): ChatMessage | null {
-  if (!row?.id || typeof row.body !== 'string' || !row.created_at) return null;
-  const decoded = decodeRemoteChatBody(row.body);
-  const isSystem = decoded.extra.from === 'system';
-  return {
-    id: row.id,
-    senderId: row.sender_id,
-    text: decoded.text,
-    ...decoded.extra,
-    from: isSystem ? 'system' : currentUserId && row.sender_id === currentUserId ? 'me' : 'them',
-    ...(isSystem ? {} : { deliveryStatus: 'sent' as const }),
-    time: formatChatBubbleTime(row.created_at),
-    createdAtIso: row.created_at,
-  };
-}
-
 /** Realtime is subscribed only while a UUID DM room is open. */
 export function subscribeRemoteDmRoomMessages(
   roomId: string,
@@ -371,9 +353,7 @@ export function subscribeRemoteDmRoomMessages(
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'messages', filter: `room_id=eq.${roomId}` },
       (payload) => {
-        const nextRow = payload?.new as
-          | { id?: string; sender_id?: string; body?: string; created_at?: string }
-          | undefined;
+        const nextRow = payload.new as RemoteDmMessageRow | undefined;
         const mapped = nextRow ? mapRemoteDmMessageRow(nextRow, currentUserId) : null;
         onMessage(mapped ?? undefined);
       }

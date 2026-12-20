@@ -351,6 +351,7 @@ export type ChatSystemEventKind =
 
 export interface ChatMessage {
   id?: string;
+  clientMessageId?: string;
   senderId?: string;
   from: 'me' | 'them' | 'system';
   text: string;

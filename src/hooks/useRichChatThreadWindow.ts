@@ -8,7 +8,7 @@ import { useResolvedChatMediaState } from '@/hooks/useResolvedChatMediaUrls';
 export interface UseRichChatThreadWindowOptions {
   props: Pick<RichChatThreadViewProps, 'threadId' | 'blockedUserIds' | 'initialJumpMessageId' | 'initialSearchQuery' | 'externalPartnerTyping'>;
   localMessages: UnifiedChatMessage[];
-  localUploadingPhotos: ReadonlyArray<{ pendingMessageId?: string | null }>;
+  localUploadingPhotos: ReadonlyArray<{ id: string }>;
   chatSearchQuery: string;
   locallyBlockedIds: string[];
   partnerTyping: boolean;
@@ -54,17 +54,14 @@ export function useRichChatThreadWindow({
     () => new Set([...(props.blockedUserIds ?? []), ...locallyBlockedIds]),
     [props.blockedUserIds, locallyBlockedIds]
   );
-  const pendingUploadingMsgIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const item of localUploadingPhotos) {
-      if (item.pendingMessageId) ids.add(item.pendingMessageId);
-    }
-    return ids;
-  }, [localUploadingPhotos]);
+  const pendingUploadingMsgIds = useMemo(
+    () => new Set(localUploadingPhotos.map((photo) => photo.id)), [localUploadingPhotos]
+  );
   const visibleMessages = localMessages.filter(
     (message) =>
       (!message.senderId || !blockedUserSet.has(message.senderId)) &&
-      !pendingUploadingMsgIds.has(message.id)
+      !pendingUploadingMsgIds.has(message.id) &&
+      (!message.clientMessageId || !pendingUploadingMsgIds.has(message.clientMessageId))
   );
   visibleMessagesRef.current = visibleMessages;
   const progressiveInitialCount = chatSearchQuery.trim() && searchMatchIds.length > 0 ? Math.max(80, localMessages.length) : 50;

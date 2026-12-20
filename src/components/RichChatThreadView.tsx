@@ -15,6 +15,7 @@ import type {
 
 export interface UnifiedChatMessage {
   id: string;
+  clientMessageId?: string;
   senderId?: string;
   from: 'me' | 'them' | 'system';
   senderName?: string;

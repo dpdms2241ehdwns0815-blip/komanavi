@@ -2,23 +2,23 @@ import { dedupeOneTimeSystemMessages } from '@/lib/localChatMerge';
 import { applyKakaoReinstallDmPolicy, getOrInitChatDeviceAnchorMs, type PolicyDmRoomMeta } from '@/lib/chatReinstallPolicy';
 import { collectNonAnonymousAuthorIds, mapMaskedCommentRow, mapMaskedPostRow, type AuthorProfileLookup, type MaskedCommentRowInput, type MaskedPostRowInput } from '@/lib/anonymousAuthorMask';
 import { RITSUMEI_SYLLABUS, type SyllabusCourseEntry } from '@/data/syllabus';
-import { formatChatBubbleTime } from '@/lib/chatTimestamp';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { OFFICIAL_BOARDS } from '@/data/constants';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getCurrentSemester } from '@/config/appMode';
 import { mapKomaDiscoveryProfile } from '@/lib/komaProfileMapper';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
-import { decodeRemoteChatBody, decodeRemoteCircleBadge } from '@/lib/chatMessageEnvelope';
+import { decodeRemoteCircleBadge } from '@/lib/chatMessageEnvelope';
 import { collapseConsecutiveTimetableCourses } from '@/lib/timetableSpan';
 import { sortMessagesChronologically } from '@/lib/threadSort';
 import { normalizeProvisionalStatus, normalizeVerificationTier } from '@/lib/freshmanAdmission';
 import { normalizeConveniencePushPrefs } from '@/types/komanavi';
-import type { BoardDirectoryItem, CampusName, ChatMessage, CourseCategory, DmThread, DmThreadMember, GradeLabel, KomaPhotoItem, KomaProfile, KomaPurposeBadge, KomaSpecs, NoticeItem, PlanCode, PostItem, TimetableCourse, UniversityName } from '@/types/komanavi';
+import type { BoardDirectoryItem, CampusName, CourseCategory, DmThread, DmThreadMember, GradeLabel, KomaPhotoItem, KomaProfile, KomaPurposeBadge, KomaSpecs, NoticeItem, PlanCode, PostItem, TimetableCourse, UniversityName } from '@/types/komanavi';
 import { fetchPublicUsersByIds } from '@/lib/komanavi/authProfileService';
 import type { RemoteUserAppPrefs } from '@/lib/komanavi/authProfileService';
 import { getUniversityId, getUniversityNameById, isMissingColumnPostgrestError } from '@/lib/komanavi/shared';
 import { listRemoteChatInvitations, acceptRemoteChatInvitation } from '@/lib/komanavi/dmChatService';
+import { DM_MESSAGE_SELECT, mapRemoteDmMessageRow } from '@/lib/komanavi/dmMessageRow';
 import { BASE_USER_PROFILE_SELECT, EXTENDED_USER_PROFILE_SELECT, VALID_KOMA_PURPOSE_BADGES } from '@/lib/komanavi/workspaceAndRealtimeTypes';
 import type { RemoteMyKomaProfile, RemoteUserRow, RemoteWorkspaceSnapshot } from '@/lib/komanavi/workspaceAndRealtimeTypes';
 
@@ -489,7 +489,7 @@ export async function fetchRemoteWorkspace(
       ? await Promise.all([
           supabase
             .from('messages')
-            .select('id, room_id, sender_id, body, created_at')
+            .select(DM_MESSAGE_SELECT)
             .in('room_id', roomIds)
             .order('created_at', { ascending: false })
             .limit(1000)
@@ -582,24 +582,10 @@ export async function fetchRemoteWorkspace(
         continue;
       }
     }
+    const message = mapRemoteDmMessageRow(m, userId);
+    if (!message) continue;
     const list = msgsByRoom.get(m.room_id) ?? [];
-    const decoded = decodeRemoteChatBody(m.body);
-    const isSystem = decoded.extra.from === 'system';
-    const resolvedFrom: ChatMessage['from'] = isSystem
-      ? 'system'
-      : m.sender_id === userId
-        ? 'me'
-        : 'them';
-    list.push({
-      id: m.id,
-      senderId: m.sender_id,
-      text: decoded.text,
-      ...decoded.extra,
-      from: resolvedFrom,
-      ...(isSystem ? {} : { deliveryStatus: 'sent' as const }),
-      time: formatChatBubbleTime(m.created_at),
-      createdAtIso: m.created_at,
-    });
+    list.push(message);
     msgsByRoom.set(m.room_id, list);
   }
 

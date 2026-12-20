@@ -362,7 +362,11 @@ export function RichChatThreadViewContent(props: RichChatThreadViewProps) {
     );
     setLocalMessages((prev) => {
       const incomingIds = new Set(normalized.map((m) => m.id));
-      const pendingLocal = prev.filter((m) => m.deliveryStatus === 'sending' && !incomingIds.has(m.id));
+      const incomingClientIds = new Set(normalized.map((m) => m.clientMessageId));
+      const pendingLocal = prev.filter((m) =>
+        m.deliveryStatus === 'sending' && !incomingIds.has(m.id) &&
+        (!m.clientMessageId || !incomingClientIds.has(m.clientMessageId))
+      );
       return pendingLocal.length > 0 ? [...normalized, ...pendingLocal] : normalized;
     });
   }, [props.messages, props.isOfficialNoticeChannel]);
@@ -516,6 +520,7 @@ export function RichChatThreadViewContent(props: RichChatThreadViewProps) {
       ...prev,
       {
         id: clientMsgId,
+        clientMessageId: clientMsgId,
         senderId: props.userId ?? undefined,
         from: 'me',
         text: clean,
@@ -530,6 +535,7 @@ export function RichChatThreadViewContent(props: RichChatThreadViewProps) {
     setReplyTarget(null);
     props.onSendMessage({
       id: clientMsgId,
+      clientMessageId: clientMsgId,
       from: 'me',
       text: clean,
       mediaType: 'text',

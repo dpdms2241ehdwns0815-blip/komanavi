@@ -66,7 +66,7 @@ export function RichChatMessageList({
 
         return (
           <RichChatMessageItem
-            key={m.id}
+            key={m.clientMessageId ?? m.id}
             m={m}
             absIdx={absIdx}
             dateLabel={dateLabel}

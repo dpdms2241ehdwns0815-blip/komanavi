@@ -478,6 +478,7 @@ export function MessagesThreadModal({
                     ? normalizeOfficialNoticeMessages(currentView.messages)
                     : currentView.messages).map((m, idx): UnifiedChatMessage => ({
                     id: m.id ?? `${currentView.id}_${idx}`,
+                    clientMessageId: m.clientMessageId,
                     senderId: m.senderId,
                     from: m.from,
                     text: m.text,
@@ -509,6 +510,7 @@ export function MessagesThreadModal({
                       ? (msg) =>
                           props.onRetryDmMessage?.(activeThread.id, {
                             id: msg.id,
+                            clientMessageId: msg.clientMessageId,
                             from: msg.from,
                             text: msg.text,
                             time: msg.time,
@@ -562,6 +564,7 @@ export function MessagesThreadModal({
                     if (!sendText) return false;
                     const extraPayload: Partial<ChatMessage> = {
                       ...(msg.id ? { id: msg.id } : {}),
+                      ...(msg.clientMessageId ? { clientMessageId: msg.clientMessageId } : {}),
                       mediaType: msg.mediaType,
                       mediaUrl: msg.mediaUrl,
                       ...(msg.mediaUrls ? { mediaUrls: msg.mediaUrls } : {}),

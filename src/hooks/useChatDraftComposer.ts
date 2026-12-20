@@ -74,7 +74,7 @@ export function useChatDraftComposer({
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const [tgAttachTab, setTgAttachTab] = useState<'gallery' | 'file' | 'location' | null>(null);
   const [tgStagedPhotos, setTgStagedPhotos] = useState<Array<{ id: string; file: File; previewUrl: string; width?: number; height?: number }>>([]);
-  const [localUploadingPhotos, setLocalUploadingPhotos] = useState<Array<{ id: string; previewUrl: string; previewUrls?: string[]; progress: number; width?: number; height?: number; caption?: string; pendingMessageId?: string }>>([]);
+  const [localUploadingPhotos, setLocalUploadingPhotos] = useState<Array<{ id: string; previewUrl: string; previewUrls?: string[]; progress: number; width?: number; height?: number; caption?: string }>>([]);
   const mountedRef = useRef(true);
   const activeTgBlobUrlsRef = useRef<Set<string>>(new Set());
 
@@ -289,7 +289,8 @@ export function useChatDraftComposer({
     const item = pendingPhoto;
     const qMode = pendingQualityMode;
     const replySnapshot = replyTarget;
-    const uploadId = `opt_p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const clientMsgId = generateClientMessageUuid();
+    const uploadId = clientMsgId;
     setPhotoUploadError(null);
     setPendingPhoto(null);
     setReplyTarget(null);
@@ -326,11 +327,11 @@ export function useChatDraftComposer({
         notifyChatToast(msg);
         return;
       }
-      const clientMsgId = generateClientMessageUuid();
       handedOff = true;
       await finalizeChatPhotoUploadProgress({
         sendPromise: onSendMessageRef.current({
           id: clientMsgId,
+          clientMessageId: clientMsgId,
           from: 'me',
           text: `[写真] ${item.file.name || '写真'}`,
           mediaType: 'image',
@@ -351,7 +352,7 @@ export function useChatDraftComposer({
           setLocalUploadingPhotos((prev) =>
             prev.map((p) =>
               p.id === uploadId
-                ? { ...p, pendingMessageId: clientMsgId, progress: Math.max(p.progress, CHAT_DISPATCH_PHASE_PCT) }
+                ? { ...p, progress: Math.max(p.progress, CHAT_DISPATCH_PHASE_PCT) }
                 : p
             )
           );
@@ -432,15 +433,16 @@ export function useChatDraftComposer({
   };
 
   const sendTgPhotoBatch = async (
-    rawBatch: Array<{ id: string; file: File; previewUrl: string; width?: number; height?: number }>
+    rawBatch: Array<{ file: File; previewUrl: string; width?: number; height?: number }>,
+    caption = tgCaption
   ) => {
     if (rawBatch.length === 0 || uploading) return;
-    const batch = [...rawBatch];
-    const captionTrim = tgCaption.trim();
+    const batch = rawBatch.map((item) => ({ ...item, id: generateClientMessageUuid() }));
+    const captionTrim = caption.trim();
     const qMode = pendingQualityMode;
     const replySnapshot = replyTarget;
     const bundlePhotos = groupStagedPhotos && batch.length >= 2;
-    const bundleUploadId = `opt_album_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const bundleUploadId = generateClientMessageUuid();
     setTgStagedUploadError(null);
     setTgStagedPhotos([]);
     setTgCaption('');
@@ -568,10 +570,11 @@ export function useChatDraftComposer({
       }
 
       if (bundlePhotos && uploaded.length >= 2) {
-        const clientMsgId = generateClientMessageUuid();
+        const clientMsgId = bundleUploadId;
         await finalizeChatPhotoUploadProgress({
           sendPromise: onSendMessageRef.current({
             id: clientMsgId,
+            clientMessageId: clientMsgId,
             from: 'me',
             text: captionTrim || `[写真 ${uploaded.length}枚]`,
             mediaType: 'image',
@@ -593,7 +596,7 @@ export function useChatDraftComposer({
             setLocalUploadingPhotos((prev) =>
               prev.map((p) =>
                 p.id === bundleUploadId
-                  ? { ...p, pendingMessageId: clientMsgId, progress: Math.max(p.progress, CHAT_DISPATCH_PHASE_PCT) }
+                  ? { ...p, progress: Math.max(p.progress, CHAT_DISPATCH_PHASE_PCT) }
                   : p
               )
             );
@@ -612,11 +615,12 @@ export function useChatDraftComposer({
       } else {
         await Promise.all(
           uploaded.map((u, idx) => {
-            const clientMsgId = generateClientMessageUuid();
             const targetUploadId = bundlePhotos ? bundleUploadId : u.uploadId;
+            const clientMsgId = targetUploadId;
             return finalizeChatPhotoUploadProgress({
               sendPromise: onSendMessageRef.current({
                 id: clientMsgId,
+                clientMessageId: clientMsgId,
                 from: 'me',
                 text: idx === 0 && captionTrim ? captionTrim : `[写真] ${u.fileName}`,
                 mediaType: 'image',
@@ -637,7 +641,7 @@ export function useChatDraftComposer({
                 setLocalUploadingPhotos((prev) =>
                   prev.map((p) =>
                     p.id === targetUploadId
-                      ? { ...p, pendingMessageId: clientMsgId, progress: Math.max(p.progress, CHAT_DISPATCH_PHASE_PCT) }
+                      ? { ...p, progress: Math.max(p.progress, CHAT_DISPATCH_PHASE_PCT) }
                       : p
                   )
                 );
@@ -676,6 +680,10 @@ export function useChatDraftComposer({
     e.target.value = '';
     if (!file) return;
     const detectedType = inferChatMediaTypeFromFile(file);
+    if (detectedType === 'image') {
+      if (!uploading) await sendTgPhotoBatch([{ file, previewUrl: URL.createObjectURL(file) }], '');
+      return;
+    }
     setUploading(true);
     const targetThreadId = await resolveUploadThreadId();
     const up = await uploadChatMediaFile({
@@ -699,17 +707,10 @@ export function useChatDraftComposer({
     });
     props.onSendMessage({
       from: 'me',
-      text:
-        detectedType === 'image'
-          ? `[写真] ${file.name}`
-          : detectedType === 'video'
-            ? `[動画] ${file.name}`
-            : detectedType === 'audio'
-              ? `[音声] ${file.name}`
-              : `[ファイル] ${file.name}`,
+      text: detectedType === 'video' ? `[動画] ${file.name}`
+        : detectedType === 'audio' ? `[音声] ${file.name}` : `[ファイル] ${file.name}`,
       mediaType: detectedType,
       mediaUrl: up.path,
-      ...(detectedType === 'image' ? { mediaWidth: up.width, mediaHeight: up.height } : {}),
       fileName: file.name,
       fileSize: up.size,
       mimeType: file.type || 'application/octet-stream',

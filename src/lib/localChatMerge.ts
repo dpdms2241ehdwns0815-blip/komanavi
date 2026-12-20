@@ -111,31 +111,47 @@ export function dedupeOneTimeSystemMessages<
 }
 
 /**
+ * Merges message updates by database ID or by the ID assigned before dispatch.
+ */
+export function mergeChatMessagesById<T extends { id?: string; clientMessageId?: string; deliveryStatus?: string }>(
+  previous: readonly T[], incoming: readonly T[]
+): T[] {
+  const messages: Array<T | undefined> = [];
+  const byId = new Map<string, number>();
+  const byClientId = new Map<string, number>();
+  const put = (message: T) => {
+    const idIndex = message.id ? byId.get(message.id) : undefined;
+    const clientIndex = message.clientMessageId ? byClientId.get(message.clientMessageId) : undefined;
+    const index = clientIndex ?? idIndex ?? messages.length;
+    const existing = messages[index];
+    if (clientIndex !== undefined && existing?.deliveryStatus === 'sent' &&
+      (message.deliveryStatus === 'sending' || message.deliveryStatus === 'failed')) return;
+    const sameId = idIndex === undefined ? undefined : messages[idIndex];
+    if (idIndex !== undefined && idIndex !== index) messages[idIndex] = undefined;
+    if (existing?.id && existing.id !== message.id) byId.delete(existing.id);
+    const merged = existing || sameId ? { ...existing, ...sameId, ...message } : message;
+    messages[index] = merged;
+    if (merged.id) byId.set(merged.id, index);
+    if (merged.clientMessageId) byClientId.set(merged.clientMessageId, index);
+  };
+  for (const message of previous) put(message);
+  for (const message of incoming) put(message);
+  return messages.filter((message): message is T => Boolean(message));
+}
+
+/**
  * Keeps chronological order, deduplicates by `id` (and by composite fingerprint for
  * keyless legacy/seeded messages), and prefers authoritative incoming fields while
  * preserving local-only optimistic/failed messages.
  */
 export function mergeCachedMessageList<
-  T extends { id?: string; createdAtIso?: string | null; deliveryStatus?: string }
+  T extends { id?: string; clientMessageId?: string; createdAtIso?: string | null; deliveryStatus?: string }
 >(cached: readonly T[], incoming: readonly T[], maxMessages = 300): T[] {
   if (cached.length === 0 && incoming.length === 0) return [];
-  const byId = new Map<string, T>();
   const keylessByKey = new Map<string, T>();
-  for (const msg of cached) {
-    if (!msg) continue;
-    if (typeof msg.id === 'string' && msg.id) {
-      byId.set(msg.id, msg);
-    } else {
-      const fp = keylessMessageFingerprint(msg as unknown as Record<string, unknown>);
-      keylessByKey.set(fp, msg);
-    }
-  }
-  for (const msg of incoming) {
-    if (!msg) continue;
-    if (typeof msg.id === 'string' && msg.id) {
-      const prev = byId.get(msg.id);
-      byId.set(msg.id, prev ? { ...prev, ...msg } : msg);
-    } else {
+  const hasId = (msg: T) => Boolean(msg?.id || msg?.clientMessageId);
+  for (const msg of [...cached, ...incoming]) {
+    if (msg && !hasId(msg)) {
       const fp = keylessMessageFingerprint(msg as unknown as Record<string, unknown>);
       const prev = keylessByKey.get(fp);
       keylessByKey.set(fp, prev ? { ...prev, ...msg } : msg);
@@ -143,7 +159,7 @@ export function mergeCachedMessageList<
   }
   const sorted = dedupeOneTimeSystemMessages(
     sortByIsoPreservingOrder([
-      ...Array.from(byId.values()),
+      ...mergeChatMessagesById(cached.filter(hasId), incoming.filter(hasId)),
       ...Array.from(keylessByKey.values()),
     ]) as Array<T & { from?: string; msgType?: string; sysKind?: string; systemKind?: string; text?: string }>
   ) as T[];
@@ -151,7 +167,7 @@ export function mergeCachedMessageList<
 }
 
 export function mergeCachedThreadCollections<
-  M extends { id?: string; createdAtIso?: string | null; deliveryStatus?: string },
+  M extends { id?: string; clientMessageId?: string; createdAtIso?: string | null; deliveryStatus?: string },
   T extends { id: string; messages: M[] }
 >(cached: readonly T[], incoming: readonly T[], maxMessagesPerThread = 300): T[] {
   const byId = new Map<string, T>();

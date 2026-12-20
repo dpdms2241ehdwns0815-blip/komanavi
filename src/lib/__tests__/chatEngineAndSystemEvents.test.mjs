@@ -172,7 +172,9 @@ test('DM, KomaTomo, Open Chat, and Supabase SQL wire realtime, remote system eve
   const workspaceSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceService.ts'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceAndRealtimeService.ts'), 'utf8');
   const dmChatSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/dmChatService.ts'), 'utf8');
   assert.ok(komanaviSvcSrc.includes("export * from '@/lib/komanavi/workspaceAndRealtimeService'"));
-  assert.ok(workspaceSvcSrc.includes("decoded.extra.from === 'system'"));
+  const dmMessageRowSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/dmMessageRow.ts'), 'utf8');
+  assert.ok(workspaceSvcSrc.includes('mapRemoteDmMessageRow(m, userId)'));
+  assert.ok(dmMessageRowSrc.includes("decoded.extra.from === 'system'"));
   assert.ok(komanaviSvcSrc.includes("export * from '@/lib/komanavi/dmChatService'"));
   assert.ok(dmChatSvcSrc.includes("params.roomType === 'friend' ? 'dm' : 'circle'"));
   assert.ok(dmChatSvcSrc.includes('sendRemoteDmSystemEvent'));

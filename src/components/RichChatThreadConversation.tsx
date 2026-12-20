@@ -42,7 +42,6 @@ interface RichChatThreadConversationState {
     width?: number;
     height?: number;
     caption?: string;
-    pendingMessageId?: string;
   }>;
   partnerTyping: boolean;
   scrollThreadToBottom: (behavior?: ScrollBehavior) => void;
