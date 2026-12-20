@@ -8,6 +8,7 @@ import { AppIcon } from '@/components/AppIcon';
 import { CachedNextImage } from '@/components/CachedImage';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { UserAvatar } from '@/components/UserAvatar';
 import { ScheduleFormFields } from '@/components/koma/ScheduleFormFields';
 import { resolveKomaMemberAvatar } from '@/components/koma/komaShared';
@@ -151,7 +152,7 @@ export function ClubDetailView({
   };
 
   return (
-    <div className="absolute inset-0 z-50 w-full max-w-full overflow-x-hidden bg-[#FFFFFF] flex flex-col anim-slide">
+    <div className="absolute inset-0 z-50 w-full max-w-full overflow-x-hidden bg-[var(--kn-bg)] flex flex-col anim-slide">
       <div
         ref={detailPull.containerRef}
         {...detailPull.handlers}
@@ -170,39 +171,43 @@ export function ClubDetailView({
           className={`relative z-10 flex-1 min-h-0 flex flex-col ${detailPull.contentClassName}`}
         >
       {/* Top Sticky Navigation Bar */}
-      <header className="px-3.5 sm:px-4 pt-[max(0.75rem,var(--sat))] pb-3 border-b border-[#F2F4F6] bg-[#FFFFFF] flex items-center justify-between gap-2 shrink-0">
+      <header className="px-4 pt-[max(0.75rem,var(--sat))] pb-3 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBack}
             aria-label="一覧へ戻る"
-            className="w-8 h-8 rounded-full bg-surface-subtle text-ink-primary flex items-center justify-center shrink-0 smooth-tap"
+            className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
           >
-            <AppIcon name="chevronLeft" className="w-4 h-4" />
+            <span className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center">
+              <AppIcon name="chevronLeft" className="w-4 h-4" />
+            </span>
           </button>
-          <span className="text-[14px] font-bold text-ink-primary leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">募集詳細</span>
+          <span className="text-[15px] font-bold text-[var(--kn-text-primary)] leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">募集詳細</span>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           {canShare && onShareClub && (
             <button
               type="button"
               onClick={onShareClub}
               aria-label="グループを共有"
-              className="w-8 h-8 rounded-full bg-surface-subtle text-ink-primary flex items-center justify-center smooth-tap"
+              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
             >
-              <AppIcon name="externalLink" className="w-4 h-4" />
+              <span className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center">
+                <AppIcon name="externalLink" className="w-4 h-4" />
+              </span>
             </button>
           )}
           {room.joined && isManager && (
             <button
               type="button"
               onClick={onOpenManager}
-              className="relative px-3 py-1.5 kn-control bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold smooth-tap"
+              className="relative min-h-[36px] px-3.5 py-1.5 kn-control bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[12px] font-bold whitespace-nowrap shrink-0 kn-press smooth-tap"
             >
               <span>管理</span>
               {(room.pendingRequests?.length ?? 0) > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#F04452] ring-2 ring-[#FFFFFF]" />
+                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[var(--kn-status-danger)] ring-2 ring-[var(--kn-surface)]" />
               )}
             </button>
           )}
@@ -211,16 +216,18 @@ export function ClubDetailView({
               type="button"
               onClick={() => setConfirmReportOpen(true)}
               aria-label="募集を通報"
-              className="w-8 h-8 rounded-full bg-surface-subtle text-[#D22030] flex items-center justify-center smooth-tap"
+              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
             >
-              <AppIcon name="alert" className="w-4 h-4" />
+              <span className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-status-danger)] flex items-center justify-center">
+                <AppIcon name="alert" className="w-4 h-4" />
+              </span>
             </button>
           )}
           {room.joined && !isManager && (
             <button
               type="button"
               onClick={onLeaveClub}
-              className="px-2.5 py-1.5 kn-control bg-[var(--kn-surface-subtle)] border border-line-subtle text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-ink-primary"
+              className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 transition-colors kn-press smooth-tap"
             >
               退出
             </button>
@@ -233,11 +240,11 @@ export function ClubDetailView({
         ref={detailScrollRef}
         className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-24"
       >
-        <div className="divide-y divide-[#F2F4F6]">
+        <div className="space-y-2.5">
           {/* Section 1: Header · Intro · Activity Location/Time */}
-          <section className="kn-club-profile px-5 pt-3 pb-5 space-y-4">
+          <section className="kn-club-profile bg-[var(--kn-surface)] px-4 pt-4 pb-5 space-y-4">
             <div className="flex items-start gap-3">
-              <div className="relative w-16 h-16 rounded-2xl bg-surface-subtle border border-line-subtle overflow-hidden shrink-0 flex items-center justify-center">
+              <div className="relative w-16 h-16 rounded-2xl bg-[var(--kn-surface-subtle)] overflow-hidden shrink-0 flex items-center justify-center">
                 {room.coverImageUrl ? (
                   <CachedNextImage
                     src={room.coverImageUrl}
@@ -256,7 +263,7 @@ export function ClubDetailView({
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <h1 className="kn-readable text-[20px] font-bold text-ink-primary leading-snug break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">{room.title}</h1>
+                  <h1 className="kn-readable kn-h1 leading-snug break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">{room.title}</h1>
                   {room.circleBadge?.label && (
                     <span className={`${getCircleBadgeClass(room.circleBadge.tone)} px-2 py-0.5 kn-tag shrink-0`}>
                       {room.circleBadge.label}
@@ -264,7 +271,7 @@ export function ClubDetailView({
                   )}
 
                 </div>
-                <div className="text-[12px] text-[var(--kn-text-muted)] mt-0.5 font-medium break-words [word-break:normal] leading-snug">
+                <div className="font-num tabular-nums text-[12px] text-[var(--kn-text-muted)] mt-0.5 font-medium break-words [word-break:normal] leading-snug">
                   {room.universityName} · {memberCount}名参加中
                   {!room.isUnlimited && room.maxMembers > 0 ? ` / 定員${room.maxMembers}名` : ''}
                 </div>
@@ -272,15 +279,15 @@ export function ClubDetailView({
             </div>
 
             <div className="flex gap-3 items-center">
-              <strong className={closed || remaining === 0 ? 'text-ink-secondary' : 'text-brand'}>{status}</strong>
+              <strong className={`font-num tabular-nums ${closed || remaining === 0 ? 'text-[var(--kn-text-secondary)]' : 'text-[var(--kn-brand)]'}`}>{status}</strong>
               {limited && <progress className="kn-capacity" value={Math.min(memberCount, room.maxMembers)} max={room.maxMembers} aria-label="参加人数" />}
-              <span className="text-sm text-ink-secondary">{room.joinApprovalRequired ? '承認制' : '自由参加'}</span>
+              <span className="text-[13px] text-[var(--kn-text-secondary)] shrink-0">{room.joinApprovalRequired ? '承認制' : '自由参加'}</span>
             </div>
-            <p className="kn-readable text-[15px] text-ink-primary leading-[1.75] whitespace-pre-line break-words [overflow-wrap:anywhere] [word-break:normal]">
+            <p className="kn-readable text-[15px] text-[var(--kn-text-primary)] leading-[1.75] whitespace-pre-line break-words [overflow-wrap:anywhere] [word-break:normal]">
               {room.description}
             </p>
 
-            <div className="kn-club-facts space-y-3 text-[14px] text-ink-primary">
+            <div className="kn-club-facts !bg-[var(--kn-surface-subtle)] space-y-3 text-[14px] text-[var(--kn-text-primary)]">
               <div className="flex items-start gap-2 min-w-0">
                 <AppIcon name="pin" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0 mt-0.5" />
                 <span className="break-words [overflow-wrap:anywhere] [word-break:normal] leading-snug min-w-0">活動場所：{room.campusSpot || 'キャンパス内'}</span>
@@ -302,20 +309,20 @@ export function ClubDetailView({
             </div>
 
             <div className="flex items-center justify-between gap-2 pt-0.5">
-              <span className="px-2.5 py-1 rounded-lg bg-surface-subtle text-[11px] font-semibold text-ink-secondary">
+              <span className="px-2.5 py-1 kn-tag crayon-neutral-badge">
                 {room.category}
               </span>
-              <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
+              <span className="font-num tabular-nums text-[12px] text-[var(--kn-text-muted)]">
                 日程 {schedules.length} · 関心 {interestCount}
               </span>
             </div>
 
             {room.pinnedAnnouncement && (
-              <div className="p-3 rounded-2xl bg-[var(--kn-surface)] border border-line-subtle flex items-start gap-2">
-                <AppIcon name="bell" className="w-4 h-4 text-ink-primary shrink-0 mt-0.5" />
+              <div className="p-3.5 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] flex items-start gap-2">
+                <AppIcon name="bell" className="w-4 h-4 text-[var(--kn-text-primary)] shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <div className="text-[11px] font-bold text-[var(--kn-text-muted)]">お知らせ</div>
-                  <p className="text-[12px] font-medium text-ink-primary leading-relaxed mt-0.5 break-words">
+                  <p className="text-[12px] font-medium text-[var(--kn-text-primary)] leading-relaxed mt-0.5 break-words">
                     {room.pinnedAnnouncement}
                   </p>
                 </div>
@@ -324,16 +331,16 @@ export function ClubDetailView({
           </section>
 
           {/* Section 2: Members */}
-          <section className="p-4 space-y-3">
+          <section className="bg-[var(--kn-surface)] px-4 py-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[15px] font-bold text-ink-primary">
-                メンバー <span className="font-num text-[var(--kn-text-muted)] ml-0.5">{members.length}</span>
+              <h2 className="kn-title">
+                メンバー <span className="font-num tabular-nums text-[var(--kn-text-muted)] ml-0.5">{members.length}</span>
               </h2>
               {room.joined && isManager && (
                 <button
                   type="button"
                   onClick={onOpenManager}
-                  className="text-[11px] font-semibold text-ink-secondary hover:text-ink-primary shrink-0"
+                  className="min-h-[36px] inline-flex items-center px-1.5 -mr-1.5 text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 kn-press"
                 >
                   メンバー管理 ›
                 </button>
@@ -355,12 +362,12 @@ export function ClubDetailView({
                     type="button"
                     disabled={!onOpenMemberProfile || !m.id}
                     onClick={() => onOpenMemberProfile?.(m.id, m.name)}
-                    className="w-full flex items-start gap-2.5 text-left rounded-xl p-1 -m-1 hover:bg-[var(--kn-surface-subtle)] disabled:hover:bg-transparent transition-colors"
+                    className="w-full min-h-[44px] flex items-start gap-2.5 text-left rounded-[var(--kn-radius-xs)] p-1.5 -mx-1.5 hover:bg-[var(--kn-surface-subtle)] disabled:hover:bg-transparent transition-colors kn-press"
                   >
                     <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={av.photoUrl} sizeClass="w-9 h-9 mt-0.5" />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[13px] font-bold text-ink-primary truncate">{m.name}</span>
+                        <span className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">{m.name}</span>
                         <span className="text-[11px] text-[var(--kn-text-muted)] truncate">{m.campusMeta}</span>
                         {m.role === 'manager' && (
                           <span className="px-1.5 py-[1px] rounded bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0">
@@ -374,7 +381,7 @@ export function ClubDetailView({
                         )}
                       </div>
                       {m.intro && (
-                        <p className="text-[12px] text-ink-secondary line-clamp-1 mt-0.5">{m.intro}</p>
+                        <p className="text-[12px] text-[var(--kn-text-secondary)] line-clamp-1 mt-0.5">{m.intro}</p>
                       )}
                     </div>
                   </button>
@@ -385,24 +392,24 @@ export function ClubDetailView({
               <button
                 type="button"
                 onClick={() => setAllMembersOpen(true)}
-                className="w-full py-2.5 rounded-xl bg-surface-subtle text-[12px] font-bold text-ink-primary hover:bg-[#E5E8EB] smooth-tap"
+                className="w-full min-h-[40px] py-2.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-bold text-[var(--kn-text-primary)] transition-colors kn-press smooth-tap"
               >
-                すべて見る ({members.length}名) ›
+                すべて見る (<span className="font-num tabular-nums">{members.length}</span>名) ›
               </button>
             )}
           </section>
 
           {/* Section 3: Schedules & Meetups */}
-          <section className="p-4 space-y-3">
+          <section className="bg-[var(--kn-surface)] px-4 py-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[15px] font-bold text-ink-primary">
-                日程・集合予定 <span className="font-num text-[var(--kn-text-muted)] ml-0.5">{schedules.length}</span>
+              <h2 className="kn-title">
+                日程・集合予定 <span className="font-num tabular-nums text-[var(--kn-text-muted)] ml-0.5">{schedules.length}</span>
               </h2>
               {room.joined && (
                 <button
                   type="button"
                   onClick={() => setCreateScheduleOpen(true)}
-                  className="px-3 py-1 kn-control bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold shrink-0 smooth-tap"
+                  className="min-h-[36px] px-3.5 py-1.5 kn-control bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[12px] font-bold whitespace-nowrap shrink-0 kn-press smooth-tap"
                 >
                   ＋ 日程を作る
                 </button>
@@ -410,9 +417,12 @@ export function ClubDetailView({
             </div>
 
             {schedules.length === 0 ? (
-              <div className="p-4 rounded-2xl bg-[var(--kn-surface)] border border-line-subtle text-center">
-                <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">まだ予定がありません</div>
-              </div>
+              <EmptyStateCard
+                icon="calendar"
+                title="まだ予定がありません"
+                borderless
+                className="py-6 bg-[var(--kn-surface-subtle)]"
+              />
             ) : (
               <div className="space-y-2.5">
                 {schedules.map((sch: ClubMeetupSchedule) => {
@@ -422,36 +432,36 @@ export function ClubDetailView({
                   return (
                     <div
                       key={sch.id}
-                      className="p-3 rounded-2xl bg-[var(--kn-surface)] border border-line-subtle flex items-center gap-3"
+                      className="p-3.5 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] flex items-center gap-3"
                     >
-                      <div className="w-12 py-1.5 rounded-xl bg-[#FFFFFF] border border-line-subtle text-center shrink-0">
+                      <div className="w-12 py-1.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface)] text-center shrink-0">
                         <div className="text-[11px] font-bold text-[var(--kn-text-muted)]">{sch.dateMonth}</div>
-                        <div className="font-num text-[15px] font-extrabold text-ink-primary leading-tight">
+                        <div className="font-num tabular-nums text-[15px] font-extrabold text-[var(--kn-text-primary)] leading-tight">
                           {sch.dateDay}
                         </div>
                         <div className="text-[11px] font-semibold text-[var(--kn-text-muted)]">{sch.dateWeekday}</div>
                       </div>
                       <div className="flex-1 min-w-0 space-y-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-[13px] font-bold text-ink-primary truncate">{sch.title}</span>
+                          <span className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">{sch.title}</span>
                         </div>
                         <div className="text-[11px] text-[var(--kn-text-muted)] flex items-center gap-2 flex-wrap">
                           <span>{sch.timeLabel}</span>
                           <span>·</span>
                           <span className="truncate">{sch.location}</span>
                           <span>·</span>
-                          <span className="font-num font-semibold text-ink-primary">
+                          <span className="font-num tabular-nums font-semibold text-[var(--kn-text-primary)]">
                             {sch.participants.length}/{sch.maxParticipants}名
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5 pt-0.5">
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                            className={`px-2 py-0.5 kn-tag ${
                               isEnded
-                                ? 'bg-[#E5E8EB] text-ink-secondary'
+                                ? 'bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)]'
                                 : isFull
-                                  ? 'bg-surface-subtle text-[var(--kn-text-muted)]'
-                                  : 'bg-[#FFFFFF] border border-line-subtle text-ink-primary'
+                                  ? 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)]'
+                                  : 'crayon-blue-badge'
                             }`}
                           >
                             {isEnded ? '終了' : isFull ? '満員' : '参加募集中'}
@@ -460,7 +470,7 @@ export function ClubDetailView({
                             <button
                               type="button"
                               onClick={() => onToggleEndSchedule(sch.id)}
-                              className="text-[11px] font-semibold text-[var(--kn-text-muted)] underline hover:text-ink-primary"
+                              className="min-h-[36px] inline-flex items-center px-1.5 text-[11px] font-semibold text-[var(--kn-text-muted)] underline hover:text-[var(--kn-text-primary)] kn-press"
                             >
                               {isEnded ? '再開' : '終了にする'}
                             </button>
@@ -472,10 +482,10 @@ export function ClubDetailView({
                           type="button"
                           disabled={isFull}
                           onClick={() => onToggleJoinSchedule(sch.id)}
-                          className={`px-3 py-1.5 kn-control text-[11px] font-bold shrink-0 disabled:opacity-40 smooth-tap ${
+                          className={`min-h-[36px] px-3.5 py-1.5 kn-control text-[12px] font-bold whitespace-nowrap shrink-0 disabled:opacity-40 kn-press smooth-tap ${
                             isJoinedSch
-                              ? 'bg-[#FFFFFF] border border-[#191F28] text-ink-primary'
-                              : 'bg-[#191F28] text-[#FFFFFF]'
+                              ? 'bg-[var(--kn-surface)] border border-[var(--kn-text-primary)] text-[var(--kn-text-primary)]'
+                              : 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           }`}
                         >
                           {isJoinedSch ? '参加中' : '参加'}
@@ -493,34 +503,34 @@ export function ClubDetailView({
       </div>
 
       {/* Fixed Bottom Action Bar */}
-      <div className="p-3.5 border-t border-line-subtle bg-[#FFFFFF] flex items-center gap-3 shrink-0 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))]">
+      <div className="px-4 py-3 border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] flex items-center gap-3 shrink-0 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
         <button
           type="button"
           onClick={onToggleInterest}
           aria-label="お気に入りに追加"
-          className={`px-3 py-2.5 rounded-2xl border flex flex-col items-center justify-center min-w-[56px] shrink-0 smooth-tap ${
+          className={`px-3 py-2 rounded-[var(--kn-radius-md)] border flex flex-col items-center justify-center min-w-[56px] min-h-[48px] shrink-0 transition-colors kn-press smooth-tap ${
             room.interestedByMe
-              ? 'bg-[var(--kn-surface)] border-[#191F28] text-ink-primary'
-              : 'bg-[var(--kn-surface)] border-line-subtle text-[var(--kn-text-muted)]'
+              ? 'bg-[var(--kn-surface-subtle)] border-[var(--kn-text-primary)] text-[var(--kn-text-primary)]'
+              : 'bg-[var(--kn-surface-subtle)] border-transparent text-[var(--kn-text-muted)]'
           }`}
         >
           <AppIcon name="bookmark" className="w-4 h-4" />
-          <span className="font-num text-[11px] font-bold mt-0.5">{interestCount}</span>
+          <span className="font-num tabular-nums text-[11px] font-bold mt-0.5">{interestCount}</span>
         </button>
 
         {room.joined ? (
           <button
             type="button"
             onClick={onOpenChat}
-            className="flex-1 min-w-0 py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-sm truncate smooth-tap"
+            className="flex-1 min-w-0 min-h-[48px] py-3.5 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-[var(--kn-shadow-xs)] truncate kn-press smooth-tap"
           >
-            グループトークへ ({room.messages.length})
+            グループトークへ (<span className="font-num tabular-nums">{room.messages.length}</span>)
           </button>
         ) : closed || remaining === 0 ? (
           <button
             type="button"
             disabled
-            className="flex-1 min-w-0 py-3.5 rounded-2xl bg-surface-subtle text-[var(--kn-text-muted)] text-[13px] font-bold"
+            className="flex-1 min-w-0 min-h-[48px] py-3.5 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)] text-[13px] font-bold"
           >
             {status}
           </button>
@@ -528,7 +538,7 @@ export function ClubDetailView({
           <button
             type="button"
             disabled
-            className="flex-1 min-w-0 py-3.5 rounded-2xl bg-surface-subtle border border-line-subtle text-ink-secondary text-[13px] font-bold"
+            className="flex-1 min-w-0 min-h-[48px] py-3.5 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[13px] font-bold"
           >
             参加申請中（承認待ち）
           </button>
@@ -536,7 +546,7 @@ export function ClubDetailView({
           <button
             type="button"
             onClick={() => setConfirmJoinOpen(true)}
-            className="flex-1 min-w-0 py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-sm smooth-tap"
+            className="flex-1 min-w-0 min-h-[48px] py-3.5 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold shadow-[var(--kn-shadow-xs)] kn-press smooth-tap"
           >
             {room.joinApprovalRequired ? '参加を申請する' : '参加する'}
           </button>
@@ -574,27 +584,31 @@ export function ClubDetailView({
       {allMembersOpen && (
         <ModalPortal>
           <div ref={membersSheet.overlayRef} className={getExpandableSheetOverlayClass(membersSheet.isFullscreen, 'z-[60]')}>
-            <div onClick={membersSheet.animateClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
+            <div onClick={membersSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
             <div
               ref={membersSheet.sheetRef}
               {...membersSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(membersSheet.isFullscreen, membersSheet.hasSheetInteracted, 'h-[74dvh]')} bg-[#FFFFFF] shadow-2xl`}
+              className={`${getExpandableSheetFrameClass(membersSheet.isFullscreen, membersSheet.hasSheetInteracted, 'h-[74dvh]')} bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sheet)]`}
             >
               <div
                 ref={membersSheet.headerDragZoneRef}
                 {...membersSheet.headerHandlers}
-                className="px-5 pt-2.5 pb-3 border-b border-line-subtle shrink-0 cursor-grab active:cursor-grabbing select-none"
+                className="px-4 pt-2.5 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
               >
                 <SheetGrabberBar grabberProps={membersSheet.grabberProps} isFullscreen={membersSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-[15px] font-bold text-ink-primary">メンバー ({members.length}名)</h3>
+                  <h3 className="kn-title">
+                    メンバー (<span className="font-num tabular-nums">{members.length}</span>名)
+                  </h3>
                   <button
                     type="button"
                     aria-label="閉じる"
                     onClick={membersSheet.animateClose}
-                    className="w-8 h-8 rounded-full bg-surface-subtle text-[12px] text-ink-secondary flex items-center justify-center smooth-tap"
+                    className="w-9 h-9 -mr-1 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
                   >
-                    ✕
+                    <span className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[12px] text-[var(--kn-text-secondary)] flex items-center justify-center">
+                      ✕
+                    </span>
                   </button>
                 </div>
               </div>
@@ -620,12 +634,12 @@ export function ClubDetailView({
                         membersSheet.animateClose();
                         onOpenMemberProfile?.(m.id, m.name);
                       }}
-                      className="w-full flex items-start gap-2.5 text-left rounded-xl p-1 -m-1 hover:bg-[var(--kn-surface-subtle)] disabled:hover:bg-transparent transition-colors"
+                      className="w-full min-h-[44px] flex items-start gap-2.5 text-left rounded-[var(--kn-radius-xs)] p-1.5 -mx-1.5 hover:bg-[var(--kn-surface-subtle)] disabled:hover:bg-transparent transition-colors kn-press"
                     >
                       <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={av.photoUrl} sizeClass="w-9 h-9" />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-[13px] font-bold text-ink-primary">{m.name}</span>
+                          <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">{m.name}</span>
                           <span className="text-[11px] text-[var(--kn-text-muted)]">{m.campusMeta}</span>
                           {m.role === 'manager' && (
                             <span className="px-1.5 py-[1px] rounded bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold">
@@ -638,7 +652,7 @@ export function ClubDetailView({
                             </span>
                           )}
                         </div>
-                        {m.intro && <p className="text-[12px] text-ink-secondary mt-0.5">{m.intro}</p>}
+                        {m.intro && <p className="text-[12px] text-[var(--kn-text-secondary)] mt-0.5">{m.intro}</p>}
                       </div>
                     </button>
                   );
@@ -653,35 +667,37 @@ export function ClubDetailView({
       {createScheduleOpen && (
         <ModalPortal>
           <div ref={scheduleSheet.overlayRef} className={getExpandableSheetOverlayClass(scheduleSheet.isFullscreen, 'z-[60]')}>
-            <div onClick={scheduleSheet.animateClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
+            <div onClick={scheduleSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
             <div
               ref={scheduleSheet.sheetRef}
               {...scheduleSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(scheduleSheet.isFullscreen, scheduleSheet.hasSheetInteracted, 'h-[76dvh]')} bg-[#FFFFFF] shadow-2xl`}
+              className={`${getExpandableSheetFrameClass(scheduleSheet.isFullscreen, scheduleSheet.hasSheetInteracted, 'h-[76dvh]')} bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sheet)]`}
             >
               <div
                 ref={scheduleSheet.headerDragZoneRef}
                 {...scheduleSheet.headerHandlers}
-                className="px-5 pt-2.5 pb-3 border-b border-line-subtle shrink-0 cursor-grab active:cursor-grabbing select-none"
+                className="px-4 pt-2.5 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
               >
                 <SheetGrabberBar grabberProps={scheduleSheet.grabberProps} isFullscreen={scheduleSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-[15px] font-bold text-ink-primary">日程・集合予定を作る</h3>
+                  <h3 className="kn-title">日程・集合予定を作る</h3>
                   <button
                     type="button"
                     aria-label="閉じる"
                     onClick={scheduleSheet.animateClose}
-                    className="w-8 h-8 rounded-full bg-surface-subtle text-[12px] text-ink-secondary flex items-center justify-center smooth-tap"
+                    className="w-9 h-9 -mr-1 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
                   >
-                    ✕
+                    <span className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[12px] text-[var(--kn-text-secondary)] flex items-center justify-center">
+                      ✕
+                    </span>
                   </button>
                 </div>
               </div>
               <div
                 ref={scheduleSheet.scrollRef}
-                className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-5 pb-[calc(1.25rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] space-y-3"
+                className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 pb-[calc(1.25rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] space-y-3.5"
               >
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)]">
                   {([
                     { id: 'schedule' as const, label: '日程を決めて集まる' },
                     { id: 'lightning' as const, label: '空きコマ集合' },
@@ -690,10 +706,10 @@ export function ClubDetailView({
                       key={k.id}
                       type="button"
                       onClick={() => setSchKind(k.id)}
-                      className={`py-2 rounded-xl text-[12px] font-bold border ${
+                      className={`min-h-[36px] py-2 px-2 rounded-[10px] text-[12px] font-bold transition-colors kn-press smooth-tap ${
                         schKind === k.id
-                          ? 'bg-[#191F28] border-[#191F28] text-[#FFFFFF]'
-                          : 'bg-[var(--kn-surface)] border-line-subtle text-ink-secondary'
+                          ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
+                          : 'text-[var(--kn-text-secondary)]'
                       }`}
                     >
                       {k.label}
@@ -721,7 +737,7 @@ export function ClubDetailView({
                   type="button"
                   disabled={!schTitle.trim()}
                   onClick={submitSchedule}
-                  className="w-full py-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold disabled:brightness-90"
+                  className="w-full min-h-[44px] py-3 kn-btn-primary text-[14px] disabled:opacity-45 kn-press smooth-tap"
                 >
                   日程を公開してトークに共有
                 </button>

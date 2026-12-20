@@ -3,6 +3,7 @@
 import React from 'react';
 import type { CampusOpenChatMessage, CampusGroupRoom } from '@/lib/campusGroups';
 import type { KomaAvatarPeerHint } from '@/components/koma/komaShared';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { sliceProgressiveWindow } from '@/hooks/useProgressiveList';
 
 type ChatRoomViewKey = 'AppIcon' | 'CHAT_DISPATCH_PHASE_PCT' | 'CachedNativeImg' | 'ChatFloatingDatePill' | 'ChatInlineDateDivider' | 'ChatSentPhotoThumb' | 'ChatUploadingPhotoBubble' | 'GroupAvatarTile' | 'ModalPortal' | 'OPEN_CHAT_QUICK_REACTIONS' | 'OPEN_CHAT_WAVE_BARS' | 'OpenChatComposer' | 'UserAvatar' | 'actionError' | 'activeRoom' | 'activeRoomPeerHints' | 'activeRoomSortedMessages' | 'activeRoomWallpaper' | 'blockedUserSet' | 'chatDrawerAsideRef' | 'chatDrawerBackdropRef' | 'chatDrawerOpen' | 'chatDrawerSettingsRef' | 'chatEndRef' | 'chatError' | 'chatNowMs' | 'chatScrollRef' | 'chatSearchOpen' | 'chatSearchQuery' | 'chatSwipeRef' | 'chatToolDrag' | 'chatToolModal' | 'chatToolSheet' | 'computeMessageClusters' | 'currentRemoteRoomId' | 'drawerSwipeRef' | 'expandedChatParticipantsRoomId' | 'floatingDateLabel' | 'floatingDateVisible' | 'formatChatBubbleTime' | 'formatChatDateDividerLabel' | 'formatFileSizeLabel' | 'getChatDateBucketKey' | 'getChatMediaSignedUrl' | 'getOpenChatReplyPreview' | 'getStandaloneEmojiSizeClass' | 'handleChatScroll' | 'handleChatTouchMove' | 'handleCreatePoll' | 'handleCreateScheduleOrLightning' | 'handleDirectJoin' | 'handleLeaveRoom' | 'handleRateManner' | 'handleRetryOpenChatMessage' | 'handleSaveManagerSettings' | 'handleSendOpenChat' | 'handleSendOpenChatAttachment' | 'handleToggleJoinSchedule' | 'handleUpdateRoomCover' | 'handleVotePoll' | 'hapticLight' | 'isAndroidNativeApp' | 'isClubManager' | 'isDirectPlayableMediaUrl' | 'isGroupAutoArchived' | 'isOpenChatNearBottom' | 'isOpenChatNearBottomRef' | 'isStandaloneEmojiMessage' | 'jumpOpenChatSearchMatch' | 'mutedGroupRoomIds' | 'myAvatarUrl' | 'myDoodleIdx' | 'myName' | 'onBlockUser' | 'onOpenMemberProfile' | 'onShareToFeed' | 'onToast' | 'openChatAudioElRef' | 'openChatComposerFocusRef' | 'openChatContextMenuMsgId' | 'openChatEffectiveLimit' | 'openChatHighlightedMsgId' | 'openChatLocallyBlockedIds' | 'openChatLongPressTimerRef' | 'openChatLongPressTriggeredRef' | 'openChatMediaFailedMap' | 'openChatMediaProgressMap' | 'openChatMeetupPin' | 'openChatMsgRefs' | 'openChatNewCount' | 'openChatPlayingVoiceId' | 'openChatPrependAnchorRef' | 'openChatProgrammaticScrollUntilRef' | 'openChatRecordSec' | 'openChatRecording' | 'openChatReplyTarget' | 'openChatSearchIdx' | 'openChatSearchMatchIds' | 'openChatSearchMatchSet' | 'openChatSendTypingRef' | 'openChatTapRef' | 'openChatTypingPeer' | 'openChatUploadingPhotos' | 'openChatUserScrolledUpRef' | 'openChatViewerMedia' | 'openChatVoiceSpeed' | 'openImagePreview' | 'openOpenChatMediaBubble' | 'parseMeetupText' | 'pinOpenChatMessageAsAnnouncement' | 'pinnedGroupRoomIds' | 'pinnedOpenChatMsgIdsRef' | 'practice' | 'remoteUserId' | 'replySwipe' | 'requestShareGroupInvite' | 'resolveCampusMemberAvatar' | 'resolveChatMediaDisplayUrl' | 'resolvedOpenChatMediaMap' | 'retryOpenChatMediaRef' | 'roomCoverUploading' | 'roomWallpaperInputRef' | 'saveMediaUrlFile' | 'saving' | 'scrollOpenChatToBottom' | 'scrollToOpenChatMessage' | 'setActiveRoomId' | 'setActiveRoomWallpaper' | 'setChatDrawerOpen' | 'setChatSearchOpen' | 'setChatSearchQuery' | 'setChatToolModal' | 'setDetailRoomId' | 'setExpandedChatParticipantsRoomId' | 'setIsOpenChatNearBottom' | 'setManagerRoomId' | 'setOpenChatContextMenuMsgId' | 'setOpenChatLocallyBlockedIds' | 'setOpenChatMeetupPin' | 'setOpenChatNewCount' | 'setOpenChatReplyTarget' | 'setOpenChatUploadingPhotos' | 'setOpenChatViewerMedia' | 'setOpenChatVisibleLimit' | 'setOpenChatVoiceSpeed' | 'setPendingConfirm' | 'setShowMannerPicker' | 'setTgAttachTab' | 'setToolNoticeDraft' | 'setToolPollOpts' | 'setToolPollQ' | 'setToolSchDay' | 'setToolSchLoc' | 'setToolSchMax' | 'setToolSchMonth' | 'setToolSchTime' | 'setToolSchTitle' | 'setToolSchWeekday' | 'showMannerPicker' | 'startOpenChatVoiceRecording' | 'stopOpenChatVoiceRecording' | 'tgAttachTab' | 'toggleGroupMute' | 'toggleGroupPin' | 'toggleOpenChatReaction' | 'toggleOpenChatVoicePlay' | 'toolNoticeDraft' | 'toolPollOpts' | 'toolPollQ' | 'toolSchDay' | 'toolSchLoc' | 'toolSchMax' | 'toolSchMonth' | 'toolSchTime' | 'toolSchTitle' | 'toolSchWeekday' | 'uni' | 'userId' | 'wallpaperScope';
@@ -90,15 +91,20 @@ export function CampusGroupChatMessageCanvas({
           className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-1.5 bg-transparent"
         >
         <div className="flex justify-center pb-1">
-          <span className="px-3 py-1 kn-tag bg-[#191F28]/[0.05] text-[var(--kn-text-secondary)]">
+          <span className="px-3 py-1 kn-tag bg-ink-primary/[0.05] text-[var(--kn-text-secondary)]">
             メンバー同士で日程や投票を作成できます
           </span>
         </div>
         {(() => {
           if (activeRoomSortedMessages.length === 0) {
             return (
-              <div className="py-10 text-center text-[12px] text-[var(--kn-text-muted)]">
-                まだメッセージがありません
+              <div className="py-6">
+                <EmptyStateCard
+                  icon="message"
+                  title="まだメッセージがありません"
+                  borderless
+                  className="py-8 bg-surface-card/85 shadow-[var(--kn-shadow-xs)]"
+                />
               </div>
             );
           }
@@ -144,9 +150,9 @@ export function CampusGroupChatMessageCanvas({
                       }
                       setOpenChatVisibleLimit((prev) => prev + 40);
                     }}
-                    className="px-3.5 py-1 kn-control bg-[#FFFFFF]/90 border border-line-subtle text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-ink-primary smooth-tap"
+                    className="min-h-[36px] px-3.5 py-1.5 kn-control bg-surface-card/90 border border-[var(--kn-border-subtle)] text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] kn-press smooth-tap"
                   >
-                    以前のメッセージを表示（残り{windowed.hiddenCount}件）
+                    以前のメッセージを表示（残り<span className="font-num tabular-nums">{windowed.hiddenCount}</span>件）
                   </button>
                 </div>
               )}
@@ -180,7 +186,7 @@ export function CampusGroupChatMessageCanvas({
                 <div key={msg.id} data-chat-date-label={dateLabel}>
                   {renderDateDividerIfNeeded()}
                   <div className="flex justify-center">
-                    <div className="max-w-[90%] px-3.5 py-1.5 kn-control bg-[#191F28]/[0.08] text-[11px] font-medium text-[#333D4B] text-center">
+                    <div className="max-w-[90%] px-3.5 py-1.5 kn-control bg-ink-primary/[0.08] text-[11px] font-medium text-[var(--kn-text-secondary)] text-center">
                       {msg.text}
                     </div>
                   </div>
@@ -199,7 +205,7 @@ export function CampusGroupChatMessageCanvas({
                   <div key={msg.id} data-chat-date-label={dateLabel}>
                     {renderDateDividerIfNeeded()}
                     <div className="flex justify-center">
-                    <div className="w-full max-w-[min(92%,460px)] rounded-2xl bg-[#FFFFFF] border border-line-subtle p-3.5 space-y-2.5 shadow-sm">
+                    <div className="w-full max-w-[min(92%,460px)] rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] p-4 space-y-2.5 shadow-[var(--kn-shadow-xs)]">
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 kn-tag crayon-neutral-badge">
                           <AppIcon name={sch.kind === 'lightning' ? 'zap' : 'calendar'} className="w-3 h-3" />
@@ -208,29 +214,29 @@ export function CampusGroupChatMessageCanvas({
                         <span className="font-num tabular-nums text-[11px] text-[var(--kn-text-muted)]">{bubbleTimeLabel}</span>
                       </div>
                       <div>
-                        <div className="text-[14px] font-bold text-ink-primary">{sch.title}</div>
-                        <div className="text-[12px] text-ink-secondary mt-1 flex items-center gap-2 flex-wrap">
-                          <span>{sch.dateMonth}{sch.dateDay}日({sch.dateWeekday}) {sch.timeLabel}</span>
+                        <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">{sch.title}</div>
+                        <div className="text-[12px] text-[var(--kn-text-secondary)] mt-1 flex items-center gap-2 flex-wrap">
+                          <span className="font-num tabular-nums">{sch.dateMonth}{sch.dateDay}日({sch.dateWeekday}) {sch.timeLabel}</span>
                           <span>·</span>
                           <span>{sch.location}</span>
                         </div>
                       </div>
-                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#F2F4F6]">
-                        <span className="font-num text-[11px] font-semibold text-ink-secondary">
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--kn-border-subtle)]">
+                        <span className="font-num tabular-nums text-[12px] font-semibold text-[var(--kn-text-secondary)]">
                           参加 {sch.participants.length}/{sch.maxParticipants}名
                         </span>
                         <button
                           type="button"
                           disabled={ended || full || !activeRoom.joined}
                           onClick={() => handleToggleJoinSchedule(activeRoom, sch.id)}
-                          className={`px-3.5 py-1.5 rounded-xl text-[12px] font-bold transition-colors smooth-tap ${
+                          className={`min-h-[36px] px-3.5 py-1.5 rounded-[var(--kn-radius-xs)] text-[12px] font-bold whitespace-nowrap transition-colors kn-press smooth-tap ${
                             ended
-                              ? 'bg-surface-subtle text-[#8B95A1]'
+                              ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
                               : joinedSch
-                                ? 'bg-[#FFFFFF] border border-[#191F28] text-ink-primary'
+                                ? 'bg-[var(--kn-surface)] border border-[var(--kn-text-primary)] text-[var(--kn-text-primary)]'
                                 : full
-                                  ? 'bg-surface-subtle text-[#8B95A1]'
-                                  : 'bg-[#191F28] text-[#FFFFFF]'
+                                  ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
+                                  : 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           }`}
                         >
                           {ended ? '終了' : joinedSch ? '参加中 ✓' : full ? '満員' : '参加する'}
@@ -252,15 +258,15 @@ export function CampusGroupChatMessageCanvas({
                   <div key={msg.id} data-chat-date-label={dateLabel}>
                     {renderDateDividerIfNeeded()}
                     <div className="flex justify-center">
-                    <div className="w-full max-w-[min(92%,460px)] rounded-2xl bg-[#FFFFFF] border border-line-subtle p-3.5 space-y-2.5 shadow-sm">
+                    <div className="w-full max-w-[min(92%,460px)] rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] p-4 space-y-2.5 shadow-[var(--kn-shadow-xs)]">
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 kn-tag crayon-neutral-badge">
                           <AppIcon name="clipboard" className="w-3 h-3" />
                           <span>グループ投票 · {poll.creatorName}</span>
                         </span>
-                        <span className="font-num text-[11px] text-[var(--kn-text-muted)]">{totalVotes}票</span>
+                        <span className="font-num tabular-nums text-[11px] text-[var(--kn-text-muted)]">{totalVotes}票</span>
                       </div>
-                      <div className="text-[13px] font-bold text-ink-primary">{poll.question}</div>
+                      <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">{poll.question}</div>
                       <div className="space-y-1.5">
                         {poll.options.map((opt) => {
                           const voted = opt.voters.includes(voter);
@@ -271,21 +277,21 @@ export function CampusGroupChatMessageCanvas({
                               type="button"
                               disabled={!activeRoom.joined}
                               onClick={() => handleVotePoll(activeRoom, poll.id, opt.id)}
-                              className={`relative w-full text-left px-3 py-2 rounded-xl border overflow-hidden transition-colors smooth-tap ${
+                              className={`relative w-full min-h-[38px] text-left px-3 py-2 rounded-[var(--kn-radius-xs)] overflow-hidden transition-colors kn-press smooth-tap ${
                                 voted
-                                  ? 'border-[#191F28] bg-[#F9FAFB]'
-                                  : 'border-line-subtle bg-[#FFFFFF]'
+                                  ? 'bg-[var(--kn-surface-subtle)] ring-1 ring-[var(--kn-text-primary)]'
+                                  : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)]'
                               }`}
                             >
                               <div
-                                className="absolute inset-y-0 left-0 bg-[#191F28]/[0.06] transition-[width] duration-200"
+                                className="absolute inset-y-0 left-0 bg-ink-primary/[0.07] transition-[width] duration-200"
                                 style={{ width: `${ratio}%` }}
                               />
                               <div className="relative flex items-center justify-between gap-2 text-[12px]">
-                                <span className={`font-semibold ${voted ? 'text-ink-primary' : 'text-[#333D4B]'}`}>
+                                <span className={`font-semibold min-w-0 truncate ${voted ? 'text-[var(--kn-text-primary)]' : 'text-[var(--kn-text-secondary)]'}`}>
                                   {voted ? `✓ ${opt.label}` : opt.label}
                                 </span>
-                                <span className="font-num text-[11px] font-bold text-ink-secondary">
+                                <span className="font-num tabular-nums text-[11px] font-bold text-[var(--kn-text-secondary)] shrink-0">
                                   {opt.voters.length}票
                                 </span>
                               </div>
@@ -305,12 +311,12 @@ export function CampusGroupChatMessageCanvas({
                 <div key={msg.id} data-chat-date-label={dateLabel}>
                   {renderDateDividerIfNeeded()}
                   <div className="flex justify-center">
-                    <div className="w-full max-w-[min(92%,460px)] rounded-2xl bg-[#FFFFFF] border border-line-subtle p-3.5 space-y-2 shadow-sm">
+                    <div className="w-full max-w-[min(92%,460px)] rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] p-4 space-y-2 shadow-[var(--kn-shadow-xs)]">
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 kn-tag crayon-neutral-badge">
                         <AppIcon name="bell" className="w-3 h-3" />
                         <span>マネージャーお知らせ</span>
                       </span>
-                      <p className="text-[13px] text-ink-primary leading-relaxed whitespace-pre-line">
+                      <p className="text-[13px] text-[var(--kn-text-primary)] leading-relaxed whitespace-pre-line">
                         {msg.text}
                       </p>
                     </div>
@@ -372,10 +378,10 @@ export function CampusGroupChatMessageCanvas({
                   return (
                     <div className="space-y-1">
                       <div
-                        className="rounded-2xl overflow-hidden w-[min(68vw,272px)] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)]"
+                        className="rounded-2xl overflow-hidden w-[min(68vw,272px)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)]"
                       >
                         <div
-                          className={`grid gap-[2px] bg-[#E5E8EB] ${
+                          className={`grid gap-[2px] bg-[var(--kn-surface-hover)] ${
                             msg.mediaUrls.length >= 5 ? 'grid-cols-3' : 'grid-cols-2'
                           }`}
                         >
@@ -391,7 +397,7 @@ export function CampusGroupChatMessageCanvas({
                                   e.stopPropagation();
                                   void openOpenChatMediaBubble(msg, idx);
                                 }}
-                                className={`relative overflow-hidden bg-[#F2F4F6] smooth-tap ${
+                                className={`relative overflow-hidden bg-[var(--kn-surface-subtle)] kn-press smooth-tap ${
                                   spanFull ? 'col-span-2 aspect-[2/1]' : 'aspect-square'
                                 }`}
                               >
@@ -404,7 +410,7 @@ export function CampusGroupChatMessageCanvas({
                                     className="w-full h-full object-cover"
                                   />
                                 ) : (
-                                  <div className="w-full h-full bg-[#F2F4F6]" />
+                                  <div className="w-full h-full bg-[var(--kn-surface-subtle)]" />
                                 )}
                               </button>
                             );
@@ -432,7 +438,7 @@ export function CampusGroupChatMessageCanvas({
                         }
                         void openOpenChatMediaBubble(msg);
                       }}
-                      className="relative w-fit max-w-[min(64vw,280px)] rounded-[18px] overflow-hidden border border-line-subtle bg-[#FFFFFF] block smooth-tap"
+                      className="relative w-fit max-w-[min(64vw,280px)] rounded-[18px] overflow-hidden border border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] block kn-press smooth-tap"
                     >
                       <ChatSentPhotoThumb
                         src={resolvedImageUrl}
@@ -448,7 +454,7 @@ export function CampusGroupChatMessageCanvas({
                     {msg.text && !msg.text.startsWith('[写真]') && msg.text !== 'メディアを送信しました' && (
                       <div
                         className={`px-3.5 py-2 rounded-[18px] text-[13px] leading-snug break-words whitespace-pre-wrap ${
-                          darkBg ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[#FFFFFF] text-ink-primary'
+                          darkBg ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]' : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)]'
                         }`}
                       >
                         {msg.text}
@@ -460,7 +466,7 @@ export function CampusGroupChatMessageCanvas({
                     className={`px-4 py-2.5 rounded-[18px] text-[14px] leading-[1.55] shadow-[var(--kn-shadow-xs)] ${
                       darkBg
                         ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
-                        : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
+                        : 'rounded-tl-[6px] kn-chat-peer bg-[var(--kn-surface)] text-[var(--kn-text-primary)]'
                     }`}
                   >
                     {msg.text || '[写真]'}
@@ -472,7 +478,7 @@ export function CampusGroupChatMessageCanvas({
                 return (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className={`rounded-2xl overflow-hidden border ${darkBg ? 'border-[var(--kn-brand)]' : 'border-line-subtle'} bg-[#191F28] w-[min(66vw,320px)] max-w-full`}
+                    className={`rounded-2xl overflow-hidden border ${darkBg ? 'border-[var(--kn-brand)]' : 'border-[var(--kn-border-subtle)]'} bg-[var(--kn-text-primary)] w-[min(66vw,320px)] max-w-full`}
                   >
                     {resolvedVideoUrl ? (
                       <video
@@ -480,15 +486,15 @@ export function CampusGroupChatMessageCanvas({
                         controls
                         playsInline
                         preload="metadata"
-                        className="w-full max-h-[260px] object-contain bg-[#191F28]"
+                        className="w-full max-h-[260px] object-contain bg-[var(--kn-text-primary)]"
                       />
                     ) : msg.mediaUrl ? (
-                      <div className="w-full h-[140px] flex items-center justify-center text-[11px] text-[#FFFFFF]/70">
+                      <div className="w-full h-[140px] flex items-center justify-center text-[11px] text-white/70">
                         動画を読み込み中...
                       </div>
                     ) : null}
-                    <div className="px-3 py-1.5 bg-[#FFFFFF] flex items-center justify-between gap-2 text-[11px]">
-                      <span className="font-semibold text-ink-primary truncate">{msg.fileName || '動画'}</span>
+                    <div className="px-3 py-1 bg-[var(--kn-surface)] flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-[var(--kn-text-primary)] truncate">{msg.fileName || '動画'}</span>
                       {msg.mediaUrl && (
                         <a
                           href={resolvedVideoUrl || '#'}
@@ -519,7 +525,7 @@ export function CampusGroupChatMessageCanvas({
                               if (downloadUrl) window.open(downloadUrl, '_blank', 'noopener,noreferrer');
                             }
                           }}
-                          className="font-bold text-ink-primary underline shrink-0"
+                          className="min-h-[36px] inline-flex items-center px-1.5 font-bold text-[var(--kn-link)] underline shrink-0"
                         >
                           保存
                         </a>
@@ -536,7 +542,7 @@ export function CampusGroupChatMessageCanvas({
                     className={`p-2.5 rounded-2xl border space-y-1.5 w-[min(68vw,320px)] max-w-full ${
                       darkBg
                         ? 'bg-[var(--kn-brand)] border-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
-                        : 'bg-[#FFFFFF] border-line-subtle text-ink-primary'
+                        : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -544,7 +550,7 @@ export function CampusGroupChatMessageCanvas({
                         <AppIcon name="mic" className="w-3.5 h-3.5" />
                         <span>{msg.fileName || '音声ファイル'}</span>
                       </span>
-                      <span className="font-num text-[11px] shrink-0 text-ink-secondary">
+                      <span className={`font-num tabular-nums text-[11px] shrink-0 ${darkBg ? 'text-white/80' : 'text-[var(--kn-text-secondary)]'}`}>
                         {formatFileSizeLabel(msg.fileSize)}
                       </span>
                     </div>
@@ -588,18 +594,18 @@ export function CampusGroupChatMessageCanvas({
                         window.open(url, '_blank', 'noopener,noreferrer');
                       }
                     }}
-                    className={`px-4 py-2.5 rounded-[18px] flex items-center gap-2.5 text-left smooth-tap shadow-[var(--kn-shadow-xs)] ${
+                    className={`px-4 py-2.5 rounded-[18px] flex items-center gap-2.5 text-left kn-press smooth-tap shadow-[var(--kn-shadow-xs)] ${
                       darkBg
                         ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
-                        : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
+                        : 'rounded-tl-[6px] kn-chat-peer bg-[var(--kn-surface)] text-[var(--kn-text-primary)]'
                     }`}
                   >
-                    <span className="w-8 h-8 rounded-xl bg-surface-subtle text-ink-primary flex items-center justify-center shrink-0">
+                    <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${darkBg ? 'bg-white/20 text-white' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'}`}>
                       <AppIcon name="folder" className="w-4 h-4" />
                     </span>
                     <div className="min-w-0">
                       <div className="text-[12px] font-bold truncate max-w-[170px]">{msg.fileName || '添付ファイル'}</div>
-                      <div className="font-num text-[11px] text-ink-secondary">
+                      <div className={`font-num tabular-nums text-[11px] ${darkBg ? 'text-white/80' : 'text-[var(--kn-text-secondary)]'}`}>
                         {formatFileSizeLabel(msg.fileSize)} · タップで開く
                       </div>
                     </div>
@@ -609,29 +615,34 @@ export function CampusGroupChatMessageCanvas({
               if (msg.mediaType === 'voice') {
                 return (
                   <div
-                    className={`px-3.5 py-2.5 rounded-[18px] flex items-center gap-2.5 shadow-[var(--kn-shadow-xs)] ${
+                    className={`px-3 py-1.5 rounded-[18px] flex items-center gap-2 shadow-[var(--kn-shadow-xs)] ${
                       darkBg
                         ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
-                        : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
+                        : 'rounded-tl-[6px] kn-chat-peer bg-[var(--kn-surface)] text-[var(--kn-text-primary)]'
                     }`}
                   >
                     <button
                       type="button"
+                      aria-label={openChatPlayingVoiceId === msg.id ? '一時停止' : '再生'}
                       onClick={(e) => {
                         e.stopPropagation();
                         void toggleOpenChatVoicePlay(msg);
                       }}
-                      className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${
-                        darkBg ? 'bg-white/20 text-white' : 'bg-[#191F28] text-[#FFFFFF]'
-                      }`}
+                      className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
                     >
-                      <AppIcon name={openChatPlayingVoiceId === msg.id ? 'pause' : 'play'} className="w-3 h-3" />
+                      <span
+                        className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold ${
+                          darkBg ? 'bg-white/20 text-white' : 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                        }`}
+                      >
+                        <AppIcon name={openChatPlayingVoiceId === msg.id ? 'pause' : 'play'} className="w-3 h-3" />
+                      </span>
                     </button>
                     <div className="flex items-center gap-[2px] h-5">
                       {OPEN_CHAT_WAVE_BARS.map((h, idx) => (
                         <span
                           key={idx}
-                      className="w-[2.5px] rounded-full bg-[#191F28]/75"
+                          className={`w-[2.5px] rounded-full ${darkBg ? 'bg-white/80' : 'bg-ink-primary/75'}`}
                           style={{
                             height: `${Math.max(
                               25,
@@ -641,20 +652,25 @@ export function CampusGroupChatMessageCanvas({
                         />
                       ))}
                     </div>
-                    <span className="font-num text-[11px] shrink-0">{msg.voiceDurationSec ?? 5}s</span>
+                    <span className="font-num tabular-nums text-[11px] shrink-0">{msg.voiceDurationSec ?? 5}s</span>
                     <button
                       type="button"
+                      aria-label={`再生速度 ${openChatVoiceSpeed}倍`}
                       onClick={(e) => {
                         e.stopPropagation();
                         const next = openChatVoiceSpeed === 1 ? 1.5 : 1;
                         setOpenChatVoiceSpeed(next);
                         if (openChatAudioElRef.current) openChatAudioElRef.current.playbackRate = next;
                       }}
-                      className={`px-1.5 py-0.5 kn-tag font-num ${
-                        darkBg ? 'bg-white/20 text-white' : 'bg-surface-subtle text-ink-primary'
-                      }`}
+                      className="min-w-[36px] min-h-[36px] -mr-1 inline-flex items-center justify-center shrink-0 kn-press smooth-tap"
                     >
-                      {openChatVoiceSpeed}x
+                      <span
+                        className={`px-1.5 py-0.5 kn-tag font-num tabular-nums ${
+                          darkBg ? 'bg-white/20 text-white' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
+                        }`}
+                      >
+                        {openChatVoiceSpeed}x
+                      </span>
                     </button>
                   </div>
                 );
@@ -665,13 +681,13 @@ export function CampusGroupChatMessageCanvas({
                   <div
                     className={`px-4 py-3 rounded-[18px] space-y-2 w-[min(66vw,310px)] min-w-[180px] max-w-full shadow-[var(--kn-shadow-xs)] ${
                       darkBg
-                            ? 'rounded-tr-[6px] kn-chat-outgoing'
-                        : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary'
+                        ? 'rounded-tr-[6px] kn-chat-outgoing'
+                        : 'rounded-tl-[6px] kn-chat-peer bg-[var(--kn-surface)] text-[var(--kn-text-primary)]'
                     }`}
                   >
                     <div className="flex items-center gap-1.5">
                       <AppIcon name="pin" className="w-3.5 h-3.5 shrink-0" />
-                      <span className="text-[11px] font-bold text-ink-secondary">
+                      <span className="text-[11px] font-bold text-[var(--kn-text-secondary)]">
                         待ち合わせ場所
                       </span>
                     </div>
@@ -687,10 +703,10 @@ export function CampusGroupChatMessageCanvas({
                             lng: meetup.lng!,
                           });
                         }}
-                        className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition smooth-tap ${
+                        className={`w-full min-h-[36px] py-1.5 px-2.5 rounded-[var(--kn-radius-xs)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 transition kn-press smooth-tap ${
                           darkBg
-                            ? 'bg-[#FFFFFF] text-ink-primary'
-                            : 'bg-surface-subtle text-ink-primary border border-line-subtle'
+                            ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)]'
+                            : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
                         }`}
                       >
                         <AppIcon name="map" className="w-3.5 h-3.5" />
@@ -717,7 +733,7 @@ export function CampusGroupChatMessageCanvas({
                   className={`min-w-0 max-w-full px-4 py-2.5 rounded-[18px] text-[14px] leading-[1.55] break-words whitespace-pre-wrap ${
                     darkBg
                       ? 'rounded-tr-[6px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] shadow-[var(--kn-shadow-xs)]'
-                      : 'rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] text-ink-primary shadow-[var(--kn-shadow-xs)]'
+                      : 'rounded-tl-[6px] kn-chat-peer bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                   }`}
                 >
                   {msg.text.split(/(https?:\/\/[^\s]+)/g).map((part, pIdx) =>
@@ -729,7 +745,7 @@ export function CampusGroupChatMessageCanvas({
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}
                         className={`underline font-semibold break-all ${
-                        'text-brand'
+                          darkBg ? 'text-[var(--kn-brand-ink)]' : 'text-[var(--kn-link)]'
                         }`}
                       >
                         {part}
@@ -754,10 +770,10 @@ export function CampusGroupChatMessageCanvas({
                           e.stopPropagation();
                           toggleOpenChatReaction(msg.id, em);
                         }}
-                        className={`px-2 py-0.5 kn-control text-[13px] leading-none font-num shadow-[var(--kn-shadow-xs)] inline-flex items-center gap-1 transition ${
+                        className={`min-h-[28px] px-2 py-0.5 kn-control text-[13px] leading-none font-num tabular-nums shadow-[var(--kn-shadow-xs)] inline-flex items-center gap-1 transition kn-press smooth-tap ${
                           active
-                            ? 'bg-[#191F28] text-[#FFFFFF] ring-1 ring-[#191F28]'
-                            : 'bg-[#FFFFFF] text-ink-primary ring-1 ring-black/[0.06]'
+                            ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                            : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] border border-[var(--kn-border-subtle)]'
                         }`}
                       >
                         <span className="native-emoji">{em}</span>
@@ -778,7 +794,7 @@ export function CampusGroupChatMessageCanvas({
                   data-chat-date-label={dateLabel}
                   className={`flex flex-col items-end rounded-xl transition-colors ${
                     msgIdx === 0 ? '' : cluster.isClusterStart ? 'mt-2.5' : 'mt-1'
-                  } ${openChatHighlightedMsgId === msg.id ? 'bg-[#FFEFBF]/70 p-1' : isHighlighted ? 'bg-[#FFF9E7]/55 p-1' : ''}`}
+                  } ${openChatHighlightedMsgId === msg.id ? 'bg-[var(--kn-badge-yellow-bg)] ring-1 ring-[var(--kn-chat-highlight)] p-1' : isHighlighted ? 'bg-[var(--kn-badge-yellow-bg)] p-1' : ''}`}
                 >
                   {renderDateDividerIfNeeded()}
                   <div
@@ -794,7 +810,7 @@ export function CampusGroupChatMessageCanvas({
                     className="flex flex-col items-end max-w-[78%] min-w-0 select-none"
                   >
                     {msg.replyPreview && (
-                      <div className="mb-1 px-2.5 py-1 rounded-xl border-l-2 bg-[#191F28] border-[#FFFFFF]/60 text-[#E5E8EB] text-[11px] truncate max-w-full">
+                      <div className="mb-1 px-2.5 py-1 rounded-xl border-l-2 bg-[var(--kn-text-primary)] border-white/60 text-[var(--kn-surface-hover)] text-[11px] truncate max-w-full">
                         {msg.replyPreview}
                       </div>
                     )}
@@ -808,7 +824,7 @@ export function CampusGroupChatMessageCanvas({
                               e.stopPropagation();
                               handleRetryOpenChatMessage(activeRoom, msg);
                             }}
-                            className="px-1.5 py-0.5 kn-control crayon-pink-badge text-[11px] font-bold smooth-tap"
+                            className="min-h-[36px] px-2.5 py-1 kn-control crayon-pink-badge text-[11px] font-bold kn-press smooth-tap"
                           >
                             再送
                           </button>
@@ -817,7 +833,7 @@ export function CampusGroupChatMessageCanvas({
                           <span className="text-[11px] font-semibold text-[var(--kn-text-muted)]">送信中</span>
                         )}
                         {(cluster.showTimestamp || msg.deliveryStatus === 'sending' || msg.deliveryStatus === 'failed') && (
-                          <span className="font-num tabular-nums text-[11px] text-ink-secondary">
+                          <span className="font-num tabular-nums text-[11px] text-[var(--kn-text-secondary)]">
                             {bubbleTimeLabel}
                           </span>
                         )}
@@ -841,7 +857,7 @@ export function CampusGroupChatMessageCanvas({
                 data-chat-date-label={dateLabel}
                 className={`flex flex-col items-start rounded-xl transition-colors ${
                   msgIdx === 0 ? '' : cluster.isClusterStart ? 'mt-2.5' : 'mt-1'
-                } ${openChatHighlightedMsgId === msg.id ? 'bg-[#FFEFBF]/70 p-1' : isHighlighted ? 'bg-[#FFF9E7]/55 p-1' : ''}`}
+                } ${openChatHighlightedMsgId === msg.id ? 'bg-[var(--kn-badge-yellow-bg)] ring-1 ring-[var(--kn-chat-highlight)] p-1' : isHighlighted ? 'bg-[var(--kn-badge-yellow-bg)] p-1' : ''}`}
               >
                 {renderDateDividerIfNeeded()}
                 <div className="flex items-start gap-2.5 min-w-0 w-full">
@@ -868,11 +884,11 @@ export function CampusGroupChatMessageCanvas({
                   >
                     {(cluster.showSenderHeader || showDateDivider) && (
                     <div className="flex items-center gap-1.5 mb-1 flex-wrap min-w-0">
-                      <span className="text-[12px] font-bold text-ink-primary truncate max-w-[140px]">
+                      <span className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate max-w-[140px]">
                         {msg.isMe ? (myName.trim() || msg.senderName) : msg.senderName}
                       </span>
                       {senderMember?.role === 'manager' && (
-                        <span className="inline-flex items-center rounded-[5px] bg-brand px-1.5 py-0.5 text-[11px] font-bold text-white shrink-0">
+                        <span className="inline-flex items-center rounded-[5px] bg-[var(--kn-brand)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--kn-brand-ink)] shrink-0">
                           マネージャー
                         </span>
                       )}
@@ -882,19 +898,19 @@ export function CampusGroupChatMessageCanvas({
                         </span>
                       )}
                       {cleanedSenderMeta && (
-                        <span className="text-[11px] text-ink-secondary truncate">{cleanedSenderMeta}</span>
+                        <span className="text-[11px] text-[var(--kn-text-secondary)] truncate">{cleanedSenderMeta}</span>
                       )}
                     </div>
                     )}
                     {msg.replyPreview && (
-                      <div className="mb-1 px-2.5 py-1 rounded-xl border-l-2 bg-surface-subtle border-[#191F28] text-[var(--kn-text-muted)] text-[11px] truncate max-w-[78%]">
+                      <div className="mb-1 px-2.5 py-1 rounded-xl border-l-2 bg-[var(--kn-surface-subtle)] border-[var(--kn-text-primary)] text-[var(--kn-text-muted)] text-[11px] truncate max-w-[78%]">
                         {msg.replyPreview}
                       </div>
                     )}
                     <div className="flex items-end gap-1.5 max-w-[78%] min-w-0">
                       {renderBubbleBody(false)}
                       {cluster.showTimestamp && (
-                        <span className="font-num tabular-nums text-[11px] text-ink-secondary shrink-0 pb-0.5">{bubbleTimeLabel}</span>
+                        <span className="font-num tabular-nums text-[11px] text-[var(--kn-text-secondary)] shrink-0 pb-0.5">{bubbleTimeLabel}</span>
                       )}
                     </div>
                     {renderReactionChips(false)}
@@ -921,13 +937,13 @@ export function CampusGroupChatMessageCanvas({
         ))}
         {openChatTypingPeer && (
           <div className="flex items-start gap-2 pt-2 anim-fade">
-            <div className="px-3.5 py-2 rounded-[18px] rounded-tl-[6px] kn-chat-peer bg-[#FFFFFF] shadow-[0_2px_10px_rgba(25,31,40,0.06)] text-[11px] text-[var(--kn-text-muted)] inline-flex items-center gap-1.5">
-              <span className="font-semibold text-ink-primary">{openChatTypingPeer}</span>
+            <div className="px-3.5 py-2 rounded-[18px] rounded-tl-[6px] kn-chat-peer bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] text-[11px] text-[var(--kn-text-muted)] inline-flex items-center gap-1.5">
+              <span className="font-semibold text-[var(--kn-text-primary)]">{openChatTypingPeer}</span>
               <span>が入力中</span>
               <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-                <span className="w-1 h-1 rounded-full bg-[#6B7684] kn-typing-dot [animation-delay:-0.25s]" />
-                <span className="w-1 h-1 rounded-full bg-[#6B7684] kn-typing-dot [animation-delay:-0.12s]" />
-                <span className="w-1 h-1 rounded-full bg-[#6B7684] kn-typing-dot" />
+                <span className="w-1 h-1 rounded-full bg-[var(--kn-text-muted)] kn-typing-dot [animation-delay:-0.25s]" />
+                <span className="w-1 h-1 rounded-full bg-[var(--kn-text-muted)] kn-typing-dot [animation-delay:-0.12s]" />
+                <span className="w-1 h-1 rounded-full bg-[var(--kn-text-muted)] kn-typing-dot" />
               </span>
             </div>
           </div>
@@ -939,11 +955,11 @@ export function CampusGroupChatMessageCanvas({
             type="button"
             onClick={() => scrollOpenChatToBottom('smooth')}
             aria-label="最新メッセージへ移動"
-            className="absolute right-3.5 bottom-3 z-20 px-3 py-1.5 kn-control bg-[#FFFFFF]/95 border border-line-subtle shadow-[0_4px_14px_rgba(25,31,40,0.12)] text-[11px] font-bold text-ink-primary inline-flex items-center gap-1 smooth-tap"
+            className="absolute right-4 bottom-3 z-20 min-h-[36px] px-3.5 py-1.5 kn-control bg-surface-card/95 border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-sm)] text-[12px] font-bold text-[var(--kn-text-primary)] inline-flex items-center gap-1 kn-press smooth-tap"
           >
             {openChatNewCount > 0 ? (
               <>
-                <span className="text-brand">新着{openChatNewCount}件</span>
+                <span className="text-[var(--kn-brand)] font-num tabular-nums">新着{openChatNewCount}件</span>
                 <span>↓</span>
               </>
             ) : (
@@ -954,9 +970,9 @@ export function CampusGroupChatMessageCanvas({
       </div>
 
       {openChatReplyTarget && (
-        <div className="mx-3 mb-1 px-3.5 py-2 rounded-[18px] bg-[#FFFFFF] border border-line-subtle shadow-[var(--kn-shadow-xs)] flex items-center justify-between gap-2 shrink-0 anim-fade">
+        <div className="mx-4 mb-1 px-3.5 py-2 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] flex items-center justify-between gap-2 shrink-0 anim-fade">
           <div className="min-w-0">
-            <div className="text-[11px] font-bold text-ink-primary">
+            <div className="text-[11px] font-bold text-[var(--kn-text-primary)]">
               {openChatReplyTarget.senderName} に返信
             </div>
             <div className="text-[11px] text-[var(--kn-text-muted)] truncate">
@@ -967,7 +983,7 @@ export function CampusGroupChatMessageCanvas({
             type="button"
             aria-label="返信を取り消す"
             onClick={() => setOpenChatReplyTarget(null)}
-            className="text-xs text-[var(--kn-text-muted)] px-1.5"
+            className="w-9 h-9 -mr-1.5 rounded-full flex items-center justify-center text-[12px] text-[var(--kn-text-muted)] hover:bg-[var(--kn-surface-subtle)] shrink-0 kn-press smooth-tap"
           >
             ✕
           </button>

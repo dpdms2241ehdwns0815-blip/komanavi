@@ -64,15 +64,20 @@ function ManagerSwitch({
       aria-checked={checked}
       aria-label={label}
       onClick={onToggle}
-      className={`relative inline-flex h-[26px] w-[46px] shrink-0 items-center rounded-full p-[2px] transition-colors smooth-tap ${
-        checked ? 'bg-[#34C759]' : 'bg-[#D1D6DB]'
-      }`}
+      className="min-w-[46px] min-h-[36px] shrink-0 inline-flex items-center justify-end rounded-full kn-press smooth-tap"
     >
       <span
-        className={`inline-block h-[22px] w-[22px] rounded-full bg-[#FFFFFF] shadow-sm transition-transform duration-200 ${
-          checked ? 'translate-x-[20px]' : 'translate-x-0'
+        aria-hidden="true"
+        className={`relative inline-flex h-[26px] w-[46px] items-center rounded-full p-[2px] transition-colors ${
+          checked ? 'bg-[var(--kn-switch-on,#34C759)]' : 'bg-[var(--kn-border-strong)]'
         }`}
-      />
+      >
+        <span
+          className={`inline-block h-[22px] w-[22px] rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] transition-transform duration-200 ${
+            checked ? 'translate-x-[20px]' : 'translate-x-0'
+          }`}
+        />
+      </span>
     </button>
   );
 }
@@ -149,12 +154,12 @@ export function ClubManagerModal({
               type="button"
               onClick={onClose}
               aria-label="戻る"
-              className="w-8 h-8 -ml-1 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center transition-colors smooth-tap"
+              className="w-9 h-9 -ml-1.5 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors kn-press smooth-tap"
             >
               <AppIcon name="chevronLeft" className="w-5 h-5" />
             </button>
             <div className="min-w-0">
-              <h2 className="text-[16px] font-bold text-[var(--kn-text-primary)] truncate">グループ管理</h2>
+              <h2 className="kn-title truncate">グループ管理</h2>
             </div>
           </div>
           {tab === 'settings' && !isArchived && (
@@ -162,7 +167,7 @@ export function ClubManagerModal({
               type="button"
               disabled={saving || title.trim().length < 4 || description.trim().length < 8}
               onClick={handleSave}
-              className="px-4 py-1.5 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold whitespace-nowrap shrink-0 disabled:opacity-40 transition-colors smooth-tap"
+              className="min-h-[36px] px-4 py-1.5 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold whitespace-nowrap shrink-0 disabled:opacity-40 transition-colors kn-press smooth-tap"
             >
               保存
             </button>
@@ -174,7 +179,7 @@ export function ClubManagerModal({
           <button
             type="button"
             onClick={() => setTab('settings')}
-            className={`relative py-2.5 text-[13px] transition-colors ${
+            className={`relative min-h-[40px] py-2.5 text-[13px] transition-colors kn-press ${
               tab === 'settings' ? 'font-bold text-[var(--kn-text-primary)]' : 'font-medium text-[var(--kn-text-muted)]'
             }`}
           >
@@ -184,13 +189,15 @@ export function ClubManagerModal({
           <button
             type="button"
             onClick={() => setTab('members')}
-            className={`relative py-2.5 text-[13px] inline-flex items-center justify-center gap-1.5 transition-colors ${
+            className={`relative min-h-[40px] py-2.5 text-[13px] inline-flex items-center justify-center gap-1.5 transition-colors kn-press ${
               tab === 'members' ? 'font-bold text-[var(--kn-text-primary)]' : 'font-medium text-[var(--kn-text-muted)]'
             }`}
           >
-            <span>メンバー ({members.length})</span>
+            <span>
+              メンバー (<span className="font-num tabular-nums">{members.length}</span>)
+            </span>
             {pendingRequests.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-red-500 text-[11px] font-bold text-white leading-none">
+              <span className="px-1.5 py-0.5 rounded-full bg-[var(--kn-status-danger)] font-num tabular-nums text-[11px] font-bold text-[var(--kn-brand-ink)] leading-none">
                 {pendingRequests.length}
               </span>
             )}
@@ -198,11 +205,11 @@ export function ClubManagerModal({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto no-scrollbar px-4 py-4 space-y-4 pb-12">
+        <div className="flex-1 overflow-y-auto no-scrollbar px-4 py-4 space-y-4 pb-[calc(3rem+env(safe-area-inset-bottom,0px))]">
           {tab === 'settings' ? (
             <>
               {/* Profile / Cover + Group Name (LINE / iOS Settings Style) */}
-              <div className="bg-[var(--kn-surface)] rounded-[18px] overflow-hidden divide-y divide-[var(--kn-border-subtle)]">
+              <div className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-card)] overflow-hidden divide-y divide-[var(--kn-border-subtle)]">
                 <div className="p-4 flex items-center gap-3 min-w-0">
                   {room.coverImageUrl ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
@@ -230,12 +237,12 @@ export function ClubManagerModal({
                         type="button"
                         disabled={coverUploading || saving}
                         onClick={() => onUpdateCoverFile(null)}
-                        className="min-h-[36px] px-3 rounded-full bg-[var(--kn-surface-subtle)] text-[12px] font-semibold text-[#DC2626] whitespace-nowrap shrink-0 inline-flex items-center justify-center disabled:opacity-45 transition-colors smooth-tap"
+                        className="min-h-[36px] px-3 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-status-danger)] whitespace-nowrap shrink-0 inline-flex items-center justify-center disabled:opacity-45 transition-colors kn-press smooth-tap"
                       >
                         削除
                       </button>
                     )}
-                    <label className="min-h-[36px] px-3.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 inline-flex items-center justify-center cursor-pointer transition-colors smooth-tap">
+                    <label className="min-h-[36px] px-3.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 inline-flex items-center justify-center cursor-pointer transition-colors kn-press smooth-tap">
                       {coverUploading ? '保存中...' : room.coverImageUrl ? '変更' : '選択'}
                       <input
                         type="file"
@@ -252,8 +259,8 @@ export function ClubManagerModal({
                   </div>
                 </div>
                 {coverError && (
-                  <div className="px-4 py-2.5 bg-[#FFF5F5]">
-                    <p role="alert" className="text-[12px] font-semibold text-[#DC2626]">
+                  <div className="px-4 py-2.5 bg-[var(--kn-badge-pink-bg)]">
+                    <p role="alert" className="text-[12px] font-semibold text-[var(--kn-status-danger)]">
                       {coverError}
                     </p>
                   </div>
@@ -295,7 +302,7 @@ export function ClubManagerModal({
               </div>
 
               {/* Description & Pinned Announcement */}
-              <div className="bg-[var(--kn-surface)] rounded-[18px] overflow-hidden divide-y divide-[var(--kn-border-subtle)]">
+              <div className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-card)] overflow-hidden divide-y divide-[var(--kn-border-subtle)]">
                 <div className="px-4 py-3 space-y-1.5">
                   <label className="block text-[12px] font-semibold text-[var(--kn-text-muted)]">紹介・ルール</label>
                   <textarea
@@ -322,7 +329,7 @@ export function ClubManagerModal({
               </div>
 
               {/* Circle Badge */}
-              <div className="bg-[var(--kn-surface)] rounded-[18px] p-4">
+              <div className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-card)] p-4">
                 <CircleBadgePicker
                   enabled={circleBadgeEnabled}
                   onToggleEnabled={setCircleBadgeEnabled}
@@ -334,7 +341,7 @@ export function ClubManagerModal({
               </div>
 
               {/* iOS-style Recruitment & Capacity Toggles */}
-              <div className="bg-[var(--kn-surface)] rounded-[18px] overflow-hidden divide-y divide-[var(--kn-border-subtle)]">
+              <div className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-card)] overflow-hidden divide-y divide-[var(--kn-border-subtle)]">
                 <div className="px-4 py-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-[14px] font-medium text-[var(--kn-text-primary)]">定員なし</span>
@@ -366,7 +373,7 @@ export function ClubManagerModal({
                             setMaxMembersInput(String(clamped));
                           }}
                           aria-label="最大メンバー数"
-                          className="w-16 rounded-lg bg-[var(--kn-surface-subtle)] px-2 py-1 font-num text-[14px] font-bold text-center text-[var(--kn-text-primary)] outline-none focus:ring-1 focus:ring-[var(--kn-brand)]"
+                          className="kn-input w-20 min-h-[36px] px-2 py-1 font-num tabular-nums text-[14px] font-bold text-center"
                         />
                         <span className="text-[13px] text-[var(--kn-text-secondary)]">名</span>
                       </div>
@@ -394,7 +401,7 @@ export function ClubManagerModal({
               </div>
 
               {/* Quiet iOS Grouped Destructive Actions */}
-              <div className="bg-[var(--kn-surface)] rounded-[18px] overflow-hidden divide-y divide-[var(--kn-border-subtle)]">
+              <div className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-card)] overflow-hidden divide-y divide-[var(--kn-border-subtle)]">
                 {isArchived ? (
                   <div className="py-3.5 px-4 text-[13px] font-medium text-[var(--kn-text-muted)] text-center">
                     このグループは終了済みです
@@ -404,7 +411,7 @@ export function ClubManagerModal({
                     type="button"
                     disabled={saving}
                     onClick={onArchiveClub}
-                    className="w-full py-3.5 px-4 text-[14px] font-semibold text-[#DC2626] hover:bg-[#FFF5F5] disabled:opacity-45 transition-colors smooth-tap"
+                    className="w-full min-h-[44px] py-3.5 px-4 text-[14px] font-semibold text-[var(--kn-status-danger)] hover:bg-[var(--kn-badge-pink-bg)] disabled:opacity-45 transition-colors kn-press smooth-tap"
                   >
                     このグループを終了する
                   </button>
@@ -414,7 +421,7 @@ export function ClubManagerModal({
                   type="button"
                   disabled={saving}
                   onClick={onDeleteClub}
-                  className="w-full py-3.5 px-4 text-[14px] font-semibold text-[#DC2626] hover:bg-[#FFF5F5] disabled:opacity-45 transition-colors smooth-tap"
+                  className="w-full min-h-[44px] py-3.5 px-4 text-[14px] font-semibold text-[var(--kn-status-danger)] hover:bg-[var(--kn-badge-pink-bg)] disabled:opacity-45 transition-colors kn-press smooth-tap"
                 >
                   このグループを完全に削除する
                 </button>
@@ -434,9 +441,9 @@ export function ClubManagerModal({
               {/* Active Member Management */}
               <div className="space-y-2">
                 <div className="px-1 text-[12px] font-semibold text-[var(--kn-text-muted)]">
-                  メンバー ({members.length})
+                  メンバー (<span className="font-num tabular-nums">{members.length}</span>)
                 </div>
-                <div className="bg-[var(--kn-surface)] rounded-[18px] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                <div className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-card)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
                   {members.map((m) => {
                     const av = resolveKomaMemberAvatar(
                       m.name,
@@ -451,7 +458,7 @@ export function ClubManagerModal({
                     const canDemoteManager = m.role === 'manager' && managerCount > 1 && !isSelf;
                     const canModerate = !isSelf && (m.role !== 'manager' || managerCount > 1);
                     return (
-                      <div key={m.id} className="p-3.5 space-y-2.5">
+                      <div key={m.id} className="p-4 space-y-2.5">
                         <div className="flex items-start gap-2.5 min-w-0">
                           <UserAvatar doodleIdx={av.doodleIdx} customPhotoUrl={av.photoUrl} sizeClass="w-9 h-9 shrink-0" />
                           <div className="min-w-0 flex-1">
@@ -463,7 +470,7 @@ export function ClubManagerModal({
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11.5px] text-[var(--kn-text-muted)] truncate">
+                            <div className="text-[12px] text-[var(--kn-text-muted)] truncate">
                               {m.campusMeta}
                               {m.attributeSummary ? ` · ${m.attributeSummary}` : ''}
                               {m.preferredTime ? ` · ${m.preferredTime}` : ''}
@@ -483,7 +490,7 @@ export function ClubManagerModal({
                                     m.role === 'sub_manager' ? 'member' : 'sub_manager'
                                   )
                                 }
-                                className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11.5px] font-semibold text-[var(--kn-text-primary)] transition-colors smooth-tap"
+                                className="min-h-[36px] px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap transition-colors kn-press smooth-tap"
                               >
                                 {m.role === 'sub_manager' ? '副マネージャー解除' : '副マネージャーにする'}
                               </button>
@@ -492,7 +499,7 @@ export function ClubManagerModal({
                                 <button
                                   type="button"
                                   onClick={() => onChangeMemberRole(m.id, 'member')}
-                                  className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11.5px] font-semibold text-[var(--kn-text-primary)] transition-colors smooth-tap"
+                                  className="min-h-[36px] px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap transition-colors kn-press smooth-tap"
                                 >
                                   権限を解除
                                 </button>
@@ -501,7 +508,7 @@ export function ClubManagerModal({
                             <button
                               type="button"
                               onClick={() => onRemoveMember(m.id)}
-                              className="px-3 py-1.5 rounded-full bg-[#FFF5F5] text-[11.5px] font-semibold text-[#DC2626] transition-colors smooth-tap"
+                              className="min-h-[36px] px-3 py-1.5 rounded-full bg-[var(--kn-badge-pink-bg)] text-[12px] font-semibold text-[var(--kn-status-danger)] whitespace-nowrap transition-colors kn-press smooth-tap"
                             >
                               退出させる
                             </button>

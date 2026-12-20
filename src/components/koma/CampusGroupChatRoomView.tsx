@@ -102,11 +102,11 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
                 : undefined
             }
             className={`absolute inset-0 z-50 flex flex-col anim-slide overflow-hidden kn-chat-grid-bg ${
-              activeRoomWallpaper?.startsWith('data:image/') ? 'bg-[#FFFFFF]' : ''
+              activeRoomWallpaper?.startsWith('data:image/') ? 'bg-[var(--kn-surface)]' : ''
             }`}
           >
             {/* Header with Clean Club Info + Search + Menu Drawer — White Top Bar */}
-            <div className="px-2.5 sm:px-4 py-2.5 sm:py-3 bg-[var(--kn-surface)] border-b border-black/[0.06] flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 w-full max-w-full">
+            <div className="px-4 py-2.5 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 w-full max-w-full">
               <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
                 <button
                   type="button"
@@ -118,14 +118,14 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
                     setChatSearchQuery('');
                     setChatToolModal(null);
                   }}
-                  className="w-8 h-8 rounded-full text-ink-primary hover:bg-surface-subtle flex items-center justify-center shrink-0 smooth-tap"
+                  className="w-9 h-9 -ml-1.5 rounded-full text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center shrink-0 kn-press smooth-tap"
                 >
                   <AppIcon name="chevronLeft" className="w-5 h-5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setDetailRoomId(activeRoom.id)}
-                  className="flex items-center gap-2 sm:gap-2.5 flex-1 min-w-0 text-left smooth-tap"
+                  className="flex items-center gap-2 sm:gap-2.5 flex-1 min-w-0 text-left kn-press smooth-tap"
                 >
                   <GroupAvatarTile
                     memberNames={activeRoom.memberNames}
@@ -140,10 +140,10 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start gap-1.5 min-w-0">
-                      <span className="text-[14px] sm:text-[15px] font-bold text-ink-primary leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">
+                      <span className="text-[14px] sm:text-[15px] font-bold text-[var(--kn-text-primary)] leading-[1.3] line-clamp-2 break-words [overflow-wrap:anywhere] [word-break:normal] min-w-0">
                         {activeRoom.title}
                       </span>
-                      <span className="font-num text-[11px] sm:text-[12px] font-semibold text-brand shrink-0 pt-0.5">
+                      <span className="font-num tabular-nums text-[11px] sm:text-[12px] font-semibold text-[var(--kn-brand)] shrink-0 pt-0.5">
                         {(() => {
                           const count = Math.max(activeRoom.memberNames.length, activeRoom.members?.length ?? 0, activeRoom.joined ? 1 : 0);
                           return activeRoom.isUnlimited || activeRoom.maxMembers === 0
@@ -158,7 +158,7 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
                   </div>
                 </button>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-0.5 -mr-1 shrink-0">
                 <button
                   type="button"
                   aria-label="トーク内検索"
@@ -166,25 +166,29 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
                     setChatSearchOpen((v) => !v);
                     if (chatSearchOpen) setChatSearchQuery('');
                   }}
-                  className={`w-8 h-8 rounded-full flex items-center justify-center smooth-tap transition ${
-                    chatSearchOpen
-                      ? 'bg-[#191F28] text-[#FFFFFF]'
-                      : 'text-ink-secondary hover:bg-surface-subtle'
-                  }`}
+                  className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
                 >
-                  <AppIcon name="search" className="w-4 h-4" />
+                  <span
+                    className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
+                      chatSearchOpen
+                        ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                        : 'text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)]'
+                    }`}
+                  >
+                    <AppIcon name="search" className="w-4 h-4" />
+                  </span>
                 </button>
                 <button
                   type="button"
                   aria-label="グループメニュー"
                   onClick={() => setChatDrawerOpen(true)}
-                  className="relative w-8 h-8 rounded-full text-ink-secondary hover:bg-surface-subtle flex items-center justify-center smooth-tap"
+                  className="relative w-9 h-9 rounded-full text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center shrink-0 kn-press smooth-tap"
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="w-4.5 h-4.5">
                     <path d="M4 7h16M4 12h16M4 17h16" />
                   </svg>
                   {isClubManager(activeRoom) && (activeRoom.pendingRequests?.length ?? 0) > 0 && (
-                    <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#F04452]" />
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--kn-status-danger)]" />
                   )}
                 </button>
               </div>
@@ -192,21 +196,26 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
 
             {/* Inline Chat Message Search Bar */}
             {chatSearchOpen && (
-              <div className="px-4 py-2 border-b border-line-subtle bg-[var(--kn-surface)] flex items-center gap-2 shrink-0 anim-fade">
-                <AppIcon name="search" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] shrink-0" />
-                <input
-                  type="text"
-                  autoFocus
-                  name="komanavi-chat-search"
-                  autoComplete="off"
-                  value={chatSearchQuery}
-                  onChange={(e) => setChatSearchQuery(e.target.value)}
-                  placeholder="トーク内のメッセージを検索..."
-                  className="flex-1 min-w-0 bg-transparent text-[12px] text-ink-primary placeholder:text-[#8B95A1] outline-none"
-                />
+              <div className="px-4 py-2 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] flex items-center gap-1.5 shrink-0 anim-fade">
+                <div className="relative flex-1 min-w-0">
+                  <AppIcon
+                    name="search"
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--kn-text-muted)]"
+                  />
+                  <input
+                    type="text"
+                    autoFocus
+                    name="komanavi-chat-search"
+                    autoComplete="off"
+                    value={chatSearchQuery}
+                    onChange={(e) => setChatSearchQuery(e.target.value)}
+                    placeholder="トーク内のメッセージを検索..."
+                    className="kn-input w-full h-9 pl-8 pr-3 text-[13px]"
+                  />
+                </div>
                 {chatSearchQuery && (
-                  <div className="flex items-center gap-1 shrink-0">
-                    <span className="font-num text-[11px] font-semibold text-[var(--kn-text-muted)] tabular-nums">
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <span className="font-num tabular-nums text-[11px] font-semibold text-[var(--kn-text-muted)] px-1">
                       {openChatSearchMatchIds.length > 0
                         ? `${openChatSearchIdx + 1}/${openChatSearchMatchIds.length}`
                         : '0件'}
@@ -217,17 +226,21 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
                           type="button"
                           aria-label="前の検索結果"
                           onClick={() => jumpOpenChatSearchMatch(-1)}
-                          className="w-6 h-6 rounded-full bg-surface-subtle text-ink-primary text-[11px] font-bold flex items-center justify-center"
+                          className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
                         >
-                          ↑
+                          <span className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-bold flex items-center justify-center transition-colors">
+                            ↑
+                          </span>
                         </button>
                         <button
                           type="button"
                           aria-label="次の検索結果"
                           onClick={() => jumpOpenChatSearchMatch(1)}
-                          className="w-6 h-6 rounded-full bg-surface-subtle text-ink-primary text-[11px] font-bold flex items-center justify-center"
+                          className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
                         >
-                          ↓
+                          <span className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-bold flex items-center justify-center transition-colors">
+                            ↓
+                          </span>
                         </button>
                       </>
                     )}
@@ -237,7 +250,7 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
                   <button
                     type="button"
                     onClick={() => setChatSearchQuery('')}
-                    className="text-[11px] font-bold text-[var(--kn-text-muted)]"
+                    className="min-h-[36px] px-2 text-[12px] font-bold text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 kn-press"
                   >
                     クリア
                   </button>
@@ -246,7 +259,7 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
             )}
 
             {/* Top Action Strip: 日程 · 投票 · お知らせ — Crisp White Badges over Continuous Canvas */}
-            <div className="px-4 py-2 border-b border-black/[0.05] space-y-2 shrink-0">
+            <div className="px-4 py-2 border-b border-[var(--kn-border-subtle)] space-y-2 shrink-0">
               {activeRoom.pinnedAnnouncement && (
                 <button
                   type="button"
@@ -287,13 +300,13 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
                       setDetailRoomId(activeRoom.id);
                     }
                   }}
-                  className="w-full px-3.5 py-2 rounded-[12px] bg-[#FFFFFF] hover:bg-[#F9FAFB] ring-1 ring-black/[0.06] shadow-[var(--kn-shadow-xs)] flex items-start gap-2 text-left transition smooth-tap"
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] flex items-start gap-2 text-left transition kn-press smooth-tap"
                 >
-                  <AppIcon name="bell" className="w-3.5 h-3.5 text-ink-primary shrink-0 mt-0.5" />
-                  <span className="text-[12px] font-semibold text-ink-primary leading-[1.35] break-words [overflow-wrap:anywhere] [word-break:normal] flex-1 min-w-0">
+                  <AppIcon name="bell" className="w-3.5 h-3.5 text-[var(--kn-text-primary)] shrink-0 mt-0.5" />
+                  <span className="text-[12px] font-semibold text-[var(--kn-text-primary)] leading-[1.35] break-words [overflow-wrap:anywhere] [word-break:normal] flex-1 min-w-0">
                     {activeRoom.pinnedAnnouncement}
                   </span>
-                  <AppIcon name="chevronRight" className="w-3.5 h-3.5 text-[#8B95A1] shrink-0 mt-0.5" />
+                  <AppIcon name="chevronRight" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] shrink-0 mt-0.5" />
                 </button>
               )}
 
@@ -309,9 +322,9 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
                     setToolSchLoc('');
                     setChatToolModal('schedule');
                   }}
-                  className="px-3.5 py-1.5 kn-control bg-[#FFFFFF] hover:bg-[#F9FAFB] ring-1 ring-black/[0.06] shadow-[var(--kn-shadow-xs)] text-[11px] font-semibold text-ink-primary shrink-0 inline-flex items-center gap-1.5 disabled:opacity-40 transition smooth-tap"
+                  className="min-h-[36px] px-3.5 py-1.5 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 disabled:opacity-40 transition kn-press smooth-tap"
                 >
-                  <AppIcon name="calendar" className="w-3.5 h-3.5 text-ink-primary" />
+                  <AppIcon name="calendar" className="w-3.5 h-3.5 text-[var(--kn-text-primary)]" />
                   <span>日程</span>
                 </button>
                 <button
@@ -322,9 +335,9 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
                     setToolPollOpts(['', '', '']);
                     setChatToolModal('poll');
                   }}
-                  className="px-3.5 py-1.5 kn-control bg-[#FFFFFF] hover:bg-[#F9FAFB] ring-1 ring-black/[0.06] shadow-[var(--kn-shadow-xs)] text-[11px] font-semibold text-ink-primary shrink-0 inline-flex items-center gap-1.5 disabled:opacity-40 transition smooth-tap"
+                  className="min-h-[36px] px-3.5 py-1.5 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 disabled:opacity-40 transition kn-press smooth-tap"
                 >
-                  <AppIcon name="clipboard" className="w-3.5 h-3.5 text-ink-primary" />
+                  <AppIcon name="clipboard" className="w-3.5 h-3.5 text-[var(--kn-text-primary)]" />
                   <span>投票</span>
                 </button>
                 {isClubManager(activeRoom) && (
@@ -334,9 +347,9 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
                       setToolNoticeDraft(activeRoom.pinnedAnnouncement ?? '');
                       setChatToolModal('notice');
                     }}
-                    className="px-3.5 py-1.5 kn-control bg-[#FFFFFF] hover:bg-[#F9FAFB] ring-1 ring-black/[0.06] shadow-[var(--kn-shadow-xs)] text-[11px] font-semibold text-ink-primary shrink-0 inline-flex items-center gap-1.5 transition smooth-tap"
+                    className="min-h-[36px] px-3.5 py-1.5 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition kn-press smooth-tap"
                   >
-                    <AppIcon name="bell" className="w-3.5 h-3.5 text-ink-primary" />
+                    <AppIcon name="bell" className="w-3.5 h-3.5 text-[var(--kn-text-primary)]" />
                     <span>お知らせ</span>
                   </button>
                 )}
@@ -345,14 +358,14 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
 
             <CampusGroupChatMessageCanvas activeRoom={activeRoom} values={values} />
             {/* Bottom Composer — Seamless Floating Pill over Continuous Background */}
-            <div className="px-3 pt-1.5 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] space-y-2 shrink-0">
+            <div className="px-4 pt-1.5 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] space-y-2 shrink-0">
               {(actionError || chatError) && currentRemoteRoomId && (
-                <p role="status" className="text-[11px] font-medium text-ink-secondary px-2">
+                <p role="status" className="text-[11px] font-medium text-[var(--kn-text-secondary)] px-2">
                   {actionError || chatError}
                 </p>
               )}
               {isGroupAutoArchived(activeRoom) ? (
-                <div className="w-full py-2.5 text-center text-xs font-semibold text-[var(--kn-text-secondary)] bg-[#FFFFFF]/90 kn-control shadow-xs">
+                <div className="w-full py-2.5 text-center text-[12px] font-semibold text-[var(--kn-text-secondary)] bg-surface-card/90 kn-control shadow-[var(--kn-shadow-xs)]">
                   アーカイブ済み（閲覧専用）
                 </div>
               ) : !activeRoom.joined ? (
@@ -370,7 +383,7 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
                       },
                     })
                   }
-                  className="w-full py-3 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-xs font-bold shadow-[var(--kn-shadow-sm)] smooth-tap"
+                  className="w-full min-h-[44px] py-3 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold shadow-[var(--kn-shadow-sm)] kn-press smooth-tap"
                 >
                   グループに参加してチャットを開く
                 </button>

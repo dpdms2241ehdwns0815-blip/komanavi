@@ -62,37 +62,43 @@ export function ScheduleFormFields({
   return (
     <div className="space-y-3.5">
       <div className="space-y-1.5">
-        <label className="block text-[12px] font-semibold text-ink-secondary">予定タイトル</label>
+        <label className="block text-[12px] font-semibold text-[var(--kn-text-secondary)]">予定タイトル</label>
         <input
           type="text"
           maxLength={40}
           value={title}
           onChange={(e) => onChangeTitle(e.target.value)}
           placeholder={titlePlaceholder}
-          className="w-full rounded-[12px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[14px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
+          className="kn-input w-full h-10 px-3.5 text-[14px]"
         />
       </div>
 
       <div className="space-y-1.5">
-        <label className="block text-[12px] font-semibold text-ink-secondary">日付 · 曜日</label>
+        <label className="block text-[12px] font-semibold text-[var(--kn-text-secondary)]">日付 · 曜日</label>
         <div className="flex items-center gap-3">
-          <input type="date" aria-label="活動日" {...calendar}
-            className="min-w-0 flex-1 rounded-xl bg-[var(--kn-surface-subtle)] px-3 py-3 text-[16px]"
-            onChange={event => {
+          <input
+            type="date"
+            aria-label="活動日"
+            {...calendar}
+            className="kn-input min-w-0 flex-1 min-h-[44px] px-3 py-2.5 font-num tabular-nums text-[15px]"
+            onChange={(event) => {
               const input = event.currentTarget;
               if (!input.value || !input.validity.valid) return;
               const date = meetupDate(new Date(input.value + 'T00:00:00+09:00'));
               onChangeDateMonth(date.month);
               onChangeDateDay(date.day);
               onChangeDateWeekday(date.weekday);
-            }} />
-          <span className="text-[14px] text-ink-secondary">{dateWeekday}曜日</span>
+            }}
+          />
+          <span className="text-[14px] font-medium text-[var(--kn-text-secondary)] shrink-0 whitespace-nowrap">
+            {dateWeekday}曜日
+          </span>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-2">
-        <div className="space-y-1.5">
-          <label className="block text-[12px] font-semibold text-ink-secondary">時刻</label>
+        <div className="space-y-1.5 min-w-0">
+          <label className="block text-[12px] font-semibold text-[var(--kn-text-secondary)]">時刻</label>
           <select
             aria-label="時刻"
             value={selectedTimeValue}
@@ -106,7 +112,7 @@ export function ScheduleFormFields({
                 onChangeTimeLabel(val);
               }
             }}
-            className="w-full rounded-[12px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2.5 text-[13px] font-semibold text-ink-primary outline-none transition"
+            className="kn-input w-full min-w-0 h-10 px-3 text-[14px] font-semibold"
           >
             {TIME_PRESETS.map((tp) => (
               <option key={tp} value={tp}>
@@ -116,13 +122,13 @@ export function ScheduleFormFields({
           </select>
         </div>
 
-        <div className="space-y-1.5">
-          <label className="block text-[12px] font-semibold text-ink-secondary">募集人数</label>
+        <div className="space-y-1.5 min-w-0">
+          <label className="block text-[12px] font-semibold text-[var(--kn-text-secondary)]">募集人数</label>
           <select
             aria-label="募集人数"
             value={CAPACITY_OPTIONS.includes(maxParticipants as (typeof CAPACITY_OPTIONS)[number]) ? maxParticipants : 6}
             onChange={(e) => onChangeMaxParticipants(Number(e.target.value) || 6)}
-            className="w-full rounded-[12px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2.5 text-[13px] font-num font-semibold text-ink-primary outline-none transition"
+            className="kn-input w-full min-w-0 h-10 px-3 text-[14px] font-num tabular-nums font-semibold"
           >
             {CAPACITY_OPTIONS.map((cap) => (
               <option key={cap} value={cap}>
@@ -140,19 +146,19 @@ export function ScheduleFormFields({
           value={timeLabel}
           onChange={(e) => onChangeTimeLabel(e.target.value)}
           placeholder="時間を入力"
-          className="w-full rounded-[12px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[13px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
+          className="kn-input w-full h-10 px-3.5 text-[14px]"
         />
       )}
 
       <div className="space-y-1.5">
-        <label className="block text-[12px] font-semibold text-ink-secondary">集合場所</label>
+        <label className="block text-[12px] font-semibold text-[var(--kn-text-secondary)]">集合場所</label>
         <input
           type="text"
           maxLength={48}
           value={location}
           onChange={(e) => onChangeLocation(e.target.value)}
           placeholder={locationPlaceholder}
-          className="w-full rounded-[12px] bg-surface-subtle focus:bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3.5 py-2.5 text-[13px] text-ink-primary placeholder:text-[#8B95A1] outline-none transition"
+          className="kn-input w-full h-10 px-3.5 text-[14px]"
         />
       </div>
     </div>
