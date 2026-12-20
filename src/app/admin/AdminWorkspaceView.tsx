@@ -3,6 +3,8 @@ import Image from 'next/image';
 import { UNIVERSITIES, getUniversitySchoolColor } from '@/data/universities';
 import { adminClearDeletionCooldown } from '@/lib/komanaviService';
 import type { FreshmanAdmissionVerificationRow, SupportTicketItem } from '@/types/komanavi';
+import { AppIcon } from '@/components/AppIcon';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import AdminReportSection from '@/components/admin/AdminReportSection';
 import AdminLogSection, { type AdminLogSectionHandle } from '@/components/admin/AdminLogSection';
 import { AdminNotificationSection } from './AdminNotificationSection';
@@ -217,33 +219,35 @@ export default function AdminWorkspaceView({
       <header className="shrink-0 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] z-30">
         <div className="max-w-[1280px] mx-auto px-3 sm:px-6 pt-[max(0.65rem,env(safe-area-inset-top,0px))] pb-2.5 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 aria-label="コマナビへ戻る"
                 onClick={onGoHome}
-                className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center text-[var(--kn-text-primary)] shrink-0"
+                className="kn-press w-9 h-9 min-w-[36px] min-h-[36px] flex items-center justify-center shrink-0"
               >
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="15 18 9 12 15 6" />
-                </svg>
+                <span className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center text-[var(--kn-text-primary)]">
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="15 18 9 12 15 6" />
+                  </svg>
+                </span>
               </button>
               <Image
-            src="/assets/brand/komanavi-logo.png"
+                src="/assets/brand/komanavi-logo.png"
                 alt="コマナビ公式ロゴ"
                 width={34}
                 height={34}
                 unoptimized
-                className="w-8.5 h-8.5 rounded-[11px] object-cover border border-[var(--kn-border-subtle)] shrink-0"
+                className="w-[34px] h-[34px] rounded-[11px] object-cover border border-[var(--kn-border-subtle)] shrink-0"
               />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <h1 className="text-[14.5px] sm:text-base font-bold tracking-tight text-[var(--kn-text-primary)] truncate">
+                  <h1 className="text-[15px] sm:text-base font-bold tracking-tight text-[var(--kn-text-primary)] truncate">
                     運営マスター
                   </h1>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
-                      hasLiveJwt ? 'bg-emerald-50 text-[var(--kn-status-success)]' : 'bg-surface-subtle text-ink-primary'
+                      hasLiveJwt ? 'crayon-green-badge' : 'crayon-neutral-badge'
                     }`}
                   >
                     {hasLiveJwt ? '認証済' : '再認証'}
@@ -257,14 +261,14 @@ export default function AdminWorkspaceView({
               <button
                 type="button"
                 onClick={() => void refreshAllSections()}
-                className="px-2.5 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-bold text-[var(--kn-text-primary)]"
+                className="kn-press min-h-[36px] px-3 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-bold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0"
               >
                 更新
               </button>
               <button
                 type="button"
                 onClick={() => void handleSignOutAdmin()}
-                className="px-2.5 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)]"
+                className="kn-press min-h-[36px] px-3 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-secondary)] whitespace-nowrap shrink-0"
               >
                 ログアウト
               </button>
@@ -276,7 +280,7 @@ export default function AdminWorkspaceView({
               aria-label="全55大学スイッチャー"
               value={selectedAdminUniId}
               onChange={(e) => selectGlobalUniversity(e.target.value)}
-              className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] text-xs font-bold text-[var(--kn-text-primary)] outline-none"
+              className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-[var(--kn-surface-subtle)] text-xs font-bold text-[var(--kn-text-primary)] outline-none"
             >
               {UNIVERSITIES.map((u) => (
                 <option key={u.id} value={u.id}>
@@ -287,14 +291,14 @@ export default function AdminWorkspaceView({
             <button
               type="button"
               onClick={() => setUniPickerOpen(true)}
-              className="px-3 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-xs font-bold text-[var(--kn-text-primary)] shrink-0"
+              className="kn-press min-h-[36px] px-3 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-xs font-bold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0"
             >
               検索
             </button>
             <button
               type="button"
               onClick={() => openAppForUniversity(selectedAdminUniId)}
-              className="px-3.5 py-1.5 rounded-xl bg-ink-primary text-white text-xs font-bold hover:opacity-90 shrink-0"
+              className="kn-press min-h-[36px] px-3.5 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
             >
               アプリへ ›
             </button>
@@ -349,16 +353,16 @@ export default function AdminWorkspaceView({
                 }}
                 type="button"
                 onClick={() => switchTab(idx)}
-                className={`px-3 py-1.5 rounded-full text-[11.5px] font-bold shrink-0 inline-flex items-center gap-1.5 transition-colors ${
+                className={`kn-press min-h-[36px] px-3 rounded-full text-[12px] font-bold shrink-0 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                   active
-                    ? 'bg-ink-primary text-white'
+                    ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                     : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
                 <span>{t.label}</span>
                 <span
-                  className={`font-num px-1.5 py-0.5 rounded-full text-[11px] leading-none ${
-                    active ? 'bg-white/20 text-white' : 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)]'
+                  className={`font-num tabular-nums px-1.5 py-0.5 rounded-full text-[11px] leading-none ${
+                    active ? 'bg-white/20 text-[var(--kn-surface)]' : 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)]'
                   }`}
                 >
                   {badge}
@@ -373,12 +377,12 @@ export default function AdminWorkspaceView({
         <div className="shrink-0 max-w-[1280px] w-full mx-auto px-3 sm:px-6 pt-2.5">
           <div
             role="status"
-            className={`px-4 py-2.5 rounded-2xl text-xs font-bold flex items-center justify-between gap-2 ${
-              feedback.type === 'error' ? 'bg-red-50 text-[var(--kn-status-danger)]' : 'bg-emerald-50 text-[var(--kn-status-success)]'
+            className={`px-4 py-2 rounded-2xl text-xs font-bold flex items-center justify-between gap-2 ${
+              feedback.type === 'error' ? 'crayon-pink-badge' : 'crayon-green-badge'
             }`}
           >
-            <span>{feedback.text}</span>
-            <button type="button" onClick={() => setFeedback(null)} className="text-[11px] underline shrink-0">
+            <span className="min-w-0 break-words">{feedback.text}</span>
+            <button type="button" onClick={() => setFeedback(null)} className="kn-press min-h-[36px] px-2 text-[12px] font-bold underline whitespace-nowrap shrink-0">
               閉じる
             </button>
           </div>
@@ -477,7 +481,7 @@ export default function AdminWorkspaceView({
           {/* SLIDE 2: SUPPORT TICKETS */}
           <section style={{ touchAction: 'pan-y' }} className="w-[25%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar">
             <div className="max-w-[1280px] mx-auto px-3 sm:px-6 py-4 pb-16">
-              <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-4">
+              <div className="kn-section-card p-4 sm:p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--kn-border-subtle)]">
                   <div>
                     <h2 className="text-[15px] font-bold text-[var(--kn-text-primary)]">ユーザー問い合わせ・バグ報告</h2>
@@ -489,10 +493,10 @@ export default function AdminWorkspaceView({
                         key={st}
                         type="button"
                         onClick={() => setTicketFilter(st)}
-                        className={`px-3 py-1 rounded-full text-xs font-bold ${
+                        className={`kn-press min-h-[36px] px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
                           ticketFilter === st
-                            ? 'bg-ink-primary text-white'
-                            : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                            ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                            : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
                         }`}
                       >
                         {st === 'all' ? 'すべて' : st === 'open' ? '未対応' : st === 'in_progress' ? '調査中' : st === 'resolved' ? '完了' : 'クローズ'}
@@ -502,24 +506,38 @@ export default function AdminWorkspaceView({
                 </div>
 
                 {filteredTickets.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-[var(--kn-text-muted)] bg-[var(--kn-surface-subtle)] rounded-[18px]">
-                    表示するチケットはありません
-                  </div>
+                  <EmptyStateCard
+                    icon="mail"
+                    title="表示するチケットはありません"
+                    description="条件に一致するユーザー問い合わせはありません"
+                    borderless
+                    className="py-8"
+                  />
                 ) : (
                   <div className="space-y-3">
                     {filteredTickets.map((t) => (
                       <div key={t.id} className="p-4 rounded-[18px] bg-[var(--kn-surface-subtle)] space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="px-2 py-0.5 rounded-full bg-ink-primary text-white text-[11px] font-bold shrink-0">
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold shrink-0">
                               {t.category}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface)] text-[11px] font-bold text-[var(--kn-text-secondary)] shrink-0">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
+                                t.status === 'resolved'
+                                  ? 'crayon-green-badge'
+                                  : t.status === 'in_progress'
+                                    ? 'crayon-blue-badge'
+                                    : t.status === 'open'
+                                      ? 'crayon-amber-badge'
+                                      : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)]'
+                              }`}
+                            >
                               {t.status}
                             </span>
-                            <span className="text-sm font-bold truncate">{t.subject}</span>
+                            <span className="text-sm font-bold text-[var(--kn-text-primary)] truncate">{t.subject}</span>
                           </div>
-                          <span className="text-[11px] text-[var(--kn-text-muted)]">
+                          <span className="text-[11px] font-num tabular-nums text-[var(--kn-text-muted)]">
                             {t.email || '匿名'} · {new Date(t.createdAt).toLocaleString('ja-JP')}
                           </span>
                         </div>
@@ -530,26 +548,26 @@ export default function AdminWorkspaceView({
                             value={ticketNotes[t.id] ?? t.adminNote ?? ''}
                             onChange={(e) => setTicketNotes((prev) => ({ ...prev, [t.id]: e.target.value }))}
                             placeholder="運営メモ・返信内容..."
-                            className="kn-input flex-1 min-w-[200px] px-3 py-1.5 rounded-xl text-xs"
+                            className="kn-input flex-1 min-w-[180px] h-9 px-3 rounded-xl text-xs"
                           />
                           <button
                             type="button"
                             onClick={() => void handleUpdateTicket(t.id, 'in_progress')}
-                            className="px-3 py-1.5 rounded-xl bg-[var(--kn-surface)] text-xs font-bold"
+                            className="kn-press min-h-[36px] px-3 rounded-xl bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-xs font-bold whitespace-nowrap shrink-0"
                           >
                             調査中
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleUpdateTicket(t.id, 'resolved')}
-                            className="px-3 py-1.5 rounded-xl bg-ink-primary text-white text-xs font-bold"
+                            className="kn-press min-h-[36px] px-3 rounded-xl bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-xs font-bold whitespace-nowrap shrink-0"
                           >
                             完了
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleUpdateTicket(t.id, 'closed')}
-                            className="px-3 py-1.5 rounded-xl bg-[var(--kn-surface)] text-[var(--kn-text-muted)] text-xs font-semibold"
+                            className="kn-press min-h-[36px] px-3 rounded-xl bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-muted)] text-xs font-semibold whitespace-nowrap shrink-0"
                           >
                             クローズ
                           </button>
@@ -587,18 +605,21 @@ export default function AdminWorkspaceView({
 
       {/* Searchable 55-University Quick Picker Modal */}
       {uniPickerOpen && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 kn-overlay-scrim">
           <div onClick={() => setUniPickerOpen(false)} className="absolute inset-0" />
-          <div className="relative w-full max-w-md max-h-[82dvh] rounded-[24px] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sheet)] flex flex-col overflow-hidden">
+          <div className="relative w-full max-w-md max-h-[82dvh] rounded-[var(--kn-radius-sheet)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sheet)] flex flex-col overflow-hidden">
             <div className="p-4 border-b border-[var(--kn-border-subtle)] space-y-2.5 shrink-0">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold">大学を検索・切替</h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)]">大学を検索・切替</h3>
                 <button
                   type="button"
+                  aria-label="閉じる"
                   onClick={() => setUniPickerOpen(false)}
-                  className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] text-xs font-bold flex items-center justify-center"
+                  className="kn-press w-9 h-9 min-w-[36px] min-h-[36px] flex items-center justify-center shrink-0"
                 >
-                  ✕
+                  <span className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] flex items-center justify-center">
+                    <AppIcon name="close" className="w-4 h-4" />
+                  </span>
                 </button>
               </div>
               <input
@@ -607,34 +628,43 @@ export default function AdminWorkspaceView({
                 value={uniPickerSearch}
                 onChange={(e) => setUniPickerSearch(e.target.value)}
                 placeholder="大学名・略称・エリアで検索..."
-                className="kn-input w-full px-3.5 py-2 rounded-xl text-xs"
+                className="kn-input w-full h-10 px-3.5 rounded-xl text-[14px]"
               />
             </div>
             <div className="flex-1 overflow-y-auto p-2.5 space-y-1">
-              {uniPickerList.map((u) => {
-                const active = selectedAdminUniId === u.id;
-                return (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => selectGlobalUniversity(u.id)}
-                    className={`w-full px-3.5 py-2.5 rounded-xl text-left text-xs flex items-center justify-between gap-2 ${
-                      active
-                        ? 'bg-ink-primary text-white font-bold'
-                        : 'hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
-                    }`}
-                  >
-                    <span className="truncate flex items-center gap-2">
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: getUniversitySchoolColor(u.id) }}
-                      />
-                      <span className="truncate">{u.name}</span>
-                    </span>
-                    <span className="text-[11px] opacity-75 shrink-0">{u.region}</span>
-                  </button>
-                );
-              })}
+              {uniPickerList.length === 0 ? (
+                <EmptyStateCard
+                  icon="search"
+                  title="一致する大学がありません"
+                  borderless
+                  className="py-6"
+                />
+              ) : (
+                uniPickerList.map((u) => {
+                  const active = selectedAdminUniId === u.id;
+                  return (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => selectGlobalUniversity(u.id)}
+                      className={`kn-press w-full min-h-[40px] px-3.5 py-2 rounded-xl text-left text-xs flex items-center justify-between gap-2 transition-colors ${
+                        active
+                          ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)] font-bold'
+                          : 'hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
+                      }`}
+                    >
+                      <span className="min-w-0 truncate flex items-center gap-2">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: getUniversitySchoolColor(u.id) }}
+                        />
+                        <span className="truncate">{u.name}</span>
+                      </span>
+                      <span className="text-[11px] opacity-75 shrink-0">{u.region}</span>
+                    </button>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { UNIVERSITIES } from '@/data/universities';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 
 interface AdminNoticeRow {
   id: string;
@@ -240,7 +241,7 @@ export function AdminNotificationSection({
 
   return (
     <>
-              <form onSubmit={handlePublishNotice} className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-3.5">
+              <form onSubmit={handlePublishNotice} className="kn-section-card p-4 sm:p-5 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--kn-border-subtle)]">
                   <div>
                     <h2 className="text-[15px] font-bold text-[var(--kn-text-primary)]">大学公式・交通・休講お知らせ配信</h2>
@@ -264,7 +265,7 @@ export function AdminNotificationSection({
                         setNoticeTitle(tpl.title);
                         setNoticeBody(tpl.body);
                       }}
-                      className="px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-bold"
+                      className="kn-press min-h-[36px] px-3 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors"
                     >
                       {tpl.label}
                     </button>
@@ -368,58 +369,68 @@ export function AdminNotificationSection({
                 <button
                   type="submit"
                   disabled={publishingNotice}
-                  className="px-5 py-2.5 rounded-xl bg-[#191F28] text-[#FFFFFF] text-xs font-bold hover:opacity-90 disabled:opacity-50"
+                  className="kn-btn-primary kn-press min-h-[40px] px-5 text-[13px] whitespace-nowrap disabled:opacity-50"
                 >
                   {publishingNotice ? '配信中...' : 'お知らせを配信する'}
                 </button>
               </form>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-2.5">
-                  <h3 className="text-sm font-bold">配信済みホームお知らせ ({noticeRows.length})</h3>
+                <div className="kn-section-card p-4 sm:p-5 space-y-2.5">
+                  <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)] font-num tabular-nums">配信済みホームお知らせ ({noticeRows.length})</h3>
                   {noticeRows.length === 0 ? (
-                    <p className="text-xs text-[var(--kn-text-muted)]">お知らせはありません。</p>
+                    <EmptyStateCard
+                      icon="bell"
+                      title="お知らせはありません"
+                      borderless
+                      className="py-6"
+                    />
                   ) : (
                     noticeRows.map((n) => (
                       <div key={n.id} className="p-3 rounded-[14px] bg-[var(--kn-surface-subtle)] space-y-1">
                         <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-bold">
+                          <span className="font-bold text-[var(--kn-text-secondary)] min-w-0 truncate">
                             [{getUniNameFromId(n.university_id)}] {n.category}
                           </span>
                           <button
                             type="button"
                             onClick={() => void handleDeleteHomeNotice(n.id)}
-                            className="text-[#D22030] font-bold hover:underline"
+                            className="kn-press min-h-[36px] px-2.5 -my-1.5 -mr-1.5 rounded-lg text-[var(--kn-status-danger)] hover:bg-[var(--kn-surface)] font-bold whitespace-nowrap shrink-0"
                           >
                             削除
                           </button>
                         </div>
-                        <div className="text-xs font-bold">{n.title}</div>
+                        <div className="text-xs font-bold text-[var(--kn-text-primary)]">{n.title}</div>
                       </div>
                     ))
                   )}
                 </div>
 
-                <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-2.5">
-                  <h3 className="text-sm font-bold">配信済み休講・学事通知 ({cancelNoticeRows.length})</h3>
+                <div className="kn-section-card p-4 sm:p-5 space-y-2.5">
+                  <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)] font-num tabular-nums">配信済み休講・学事通知 ({cancelNoticeRows.length})</h3>
                   {cancelNoticeRows.length === 0 ? (
-                    <p className="text-xs text-[var(--kn-text-muted)]">休講・学事通知はありません。</p>
+                    <EmptyStateCard
+                      icon="calendar"
+                      title="休講・学事通知はありません"
+                      borderless
+                      className="py-6"
+                    />
                   ) : (
                     cancelNoticeRows.map((c) => (
                       <div key={c.id} className="p-3 rounded-[14px] bg-[var(--kn-surface-subtle)] space-y-1">
                         <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-bold">
+                          <span className="font-bold font-num tabular-nums text-[var(--kn-text-secondary)] min-w-0 truncate">
                             [{getUniNameFromId(c.university_id)}] {c.notice_type} · {c.target_date}
                           </span>
                           <button
                             type="button"
                             onClick={() => void handleDeleteCancelNotice(c.id)}
-                            className="text-[#D22030] font-bold hover:underline"
+                            className="kn-press min-h-[36px] px-2.5 -my-1.5 -mr-1.5 rounded-lg text-[var(--kn-status-danger)] hover:bg-[var(--kn-surface)] font-bold whitespace-nowrap shrink-0"
                           >
                             削除
                           </button>
                         </div>
-                        <div className="text-xs font-bold">{c.course_title}</div>
+                        <div className="text-xs font-bold text-[var(--kn-text-primary)]">{c.course_title}</div>
                       </div>
                     ))
                   )}

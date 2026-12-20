@@ -4,6 +4,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { UNIVERSITIES, UNIVERSITY_CAP_DEFAULTS, getUniversitySchoolColor } from '@/data/universities';
 import type { FreshmanAdmissionVerificationRow } from '@/types/komanavi';
 import AdminUserSection from '@/components/admin/AdminUserSection';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import AdminStatsSection, { type AdminOverviewMetrics } from './AdminStatsSection';
 
 interface AdminOverviewSectionProps {
@@ -65,11 +66,20 @@ export default function AdminOverviewSection({
   uniNoticeCounts,
   selectGlobalUniversity,
 }: AdminOverviewSectionProps) {
+  const filteredUniversities = UNIVERSITIES.filter((u) => {
+    if (uniRegionFilter !== 'ALL' && u.region !== uniRegionFilter) return false;
+    const q = uniSearchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return [u.id, u.name, u.shortName, u.domain, u.region, ...u.campusNames].some((v) =>
+      v.toLowerCase().includes(q)
+    );
+  });
+
   return (
           <section style={{ touchAction: 'pan-y' }} className="w-[25%] h-full overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar">
             <div className="max-w-[1280px] mx-auto px-3 sm:px-6 py-4 pb-16 space-y-4">
               {/* 2027 Freshman Admission Certificate AI Review Queue */}
-              <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-3.5">
+              <div className="kn-section-card p-4 sm:p-5 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--kn-border-subtle)]">
                   <div>
                     <h2 className="text-[15px] font-bold text-[var(--kn-text-primary)]">
@@ -85,10 +95,10 @@ export default function AdminOverviewSection({
                         key={f}
                         type="button"
                         onClick={() => setFreshmanFilter(f)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                        className={`kn-press min-h-[36px] px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
                           freshmanFilter === f
-                            ? 'bg-[#191F28] text-[#FFFFFF]'
-                            : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                            ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                            : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
                         }`}
                       >
                         {f === 'pending_review' ? '検収待ち' : 'すべて'}
@@ -98,9 +108,13 @@ export default function AdminOverviewSection({
                 </div>
 
                 {freshmanVerifications.length === 0 ? (
-                  <div className="py-6 text-center text-xs text-[var(--kn-text-secondary)] bg-[var(--kn-surface-subtle)] rounded-2xl">
-                    現在、表示対象の合格通知書検収申請はありません
-                  </div>
+                  <EmptyStateCard
+                    icon="clipboard"
+                    title="検収対象の申請はありません"
+                    description="現在、表示対象の合格通知書検収申請はありません"
+                    borderless
+                    className="py-6"
+                  />
                 ) : (
                   <div className="space-y-3">
                     {freshmanVerifications.map((item) => {
@@ -112,20 +126,20 @@ export default function AdminOverviewSection({
                           expectedUniName.includes(detectedUni.replace(/大学$/, '')));
                       const riskBadge =
                         item.ai_tampering_risk === 'low'
-                          ? { label: '偽造リスク: 低', cls: 'bg-[#E9F9F0] text-[#027648]' }
+                          ? { label: '偽造リスク: 低', cls: 'crayon-green-badge' }
                           : item.ai_tampering_risk === 'high'
-                            ? { label: '偽造リスク: 高', cls: 'bg-[#FFEEEE] text-[#D22030]' }
-                            : { label: '偽造リスク: 中', cls: 'bg-[#FFF5E6] text-[#B54708]' };
+                            ? { label: '偽造リスク: 高', cls: 'crayon-pink-badge' }
+                            : { label: '偽造リスク: 中', cls: 'crayon-amber-badge' };
                       const previewUrl = freshmanImageMap[item.id];
                       const isBusy = freshmanReviewingId === item.id;
 
                       return (
                         <div
                           key={item.id}
-                          className="rounded-2xl border border-[var(--kn-border-subtle)] bg-[var(--kn-bg)] p-3.5 space-y-2.5"
+                          className="kn-card-subtle p-3.5 space-y-2.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 flex-wrap">
+                            <div className="flex items-center gap-2 flex-wrap min-w-0">
                               <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">
                                 {expectedUniName}
                               </span>
@@ -134,17 +148,17 @@ export default function AdminOverviewSection({
                                   {item.ai_detected_faculty}
                                 </span>
                               )}
-                              <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
+                              <span className="font-num tabular-nums text-[11px] text-[var(--kn-text-muted)]">
                                 {new Date(item.created_at).toLocaleString('ja-JP')}
                               </span>
                             </div>
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                              className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
                                 item.status === 'approved'
-                                  ? 'bg-[#E9F9F0] text-[#027648]'
+                                  ? 'crayon-green-badge'
                                   : item.status === 'rejected' || item.status === 'ai_rejected'
-                                    ? 'bg-[#FFEEEE] text-[#D22030]'
-                                    : 'bg-[#EEF5FF] text-[#1B64DA]'
+                                    ? 'crayon-pink-badge'
+                                    : 'crayon-blue-badge'
                               }`}
                             >
                               {item.status === 'pending_review'
@@ -160,14 +174,14 @@ export default function AdminOverviewSection({
                           <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
                             <span
                               className={`px-2 py-0.5 rounded-full ${
-                                uniMatched ? 'bg-[#E9F9F0] text-[#027648]' : 'bg-[#FFF5E6] text-[#B54708]'
+                                uniMatched ? 'crayon-green-badge' : 'crayon-amber-badge'
                               }`}
                             >
                               大学一致: {uniMatched ? '一致' : `要確認 (${detectedUni})`}
                             </span>
                             <span
                               className={`px-2 py-0.5 rounded-full ${
-                                item.ai_is_passed ? 'bg-[#E9F9F0] text-[#027648]' : 'bg-[#FFEEEE] text-[#D22030]'
+                                item.ai_is_passed ? 'crayon-green-badge' : 'crayon-pink-badge'
                               }`}
                             >
                               合格確認: {item.ai_is_passed ? '合格表記あり' : '未確認'}
@@ -175,10 +189,14 @@ export default function AdminOverviewSection({
                             <span className={`px-2 py-0.5 rounded-full ${riskBadge.cls}`}>
                               {riskBadge.label}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-primary)] font-num">
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-primary)] font-num tabular-nums">
                               AI信頼度 {Math.round(Number(item.ai_confidence ?? 0) <= 1 ? Number(item.ai_confidence ?? 0) * 100 : Number(item.ai_confidence ?? 0))}%
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-[#E9F9F0] text-[#027648]">
+                            <span
+                              className={`px-2 py-0.5 rounded-full ${
+                                item.exam_number_hmac ? 'crayon-green-badge' : 'crayon-neutral-badge'
+                              }`}
+                            >
                               重複ハッシュ: {item.exam_number_hmac ? '重複なし通過' : '未記録'}
                             </span>
                           </div>
@@ -195,7 +213,7 @@ export default function AdminOverviewSection({
                               <img
                                 src={previewUrl}
                                 alt="合格通知書原本プレビュー"
-                                className="max-h-[320px] w-auto rounded-xl border border-[var(--kn-border-subtle)] bg-[#FFFFFF]"
+                                className="max-h-[320px] w-auto rounded-xl border border-[var(--kn-border-subtle)] bg-[var(--kn-surface)]"
                               />
                             </div>
                           ) : (
@@ -204,7 +222,7 @@ export default function AdminOverviewSection({
                                 type="button"
                                 disabled={freshmanImageLoadingId === item.id}
                                 onClick={() => void handleLoadFreshmanImage(item.id)}
-                                className="px-3 py-1.5 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-xs font-bold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)]"
+                                className="kn-press min-h-[36px] px-3 rounded-xl bg-[var(--kn-surface)] text-xs font-bold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] disabled:opacity-50"
                               >
                                 {freshmanImageLoadingId === item.id ? '読み込み中...' : '合格通知書画像を表示（非公開R2）'}
                               </button>
@@ -212,7 +230,7 @@ export default function AdminOverviewSection({
                           )}
 
                           {item.purge_enqueued_at && (
-                            <div className="text-[11px] font-medium text-[var(--kn-text-muted)]">
+                            <div className="text-[11px] font-medium font-num tabular-nums text-[var(--kn-text-muted)]">
                               原本画像破棄キュー投入済み: {new Date(item.purge_enqueued_at).toLocaleString('ja-JP')}
                             </div>
                           )}
@@ -223,7 +241,7 @@ export default function AdminOverviewSection({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleReviewFreshman(item.id, 'approved')}
-                                className="px-4 py-2 rounded-xl bg-[#029359] text-[#FFFFFF] text-xs font-bold disabled:opacity-50"
+                                className="kn-press min-h-[36px] px-4 rounded-xl bg-[var(--kn-status-success)] text-[var(--kn-brand-ink)] text-xs font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
                               >
                                 {isBusy ? '処理中...' : '承認（画像即時破棄）'}
                               </button>
@@ -237,13 +255,13 @@ export default function AdminOverviewSection({
                                   }))
                                 }
                                 placeholder="却下理由（任意）"
-                                className="kn-input flex-1 min-w-[160px] px-3 py-1.5 text-xs rounded-xl"
+                                className="kn-input flex-1 min-w-[160px] h-9 px-3 text-xs rounded-xl"
                               />
                               <button
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleReviewFreshman(item.id, 'rejected')}
-                                className="px-4 py-2 rounded-xl bg-[#F04452] text-[#FFFFFF] text-xs font-bold disabled:opacity-50"
+                                className="kn-press min-h-[36px] px-4 rounded-xl bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] text-xs font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
                               >
                                 却下（画像即時破棄）
                               </button>
@@ -272,15 +290,15 @@ export default function AdminOverviewSection({
                 openAppForUniversity={openAppForUniversity}
               />
 
-              <div className="bg-[var(--kn-surface)] rounded-[22px] p-4 sm:p-5 shadow-[var(--kn-shadow-xs)] space-y-3.5">
+              <div className="kn-section-card p-4 sm:p-5 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-[var(--kn-text-primary)]">全55大学別 会員数 &amp; クイック切替</h3>
+                  <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)]">全55大学別 会員数 &amp; クイック切替</h3>
                   <input
                     type="text"
                     value={uniSearchQuery}
                     onChange={(e) => setUniSearchQuery(e.target.value)}
                     placeholder="大学名・地域で絞り込み"
-                    className="kn-input w-full sm:w-56 rounded-xl px-3 py-1.5 text-xs"
+                    className="kn-input w-full sm:w-56 h-9 rounded-xl px-3 text-xs"
                   />
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -289,25 +307,27 @@ export default function AdminOverviewSection({
                       key={region}
                       type="button"
                       onClick={() => setUniRegionFilter(region)}
-                      className={`px-3 py-1 rounded-full text-[11px] font-bold ${
+                      className={`kn-press min-h-[36px] px-3 rounded-full text-[11px] font-bold font-num tabular-nums whitespace-nowrap shrink-0 transition-colors ${
                         uniRegionFilter === region
-                          ? 'bg-[#191F28] text-[#FFFFFF]'
-                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                          ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
                       }`}
                     >
                       {region === 'ALL' ? `全地域 (${UNIVERSITIES.length})` : region}
                     </button>
                   ))}
                 </div>
+                {filteredUniversities.length === 0 ? (
+                  <EmptyStateCard
+                    icon="search"
+                    title="該当する大学はありません"
+                    description="検索条件を変更して再度お試しください"
+                    borderless
+                    className="py-6"
+                  />
+                ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                  {UNIVERSITIES.filter((u) => {
-                    if (uniRegionFilter !== 'ALL' && u.region !== uniRegionFilter) return false;
-                    const q = uniSearchQuery.trim().toLowerCase();
-                    if (!q) return true;
-                    return [u.id, u.name, u.shortName, u.domain, u.region, ...u.campusNames].some((v) =>
-                      v.toLowerCase().includes(q)
-                    );
-                  }).map((u) => {
+                  {filteredUniversities.map((u) => {
                     const isActive = selectedAdminUniId === u.id;
                     const userCnt = uniUserCounts[u.id] ?? 0;
                     const noticeCnt = uniNoticeCounts[u.id] ?? 0;
@@ -316,7 +336,7 @@ export default function AdminOverviewSection({
                       <div
                         key={u.id}
                         className={`p-3.5 rounded-[18px] flex items-center justify-between gap-2 ${
-                          isActive ? 'bg-[var(--kn-surface)] ring-2 ring-[#191F28]' : 'bg-[var(--kn-surface-subtle)]'
+                          isActive ? 'bg-[var(--kn-surface)] ring-2 ring-[var(--kn-text-primary)]' : 'bg-[var(--kn-surface-subtle)]'
                         }`}
                       >
                         <div className="min-w-0">
@@ -325,9 +345,9 @@ export default function AdminOverviewSection({
                               className="w-2 h-2 rounded-full shrink-0"
                               style={{ backgroundColor: getUniversitySchoolColor(u.id) }}
                             />
-                            <span className="text-[13.5px] font-bold truncate">{u.name}</span>
+                            <span className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">{u.name}</span>
                           </div>
-                          <div className="text-[11px] text-[var(--kn-text-secondary)] font-num mt-0.5">
+                          <div className="text-[11px] text-[var(--kn-text-secondary)] font-num tabular-nums mt-0.5">
                             会員 <span className="font-bold text-[var(--kn-text-primary)]">{userCnt}名</span> · 通知 {noticeCnt} · CAP {capLimit}
                           </div>
                         </div>
@@ -335,14 +355,14 @@ export default function AdminOverviewSection({
                           <button
                             type="button"
                             onClick={() => selectGlobalUniversity(u.id)}
-                            className="px-2.5 py-1.5 rounded-xl bg-[var(--kn-surface)] text-[11px] font-bold"
+                            className="kn-press min-h-[36px] px-3 rounded-xl bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-bold whitespace-nowrap shrink-0"
                           >
                             {isActive ? '選択中' : '選択'}
                           </button>
                           <button
                             type="button"
                             onClick={() => openAppForUniversity(u.id)}
-                            className="px-2.5 py-1.5 rounded-xl bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold"
+                            className="kn-press min-h-[36px] px-3 rounded-xl bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold whitespace-nowrap shrink-0"
                           >
                             開く ›
                           </button>
@@ -351,6 +371,7 @@ export default function AdminOverviewSection({
                     );
                   })}
                 </div>
+                )}
               </div>
             </div>
           </section>
