@@ -82,6 +82,7 @@ test('SQL migration, OTP Edge Function, OnboardingView, and komanaviService enfo
   const authSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/authProfileService.ts'), 'utf8');
   const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
   const adminSrc = fs.readFileSync(path.join(repoRoot, 'src/app/admin/page.tsx'), 'utf8');
+  const adminWorkspaceSrc = fs.readFileSync(path.join(repoRoot, 'src/app/admin/AdminWorkspaceView.tsx'), 'utf8');
 
   assert.ok(sql.includes('create table if not exists public.deletion_cooldown_exemptions'));
   assert.ok(sql.includes(MASTER_SHA256));
@@ -99,9 +100,9 @@ test('SQL migration, OTP Edge Function, OnboardingView, and komanaviService enfo
   assert.ok(authSrc.includes('readEdgeFunctionErrorPayload(fnErr)'));
   assert.equal(authSrc.includes('recoverDeletedAccount'), false, 'Client self-recovery bypass must be removed');
   assert.equal(onboardingSrc.includes('退会したアカウントを復旧する'), false, 'Self-bypass button must be removed');
-  assert.ok(adminSrc.includes('adminClearDeletionCooldown'));
+  assert.ok(adminWorkspaceSrc.includes('adminClearDeletionCooldown'));
 
-  for (const content of [sql, edgeSrc, svcSrc, authSrc, onboardingSrc, adminSrc]) {
+  for (const content of [sql, edgeSrc, svcSrc, authSrc, onboardingSrc, adminSrc, adminWorkspaceSrc]) {
     assert.equal(content.includes('spotifyuu121'), false, 'QA email local-part must never be stored in plaintext');
     assert.equal(content.includes('wootama0'), false, 'Admin email local-part must never be stored in plaintext');
     assert.equal(content.includes('protonmail.ch'), false, 'Personal email domain must never be stored in plaintext');

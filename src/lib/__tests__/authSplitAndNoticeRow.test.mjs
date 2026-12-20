@@ -148,6 +148,7 @@ test('MessagesChapter removes left avatar only on official university notice row
 test('admin login stays in the app while browser /admin and MyPage admin tools remain available', () => {
   const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
   const adminSrc = fs.readFileSync(path.join(repoRoot, 'src/app/admin/page.tsx'), 'utf8');
+  const adminWorkspaceSrc = fs.readFileSync(path.join(repoRoot, 'src/app/admin/AdminWorkspaceView.tsx'), 'utf8');
   const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
   const myPageMenuSrc = fs.readFileSync(path.join(repoRoot, 'src/components/mypage/MyPageMenuSection.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
@@ -173,7 +174,7 @@ test('admin login stays in the app while browser /admin and MyPage admin tools r
   assert.ok(mobileReleaseSrc.includes("  'admin.txt',"));
   assert.equal(mobileReleaseSrc.includes("path.resolve(ROOT, 'out')"), false, 'Mobile cleanup must preserve web out/.');
   assert.ok(mobileReleaseSrc.indexOf("run('npx cap sync android')") < mobileReleaseSrc.indexOf("removeMobileAdminAssets(['android/app/src/main/assets/public'])"));
-  assert.ok(adminSrc.includes('全55大学スイッチャー'));
+  assert.ok(adminWorkspaceSrc.includes('全55大学スイッチャー'));
   assert.ok(adminSrc.includes('openAppForUniversity'));
   assert.ok(adminSrc.includes("activeTab === 'overview'"));
   assert.ok(adminSrc.includes("'moderation'"));
@@ -182,7 +183,7 @@ test('admin login stays in the app while browser /admin and MyPage admin tools r
   assert.ok(myPageSrc.includes('onAdminChangeUni'));
   assert.ok(pageSrc.includes('komanavi_admin_preview_uni'));
 
-  for (const content of [onboardingSrc, adminSrc, myPageSrc, pageSrc]) {
+  for (const content of [onboardingSrc, adminSrc, adminWorkspaceSrc, myPageSrc, pageSrc]) {
     assert.equal(content.includes('ehdwns0815'), false, 'Admin password must never be hardcoded in client code');
     assert.equal(content.includes('wootama0'), false, 'Admin email must never be hardcoded in client code');
   }

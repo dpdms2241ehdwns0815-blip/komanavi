@@ -215,6 +215,7 @@ test('DB migration, Edge Functions, UI, Admin Dashboard, and Legal Docs fulfill 
   const myPageAccountSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageAccountSection.tsx'), 'utf8');
   const myPageMenuSrc = fs.readFileSync(path.join(repoRoot, 'src/components/mypage/MyPageMenuSection.tsx'), 'utf8');
   const adminPageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/admin/page.tsx'), 'utf8');
+  const adminWorkspaceSrc = fs.readFileSync(path.join(repoRoot, 'src/app/admin/AdminWorkspaceView.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
 
@@ -274,7 +275,7 @@ test('DB migration, Edge Functions, UI, Admin Dashboard, and Legal Docs fulfill 
   assert.ok(chatActionsSrc.includes("eventKind === 'admin_alert'"));
   assert.ok(pageSrc.includes('<AppOverlaysHost'));
   assert.ok(overlaysSrc.includes('<AcJpUpgradeModal'));
-  assert.ok(adminPageSrc.includes('2027年度 新入生 合格通知書 検収キュー'));
+  assert.ok(adminWorkspaceSrc.includes('2027年度 新入生 合格通知書 検収キュー'));
   assert.ok(adminPageSrc.includes('reviewAdminFreshmanAdmission'));
   assert.ok(adminPageSrc.includes("new URLSearchParams(window.location.search).get('tab')"));
 
