@@ -209,12 +209,13 @@ test('Static security & model contracts: zero save_byok_tips, CORS header presen
   const aiClientTs = fs.readFileSync(path.join(REPO_ROOT, 'src/lib/aiClient.ts'), 'utf8');
   assert.doesNotMatch(aiClientTs, /persistCourseTipsToSupabase|save_byok_tips|gemini-4-argon|gemini-2\.5-flash/);
 
-  // Verify BYOK Gemini thinking parts extraction, public model fallback, streaming/fastTier speed optimizations, and no animated dots
-  assert.match(aiClientTs, /gemini-3\.5-flash/);
-  assert.match(aiClientTs, /gemini-flash-latest/);
-  assert.match(aiClientTs, /streamGenerateContent\?alt=sse/);
-  assert.match(aiClientTs, /!p\?\.thought/);
-  assert.match(aiClientTs, /\(\?:;\[\^;,=\]\+=\[\^;,\]\+\)\*;base64/);
+  // Verify BYOK Gemini behavior in the extracted client and tutor UI contract.
+  const byokClientTs = fs.readFileSync(path.join(REPO_ROOT, 'src/lib/aiClientByok.ts'), 'utf8');
+  assert.match(byokClientTs, /gemini-3\.5-flash/);
+  assert.match(byokClientTs, /gemini-flash-latest/);
+  assert.match(byokClientTs, /streamGenerateContent\?alt=sse/);
+  assert.match(byokClientTs, /!p\?\.thought/);
+  assert.ok(byokClientTs.includes("(?:;[^;,=]+=[^;,]+)*;base64"));
 
   const tutorTsx = fs.readFileSync(path.join(REPO_ROOT, 'src/components/MyAiTutorPanel.tsx'), 'utf8');
   assert.equal(tutorTsx.includes('TUTOR_LOADING_DOTS'), false);
@@ -227,7 +228,7 @@ test('Static security & model contracts: zero save_byok_tips, CORS header presen
 test('callUserByokAi skips Gemini thought parts, falls back on 404 model, and parses parameterized audio data URLs', async () => {
   const ts = (await import('typescript')).default;
   const vm = (await import('node:vm')).default;
-  const source = fs.readFileSync(path.join(REPO_ROOT, 'src/lib/aiClient.ts'), 'utf8');
+  const source = fs.readFileSync(path.join(REPO_ROOT, 'src/lib/aiClientByok.ts'), 'utf8');
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   });
@@ -311,7 +312,7 @@ test('callUserByokAi skips Gemini thought parts, falls back on 404 model, and pa
 test('callUserByokAi streams SSE deltas in fastTier and caches working model across calls', async () => {
   const ts = (await import('typescript')).default;
   const vm = (await import('node:vm')).default;
-  const source = fs.readFileSync(path.join(REPO_ROOT, 'src/lib/aiClient.ts'), 'utf8');
+  const source = fs.readFileSync(path.join(REPO_ROOT, 'src/lib/aiClientByok.ts'), 'utf8');
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   });
