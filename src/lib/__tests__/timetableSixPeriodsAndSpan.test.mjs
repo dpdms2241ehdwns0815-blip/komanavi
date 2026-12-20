@@ -171,7 +171,12 @@ test('TimetableChapter, CourseSearchSheet, TimetableImportModal, and komanaviSer
   assert.match(ttParent, /<TimetableOverlays\b/);
   assert.match(ttParent, /<TimetableMainGrid\b/);
   const ttChapter = `${ttParent}\n${ttGrid}\n${ttOverlays}\n${ttPeriodDetail}`;
-  const searchSheet = fs.readFileSync(path.join(repoRoot, 'src/components/CourseSearchSheet.tsx'), 'utf8');
+  const searchSheet = [
+    'src/components/CourseSearchSheet.tsx',
+    'src/components/course/CourseSearchSheetPanel.tsx',
+  ]
+    .map((file) => fs.readFileSync(path.join(repoRoot, file), 'utf8'))
+    .join('\n');
   const importModal = fs.readFileSync(path.join(repoRoot, 'src/components/TimetableImportModal.tsx'), 'utf8');
   const constants = fs.readFileSync(path.join(repoRoot, 'src/data/constants.ts'), 'utf8');
 

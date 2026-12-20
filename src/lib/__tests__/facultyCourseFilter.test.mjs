@@ -230,7 +230,13 @@ test('courseSearchEngine: queryCourseSearchIndex enforces facultyFilter accurate
 });
 
 test('CourseSearchSheet & page.tsx wire userFaculty with default-ON faculty scope and 1-tap all-faculty toggle', () => {
-  const sheetSrc = fs.readFileSync(path.join(ROOT, 'src', 'components', 'CourseSearchSheet.tsx'), 'utf8');
+  const sheetSrc = [
+    'CourseSearchSheet.tsx',
+    'course/CourseSearchSheetPanel.tsx',
+    'course/CourseSearchResultsView.tsx',
+  ]
+    .map((file) => fs.readFileSync(path.join(ROOT, 'src', 'components', file), 'utf8'))
+    .join('\n');
   assert.ok(sheetSrc.includes('userFaculty'), 'CourseSearchSheet must accept userFaculty');
   assert.ok(sheetSrc.includes('matchesStudentFaculty'), 'CourseSearchSheet must filter by matchesStudentFaculty');
   assert.ok(sheetSrc.includes('全学部の講義から探す'), 'Empty state must offer 1-tap fallback to all faculties');
