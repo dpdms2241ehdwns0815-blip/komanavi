@@ -256,7 +256,7 @@ test('page.tsx and KomaTomoChapter.tsx wire remote.myKomaProfile hydration, logo
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const workspaceSyncSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useKomaSync.ts'), 'utf8');
   const chatActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useKomaTomoActions.ts'), 'utf8');
-  const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8');
+  const komaSrc = fs.readFileSync(path.join(repoRoot, 'src/components/KomaTomoChapter.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/useKomaTomoProfileEditor.ts'), 'utf8');
 
   assert.match(pageSrc, /useWorkspaceSync\(/);
   assert.match(pageSrc, /onUpdateMyKomaProfile: handleUpdateMyKomaProfile,/);
