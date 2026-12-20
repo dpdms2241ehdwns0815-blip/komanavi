@@ -200,7 +200,7 @@ test('4. Android device font bridge and Noto Sans UI/logo overrides stay wired',
     'Fallback must keep the same-origin bridge URL instead of the _capacitor_file_ URL'
   );
 
-  const messagesSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
+  const messagesSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/MessagesInboxList.tsx'), 'utf8');
   assert.ok(
     messagesSrc.includes('[@media(hover:hover)and(pointer:fine)]:hover:bg-[var(--kn-surface-subtle)]'),
     'Message list rows must gate hover background behind pointer:fine so mobile touch never stays sticky gray'

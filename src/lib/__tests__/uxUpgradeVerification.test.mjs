@@ -253,8 +253,8 @@ test('5. Chronological sorting, KomaTomo 3-day/1-month cooldowns, Release demo i
   assert.ok(richChatSrc.includes('useLayoutEffect'));
   assert.ok(richChatSrc.includes('prependAnchorRef'));
 
-  const msgChapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
-  assert.ok(msgChapterSrc.includes('getLatestThreadMessage'));
+  const msgListSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/MessagesInboxList.tsx'), 'utf8');
+  assert.ok(msgListSrc.includes('getLatestThreadMessage'));
 
   const {
     KOMA_REQUEST_VALID_MS,

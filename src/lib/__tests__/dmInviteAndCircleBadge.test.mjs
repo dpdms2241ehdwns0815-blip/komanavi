@@ -125,6 +125,7 @@ test('decodeRemoteCircleBadge ignores sentinel "none"/"null" strings and preserv
 
 test('MessagesChapter, ChatInviteModal, and RichChatThreadView expose visible CircleBadgePicker creation and editing', () => {
   const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
+  const msgListSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/MessagesInboxList.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const chatParentSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatAndKomaActions.ts'), 'utf8');
   const chatActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useChatActions.ts'), 'utf8');
@@ -150,8 +151,8 @@ test('MessagesChapter, ChatInviteModal, and RichChatThreadView expose visible Ci
   // Group chats without explicit circleBadge must NOT auto-attach the category "サークル" pill
   assert.equal(msgSrc.includes("th.category !== '友だち'"), false);
   // Circle badges in chat lists must never truncate with max-w-[45%] / truncate
-  assert.equal(msgSrc.includes('max-w-[45%]'), false);
-  assert.ok(msgSrc.includes('shrink-0 whitespace-nowrap'));
+  assert.equal(msgListSrc.includes('max-w-[45%]'), false);
+  assert.ok(msgListSrc.includes('shrink-0 whitespace-nowrap'));
   assert.ok(inboxSrc.includes('room.circleBadge?.label'));
   // ChatInviteModal must show renderGroupExtra directly in step 2 instead of hiding behind badgeDrawerOpen
   assert.equal(inviteSrc.includes('badgeDrawerOpen'), false);

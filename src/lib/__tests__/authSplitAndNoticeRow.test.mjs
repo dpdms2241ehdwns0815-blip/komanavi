@@ -131,7 +131,7 @@ test('OnboardingView defaults to Login, splits Signup into 3 steps with profile 
 });
 
 test('MessagesChapter removes left avatar only on official university notice row and renders full-width 2-line editorial layout', () => {
-  const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
+  const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/MessagesInboxList.tsx'), 'utf8');
   const branchMatch = msgSrc.match(/\{isUniOfficial \? \(([\s\S]*?)\) : \(\s*<>[\s\S]{0,400}<UserAvatar/);
   assert.ok(branchMatch, 'isUniOfficial row branch must exist cleanly before UserAvatar branch');
 
@@ -142,7 +142,7 @@ test('MessagesChapter removes left avatar only on official university notice row
   assert.ok(officialBranch.includes('非公式・参考要約'));
   assert.ok(officialBranch.includes('formatNoticeRelativeDate'));
   assert.ok(officialBranch.includes('w-1.5 h-1.5 rounded-full shrink-0'));
-  assert.ok(officialBranch.includes('getUniversitySchoolColor(props.uni)'), 'Official marker uses the current university accent');
+  assert.ok(officialBranch.includes('getUniversitySchoolColor(uni)'), 'Official marker uses the current university accent');
 });
 
 test('admin login stays in the app while browser /admin and MyPage admin tools remain available', () => {

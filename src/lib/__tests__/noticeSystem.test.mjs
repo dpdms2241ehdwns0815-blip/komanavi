@@ -545,8 +545,8 @@ test('9. Faculty-to-campus mapping, adaptive popular comments, multi-transit ale
   assert.equal(normalFallback[0].tag.includes('平常'), false);
 
   // Static UI & Group contracts
-  const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
-  assert.ok(msgSrc.includes('bg-[var(--kn-brand)]') && msgSrc.includes('aria-label="未読"'), 'Unread status uses the current compact brand marker');
+  const msgListSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/MessagesInboxList.tsx'), 'utf8');
+  assert.ok(msgListSrc.includes('bg-[var(--kn-brand)]') && msgListSrc.includes('aria-label="未読"'), 'Unread status uses the current compact brand marker');
   const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
   assert.match(homeSrcParent, /<BoardOverlays\b/);
   const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
