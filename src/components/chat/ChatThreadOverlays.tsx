@@ -3,6 +3,7 @@
 import { ChatPhotoLightbox } from '@/components/chat/ChatPhotoLightbox';
 import { TelegramAttachBottomDock, TelegramAttachSheetHeader, TelegramGalleryPanel } from '@/components/chat/TelegramGalleryPanel';
 import { AppIcon } from '@/components/AppIcon';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { CampusMapAdapter } from '@/components/map/CampusMapAdapter';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { ChatMessageContextMenu, type ChatContextMenuAction } from '@/components/chat/ChatMessageContextMenu';
@@ -35,17 +36,17 @@ export function ChatThreadOverlays({
       {/* Photo Preview & Quality Sheet (Apple x Setlog Clean Sheet — Permanent Photo) */}
       {pendingPhoto && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50 bg-[#FFFFFF] text-ink-primary flex flex-col justify-between px-4 pt-[max(0.75rem,var(--sat))] pb-[max(1rem,var(--sab))]">
+          <div className="absolute inset-0 z-50 bg-[var(--kn-surface)] text-[var(--kn-text-primary)] flex flex-col justify-between px-4 pt-[max(0.75rem,var(--sat))] pb-[max(1rem,var(--sab))]">
             <div className="flex items-center justify-between gap-2 py-1 min-w-0">
               <button
                 type="button"
                 onClick={() => setPendingPhoto(null)}
                 aria-label="閉じる"
-                className="w-9 h-9 rounded-full bg-surface-subtle text-ink-primary flex items-center justify-center shrink-0 smooth-tap"
+                className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
               >
                 <AppIcon name="close" className="w-4 h-4" />
               </button>
-              <span className="text-[14px] font-bold tracking-tight text-ink-primary truncate min-w-0">写真を確認・送信</span>
+              <span className="text-[14px] font-bold tracking-tight text-[var(--kn-text-primary)] truncate min-w-0">写真を確認・送信</span>
               <button
                 type="button"
                 onClick={() =>
@@ -70,12 +71,12 @@ export function ChatThreadOverlays({
                     }
                   )
                 }
-                className="px-3 py-1.5 rounded-full bg-surface-subtle hover:bg-surface-hover text-[12px] font-bold text-ink-primary whitespace-nowrap shrink-0 smooth-tap"
+                className="min-h-[36px] px-3.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-bold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 kn-press smooth-tap"
               >
                 編集
               </button>
             </div>
-            <div className="flex-1 my-3 rounded-[24px] overflow-hidden flex items-center justify-center bg-[#F9FAFB] p-3">
+            <div className="flex-1 my-3 rounded-[24px] overflow-hidden flex items-center justify-center bg-[var(--kn-surface-subtle)] p-3">
               <Image
                 src={pendingPhoto.previewUrl}
                 alt="送信写真"
@@ -87,7 +88,7 @@ export function ChatThreadOverlays({
             </div>
             <div className="space-y-3">
               {/* 2-Tier WebP Quality Selector (Apple Segmented Style) */}
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-[18px] bg-surface-subtle">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-[18px] bg-[var(--kn-surface-subtle)]">
                 {(
                   [
                     { id: 'standard' as const, label: '標準画質', sub: '最大200KB · 軽量' },
@@ -100,21 +101,21 @@ export function ChatThreadOverlays({
                       key={q.id}
                       type="button"
                       onClick={() => setPendingQualityMode(q.id)}
-                      className={`py-2 px-3 rounded-[12px] text-left transition ${
+                      className={`min-h-[44px] py-2 px-3 rounded-[var(--kn-radius-sm)] text-left transition kn-press ${
                         selected
-                          ? 'bg-[#FFFFFF] text-ink-primary shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                          : 'bg-transparent text-[var(--kn-text-muted)] hover:text-ink-primary'
+                          ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
+                          : 'bg-transparent text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
                         <span className="text-[12px] font-bold leading-tight">{q.label}</span>
                         {selected && (
-                          <span className="w-4 h-4 rounded-full bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold flex items-center justify-center shrink-0">
+                          <span className="w-4 h-4 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold flex items-center justify-center shrink-0">
                             ✓
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] mt-0.5 text-[var(--kn-text-muted)]">
+                      <div className="font-num text-[11px] mt-0.5 text-[var(--kn-text-muted)]">
                         {q.sub}
                       </div>
                     </button>
@@ -122,12 +123,12 @@ export function ChatThreadOverlays({
                 })}
               </div>
               {photoUploadError && (
-                <div role="alert" className="px-1 text-[12px] font-semibold text-[#BC1B2A] flex items-center justify-between gap-2">
+                <div role="alert" className="px-1 text-[12px] font-semibold text-[var(--kn-status-danger)] flex items-center justify-between gap-2">
                   <span className="truncate">{photoUploadError}</span>
                   <button
                     type="button"
                     onClick={() => void handleSendPendingPhoto()}
-                    className="shrink-0 px-3 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold text-[11px]"
+                    className="shrink-0 min-h-[36px] px-3.5 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold text-[12px] kn-press smooth-tap"
                   >
                     再試行
                   </button>
@@ -137,7 +138,7 @@ export function ChatThreadOverlays({
                 type="button"
                 disabled={uploading}
                 onClick={() => void handleSendPendingPhoto()}
-                className="w-full h-[50px] rounded-[18px] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[15px] font-bold smooth-tap disabled:opacity-60"
+                className="kn-btn-primary kn-press w-full h-[50px] text-[15px] smooth-tap disabled:opacity-60"
               >
                 {uploading ? '送信中...' : '送信する'}
               </button>
@@ -163,7 +164,7 @@ export function ChatThreadOverlays({
           <div ref={tgAttachSheet.overlayRef} className={getExpandableSheetOverlayClass(tgAttachSheet.isFullscreen, 'z-50')}>
             <div
               onClick={tgAttachSheet.animateClose}
-              className="absolute inset-0 bg-[#191F28]/40 anim-fade"
+              className="absolute inset-0 kn-overlay-scrim anim-fade"
             />
             <div
               ref={tgAttachSheet.sheetRef}
@@ -243,14 +244,14 @@ export function ChatThreadOverlays({
                           setTgAttachTab(null);
                           fileInputRef.current?.click();
                         }}
-                        className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition smooth-tap"
+                        className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition kn-press smooth-tap"
                       >
-                        <div className="w-10 h-10 rounded-[12px] bg-[#E5F7F0] text-[#0F9D58] flex items-center justify-center shrink-0">
+                        <div className="w-10 h-10 rounded-[12px] bg-[var(--kn-badge-green-bg)] text-[var(--kn-badge-green-ink)] flex items-center justify-center shrink-0">
                           <AppIcon name="folder" className="w-5 h-5" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">端末のファイル</div>
-                          <div className="text-[12px] text-[var(--kn-text-muted)] truncate">PDF · Office資料 · ZIP（最大25MB）</div>
+                          <div className="font-num text-[12px] text-[var(--kn-text-muted)] truncate">PDF · Office資料 · ZIP（最大25MB）</div>
                         </div>
                       </button>
 
@@ -260,9 +261,9 @@ export function ChatThreadOverlays({
                           setPendingQualityMode('hd');
                           tgPhotoInputRef.current?.click();
                         }}
-                        className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition smooth-tap"
+                        className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition kn-press smooth-tap"
                       >
-                        <div className="w-10 h-10 rounded-[12px] bg-[#FFF2E2] text-[#D97706] flex items-center justify-center shrink-0">
+                        <div className="w-10 h-10 rounded-[12px] bg-[var(--kn-badge-amber-bg)] text-[var(--kn-badge-amber-ink)] flex items-center justify-center shrink-0">
                           <AppIcon name="image" className="w-5 h-5" />
                         </div>
                         <div className="flex-1 min-w-0">
@@ -278,9 +279,9 @@ export function ChatThreadOverlays({
                             setTgAttachTab(null);
                             void startVoiceRecording();
                           }}
-                          className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition smooth-tap"
+                          className="w-full px-4 py-3 hover:bg-[var(--kn-surface-subtle)] flex items-center gap-3 text-left transition kn-press smooth-tap"
                         >
-                          <div className="w-10 h-10 rounded-[12px] bg-[#E8F3FF] text-[#3182F6] flex items-center justify-center shrink-0">
+                          <div className="w-10 h-10 rounded-[12px] bg-[var(--kn-badge-blue-bg)] text-[var(--kn-brand)] flex items-center justify-center shrink-0">
                             <AppIcon name="mic" className="w-5 h-5" />
                           </div>
                           <div className="flex-1 min-w-0">
@@ -293,7 +294,7 @@ export function ChatThreadOverlays({
 
                     {/* Recent Files Section */}
                     <div className="flex-1 flex flex-col rounded-[18px] bg-[var(--kn-surface)] p-3.5 space-y-2">
-                      <div className="text-[13px] font-bold text-[#3182F6] px-1">最近のファイル</div>
+                      <div className="text-[13px] font-bold text-[var(--kn-brand)] px-1">最近のファイル</div>
                       {(() => {
                         const roomRecent: Array<{
                           id: string;
@@ -319,12 +320,12 @@ export function ChatThreadOverlays({
                         const mergedRecent = roomRecent;
                         if (mergedRecent.length === 0) {
                           return (
-                            <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
-                              <div className="w-10 h-10 rounded-2xl bg-[var(--kn-bg)] flex items-center justify-center text-[var(--kn-text-muted)] mb-2">
-                                <AppIcon name="folder" className="w-5 h-5" />
-                              </div>
-                              <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">最近のファイルはありません</div>
-                            </div>
+                            <EmptyStateCard
+                              icon="folder"
+                              title="最近のファイルはありません"
+                              borderless
+                              className="flex-1 flex flex-col items-center justify-center !py-8"
+                            />
                           );
                         }
                         return (
@@ -353,7 +354,7 @@ export function ChatThreadOverlays({
                                     });
                                     setTgAttachTab(null);
                                   }}
-                                  className="w-full py-2.5 px-1 flex items-center gap-3 text-left hover:bg-[var(--kn-surface-subtle)] rounded-xl transition smooth-tap"
+                                  className="w-full py-2.5 px-1 flex items-center gap-3 text-left hover:bg-[var(--kn-surface-subtle)] rounded-xl transition kn-press smooth-tap"
                                 >
                                   <div
                                     className="w-10 h-10 rounded-xl flex items-center justify-center text-[11px] font-extrabold shrink-0"
@@ -413,7 +414,7 @@ export function ChatThreadOverlays({
       {mapPickerOpen && (
         <ModalPortal>
           <div ref={mapPickerSheet.overlayRef} className={getExpandableSheetOverlayClass(mapPickerSheet.isFullscreen, 'z-50')}>
-            <div onClick={mapPickerSheet.animateClose} className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
+            <div onClick={mapPickerSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
             <div
               ref={mapPickerSheet.sheetRef}
               {...mapPickerSheet.bodyHandlers}
@@ -427,18 +428,19 @@ export function ChatThreadOverlays({
               >
                 <SheetGrabberBar grabberProps={mapPickerSheet.grabberProps} isFullscreen={mapPickerSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h4 className="text-[14px] font-bold text-ink-primary flex items-center gap-1.5">
+                  <div className="min-w-0">
+                    <h4 className="text-[14px] font-bold text-[var(--kn-text-primary)] flex items-center gap-1.5">
                       <AppIcon name="pin" className="w-4 h-4 shrink-0" />
-                      <span>コマナビマップで待ち合わせ位置を指定</span>
+                      <span className="truncate">コマナビマップで待ち合わせ位置を指定</span>
                     </h4>
                   </div>
                   <button
                     type="button"
+                    aria-label="閉じる"
                     onClick={mapPickerSheet.animateClose}
-                    className="w-7 h-7 rounded-full bg-surface-subtle text-ink-primary text-[12px] shrink-0"
+                    className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
                   >
-                    ✕
+                    <AppIcon name="close" className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -461,7 +463,7 @@ export function ChatThreadOverlays({
       {viewingMeetupPin && (
         <ModalPortal>
           <div ref={meetupViewerSheet.overlayRef} className={getExpandableSheetOverlayClass(meetupViewerSheet.isFullscreen, 'z-50')}>
-            <div onClick={meetupViewerSheet.animateClose} className="absolute inset-0 bg-[#191F28]/45 anim-fade" />
+            <div onClick={meetupViewerSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
             <div
               ref={meetupViewerSheet.sheetRef}
               {...meetupViewerSheet.bodyHandlers}
@@ -475,19 +477,20 @@ export function ChatThreadOverlays({
               >
                 <SheetGrabberBar grabberProps={meetupViewerSheet.grabberProps} isFullscreen={meetupViewerSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-[11px] font-bold text-[var(--kn-text-muted)] flex items-center gap-1">
                       <AppIcon name="pin" className="w-3 h-3" />
                       <span>待ち合わせスポット</span>
                     </div>
-                    <h4 className="text-[14px] font-bold text-ink-primary">{viewingMeetupPin.label}</h4>
+                    <h4 className="text-[14px] font-bold text-[var(--kn-text-primary)] truncate">{viewingMeetupPin.label}</h4>
                   </div>
                   <button
                     type="button"
+                    aria-label="閉じる"
                     onClick={meetupViewerSheet.animateClose}
-                    className="w-7 h-7 rounded-full bg-surface-subtle text-ink-primary text-[12px] shrink-0"
+                    className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
                   >
-                    ✕
+                    <AppIcon name="close" className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -497,7 +500,7 @@ export function ChatThreadOverlays({
                   data-no-sheet-drag="true"
                   data-no-chapter-swipe="strict"
                   style={{ touchAction: 'none' }}
-                  className={`relative w-full rounded-2xl overflow-hidden border border-line-subtle ${
+                  className={`relative w-full rounded-2xl overflow-hidden border border-[var(--kn-border-subtle)] ${
                     meetupViewerSheet.isFullscreen ? 'flex-1 min-h-[320px]' : 'h-[268px]'
                   }`}
                 >
@@ -515,20 +518,20 @@ export function ChatThreadOverlays({
                     initialZoom={16}
                     transparencyMode="modal"
                   />
-                  <div className="absolute right-2.5 bottom-2.5 z-[400] flex flex-col gap-1">
+                  <div className="absolute right-2.5 bottom-2.5 z-[400] flex flex-col gap-1.5">
                     <button
                       type="button"
                       aria-label="ピン位置へ戻る"
                       onClick={() => meetupViewerMapRef.current?.panTo(viewingMeetupPin.lat, viewingMeetupPin.lng)}
-                      className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary shadow-md flex items-center justify-center smooth-tap"
+                      className="w-9 h-9 rounded-full bg-surface-card/95 border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] shadow-md flex items-center justify-center kn-press smooth-tap"
                     >
-                      <AppIcon name="pin" className="w-3.5 h-3.5" />
+                      <AppIcon name="pin" className="w-4 h-4" />
                     </button>
                     <button
                       type="button"
                       aria-label="マップを拡大"
                       onClick={() => meetupViewerMapRef.current?.zoomIn()}
-                      className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center smooth-tap"
+                      className="w-9 h-9 rounded-full bg-surface-card/95 border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] font-bold text-[15px] shadow-md flex items-center justify-center kn-press smooth-tap"
                     >
                       +
                     </button>
@@ -536,7 +539,7 @@ export function ChatThreadOverlays({
                       type="button"
                       aria-label="マップを縮小"
                       onClick={() => meetupViewerMapRef.current?.zoomOut()}
-                      className="w-8 h-8 rounded-full bg-[#FFFFFF]/95 border border-line-subtle text-ink-primary font-bold text-[15px] shadow-md flex items-center justify-center smooth-tap"
+                      className="w-9 h-9 rounded-full bg-surface-card/95 border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] font-bold text-[15px] shadow-md flex items-center justify-center kn-press smooth-tap"
                     >
                       −
                     </button>
@@ -555,7 +558,7 @@ export function ChatThreadOverlays({
                           : `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
                         openExternalMapUrl(externalUrl);
                       }}
-                      className="py-2.5 px-2 rounded-2xl bg-[#F9FAFB] border border-line-subtle text-ink-primary text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
+                      className="min-h-[44px] py-2.5 px-2 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 kn-press smooth-tap"
                     >
                       <AppIcon name="map" className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">地図アプリで開く</span>
@@ -572,7 +575,7 @@ export function ChatThreadOverlays({
                         });
                         openExternalMapUrl(directionsUrl);
                       }}
-                    className="py-2.5 px-2 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 smooth-tap"
+                      className="kn-btn-primary kn-press min-h-[44px] py-2.5 px-2 rounded-[var(--kn-radius-md)] text-[12px] inline-flex items-center justify-center gap-1.5 smooth-tap"
                     >
                       <AppIcon name="externalLink" className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">経路案内</span>
@@ -581,7 +584,7 @@ export function ChatThreadOverlays({
                   <button
                     type="button"
                     onClick={() => setViewingMeetupPin(null)}
-                    className="w-full py-2 rounded-2xl bg-[#F9FAFB] border border-line-subtle text-ink-secondary text-[12px] font-bold smooth-tap"
+                    className="w-full min-h-[40px] py-2.5 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[12px] font-bold kn-press smooth-tap"
                   >
                     閉じる
                   </button>

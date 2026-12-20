@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { AppIcon } from '@/components/AppIcon';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
@@ -137,7 +138,7 @@ export function ChatInviteModal({
                 if (isGroupSetup) setStep('select');
                 else onClose();
               }}
-              className="w-10 h-10 -ml-2 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 smooth-tap"
+              className="w-10 h-10 -ml-2 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
             >
               <AppIcon name="chevronLeft" className="w-5 h-5" />
             </button>
@@ -150,14 +151,14 @@ export function ChatInviteModal({
             type="button"
             disabled={headerActionDisabled}
             onClick={handlePrimaryHeaderAction}
-            className={`min-h-[40px] px-2 inline-flex items-center gap-1 text-[15px] font-bold shrink-0 smooth-tap transition-colors ${
+            className={`min-h-[40px] px-2 inline-flex items-center gap-1 text-[15px] font-bold shrink-0 kn-press smooth-tap transition-colors ${
               headerActionDisabled
                 ? 'text-[var(--kn-text-muted)] cursor-not-allowed'
-                : 'text-[var(--kn-text-primary)]'
+                : 'text-[var(--kn-brand)]'
             }`}
           >
             {!headerActionDisabled && !isGroupSetup && (
-              <span className="font-num text-[var(--kn-text-primary)]">{selectedCandidates.length}</span>
+              <span className="font-num tabular-nums">{selectedCandidates.length}</span>
             )}
             <span>{headerRightNeedsNext ? '次へ' : '確認'}</span>
           </button>
@@ -208,7 +209,7 @@ export function ChatInviteModal({
                 value={groupTitle}
                 onChange={(e) => setGroupTitle(e.target.value)}
                 placeholder={defaultGroupPlaceholder}
-                className="w-full h-12 rounded-[14px] border border-[#191F28] bg-[var(--kn-surface)] px-3.5 text-[15px] font-medium text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
+                className="kn-input w-full h-12 px-3.5 text-[15px] font-medium"
               />
               <p className="text-[12px] text-[var(--kn-text-muted)] leading-relaxed">
                 設定したグループ名はメンバー全員に表示されます。
@@ -234,7 +235,7 @@ export function ChatInviteModal({
                     type="button"
                     aria-label={`${sel.name}の選択を解除`}
                     onClick={() => toggleId(sel.id)}
-                    className="relative flex flex-col items-center gap-1 w-14 shrink-0 smooth-tap"
+                    className="relative flex flex-col items-center gap-1 w-14 shrink-0 kn-press smooth-tap"
                   >
                     <div className="relative">
                       <UserAvatar
@@ -242,7 +243,7 @@ export function ChatInviteModal({
                         customPhotoUrl={sel.avatarUrl}
                         sizeClass="w-11 h-11"
                       />
-                      <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#6B7280] text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-[var(--kn-surface)]">
+                      <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[var(--kn-text-muted)] text-[var(--kn-brand-ink)] text-[11px] font-bold flex items-center justify-center ring-2 ring-[var(--kn-surface)]">
                         ×
                       </span>
                     </div>
@@ -259,7 +260,7 @@ export function ChatInviteModal({
               <button
                 type="button"
                 onClick={() => onOpenExistingThread(matchingGroupThreads[0].id)}
-                className="mx-4 mb-2.5 px-2 py-2 rounded-[12px] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2 text-left shrink-0 transition-colors smooth-tap"
+                className="mx-4 mb-2.5 min-h-[44px] px-2.5 py-2 rounded-[var(--kn-radius-sm)] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2 text-left shrink-0 transition-colors kn-press smooth-tap"
               >
                 <span className="inline-flex items-center gap-2 min-w-0">
                   <AppIcon name="messageOutline" className="w-4 h-4 text-[var(--kn-text-secondary)] shrink-0" />
@@ -267,7 +268,7 @@ export function ChatInviteModal({
                     選択中の友だちが参加中のトーク
                   </span>
                 </span>
-                <span className="inline-flex items-center gap-0.5 text-[13px] font-num font-semibold text-[var(--kn-text-secondary)] shrink-0">
+                <span className="inline-flex items-center gap-0.5 text-[13px] font-num tabular-nums font-semibold text-[var(--kn-text-secondary)] shrink-0">
                   <span>{matchingGroupThreads.length}</span>
                   <AppIcon name="chevronRight" className="w-4 h-4" />
                 </span>
@@ -284,16 +285,18 @@ export function ChatInviteModal({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="名前・学部で検索"
-                  className="w-full h-11 rounded-[14px] bg-[var(--kn-surface-subtle)] pl-4 pr-10 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)] transition"
+                  className="kn-input w-full h-11 pl-4 pr-11 text-[14px]"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     aria-label="検索をクリア"
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 w-6 h-6 rounded-full bg-[#8B95A1] text-white text-[12px] font-bold flex items-center justify-center smooth-tap"
+                    className="absolute right-1 w-9 h-9 rounded-full flex items-center justify-center kn-press smooth-tap"
                   >
-                    ×
+                    <span className="w-5 h-5 rounded-full bg-[var(--kn-text-muted)] text-[var(--kn-brand-ink)] flex items-center justify-center">
+                      <AppIcon name="close" className="w-3 h-3" />
+                    </span>
                   </button>
                 )}
               </div>
@@ -304,10 +307,15 @@ export function ChatInviteModal({
               {searchQuery.trim() ? '検索結果' : '友だち'}
             </div>
 
-            {/* Scrollable Friend List with KakaoTalk Radio Check */}
+            {/* Scrollable Friend List with Brand Radio Check (migrated from legacy #FEE500 to --kn-brand) */}
             {filteredCandidates.length === 0 ? (
-              <div className="flex-1 flex items-center justify-center px-6 text-[13px] text-[var(--kn-text-secondary)]">
-                {searchQuery.trim() ? '一致する友だちが見つかりません' : 'まだ友だちがいません'}
+              <div className="flex-1 flex items-center justify-center px-6">
+                <EmptyStateCard
+                  icon={searchQuery.trim() ? 'search' : 'users'}
+                  title={searchQuery.trim() ? '一致する友だちが見つかりません' : 'まだ友だちがいません'}
+                  borderless
+                  className="w-full"
+                />
               </div>
             ) : (
               <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-4">
@@ -318,7 +326,7 @@ export function ChatInviteModal({
                       key={prof.id}
                       type="button"
                       onClick={() => toggleId(prof.id)}
-                      className="w-full px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-hover)] text-left transition-colors"
+                      className="w-full px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--kn-surface-subtle)] active:bg-[var(--kn-surface-hover)] text-left transition-colors kn-press"
                     >
                       <div className="flex items-center gap-3 min-w-0 flex-1">
                         <UserAvatar
@@ -341,8 +349,8 @@ export function ChatInviteModal({
                         aria-hidden="true"
                         className={`w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
                           checked
-                            ? 'bg-[#FEE500] text-[#191F28]'
-                            : 'border-[1.5px] border-[#C5CBD3] bg-transparent'
+                            ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                            : 'border-[1.5px] border-[var(--kn-border-strong)] bg-transparent'
                         }`}
                       >
                         {checked && (

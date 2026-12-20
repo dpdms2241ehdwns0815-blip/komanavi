@@ -6,6 +6,7 @@ import type { ImagePreviewPresetOptions } from '@/components/ImageUploadPreviewM
 import { EditorialPhoto } from '@/components/EditorialPhoto';
 import { UserAvatar } from '@/components/UserAvatar';
 import { AppIcon } from '@/components/AppIcon';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { CircleBadgePicker } from '@/components/koma/CircleBadgePicker';
 import { resolveChatMediaDisplayUrl } from '@/hooks/useResolvedChatMediaUrls';
 import { backgroundName, processChatWallpaperFile, saveChatWallpaper } from '@/lib/chatWallpaper';
@@ -144,7 +145,7 @@ export function ChatThreadDetailOverlay({
               type="button"
               aria-label="閉じる"
               onClick={() => setDrawerOpen(false)}
-              className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
+              className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center kn-press smooth-tap"
             >
               <AppIcon name="chevronLeft" className="w-5 h-5" />
             </button>
@@ -155,7 +156,7 @@ export function ChatThreadDetailOverlay({
                   aria-label={props.isMuted ? '通知をオンにする' : '通知をオフにする'}
                   aria-pressed={!props.isMuted}
                   onClick={props.onToggleMute}
-                  className={`w-9 h-9 rounded-full flex items-center justify-center smooth-tap ${props.isMuted ? 'text-[var(--kn-text-muted)]' : 'text-[var(--kn-brand)]'}`}
+                  className={`w-9 h-9 rounded-full flex items-center justify-center kn-press smooth-tap ${props.isMuted ? 'text-[var(--kn-text-muted)]' : 'text-[var(--kn-brand)]'}`}
                 >
                   <AppIcon name="bell" className="w-5 h-5" />
                 </button>
@@ -164,7 +165,7 @@ export function ChatThreadDetailOverlay({
                 type="button"
                 aria-label="外部共有"
                 onClick={() => void handleShareThread()}
-                className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
+                className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center kn-press smooth-tap"
               >
                 <AppIcon name="share" className="w-5 h-5" />
               </button>
@@ -172,7 +173,7 @@ export function ChatThreadDetailOverlay({
                 type="button"
                 aria-label="トーク設定へ"
                 onClick={() => drawerSettingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
+                className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center kn-press smooth-tap"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5" aria-hidden="true">
                   <circle cx="12" cy="12" r="3" />
@@ -188,7 +189,7 @@ export function ChatThreadDetailOverlay({
               <div className="flex flex-col items-center gap-2 min-w-0">
                 {props.partnerAvatar}
                 <div className="min-w-0 w-full">
-                  <div className="text-[15px] font-bold text-ink-primary truncate">{props.partnerName}</div>
+                  <div className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate">{props.partnerName}</div>
                   {props.circleBadge?.label && (
                     <div className="mt-1 flex justify-center">
                       <span className={`kn-tag px-2.5 py-0.5 shrink-0 whitespace-nowrap ${getCircleBadgeClass(props.circleBadge.tone)}`}>
@@ -209,7 +210,7 @@ export function ChatThreadDetailOverlay({
                       value={renameDraft}
                       onChange={(e) => setRenameDraft(e.target.value)}
                       placeholder="トーク・グループ名"
-                      className="flex-1 min-w-0 rounded-[12px] bg-[#FFFFFF] focus:ring-1.5 focus:ring-[#191F28] px-3 py-2 text-[13px] text-ink-primary outline-none"
+                      className="kn-input flex-1 min-w-0 h-10 px-3 text-[14px]"
                     />
                     <button
                       type="button"
@@ -220,7 +221,7 @@ export function ChatThreadDetailOverlay({
                         props.onRenameThread?.(clean);
                         setRenameEditing(false);
                       }}
-                    className="px-3.5 py-2 rounded-[12px] bg-[#191F28] text-white text-[12px] font-bold shrink-0 disabled:opacity-40"
+                      className="kn-btn-primary kn-press min-h-[40px] px-3.5 text-[12px] shrink-0 whitespace-nowrap disabled:opacity-40"
                     >
                       保存
                     </button>
@@ -232,10 +233,10 @@ export function ChatThreadDetailOverlay({
                       setRenameDraft(props.partnerName);
                       setRenameEditing(true);
                     }}
-                    className="w-full py-2.5 px-3.5 rounded-[12px] bg-[#FFFFFF] hover:bg-surface-subtle text-[13px] font-semibold text-ink-primary flex items-center justify-between transition smooth-tap"
+                    className="w-full min-h-[44px] py-2.5 px-3.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)] text-[13px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between transition kn-press smooth-tap"
                   >
                     <span>トーク名を変更</span>
-                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1]" />
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
                   </button>
                 )
               )}
@@ -265,7 +266,7 @@ export function ChatThreadDetailOverlay({
                           );
                           setBadgeEditing(false);
                         }}
-                        className="px-3 py-1.5 rounded-[12px] bg-[var(--kn-surface-subtle)] text-[12px] font-semibold text-[var(--kn-text-secondary)] smooth-tap"
+                        className="kn-btn-secondary kn-press min-h-[36px] px-3.5 py-2 rounded-[var(--kn-radius-sm)] text-[12px] text-[var(--kn-text-secondary)] whitespace-nowrap smooth-tap"
                       >
                         キャンセル
                       </button>
@@ -279,7 +280,7 @@ export function ChatThreadDetailOverlay({
                           props.onUpdateCircleBadge?.(nextBadge);
                           setBadgeEditing(false);
                         }}
-                        className="px-3.5 py-1.5 rounded-[12px] bg-[#191F28] text-[#FFFFFF] text-[12px] font-bold smooth-tap"
+                        className="kn-btn-primary kn-press min-h-[36px] px-4 py-2 rounded-[var(--kn-radius-sm)] text-[12px] whitespace-nowrap smooth-tap"
                       >
                         保存
                       </button>
@@ -298,7 +299,7 @@ export function ChatThreadDetailOverlay({
                       );
                       setBadgeEditing(true);
                     }}
-                    className="w-full py-2.5 px-3.5 rounded-[12px] bg-[#FFFFFF] hover:bg-surface-subtle text-[13px] font-semibold text-ink-primary flex items-center justify-between gap-2 transition smooth-tap"
+                    className="w-full min-h-[44px] py-2.5 px-3.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)] text-[13px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between gap-2 transition kn-press smooth-tap"
                   >
                     <span>サークルバッジを設定</span>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -309,7 +310,7 @@ export function ChatThreadDetailOverlay({
                       ) : (
                         <span className="text-[11px] font-medium text-[var(--kn-text-muted)]">なし</span>
                       )}
-                      <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1]" />
+                      <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
                     </div>
                   </button>
                 )
@@ -320,13 +321,13 @@ export function ChatThreadDetailOverlay({
             <div className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[12px] font-semibold text-[var(--kn-text-muted)]">共有メディア</span>
-                <div className="grid grid-cols-2 gap-0.5 p-0.5 rounded-[12px] bg-surface-subtle">
+                <div className="grid grid-cols-2 gap-0.5 p-0.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)]">
                   <button
                     type="button"
                     onClick={() => setDrawerMediaTab('media')}
-                    className={`px-2.5 py-1 rounded-[12px] text-[11px] font-bold transition ${
+                    className={`min-h-[36px] px-2.5 py-1.5 rounded-[var(--kn-radius-xs)] text-[11px] font-bold font-num whitespace-nowrap transition kn-press ${
                       drawerMediaTab === 'media'
-                        ? 'bg-[#FFFFFF] text-ink-primary shadow-xs'
+                        ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                         : 'text-[var(--kn-text-muted)]'
                     }`}
                   >
@@ -335,9 +336,9 @@ export function ChatThreadDetailOverlay({
                   <button
                     type="button"
                     onClick={() => setDrawerMediaTab('files')}
-                    className={`px-2.5 py-1 rounded-[12px] text-[11px] font-bold transition ${
+                    className={`min-h-[36px] px-2.5 py-1.5 rounded-[var(--kn-radius-xs)] text-[11px] font-bold font-num whitespace-nowrap transition kn-press ${
                       drawerMediaTab === 'files'
-                        ? 'bg-[#FFFFFF] text-ink-primary shadow-xs'
+                        ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                         : 'text-[var(--kn-text-muted)]'
                     }`}
                   >
@@ -348,9 +349,12 @@ export function ChatThreadDetailOverlay({
 
               {drawerMediaTab === 'media' ? (
                 drawerMediaImages.length === 0 ? (
-                  <div className="py-5 text-center text-[12px] text-[var(--kn-text-muted)] bg-[#F9FAFB] rounded-[18px]">
-                    共有された写真はありません
-                  </div>
+                  <EmptyStateCard
+                    icon="image"
+                    title="共有された写真はありません"
+                    borderless
+                    className="!py-6 !bg-[var(--kn-surface-subtle)]"
+                  />
                 ) : (
                   <div className="grid grid-cols-3 gap-1.5">
                     {drawerMediaImages.map((m) => {
@@ -363,7 +367,7 @@ export function ChatThreadDetailOverlay({
                             setDrawerOpen(false);
                             void openMediaBubble(m);
                           }}
-                          className="aspect-square rounded-[12px] overflow-hidden bg-surface-subtle relative smooth-tap"
+                          className="aspect-square rounded-[var(--kn-radius-sm)] overflow-hidden bg-[var(--kn-surface-subtle)] relative kn-press smooth-tap"
                         >
                           {src && (src.startsWith('http') || src.startsWith('data:') || src.startsWith('blob:')) ? (
                             // eslint-disable-next-line @next/next/no-img-element
@@ -383,9 +387,12 @@ export function ChatThreadDetailOverlay({
               ) : (
                 <div className="space-y-1.5">
                   {drawerFiles.length === 0 && drawerVoices.length === 0 && drawerLinks.length === 0 ? (
-                    <div className="py-5 text-center text-[12px] text-[var(--kn-text-muted)] bg-[#F9FAFB] rounded-[18px]">
-                      ファイル・音声はまだありません
-                    </div>
+                    <EmptyStateCard
+                      icon="folder"
+                      title="ファイル・音声はまだありません"
+                      borderless
+                      className="!py-6 !bg-[var(--kn-surface-subtle)]"
+                    />
                   ) : (
                     <>
                       {drawerFiles.map((f) => (
@@ -398,17 +405,17 @@ export function ChatThreadDetailOverlay({
                               window.open(url, '_blank', 'noopener,noreferrer');
                             }
                           }}
-                          className="w-full px-3.5 py-2.5 rounded-[12px] bg-[#F9FAFB] hover:bg-surface-subtle flex items-center justify-between gap-2 text-left transition"
+                          className="w-full min-h-[44px] px-3.5 py-2.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-between gap-2 text-left [overflow-wrap:anywhere] transition kn-press"
                         >
                           <div className="min-w-0">
-                            <div className="text-[13px] font-bold text-ink-primary truncate">
+                            <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">
                               {f.fileName ?? f.text}
                             </div>
-                            <div className="text-[11px] text-[var(--kn-text-muted)]">
+                            <div className="font-num text-[11px] text-[var(--kn-text-muted)]">
                               {f.fileSize ? formatFileSizeLabel(f.fileSize) : 'ファイル'} · {f.time}
                             </div>
                           </div>
-                          <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
+                          <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
                         </button>
                       ))}
                       {drawerVoices.map((v) => (
@@ -416,17 +423,17 @@ export function ChatThreadDetailOverlay({
                           key={v.id}
                           type="button"
                           onClick={() => void toggleVoicePlay(v)}
-                          className="w-full px-3.5 py-2.5 rounded-[12px] bg-[#F9FAFB] hover:bg-surface-subtle flex items-center justify-between gap-2 text-left transition"
+                          className="w-full min-h-[44px] px-3.5 py-2.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-between gap-2 text-left [overflow-wrap:anywhere] transition kn-press"
                         >
                           <div className="min-w-0 flex items-center gap-2.5">
-                            <span className="w-7 h-7 rounded-full bg-[#191F28] text-[#FFFFFF] text-[11px] flex items-center justify-center shrink-0">
+                            <span className="w-7 h-7 rounded-full bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] flex items-center justify-center shrink-0">
                               {playingVoiceId === v.id ? '■' : '▶'}
                             </span>
                             <div className="min-w-0">
-                              <div className="text-[13px] font-bold text-ink-primary truncate">
+                              <div className="font-num text-[13px] font-bold text-[var(--kn-text-primary)] truncate">
                                 ボイスメッセージ ({v.voiceDurationSec ?? 3}秒)
                               </div>
-                              <div className="text-[11px] text-[var(--kn-text-muted)]">{v.time}</div>
+                              <div className="font-num text-[11px] text-[var(--kn-text-muted)]">{v.time}</div>
                             </div>
                           </div>
                         </button>
@@ -437,10 +444,10 @@ export function ChatThreadDetailOverlay({
                           href={lnk.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="block px-3.5 py-2.5 rounded-[12px] bg-[#F9FAFB] hover:bg-surface-subtle transition"
+                          className="block min-h-[44px] px-3.5 py-2.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] [overflow-wrap:anywhere] transition kn-press"
                         >
-                          <div className="text-[12px] font-semibold text-brand truncate">{lnk.url}</div>
-                          <div className="text-[11px] text-[var(--kn-text-muted)]">{lnk.time}</div>
+                          <div className="text-[12px] font-semibold text-[var(--kn-link)] truncate">{lnk.url}</div>
+                          <div className="font-num text-[11px] text-[var(--kn-text-muted)]">{lnk.time}</div>
                         </a>
                       ))}
                     </>
@@ -459,16 +466,16 @@ export function ChatThreadDetailOverlay({
                   role="switch"
                   aria-checked={!props.isMuted}
                   onClick={props.onToggleMute}
-                  className="w-full py-3.5 text-[14px] font-semibold text-ink-primary flex items-center justify-between smooth-tap"
+                  className="w-full min-h-[44px] py-3.5 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between kn-press smooth-tap"
                 >
                   <span>通知設定</span>
                   <span
                     className={`w-[44px] h-[26px] rounded-full p-[2px] flex items-center transition-colors shrink-0 ${
-                      !props.isMuted ? 'bg-[#03B26C]' : 'bg-[#E5E8EB]'
+                      !props.isMuted ? 'bg-[var(--kn-switch-on)]' : 'bg-[var(--kn-surface-hover)]'
                     }`}
                   >
                     <span
-                      className={`w-[22px] h-[22px] rounded-full bg-[#FFFFFF] shadow-[0_1px_3px_rgba(0,0,0,0.18)] transition-transform ${
+                      className={`w-[22px] h-[22px] rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] transition-transform ${
                         !props.isMuted ? 'translate-x-[18px]' : 'translate-x-0'
                       }`}
                     />
@@ -482,16 +489,16 @@ export function ChatThreadDetailOverlay({
                   role="switch"
                   aria-checked={Boolean(props.isPinned)}
                   onClick={props.onTogglePin}
-                  className="w-full py-3.5 text-[14px] font-semibold text-ink-primary flex items-center justify-between smooth-tap"
+                  className="w-full min-h-[44px] py-3.5 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between kn-press smooth-tap"
                 >
                   <span>ピン留め</span>
                   <span
                     className={`w-[44px] h-[26px] rounded-full p-[2px] flex items-center transition-colors shrink-0 ${
-                      props.isPinned ? 'bg-[#029359]' : 'bg-[#E5E8EB]'
+                      props.isPinned ? 'bg-[var(--kn-switch-on)]' : 'bg-[var(--kn-surface-hover)]'
                     }`}
                   >
                     <span
-                      className={`w-[22px] h-[22px] rounded-full bg-[#FFFFFF] shadow-[0_1px_3px_rgba(0,0,0,0.18)] transition-transform ${
+                      className={`w-[22px] h-[22px] rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] transition-transform ${
                         props.isPinned ? 'translate-x-[18px]' : 'translate-x-0'
                       }`}
                     />
@@ -502,10 +509,10 @@ export function ChatThreadDetailOverlay({
               <button
                 type="button"
                 onClick={() => void handleShareThread()}
-                className="w-full py-3.5 text-[14px] font-semibold text-ink-primary flex items-center justify-between smooth-tap"
+                className="w-full min-h-[44px] py-3.5 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between kn-press smooth-tap"
               >
                 <span>友だちに共有</span>
-                <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1]" />
+                <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
               </button>
 
               {props.inviteCandidates && props.inviteCandidates.length > 0 && props.onInviteFriends && (
@@ -513,10 +520,10 @@ export function ChatThreadDetailOverlay({
                   <button
                     type="button"
                     onClick={() => setDrawerInviteOpen(true)}
-                    className="w-full py-3.5 text-[14px] font-semibold text-ink-primary flex items-center justify-between smooth-tap"
+                    className="w-full min-h-[44px] py-3.5 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between kn-press smooth-tap"
                   >
                     <span>友だちを招待</span>
-                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1]" />
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
                   </button>
                 </div>
               )}
@@ -528,10 +535,10 @@ export function ChatThreadDetailOverlay({
                     setDrawerOpen(false);
                     props.onOpenPartnerProfile?.();
                   }}
-                  className="w-full py-3.5 text-[14px] font-semibold text-ink-primary flex items-center justify-between smooth-tap"
+                  className="w-full min-h-[44px] py-3.5 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between kn-press smooth-tap"
                 >
                   <span>詳細プロフィール</span>
-                  <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1]" />
+                  <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
                 </button>
               )}
 
@@ -542,10 +549,10 @@ export function ChatThreadDetailOverlay({
                     setDrawerOpen(false);
                     props.onJumpToMap?.();
                   }}
-                  className="w-full py-3.5 text-[14px] font-semibold text-ink-primary flex items-center justify-between smooth-tap"
+                  className="w-full min-h-[44px] py-3.5 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between kn-press smooth-tap"
                 >
                   <span>キャンパスマップを見る</span>
-                  <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1]" />
+                  <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
                 </button>
               )}
 
@@ -582,12 +589,12 @@ export function ChatThreadDetailOverlay({
                 <button
                   type="button"
                   onClick={() => wallpaperInputRef.current?.click()}
-                  className="text-[14px] font-semibold text-ink-primary flex-1 text-left flex items-center justify-between smooth-tap"
+                  className="min-h-[44px] text-[14px] font-semibold text-[var(--kn-text-primary)] flex-1 text-left flex items-center justify-between kn-press smooth-tap"
                 >
                   <span>トーク背景を変更</span>
                   <span className="text-[12px] font-medium text-[var(--kn-text-muted)] inline-flex items-center gap-1">
                     {backgroundName(wallpaperUrl)}
-                    <AppIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1]" />
+                    <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
                   </span>
                 </button>
                 {wallpaperUrl && (
@@ -597,7 +604,7 @@ export function ChatThreadDetailOverlay({
                       if (!saveChatWallpaper(userScope, props.threadId, null)) { props.onToast?.('背景を保存できませんでした'); return; }
                       setWallpaperUrl(null);
                     }}
-                    className="px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0 smooth-tap"
+                    className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-secondary)] shrink-0 whitespace-nowrap kn-press smooth-tap"
                   >
                     戻す
                   </button>
@@ -609,10 +616,10 @@ export function ChatThreadDetailOverlay({
                 <div className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[12px] font-semibold text-[var(--kn-text-muted)]">
-                      メンバー <span className="tabular-nums">{drawerParticipants.length}</span>
+                      メンバー <span className="font-num tabular-nums">{drawerParticipants.length}</span>
                     </span>
                     {props.isRoomManager && (
-                      <span className="px-2 py-0.5 kn-tag bg-[#191F28]/[0.07] text-ink-primary">
+                      <span className="px-2 py-0.5 kn-tag bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]">
                         管理者
                       </span>
                     )}
@@ -636,14 +643,14 @@ export function ChatThreadDetailOverlay({
                               {participantAvatar}
                               <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
-                                <span className="text-[13px] font-bold text-ink-primary truncate">{mem.name}</span>
+                                <span className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">{mem.name}</span>
                                 {isSelf && (
                                   <span className="px-1.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0">
                                     自分
                                   </span>
                                 )}
                                 {mem.role === 'manager' && (
-                                  <span className="px-2 py-0.5 kn-tag bg-[#191F28]/[0.07] text-ink-primary shrink-0">
+                                  <span className="px-2 py-0.5 kn-tag bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] shrink-0">
                                     マネージャー
                                   </span>
                                 )}
@@ -661,7 +668,7 @@ export function ChatThreadDetailOverlay({
                       type="button"
                       aria-expanded={drawerParticipantsExpanded}
                       onClick={() => setDrawerParticipantsExpanded((expanded) => !expanded)}
-                      className="w-full py-1 text-[12px] font-semibold text-[var(--kn-text-muted)] smooth-tap"
+                      className="w-full min-h-[36px] py-2 rounded-[var(--kn-radius-xs)] text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)] kn-press smooth-tap"
                     >
                       {drawerParticipantsExpanded ? '閉じる' : 'メンバーをすべて表示'}
                     </button>
@@ -676,7 +683,7 @@ export function ChatThreadDetailOverlay({
                       <button
                         type="button"
                         onClick={() => setDeleteConfirm(false)}
-                        className="py-2.5 rounded-[12px] bg-surface-subtle text-ink-secondary text-[13px] font-semibold"
+                        className="kn-btn-secondary kn-press min-h-[40px] py-2.5 rounded-[var(--kn-radius-sm)] text-[13px] font-semibold text-[var(--kn-text-secondary)] smooth-tap"
                       >
                         キャンセル
                       </button>
@@ -691,7 +698,7 @@ export function ChatThreadDetailOverlay({
                             props.onDeleteThread?.();
                           }
                         }}
-                        className="py-2.5 rounded-[12px] bg-[#F04452] text-[#FFFFFF] text-[13px] font-bold"
+                        className="min-h-[40px] py-2.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] text-[13px] font-bold kn-press smooth-tap"
                       >
                         {props.onLeaveThread ? '退出する' : '削除する'}
                       </button>
@@ -700,7 +707,7 @@ export function ChatThreadDetailOverlay({
                     <button
                       type="button"
                       onClick={() => setDeleteConfirm(true)}
-                      className="w-full py-3 rounded-[12px] text-[#D22030] hover:bg-[#FFEEEE] text-[13px] font-bold transition smooth-tap"
+                      className="w-full min-h-[44px] py-3 rounded-[var(--kn-radius-sm)] text-[var(--kn-status-danger)] hover:bg-[var(--kn-badge-pink-bg)] text-[13px] font-bold transition kn-press smooth-tap"
                     >
                       {props.onLeaveThread ? 'このトークから退出' : 'このトークを削除'}
                     </button>

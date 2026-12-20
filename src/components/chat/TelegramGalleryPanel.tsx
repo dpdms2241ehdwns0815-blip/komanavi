@@ -3,6 +3,7 @@
 import React from 'react';
 import Image from 'next/image';
 import { AppIcon } from '@/components/AppIcon';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import type { DeviceGalleryPhotoItem } from '@/lib/deviceGallery';
 import type { MediaQualityMode } from '@/lib/media/imageProcessor';
 
@@ -60,18 +61,20 @@ export function TelegramAttachSheetHeader({
             {...grabberProps}
             type="button"
             aria-label="シートサイズ切替"
-            className="w-9 h-1 rounded-full bg-[var(--kn-border-subtle)] block"
-          />
+            className="min-w-[84px] min-h-[36px] -my-2.5 flex items-center justify-center"
+          >
+            <span className="w-9 h-1 rounded-full bg-[var(--kn-border-strong)] block" />
+          </button>
         </div>
         <div className="flex items-center justify-between gap-2 min-w-0">
-          <h4 className="text-[15px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate min-w-0">
+          <h4 className="font-num text-[15px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate min-w-0">
             {selectedCount > 0 ? `写真 ${selectedCount}枚選択済` : 'ギャラリー'}
           </h4>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={onOpenAlbum}
-              className="h-8 px-2.5 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 shrink-0 transition-colors smooth-tap"
+              className="min-h-[36px] px-3 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 shrink-0 transition-colors kn-press smooth-tap"
             >
               <AppIcon name="image" className="w-3.5 h-3.5 shrink-0" />
               <span>アルバム</span>
@@ -80,7 +83,7 @@ export function TelegramAttachSheetHeader({
               type="button"
               aria-label="閉じる"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+              className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 transition-colors kn-press smooth-tap"
             >
               <AppIcon name="close" className="w-4 h-4" />
             </button>
@@ -103,8 +106,10 @@ export function TelegramAttachSheetHeader({
             {...grabberProps}
             type="button"
             aria-label="シートサイズ切替"
-            className="w-9 h-1 rounded-full bg-[var(--kn-border-subtle)] block"
-          />
+            className="min-w-[84px] min-h-[36px] -my-2.5 flex items-center justify-center"
+          >
+            <span className="w-9 h-1 rounded-full bg-[var(--kn-border-strong)] block" />
+          </button>
         </div>
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -113,7 +118,7 @@ export function TelegramAttachSheetHeader({
                 type="button"
                 aria-label="戻る"
                 onClick={onClose}
-                className="w-7 h-7 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 smooth-tap"
+                className="w-9 h-9 -ml-1 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
               >
                 <AppIcon name="chevronLeft" className="w-4 h-4" />
               </button>
@@ -126,7 +131,7 @@ export function TelegramAttachSheetHeader({
             type="button"
             aria-label="閉じる"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+            className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 transition-colors kn-press smooth-tap"
           >
             <AppIcon name="close" className="w-4 h-4" />
           </button>
@@ -147,7 +152,7 @@ export function TelegramAttachSheetHeader({
             type="button"
             aria-label="閉じる"
             onClick={onClose}
-            className="w-8 h-8 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 smooth-tap"
+            className="w-9 h-9 -ml-1 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
           >
             <AppIcon name="chevronLeft" className="w-5 h-5" />
           </button>
@@ -157,7 +162,7 @@ export function TelegramAttachSheetHeader({
           type="button"
           aria-label="閉じる"
           onClick={onClose}
-          className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
+          className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
         >
           <AppIcon name="close" className="w-4 h-4" />
         </button>
@@ -176,8 +181,10 @@ export function TelegramAttachSheetHeader({
           {...grabberProps}
           type="button"
           aria-label="シートサイズ切替"
-          className="w-9 h-1 rounded-full bg-[var(--kn-border-subtle)] block"
-        />
+          className="min-w-[84px] min-h-[36px] -my-2.5 flex items-center justify-center"
+        >
+          <span className="w-9 h-1 rounded-full bg-[var(--kn-border-strong)] block" />
+        </button>
       </div>
       <div className="flex items-center justify-between gap-2 min-w-0">
         <h4 className="text-[15px] font-bold text-[var(--kn-text-primary)] tracking-tight truncate">
@@ -187,7 +194,7 @@ export function TelegramAttachSheetHeader({
           type="button"
           aria-label="閉じる"
           onClick={onClose}
-          className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
+          className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
         >
           <AppIcon name="close" className="w-4 h-4" />
         </button>
@@ -245,9 +252,9 @@ export function TelegramAttachBottomDock<T extends string = 'gallery' | 'file' |
                 onSelectTab(tab.id);
               }
             }}
-            className={`py-1 px-2 rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors smooth-tap ${
+            className={`min-h-[36px] py-1 px-2 rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors kn-press smooth-tap ${
               active
-                ? 'bg-[#E8F3FF] text-[#3182F6] font-bold'
+                ? 'bg-[var(--brand-soft)] text-[var(--kn-brand)] font-bold'
                 : 'text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)] font-semibold'
             }`}
           >
@@ -288,7 +295,8 @@ interface TelegramGalleryPanelProps {
 
 /**
  * Telegram-style 3-column square gallery grid with numbered blue selection badges
- * and a single bottom caption + send bar shown when photos are selected.
+ * (tokenized from legacy bg-[#3182F6] to --kn-brand) and a single bottom caption +
+ * send bar shown when photos are selected.
  */
 export function TelegramGalleryPanel({
   stagedPhotos,
@@ -333,7 +341,7 @@ export function TelegramGalleryPanel({
           <button
             type="button"
             onClick={onRequestGalleryAccess}
-            className="shrink-0 px-3 py-1.5 rounded-full bg-[#3182F6] text-white text-[12px] font-bold smooth-tap"
+            className="shrink-0 min-h-[36px] px-3.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap kn-press smooth-tap"
           >
             許可する
           </button>
@@ -354,7 +362,7 @@ export function TelegramGalleryPanel({
             type="button"
             onClick={onCaptureCamera}
             aria-label="カメラで撮影"
-            className="row-span-2 relative w-full h-full overflow-hidden bg-[#18181B] text-white block p-0 smooth-tap"
+            className="row-span-2 relative w-full h-full overflow-hidden bg-[var(--kn-text-primary)] text-[var(--kn-brand-ink)] block p-0 kn-press smooth-tap"
           >
             <video
               ref={bindVideo}
@@ -367,12 +375,12 @@ export function TelegramGalleryPanel({
             />
             {cameraReady ? (
               <span className="absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-black/40 flex items-center justify-center">
-                <AppIcon name="camera" className="w-[18px] h-[18px] text-white" />
+                <AppIcon name="camera" className="w-[18px] h-[18px] text-[var(--kn-brand-ink)]" />
               </span>
             ) : (
               <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-white/90">
                 <span className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center">
-                  <AppIcon name="camera" className="w-5 h-5 text-white" />
+                  <AppIcon name="camera" className="w-5 h-5 text-[var(--kn-brand-ink)]" />
                 </span>
                 <span className="text-[11px] font-semibold">カメラ</span>
               </span>
@@ -387,7 +395,7 @@ export function TelegramGalleryPanel({
                 type="button"
                 aria-label="選択を解除"
                 onClick={() => onRemoveStagedPhoto(item.id)}
-                className="aspect-square w-full relative overflow-hidden bg-[var(--kn-surface-subtle)] smooth-tap"
+                className="aspect-square w-full relative overflow-hidden bg-[var(--kn-surface-subtle)] kn-press smooth-tap"
               >
                 <Image
                   src={item.previewUrl}
@@ -397,7 +405,7 @@ export function TelegramGalleryPanel({
                   sizes="150px"
                   className="object-cover scale-[0.94] rounded-[4px] transition-transform duration-150"
                 />
-                <span className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[#3182F6] text-white font-num text-[12px] font-bold border-[1.5px] border-white flex items-center justify-center shadow">
+                <span className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-num tabular-nums text-[12px] font-bold border-[1.5px] border-[var(--kn-surface)] flex items-center justify-center shadow">
                   {orderIdx >= 0 ? orderIdx + 1 : 1}
                 </span>
               </button>
@@ -413,7 +421,7 @@ export function TelegramGalleryPanel({
                 key={photo.id}
                 type="button"
                 onClick={() => onToggleDevicePhoto(photo)}
-                className="aspect-square w-full relative overflow-hidden bg-[var(--kn-surface-subtle)] smooth-tap"
+                className="aspect-square w-full relative overflow-hidden bg-[var(--kn-surface-subtle)] kn-press smooth-tap"
               >
                 <Image
                   src={photo.previewUrl}
@@ -426,9 +434,9 @@ export function TelegramGalleryPanel({
                   }`}
                 />
                 <span
-                  className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full font-num text-[12px] font-bold flex items-center justify-center shadow ${
+                  className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full font-num tabular-nums text-[12px] font-bold flex items-center justify-center shadow ${
                     isSelected
-                      ? 'bg-[#3182F6] text-white border-[1.5px] border-white'
+                      ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] border-[1.5px] border-[var(--kn-surface)]'
                       : 'border-[1.5px] border-white/90 bg-black/25'
                   }`}
                 >
@@ -450,7 +458,7 @@ export function TelegramGalleryPanel({
                   key={img.id}
                   type="button"
                   onClick={img.onSelect}
-                  className="aspect-square w-full relative overflow-hidden bg-[var(--kn-surface-subtle)] smooth-tap"
+                  className="aspect-square w-full relative overflow-hidden bg-[var(--kn-surface-subtle)] kn-press smooth-tap"
                 >
                   <Image
                     src={img.previewUrl}
@@ -466,18 +474,23 @@ export function TelegramGalleryPanel({
         </div>
 
         {showEmptyHint && (
-          <div className="px-4 py-6 flex flex-col items-center gap-2 text-center">
-            <p className="text-[12px] text-[var(--kn-text-muted)]">
-              端末の写真またはアルバムから選択できます
-            </p>
-            <button
-              type="button"
-              onClick={onOpenAlbum}
-              className="px-3.5 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1.5 smooth-tap"
-            >
-              <AppIcon name="image" className="w-3.5 h-3.5" />
-              <span>アルバムを開く</span>
-            </button>
+          <div className="px-4 py-4">
+            <EmptyStateCard
+              icon="image"
+              title="端末の写真またはアルバムから選択できます"
+              borderless
+              className="!py-6"
+              action={
+                <button
+                  type="button"
+                  onClick={onOpenAlbum}
+                  className="kn-btn-secondary kn-press min-h-[36px] px-4 rounded-[var(--kn-radius-sm)] text-[12px] font-semibold inline-flex items-center gap-1.5 smooth-tap"
+                >
+                  <AppIcon name="image" className="w-3.5 h-3.5" />
+                  <span>アルバムを開く</span>
+                </button>
+              }
+            />
           </div>
         )}
       </div>
@@ -487,14 +500,14 @@ export function TelegramGalleryPanel({
           {uploadError && (
             <div
               role="alert"
-              className="px-3 pt-2 pb-1 text-[11px] font-semibold text-[#BC1B2A] flex items-center justify-between gap-2"
+              className="px-3 pt-2 pb-1 text-[11px] font-semibold text-[var(--kn-status-danger)] flex items-center justify-between gap-2"
             >
               <span className="truncate">{uploadError}</span>
               <button
                 type="button"
                 disabled={uploading}
                 onClick={onSend}
-                className="shrink-0 px-2.5 py-1 rounded-full bg-[#3182F6] text-white font-bold text-[11px]"
+                className="shrink-0 min-h-[36px] px-3.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold text-[12px] kn-press smooth-tap"
               >
                 再試行
               </button>
@@ -505,9 +518,9 @@ export function TelegramGalleryPanel({
               <button
                 type="button"
                 onClick={() => onChangeQualityMode(qualityMode === 'standard' ? 'hd' : 'standard')}
-                className={`shrink-0 h-9 px-2.5 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
+                className={`shrink-0 h-9 px-2.5 rounded-full text-[12px] font-semibold transition-colors kn-press smooth-tap ${
                   qualityMode === 'hd'
-                    ? 'bg-[#2563EB] text-white font-bold'
+                    ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold'
                     : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
                 }`}
               >
@@ -519,9 +532,9 @@ export function TelegramGalleryPanel({
                 type="button"
                 aria-pressed={groupPhotos}
                 onClick={() => onChangeGroupPhotos(!groupPhotos)}
-                className={`shrink-0 h-9 px-2.5 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
+                className={`shrink-0 h-9 px-2.5 rounded-full text-[12px] font-semibold transition-colors kn-press smooth-tap ${
                   groupPhotos
-                    ? 'bg-[#2563EB] text-white font-bold'
+                    ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold'
                     : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                 }`}
               >
@@ -534,10 +547,10 @@ export function TelegramGalleryPanel({
                 value={caption}
                 onChange={(e) => onChangeCaption(e.target.value)}
                 placeholder="キャプションを追加..."
-                className="flex-1 min-w-0 h-9 rounded-full bg-[var(--kn-surface-subtle)] px-3 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
+                className="kn-input flex-1 min-w-0 h-9 !rounded-full px-3 text-[13px]"
               />
             ) : (
-              <div className="flex-1 min-w-0 px-1 text-[13px] font-semibold text-[var(--kn-text-primary)] truncate">
+              <div className="flex-1 min-w-0 px-1 font-num text-[13px] font-semibold text-[var(--kn-text-primary)] truncate">
                 {sendSummaryLabel ?? `${stagedPhotos.length}枚を選択中`}
               </div>
             )}
@@ -546,7 +559,7 @@ export function TelegramGalleryPanel({
               disabled={uploading}
               onClick={onSend}
               aria-label="写真を送信"
-              className="w-9 h-9 rounded-full bg-[#2563EB] text-white flex items-center justify-center shrink-0 relative disabled:opacity-40 smooth-tap"
+              className="w-9 h-9 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] flex items-center justify-center shrink-0 relative disabled:opacity-40 kn-press smooth-tap"
             >
               <svg
                 className="w-4 h-4"
@@ -560,7 +573,7 @@ export function TelegramGalleryPanel({
                 <path d="M22 2L11 13" />
                 <path d="M22 2l-7 20-4-9-9-4 20-7z" />
               </svg>
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#3182F6] text-white border-[1.5px] border-white font-num text-[11px] font-bold flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] border-[1.5px] border-[var(--kn-surface)] font-num tabular-nums text-[11px] font-bold flex items-center justify-center">
                 {stagedPhotos.length}
               </span>
             </button>
