@@ -31,7 +31,7 @@ export function ConfirmDialog({
 
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-[80] flex items-center justify-center p-5">
+      <div className="absolute inset-0 z-[80] flex items-center justify-center p-4">
         <div onClick={onCancel} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
           role="dialog"
@@ -39,25 +39,25 @@ export function ConfirmDialog({
           aria-label={title}
           data-modal-autofocus="true"
           tabIndex={-1}
-          className="relative w-full max-w-[332px] bg-[var(--kn-surface)] rounded-[24px] p-5 shadow-[var(--kn-shadow-sheet)] anim-pop space-y-3"
+          className="relative w-full max-w-[332px] bg-[var(--kn-surface)] rounded-[var(--kn-radius-sheet)] p-5 shadow-[var(--kn-shadow-sheet)] anim-pop space-y-3"
         >
-          <h3 className="text-[16px] font-bold tracking-[-0.015em] text-[var(--kn-text-primary)] leading-snug">{title}</h3>
-          <p className="text-[13px] text-[var(--kn-text-secondary)] leading-relaxed whitespace-pre-line">{message}</p>
+          <h3 className="kn-title break-words">{title}</h3>
+          <p className="text-[13px] text-[var(--kn-text-secondary)] leading-relaxed whitespace-pre-line break-words">{message}</p>
           <div className="grid grid-cols-2 gap-2 pt-1.5">
             <button
               type="button"
               onClick={onCancel}
-              className="py-2.5 rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[13px] font-semibold text-[var(--kn-text-primary)] transition-colors smooth-tap"
+              className="min-h-[44px] py-2.5 px-3 rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[13px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap transition-colors kn-press"
             >
               {cancelLabel}
             </button>
             <button
               type="button"
               onClick={onConfirm}
-              className={`py-2.5 rounded-[14px] text-[13px] font-bold transition-colors smooth-tap ${
+              className={`min-h-[44px] py-2.5 px-3 rounded-[14px] text-[13px] font-bold whitespace-nowrap kn-press ${
                 danger
-                  ? 'bg-[#F04452] hover:bg-[#DC2626] text-[#FFFFFF]'
-                  : 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
+                  ? 'bg-[var(--kn-status-danger)] hover:opacity-90 text-[var(--kn-brand-ink)] transition-opacity'
+                  : 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] transition-colors'
               }`}
             >
               {confirmLabel}

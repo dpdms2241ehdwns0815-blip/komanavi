@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { AppIcon } from '@/components/AppIcon';
 import { LEGAL_DOCUMENTS, type LegalDocTab } from '@/data/legalDocuments';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
@@ -40,7 +41,7 @@ function renderLegalBody(body: string): React.ReactNode[] {
         href={part}
         target="_blank"
         rel="noopener noreferrer"
-        className="break-all text-brand underline underline-offset-2"
+        className="break-all text-[var(--kn-link)] underline underline-offset-2"
       >
         {part}
       </a>
@@ -116,15 +117,15 @@ export function LegalCenterModal({
             <SheetGrabberBar grabberProps={swipe.grabberProps} isFullscreen={swipe.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-[16px] font-bold text-[var(--kn-text-primary)]">法務・著作権・安全センター</h3>
+                <h3 className="kn-title truncate">法務・著作権・安全センター</h3>
               </div>
               <button
                 type="button"
                 aria-label="閉じる"
                 onClick={swipe.animateClose}
-                className="w-8 h-8 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] text-[12px] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors kn-press"
               >
-                ✕
+                <AppIcon name="close" className="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -144,10 +145,10 @@ export function LegalCenterModal({
                     setShowTakedownForm(false);
                     e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
                   }}
-                  className={`px-3 py-1.5 kn-control text-[11.5px] font-semibold shrink-0 transition-colors smooth-tap ${
+                  className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold shrink-0 whitespace-nowrap transition-colors kn-press ${
                     !showTakedownForm && tab === t.id
-                      ? 'bg-[#191F28] text-[#FFFFFF]'
-                      : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                      ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                      : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
                   }`}
                 >
                   {t.label}
@@ -159,10 +160,10 @@ export function LegalCenterModal({
                   setShowTakedownForm(true);
                   e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
                 }}
-                className={`px-3 py-1.5 kn-control text-[11.5px] font-semibold shrink-0 transition-colors smooth-tap ${
+                className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold shrink-0 whitespace-nowrap transition-colors kn-press ${
                   showTakedownForm
-                    ? 'bg-[#F04452] text-[#FFFFFF]'
-                    : 'bg-[#FFEEEE] text-[#D22030]'
+                    ? 'bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)]'
+                    : 'bg-[var(--kn-badge-pink-bg)] text-[var(--kn-status-danger)] hover:opacity-90'
                 }`}
               >
                 権利侵害・訂正申告
@@ -170,34 +171,35 @@ export function LegalCenterModal({
             </div>
           </div>
 
-          <div ref={swipe.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pt-1 pb-[calc(1rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] space-y-2.5 bg-[var(--kn-bg)]">
+          <div ref={swipe.scrollRef} className="flex-1 min-h-0 min-w-0 overflow-x-hidden overflow-y-auto no-scrollbar px-4 pt-1 pb-[calc(1rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] space-y-2.5 bg-[var(--kn-bg)]">
             {!showTakedownForm ? (
               <>
                 <div className="kn-section-card p-4 space-y-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[14px] font-bold text-[var(--kn-text-primary)]">{doc.title}</span>
-                    <span className="font-num text-[11px] text-[var(--kn-text-muted)] shrink-0">{doc.updatedAt}</span>
+                    <span className="text-[14px] font-bold text-[var(--kn-text-primary)] min-w-0 break-words">{doc.title}</span>
+                    <span className="font-num tabular-nums text-[11px] text-[var(--kn-text-muted)] shrink-0">{doc.updatedAt}</span>
                   </div>
-                  <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed">{doc.summary}</p>
+                  <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed break-words">{doc.summary}</p>
                 </div>
 
                 {doc.sections.map((sec) => (
                   <div key={sec.heading} className="kn-section-card p-4 space-y-1.5">
-                    <h4 className="text-[13px] font-bold text-[var(--kn-text-primary)]">{sec.heading}</h4>
-                    <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed">{renderLegalBody(sec.body)}</p>
+                    <h4 className="text-[13px] font-bold text-[var(--kn-text-primary)] break-words">{sec.heading}</h4>
+                    <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed break-words">{renderLegalBody(sec.body)}</p>
                   </div>
                 ))}
 
                 <div className="kn-section-card p-4 flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">著作権削除・誤情報訂正・ロゴ修正のご請求</div>
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-bold text-[var(--kn-text-primary)] break-words">著作権削除・誤情報訂正・ロゴ修正のご請求</div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setShowTakedownForm(true)}
-                    className="px-3 py-1.5 kn-control bg-[#191F28] text-[#FFFFFF] text-[11.5px] font-bold shrink-0 smooth-tap"
+                    className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[12px] font-bold shrink-0 whitespace-nowrap inline-flex items-center gap-1 transition-opacity hover:opacity-90 kn-press"
                   >
-                    申告フォーム ›
+                    <span>申告フォーム</span>
+                    <AppIcon name="chevronRight" className="w-3.5 h-3.5 shrink-0" />
                   </button>
                 </div>
               </>
@@ -207,28 +209,28 @@ export function LegalCenterModal({
                   <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
                     送信防止措置・著作権侵害申告・情報訂正フォーム
                   </div>
-                  <p className="text-[11.5px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed">
+                  <p className="text-[12px] text-[var(--kn-text-secondary)] mt-1 leading-relaxed">
                     著作権法およびプロバイダ責任制限法に基づき、対象ページ・該当箇所を確認次第、迅速に非表示・訂正対応を実施します。
                   </p>
                 </div>
 
                 {submittedRef && (
-                  <div className="kn-section-card p-4 bg-[#E5F7F0] text-[12px] text-[var(--kn-text-primary)] space-y-1">
-                    <div className="font-bold">受付完了 · {submittedRef}</div>
+                  <div className="rounded-[var(--kn-radius-card)] p-4 bg-[var(--kn-badge-green-bg)] text-[12px] text-[var(--kn-text-primary)] space-y-1">
+                    <div className="font-bold font-num tabular-nums text-[var(--kn-badge-green-ink)]">受付完了 · {submittedRef}</div>
                     <div className="text-[var(--kn-text-secondary)]">
                       申告内容を記録しました。運営・法務確認の上、対象箇所の停止または訂正を行います。
                     </div>
                   </div>
                 )}
-                {submitError && <p role="alert" className="text-[12px] text-[var(--kn-status-danger)]">{submitError}</p>}
+                {submitError && <p role="alert" className="px-1 text-[12px] font-medium text-[var(--kn-status-danger)]">{submitError}</p>}
 
                 <div className="kn-section-card p-4 space-y-3">
                   <div>
-                    <label className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)] mb-1">申告区分</label>
+                    <label className="block text-[12px] font-semibold text-[var(--kn-text-secondary)] mb-1">申告区分</label>
                     <select
                       value={category}
                       onChange={(e) => setCategory(e.target.value)}
-                      className="kn-input w-full px-3.5 py-2.5 text-[12.5px] font-semibold"
+                      className="kn-input w-full min-h-[40px] px-3 py-2.5 text-[13px] font-semibold"
                     >
                       <option value="著作権・試験問題/教材の削除依頼">著作権・試験問題/教材の削除依頼</option>
                       <option value="大学公式ロゴ・商標表記の変更依頼">大学公式ロゴ・商標表記の変更依頼</option>
@@ -239,37 +241,37 @@ export function LegalCenterModal({
                   </div>
 
                   <div>
-                    <label className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)] mb-1">対象画面 / 講義コード / 投稿</label>
+                    <label className="block text-[12px] font-semibold text-[var(--kn-text-secondary)] mb-1">対象画面 / 講義コード / 投稿</label>
                     <input
                       type="text"
                       required
                       value={target}
                       onChange={(e) => setTarget(e.target.value)}
                       placeholder="対象を入力"
-                      className="kn-input w-full px-3.5 py-2.5 text-[13px]"
+                      className="kn-input w-full min-h-[40px] px-3 py-2.5 text-[13px]"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)] mb-1">申告理由・侵害内容・訂正箇所</label>
+                    <label className="block text-[12px] font-semibold text-[var(--kn-text-secondary)] mb-1">申告理由・侵害内容・訂正箇所</label>
                     <textarea
                       rows={4}
                       required
                       value={detail}
                       onChange={(e) => setDetail(e.target.value)}
                       placeholder="申告内容を入力"
-                      className="kn-input w-full px-3.5 py-2.5 text-[13px] resize-none"
+                      className="kn-input w-full px-3 py-2.5 text-[13px] resize-none"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11.5px] font-semibold text-[var(--kn-text-secondary)] mb-1">ご連絡先メール</label>
+                    <label className="block text-[12px] font-semibold text-[var(--kn-text-secondary)] mb-1">ご連絡先メール</label>
                     <input
                       type="email"
                       value={contactEmail}
                       onChange={(e) => setContactEmail(e.target.value)}
                       placeholder="legal@university.ac.jp"
-                      className="kn-input w-full px-3.5 py-2.5 text-[13px]"
+                      className="kn-input w-full min-h-[40px] px-3 py-2.5 text-[13px]"
                     />
                   </div>
                 </div>
@@ -277,7 +279,7 @@ export function LegalCenterModal({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full py-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors disabled:opacity-50 smooth-tap"
+                  className="min-h-[44px] w-full py-3 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors disabled:opacity-50 kn-press"
                 >
                   {submitting ? '送信中...' : '法務窓口へ送信する'}
                 </button>
