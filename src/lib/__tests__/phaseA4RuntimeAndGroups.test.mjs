@@ -270,10 +270,14 @@ test('Persistent clubs do not auto-expire and mergeClubExtras applies schedules,
     path.join(repoRoot, 'src/components/RichChatThreadView.tsx'),
     'utf8'
   );
+  const richChatLayoutSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/RichChatThreadLayout.tsx'),
+    'utf8'
+  );
   assert.ok(
     richChatSrc.includes('const canManagePinnedAnnouncement = !props.isGroupRoom || Boolean(props.isRoomManager);') &&
       richChatSrc.includes('if (!canManagePinnedAnnouncement)') &&
-      richChatSrc.includes('{canManagePinnedAnnouncement && ('),
+      richChatLayoutSrc.includes('{canManagePinnedAnnouncement && ('),
     'Group DM thread long-press announcement pin/unpin must also be restricted to room managers'
   );
 
