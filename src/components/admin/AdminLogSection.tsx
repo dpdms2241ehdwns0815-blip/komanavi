@@ -65,13 +65,13 @@ const AdminLogSection = forwardRef<AdminLogSectionHandle>(function AdminLogSecti
                   取得 {log.crawled_count} / 同期 {log.synced_count}
                 </div>
               </div>
-              <span className="kn-caption font-num text-[10px] shrink-0">
+              <span className="kn-caption font-num text-[11px] shrink-0">
                 {log.created_at.slice(5, 16).replace('T', ' ')}
               </span>
             </div>
           ))}
           {auditLogs.slice(0, 10).map((audit) => (
-            <div key={audit.id} className="kn-card-subtle p-2.5 text-[10.5px] flex items-center justify-between gap-2">
+            <div key={audit.id} className="kn-card-subtle p-2.5 text-[11px] flex items-center justify-between gap-2">
               <span className="font-mono font-semibold truncate">[AUDIT] {audit.event_type}</span>
               <span className="kn-caption font-num shrink-0">{audit.created_at.slice(5, 16).replace('T', ' ')}</span>
             </div>

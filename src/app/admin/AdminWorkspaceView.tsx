@@ -242,14 +242,14 @@ export default function AdminWorkspaceView({
                     運営マスター
                   </h1>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                      hasLiveJwt ? 'bg-[#F0FAF6] text-[#027648]' : 'bg-[#FFF9E7] text-[#333D4B]'
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
+                      hasLiveJwt ? 'bg-emerald-50 text-[var(--kn-status-success)]' : 'bg-surface-subtle text-ink-primary'
                     }`}
                   >
                     {hasLiveJwt ? '認証済' : '再認証'}
                   </span>
                 </div>
-                <p className="text-[10.5px] font-mono text-[var(--kn-text-muted)] truncate">{authorizedEmail}</p>
+                <p className="text-[11px] font-mono text-[var(--kn-text-muted)] truncate">{authorizedEmail}</p>
               </div>
             </div>
 
@@ -294,7 +294,7 @@ export default function AdminWorkspaceView({
             <button
               type="button"
               onClick={() => openAppForUniversity(selectedAdminUniId)}
-              className="px-3.5 py-1.5 rounded-xl bg-[#191F28] text-[#FFFFFF] text-xs font-bold hover:opacity-90 shrink-0"
+              className="px-3.5 py-1.5 rounded-xl bg-ink-primary text-white text-xs font-bold hover:opacity-90 shrink-0"
             >
               アプリへ ›
             </button>
@@ -351,14 +351,14 @@ export default function AdminWorkspaceView({
                 onClick={() => switchTab(idx)}
                 className={`px-3 py-1.5 rounded-full text-[11.5px] font-bold shrink-0 inline-flex items-center gap-1.5 transition-colors ${
                   active
-                    ? 'bg-[#191F28] text-[#FFFFFF]'
+                    ? 'bg-ink-primary text-white'
                     : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
                 <span>{t.label}</span>
                 <span
-                  className={`font-num px-1.5 py-0.5 rounded-full text-[10px] leading-none ${
-                    active ? 'bg-[#FFFFFF]/20 text-[#FFFFFF]' : 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)]'
+                  className={`font-num px-1.5 py-0.5 rounded-full text-[11px] leading-none ${
+                    active ? 'bg-white/20 text-white' : 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)]'
                   }`}
                 >
                   {badge}
@@ -374,7 +374,7 @@ export default function AdminWorkspaceView({
           <div
             role="status"
             className={`px-4 py-2.5 rounded-2xl text-xs font-bold flex items-center justify-between gap-2 ${
-              feedback.type === 'error' ? 'bg-[#FFEEEE] text-[#D22030]' : 'bg-[#F0FAF6] text-[#027648]'
+              feedback.type === 'error' ? 'bg-red-50 text-[var(--kn-status-danger)]' : 'bg-emerald-50 text-[var(--kn-status-success)]'
             }`}
           >
             <span>{feedback.text}</span>
@@ -491,7 +491,7 @@ export default function AdminWorkspaceView({
                         onClick={() => setTicketFilter(st)}
                         className={`px-3 py-1 rounded-full text-xs font-bold ${
                           ticketFilter === st
-                            ? 'bg-[#191F28] text-[#FFFFFF]'
+                            ? 'bg-ink-primary text-white'
                             : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                         }`}
                       >
@@ -511,10 +511,10 @@ export default function AdminWorkspaceView({
                       <div key={t.id} className="p-4 rounded-[18px] bg-[var(--kn-surface-subtle)] space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="px-2 py-0.5 rounded-full bg-[#191F28] text-[#FFFFFF] text-[10px] font-bold shrink-0">
+                            <span className="px-2 py-0.5 rounded-full bg-ink-primary text-white text-[11px] font-bold shrink-0">
                               {t.category}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface)] text-[10px] font-bold text-[var(--kn-text-secondary)] shrink-0">
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface)] text-[11px] font-bold text-[var(--kn-text-secondary)] shrink-0">
                               {t.status}
                             </span>
                             <span className="text-sm font-bold truncate">{t.subject}</span>
@@ -542,7 +542,7 @@ export default function AdminWorkspaceView({
                           <button
                             type="button"
                             onClick={() => void handleUpdateTicket(t.id, 'resolved')}
-                            className="px-3 py-1.5 rounded-xl bg-[#191F28] text-[#FFFFFF] text-xs font-bold"
+                            className="px-3 py-1.5 rounded-xl bg-ink-primary text-white text-xs font-bold"
                           >
                             完了
                           </button>
@@ -620,7 +620,7 @@ export default function AdminWorkspaceView({
                     onClick={() => selectGlobalUniversity(u.id)}
                     className={`w-full px-3.5 py-2.5 rounded-xl text-left text-xs flex items-center justify-between gap-2 ${
                       active
-                        ? 'bg-[#191F28] text-[#FFFFFF] font-bold'
+                        ? 'bg-ink-primary text-white font-bold'
                         : 'hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
                     }`}
                   >
@@ -631,7 +631,7 @@ export default function AdminWorkspaceView({
                       />
                       <span className="truncate">{u.name}</span>
                     </span>
-                    <span className="text-[10px] opacity-75 shrink-0">{u.region}</span>
+                    <span className="text-[11px] opacity-75 shrink-0">{u.region}</span>
                   </button>
                 );
               })}

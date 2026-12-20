@@ -3,7 +3,7 @@ import {
   mergeSortedTimes,
   shiftTimesByMinutes,
   type ShuttleRouteSchedule,
-} from '@/lib/campusShuttleTimetable';
+} from '@/lib/campusShuttleData';
 
 /**
  * Verified campus shuttle & public bus routes for the 40 supported universities

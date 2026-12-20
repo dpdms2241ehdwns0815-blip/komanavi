@@ -216,17 +216,17 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
                               }`}
                             />
                             {item.status === 'uploading' && (
-                              <span className="absolute inset-0 bg-black/45 text-white text-[10px] font-bold flex items-center justify-center">
+                              <span className="absolute inset-0 bg-black/45 text-white text-[11px] font-bold flex items-center justify-center">
                                 処理中…
                               </span>
                             )}
                             {item.status === 'error' && (
                               <div className="absolute inset-0 bg-black/70 text-white flex flex-col items-center justify-center gap-1 p-1 text-center">
-                                <span className="text-[10px] font-bold leading-tight">失敗</span>
+                                <span className="text-[11px] font-bold leading-tight">失敗</span>
                                 <button
                                   type="button"
                                   onClick={() => void runSingleBoardImageUpload(item.localId, item.file, item.mode)}
-                                  className="px-1.5 py-0.5 rounded bg-white text-ink-primary text-[10px] font-bold smooth-tap"
+                                  className="px-1.5 py-0.5 rounded bg-white text-ink-primary text-[11px] font-bold smooth-tap"
                                 >
                                   再試行
                                 </button>
@@ -434,7 +434,7 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
                             aria-label="匿名で出品"
                             onClick={() => setComposeAnon((v: boolean) => !v)}
                             className={`w-[44px] h-[26px] rounded-full p-[2px] flex items-center transition-colors smooth-tap ${
-                              composeAnon ? 'bg-[#34C759]' : 'bg-[#D1D6DB]'
+                              composeAnon ? 'bg-[var(--kn-switch-on)]' : 'bg-line-strong'
                             }`}
                           >
                             <span
@@ -668,7 +668,7 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
                                 onClick={() => setComposeHdMode((v: boolean) => !v)}
                                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition smooth-tap ${
                                   composeHdMode
-                                    ? 'bg-[#2563EB] text-white'
+                                    ? 'bg-[var(--kn-brand)] text-white'
                                     : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                                 }`}
                               >
@@ -818,12 +818,12 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
                     disabled={composeImages.length >= BOARD_MAX_IMAGES}
                     onClick={() => composeImageInputRef.current?.click()}
                     className={`relative flex items-center justify-center smooth-tap disabled:opacity-35 ${
-                      composeImages.length > 0 ? 'text-[#2563EB]' : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                      composeImages.length > 0 ? 'text-[var(--kn-link)]' : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                     }`}
                   >
                     <AppIcon name="image" className="w-[21px] h-[21px]" />
                     {composeImages.length > 0 && (
-                      <span className="ml-1 font-num text-[11px] font-bold text-[#2563EB]">
+                      <span className="ml-1 font-num text-[11px] font-bold text-[var(--kn-link)]">
                         {composeImages.length}
                       </span>
                     )}
@@ -850,7 +850,7 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
                     }}
                     className={`flex items-center justify-center smooth-tap ${
                       composeLinkOpen || composeEmbedUrl.trim().length > 0 || composePreviewUrls.length > 0
-                        ? 'text-[#2563EB]'
+                        ? 'text-[var(--kn-link)]'
                         : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                     }`}
                   >
@@ -864,7 +864,7 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
                     onClick={() => setComposeHdMode((v: boolean) => !v)}
                     className={`ml-auto px-2.5 py-1 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
                       composeHdMode
-                        ? 'bg-[#2563EB] text-white'
+                        ? 'bg-[var(--kn-brand)] text-white'
                         : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                     }`}
                   >

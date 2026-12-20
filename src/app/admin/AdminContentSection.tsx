@@ -59,7 +59,7 @@ export default function AdminContentSection({
                     <button
                       type="button"
                       onClick={() => void loadModeration()}
-                      className="px-3.5 py-1.5 rounded-xl bg-[#191F28] text-[#FFFFFF] text-xs font-bold shrink-0"
+                      className="px-3.5 py-1.5 rounded-xl bg-ink-primary text-white text-xs font-bold shrink-0"
                     >
                       検索
                     </button>
@@ -77,8 +77,8 @@ export default function AdminContentSection({
                             {p.university_id ? getUniNameFromId(p.university_id) : '不明'}
                           </span>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              p.is_blinded ? 'bg-[#FFEEEE] text-[#D22030]' : 'bg-[#F0FAF6] text-[#027648]'
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                              p.is_blinded ? 'bg-red-50 text-[var(--kn-status-danger)]' : 'bg-emerald-50 text-[var(--kn-status-success)]'
                             }`}
                           >
                             {p.is_blinded ? 'ブラインド中' : `公開中 · 通報${p.report_count}`}
@@ -90,7 +90,7 @@ export default function AdminContentSection({
                           <button
                             type="button"
                             onClick={() => void handleTogglePostBlind(p.id, !p.is_blinded)}
-                            className="px-2.5 py-1 rounded-lg bg-[#191F28] text-[#FFFFFF] text-[11px] font-bold"
+                            className="px-2.5 py-1 rounded-lg bg-ink-primary text-white text-[11px] font-bold"
                           >
                             {p.is_blinded ? '表示に戻す' : 'ブラインド'}
                           </button>
@@ -98,7 +98,7 @@ export default function AdminContentSection({
                             <button
                               type="button"
                               onClick={() => void handleAddUserStrike(p.author_id!)}
-                              className="px-2.5 py-1 rounded-lg bg-[#FFF9E7] text-[#333D4B] text-[11px] font-bold"
+                              className="px-2.5 py-1 rounded-lg bg-surface-subtle text-ink-primary text-[11px] font-bold"
                             >
                               警告 +1
                             </button>
@@ -107,7 +107,7 @@ export default function AdminContentSection({
                             type="button"
                             disabled={modBusyKey !== null}
                             onClick={() => void handleDeletePost(p.id)}
-                            className="px-2.5 py-1 rounded-lg bg-[var(--kn-surface)] text-[#D22030] text-[11px] font-bold disabled:opacity-50"
+                            className="px-2.5 py-1 rounded-lg bg-[var(--kn-surface)] text-[var(--kn-status-danger)] text-[11px] font-bold disabled:opacity-50"
                           >
                             完全削除(R2)
                           </button>
@@ -118,7 +118,7 @@ export default function AdminContentSection({
                               onClick={() =>
                                 void handleBanUser(p.author_id!, { targetType: 'post', targetId: p.id })
                               }
-                              className="px-2.5 py-1 rounded-lg bg-[#D22030] text-[#FFFFFF] text-[11px] font-bold disabled:opacity-50"
+                              className="px-2.5 py-1 rounded-lg bg-[var(--kn-status-danger)] text-white text-[11px] font-bold disabled:opacity-50"
                             >
                               削除＋永久BAN
                             </button>

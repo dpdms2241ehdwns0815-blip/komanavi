@@ -693,7 +693,7 @@ export default function AdminDashboardPage() {
               className="w-12 h-12 rounded-[16px] object-cover border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] shrink-0"
             />
             <div className="min-w-0 space-y-1">
-              <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#191F28] text-[#FFFFFF] text-[10px] font-bold">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-ink-primary text-white text-[11px] font-bold">
                 KOMANAVI ADMIN
               </span>
               <h1 className="text-xl font-bold text-[var(--kn-text-primary)] pt-0.5">運営マスター専用ログイン</h1>
@@ -735,14 +735,14 @@ export default function AdminDashboardPage() {
               />
             )}
             {authMessage && (
-              <p role="alert" className="px-1 text-xs font-semibold text-[#D22030] break-words [word-break:normal] leading-relaxed">
+              <p role="alert" className="px-1 text-xs font-semibold text-[var(--kn-status-danger)] break-words [word-break:normal] leading-relaxed">
                 {authMessage}
               </p>
             )}
             <button
               type="submit"
               disabled={authBusy}
-              className="w-full py-3 rounded-xl bg-[#191F28] text-[#FFFFFF] text-sm font-bold hover:opacity-90 disabled:opacity-50"
+              className="w-full py-3 rounded-xl bg-ink-primary text-white text-sm font-bold hover:opacity-90 disabled:opacity-50"
             >
               {authBusy ? '認証中...' : '管理コンソールへ入室'}
             </button>

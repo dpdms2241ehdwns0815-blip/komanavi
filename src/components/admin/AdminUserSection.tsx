@@ -71,7 +71,7 @@ export default function AdminUserSection({
                       onClick={() => setUserFilterAllUnis((v) => !v)}
                       className={`px-3 py-1.5 rounded-full text-[11px] font-bold ${
                         userFilterAllUnis
-                          ? 'bg-[#191F28] text-[#FFFFFF]'
+                          ? 'bg-ink-primary text-white'
                           : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                       }`}
                     >
@@ -87,7 +87,7 @@ export default function AdminUserSection({
                     <button
                       type="button"
                       onClick={() => void loadAdminUsers()}
-                      className="px-3 py-1.5 rounded-xl bg-[#191F28] text-[#FFFFFF] text-xs font-bold shrink-0"
+                      className="px-3 py-1.5 rounded-xl bg-ink-primary text-white text-xs font-bold shrink-0"
                     >
                       検索
                     </button>
@@ -123,14 +123,14 @@ export default function AdminUserSection({
                               <button
                                 type="button"
                                 onClick={() => void handleAddUserStrike(u.id)}
-                                className="px-2 py-1 rounded-lg bg-[#FFF9E7] text-[#333D4B] text-[10.5px] font-bold"
+                                className="px-2 py-1 rounded-lg bg-surface-subtle text-ink-primary text-[11px] font-bold"
                               >
                                 警告+1
                               </button>
                               <button
                                 type="button"
                                 onClick={() => openAppForUniversity(u.university_id)}
-                                className="px-2 py-1 rounded-lg bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[10.5px] font-bold"
+                                className="px-2 py-1 rounded-lg bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[11px] font-bold"
                               >
                                 開く
                               </button>

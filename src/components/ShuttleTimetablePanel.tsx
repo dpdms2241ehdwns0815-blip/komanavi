@@ -256,7 +256,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--kn-bg)] text-[10px] font-bold text-[var(--kn-text-secondary)]">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--kn-bg)] text-[11px] font-bold text-[var(--kn-text-secondary)]">
                 {routeKindLabel}
               </span>
             </div>
@@ -317,7 +317,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                 </div>
               </div>
               <div className="text-right shrink-0">
-                <div className="font-num text-[15px] font-bold text-[#2563EB]">
+                <div className="font-num text-[15px] font-bold text-[var(--kn-link)]">
                   {formatShuttleWait(firstDep.waitMinutes)}
                 </div>
                 <div className="text-[11px] text-[var(--kn-text-muted)] mt-1">
@@ -333,7 +333,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                     <div className="font-num text-[14px] font-bold text-[var(--kn-text-primary)]">
                       {dep.timeStr}
                     </div>
-                    <div className="font-num text-[10px] text-[var(--kn-text-muted)] mt-0.5">
+                    <div className="font-num text-[11px] text-[var(--kn-text-muted)] mt-0.5">
                       {dep.arrivalTimeStr}着 · {formatShuttleWait(dep.waitMinutes)}
                     </div>
                   </div>
@@ -368,7 +368,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                           onClick={() => void handleToggleBusReminder(lead)}
                           className={`font-num px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
                             isArmed
-                              ? 'bg-[#2563EB] text-white'
+                              ? 'bg-[var(--kn-brand)] text-white'
                               : disabled
                                 ? 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)] opacity-50 cursor-not-allowed'
                                 : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] smooth-tap'
@@ -381,7 +381,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                   </div>
                 </div>
                 {(activeReminder || reminderFeedback) && (
-                  <div className="text-[11px] font-medium text-[#2563EB]">
+                  <div className="text-[11px] font-medium text-[var(--kn-link)]">
                     {reminderFeedback
                       ? reminderFeedback
                       : activeReminder
@@ -421,7 +421,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                     key={t}
                     className={`text-center py-1.5 rounded-lg ${
                       isNext
-                        ? 'bg-[#2563EB] text-white font-bold'
+                        ? 'bg-[var(--kn-brand)] text-white font-bold'
                         : 'bg-[var(--kn-bg)] text-[var(--kn-text-primary)]'
                     }`}
                   >
@@ -442,7 +442,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
             href={effectiveOfficialUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-[12px] font-bold text-[#2563EB] hover:opacity-80 smooth-tap"
+            className="inline-flex items-center gap-1 text-[12px] font-bold text-[var(--kn-link)] hover:opacity-80 smooth-tap"
           >
             <span>時刻表・接近情報を見る ↗</span>
           </a>
