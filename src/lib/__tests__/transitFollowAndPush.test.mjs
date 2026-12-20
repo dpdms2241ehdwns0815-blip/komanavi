@@ -112,7 +112,8 @@ test('favorited transit push notifications and add-favorite confirmation popup c
   assert.ok(homeSrc.includes('TransitFavoriteConfirmModal'));
   assert.ok(homeSrc.includes('setPendingTransitAdd'));
 
-  const mapSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  const mapSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/map/MapChapterView.tsx'), 'utf8');
   assert.ok(mapSrc.includes('TransitFavoriteConfirmModal'));
   assert.ok(mapSrc.includes('setPendingTransitAdd'));
 
@@ -160,7 +161,8 @@ test('preset transit chip confirmation and post-tutorial mandatory InitialSetupM
   assert.ok(homeSrc.includes("setPendingTransitAdd({ kind: 'line', value: ln })"));
   assert.ok(homeSrc.includes('props.notices.find((n) => n.id === activeNotice.id)'));
 
-  const mapSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  const mapSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/map/MapChapterView.tsx'), 'utf8');
   assert.ok(mapSrc.includes("setPendingTransitAdd({ kind: 'station', value: st })"));
   assert.ok(mapSrc.includes("setPendingTransitAdd({ kind: 'line', value: line })"));
 

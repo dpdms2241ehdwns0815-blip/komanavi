@@ -555,7 +555,8 @@ test('9. Faculty-to-campus mapping, adaptive popular comments, multi-transit ale
   assert.ok(homeSrc.includes('crayon-yellow-badge') && homeSrc.includes('name="train"'), 'Board/popular badges must use pastel yellow crayon and train icon');
   assert.equal(homeSrc.includes('bg-[#FEFCE8]/55'), false, 'Pale yellow popular comment box must be removed');
   assert.equal(homeSrc.includes('bg-[#DBEAFE]/80'), false, 'Pinned popular comment container must match normal comments');
-  const mapSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  const mapSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/map/MapChapterView.tsx'), 'utf8');
   assert.ok(mapSrc.includes('cInfoStations.slice(0, 3)') && mapSrc.includes('komanavi-marquee-loop') && mapSrc.includes('komanavi-marquee-mask'), 'Map bar must cap to 3 stations + seamless marquee');
   const grpSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8') + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/koma/campusGroupCreationHandlers.ts'), 'utf8');
   assert.equal(grpSrc.includes('GROUP_CATEGORY_ICON'), false, 'Category SVG icons must be removed');

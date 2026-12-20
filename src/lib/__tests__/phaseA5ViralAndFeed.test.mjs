@@ -411,7 +411,8 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.equal(wizard.includes('40種'), false, 'Meta count (40種) must be removed from UI');
   assert.equal(wizard.includes('120パターン'), false, 'Meta count 120パターン must be removed from UI');
 
-  const mapChapter = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  const mapChapter = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/map/MapChapterView.tsx'), 'utf8');
   const mapCanvas = fs.readFileSync(path.join(repoRoot, 'src/components/map/MapCanvas.tsx'), 'utf8');
   assert.ok(mapChapter.includes('<MapCanvas') && mapCanvas.includes('data-map-edge-swipe'), 'MapChapter must expose edge-to-edge swipe rails for chapter exit');
 

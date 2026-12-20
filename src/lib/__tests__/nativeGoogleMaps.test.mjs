@@ -48,9 +48,10 @@ const repoRoot = path.resolve(__dirname, '../../..');
 
 function readMapChapterSource() {
   const chapter = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  const chapterView = fs.readFileSync(path.join(repoRoot, 'src/components/map/MapChapterView.tsx'), 'utf8');
   const canvas = fs.readFileSync(path.join(repoRoot, 'src/components/map/MapCanvas.tsx'), 'utf8');
-  assert.ok(chapter.includes('<MapCanvas'), 'MapChapter must render MapCanvas');
-  return `${chapter}\n${canvas}`;
+  assert.ok(chapter.includes('<MapChapterView') && chapterView.includes('<MapCanvas'), 'MapChapter must render MapCanvas through MapChapterView');
+  return `${chapter}\n${chapterView}\n${canvas}`;
 }
 
 test('isValidGoogleMapsApiKey rejects empty and placeholder keys and accepts real-length keys', () => {

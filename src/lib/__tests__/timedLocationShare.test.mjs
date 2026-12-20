@@ -66,7 +66,7 @@ test('Android manifest & native classes declare FOREGROUND_SERVICE_LOCATION with
 });
 
 test('MapChapter, MyPageOverlay, and page.tsx share TimedLocationShareModal, Prominent Disclosure, and cleanup on logout/stop', () => {
-  const map = read('src/components/MapChapter.tsx');
+  const map = read('src/components/MapChapter.tsx') + read('src/components/map/MapChapterView.tsx');
   const myPage = read('src/components/MyPageOverlay.tsx');
   const modal = read('src/components/map/TimedLocationShareModal.tsx');
   const controller = read('src/hooks/useTimedLocationShareController.ts');
