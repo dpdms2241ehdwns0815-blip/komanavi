@@ -16,47 +16,47 @@ interface EditorialPhotoProps {
 
 const SCENE_STYLES: Record<
   KomaPhotoItem['scene'],
-  { bg: string; glow: string; ink: string; icon: AppIconName; label: string }
+  { bgGradient: string; glow: string; ink: string; icon: AppIconName; label: string }
 > = {
   matcha_film: {
-    bg: 'from-[#F0FAF6] via-[#F0FAF6] to-[#AEEFD5]',
-    glow: 'bg-[#03B26C]/20',
-    ink: 'text-[#027648]',
+    bgGradient: 'linear-gradient(135deg, var(--kn-badge-green-bg) 0%, var(--kn-surface) 52%, var(--kn-badge-green-bg) 100%)',
+    glow: 'bg-[var(--kn-status-success)]',
+    ink: 'text-[var(--kn-badge-green-ink)]',
     icon: 'camera',
     label: 'カフェ・フィルム',
   },
   kyoto_walk: {
-    bg: 'from-[#E8F3FF] via-[#F2F4F6] to-[#D1D6DB]',
-    glow: 'bg-brand/20',
-    ink: 'text-[#194AA6]',
+    bgGradient: 'linear-gradient(135deg, var(--kn-badge-blue-bg) 0%, var(--kn-surface-subtle) 52%, var(--kn-surface-hover) 100%)',
+    glow: 'bg-[var(--kn-brand)]',
+    ink: 'text-[var(--kn-badge-blue-ink)]',
     icon: 'sunset',
     label: 'キャンパス散歩',
   },
   library_desk: {
-    bg: 'from-[#FFF9E7] via-[#FFF9E7] to-[#FFE69B]',
-    glow: 'bg-[#FFC342]/20',
-    ink: 'text-[#333D4B]',
+    bgGradient: 'linear-gradient(135deg, var(--kn-badge-yellow-bg) 0%, var(--kn-surface) 52%, var(--kn-badge-yellow-bg) 100%)',
+    glow: 'bg-[var(--kn-badge-yellow-ink)]',
+    ink: 'text-[var(--kn-badge-yellow-ink)]',
     icon: 'book',
     label: '図書館・自習',
   },
   vinyl_corner: {
-    bg: 'from-[#E5E8EB] via-[#E5E8EB] to-[#D1D6DB]',
-    glow: 'bg-[#6B7684]/20',
-    ink: 'text-ink-primary',
+    bgGradient: 'linear-gradient(135deg, var(--kn-surface-hover) 0%, var(--kn-surface-subtle) 52%, var(--kn-surface-hover) 100%)',
+    glow: 'bg-[var(--kn-text-muted)]',
+    ink: 'text-[var(--kn-text-primary)]',
     icon: 'music',
     label: '音楽・レコード',
   },
   campus_coffee: {
-    bg: 'from-[#FFF3E0] via-[#FFF3E0] to-[#FFE0B0]',
-    glow: 'bg-[#FE9800]/20',
-    ink: 'text-[#333D4B]',
+    bgGradient: 'linear-gradient(135deg, var(--kn-badge-amber-bg) 0%, var(--kn-surface) 52%, var(--kn-badge-amber-bg) 100%)',
+    glow: 'bg-[var(--kn-status-warning)]',
+    ink: 'text-[var(--kn-badge-amber-ink)]',
     icon: 'coffee',
     label: 'コーヒーブレイク',
   },
   evening_sky: {
-    bg: 'from-[#E8F3FF] via-[#FFEEEE] to-[#FFD4D6]',
-    glow: 'bg-[#F04452]/20',
-    ink: 'text-[#333D4B]',
+    bgGradient: 'linear-gradient(135deg, var(--kn-badge-blue-bg) 0%, var(--kn-badge-pink-bg) 55%, var(--kn-badge-purple-bg) 100%)',
+    glow: 'bg-[var(--kn-status-danger)]',
+    ink: 'text-[var(--kn-badge-pink-ink)]',
     icon: 'sunset',
     label: '放課後の空',
   },
@@ -75,7 +75,7 @@ export function EditorialPhoto({ scene, caption, customUrl }: EditorialPhotoProp
   const resolvedCustomUrl = isDoodleCustom ? customUrl : (cachedPhoto.src || customUrl);
 
   return (
-    <div className={`komanavi-photo-frame relative w-full h-full aspect-[4/5] ${isDoodleCustom ? 'bg-[#FFFFFF]' : 'bg-surface-subtle'} overflow-hidden`}>
+    <div className={`komanavi-photo-frame relative w-full h-full aspect-[4/5] ${isDoodleCustom ? 'bg-[var(--kn-surface)]' : 'bg-[var(--kn-surface-subtle)]'} overflow-hidden`}>
       {resolvedCustomUrl ? (
         <>
           {!imgLoaded && (
@@ -100,12 +100,13 @@ export function EditorialPhoto({ scene, caption, customUrl }: EditorialPhotoProp
         </>
       ) : (
         <div
-          className={`relative w-full h-full bg-gradient-to-br ${style.bg} flex flex-col items-center justify-center p-6 select-none`}
+          className="relative w-full h-full flex flex-col items-center justify-center p-6 select-none"
+          style={{ backgroundImage: style.bgGradient }}
         >
-          <div className={`absolute -top-10 -right-10 w-44 h-44 rounded-full blur-2xl ${style.glow}`} />
-          <div className={`absolute -bottom-12 -left-10 w-48 h-48 rounded-full blur-2xl ${style.glow}`} />
+          <div className={`absolute -top-10 -right-10 w-44 h-44 rounded-full blur-2xl opacity-20 ${style.glow}`} />
+          <div className={`absolute -bottom-12 -left-10 w-48 h-48 rounded-full blur-2xl opacity-20 ${style.glow}`} />
           <div className={`relative z-10 flex flex-col items-center gap-2.5 ${style.ink}`}>
-            <div className="w-12 h-12 rounded-2xl bg-white/75 border border-white/80 shadow-sm flex items-center justify-center">
+            <div className="w-12 h-12 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-xs)] flex items-center justify-center">
               <AppIcon name={style.icon} className="w-5 h-5" />
             </div>
             <span className="text-[12px] font-semibold tracking-tight opacity-85">{style.label}</span>
@@ -113,7 +114,7 @@ export function EditorialPhoto({ scene, caption, customUrl }: EditorialPhotoProp
         </div>
       )}
       {caption && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 max-w-[85%] truncate text-center px-3.5 py-1.5 kn-control bg-surface-card border border-line-subtle shadow-sm text-[11px] font-semibold text-ink-primary">
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 max-w-[85%] truncate text-center px-3.5 py-1.5 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-sm)] text-[11px] font-semibold text-[var(--kn-text-primary)]">
           {caption}
         </div>
       )}
@@ -146,7 +147,7 @@ export function KomaPhotoAvatar({
   if (photo?.customUrl && !customFailed) {
     const resolvedSrc = isDoodleCustom ? photo.customUrl : (cachedAvatar.src || photo.customUrl);
     return (
-      <div className={`${sizeClass} relative rounded-full overflow-hidden shrink-0 ${isDoodleCustom ? 'bg-[#FFFFFF]' : 'bg-surface-subtle'}`}>
+      <div className={`${sizeClass} relative rounded-full overflow-hidden shrink-0 ${isDoodleCustom ? 'bg-[var(--kn-surface)]' : 'bg-[var(--kn-surface-subtle)]'}`}>
         <Image
           src={resolvedSrc}
           alt={name ? `${name}のプロフィール写真` : 'プロフィール写真'}
@@ -170,7 +171,8 @@ export function KomaPhotoAvatar({
 
   return (
     <div
-      className={`${sizeClass} rounded-full overflow-hidden border border-line-subtle shrink-0 bg-gradient-to-br ${style.bg} ${style.ink} flex items-center justify-center`}
+      className={`${sizeClass} rounded-full overflow-hidden border border-[var(--kn-border-subtle)] shrink-0 ${style.ink} flex items-center justify-center`}
+      style={{ backgroundImage: style.bgGradient }}
     >
       <AppIcon name={style.icon} className="w-4 h-4" />
     </div>

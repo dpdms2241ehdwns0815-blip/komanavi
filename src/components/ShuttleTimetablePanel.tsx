@@ -204,10 +204,10 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                   setShowFullSchedule(false);
                   setReminderFeedback(null);
                 }}
-                className={`shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold ${
+                className={`shrink-0 min-h-[36px] h-9 px-3.5 rounded-full text-[12px] font-semibold whitespace-nowrap transition-colors kn-press ${
                   active
-                    ? 'bg-[var(--kn-text-primary)] text-white'
-                    : 'bg-[var(--kn-bg)] text-[var(--kn-text-secondary)]'
+                    ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                    : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                 }`}
               >
                 {buildCompactRouteTabLabel(st.route.routeName)}
@@ -218,7 +218,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
       )}
 
       {!isStationWalk && (
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[var(--kn-bg)]">
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)]">
           <button
             type="button"
             onClick={() => {
@@ -226,9 +226,9 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
               setShowFullSchedule(false);
               setReminderFeedback(null);
             }}
-            className={`h-8 rounded-lg text-[12px] font-bold transition-colors ${
+            className={`min-h-[36px] h-9 rounded-lg text-[12px] font-bold transition-colors kn-press ${
               direction === 'outbound'
-                ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-sm'
+                ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                 : 'text-[var(--kn-text-secondary)]'
             }`}
           >
@@ -241,9 +241,9 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
               setShowFullSchedule(false);
               setReminderFeedback(null);
             }}
-            className={`h-8 rounded-lg text-[12px] font-bold transition-colors ${
+            className={`min-h-[36px] h-9 rounded-lg text-[12px] font-bold transition-colors kn-press ${
               direction === 'inbound'
-                ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-sm'
+                ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                 : 'text-[var(--kn-text-secondary)]'
             }`}
           >
@@ -256,7 +256,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--kn-bg)] text-[11px] font-bold text-[var(--kn-text-secondary)]">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-secondary)]">
                 {routeKindLabel}
               </span>
             </div>
@@ -275,12 +275,12 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
         </div>
 
         {!hasTimetableData ? (
-          <div className="rounded-xl bg-[var(--kn-bg)] px-4 py-3.5 space-y-2">
+          <div className="rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] px-4 py-3.5 space-y-2">
             <div className="flex items-center justify-between gap-3">
               <span className="text-[11px] font-semibold text-[var(--kn-text-muted)]">
                 {direction === 'inbound' ? '復路案内' : '運行案内'}
               </span>
-              <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">
+              <span className="font-num text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">
                 約{route.rideMinutes}分 · {route.fareLabel}
               </span>
             </div>
@@ -291,7 +291,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
             )}
           </div>
         ) : isServiceEnded || !firstDep ? (
-          <div className="rounded-xl bg-[var(--kn-bg)] px-3.5 py-3 text-[12px] text-[var(--kn-text-secondary)] font-medium">
+          <div className="rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] px-3.5 py-3 text-[12px] text-[var(--kn-text-secondary)] font-medium">
             {dayTimes.length === 0
               ? isEstimatedSchedule
                 ? '本日は土曜・休日運休ダイヤ目安です。'
@@ -302,7 +302,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
           </div>
         ) : (
           <div className="space-y-2.5">
-            <div className="rounded-xl bg-[var(--kn-bg)] px-4 py-3.5 flex items-center justify-between gap-3">
+            <div className="rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] px-4 py-3.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[11px] font-semibold text-[var(--kn-text-muted)]">
                   {isEstimatedSchedule ? '次の発車予定（目安）' : '次の発車予定'}
@@ -320,14 +320,14 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                 <div className="font-num text-[15px] font-bold text-[var(--kn-link)]">
                   {formatShuttleWait(firstDep.waitMinutes)}
                 </div>
-                <div className="text-[11px] text-[var(--kn-text-muted)] mt-1">
+                <div className="font-num text-[11px] text-[var(--kn-text-muted)] mt-1">
                   約{route.rideMinutes}分 · {route.fareLabel}
                 </div>
               </div>
             </div>
 
             {followDeps.length > 0 && (
-              <div className="grid grid-cols-3 divide-x divide-[var(--kn-border-subtle)] rounded-xl bg-[var(--kn-bg)] py-2">
+              <div className="grid grid-cols-3 divide-x divide-[var(--kn-border-subtle)] rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] py-2">
                 {followDeps.map((dep) => (
                   <div key={dep.timeStr} className="px-2 text-center">
                     <div className="font-num text-[14px] font-bold text-[var(--kn-text-primary)]">
@@ -342,10 +342,10 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
             )}
 
             {reminderTargetDep && (
-              <div className="rounded-xl bg-[var(--kn-bg)] px-3.5 py-2.5 space-y-1.5">
+              <div className="rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] px-3.5 py-2.5 space-y-1.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="min-w-0">
-                    <span className="text-[11.5px] font-semibold text-[var(--kn-text-secondary)]">
+                    <span className="font-num text-[12px] font-semibold text-[var(--kn-text-secondary)]">
                       {firstDep && reminderTargetDep.timeStr !== firstDep.timeStr
                         ? `次便 ${reminderTargetDep.timeStr} の発車前通知`
                         : 'この便の発車前通知'}
@@ -366,12 +366,12 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                           type="button"
                           disabled={disabled}
                           onClick={() => void handleToggleBusReminder(lead)}
-                          className={`font-num px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                          className={`font-num min-h-[36px] min-w-[36px] px-2.5 inline-flex items-center justify-center rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
                             isArmed
-                              ? 'bg-[var(--kn-brand)] text-white'
+                              ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] kn-press'
                               : disabled
                                 ? 'bg-[var(--kn-surface)] text-[var(--kn-text-muted)] opacity-50 cursor-not-allowed'
-                                : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] smooth-tap'
+                                : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] kn-press'
                           }`}
                         >
                           {lead}分前
@@ -381,7 +381,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                   </div>
                 </div>
                 {(activeReminder || reminderFeedback) && (
-                  <div className="text-[11px] font-medium text-[var(--kn-link)]">
+                  <div className="font-num text-[11px] font-medium text-[var(--kn-link)]">
                     {reminderFeedback
                       ? reminderFeedback
                       : activeReminder
@@ -396,14 +396,14 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
 
         {hasTimetableData && (
           <div className="flex items-center justify-between gap-2 text-[11px]">
-            <span className="text-[var(--kn-text-muted)]">
+            <span className="font-num text-[var(--kn-text-muted)]">
               {remainingCount > 0 ? `本日の残り ${remainingCount}便` : '翌平日に運行再開'}
             </span>
             {dayTimes.length > 0 && (
               <button
                 type="button"
                 onClick={() => setShowFullSchedule((prev) => !prev)}
-                className="font-semibold text-[var(--kn-brand)] shrink-0"
+                className="min-h-[36px] px-1 -mr-1 inline-flex items-center font-semibold text-[var(--kn-brand)] shrink-0 whitespace-nowrap kn-press"
               >
                 {showFullSchedule ? '時刻表を閉じる' : '全時刻表を見る ›'}
               </button>
@@ -421,8 +421,8 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                     key={t}
                     className={`text-center py-1.5 rounded-lg ${
                       isNext
-                        ? 'bg-[var(--kn-brand)] text-white font-bold'
-                        : 'bg-[var(--kn-bg)] text-[var(--kn-text-primary)]'
+                        ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold'
+                        : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
                     }`}
                   >
                     {t}
@@ -442,7 +442,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
             href={effectiveOfficialUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-[12px] font-bold text-[var(--kn-link)] hover:opacity-80 smooth-tap"
+            className="min-h-[36px] inline-flex items-center gap-1 text-[12px] font-bold text-[var(--kn-link)] hover:opacity-80 kn-press"
           >
             <span>時刻表・接近情報を見る ↗</span>
           </a>

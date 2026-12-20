@@ -110,7 +110,7 @@ export function GuestEntryPopup({
             if (isEntry) onClose?.();
             else onContinueGuest();
           }}
-          className="absolute inset-0 bg-[#191F28]/45 anim-fade cursor-pointer"
+          className="absolute inset-0 kn-overlay-scrim anim-fade cursor-pointer"
         />
 
         {isEntry && subStep === 'uni_picker' ? (
@@ -128,7 +128,7 @@ export function GuestEntryPopup({
                     setSubStep('prompt');
                   }
                 }}
-                className="text-[13px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] smooth-tap"
+                className="min-h-[36px] -ml-1.5 px-1.5 inline-flex items-center text-[13px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] kn-press"
               >
                 ← 戻る
               </button>
@@ -158,7 +158,7 @@ export function GuestEntryPopup({
                   id="guest-admission-year"
                   value={admissionYear}
                   onChange={(e) => setAdmissionYear(e.target.value)}
-                  className="kn-input w-full px-3.5 py-2.5 text-[13px] font-semibold rounded-2xl"
+                  className="kn-input font-num w-full min-h-[40px] px-3.5 py-2.5 text-[13px] font-semibold rounded-[var(--kn-radius-sm)]"
                 >
                   <option value="">選択</option>
                   {ADMISSION_YEAR_OPTIONS.map((yr) => (
@@ -199,14 +199,14 @@ export function GuestEntryPopup({
                       }, 180);
                     }}
                     placeholder="大学名・エリアで検索"
-                    className="kn-input w-full pl-9 pr-8 py-2 text-[13px] rounded-2xl"
+                    className="kn-input w-full min-h-[40px] pl-9 pr-10 py-2 text-[13px] rounded-[var(--kn-radius-sm)]"
                   />
                   {uniQuery && (
                     <button
                       type="button"
                       aria-label="検索をクリア"
                       onClick={() => setUniQuery('')}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--kn-text-muted)]"
+                      className="absolute right-0.5 top-1/2 -translate-y-1/2 w-9 h-9 min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)] kn-press"
                     >
                       <AppIcon name="close" className="w-3.5 h-3.5" />
                     </button>
@@ -215,7 +215,7 @@ export function GuestEntryPopup({
 
                 <div className="max-h-[220px] overflow-y-auto no-scrollbar divide-y divide-[var(--kn-border-subtle)] rounded-xl">
                   {visibleUnis.length === 0 ? (
-                    <p className="px-4 py-6 text-center text-xs text-[var(--kn-text-secondary)]">
+                    <p className="px-4 py-6 text-center text-[12px] text-[var(--kn-text-secondary)]">
                       一致する大学がありません
                     </p>
                   ) : (
@@ -229,7 +229,7 @@ export function GuestEntryPopup({
                           type="button"
                           aria-pressed={isSel}
                           onClick={() => setPickedUni(uMeta.name)}
-                          className={`w-full px-2 py-3 text-left flex items-center justify-between gap-2.5 transition-colors smooth-tap ${
+                          className={`w-full px-2 py-3 text-left flex items-center justify-between gap-2.5 transition-colors kn-press ${
                             isSel
                               ? 'crayon-blue-badge'
                               : 'bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-subtle)]'
@@ -276,7 +276,7 @@ export function GuestEntryPopup({
                     grade,
                   });
                 }}
-                className="w-full py-3.5 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-40 disabled:cursor-not-allowed smooth-tap"
+                className="w-full py-3.5 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-40 disabled:cursor-not-allowed kn-press"
               >
                 この大学で始める
               </button>
@@ -308,9 +308,9 @@ export function GuestEntryPopup({
                   if (isEntry) onClose?.();
                   else onContinueGuest();
                 }}
-                className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
+                className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press"
               >
-                <AppIcon name="close" className="w-3.5 h-3.5" />
+                <AppIcon name="close" className="w-4 h-4" />
               </button>
             </div>
 
@@ -329,10 +329,10 @@ export function GuestEntryPopup({
             </div>
 
             {isEntry ? (
-              <div className="rounded-2xl bg-[var(--kn-surface-subtle)] p-3.5 space-y-2.5">
+              <div className="rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] p-3.5 space-y-2.5">
                 {GUEST_ENTRY_HIGHLIGHTS.map((item) => (
                   <div key={item.title} className="flex items-start gap-2.5">
-                    <div className="w-7 h-7 rounded-xl bg-[var(--kn-surface)] text-[#029359] flex items-center justify-center shrink-0 shadow-[var(--kn-shadow-xs)]">
+                    <div className="w-7 h-7 rounded-xl bg-[var(--kn-surface)] text-[var(--kn-status-success)] flex items-center justify-center shrink-0 shadow-[var(--kn-shadow-xs)]">
                       <AppIcon name={item.icon} className="w-3.5 h-3.5" />
                     </div>
                     <div className="min-w-0">
@@ -347,10 +347,10 @@ export function GuestEntryPopup({
                 ))}
               </div>
             ) : (
-              <div className="rounded-2xl bg-[var(--kn-surface-subtle)] p-3.5 space-y-2">
+              <div className="rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] p-3.5 space-y-2">
                 {GUEST_POST_TUTORIAL_BENEFITS.map((item, idx) => (
                   <div key={item} className="flex items-start gap-2.5 text-[12px] text-[var(--kn-text-primary)] leading-snug">
-                    <span className="w-4 h-4 rounded-full bg-[#029359] text-[#FFFFFF] text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5 font-num">
+                    <span className="w-4 h-4 rounded-full bg-[var(--kn-status-success)] text-[var(--kn-brand-ink)] text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5 font-num">
                       {idx + 1}
                     </span>
                     <span className="font-medium">{item}</span>
@@ -371,7 +371,7 @@ export function GuestEntryPopup({
                     year: yrNum ? deriveGradeFromAdmissionYear(yrNum, targetUni) : '',
                   });
                 }}
-                className="w-full py-3.5 px-4 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold smooth-tap"
+                className="w-full py-3.5 px-4 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold kn-press"
               >
                 {isEntry ? '会員登録・ログイン' : '会員登録する'}
               </button>
@@ -386,7 +386,7 @@ export function GuestEntryPopup({
                     onContinueGuest();
                   }
                 }}
-                className="w-full py-3 px-4 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[13px] font-bold smooth-tap"
+                className="w-full py-3 px-4 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[13px] font-bold kn-press"
               >
                 {isEntry ? 'ゲストとして続ける' : 'ゲストのまま続ける'}
               </button>
