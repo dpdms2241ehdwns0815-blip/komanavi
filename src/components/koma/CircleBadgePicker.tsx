@@ -47,15 +47,20 @@ export function CircleBadgePicker({
           aria-checked={enabled}
           aria-label={title}
           onClick={() => onToggleEnabled(!enabled)}
-          className={`relative inline-flex h-[26px] w-[46px] shrink-0 items-center rounded-full p-[2px] transition-colors smooth-tap ${
-            enabled ? 'bg-[#34C759]' : 'bg-[#D1D6DB]'
-          }`}
+          className="min-w-[46px] min-h-[36px] shrink-0 inline-flex items-center justify-end rounded-full kn-press smooth-tap"
         >
           <span
-            className={`inline-block h-[22px] w-[22px] rounded-full bg-[#FFFFFF] shadow-sm transition-transform duration-200 ${
-              enabled ? 'translate-x-[20px]' : 'translate-x-0'
+            aria-hidden="true"
+            className={`relative inline-flex h-[26px] w-[46px] items-center rounded-full p-[2px] transition-colors ${
+              enabled ? 'bg-[var(--kn-switch-on)]' : 'bg-[var(--kn-border-strong)]'
             }`}
-          />
+          >
+            <span
+              className={`inline-block h-[22px] w-[22px] rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] transition-transform duration-200 ${
+                enabled ? 'translate-x-[20px]' : 'translate-x-0'
+              }`}
+            />
+          </span>
         </button>
       </div>
 
@@ -67,11 +72,11 @@ export function CircleBadgePicker({
             value={label}
             onChange={(e) => onChangeLabel(e.target.value)}
             placeholder="バッジ名を入力"
-            className="w-full rounded-xl bg-[var(--kn-surface-subtle)] px-3 py-2 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-1 focus:ring-[var(--kn-brand)]"
+            className="kn-input w-full min-h-[40px] px-3 py-2 text-[14px]"
           />
 
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[12.5px] font-medium text-[var(--kn-text-secondary)] shrink-0">カラー</span>
+            <span className="text-[12px] font-medium text-[var(--kn-text-secondary)] shrink-0">カラー</span>
             <div className="flex items-center gap-1.5 flex-wrap justify-end">
               {CIRCLE_BADGE_OPTIONS.map((opt) => (
                 <button
@@ -79,7 +84,7 @@ export function CircleBadgePicker({
                   type="button"
                   aria-pressed={tone === opt.tone}
                   onClick={() => onChangeTone(opt.tone)}
-                  className={`${opt.cls} rounded-lg px-2.5 py-1.5 text-[12px] font-semibold aria-pressed:ring-1 aria-pressed:ring-current transition-colors smooth-tap`}
+                  className={`${opt.cls} min-h-[36px] min-w-[36px] kn-control px-3 py-1.5 text-[12px] font-semibold whitespace-nowrap aria-pressed:ring-1 aria-pressed:ring-current transition-colors kn-press smooth-tap`}
                 >
                   {opt.label}
                 </button>

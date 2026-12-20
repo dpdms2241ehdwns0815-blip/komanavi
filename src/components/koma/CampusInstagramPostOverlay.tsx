@@ -105,22 +105,22 @@ export function CampusInstagramPostOverlay({ values }: CampusInstagramPostOverla
                 data-app-header
                 ref={composerSheet.headerDragZoneRef}
                 {...composerSheet.headerHandlers}
-                className="grid shrink-0 grid-cols-[5.5rem_minmax(0,1fr)_5.5rem] items-center gap-2 border-b border-gray-200 px-4 pb-2 pt-[calc(var(--sat)+6px)] select-none"
+                className="grid shrink-0 grid-cols-[5.5rem_minmax(0,1fr)_5.5rem] items-center gap-2 border-b border-[var(--kn-border-subtle)] px-4 pb-2 pt-[calc(var(--sat)+6px)] select-none"
               >
                 <button
                   type="button"
                   aria-label="投稿を閉じる"
                   onClick={() => { setComposerOpen(false); setComposeTool(null); }}
-                  className="flex h-11 w-11 items-center justify-center justify-self-start rounded-full hover:bg-gray-100 smooth-tap"
+                  className="flex h-11 w-11 items-center justify-center justify-self-start rounded-full text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] kn-press smooth-tap"
                 >
                   <CampusIcon name="close" className="w-5 h-5" />
                 </button>
-                <h3 className="text-center text-base font-semibold">新規投稿</h3>
+                <h3 className="text-center text-[15px] font-bold text-[var(--kn-text-primary)] truncate">新規投稿</h3>
                 <button
                   type="button"
                   disabled={photosUploading || publishing}
                   onClick={() => void handlePublishPost()}
-                  className="justify-self-end whitespace-nowrap rounded-full bg-blue-600 px-4 py-1.5 text-sm font-medium text-white enabled:hover:bg-blue-700 disabled:opacity-45 smooth-tap"
+                  className="justify-self-end whitespace-nowrap min-h-[36px] rounded-full bg-[var(--kn-brand)] px-3.5 py-1.5 text-[13px] font-bold text-[var(--kn-brand-ink)] enabled:hover:bg-[var(--kn-brand-hover)] disabled:opacity-45 kn-press smooth-tap"
                 >
                   {photosUploading ? '準備中…' : publishing ? '投稿中…' : '投稿する'}
                 </button>
@@ -135,7 +135,7 @@ export function CampusInstagramPostOverlay({ values }: CampusInstagramPostOverla
                       role="switch"
                       aria-checked={shareFreePeriod}
                       onClick={() => setShareFreePeriod((v: any) => !v)}
-                      className={`ml-auto inline-flex items-center gap-1.5 px-2.5 py-1 kn-control text-[11px] font-bold shrink-0 transition-colors smooth-tap ${
+                      className={`ml-auto inline-flex min-h-[36px] items-center gap-1.5 px-3 py-1.5 kn-control text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors kn-press smooth-tap ${
                         shareFreePeriod
                           ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                           : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
@@ -148,9 +148,9 @@ export function CampusInstagramPostOverlay({ values }: CampusInstagramPostOverla
                 </div>
               {/* Attached Group Recruitment Card Badge */}
               {sharedGroupDraft && (
-                <div className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] flex items-center justify-between gap-2.5">
+                <div className="px-3.5 py-2.5 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0">
                       <CampusIcon name="users" className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
@@ -162,9 +162,11 @@ export function CampusInstagramPostOverlay({ values }: CampusInstagramPostOverla
                     type="button"
                     aria-label="グループの添付を外す"
                     onClick={() => setSharedGroupDraft(null)}
-                    className="w-7 h-7 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0"
+                    className="w-9 h-9 -mr-1 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
                   >
-                    <CampusIcon name="close" className="w-3.5 h-3.5" />
+                    <span className="w-8 h-8 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] flex items-center justify-center">
+                      <CampusIcon name="close" className="w-3.5 h-3.5" />
+                    </span>
                   </button>
                 </div>
               )}
@@ -200,7 +202,7 @@ export function CampusInstagramPostOverlay({ values }: CampusInstagramPostOverla
                   <div className="space-y-2.5">
                     <div className="grid grid-cols-4 gap-2">
                       {newPhotos.map((src: any,i: any) => (
-                        <div key={i} className="relative aspect-square rounded-2xl overflow-hidden border border-[var(--kn-border-subtle)]">
+                        <div key={i} className="relative aspect-square rounded-[var(--kn-radius-xs)] overflow-hidden bg-[var(--kn-surface-subtle)]">
                           <Image src={src} alt="" fill sizes="100px" className={`object-cover ${FILTER_CSS[newFilter]}`} />
                           <button
                             type="button"
@@ -211,14 +213,16 @@ export function CampusInstagramPostOverlay({ values }: CampusInstagramPostOverla
                               setNewCaption((cap: any) => remapInlineBodyMarkers(cap, prevPhotos, nextPhotos));
                             }}
                             aria-label="写真を削除"
-                            className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-black/75 text-white flex items-center justify-center"
+                            className="absolute top-0 right-0 w-9 h-9 flex items-center justify-center kn-press smooth-tap"
                           >
-                            <CampusIcon name="close" className="w-3 h-3" />
+                            <span className="w-6 h-6 rounded-full bg-black/75 text-[var(--kn-brand-ink)] flex items-center justify-center">
+                              <CampusIcon name="close" className="w-3 h-3" />
+                            </span>
                           </button>
                         </div>
                       ))}
                       {newPhotos.length < 4 && (
-                        <label className="aspect-square rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] flex flex-col items-center justify-center text-[20px] text-[var(--kn-text-secondary)] cursor-pointer transition">
+                        <label className="aspect-square rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] flex flex-col items-center justify-center text-[20px] text-[var(--kn-text-secondary)] cursor-pointer transition kn-press">
                           +
                           <input type="file" accept={UNIVERSAL_IMAGE_ACCEPT} multiple className="hidden" onChange={(e: any) => handleComposerPhotos(e)} />
                         </label>
@@ -237,7 +241,7 @@ export function CampusInstagramPostOverlay({ values }: CampusInstagramPostOverla
                           key={f.id}
                           type="button"
                           onClick={() => setNewFilter(f.id)}
-                          className={`px-3 py-1.5 kn-control text-[11px] font-semibold transition ${
+                          className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold whitespace-nowrap transition kn-press smooth-tap ${
                             newFilter === f.id
                               ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                               : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -256,17 +260,17 @@ export function CampusInstagramPostOverlay({ values }: CampusInstagramPostOverla
                   <CampusIcon name="pin" className="w-4 h-4" />
                   <input ref={spotInput} type="text" maxLength={32} value={newSpot} aria-label="場所" placeholder="場所を入力"
                     onChange={e => setNewSpot(e.target.value)} />
-                  <button type="button" aria-label="場所を削除" onClick={() => { setNewSpot(''); setComposeTool(null); }}>×</button>
+                  <button type="button" aria-label="場所を削除" className="kn-press" onClick={() => { setNewSpot(''); setComposeTool(null); }}>×</button>
                 </label>}
                 {(composeTool === 'tags' || newTagsText) && <label>
                   <span className="text-[var(--kn-brand)]">#</span>
                   <input ref={tagsInput} type="text" maxLength={60} value={newTagsText} aria-label="タグ" placeholder="スペースで区切って入力"
                     onChange={e => setNewTagsText(e.target.value)} />
-                  <button type="button" aria-label="タグを削除" onClick={() => { setNewTagsText(''); setComposeTool(null); }}>×</button>
+                  <button type="button" aria-label="タグを削除" className="kn-press" onClick={() => { setNewTagsText(''); setComposeTool(null); }}>×</button>
                 </label>}
                 <div className="kn-write-meta">
-                  <span>{newPhotos.length ? '写真 ' + newPhotos.length + '/4 · 位置情報は自動削除' : ''}</span>
-                  <span className="kn-count">{Math.max(0, 140 - stripInlineImageMarkers(newCaption).length)}</span>
+                  <span className="tabular-nums">{newPhotos.length ? '写真 ' + newPhotos.length + '/4 · 位置情報は自動削除' : ''}</span>
+                  <span className="kn-count tabular-nums">{Math.max(0, 140 - stripInlineImageMarkers(newCaption).length)}</span>
                 </div>
                 {composeTool === 'group' && eligibleGroupRooms.length > 0 && (
                   <div className="px-4 pb-2 space-y-1.5">
@@ -286,7 +290,7 @@ export function CampusInstagramPostOverlay({ values }: CampusInstagramPostOverla
                               );
                               setComposeTool(null);
                             }}
-                            className={`px-3 py-1.5 kn-control text-[12px] font-semibold shrink-0 max-w-[200px] truncate transition-colors smooth-tap ${
+                            className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold shrink-0 max-w-[200px] truncate transition-colors kn-press smooth-tap ${
                               selected
                                 ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                                 : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
@@ -301,25 +305,26 @@ export function CampusInstagramPostOverlay({ values }: CampusInstagramPostOverla
                 )}
                 <div className="kn-tool-row">
                   <input ref={photoInput} type="file" accept={UNIVERSAL_IMAGE_ACCEPT} multiple hidden onChange={e => handleComposerPhotos(e)} />
-                  <button type="button" disabled={newPhotos.length >= 4 || photosUploading} onClick={() => photoInput.current?.click()}>
+                  <button type="button" className="kn-press" disabled={newPhotos.length >= 4 || photosUploading} onClick={() => photoInput.current?.click()}>
                     <CampusIcon name="camera" className="w-5 h-5" />写真
                   </button>
-                  <button type="button" aria-pressed={!!newSpot || composeTool === 'spot'} onClick={() => {
+                  <button type="button" className="kn-press" aria-pressed={!!newSpot || composeTool === 'spot'} onClick={() => {
                     setComposeTool('spot'); requestAnimationFrame(() => spotInput.current?.focus());
                   }}><CampusIcon name="pin" className="w-5 h-5" />場所</button>
-                  <button type="button" aria-pressed={!!newTagsText || composeTool === 'tags'} onClick={() => {
+                  <button type="button" className="kn-press" aria-pressed={!!newTagsText || composeTool === 'tags'} onClick={() => {
                     setComposeTool('tags'); requestAnimationFrame(() => tagsInput.current?.focus());
                   }}><b className="text-[19px]">#</b>タグ</button>
                   {eligibleGroupRooms.length > 0 && (
                     <button
                       type="button"
+                      className="kn-press"
                       aria-pressed={Boolean(sharedGroupDraft) || composeTool === 'group'}
                       onClick={() => setComposeTool((cur: any) => (cur === 'group' ? null : 'group'))}
                     >
                       <CampusIcon name="users" className="w-5 h-5" />募集
                     </button>
                   )}
-                  <button type="button" aria-label="キーボードを閉じる" className="ml-auto" onClick={e => {
+                  <button type="button" aria-label="キーボードを閉じる" className="ml-auto kn-press" onClick={e => {
                     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
                     e.currentTarget.blur(); setComposeTool(null);
                   }}><CampusIcon name="chevronDown" className="w-5 h-5" /></button>

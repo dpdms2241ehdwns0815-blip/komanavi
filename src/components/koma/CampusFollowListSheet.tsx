@@ -86,12 +86,12 @@ export function CampusFollowListSheet({
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
-          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[74dvh]')} max-w-[430px] mx-auto bg-[#FFFFFF] text-[var(--kn-text-primary)] shadow-2xl`}
+          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[74dvh]')} max-w-[430px] mx-auto bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)]`}
         >
           <div
             ref={sheet.headerDragZoneRef}
             {...sheet.headerHandlers}
-            className="px-4 pt-2.5 pb-2 border-b border-[var(--kn-border-subtle)] bg-[#FFFFFF] shrink-0 cursor-grab active:cursor-grabbing select-none"
+            className="px-4 pt-2.5 pb-2 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] shrink-0 cursor-grab active:cursor-grabbing select-none"
           >
             <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
             <div className="flex items-center justify-between gap-2">
@@ -103,12 +103,12 @@ export function CampusFollowListSheet({
                 type="button"
                 aria-label="閉じる"
                 onClick={sheet.animateClose}
-                className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
+                className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
               >
                 <AppIcon name="close" className="w-4 h-4" />
               </button>
             </div>
-            <div className="mt-2.5 grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[var(--kn-surface-subtle)]">
+            <div className="mt-2.5 grid grid-cols-2 gap-1 p-1 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)]">
               {(
                 [
                   { id: 'following' as const, label: 'フォロー中' },
@@ -120,9 +120,9 @@ export function CampusFollowListSheet({
                   type="button"
                   aria-pressed={kind === tab.id}
                   onClick={() => setKind(tab.id)}
-                  className={`py-1.5 rounded-xl text-[13px] font-bold transition-colors smooth-tap ${
+                  className={`min-h-[36px] py-1.5 rounded-[10px] text-[13px] font-bold transition-colors kn-press smooth-tap ${
                     kind === tab.id
-                      ? 'bg-[#FFFFFF] text-[var(--kn-text-primary)] shadow-sm'
+                      ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                       : 'text-[var(--kn-text-secondary)]'
                   }`}
                 >
@@ -132,7 +132,7 @@ export function CampusFollowListSheet({
             </div>
           </div>
 
-          <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-3 space-y-2 bg-[#FFFFFF]">
+          <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 safe-sheet-pb space-y-2 bg-[var(--kn-surface)]">
             {loading ? (
               <div className="py-10 text-center text-[13px] text-[var(--kn-text-muted)]">
                 読み込み中...
@@ -176,10 +176,10 @@ export function CampusFollowListSheet({
                       <button
                         type="button"
                         onClick={() => void onToggleFollow(person.id)}
-                        className={`px-3 py-1.5 kn-control text-[12px] font-bold shrink-0 transition-colors smooth-tap ${
+                        className={`min-h-[36px] px-3.5 py-1.5 kn-control text-[12px] font-bold whitespace-nowrap shrink-0 transition-colors kn-press smooth-tap ${
                           isFollowing
-                            ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
-                            : 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                            ? 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)]'
+                            : 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
                         }`}
                       >
                         {isFollowing ? 'フォロー中' : 'フォロー'}
