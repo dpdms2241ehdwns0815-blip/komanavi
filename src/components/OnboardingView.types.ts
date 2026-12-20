@@ -1,0 +1,46 @@
+import type { OsPermissionKey } from '@/lib/native';
+import type { AccountRoleMode, UniversityName } from '@/types/komanavi';
+
+export interface OnboardingViewProps {
+  uni: UniversityName;
+  email: string;
+  doodleIdx: number;
+  customPhotoUrl: string | null;
+  nickname: string;
+  faculty: string;
+  year: string;
+  accountRoleMode?: AccountRoleMode;
+  onChangeAccountRoleMode?: (mode: AccountRoleMode) => void;
+  permPush: boolean;
+  permLocation: boolean;
+  permStorage?: boolean;
+  permClipboard: boolean;
+  permCamera: boolean;
+  permMicrophone?: boolean;
+  permCalendar: boolean;
+  onChangeUni: (u: UniversityName) => void;
+  onChangeEmail: (e: string) => void;
+  onSelectDoodle: (idx: number) => void;
+  onRollRandomDoodle: () => void;
+  onUploadPhoto: (dataUrl: string) => void;
+  onChangeNickname: (v: string) => void;
+  onChangeFaculty: (v: string) => void;
+  onChangeYear: (v: string) => void;
+  onTogglePush: () => void;
+  onToggleLocation: () => void;
+  onToggleStorage?: () => void;
+  onToggleClipboard: () => void;
+  onToggleCamera: () => void;
+  onToggleMicrophone?: () => void;
+  onToggleCalendar: () => void;
+  onSetPermission?: (key: OsPermissionKey, allow: boolean) => void;
+  onComplete: () => void;
+  onLoginSuccess?: () => void;
+  onToast: (msg: string) => void;
+  initialAuthMode?: 'login' | 'signup';
+  initialSignupStep?: 1 | 2 | 3;
+  initialUniPreselected?: boolean;
+  initialAdmissionYear?: number;
+  authPrefillSeq?: number;
+  onRequestGuestMode?: () => void;
+}

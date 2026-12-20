@@ -15,7 +15,7 @@ import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
 import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
 import { ADMISSION_CERT_UPLOAD_GUIDE_TEXT } from '@/lib/freshmanAdmission';
 import { isValidAcademicEmail, MIN_PASSWORD_LENGTH, OTP_LENGTH } from '@/lib/komanaviService';
-import type { OnboardingViewProps } from '@/components/OnboardingView';
+import type { OnboardingViewProps } from '@/components/OnboardingView.types';
 
 function PasswordEyeIcon({ visible }: { visible: boolean }) {
   return visible ? (

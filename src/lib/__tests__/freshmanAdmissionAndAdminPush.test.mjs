@@ -208,7 +208,9 @@ test('DB migration, Edge Functions, UI, Admin Dashboard, and Legal Docs fulfill 
     path.join(repoRoot, 'supabase/functions/send-support-ticket-email/index.ts'),
     'utf8'
   );
-  const onboardingSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8');
+  const onboardingSrc =
+    fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingView.tsx'), 'utf8') +
+    fs.readFileSync(path.join(repoRoot, 'src/components/OnboardingAuthPanel.tsx'), 'utf8');
   const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
   const myPageAccountSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageAccountSection.tsx'), 'utf8');
   const myPageMenuSrc = fs.readFileSync(path.join(repoRoot, 'src/components/mypage/MyPageMenuSection.tsx'), 'utf8');

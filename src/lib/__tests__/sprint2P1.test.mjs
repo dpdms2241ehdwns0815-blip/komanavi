@@ -151,7 +151,9 @@ test('[Sprint2 Track 2] dispatch-social-push masks anonymous peer DM push title 
 test('[Sprint2 Track 3] Store review risks removed: no bulk 5-permission prompt, Prominent Disclosure in InitialSetupModal, OnboardingView track reset & overlay locks', () => {
   const pageSrc = readRepoFile('src/app/page.tsx') + readRepoFile('src/components/home/HomePageContent.tsx');
   const setupSrc = readRepoFile('src/components/InitialSetupModal.tsx');
-  const onboardingSrc = readRepoFile('src/components/OnboardingView.tsx');
+  const onboardingSrc =
+    readRepoFile('src/components/OnboardingView.tsx') +
+    readRepoFile('src/components/OnboardingAuthPanel.tsx');
   const tutorialSrc = readRepoFile('src/components/TutorialOverlay.tsx');
 
   // No bulk requestAllSignupPermissions in page.tsx

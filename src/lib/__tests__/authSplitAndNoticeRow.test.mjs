@@ -74,7 +74,7 @@ test('deriveGradeFromAdmissionYear maps admission years to region-matched grade 
 });
 
 test('OnboardingView defaults to Login, splits Signup into 3 steps with profile setup (no student ID or monogram), and requires 18+ consent', () => {
-  const onboardingSrc = ['OnboardingView.tsx', 'OnboardingStepRenderer.tsx']
+  const onboardingSrc = ['OnboardingView.tsx', 'OnboardingAuthPanel.tsx', 'OnboardingStepRenderer.tsx']
     .map((file) => fs.readFileSync(path.join(repoRoot, 'src/components', file), 'utf8'))
     .join('\n');
   const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanaviService.ts'), 'utf8');
