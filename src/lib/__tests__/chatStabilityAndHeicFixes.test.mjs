@@ -81,6 +81,10 @@ test('Chat scroll, camera capture, and anti-flicker contracts hold across DM and
     path.join(repoRoot, 'src/components/koma/useCampusGroupOpenChatTimeline.ts'),
     'utf8'
   );
+  const openChatViewStateSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/useCampusGroupOpenChatViewState.ts'),
+    'utf8'
+  );
   const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
   const tutorSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/TutorAttachmentSheet.tsx'), 'utf8');
   const previewHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useGalleryPreview.ts'), 'utf8');
@@ -111,7 +115,7 @@ test('Chat scroll, camera capture, and anti-flicker contracts hold across DM and
 
   // Keyboard resize scroll must NEVER hijack when user scrolled up
   assert.ok(richChatSrc.includes('if (userScrolledUpRef.current || !isNearBottomRef.current) return;'));
-  assert.ok(openChatSrc.includes('useCampusGroupOpenChatTimeline'));
+  assert.ok(openChatViewStateSrc.includes('useCampusGroupOpenChatTimeline'));
   assert.ok(openChatTimelineSrc.includes('if (openChatUserScrolledUpRef.current || !isOpenChatNearBottomRef.current) return;'));
 
   // Smooth scroll-to-bottom guard + key-based virtualization

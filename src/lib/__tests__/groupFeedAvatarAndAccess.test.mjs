@@ -259,7 +259,10 @@ test('Messages, Groups, and Feed sync reactions, unreads, likes, bookmarks, repl
   assert.match(inbox, /myAvatarUrl=\{myAvatarUrl\}/);
   assert.match(inbox, /groupUnreadIds/);
 
-  const groupsUi = readRepoFile('src/components/koma/CampusGroupsAndOpenChat.tsx');
+  const groupsUi =
+    readRepoFile('src/components/koma/CampusGroupsAndOpenChat.tsx') +
+    '\n' +
+    readRepoFile('src/components/koma/useCampusGroupOpenChatViewState.ts');
   assert.match(groupsUi, /\.from\('message_reactions'\)/);
   assert.match(groupsUi, /pinnedMessageId/);
   assert.match(groupsUi, /onOpenMemberProfile/);

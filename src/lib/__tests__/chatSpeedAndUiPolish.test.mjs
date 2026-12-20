@@ -63,15 +63,15 @@ test('useProgressiveList grows reverse window on new messages instead of hiding 
     'useProgressiveList must preserve top visible messages when reverse chat receives/sends new items'
   );
 
-  const openChatSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'),
-    'utf8'
-  );
   const openChatTimelineSrc = fs.readFileSync(
     path.join(repoRoot, 'src/components/koma/useCampusGroupOpenChatTimeline.ts'),
     'utf8'
   );
-  assert.ok(openChatSrc.includes('useCampusGroupOpenChatTimeline'));
+  const openChatViewStateSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/useCampusGroupOpenChatViewState.ts'),
+    'utf8'
+  );
+  assert.ok(openChatViewStateSrc.includes('useCampusGroupOpenChatTimeline'));
   assert.ok(
     openChatTimelineSrc.includes('setOpenChatVisibleLimit((prev) => Math.max(prev + delta, 50))'),
     'Open chat reverse window must expand on newly sent/received messages'
