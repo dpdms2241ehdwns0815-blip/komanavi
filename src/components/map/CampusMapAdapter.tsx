@@ -5,6 +5,7 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 import { DOODLE_LIST } from '@/data/constants';
 import { normalizeWorldCoordinates } from '@/lib/fleaMeetupSpot';
 import { clampCoordinateToRadius, computeRadiusBoundingBox, distanceMetersBetween } from '@/lib/geo';
+import LeafletMapSurface, { type LeafletMapSurfaceHandle } from './LeafletMapSurface';
 import {
   acquireNativeMapTransparency,
   applyNativeMapCameraConstraints,
@@ -127,15 +128,6 @@ export function resolveConfiguredMapProvider(): MapProvider {
   return canUseNativeGoogleMaps() ? 'google-native' : 'osm';
 }
 
-function escapeHtmlAttr(input: string): string {
-  return input
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 function computeCampusFitZoom(
   centerLat: number,
   radiusMeters: number,
@@ -155,13 +147,8 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
     const mapInstanceId = `kn_gmap_${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
     const transparencyOwnerId = `${mapInstanceId}_transparency`;
 
-    const containerRef = useRef<HTMLDivElement | null>(null);
+    const leafletSurfaceRef = useRef<LeafletMapSurfaceHandle | null>(null);
     const nativeHostRef = useRef<HTMLDivElement | null>(null);
-    const leafletMapRef = useRef<import('leaflet').Map | null>(null);
-    const leafletModuleRef = useRef<typeof import('leaflet') | null>(null);
-    const circleLayerRef = useRef<import('leaflet').LayerGroup | null>(null);
-    const pinsLayerRef = useRef<import('leaflet').LayerGroup | null>(null);
-    const pickerLayerRef = useRef<import('leaflet').LayerGroup | null>(null);
 
     const nativeMapRef = useRef<NativeGoogleMapHandle | null>(null);
     const nativeFriendMarkerIdsRef = useRef<string[]>([]);
@@ -307,10 +294,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             });
             return;
           }
-          if (leafletMapRef.current) {
-            programmaticMoveRef.current = true;
-            leafletMapRef.current.panTo([clamped.lat, clamped.lng]);
-          }
+          leafletSurfaceRef.current?.panTo(lat, lng);
         },
         setView(lat: number, lng: number, zoom?: number) {
           const snap = latestPropsRef.current;
@@ -332,15 +316,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             });
             return;
           }
-          const map = leafletMapRef.current;
-          if (!map) return;
-          programmaticMoveRef.current = true;
-          if (typeof zoom === 'number' && Number.isFinite(zoom)) {
-            const nextZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), zoom));
-            map.setView([clamped.lat, clamped.lng], nextZoom, { animate: true });
-          } else {
-            map.panTo([clamped.lat, clamped.lng]);
-          }
+          leafletSurfaceRef.current?.setView(lat, lng, zoom);
         },
         zoomIn() {
           if (nativeMapRef.current) {
@@ -350,7 +326,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             void nativeMapRef.current.setCamera({ zoom: nextZoom, animate: true });
             return;
           }
-          leafletMapRef.current?.zoomIn();
+          leafletSurfaceRef.current?.zoomIn();
         },
         zoomOut() {
           if (nativeMapRef.current) {
@@ -370,7 +346,7 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
             });
             return;
           }
-          leafletMapRef.current?.zoomOut();
+          leafletSurfaceRef.current?.zoomOut();
         },
       }),
       []
@@ -497,69 +473,6 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
         // Ignore transient marker bridge errors during unmount
       }
     }, []);
-
-    const syncPinsLayer = () => {
-      const L = leafletModuleRef.current;
-      const pinsLayer = pinsLayerRef.current;
-      if (!L || !pinsLayer) return;
-      pinsLayer.clearLayers();
-      const { locationSharing, pins, activePinId } = latestPropsRef.current;
-      if (!locationSharing) return;
-
-      for (const pin of pins) {
-        const isSel = pin.id === activePinId;
-        const doodle = DOODLE_LIST[((pin.doodleIdx % 35) + 35) % 35] ?? DOODLE_LIST[0];
-        const safeName = escapeHtmlAttr(pin.name);
-        const icon = L.divIcon({
-          className: 'komanavi-zone-marker',
-          html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-58%);cursor:pointer;">
-            <div style="width:32px;height:32px;border-radius:9999px;background:#ffffff;border:2px solid ${
-              isSel ? '#191F28' : '#03B26C'
-            };box-shadow:0 3px 8px rgba(0,0,0,0.22);display:flex;align-items:center;justify-content:center;overflow:hidden;">
-              <img src="/assets/doodles/doodle_${doodle.no}.png" alt="${safeName}" loading="lazy" decoding="async" style="width:24px;height:24px;object-fit:contain;" />
-            </div>
-            <div style="margin-top:3px;padding:1px 7px;border-radius:9999px;background:${
-              isSel ? '#191F28' : '#ffffff'
-            };border:1px solid ${
-              isSel ? '#191F28' : '#D1D6DB'
-            };font-size:10px;font-weight:700;color:${
-              isSel ? '#ffffff' : '#191F28'
-            };white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.12);">${safeName}</div>
-          </div>`,
-          iconSize: [0, 0],
-        });
-
-        const marker = L.marker([pin.lat, pin.lng], { icon });
-        marker.on('click', (ev) => {
-          L.DomEvent.stopPropagation(ev);
-          onSelectPinRef.current?.(pin.id);
-        });
-        marker.addTo(pinsLayer);
-      }
-    };
-
-    const syncPickerLayer = () => {
-      const L = leafletModuleRef.current;
-      const pickerLayer = pickerLayerRef.current;
-      if (!L || !pickerLayer) return;
-      pickerLayer.clearLayers();
-      const { pickerPin, pickerLabel, hidePickerMarker } = latestPropsRef.current;
-      if (!pickerPin || hidePickerMarker) return;
-
-      const safePinLabel = escapeHtmlAttr((pickerLabel?.trim() || '選択地点').slice(0, 26));
-      const pIcon = L.divIcon({
-        className: 'komanavi-picker-marker',
-        html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:none;">
-          <div style="max-width:190px;overflow:hidden;text-overflow:ellipsis;padding:3px 9px;border-radius:9999px;background:#191F28;color:#ffffff;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 4px 10px rgba(0,0,0,0.28);">${safePinLabel}</div>
-          <svg width="28" height="30" viewBox="0 0 24 24" style="display:block;margin-top:2px;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.28));overflow:visible;" aria-hidden="true">
-            <path d="M12 21.4c-.45 0-.88-.2-1.18-.52C8.35 18.2 5.2 14.3 5.2 10.2a6.8 6.8 0 1 1 13.6 0c0 4.1-3.15 8-5.62 10.68-.3.32-.73.52-1.18.52Z" fill="#F04452" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-            <circle cx="12" cy="10.2" r="2.5" fill="#ffffff" />
-          </svg>
-        </div>`,
-        iconSize: [0, 0],
-      });
-      L.marker(pickerPin, { icon: pIcon, interactive: false }).addTo(pickerLayer);
-    };
 
     const centerLat = props.center[0];
     const centerLng = props.center[1];
@@ -1028,207 +941,6 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
       });
     }, [activeEngine, isActive, pickerLat, pickerLng, props.pickerLabel, props.hidePickerMarker, syncNativePickerMarker, scheduleSnapshotCapture]);
 
-    // Mount Leaflet OSM (Web browser or API-key-missing/fallback mode).
-    useEffect(() => {
-      if (activeEngine !== 'osm') return;
-      if (!containerRef.current) return;
-      let disposed = false;
-      let invalidateTimer: ReturnType<typeof setTimeout> | null = null;
-      let resizeObserver: ResizeObserver | null = null;
-
-      const mountLeaflet = async () => {
-        try {
-          const L = (await import('leaflet')).default;
-          if (disposed || !containerRef.current) return;
-          leafletModuleRef.current = L;
-
-          if (leafletMapRef.current) {
-            leafletMapRef.current.remove();
-            leafletMapRef.current = null;
-          }
-
-          const isFreeZoom = Boolean(props.freeZoom);
-          const viewW = containerRef.current.clientWidth || 390;
-          const viewH = containerRef.current.clientHeight || 520;
-          let fitZoom = 16;
-          let campusBounds: import('leaflet').LatLngBounds | undefined;
-          if (!isFreeZoom) {
-            fitZoom = computeCampusFitZoom(centerLat, props.radiusMeters, viewW, viewH);
-            const bbox = computeRadiusBoundingBox([centerLat, centerLng], Math.max(50, props.radiusMeters) * 1.2);
-            campusBounds = L.latLngBounds([bbox.south, bbox.west], [bbox.north, bbox.east]);
-          }
-
-          const startZoom = props.initialZoom ?? (isFreeZoom ? 16 : fitZoom);
-          // Allow wide global zooming when freeZoom is enabled (zero radius or bounds restriction)
-          const minAllowedZoom = isFreeZoom ? 2 : startZoom;
-          const startCenter: [number, number] =
-            isFreeZoom && props.pickerPin ? props.pickerPin : [centerLat, centerLng];
-
-          const map = L.map(containerRef.current, {
-            center: startCenter,
-            zoom: startZoom,
-            minZoom: minAllowedZoom,
-            maxZoom: 19,
-            zoomSnap: 0.05,
-            zoomDelta: 0.5,
-            maxBounds: isFreeZoom ? undefined : campusBounds,
-            maxBoundsViscosity: isFreeZoom ? 0 : 1.0,
-            worldCopyJump: isFreeZoom,
-            scrollWheelZoom: true,
-            touchZoom: true,
-            bounceAtZoomLimits: !isFreeZoom,
-            dragging: true,
-            inertia: true,
-            doubleClickZoom: true,
-            zoomControl: false,
-            attributionControl: true,
-          });
-          leafletMapRef.current = map;
-
-          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '© OpenStreetMap',
-            maxZoom: 19,
-          }).addTo(map);
-
-          const circleLayer = L.layerGroup().addTo(map);
-          const pinsLayer = L.layerGroup().addTo(map);
-          const pickerLayer = L.layerGroup().addTo(map);
-          circleLayerRef.current = circleLayer;
-          pinsLayerRef.current = pinsLayer;
-          pickerLayerRef.current = pickerLayer;
-
-          // Single circular campus radius ring only when constrained (!freeZoom)
-          if (!props.freeZoom && props.radiusMeters > 0) {
-            L.circle([centerLat, centerLng], {
-              radius: props.radiusMeters,
-              color: '#191F28',
-              weight: 1.8,
-              dashArray: '6 5',
-              fillColor: '#03B26C',
-              fillOpacity: 0.05,
-              interactive: false,
-            }).addTo(circleLayer);
-          }
-
-          if (!props.freeZoom) {
-            let userDragged = false;
-            const centerLatLng = L.latLng(centerLat, centerLng);
-            const clampLeafletCenterToRadius = () => {
-              if (disposed) return;
-              if (map.getZoom() < minAllowedZoom) {
-                map.setView(centerLatLng, minAllowedZoom, { animate: true });
-                return;
-              }
-              if (map.getZoom() <= minAllowedZoom + 0.06) {
-                if (map.getCenter().distanceTo(centerLatLng) > 3) {
-                  map.panTo(centerLatLng, { animate: true, duration: 0.25, easeLinearity: 0.25 });
-                }
-                return;
-              }
-              if (props.radiusMeters > 0) {
-                const c = map.getCenter();
-                const clamped = clampCoordinateToRadius([centerLat, centerLng], [c.lat, c.lng], props.radiusMeters);
-                if (clamped.clamped) {
-                  map.panTo([clamped.lat, clamped.lng], { animate: true, duration: 0.22, easeLinearity: 0.25 });
-                }
-              }
-            };
-            map.on('dragstart', () => {
-              userDragged = true;
-            });
-            map.on('dragend', () => {
-              userDragged = false;
-              clampLeafletCenterToRadius();
-            });
-            map.on('moveend', () => {
-              if (!userDragged) return;
-              userDragged = false;
-              clampLeafletCenterToRadius();
-            });
-            map.on('zoomend', () => {
-              clampLeafletCenterToRadius();
-            });
-          } else {
-            let userMovedFreeMap = false;
-            map.on('dragstart', () => {
-              userMovedFreeMap = true;
-            });
-            map.on('moveend', () => {
-              if (programmaticMoveRef.current) {
-                programmaticMoveRef.current = false;
-                userMovedFreeMap = false;
-                return;
-              }
-              if (!userMovedFreeMap || !onCenterChangeRef.current) return;
-              userMovedFreeMap = false;
-              const centerPoint = map.getCenter();
-              const norm = normalizeWorldCoordinates(centerPoint.lat, centerPoint.lng);
-              onCenterChangeRef.current(norm?.lat ?? centerPoint.lat, norm?.lng ?? centerPoint.lng);
-            });
-          }
-
-          map.on('click', (ev) => {
-            if (!onMapClickRef.current) return;
-            const norm = normalizeWorldCoordinates(ev.latlng.lat, ev.latlng.lng);
-            if (norm) {
-              onMapClickRef.current(norm.lat, norm.lng);
-            } else {
-              onMapClickRef.current(ev.latlng.lat, ev.latlng.lng);
-            }
-          });
-
-          syncPinsLayer();
-          syncPickerLayer();
-
-          map.setView(startCenter, startZoom);
-          invalidateTimer = setTimeout(() => {
-            if (!disposed && leafletMapRef.current === map) {
-              map.invalidateSize({ animate: false });
-            }
-          }, 120);
-          if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
-            resizeObserver = new ResizeObserver(() => {
-              if (!disposed && leafletMapRef.current === map) {
-                map.invalidateSize({ animate: false });
-              }
-            });
-            resizeObserver.observe(containerRef.current);
-          }
-        } catch {
-          // Guard against non-DOM / SSR environments
-        }
-      };
-
-      void mountLeaflet();
-
-      return () => {
-        disposed = true;
-        if (invalidateTimer) clearTimeout(invalidateTimer);
-        if (resizeObserver) {
-          resizeObserver.disconnect();
-          resizeObserver = null;
-        }
-        circleLayerRef.current = null;
-        pinsLayerRef.current = null;
-        pickerLayerRef.current = null;
-        if (leafletMapRef.current) {
-          leafletMapRef.current.remove();
-          leafletMapRef.current = null;
-        }
-      };
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activeEngine, centerLat, centerLng, props.radiusMeters]);
-
-    useEffect(() => {
-      if (activeEngine !== 'osm') return;
-      syncPinsLayer();
-    }, [activeEngine, props.locationSharing, props.pins, props.activePinId]);
-
-    useEffect(() => {
-      if (activeEngine !== 'osm') return;
-      syncPickerLayer();
-    }, [activeEngine, pickerLat, pickerLng, props.pickerLabel, props.hidePickerMarker]);
-
     if (activeEngine === 'google-native') {
       const showSnapshotCover =
         transparencyMode === 'chapter' &&
@@ -1270,20 +982,21 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
     }
 
     return (
-      <div
-        ref={containerRef}
-        data-map-provider="osm"
-        data-no-chat-drawer-swipe="true"
-        data-no-chapter-swipe="strict"
-        data-no-sheet-drag="true"
-        className="komanavi-leaflet w-full h-full z-0"
-        style={{
-          touchAction: 'none',
-          backgroundImage:
-            'linear-gradient(to right, rgba(229,232,235,0.5) 1px, transparent 1px), linear-gradient(to bottom, rgba(229,232,235,0.5) 1px, transparent 1px)',
-          backgroundSize: '28px 28px',
-        }}
-      />
-    );
+      <LeafletMapSurface
+        ref={leafletSurfaceRef}
+        center={props.center}
+        radiusMeters={props.radiusMeters}
+        locationSharing={props.locationSharing}
+        pins={props.pins}
+        activePinId={props.activePinId}
+        pickerPin={props.pickerPin}
+        pickerLabel={props.pickerLabel}
+        hidePickerMarker={props.hidePickerMarker}
+        freeZoom={props.freeZoom}
+        initialZoom={props.initialZoom}
+        onMapClick={props.onMapClick}
+        onCenterChange={props.onCenterChange}
+        onSelectPin={props.onSelectPin}
+      />    );
   }
 );

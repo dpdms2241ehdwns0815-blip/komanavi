@@ -310,7 +310,8 @@ test('parseOverpassBuildingPois and matchNearestBuildingPoi snap map taps onto s
 });
 
 test('CampusMapAdapter enforces native minZoom and radius clamping and MapChapter snaps tapped spots to buildings', () => {
-  const adapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'), 'utf8');
+  const adapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/CampusMapAdapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/map/LeafletMapSurface.tsx'), 'utf8');
   const mapChapterSrc = readMapChapterSource();
 
   assert.ok(adapterSrc.includes('nativeMinZoomRef'));
