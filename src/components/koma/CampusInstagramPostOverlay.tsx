@@ -101,19 +101,30 @@ export function CampusInstagramPostOverlay({ values }: CampusInstagramPostOverla
               {...composerSheet.bodyHandlers}
               className="absolute inset-0 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden rounded-none bg-[var(--kn-surface)] pb-[var(--sab)]"
             >
-              <div
+              <header
+                data-app-header
                 ref={composerSheet.headerDragZoneRef}
                 {...composerSheet.headerHandlers}
-                className="shrink-0 select-none"
+                className="grid shrink-0 grid-cols-[5.5rem_minmax(0,1fr)_5.5rem] items-center gap-2 border-b border-gray-200 px-4 pb-2 pt-[calc(var(--sat)+6px)] select-none"
               >
-                <div className="kn-compose-head">
-                  <button type="button" aria-label="投稿を閉じる" onClick={() => { setComposerOpen(false); setComposeTool(null); }}>
-                    <CampusIcon name="back" className="w-6 h-6" />
-                  </button>
-                  <span />
-                  <span />
-                </div>
-              </div>
+                <button
+                  type="button"
+                  aria-label="投稿を閉じる"
+                  onClick={() => { setComposerOpen(false); setComposeTool(null); }}
+                  className="flex h-11 w-11 items-center justify-center justify-self-start rounded-full hover:bg-gray-100 smooth-tap"
+                >
+                  <CampusIcon name="close" className="w-5 h-5" />
+                </button>
+                <h3 className="text-center text-base font-semibold">新規投稿</h3>
+                <button
+                  type="button"
+                  disabled={photosUploading || publishing}
+                  onClick={() => void handlePublishPost()}
+                  className="justify-self-end whitespace-nowrap rounded-full bg-blue-600 px-4 py-1.5 text-sm font-medium text-white enabled:hover:bg-blue-700 disabled:opacity-45 smooth-tap"
+                >
+                  {photosUploading ? '準備中…' : publishing ? '投稿中…' : '投稿する'}
+                </button>
+              </header>
               <div ref={composerSheet.scrollRef} className="kn-feed-paper flex flex-col flex-1 min-h-0 overflow-y-auto no-scrollbar">
                 <div className="kn-byline">
                   <UserAvatar doodleIdx={myDoodleIdx} customPhotoUrl={myAvatarUrl} sizeClass="h-8 w-8 shrink-0" />
@@ -312,17 +323,6 @@ export function CampusInstagramPostOverlay({ values }: CampusInstagramPostOverla
                     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
                     e.currentTarget.blur(); setComposeTool(null);
                   }}><CampusIcon name="chevronDown" className="w-5 h-5" /></button>
-                </div>
-                <div className="px-5 pt-2 pb-[max(14px,var(--sab))]">
-                  <button
-                    type="button"
-                    aria-label="投稿する"
-                    disabled={photosUploading || publishing}
-                    onClick={() => void handlePublishPost()}
-                    className="w-full h-12 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold disabled:opacity-45 transition-colors smooth-tap"
-                  >
-                    {photosUploading ? '準備中…' : publishing ? '投稿中…' : '投稿する'}
-                  </button>
                 </div>
               </div>
             </div>

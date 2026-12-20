@@ -159,26 +159,36 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
                   ref={composeSheet.sheetRef}
                   data-editor="flea"
                   {...composeSheet.bodyHandlers}
-                  className="absolute inset-0 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[var(--kn-surface)] text-[var(--kn-text-primary)]"
+                  className="absolute inset-0 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[var(--kn-surface)] pb-[var(--sab)] text-[var(--kn-text-primary)]"
                 >
-                  {/* Native Centered Marketplace Header */}
                   <header
+                    data-app-header
                     ref={composeSheet.headerDragZoneRef}
                     {...composeSheet.headerHandlers}
-                    className="px-3 pt-[calc(var(--sat)+8px)] pb-2.5 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] grid grid-cols-[44px_1fr_44px] items-center shrink-0 select-none"
+                    className="grid shrink-0 grid-cols-[5.5rem_minmax(0,1fr)_5.5rem] items-center gap-2 border-b border-gray-200 px-4 pb-2 pt-[calc(var(--sat)+6px)] select-none"
                   >
                     <button
                       type="button"
                       aria-label="投稿を閉じる"
                       onClick={closeComposeWithCleanup}
-                      className="w-10 h-10 rounded-full text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center smooth-tap"
+                      className="flex h-11 w-11 items-center justify-center justify-self-start rounded-full text-[var(--kn-text-primary)] hover:bg-gray-100 smooth-tap"
                     >
                       <AppIcon name="close" className="w-5 h-5" />
                     </button>
-                    <h3 className="text-center text-[16px] font-bold tracking-[-0.015em] text-[var(--kn-text-primary)]">
-                      出品
-                    </h3>
-                    <span aria-hidden="true" />
+                    <h3 className="text-center text-base font-semibold">出品</h3>
+                    <button
+                      type="button"
+                      disabled={
+                        composeSubmitting ||
+                        !composeTitle.trim() ||
+                        !composeBody.trim() ||
+                        composeImages.some((item: ComposeImageDraft) => item.status === 'uploading')
+                      }
+                      onClick={() => void handlePublishComposePost()}
+                      className="justify-self-end whitespace-nowrap rounded-full bg-blue-600 px-4 py-1.5 text-sm font-medium text-white enabled:hover:bg-blue-700 disabled:opacity-45 smooth-tap"
+                    >
+                      {composeSubmitting ? '出品中…' : '出品する'}
+                    </button>
                   </header>
 
                   {/* Scrollable Native Hairline Form */}
@@ -486,24 +496,6 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
                       </div>
                     )}
                   </div>
-
-                  {/* Fixed Bottom Primary CTA (Mercari / Karrot Style) */}
-                  <div className="shrink-0 border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] px-4 pt-3 pb-[max(14px,var(--sab))]">
-                    <button
-                      type="button"
-                      aria-label="投稿する"
-                      disabled={
-                        composeSubmitting ||
-                        !composeTitle.trim() ||
-                        !composeBody.trim() ||
-                        composeImages.some((item: ComposeImageDraft) => item.status === 'uploading')
-                      }
-                      onClick={() => void handlePublishComposePost()}
-                      className="w-full h-[50px] rounded-[14px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold disabled:opacity-35 transition-colors smooth-tap"
-                    >
-                      {composeSubmitting ? '出品中…' : '出品する'}
-                    </button>
-                  </div>
                 </div>
               );
             })() : (
@@ -511,39 +503,35 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
               ref={composeSheet.sheetRef}
               data-editor="board"
               {...composeSheet.bodyHandlers}
-              className="absolute inset-0 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden rounded-none bg-[var(--kn-bg)] pb-[var(--sab)] text-[var(--kn-text-primary)] shadow-none"
+              className="absolute inset-0 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[var(--kn-surface)] pb-[var(--sab)] text-[var(--kn-text-primary)]"
             >
-              <div
+              <header
+                data-app-header
                 ref={composeSheet.headerDragZoneRef}
                 {...composeSheet.headerHandlers}
-                className="px-4 pt-[calc(var(--sat)+10px)] pb-3 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] shrink-0 select-none"
+                className="grid shrink-0 grid-cols-[5.5rem_minmax(0,1fr)_5.5rem] items-center gap-2 border-b border-gray-200 px-4 pb-2 pt-[calc(var(--sat)+6px)] select-none"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <button
-                      type="button"
-                      aria-label="投稿を閉じる"
-                      onClick={closeComposeWithCleanup}
-                      className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 smooth-tap"
-                    >
-                      <AppIcon name="close" className="w-5 h-5" />
-                    </button>
-                    <div className="min-w-0">
-                    <h3 className="kn-title truncate">掲示板に投稿</h3>
-                    <p className="kn-meta truncate mt-0.5">{composeBoard}</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="投稿する"
-                    disabled={composeSubmitting || composeImages.some((item: ComposeImageDraft) => item.status === 'uploading')}
-                    onClick={() => void handlePublishComposePost()}
-                    className="px-2 py-2 text-[14px] font-bold text-[var(--kn-brand)] disabled:opacity-40 smooth-tap"
-                  >
-                    {composeSubmitting ? '投稿中…' : '投稿する'}
-                  </button>
+                <button
+                  type="button"
+                  aria-label="投稿を閉じる"
+                  onClick={closeComposeWithCleanup}
+                  className="flex h-11 w-11 items-center justify-center justify-self-start rounded-full hover:bg-gray-100 smooth-tap"
+                >
+                  <AppIcon name="close" className="w-5 h-5" />
+                </button>
+                <div className="min-w-0 text-center">
+                  <h3 className="text-base font-semibold">掲示板に投稿</h3>
+                  <p className="kn-meta truncate">{composeBoard}</p>
                 </div>
-              </div>
+                <button
+                  type="button"
+                  disabled={composeSubmitting || composeImages.some((item: ComposeImageDraft) => item.status === 'uploading')}
+                  onClick={() => void handlePublishComposePost()}
+                  className="justify-self-end whitespace-nowrap rounded-full bg-blue-600 px-4 py-1.5 text-sm font-medium text-white enabled:hover:bg-blue-700 disabled:opacity-45 smooth-tap"
+                >
+                  {composeSubmitting ? '投稿中…' : '投稿する'}
+                </button>
+              </header>
               <div
                 ref={composeSheet.scrollRef}
                 className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-4 pb-6 flex flex-col gap-3.5"
@@ -600,9 +588,7 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
                     </div>
                   )}
                   <div
-                    className={`kn-writing-area overflow-hidden divide-y divide-[var(--kn-border-subtle)] focus-within:border-[var(--kn-border-focus)] focus-within:bg-[var(--kn-surface)] transition flex flex-col ${
-                      composeSheet.isFullscreen ? 'flex-1 min-h-[240px]' : ''
-                    }`}
+                    className="flex flex-col gap-2 py-2"
                   >
                     <input
                       type="text"
@@ -611,9 +597,7 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
                       value={composeTitle}
                       onChange={(e) => setComposeTitle(e.target.value)}
                       placeholder="タイトルを入力"
-                      className={`w-full bg-transparent font-bold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none shrink-0 ${
-                        composeSheet.isFullscreen ? 'px-4 py-4 text-[17px]' : 'px-4 py-3.5 text-[15px]'
-                      }`}
+                      className="w-full shrink-0 border-0 bg-transparent py-2 text-base font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none"
                     />
                     <InlineBodyComposer
                       composerRef={boardInlineComposerRef}
@@ -633,8 +617,7 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
                       maxImages={effectiveMaxBoardImages}
                       ariaLabel="本文"
                       minRows={composeSheet.isFullscreen ? 10 : 4}
-                      containerClassName={composeSheet.isFullscreen ? 'flex-1 px-4 py-4' : 'px-4 py-3'}
-                      textareaClassName={composeSheet.isFullscreen ? 'text-[14px] min-h-[140px]' : 'text-[14px]'}
+                      textareaClassName="text-base"
                       placeholder="本文を入力（カーソル位置に画像を挿入できます）"
                       onPasteText={() => {
                         bodyPastePendingRef.current = true;

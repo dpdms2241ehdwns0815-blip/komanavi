@@ -244,7 +244,7 @@ export function InlineBodyComposer({
                   ? placeholder
                   : '画像の続きの文章を入力（このまま次の段落や画像も追加できます）'
               }
-              className={`w-full bg-transparent text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] leading-[1.68] focus:outline-none resize-none ${textareaClassName}`}
+              className={`w-full resize-none border-0 bg-transparent p-0 text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] leading-[1.68] focus:outline-none ${textareaClassName}`}
             />
           );
         }

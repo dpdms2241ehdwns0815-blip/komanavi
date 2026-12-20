@@ -412,8 +412,9 @@ export function ImageUploadPreviewModal({
 
   if (!active || !currentFile) return null;
 
-  const isMulti = files.length > 1;
   const remainingCount = files.length - currentIndex - 1;
+  const previewUnavailable = previewState.loading || Boolean(previewState.error);
+  const controlsDisabled = applying || previewUnavailable;
   const sizeLabel =
     visibleMaxSides.find((p) => p.value === transform.maxSide)?.label ?? '標準';
   const qualityLabel =
@@ -425,45 +426,37 @@ export function ImageUploadPreviewModal({
         role="dialog"
         aria-modal="true"
         aria-label={options?.title ?? '写真の調整'}
-        className="fixed inset-0 z-[130] bg-[#FFFFFF] text-[var(--kn-text-primary)] flex flex-col overflow-hidden anim-slide"
+        className="fixed inset-0 z-[130] flex flex-col overflow-hidden bg-white text-gray-900 anim-slide"
       >
-        {/* Minimal Native Header */}
-        <header className="px-4 pt-[max(0.65rem,var(--sat))] pb-2.5 bg-[#FFFFFF] border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 shrink-0">
+        <header data-app-header className="grid shrink-0 grid-cols-[5.5rem_minmax(0,1fr)_5.5rem] items-center gap-2 border-b border-gray-200 px-4 pb-2 pt-[calc(var(--sat)+6px)]">
           <button
             type="button"
             onClick={onCancel}
             disabled={applying}
             aria-label="閉じる"
-            className="w-9 h-9 -ml-1.5 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center transition-colors smooth-tap shrink-0"
+            className="flex h-11 w-11 items-center justify-center justify-self-start rounded-full enabled:hover:bg-gray-100 disabled:opacity-45 smooth-tap"
           >
             <AppIcon name="close" className="w-5 h-5" />
           </button>
 
-          <div className="min-w-0 flex items-center justify-center gap-1.5">
-            <span className="text-[15px] font-bold tracking-[-0.01em] truncate">
-              {options?.title ?? '写真の調整'}
-            </span>
-            {isMulti && (
-              <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-secondary)] font-num shrink-0">
-                {currentIndex + 1}/{files.length}
-              </span>
-            )}
-          </div>
+          <h2 className="break-all text-center text-base font-semibold leading-tight">
+            {options?.title ?? '写真の調整'}
+          </h2>
 
           <button
             type="button"
-            onClick={handleReset}
-            disabled={applying || !isEdited}
-            className="px-2 py-1 text-[13px] font-semibold text-[var(--kn-brand)] disabled:text-[var(--kn-text-muted)] disabled:opacity-45 transition-colors smooth-tap shrink-0"
+            disabled={controlsDisabled}
+            onClick={() => void handleConfirmCurrent()}
+            className="justify-self-end whitespace-nowrap rounded-full bg-blue-600 px-4 py-1.5 text-sm font-medium text-white enabled:hover:bg-blue-700 disabled:opacity-45 smooth-tap"
           >
-            リセット
+            {applying ? '処理中…' : remainingCount > 0 ? '次へ' : options?.confirmLabel ?? '完了'}
           </button>
         </header>
 
         {/* Hero Crop Stage */}
         <div
           ref={stageRef}
-          className="flex-1 min-h-[240px] bg-[#111318] px-4 py-4 flex items-center justify-center relative overflow-hidden"
+          className="relative flex min-h-[172px] flex-1 items-center justify-center overflow-hidden bg-[#111318] p-4"
         >
           {previewState.loading ? (
             <div className="text-[13px] font-medium text-[#9CA3AF]">
@@ -529,32 +522,62 @@ export function ImageUploadPreviewModal({
               </div>
             );
           })() : null}
+        </div>
 
-          {/* Floating Rotate Button on Stage Corner */}
-          {!previewState.loading && !previewState.error && (
+        <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain px-4 pt-3 pb-[max(0.85rem,var(--sab))]">
+          <div className="flex items-center gap-3">
+            <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-gray-600">
+              ズーム
+              <input
+                type="range"
+                min={1}
+                max={3}
+                step={0.05}
+                value={transform.zoom}
+                disabled={controlsDisabled}
+                onChange={(e) => {
+                  const nextZoom = Number.parseFloat(e.target.value);
+                  setTransform((prev) => ({
+                    ...prev,
+                    zoom: Number.isFinite(nextZoom) ? nextZoom : 1,
+                  }));
+                }}
+                className="h-9 min-w-0 flex-1 cursor-pointer accent-blue-600 disabled:cursor-default"
+              />
+              <span aria-hidden="true" className="w-9 shrink-0 text-right font-num">
+                {transform.zoom.toFixed(1)}×
+              </span>
+            </label>
             <button
               type="button"
               onClick={handleRotate}
+              disabled={controlsDisabled}
               aria-label="90度回転"
-              className="absolute right-3.5 bottom-3.5 h-8 px-2.5 rounded-full bg-[#1F242D] border border-[#FFFFFF]/20 text-[12px] font-semibold text-[#FFFFFF] inline-flex items-center gap-1 smooth-tap"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-gray-700 enabled:hover:bg-gray-100 disabled:opacity-45 smooth-tap"
             >
-              <span>↻</span>
-              <span>回転</span>
+              <span aria-hidden="true">↻</span>
             </button>
-          )}
-        </div>
+            <button
+              type="button"
+              onClick={handleReset}
+              disabled={applying || !isEdited}
+              className="min-h-11 shrink-0 rounded-full px-2 text-xs font-medium text-blue-700 enabled:hover:bg-blue-50 disabled:opacity-45 smooth-tap"
+            >
+              リセット
+            </button>
+          </div>
 
-        {/* Clean Single-Surface Editor Controls */}
-        <div className="bg-[#FFFFFF] border-t border-[var(--kn-border-subtle)] px-4 pt-3 pb-2 space-y-3 shrink-0">
           {/* Aspect Ratio Row + Quality Toggle */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               {allowedAspects.map((aspect) => {
                 const selected = transform.aspect === aspect;
                 return (
                   <button
                     key={aspect}
                     type="button"
+                    aria-pressed={selected}
+                    disabled={applying}
                     onClick={() =>
                       setTransform((prev) => ({
                         ...prev,
@@ -563,10 +586,10 @@ export function ImageUploadPreviewModal({
                         panY: 0,
                       }))
                     }
-                    className={`h-8 px-3 rounded-full text-[12px] font-semibold whitespace-nowrap transition-colors smooth-tap ${
+                    className={`h-8 px-3 rounded-full text-xs font-medium whitespace-nowrap transition-colors smooth-tap ${
                       selected
-                        ? 'bg-[#191F28] text-[#FFFFFF]'
-                        : 'bg-[#F3F5F8] text-[#4E5968] hover:bg-[#EAECEF]'
+                        ? 'bg-blue-50 text-blue-700'
+                        : 'text-gray-600 enabled:hover:bg-gray-100'
                     }`}
                   >
                     {ASPECT_LABELS[aspect]}
@@ -579,10 +602,10 @@ export function ImageUploadPreviewModal({
               type="button"
               onClick={() => setShowAdvancedSize((v) => !v)}
               aria-expanded={showAdvancedSize}
-              className={`h-8 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors smooth-tap ${
+              className={`h-8 px-2.5 rounded-full text-xs font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors smooth-tap ${
                 showAdvancedSize
-                  ? 'bg-[#EEF4FF] text-[var(--kn-brand)]'
-                  : 'bg-[#F3F5F8] text-[#4E5968]'
+                  ? 'bg-blue-50 text-blue-700'
+                  : 'text-gray-600 hover:bg-gray-100'
               }`}
             >
               <span>{sizeLabel} · {qualityLabel}</span>
@@ -590,34 +613,9 @@ export function ImageUploadPreviewModal({
             </button>
           </div>
 
-          {/* Minimal Zoom Slider */}
-          <div className="flex items-center gap-3">
-            <span className="text-[11.5px] font-semibold text-[#6B7684] shrink-0">ズーム</span>
-            <input
-              type="range"
-              min={1}
-              max={3}
-              step={0.05}
-              value={transform.zoom}
-              disabled={previewState.loading || Boolean(previewState.error)}
-              aria-label="拡大率"
-              onChange={(e) => {
-                const nextZoom = Number.parseFloat(e.target.value);
-                setTransform((prev) => ({
-                  ...prev,
-                  zoom: Number.isFinite(nextZoom) ? nextZoom : 1,
-                }));
-              }}
-              className="flex-1 h-1.5 rounded-full accent-[var(--kn-brand)] cursor-pointer"
-            />
-            <span className="w-10 text-right font-num text-[12px] font-semibold text-[#4E5968]">
-              {transform.zoom.toFixed(1)}x
-            </span>
-          </div>
-
           {/* Expandable Size & Quality Options (Hidden by default for clean UI) */}
           {showAdvancedSize && (
-            <div className="pt-2.5 border-t border-[var(--kn-border-subtle)] space-y-2.5 anim-fade">
+            <div className="space-y-2.5 border-t border-gray-200 pt-2.5 anim-fade">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[12px] font-semibold text-[#4E5968] shrink-0">サイズ</span>
                 <div className="flex items-center gap-1.5 flex-wrap justify-end">
@@ -627,11 +625,13 @@ export function ImageUploadPreviewModal({
                       <button
                         key={preset.value}
                         type="button"
+                        aria-pressed={selected}
+                        disabled={applying}
                         onClick={() => setTransform((prev) => ({ ...prev, maxSide: preset.value }))}
-                        className={`h-7 px-2.5 rounded-lg text-[11.5px] font-semibold transition-colors smooth-tap ${
+                        className={`h-8 rounded-full px-3 text-xs font-medium transition-colors smooth-tap ${
                           selected
-                            ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
-                            : 'bg-[#F3F5F8] text-[#4E5968]'
+                            ? 'bg-blue-50 text-blue-700'
+                            : 'text-gray-600 enabled:hover:bg-gray-100'
                         }`}
                       >
                         {preset.label}
@@ -650,11 +650,13 @@ export function ImageUploadPreviewModal({
                       <button
                         key={q.value}
                         type="button"
+                        aria-pressed={selected}
+                        disabled={applying}
                         onClick={() => setTransform((prev) => ({ ...prev, quality: q.value }))}
-                        className={`h-7 px-2.5 rounded-lg text-[11.5px] font-semibold transition-colors smooth-tap ${
+                        className={`h-8 rounded-full px-3 text-xs font-medium transition-colors smooth-tap ${
                           selected
-                            ? 'bg-[#191F28] text-[#FFFFFF]'
-                            : 'bg-[#F3F5F8] text-[#4E5968]'
+                            ? 'bg-blue-50 text-blue-700'
+                            : 'text-gray-600 enabled:hover:bg-gray-100'
                         }`}
                       >
                         {q.label}
@@ -671,43 +673,24 @@ export function ImageUploadPreviewModal({
               )}
             </div>
           )}
-        </div>
-
-        {/* Clean Bottom Action Footer */}
-        <footer className="px-4 pt-2 pb-[max(0.85rem,var(--sab))] bg-[#FFFFFF] space-y-2 shrink-0">
-          {isMulti && remainingCount > 0 && (
-            <button
-              type="button"
-              disabled={applying || previewState.loading || Boolean(previewState.error)}
-              onClick={() => void handleConfirmCurrent(true)}
-              className="w-full h-10 rounded-xl bg-[#F3F5F8] hover:bg-[#EAECEF] text-[12.5px] font-semibold text-[#191F28] disabled:opacity-45 transition-colors smooth-tap"
-            >
-              残り{remainingCount + 1}枚をすべて適用
-            </button>
+          {files.length > 1 && (
+            <div className="flex min-h-9 items-center justify-between gap-2 text-xs">
+              <span className="font-num text-gray-600">
+                {currentIndex + 1}/{files.length}
+              </span>
+              {remainingCount > 0 && (
+                <button
+                  type="button"
+                  disabled={controlsDisabled}
+                  onClick={() => void handleConfirmCurrent(true)}
+                  className="rounded-full px-3 py-2 font-medium text-blue-700 enabled:hover:bg-blue-50 disabled:opacity-45 smooth-tap"
+                >
+                  残り{remainingCount + 1}枚をすべて適用
+                </button>
+              )}
+            </div>
           )}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={applying}
-              onClick={onCancel}
-              className="h-12 px-5 rounded-[14px] bg-[#F3F5F8] text-[14px] font-semibold text-[#4E5968] disabled:opacity-45 smooth-tap shrink-0"
-            >
-              キャンセル
-            </button>
-            <button
-              type="button"
-              disabled={applying || previewState.loading || Boolean(previewState.error)}
-              onClick={() => void handleConfirmCurrent(false)}
-              className="flex-1 h-12 rounded-[14px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold disabled:opacity-45 transition-colors smooth-tap"
-            >
-              {applying
-                ? '処理中...'
-                : isMulti && remainingCount > 0
-                  ? `次へ (${currentIndex + 1}/${files.length})`
-                  : options?.confirmLabel ?? '完了'}
-            </button>
-          </div>
-        </footer>
+        </div>
       </div>
     </ModalPortal>
   );
