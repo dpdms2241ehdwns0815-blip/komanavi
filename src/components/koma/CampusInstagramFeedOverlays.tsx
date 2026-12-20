@@ -198,7 +198,7 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
       {icebreakerTarget && (
         <ModalPortal>
           <div ref={iceSheet.overlayRef} className={getExpandableSheetOverlayClass(iceSheet.isFullscreen, 'z-[60]')}>
-            <div onClick={iceSheet.animateClose} className="absolute inset-0 bg-[#191F28]/50 anim-fade" />
+            <div onClick={iceSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
             <div
               ref={iceSheet.sheetRef}
               {...iceSheet.bodyHandlers}
@@ -207,15 +207,15 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
               <div
                 ref={iceSheet.headerDragZoneRef}
                 {...iceSheet.headerHandlers}
-                className="px-5 pt-3 pb-3 border-b border-black/[0.06] shrink-0 cursor-grab active:cursor-grabbing select-none"
+                className="px-5 pt-3 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
               >
                 <SheetGrabberBar grabberProps={iceSheet.grabberProps} isFullscreen={iceSheet.isFullscreen} />
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-[16px] font-bold tracking-tight text-ink-primary">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="text-[16px] font-bold tracking-tight text-[var(--kn-text-primary)] truncate">
                       {icebreakerTarget.authorName}さんへトークリクエスト
                     </h3>
-                    <p className="text-[11px] text-[var(--kn-text-muted)] mt-0.5">
+                    <p className="font-num tabular-nums text-[11px] text-[var(--kn-text-muted)] mt-0.5">
                       {isMasterUser
                         ? 'マスター権限 · リクエスト上限なし'
                         : `承認まで1通のみ送信可能 · 本日残り ${Math.max(0, MAX_DAILY_ICEBREAKERS - sentTodayCount)}/${MAX_DAILY_ICEBREAKERS}回`}
@@ -225,7 +225,7 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                     type="button"
                     aria-label="閉じる"
                     onClick={iceSheet.animateClose}
-                    className="w-8 h-8 rounded-full bg-surface-subtle text-ink-secondary flex items-center justify-center smooth-tap"
+                    className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
                   >
                     <CampusIcon name="close" className="w-4 h-4" />
                   </button>
@@ -233,8 +233,8 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
               </div>
               <div
                 ref={iceSheet.scrollRef}
-                className={`flex-1 min-h-0 overflow-y-auto no-scrollbar p-5 flex flex-col gap-4 ${
-                  iceSheet.isFullscreen ? 'pb-5' : ''
+                className={`flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pt-5 flex flex-col gap-4 ${
+                  iceSheet.isFullscreen ? 'pb-5' : 'safe-sheet-pb'
                 }`}
               >
               <div
@@ -252,10 +252,10 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                   }}
                   placeholder="ひとことメッセージ（任意）"
                   className={`w-full bg-transparent text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] leading-[1.7] outline-none resize-none ${
-                    iceSheet.isFullscreen ? 'flex-1 min-h-[160px] text-[15px]' : 'text-[13px]'
+                    iceSheet.isFullscreen ? 'flex-1 min-h-[160px] text-[15px]' : 'text-[14px]'
                   }`}
                 />
-                <div className="flex justify-end text-[11px] font-num font-medium text-[var(--kn-text-muted)] shrink-0 pt-1">
+                <div className="flex justify-end text-[11px] font-num tabular-nums font-medium text-[var(--kn-text-muted)] shrink-0 pt-1">
                   {iceMessage.length}/180
                 </div>
               </div>
@@ -269,7 +269,7 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
               <button
                 type="button"
                 onClick={handleSendIcebreaker}
-                className="mt-auto shrink-0 w-full h-[50px] rounded-2xl text-[14px] font-bold transition smooth-tap bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]"
+                className="mt-auto shrink-0 w-full h-[50px] rounded-[var(--kn-radius-md)] text-[14px] font-bold transition kn-press smooth-tap bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]"
               >
                 リクエストを送る
               </button>
@@ -285,7 +285,7 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
           <div ref={commentSheet.overlayRef} className={getExpandableSheetOverlayClass(commentSheet.isFullscreen, 'z-50')}>
             <div
               onClick={commentSheet.animateClose}
-              className="absolute inset-0 bg-black/40 anim-fade"
+              className="absolute inset-0 kn-overlay-scrim anim-fade"
             />
             <div
               ref={commentSheet.sheetRef}
@@ -299,15 +299,15 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
               >
                 <SheetGrabberBar grabberProps={commentSheet.grabberProps} isFullscreen={commentSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
-                  <div className="w-8" />
-                  <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)]">
+                  <div className="w-9 shrink-0" />
+                  <h3 className="text-[15px] font-bold font-num tabular-nums text-[var(--kn-text-primary)]">
                     コメント {commentSheetPost.comments.length > 0 ? `(${commentSheetPost.comments.length})` : ''}
                   </h3>
                   <button
                     type="button"
                     aria-label="閉じる"
                     onClick={commentSheet.animateClose}
-                    className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
+                    className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
                   >
                     <CampusIcon name="close" className="w-4 h-4" />
                   </button>
@@ -341,7 +341,7 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                     <div className="min-w-0 flex-1">
                       <div className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">
                         {commentSheetPost.authorName}
-                        <span className="font-normal text-[var(--kn-text-secondary)] ml-1.5">
+                        <span className="font-normal font-num tabular-nums text-[var(--kn-text-secondary)] ml-1.5">
                           {formatNoticeRelativeDate(commentSheetPost.createdAtIso || commentSheetPost.createdAt, { now: feedNowMs })}
                         </span>
                       </div>
@@ -373,7 +373,7 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
 
               <div className="border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] shrink-0">
                 {replyTargetComment?.postId === commentSheetPost.id && (
-                  <div className="px-4 py-1.5 bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2 text-[11px] text-[var(--kn-text-secondary)]">
+                  <div className="px-4 py-1 bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2 text-[11px] text-[var(--kn-text-secondary)]">
                     <span className="truncate font-medium">
                       ↪ <strong className="text-[var(--kn-text-primary)]">{replyTargetComment.authorName}</strong>さんへ返信中
                     </span>
@@ -381,15 +381,15 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                       type="button"
                       aria-label="返信をキャンセル"
                       onClick={() => setReplyTargetComment(null)}
-                      className="text-[var(--kn-text-secondary)] font-bold px-1.5 py-0.5"
+                      className="min-w-[36px] min-h-[36px] -mr-2 rounded-full hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
                     >
-                      ✕
+                      <CampusIcon name="close" className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 )}
                 <div className="px-3.5 pt-2.5 pb-[calc(0.625rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-3 flex items-center gap-2">
                   <UserAvatar doodleIdx={myDoodleIdx} customPhotoUrl={myAvatarUrl} sizeClass="w-8 h-8 shrink-0" />
-                  <div className="flex-1 flex items-center gap-1.5 bg-[var(--kn-surface-subtle)] focus-within:bg-[#FFFFFF] focus-within:ring-[1.5px] focus-within:ring-[#191F28] kn-control px-3.5 py-1.5 transition">
+                  <div className="flex-1 flex items-center gap-1.5 bg-[var(--kn-surface-subtle)] focus-within:bg-[var(--kn-surface)] focus-within:ring-[1.5px] focus-within:ring-[var(--kn-border-focus)] kn-control pl-3.5 pr-1 py-1 transition">
                     <input
                       type="text"
                       maxLength={140}
@@ -407,13 +407,13 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                           ? `${replyTargetComment.authorName}さんへ返信`
                           : 'コメントを入力'
                       }
-                      className="flex-1 min-w-0 bg-transparent text-[12px] text-ink-primary placeholder:text-[var(--kn-text-muted)] outline-none"
+                      className="flex-1 min-w-0 bg-transparent text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
                     />
                     <button
                       type="button"
                       disabled={!commentDraft.trim()}
                       onClick={() => handleAddComment(commentSheetPost.id)}
-                      className="px-3 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0 disabled:opacity-35 smooth-tap"
+                      className="min-h-[36px] px-3.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap shrink-0 disabled:opacity-35 kn-press smooth-tap"
                     >
                       投稿
                     </button>
@@ -551,13 +551,13 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
               onClick={() => {
                 if (!editSaving) setEditingPostId(null);
               }}
-              className="absolute inset-0 bg-[#191F28]/40 anim-fade"
+              className="absolute inset-0 kn-overlay-scrim anim-fade"
             />
             <div
               role="dialog"
               aria-modal="true"
               aria-label="投稿を編集"
-              className="relative w-full sm:max-w-[420px] bg-[var(--kn-surface)] rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-[var(--kn-shadow-lg)] anim-fade-up pb-[calc(1.25rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-5"
+              className="relative w-full sm:max-w-[420px] bg-[var(--kn-surface)] rounded-t-[var(--kn-radius-sheet)] sm:rounded-[var(--kn-radius-sheet)] p-5 space-y-4 shadow-[var(--kn-shadow-sheet)] anim-fade-up pb-[calc(1.25rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-5"
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-[16px] font-bold text-[var(--kn-text-primary)]">投稿を編集</h3>
@@ -566,7 +566,7 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                   aria-label="閉じる"
                   disabled={editSaving}
                   onClick={() => setEditingPostId(null)}
-                  className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
+                  className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
                 >
                   <CampusIcon name="close" className="w-4 h-4" />
                 </button>
@@ -582,7 +582,7 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                     rows={5}
                     maxLength={500}
                     placeholder="いまのキャンパスでの出来事を書こう..."
-                    className="w-full rounded-2xl bg-[var(--kn-surface-subtle)] px-3.5 py-2.5 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-[1.5px] focus:ring-[#3182F6] resize-none"
+                    className="w-full rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] focus:bg-[var(--kn-surface)] px-3.5 py-2.5 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-[1.5px] focus:ring-[var(--kn-border-focus)] resize-none transition-colors"
                   />
                 </div>
                 <div>
@@ -595,11 +595,11 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                     onChange={(e: any) => setEditSpotLabel(e.target.value)}
                     maxLength={40}
                     placeholder="例: 安田講堂前・図書館"
-                    className="w-full rounded-xl bg-[var(--kn-surface-subtle)] px-3.5 py-2 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-[1.5px] focus:ring-[#3182F6]"
+                    className="w-full min-h-[40px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] focus:bg-[var(--kn-surface)] px-3.5 py-2 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-[1.5px] focus:ring-[var(--kn-border-focus)] transition-colors"
                   />
                 </div>
                 {editError && (
-                  <p className="text-[12px] font-medium text-[#F04452]">{editError}</p>
+                  <p className="text-[12px] font-medium text-[var(--kn-status-danger)]">{editError}</p>
                 )}
               </div>
               <div className="flex items-center gap-2 pt-1">
@@ -607,7 +607,7 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                   type="button"
                   disabled={editSaving}
                   onClick={() => setEditingPostId(null)}
-                  className="flex-1 h-11 rounded-2xl bg-[var(--kn-surface-subtle)] text-[14px] font-semibold text-[var(--kn-text-secondary)] smooth-tap"
+                  className="flex-1 h-11 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[14px] font-semibold text-[var(--kn-text-secondary)] transition-colors kn-press smooth-tap"
                 >
                   キャンセル
                 </button>
@@ -615,7 +615,7 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                   type="button"
                   disabled={editSaving || !editCaption.trim()}
                   onClick={() => void handleSaveEditPost()}
-                  className="flex-1 h-11 rounded-2xl bg-[#3182F6] text-white text-[14px] font-bold disabled:opacity-40 smooth-tap"
+                  className="flex-1 h-11 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-40 transition-colors kn-press smooth-tap"
                 >
                   {editSaving ? '保存中...' : '保存する'}
                 </button>
@@ -628,14 +628,14 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
       {blockedListOpen && onUnblockUser && (
         <ModalPortal>
           <div ref={blockedListSheet.overlayRef} className={getExpandableSheetOverlayClass(blockedListSheet.isFullscreen, 'z-[85]')}>
-            <div onClick={blockedListSheet.animateClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
+            <div onClick={blockedListSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
             <div
               ref={blockedListSheet.sheetRef}
               {...blockedListSheet.bodyHandlers}
               role="dialog"
               aria-modal="true"
               aria-label="ブロック中のユーザー"
-              className={`${getExpandableSheetFrameClass(blockedListSheet.isFullscreen, blockedListSheet.hasSheetInteracted, 'h-[74dvh]')} sm:max-w-[430px] shadow-[var(--kn-shadow-lg)]`}
+              className={`${getExpandableSheetFrameClass(blockedListSheet.isFullscreen, blockedListSheet.hasSheetInteracted, 'h-[74dvh]')} sm:max-w-[430px] shadow-[var(--kn-shadow-sheet)]`}
             >
               <div
                 ref={blockedListSheet.headerDragZoneRef}
@@ -649,7 +649,7 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                     type="button"
                     aria-label="閉じる"
                     onClick={blockedListSheet.animateClose}
-                    className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
+                    className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
                   >
                     <CampusIcon name="close" className="w-4 h-4" />
                   </button>
@@ -672,7 +672,7 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                     return (
                       <div
                         key={id}
-                        className="p-3 rounded-[16px] bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-3 min-w-0"
+                        className="p-3 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-3 min-w-0"
                       >
                         <span className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">
                           {label}
@@ -686,7 +686,7 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                               }
                             });
                           }}
-                          className="px-3 py-1.5 rounded-[12px] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[12px] font-bold text-[var(--kn-text-primary)] shrink-0 smooth-tap"
+                          className="min-h-[36px] px-3.5 py-1.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[12px] font-bold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 kn-press smooth-tap"
                         >
                           解除する
                         </button>

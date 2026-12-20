@@ -105,34 +105,35 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
             {openChatMeetupPin && (
               <div
                 onClick={() => setOpenChatMeetupPin(null)}
-                className="fixed inset-0 z-[85] bg-[#191F28]/40 flex items-center justify-center p-5 anim-fade"
+                className="fixed inset-0 z-[85] kn-overlay-scrim flex items-center justify-center p-5 anim-fade"
               >
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full max-w-[330px] rounded-[24px] bg-[#FFFFFF] p-5 shadow-[var(--kn-shadow-sheet)] space-y-3 anim-pop"
+                  className="w-full max-w-[330px] rounded-[var(--kn-radius-sheet)] bg-[var(--kn-surface)] p-5 shadow-[var(--kn-shadow-sheet)] space-y-3 anim-pop"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-ink-primary">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[var(--kn-text-primary)]">
                       <AppIcon name="pin" className="w-4 h-4" />
                       <span>待ち合わせ場所</span>
                     </span>
                     <button
                       type="button"
+                      aria-label="閉じる"
                       onClick={() => setOpenChatMeetupPin(null)}
-                      className="w-7 h-7 rounded-full bg-surface-subtle text-xs text-ink-secondary flex items-center justify-center"
+                      className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
                     >
-                      ✕
+                      <AppIcon name="close" className="w-4 h-4" />
                     </button>
                   </div>
-                  <div className="text-[14px] font-bold text-ink-primary">{openChatMeetupPin.label}</div>
-                  <div className="font-num text-[11px] text-[var(--kn-text-muted)]">
+                  <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">{openChatMeetupPin.label}</div>
+                  <div className="font-num tabular-nums text-[11px] text-[var(--kn-text-muted)]">
                     {openChatMeetupPin.lat.toFixed(5)}, {openChatMeetupPin.lng.toFixed(5)}
                   </div>
                   <a
                     href={`https://maps.google.com/?q=${openChatMeetupPin.lat},${openChatMeetupPin.lng}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full py-2.5 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold flex items-center justify-center gap-1.5"
+                    className="w-full min-h-[44px] py-2.5 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold flex items-center justify-center gap-1.5 kn-press smooth-tap"
                   >
                     <AppIcon name="map" className="w-4 h-4" />
                     <span>Googleマップで開く</span>
@@ -332,7 +333,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                   className="relative z-10 w-[86%] max-w-[348px] h-full bg-[var(--kn-bg)] flex flex-col shadow-[-10px_0_34px_rgba(25,31,40,0.14)]"
               >
                 <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0">
-                  <button type="button" aria-label="閉じる" onClick={() => setChatDrawerOpen(false)} className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap">
+                  <button type="button" aria-label="閉じる" onClick={() => setChatDrawerOpen(false)} className="w-9 h-9 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center kn-press smooth-tap">
                     <AppIcon name="chevronLeft" className="w-5 h-5" />
                   </button>
                   <div className="flex items-center gap-1">
@@ -341,7 +342,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                       aria-label={mutedGroupRoomIds.includes(activeRoom.id) ? '通知をオンにする' : '通知をオフにする'}
                       aria-pressed={!mutedGroupRoomIds.includes(activeRoom.id)}
                       onClick={() => toggleGroupMute(activeRoom.id)}
-                      className={`w-9 h-9 rounded-full flex items-center justify-center smooth-tap ${mutedGroupRoomIds.includes(activeRoom.id) ? 'text-[var(--kn-text-muted)]' : 'text-[var(--kn-brand)]'}`}
+                      className={`w-9 h-9 rounded-full hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center kn-press smooth-tap ${mutedGroupRoomIds.includes(activeRoom.id) ? 'text-[var(--kn-text-muted)]' : 'text-[var(--kn-brand)]'}`}
                     >
                       <AppIcon name="bell" className="w-5 h-5" />
                     </button>
@@ -349,7 +350,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                       type="button"
                       aria-label="グループ設定を開く"
                       onClick={() => chatDrawerSettingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                      className="w-9 h-9 rounded-full text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
+                      className="w-9 h-9 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center kn-press smooth-tap"
                     >
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5" aria-hidden="true">
                         <circle cx="12" cy="12" r="3" />
@@ -360,7 +361,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                 </div>
 
                 <div className="flex-1 overflow-y-auto no-scrollbar px-3 py-2 space-y-3">
-                  <div className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)]">
+                  <div className="p-3.5 rounded-[var(--kn-radius-card)] border-0 shadow-none bg-[var(--kn-surface)]">
                     <div className="flex flex-col items-center gap-2 min-w-0 text-center">
                       <GroupAvatarTile
                         memberNames={activeRoom.memberNames}
@@ -374,12 +375,12 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                         showBadge={false}
                       />
                       <div className="min-w-0 w-full">
-                        <div className="text-[15px] font-bold text-ink-primary truncate">{activeRoom.title}</div>
+                        <div className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate">{activeRoom.title}</div>
                         <div className="text-[12px] text-[var(--kn-text-muted)] truncate">{activeRoom.campusSpot || activeRoom.category}</div>
                       </div>
                     </div>
                   </div>
-                  <section className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-3">
+                  <section className="p-3.5 rounded-[var(--kn-radius-card)] border-0 shadow-none bg-[var(--kn-surface)] space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-[14px] font-bold text-[var(--kn-text-primary)]">共有メディア</h3>
                       <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
@@ -389,7 +390,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                         {activeRoomSortedMessages.filter((message: any) => message.mediaType === 'image' && Boolean(message.mediaUrl)).slice(-4).reverse().map((message: any) => {
                           const drawerImageUrl = resolveChatMediaDisplayUrl(message.mediaUrl, resolvedOpenChatMediaMap);
                           return (
-                            <button key={message.id} type="button" aria-label="共有写真を見る" onClick={() => { setChatDrawerOpen(false); void openOpenChatMediaBubble(message); }} className="aspect-square min-w-0 overflow-hidden rounded-xl bg-[var(--kn-surface-subtle)]">
+                            <button key={message.id} type="button" aria-label="共有写真を見る" onClick={() => { setChatDrawerOpen(false); void openOpenChatMediaBubble(message); }} className="aspect-square min-w-0 overflow-hidden rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface-subtle)] kn-press smooth-tap">
                               {drawerImageUrl ? (
                                 <Image src={drawerImageUrl} alt={message.fileName || '共有写真'} width={120} height={120} unoptimized className="h-full w-full object-cover" />
                               ) : (
@@ -403,7 +404,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                       <p className="py-2 text-center text-[12px] text-[var(--kn-text-muted)]">共有された写真はありません</p>
                     )}
                   </section>
-                  <section className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-3">
+                  <section className="p-3.5 rounded-[var(--kn-radius-card)] border-0 shadow-none bg-[var(--kn-surface)] space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-[14px] font-bold text-[var(--kn-text-primary)]">今後の日程</h3>
                       <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
@@ -411,16 +412,16 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                     {(activeRoom.schedules ?? []).filter((schedule: any) => schedule.status === 'open').length ? (
                       <div className="space-y-2">
                         {(activeRoom.schedules ?? []).filter((schedule: any) => schedule.status === 'open').slice(0, 2).map((schedule: any) => (
-                          <div key={schedule.id} className="rounded-xl bg-[var(--kn-surface-subtle)] p-2.5 min-w-0">
+                          <div key={schedule.id} className="rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface-subtle)] p-2.5 min-w-0">
                             <div className="truncate text-[12px] font-semibold text-[var(--kn-text-primary)]">{schedule.title}</div>
-                            <div className="truncate text-[11px] text-[var(--kn-text-muted)]">{schedule.dateMonth}{schedule.dateDay}日({schedule.dateWeekday}) · {schedule.timeLabel}</div>
+                            <div className="truncate font-num tabular-nums text-[11px] text-[var(--kn-text-muted)]">{schedule.dateMonth}{schedule.dateDay}日({schedule.dateWeekday}) · {schedule.timeLabel}</div>
                           </div>
                         ))}
                       </div>
                     ) : <p className="py-1 text-center text-[12px] text-[var(--kn-text-muted)]">今後の日程はありません</p>}
-                    <button type="button" disabled={!activeRoom.joined || isGroupAutoArchived(activeRoom)} onClick={() => { setToolSchTitle(''); setToolSchLoc(''); setChatDrawerOpen(false); setChatToolModal('schedule'); }} className="w-full rounded-xl bg-[#191F28] px-3 py-3 text-[13px] font-bold text-white disabled:opacity-50">＋ 日程を作成</button>
+                    <button type="button" disabled={!activeRoom.joined || isGroupAutoArchived(activeRoom)} onClick={() => { setToolSchTitle(''); setToolSchLoc(''); setChatDrawerOpen(false); setChatToolModal('schedule'); }} className="w-full min-h-[44px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] px-3 py-3 text-[13px] font-bold text-[var(--kn-text-primary)] transition-colors kn-press smooth-tap disabled:opacity-50">＋ 日程を作成</button>
                   </section>
-                  <section className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-3">
+                  <section className="p-3.5 rounded-[var(--kn-radius-card)] border-0 shadow-none bg-[var(--kn-surface)] space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-[14px] font-bold text-[var(--kn-text-primary)]">進行中の投票</h3>
                       <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
@@ -428,24 +429,24 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                     {(activeRoom.polls ?? []).filter((poll: any) => !poll.closed).length ? (
                       <div className="space-y-2">
                         {(activeRoom.polls ?? []).filter((poll: any) => !poll.closed).slice(0, 2).map((poll: any) => (
-                          <div key={poll.id} className="rounded-xl bg-[var(--kn-surface-subtle)] p-2.5 min-w-0 text-[12px] font-semibold text-[var(--kn-text-primary)] break-words">{poll.question}</div>
+                          <div key={poll.id} className="rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface-subtle)] p-2.5 min-w-0 text-[12px] font-semibold text-[var(--kn-text-primary)] break-words">{poll.question}</div>
                         ))}
                       </div>
                     ) : <p className="py-1 text-center text-[12px] text-[var(--kn-text-muted)]">進行中の投票はありません</p>}
-                    <button type="button" disabled={!activeRoom.joined || isGroupAutoArchived(activeRoom)} onClick={() => { setToolPollQ(''); setToolPollOpts(['', '', '']); setChatDrawerOpen(false); setChatToolModal('poll'); }} className="w-full rounded-xl bg-[#191F28] px-3 py-3 text-[13px] font-bold text-white disabled:opacity-50">＋ 投票を作成</button>
+                    <button type="button" disabled={!activeRoom.joined || isGroupAutoArchived(activeRoom)} onClick={() => { setToolPollQ(''); setToolPollOpts(['', '', '']); setChatDrawerOpen(false); setChatToolModal('poll'); }} className="w-full min-h-[44px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] px-3 py-3 text-[13px] font-bold text-[var(--kn-text-primary)] transition-colors kn-press smooth-tap disabled:opacity-50">＋ 投票を作成</button>
                   </section>
-                  <div ref={chatDrawerSettingsRef} className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2">
+                  <div ref={chatDrawerSettingsRef} className="p-3.5 rounded-[var(--kn-radius-card)] border-0 shadow-none bg-[var(--kn-surface)] space-y-2">
                     <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">トーク設定</div>
                     <button
                       type="button"
                       role="switch"
                       aria-checked={!mutedGroupRoomIds.includes(activeRoom.id)}
                       onClick={() => toggleGroupMute(activeRoom.id)}
-                      className="w-full py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap"
+                      className="w-full min-h-[44px] py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between kn-press smooth-tap"
                     >
                       <span>通知設定</span>
-                      <span className={`w-[44px] h-[26px] rounded-full p-[2px] flex items-center transition-colors shrink-0 ${mutedGroupRoomIds.includes(activeRoom.id) ? 'bg-[#E5E8EB]' : 'bg-[#03B26C]'}`}>
-                        <span className={`w-[22px] h-[22px] rounded-full bg-white transition-transform ${mutedGroupRoomIds.includes(activeRoom.id) ? 'translate-x-0' : 'translate-x-[18px]'}`} />
+                      <span className={`w-[44px] h-[26px] rounded-full p-[2px] flex items-center transition-colors shrink-0 ${mutedGroupRoomIds.includes(activeRoom.id) ? 'bg-[var(--kn-surface-hover)]' : 'bg-[var(--kn-switch-on)]'}`}>
+                        <span className={`w-[22px] h-[22px] rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] transition-transform ${mutedGroupRoomIds.includes(activeRoom.id) ? 'translate-x-0' : 'translate-x-[18px]'}`} />
                       </span>
                     </button>
                     <button
@@ -453,11 +454,11 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                       role="switch"
                       aria-checked={pinnedGroupRoomIds.includes(activeRoom.id)}
                       onClick={() => toggleGroupPin(activeRoom.id)}
-                      className="w-full py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap"
+                      className="w-full min-h-[44px] py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between kn-press smooth-tap"
                     >
                       <span>ピン留め</span>
-                      <span className={`w-[44px] h-[26px] rounded-full p-[2px] flex items-center transition-colors shrink-0 ${pinnedGroupRoomIds.includes(activeRoom.id) ? 'bg-[#03B26C]' : 'bg-[#E5E8EB]'}`}>
-                        <span className={`w-[22px] h-[22px] rounded-full bg-white transition-transform ${pinnedGroupRoomIds.includes(activeRoom.id) ? 'translate-x-[18px]' : 'translate-x-0'}`} />
+                      <span className={`w-[44px] h-[26px] rounded-full p-[2px] flex items-center transition-colors shrink-0 ${pinnedGroupRoomIds.includes(activeRoom.id) ? 'bg-[var(--kn-switch-on)]' : 'bg-[var(--kn-surface-hover)]'}`}>
+                        <span className={`w-[22px] h-[22px] rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] transition-transform ${pinnedGroupRoomIds.includes(activeRoom.id) ? 'translate-x-[18px]' : 'translate-x-0'}`} />
                       </span>
                     </button>
                     {activeRoom.joined && !isGroupAutoArchived(activeRoom) && onShareToFeed && (
@@ -468,7 +469,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                           setActiveRoomId(null);
                           onShareToFeed(activeRoom);
                         }}
-                        className="w-full py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap"
+                        className="w-full min-h-[44px] py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between kn-press smooth-tap"
                       >
                         <span className="inline-flex items-center gap-2">
                           <span>フィードに共有</span>
@@ -482,12 +483,12 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                         setChatDrawerOpen(false);
                         requestShareGroupInvite(activeRoom);
                       }}
-                      className="w-full py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap"
+                      className="w-full min-h-[44px] py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between kn-press smooth-tap"
                     >
                       <span>友だちに共有</span><AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
                     </button>
                     <WallpaperChoices scope={wallpaperScope} room={activeRoom.id} value={activeRoomWallpaper} change={setActiveRoomWallpaper} toast={onToast} />
-                    <button type="button" onClick={() => roomWallpaperInputRef.current?.click()} className="w-full py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap">
+                    <button type="button" onClick={() => roomWallpaperInputRef.current?.click()} className="w-full min-h-[44px] py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between kn-press smooth-tap">
                       <span>トーク背景を変更</span>
                       <span className="flex items-center gap-1 text-[12px] font-medium text-[var(--kn-text-secondary)]">{backgroundName(activeRoomWallpaper)}<AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" /></span>
                     </button>
@@ -498,7 +499,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                           if (!saveChatWallpaper(wallpaperScope, activeRoom.id, null)) { onToast?.('背景を保存できませんでした'); return; }
                           setActiveRoomWallpaper(null);
                         }}
-                        className="w-full py-2 text-left text-[12px] font-semibold text-[var(--kn-text-secondary)] smooth-tap"
+                        className="w-full min-h-[36px] py-2 text-left text-[12px] font-semibold text-[var(--kn-text-secondary)] kn-press smooth-tap"
                       >
                         背景をデフォルトに戻す
                       </button>
@@ -510,14 +511,14 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                           setChatDrawerOpen(false);
                           setManagerRoomId(activeRoom.id);
                         }}
-                        className="w-full py-3.5 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between smooth-tap"
+                        className="w-full min-h-[44px] py-3.5 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between kn-press smooth-tap"
                       >
                         <span className="inline-flex items-center gap-2">
                           <span>マネージャー管理</span>
                         </span>
                         <span className="inline-flex items-center gap-2">
                           {(activeRoom.pendingRequests?.length ?? 0) > 0 && (
-                            <span className="px-2 py-0.5 kn-tag bg-[var(--kn-status-danger)] text-white font-num">
+                            <span className="px-2 py-0.5 kn-tag bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] font-num tabular-nums">
                               申請 {activeRoom.pendingRequests?.length}
                             </span>
                           )}
@@ -528,7 +529,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                   </div>
 
                   {/* Quick Shortcuts Grid — Always Even 2-Col Pairs */}
-                  <div className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2">
+                  <div className="p-3.5 rounded-[var(--kn-radius-card)] border-0 shadow-none bg-[var(--kn-surface)] space-y-2">
                     <div className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">ショートカット</div>
                     <input
                       ref={roomWallpaperInputRef}
@@ -567,7 +568,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                             type="button"
                             disabled={Boolean(activeRoom.ratedByMe)}
                             onClick={() => setShowMannerPicker((v: any) => !v)}
-                            className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] disabled:opacity-45 text-left flex items-center justify-between transition smooth-tap"
+                            className="min-h-[40px] px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] disabled:opacity-45 text-left flex items-center justify-between transition kn-press smooth-tap"
                           >
                             <span className="truncate">{activeRoom.ratedByMe ? 'マナー評価済' : 'マナー評価'}</span>
                             <AppIcon name="star" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] shrink-0" />
@@ -578,7 +579,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                         tileButtons.push(
                           <label
                             key="cover"
-                            className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] cursor-pointer flex items-center justify-between transition smooth-tap"
+                            className="min-h-[40px] px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] cursor-pointer flex items-center justify-between transition kn-press smooth-tap"
                           >
                             <span className="truncate">{roomCoverUploading ? '変更中...' : '代表画像を変更'}</span>
                             <AppIcon name="camera" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] shrink-0" />
@@ -605,7 +606,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                               setChatDrawerOpen(false);
                               setChatSearchOpen(true);
                             }}
-                            className="px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] text-left flex items-center justify-between transition smooth-tap"
+                            className="min-h-[40px] px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] text-left flex items-center justify-between transition kn-press smooth-tap"
                           >
                             <span className="truncate">トーク内検索</span>
                             <AppIcon name="search" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] shrink-0" />
@@ -622,7 +623,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                             key={opt.id}
                             type="button"
                             onClick={() => handleRateManner(activeRoom.id, opt.id)}
-                            className={`px-3 py-1.5 kn-control text-[12px] font-semibold transition ${
+                            className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold transition kn-press smooth-tap ${
                               opt.positive
                                 ? 'bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
                                 : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
@@ -663,14 +664,14 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                     const expanded = expandedChatParticipantsRoomId === activeRoom.id;
                     const visibleParticipants = expanded ? chatParticipants : chatParticipants.slice(0, 6);
                     return (
-                      <section className="p-3.5 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)] space-y-2.5" aria-label="参加メンバー">
+                      <section className="p-3.5 rounded-[var(--kn-radius-card)] border-0 shadow-none bg-[var(--kn-surface)] space-y-2.5" aria-label="参加メンバー">
                         <div className="flex items-center justify-between">
-                          <span className="text-[12px] font-semibold text-[var(--kn-text-primary)]">メンバー <span className="tabular-nums">{chatParticipants.length}</span></span>
+                          <span className="text-[12px] font-semibold text-[var(--kn-text-primary)]">メンバー <span className="font-num tabular-nums">{chatParticipants.length}</span></span>
                           {isClubManager(activeRoom) && (
-                            <span className="inline-flex items-center rounded-[5px] bg-brand px-2 py-0.5 text-[11px] font-bold text-white">管理者</span>
+                            <span className="inline-flex items-center rounded-[5px] bg-[var(--kn-brand)] px-2 py-0.5 text-[11px] font-bold text-[var(--kn-brand-ink)]">管理者</span>
                           )}
                         </div>
-                        <div className="divide-y divide-[var(--kn-bg)] rounded-[18px] bg-[var(--kn-surface)] overflow-hidden px-1">
+                        <div className="divide-y divide-[var(--kn-bg)] rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] overflow-hidden px-1">
                           {visibleParticipants.map((member) => {
                             const isSelf = selfAliases.has(member.name) || member.name === roomMyName || Boolean(remoteUserId && member.id === remoteUserId);
                             const avatar = isSelf
@@ -694,14 +695,14 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                                     onOpenMemberProfile(member.id, member.name);
                                   }
                                 }}
-                                className="w-full flex items-center gap-2.5 px-2.5 py-2.5 text-left hover:bg-[var(--kn-surface-subtle)] disabled:hover:bg-transparent transition-colors"
+                                className="w-full flex items-center gap-2.5 px-2.5 py-2.5 text-left hover:bg-[var(--kn-surface-subtle)] disabled:hover:bg-transparent transition-colors kn-press"
                               >
                                 <UserAvatar doodleIdx={avatar.doodleIdx} customPhotoUrl={member.avatarUrl ?? avatar.photoUrl} sizeClass="w-9 h-9" />
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-1.5">
-                                    <span className="truncate text-[13px] font-bold text-ink-primary">{isSelf ? roomMyName : member.name}</span>
-                                    {isSelf && <span className="shrink-0 kn-tag bg-[#FFFFFF] px-1.5 py-0.5 text-[var(--kn-text-secondary)]">自分</span>}
-                                    {member.role === 'manager' && <span className="inline-flex items-center rounded-[5px] bg-brand px-2 py-0.5 text-[11px] font-bold text-white shrink-0">マネージャー</span>}
+                                    <span className="truncate text-[13px] font-bold text-[var(--kn-text-primary)]">{isSelf ? roomMyName : member.name}</span>
+                                    {isSelf && <span className="shrink-0 kn-tag bg-[var(--kn-surface-subtle)] px-1.5 py-0.5 text-[var(--kn-text-secondary)]">自分</span>}
+                                    {member.role === 'manager' && <span className="inline-flex items-center rounded-[5px] bg-[var(--kn-brand)] px-2 py-0.5 text-[11px] font-bold text-[var(--kn-brand-ink)] shrink-0">マネージャー</span>}
                                     {member.role === 'sub_manager' && <span className="inline-flex items-center rounded-[5px] kn-chat-sub-manager px-2 py-0.5 text-[11px] font-bold shrink-0">副マネージャー</span>}
                                   </div>
                                   <div className="truncate text-[11px] text-[var(--kn-text-muted)]">{member.campusMeta}</div>
@@ -715,7 +716,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                             type="button"
                             aria-expanded={expanded}
                             onClick={() => setExpandedChatParticipantsRoomId(expanded ? null : activeRoom.id)}
-                            className="w-full py-1 text-[12px] font-semibold text-[var(--kn-text-muted)] smooth-tap"
+                            className="w-full min-h-[36px] py-1.5 text-[12px] font-semibold text-[var(--kn-text-muted)] kn-press smooth-tap"
                           >
                             {expanded ? '閉じる' : 'メンバーをすべて表示'}
                           </button>
@@ -726,7 +727,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                 </div>
 
                 {activeRoom.joined && (
-                  <div className="p-3 shrink-0 mx-3 mb-3 rounded-[18px] border-0 shadow-none bg-[var(--kn-surface)]">
+                  <div className="p-3 shrink-0 mx-3 mb-3 rounded-[var(--kn-radius-card)] border-0 shadow-none bg-[var(--kn-surface)]">
                     <button
                       type="button"
                       disabled={saving}
@@ -743,7 +744,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                           },
                         });
                       }}
-                      className="w-full py-3 rounded-[12px] text-[13px] font-bold text-[#D22030] hover:bg-[#FFEEEE] transition smooth-tap"
+                      className="w-full min-h-[44px] py-3 rounded-[var(--kn-radius-xs)] text-[13px] font-bold text-[var(--kn-status-danger)] hover:bg-[var(--kn-badge-pink-bg)] transition kn-press smooth-tap"
                     >
                       グループから退出
                     </button>
@@ -757,7 +758,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
               <div ref={chatToolSheet.overlayRef} className={getExpandableSheetOverlayClass(chatToolSheet.isFullscreen, 'z-30')}>
                 <div
                   onClick={chatToolSheet.animateClose}
-                  className="absolute inset-0 bg-black/40 anim-fade"
+                  className="absolute inset-0 kn-overlay-scrim anim-fade"
                 />
                 <div
                   ref={chatToolSheet.sheetRef}
@@ -786,7 +787,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                         type="button"
                         aria-label="閉じる"
                         onClick={chatToolSheet.animateClose}
-                        className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
+                        className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
                       >
                         <AppIcon name="close" className="w-4 h-4" />
                       </button>
@@ -838,7 +839,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                           );
                           setChatToolModal(null);
                         }}
-                        className="mt-auto shrink-0 w-full h-[50px] rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold disabled:bg-[var(--kn-surface-subtle)] disabled:text-[var(--kn-text-muted)] smooth-tap"
+                        className="mt-auto shrink-0 w-full h-[50px] rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold disabled:bg-[var(--kn-surface-subtle)] disabled:text-[var(--kn-text-muted)] kn-press smooth-tap"
                       >
                         トークに投稿して募集する
                       </button>
@@ -878,7 +879,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                           <button
                             type="button"
                             onClick={() => setToolPollOpts((prev: any) => [...prev, ''])}
-                            className="text-[12px] font-bold text-[var(--kn-text-primary)] hover:underline px-1"
+                            className="min-h-[36px] inline-flex items-center px-2 rounded-lg text-[12px] font-bold text-[var(--kn-link)] hover:bg-[var(--kn-surface-subtle)] kn-press smooth-tap"
                           >
                             ＋ 選択肢を追加
                           </button>
@@ -891,7 +892,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                           handleCreatePoll(activeRoom, toolPollQ, toolPollOpts);
                           setChatToolModal(null);
                         }}
-                        className="mt-auto shrink-0 w-full h-[50px] rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-40 smooth-tap"
+                        className="mt-auto shrink-0 w-full h-[50px] rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-40 kn-press smooth-tap"
                       >
                         投票をトークに送信
                       </button>
@@ -928,7 +929,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                             });
                             setChatToolModal(null);
                           }}
-                          className="mt-auto shrink-0 w-full h-[50px] rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold smooth-tap"
+                          className="mt-auto shrink-0 w-full h-[50px] rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold kn-press smooth-tap"
                         >
                           お知らせを固定保存する
                         </button>
@@ -941,7 +942,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                         <button
                           type="button"
                           onClick={() => setChatToolModal(null)}
-                          className="w-full py-2.5 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
+                          className="w-full min-h-[44px] py-2.5 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold kn-press smooth-tap"
                         >
                           閉じる
                         </button>

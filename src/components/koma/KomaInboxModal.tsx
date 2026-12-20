@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { AppIcon } from '@/components/AppIcon';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { ModalPortal } from '@/components/ModalPortal';
 import { TossActionPopup } from '@/components/TossActionPopup';
 import { useCommunitySwipe } from './useCommunitySwipe';
@@ -283,10 +284,26 @@ export function KomaInboxModal({
             >
           {renderChrome(onCloseInbox, 'header')}
           {searchOpen && (
-            <div className="mx-4 flex items-center gap-1 pb-2">
-              <button type="button" aria-label="戻る" title="検索を閉じる" onClick={onCloseSearch} className="kn-press w-[44px] h-[44px]">←</button>
-              <input name="komanavi-inbox-search" autoComplete="off" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} aria-label="トーク検索"
-                placeholder="名前・メッセージを検索" className="min-w-0 flex-1 bg-[var(--kn-surface)] rounded-2xl px-3 min-h-[44px] text-base" />
+            <div className="mx-4 flex items-center gap-1.5 pb-2">
+              <button
+                type="button"
+                aria-label="戻る"
+                title="検索を閉じる"
+                onClick={onCloseSearch}
+                className="kn-press smooth-tap w-11 h-11 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center shrink-0"
+              >
+                <AppIcon name="chevronLeft" className="w-5 h-5" />
+              </button>
+              <input
+                name="komanavi-inbox-search"
+                autoComplete="off"
+                autoFocus
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                aria-label="トーク検索"
+                placeholder="名前・メッセージを検索"
+                className="min-w-0 flex-1 bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:bg-[var(--kn-surface)] focus:ring-[1.5px] focus:ring-[var(--kn-border-focus)] outline-none rounded-[var(--kn-radius-sm)] px-3.5 min-h-[44px] text-[14px] transition-colors"
+              />
             </div>
           )}
           <div className="px-3.5 pb-2.5 bg-[var(--kn-surface)] shrink-0">
@@ -295,13 +312,13 @@ export function KomaInboxModal({
                 type="button"
                 aria-pressed={activeTab === 'threads'}
                 onClick={() => switchInboxTab('threads')}
-                className={`min-h-[40px] px-1 rounded-full text-[12px] whitespace-nowrap tracking-tight font-semibold transition-colors inline-flex items-center justify-center gap-1 smooth-tap ${
+                className={`min-h-[40px] px-1 rounded-full text-[12px] whitespace-nowrap tracking-tight font-semibold transition-colors inline-flex items-center justify-center gap-1 kn-press smooth-tap ${
                   activeTab === 'threads'
                     ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                     : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
-                <span>トーク ({combinedTalkItems.length})</span>
+                <span className="font-num tabular-nums">トーク ({combinedTalkItems.length})</span>
                 {hasUnreadThreads && (
                   <span className="w-2 h-2 rounded-full bg-[#F04452]" aria-label="未読トークあり" />
                 )}
@@ -310,7 +327,7 @@ export function KomaInboxModal({
                 type="button"
                 aria-pressed={activeTab === 'requests'}
                 onClick={() => switchInboxTab('requests')}
-                className={`min-h-[40px] px-1 rounded-full text-[12px] whitespace-nowrap tracking-tight font-semibold transition-colors inline-flex items-center justify-center gap-1 smooth-tap ${
+                className={`min-h-[40px] px-1 rounded-full text-[12px] whitespace-nowrap tracking-tight font-semibold transition-colors inline-flex items-center justify-center gap-1 kn-press smooth-tap ${
                   activeTab === 'requests'
                     ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                     : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -345,10 +362,14 @@ export function KomaInboxModal({
               )}
 
               {incomingRequests.length === 0 ? (
-                <div className="py-14 px-4 text-center kn-section-card" role="status">
-                  <AppIcon name={term ? 'search' : 'mail'} className="w-8 h-8 mx-auto mb-4 text-[var(--kn-text-muted)]" />
-                  <div className="kn-title">{term ? '一致するリクエストはありません' : '新しいリクエストはありません'}</div>
-                  {term && <p className="kn-sub mt-1.5">別のキーワードで検索してください</p>}
+                <div role="status">
+                  <EmptyStateCard
+                    borderless
+                    icon={term ? 'search' : 'mail'}
+                    title={term ? '一致するリクエストはありません' : '新しいリクエストはありません'}
+                    description={term ? '別のキーワードで検索してください' : '新しいトークリクエストが届くとここに表示されます'}
+                    className="py-14"
+                  />
                 </div>
               ) : (
                 incomingRequests.map((req) => (
@@ -363,7 +384,7 @@ export function KomaInboxModal({
                           setOpenMenuReqId(null);
                           onInspectProfile?.(req.profile);
                         }}
-                        className="flex items-center gap-3 min-w-0 flex-1 text-left smooth-tap"
+                        className="flex items-center gap-3 min-w-0 flex-1 text-left kn-press smooth-tap"
                       >
                         <KomaPhotoAvatar
                           photo={getKomaAccountAvatarPhoto(req.profile)}
@@ -387,7 +408,7 @@ export function KomaInboxModal({
                             通報済
                           </span>
                         )}
-                        <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
+                        <span className="font-num tabular-nums text-[11px] text-[var(--kn-text-muted)]">
                           {formatNoticeRelativeDate(req.createdAtIso || req.receivedAt, { now: chatNowMs })}
                         </span>
                         <button
@@ -398,7 +419,7 @@ export function KomaInboxModal({
                             e.stopPropagation();
                             setOpenMenuReqId((prev) => (prev === req.id ? null : req.id));
                           }}
-                          className="w-7 h-7 rounded-full hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center text-[#8B95A1] text-xs font-bold smooth-tap"
+                          className="w-9 h-9 rounded-full hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center text-[var(--kn-text-muted)] text-xs font-bold shrink-0 kn-press smooth-tap"
                         >
                           •••
                         </button>
@@ -419,7 +440,7 @@ export function KomaInboxModal({
                             void hapticLight();
                             onDeclineRequest?.(req);
                           }}
-                          className="px-5 h-[44px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[13px] font-semibold text-[var(--kn-text-secondary)] whitespace-nowrap transition-colors smooth-tap"
+                          className="px-5 h-[44px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[13px] font-semibold text-[var(--kn-text-secondary)] whitespace-nowrap transition-colors kn-press smooth-tap"
                         >
                           辞退
                         </button>
@@ -429,7 +450,7 @@ export function KomaInboxModal({
                             void hapticLight();
                             onAcceptRequest?.(req);
                           }}
-                          className="flex-1 h-[44px] px-4 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold whitespace-nowrap transition-colors smooth-tap"
+                          className="flex-1 h-[44px] px-4 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold whitespace-nowrap transition-colors kn-press smooth-tap"
                         >
                           承認してトーク
                         </button>
@@ -447,17 +468,31 @@ export function KomaInboxModal({
               className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-[var(--kn-surface)] overscroll-y-contain touch-pan-y"
             >
               <div className="min-h-full px-3.5 pt-1 pb-[calc(7rem+var(--sab))]">
-                <div className="kn-section-card py-16 px-6 text-center space-y-3 text-[13px] text-[var(--kn-text-secondary)]">
-                  <div className="font-semibold text-[var(--kn-text-primary)]">まだトークはありません</div>
-                  {incomingRequests.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => switchInboxTab('requests')}
-                      className="px-4 py-2.5 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[13px] font-bold smooth-tap"
-                    >
-                      受信リクエストを確認
-                    </button>
-                  )}
+                <div role="status">
+                  <EmptyStateCard
+                    borderless
+                    icon={term ? 'search' : 'messageOutline'}
+                    title={term ? '一致するトークはありません' : 'まだトークはありません'}
+                    description={
+                      term
+                        ? '別のキーワードで検索してください'
+                        : incomingRequests.length > 0
+                          ? '届いているトークリクエストを承認するとトークを始められます'
+                          : '気になる相手の投稿やグループからトークを始めてみましょう'
+                    }
+                    action={
+                      incomingRequests.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => switchInboxTab('requests')}
+                          className="min-h-[40px] px-5 py-2 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold whitespace-nowrap kn-press smooth-tap"
+                        >
+                          受信リクエストを確認
+                        </button>
+                      ) : undefined
+                    }
+                    className="py-14"
+                  />
                 </div>
               </div>
             </div>
@@ -525,7 +560,7 @@ export function KomaInboxModal({
                             <span className="text-[15px] font-semibold text-[var(--kn-text-primary)] truncate max-w-full">
                               {room.title}
                             </span>
-                            <span className="font-num text-[12px] font-semibold text-[var(--kn-text-muted)] shrink-0">
+                            <span className="font-num tabular-nums text-[12px] font-semibold text-[var(--kn-text-muted)] shrink-0">
                               {Math.max(room.memberNames.length, room.members?.length ?? 0, room.joined ? 1 : 0)}
                             </span>
                             <span className="px-2 py-0.5 kn-tag crayon-green-badge shrink-0 whitespace-nowrap">
@@ -549,7 +584,7 @@ export function KomaInboxModal({
                               </span>
                             )}
                           </div>
-                          <span className="font-num text-[11px] font-normal shrink-0 pt-0.5 text-[var(--kn-text-muted)]">
+                          <span className="font-num tabular-nums text-[11px] font-normal shrink-0 pt-0.5 text-[var(--kn-text-muted)]">
                             {last ? formatNoticeRelativeDate(last.createdAtIso ?? last.time, { now: chatNowMs }) : room.category}
                           </span>
                         </div>
@@ -610,7 +645,7 @@ export function KomaInboxModal({
                     className="kn-inbox-row px-4 py-4 flex items-center gap-3.5 cursor-pointer hover:bg-[var(--kn-surface-subtle)] transition-colors select-none"
                   >
                     {kth.peerWithdrawn ? (
-                      <div className="w-12 h-12 rounded-full bg-[#E5E8EB] text-[#8B95A1] flex items-center justify-center shrink-0">
+                      <div className="w-12 h-12 rounded-full bg-[var(--kn-surface-hover)] text-[var(--kn-text-muted)] flex items-center justify-center shrink-0">
                         <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
                           <circle cx="12" cy="7" r="4" />
@@ -650,7 +685,7 @@ export function KomaInboxModal({
                             </span>
                           )}
                         </div>
-                        <span className="font-num text-[11px] font-normal shrink-0 text-[var(--kn-text-muted)]">
+                        <span className="font-num tabular-nums text-[11px] font-normal shrink-0 text-[var(--kn-text-muted)]">
                           {formatNoticeRelativeDate(last?.createdAtIso ?? last?.time ?? kth.time, { now: chatNowMs })}
                         </span>
                       </div>
