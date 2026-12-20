@@ -251,7 +251,8 @@ test('5. Client services fix official_accounts table typo, course_status sync, R
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   assert.ok(pageSrc.includes('localAlertedRefsRef') && pageSrc.includes('persistedAlertRefsRef'));
 
-  const msgChapter = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
+  const msgChapter = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8') +
+    fs.readFileSync(path.join(repoRoot, 'src/components/chat/MessagesThreadModal.tsx'), 'utf8');
   assert.ok(msgChapter.includes('onApplyNoticeToTimetable={'));
 
   const richChat = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatMessageItem.tsx'), 'utf8');

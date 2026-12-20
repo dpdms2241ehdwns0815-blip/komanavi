@@ -101,7 +101,8 @@ test('Chat scroll, camera capture, and anti-flicker contracts hold across DM and
   assert.ok(previewHookSrc.includes('openPreferredCameraStream'));
   assert.equal(/ref=\{tgNativeCamInputRef\}[^>]*CHAT_VISUAL_MEDIA_ACCEPT/.test(richChatSrc), false);
   assert.equal(/ref=\{nativeCamInputRef\}[^>]*CHAT_VISUAL_MEDIA_ACCEPT/.test(tutorSheetSrc), false);
-  const messagesSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
+  const messagesSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8') +
+    fs.readFileSync(path.join(repoRoot, 'src/components/chat/MessagesThreadModal.tsx'), 'utf8');
   assert.ok(messagesSrc.includes('onToast={props.onToast}'));
 
   // Keyboard resize scroll must NEVER hijack when user scrolled up

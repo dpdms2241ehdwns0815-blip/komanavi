@@ -367,7 +367,8 @@ test('KakaoTalk chat parity: 6-photo bundled envelope stays <=490 chars, single 
   const uploadBubbleSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/ChatUploadingPhotoBubble.tsx'), 'utf8');
   const richChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
   const richChatComposerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/RichChatComposer.tsx'), 'utf8');
-  const messagesSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
+  const messagesSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8') +
+    fs.readFileSync(path.join(repoRoot, 'src/components/chat/MessagesThreadModal.tsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.join(repoRoot, 'src/app/page.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
 
   assert.ok(uploadBubbleSrc.includes('previewUrls?: string[]'));

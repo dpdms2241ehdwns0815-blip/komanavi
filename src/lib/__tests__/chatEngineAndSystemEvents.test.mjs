@@ -257,7 +257,8 @@ test('chat message search normalizes NFKC width/case across rooms and preserves 
 
   // Contracts: image/video load capture & user-gesture-gated bottom pinning + MessagesChapter jump wiring
   const richSrc = fs.readFileSync(path.join(repoRoot, 'src/components/RichChatThreadView.tsx'), 'utf8');
-  const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8');
+  const msgSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MessagesChapter.tsx'), 'utf8') +
+    fs.readFileSync(path.join(repoRoot, 'src/components/chat/MessagesThreadModal.tsx'), 'utf8');
   assert.ok(richSrc.includes('entryPinToBottomRef'));
   assert.ok(richSrc.includes('lastUserScrollGestureAtRef'));
   assert.ok(richSrc.includes('onLoadCapture={() => {'));
