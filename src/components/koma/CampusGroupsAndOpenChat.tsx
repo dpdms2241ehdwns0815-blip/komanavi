@@ -8,6 +8,7 @@ import { CampusGroupDetailModal } from './CampusGroupDetailModal';
 import { CampusGroupCreateModal } from './CampusGroupCreateModal';
 import { CampusGroupChatRoomView } from './CampusGroupChatRoomView';
 import { createCampusGroupCreationHandlers, GROUP_DEFAULT_COVER } from './campusGroupCreationHandlers';
+import { useCampusGroupDataLifecycle, type RemoteGroupMessagesSetter } from './useCampusGroupDataLifecycle';
 import { OpenChatComposer as OpenChatComposerContent } from './OpenChatComposer';
 import type { ChatLightboxItem } from '@/components/chat/ChatPhotoLightbox';
 import { useCampusGroupRoom } from '@/hooks/useCampusGroupRoom';
@@ -45,8 +46,8 @@ import { GROUP_FILTERS, type GroupFilter, buildDefaultCampusGroups, isDemoCampus
 import { loadChatWallpaper } from '@/lib/chatWallpaper';
 import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
 import type { KomaProfile, UniversityName } from '@/types/komanavi';
-import { campusGroupError, fetchCampusGroupMessages, fetchCampusGroups, updateCampusGroup } from '@/lib/campusGroupService';
-import { loadCachedGroupRooms, mergeCachedMessageList, readCachedGroupMessagesSync, readCachedGroupRoomsSync, saveCachedGroupMessages, saveCachedGroupRooms } from '@/lib/localChatStore';
+import { campusGroupError, fetchCampusGroups, updateCampusGroup } from '@/lib/campusGroupService';
+import { readCachedGroupRoomsSync } from '@/lib/localChatStore';
 import { supabase } from '@/lib/supabase';
 import { hapticLight } from '@/lib/haptics';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
@@ -520,261 +521,49 @@ export function CampusGroupsAndOpenChat({
     onConfirm: () => void;
   } | null>(null);
 
-  useEffect(() => {
-    if (practice) return;
-    const stored = loadCampusGroups(uni, canUseLocalDemoGroups);
-    if (canUseLocalDemoGroups) {
-      setLocalGroups(mergeQaDemoById(stored, buildDefaultCampusGroups(uni)));
-    } else {
-      setLocalGroups(stored.filter((group) => !isDemoCampusGroupId(group.id) && (group.joined || group.isHost)));
-    }
-  }, [canUseLocalDemoGroups, practice, uni]);
-
-  useEffect(() => {
-    if (!canUseLocalDemoGroups || practice || typeof window === 'undefined') return;
-    const timers: number[] = [];
-    const onGroupPulse = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ stepSeed?: number }>).detail;
-      const stepSeed = typeof detail?.stepSeed === 'number' ? detail.stepSeed : Math.floor(Math.random() * 100);
-      setLocalGroups((prev) => {
-        const candidates = prev.filter((g) => !isRemoteGroupUuid(g.id) && !g.archived);
-        if (candidates.length === 0) return prev;
-        const picked =
-          (activeRoomId ? candidates.find((g) => g.id === activeRoomId) : null) ??
-          candidates[stepSeed % candidates.length];
-        const roomMembers =
-          picked.members && picked.members.length > 0
-            ? picked.members.map((m) => ({ name: m.name, campusMeta: m.campusMeta }))
-            : picked.memberNames.map((n) => ({ name: n.replace(/（.*$/, '').trim(), campusMeta: '在学生' }));
-        const lastSender = picked.messages[picked.messages.length - 1]?.senderName;
-        const sim = pickQaGroupPulseMessage(picked.title, roomMembers, stepSeed, lastSender ? [lastSender] : []);
-        const senderLabel = sim.senderName || 'はるか';
-        if (picked.id === activeRoomId) {
-          setQaTypingGroupPeers((tPrev) => ({ ...tPrev, [picked.id]: senderLabel }));
-          const typingMs = computeTypingDelayMs(sim.text);
-          const deliverTimer = window.setTimeout(() => {
-            setQaTypingGroupPeers((tPrev) => {
-              const next = { ...tPrev };
-              delete next[picked.id];
-              return next;
-            });
-            setLocalGroups((latest) => {
-              const updated = latest.map((g) =>
-                g.id === picked.id
-                  ? {
-                      ...g,
-                      messages: [
-                        ...g.messages,
-                        {
-                          id: `msg_qa_pulse_${Date.now()}`,
-                          senderName: senderLabel,
-                          senderMeta: sim.senderMeta || '在学生',
-                          text: sim.text,
-                          time: 'たった今',
-                          createdAtIso: new Date().toISOString(),
-                        },
-                      ],
-                    }
-                  : g
-              );
-              saveCampusGroups(uni, updated, canUseLocalDemoGroups);
-              return updated;
-            });
-          }, typingMs);
-          timers.push(deliverTimer);
-          return prev;
-        }
-        const updated = prev.map((g) =>
-          g.id === picked.id
-            ? {
-                ...g,
-                messages: [
-                  ...g.messages,
-                  {
-                    id: `msg_qa_pulse_${Date.now()}`,
-                    senderName: senderLabel,
-                    senderMeta: sim.senderMeta || '在学生',
-                    text: sim.text,
-                    time: 'たった今',
-                    createdAtIso: new Date().toISOString(),
-                  },
-                ],
-              }
-            : g
-        );
-        saveCampusGroups(uni, updated, canUseLocalDemoGroups);
-        return updated;
-      });
-    };
-    window.addEventListener('komanavi-qa-group-pulse', onGroupPulse as EventListener);
-    return () => {
-      window.removeEventListener('komanavi-qa-group-pulse', onGroupPulse as EventListener);
-      timers.forEach((t) => window.clearTimeout(t));
-    };
-  }, [activeRoomId, canUseLocalDemoGroups, practice, uni]);
-
-  const manualRefreshGroups = async () => {
-    if (!readRemoteUserId) {
-      if (!practice) {
-        const stored = loadCampusGroups(uni, canUseLocalDemoGroups);
-        if (canUseLocalDemoGroups) {
-          setLocalGroups(mergeQaDemoById(stored, buildDefaultCampusGroups(uni)));
-        } else {
-          setLocalGroups(stored.filter((group) => !isDemoCampusGroupId(group.id) && (group.joined || group.isHost)));
-        }
-      }
-      return;
-    }
-    const controller = new AbortController();
-    try {
-      const incoming = await fetchCampusGroups(uni, readRemoteUserId, controller.signal);
-      setRemoteGroups((previous) => {
-        const outsideList = previous.find(
-          (room) => room.id === activeRoomId && !incoming.some((item) => item.id === room.id)
-        );
-        const nextRooms = outsideList ? [...incoming, outsideList] : incoming;
-        saveCachedGroupRooms(readRemoteUserId, uni, nextRooms);
-        return nextRooms;
-      });
-      setGroupError(null);
-      if (activeRoomId && incoming.some((r) => r.id === activeRoomId && r.joined)) {
-        const msgs = await fetchCampusGroupMessages(activeRoomId, readRemoteUserId, controller.signal);
-        setRemoteMessages((prev) => {
-          const cached = prev?.groupId === activeRoomId ? prev.messages : readCachedGroupMessagesSync(readRemoteUserId, activeRoomId);
-          const merged = mergeCachedMessageList(cached, msgs);
-          saveCachedGroupMessages(readRemoteUserId, activeRoomId, merged);
-          return { groupId: activeRoomId, messages: merged };
-        });
-        setChatError(null);
-      }
-    } catch (error) {
-      const msg = campusGroupError(error);
-      setGroupError(msg);
-      onToast?.(msg);
-    } finally {
-      setLoaded(true);
-    }
-  };
-
-  const manualRefreshRef = useRef(manualRefreshGroups);
-  manualRefreshRef.current = manualRefreshGroups;
-
-  useEffect(() => {
-    onRegisterRefresh?.(() => manualRefreshRef.current());
-    return () => onRegisterRefresh?.(null);
-  }, [onRegisterRefresh]);
-
-  useEffect(() => {
-    if (!readRemoteUserId) return;
-    let cancelled = false;
-    const syncCached = readCachedGroupRoomsSync(readRemoteUserId, uni);
-    if (syncCached.length > 0) {
-      setRemoteGroups((prev) => (prev.length > 0 ? prev : syncCached));
-      setLoaded(true);
-    }
-    void loadCachedGroupRooms(readRemoteUserId, uni).then((cachedRooms) => {
-      if (cancelled || cachedRooms.length === 0) return;
-      setRemoteGroups((prev) => (prev.length > 0 ? prev : cachedRooms));
-      setLoaded(true);
-    });
-    let request: AbortController | undefined;
-    const refresh = async () => {
-      if (document.hidden || request) return;
-      const current = new AbortController();
-      request = current;
-      try {
-        const incoming = await fetchCampusGroups(uni, readRemoteUserId, current.signal);
-        if (current.signal.aborted) return;
-        setRemoteGroups((previous) => {
-          const outsideList = previous.find((room) => room.id === activeRoomId && !incoming.some((item) => item.id === room.id));
-          const nextRooms = outsideList ? [...incoming, outsideList] : incoming;
-          saveCachedGroupRooms(readRemoteUserId, uni, nextRooms);
-          return nextRooms;
-        });
-        setGroupError(null);
-      } catch (error) {
-        if (!current.signal.aborted) setGroupError(campusGroupError(error));
-      } finally {
-        request = undefined;
-        if (!current.signal.aborted) setLoaded(true);
-      }
-    };
-    void refresh();
-    const timer = window.setInterval(refresh, activeRoomId ? 9_000 : 35_000);
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      cancelled = true;
-      request?.abort();
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', refresh);
-    };
-  }, [activeRoomId, refreshKey, readRemoteUserId, uni]);
-
-  useEffect(() => {
-    if (!createOpen) {
-      setCreateStep(1);
-    }
-  }, [createOpen]);
-
-  useEffect(() => {
-    if (externalOpenCreateSignal > 0) {
-      setFormError(null);
-      setActiveRoomId(null);
-      setDetailRoomId(null);
-      setManagerRoomId(null);
-      setCreateStep(1);
-      setNewCoverImageUrl((prev) => prev || GROUP_DEFAULT_COVER);
-      setCreateOpen(true);
-      onConsumedCreate?.();
-    }
-  }, [externalOpenCreateSignal, onConsumedCreate]);
-
-  useEffect(() => {
-    setClubExtrasMap(loadClubExtrasMap(uni));
-  }, [uni]);
-
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(groupMuteStorageKey);
-      const parsed: unknown = saved ? JSON.parse(saved) : [];
-      setLocalMutedGroupRoomIds(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []);
-    } catch {
-      setLocalMutedGroupRoomIds([]);
-    }
-  }, [groupMuteStorageKey]);
-
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(groupPinStorageKey);
-      const parsed: unknown = saved ? JSON.parse(saved) : [];
-      setLocalPinnedGroupRoomIds(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []);
-    } catch {
-      setLocalPinnedGroupRoomIds([]);
-    }
-  }, [groupPinStorageKey]);
-
-  useEffect(() => {
-    if (externalCloseModalsSignal > 0) {
-      setCreateOpen(false);
-      setActiveRoomId(null);
-      setDetailRoomId(null);
-      setManagerRoomId(null);
-      setChatDrawerOpen(false);
-      setChatToolModal(null);
-      setShowCoverSettings(false);
-      setPendingConfirm(null);
-    }
-  }, [externalCloseModalsSignal]);
-
-  useEffect(() => {
-    setShowCoverSettings(false);
-    setShowMannerPicker(false);
-    setChatSearchOpen(false);
-    setChatSearchQuery('');
-    setChatDrawerOpen(false);
-    setChatToolModal(null);
-  }, [activeRoomId]);
-
+  const remoteMessagesSetterRef = useRef<RemoteGroupMessagesSetter | null>(null);
+  const { manualRefreshGroups } = useCampusGroupDataLifecycle({
+    activeRoomId,
+    canUseLocalDemoGroups,
+    createOpen,
+    externalCloseModalsSignal,
+    externalOpenCreateSignal,
+    groupMuteStorageKey,
+    groupPinStorageKey,
+    isRemoteGroupUuid,
+    onConsumedCreate,
+    onRegisterRefresh,
+    onToast,
+    practice,
+    readRemoteUserId,
+    refreshKey,
+    setActiveRoomId,
+    setChatDrawerOpen,
+    setChatError,
+    setChatSearchOpen,
+    setChatSearchQuery,
+    setChatToolModal,
+    setClubExtrasMap,
+    setCreateOpen,
+    setCreateStep,
+    setDetailRoomId,
+    setFormError,
+    setGroupError,
+    setLoaded,
+    setLocalGroups,
+    setLocalMutedGroupRoomIds,
+    setLocalPinnedGroupRoomIds,
+    setManagerRoomId,
+    setNewCoverImageUrl,
+    setPendingConfirm,
+    setQaTypingGroupPeers,
+    setRefreshKey,
+    setRemoteGroups,
+    setRemoteMessages: (updater) => remoteMessagesSetterRef.current?.(updater),
+    setShowCoverSettings,
+    setShowMannerPicker,
+    uni,
+  });
   const groups = useMemo(() => {
     const remoteIds = new Set(remoteGroups.map((r) => r.id));
     return [...remoteGroups, ...localGroups.filter((g) => !remoteIds.has(g.id))]
@@ -805,6 +594,7 @@ export function CampusGroupsAndOpenChat({
       setQaTypingGroupPeers, setLocalGroups, uni, saveCampusGroups, getOpenChatReplyPreview,
     }),
   });
+  remoteMessagesSetterRef.current = setRemoteMessages;
 
   useEffect(() => {
     if (!externalOpenRoomId) return;
