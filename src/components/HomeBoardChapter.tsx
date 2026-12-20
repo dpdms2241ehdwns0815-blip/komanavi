@@ -16,11 +16,6 @@ import {
   getExpandableSheetOverlayClass,
   useExpandableSheet,
 } from '@/lib/useSwipeToClose';
-import {
-  evaluateBoardHotPost,
-  formatRankTopBadge,
-  selectPopularComments,
-} from '@/data/constants';
 import { normalizeUniversityCatalogId } from '@/data/universities';
 import {
   fetchGuestPostDetail,
@@ -29,26 +24,20 @@ import {
 } from '@/lib/guestBoardService';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
-import { useProgressiveList, useVirtualListWindow } from '@/hooks/useProgressiveList';
-import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
+import { writeCachedJson } from '@/lib/localJsonCache';
 import {
-  HIDDEN_OFFICIAL_DIRECTORY_BOARDS,
   recordRecentBoardVisit,
   removeRecentBoardEntry,
-  resolveFavoriteBoardItems,
-  resolveOfficialBoardDirectoryItems,
-  resolveRecentBoardItems,
   togglePinnedRecentBoard,
 } from '@/lib/recentBoardPrefs';
 import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
 import { triggerLightHaptic } from '@/lib/native';
-import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
+import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { MiniBoardApplyModal, MiniBoardManagerModal } from '@/components/MiniBoardModals';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
-import { BoardOverlays } from '@/components/board/BoardOverlays';
 import { InlineBodyComposer } from '@/components/InlineBodyComposer';
 import { renderHomeBoardPostCard } from '@/components/HomeBoardPostCard';
 import { InlineRichBody } from '@/components/InlineRichBody';
@@ -60,8 +49,6 @@ import {
 import {
   MINI_BOARD_SYNC_EVENT,
   canPostInMiniBoard,
-  canReadMiniBoardPosts,
-  canViewMiniBoardInSearch,
   loadMiniBoardApplications,
   loadMiniBoardMetaMap,
   saveMiniBoardApplications,
@@ -77,7 +64,8 @@ import {
 import { useDelayedLoading } from '@/hooks/useDelayedLoading';
 import type { AccountRoleMode, BoardDirectoryItem, BoardPostImage, NoticeItem, PostComment, PostItem, TimetableCourse, UniversityName } from '@/types/komanavi';
 import { useHomeBoardComposer } from '@/components/home/useHomeBoardComposer';
-import { HomeBoardChapterMainView } from '@/components/home/HomeBoardChapterMainView';
+import { useHomeBoardFeedData } from '@/components/home/useHomeBoardFeedData';
+import { HomeBoardChapterView } from '@/components/home/HomeBoardChapterView';
 import type { CourseCatalogItem } from '@/data/courseCatalog';
 import type { ProvisionalStatus, VerificationTier } from '@/types/komanavi';
 
@@ -804,55 +792,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     });
   };
 
-  const recentScope = (props.userId || 'local').replace(/[^a-zA-Z0-9_-]/g, '_');
-  const recentStorageKey = `komanavi_recent_boards_v1_${recentScope}`;
-  const pinnedRecentStorageKey = `komanavi_recent_pinned_boards_v1_${recentScope}`;
-  const [recentBoardNames, setRecentBoardNames] = useState<string[]>(() => {
-    const saved = readCachedJson<string[] | null>(recentStorageKey, null);
-    return Array.isArray(saved) ? saved : [];
-  });
-  const [pinnedRecentBoards, setPinnedRecentBoards] = useState<string[]>(() => {
-    const saved = readCachedJson<string[]>(pinnedRecentStorageKey, []);
-    return Array.isArray(saved) ? saved : [];
-  });
-  const recentBoardNamesRef = useRef<string[]>(recentBoardNames);
-  recentBoardNamesRef.current = recentBoardNames;
-  const pinnedRecentBoardsRef = useRef<string[]>(pinnedRecentBoards);
-  pinnedRecentBoardsRef.current = pinnedRecentBoards;
-  useEffect(() => {
-    let saved = readCachedJson<string[] | null>(recentStorageKey, null);
-    if (saved === null && recentScope !== 'local-student' && recentScope !== 'local') {
-      for (const fallbackKey of ['komanavi_recent_boards_v1_local-student', 'komanavi_recent_boards_v1_local']) {
-        const inherited = readCachedJson<string[] | null>(fallbackKey, null);
-        if (Array.isArray(inherited) && inherited.length > 0) {
-          saved = inherited;
-          writeCachedJson(recentStorageKey, inherited);
-          break;
-        }
-      }
-    }
-    const nextRecent = Array.isArray(saved) ? saved : [];
-    recentBoardNamesRef.current = nextRecent;
-    setRecentBoardNames(nextRecent);
-
-    let savedPinned = readCachedJson<string[] | null>(pinnedRecentStorageKey, null);
-    if (savedPinned === null && recentScope !== 'local-student' && recentScope !== 'local') {
-      for (const fallbackKey of ['komanavi_recent_pinned_boards_v1_local-student', 'komanavi_recent_pinned_boards_v1_local']) {
-        const inherited = readCachedJson<string[] | null>(fallbackKey, null);
-        if (Array.isArray(inherited) && inherited.length > 0) {
-          savedPinned = inherited;
-          writeCachedJson(pinnedRecentStorageKey, inherited);
-          break;
-        }
-      }
-    }
-    const nextPinned = Array.isArray(savedPinned) ? savedPinned : [];
-    pinnedRecentBoardsRef.current = nextPinned;
-    setPinnedRecentBoards(nextPinned);
-  }, [recentScope, recentStorageKey, pinnedRecentStorageKey]);
-
   const blockedSet = useMemo(
-    () => new Set((props.blockedAuthors ?? []).filter((b) => b && b !== '匿名')),
+    () => new Set((props.blockedAuthors ?? []).filter((b) => b && b !== '?욕릫')),
     [props.blockedAuthors]
   );
   const blockedPostIdSet = useMemo(
@@ -866,172 +807,21 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
       Boolean(p.authorId && blockedSet.has(p.authorId)),
     [blockedPostIdSet, blockedSet]
   );
-  const rankBadge = formatRankTopBadge(props.exp, props.uni, props.peerDriftPts ?? 0);
-  const searchableBoards = useMemo(() => {
-    const directory = new Map(props.boardDirectory.map((board) => [board.name, board]));
-    for (const meta of Object.values(miniMetaMap)) {
-      if (!directory.has(meta.name)) directory.set(meta.name, {
-        ...meta, id: meta.boardId || `board_${meta.name}`, minor: true, fav: false,
-      });
-    }
-    return [...directory.values()].filter((board) => canViewMiniBoardInSearch(
-      miniMetaMap[board.name] ?? {
-        visibility: board.visibility ?? 'public', managerId: board.managerId ?? '',
-        subManagerIds: board.subManagerIds ?? [], memberIds: board.memberIds ?? [],
-      }, miniActorId, props.isMasterUser
-    )).map((board) => ({
-      ...board,
-      description: miniMetaMap[board.name]?.description ?? board.description,
-      category: miniMetaMap[board.name]?.category ?? board.category,
-      slug: miniMetaMap[board.name]?.slug ?? board.slug,
-    }));
-  }, [props.boardDirectory, props.isMasterUser, miniActorId, miniMetaMap]);
-  const searchablePosts = useMemo(() => {
-    const visibleNames = new Set(searchableBoards.map((board) => board.name));
-    return props.posts.filter((post) => !post.hidden && !post.blinded && !isPostAuthorBlocked(post)
-      && visibleNames.has(post.board)
-      && canReadMiniBoardPosts(miniMetaMap[post.board], miniActorId, props.isMasterUser));
-  }, [props.posts, props.isMasterUser, isPostAuthorBlocked, searchableBoards, miniActorId, miniMetaMap]);
-  const pinnedRecentSet = useMemo(() => new Set(pinnedRecentBoards), [pinnedRecentBoards]);
-  const canDisplayDirectoryBoard = useCallback((board: BoardDirectoryItem) => {
-    if (HIDDEN_OFFICIAL_DIRECTORY_BOARDS.has(board.name.trim())) return false;
-    if (!FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket && board.name === 'フリマ・譲ります') return false;
-    if (!board.minor) return true;
-    return canViewMiniBoardInSearch(
-      miniMetaMap[board.name] ?? {
-        visibility: board.visibility ?? 'public',
-        managerId: board.managerId ?? '',
-        subManagerIds: board.subManagerIds ?? [],
-        memberIds: board.memberIds ?? [],
-      },
-      miniActorId,
-      props.isMasterUser
-    );
-  }, [miniMetaMap, miniActorId, props.isMasterUser]);
-  const topRecentBoardItems = useMemo(
-    () => resolveRecentBoardItems(recentBoardNames, pinnedRecentBoards, props.boardDirectory, 10).filter(canDisplayDirectoryBoard),
-    [recentBoardNames, pinnedRecentBoards, props.boardDirectory, canDisplayDirectoryBoard]
-  );
-  const officialDirectoryItems = useMemo(
-    () => resolveOfficialBoardDirectoryItems(props.boardDirectory, FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket),
-    [props.boardDirectory]
-  );
-  const favoriteDirectoryItems = useMemo(
-    () =>
-      resolveFavoriteBoardItems(
-        props.boardDirectory.filter(canDisplayDirectoryBoard),
-        pinnedRecentBoards,
-        FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket,
-        8
-      ),
-    [props.boardDirectory, pinnedRecentBoards, canDisplayDirectoryBoard]
-  );
 
-  const hotSorted = useMemo(() => {
-    const postsByBoard = new Map<string, PostItem[]>();
-    for (const post of props.posts) {
-      if (post.hidden) continue;
-      const list = postsByBoard.get(post.board) ?? [];
-      list.push(post);
-      postsByBoard.set(post.board, list);
-    }
-
-    const hotBase = props.posts.filter((p) => {
-      if (p.hidden || isPostAuthorBlocked(p)) return false;
-      if (props.isGuest && !isGuestReadableBoardName(p.board)) return false;
-      const miniMeta = miniMetaMap[p.board];
-      if (miniMeta && !canViewMiniBoardInSearch(miniMeta, miniActorId, props.isMasterUser)) return false;
-      if (activeCourseTagFilter && p.courseTag !== activeCourseTagFilter) return false;
-      return true;
-    });
-
-    const evalMap = new Map<string, ReturnType<typeof evaluateBoardHotPost>>();
-    for (const p of hotBase) {
-      const miniMeta = miniMetaMap[p.board];
-      evalMap.set(
-        p.id,
-        evaluateBoardHotPost({
-          post: p,
-          boardPosts: postsByBoard.get(p.board) ?? [p],
-          uniName: props.uni,
-          explicitBoardMemberCount: miniMeta?.memberIds.length,
-        })
-      );
-    }
-
-    const hotQualified = hotBase.filter((p) => evalMap.get(p.id)?.isHot);
-    const hotPool = hotCategory === '話題' ? hotQualified : hotBase;
-    return [...hotPool].sort((a, b) => {
-      if (hotCategory === '話題') {
-        return (evalMap.get(b.id)?.score ?? 0) - (evalMap.get(a.id)?.score ?? 0);
-      }
-      return (a.createdMinutesAgo ?? 0) - (b.createdMinutesAgo ?? 0);
-    });
-  }, [activeCourseTagFilter, isPostAuthorBlocked, hotCategory, miniActorId, miniMetaMap, props.isGuest, props.isMasterUser, props.posts, props.uni]);
-
-  const hotTotalPages = Math.max(1, Math.ceil(hotSorted.length / HOT_PAGE_SIZE));
-  const clampedHotPage = Math.min(hotPage, hotTotalPages);
-  const pagedHotPosts = useMemo(
-    () => hotSorted.slice((clampedHotPage - 1) * HOT_PAGE_SIZE, clampedHotPage * HOT_PAGE_SIZE),
-    [clampedHotPage, hotSorted]
-  );
-
-  // Active Board Room posts (filtered to that board only; pinned notice floats to top)
-  const bq = boardSearch.trim().toLowerCase();
-  const roomPosts = useMemo(() => {
-    if (!activeBoardRoom) return [];
-    if (props.isGuest && !isGuestReadableBoardName(activeBoardRoom)) return [];
-    const pinnedId = miniMetaMap[activeBoardRoom]?.pinnedNoticePostId;
-    const raw = props.posts.filter((p) => {
-      if (p.hidden || p.board !== activeBoardRoom || isPostAuthorBlocked(p)) return false;
-      if (activeCourseTagFilter && p.courseTag !== activeCourseTagFilter) return false;
-      return (
-        !bq ||
-        p.title.toLowerCase().includes(bq) ||
-        p.body.toLowerCase().includes(bq) ||
-        (p.courseTag ?? '').toLowerCase().includes(bq)
-      );
-    });
-    const sorted = boardSort === 'popular' ? [...raw].sort((a, b) => b.likes - a.likes) : [...raw];
-    if (pinnedId) {
-      sorted.sort((a, b) => (a.id === pinnedId ? -1 : b.id === pinnedId ? 1 : 0));
-    }
-    return sorted;
-  }, [activeBoardRoom, activeCourseTagFilter, isPostAuthorBlocked, boardSort, bq, miniMetaMap, props.isGuest, props.posts]);
-  const {
-    visibleItems: progressiveRoomPosts,
-    hasMore: hasMoreRoomPosts,
-    sentinelRef: roomPostsSentinelRef,
-  } = useProgressiveList(roomPosts, {
-    initialCount: 25,
-    step: 25,
-    direction: 'forward',
-    resetKey: `${activeBoardRoom ?? ''}::${boardSort}::${bq}::${activeCourseTagFilter ?? ''}`,
+  const feedData = useHomeBoardFeedData({
+    props, blockedSet, blockedPostIdSet, isPostAuthorBlocked,
+    miniMetaMap, miniActorId, activeCourseTagFilter, hotCategory, hotPage,
+    boardSearch, activeBoardRoom, boardSort, boardRoomScrollRef, detailPostId,
   });
   const {
-    listWrapperRef: roomPostsWrapperRef,
-    virtualItems: renderedRoomPosts,
-    startIndex: roomPostsStartIdx,
-    topSpacerPx: roomPostsTopSpacerPx,
-    bottomSpacerPx: roomPostsBottomSpacerPx,
-    measureRowRef: measureRoomPostRowRef,
-  } = useVirtualListWindow(progressiveRoomPosts, {
-    scrollContainerRef: boardRoomScrollRef,
-    estimatedHeight: 148,
-    minItemsToVirtualize: 35,
-    resetKey: `${activeBoardRoom ?? ''}::${boardSort}::${bq}::${activeCourseTagFilter ?? ''}`,
-  });
-
-  const activeBoardMeta = activeBoardRoom
-    ? props.boardDirectory.find((b) => b.name === activeBoardRoom)
-    : undefined;
-
-  const hiddenCount = useMemo(() => props.posts.filter((p) => p.hidden).length, [props.posts]);
-  const activePost = useMemo(
-    () => (detailPostId ? props.posts.find((p) => p.id === detailPostId) ?? null : null),
-    [detailPostId, props.posts]
-  );
-
+    recentStorageKey, pinnedRecentStorageKey, recentBoardNames, setRecentBoardNames,
+    recentBoardNamesRef, pinnedRecentBoards, setPinnedRecentBoards, pinnedRecentBoardsRef,
+    rankBadge, searchableBoards, searchablePosts, pinnedRecentSet, topRecentBoardItems,
+    officialDirectoryItems, favoriteDirectoryItems, hotTotalPages, clampedHotPage, pagedHotPosts,
+    bq, roomPosts, hasMoreRoomPosts, roomPostsSentinelRef, roomPostsWrapperRef,
+    renderedRoomPosts, roomPostsStartIdx, roomPostsTopSpacerPx, roomPostsBottomSpacerPx,
+    measureRoomPostRowRef, activeBoardMeta, hiddenCount, activePost,
+  } = feedData;
   const requireAuthForGuest = (reasonText: string, title?: string): boolean => {
     if (!props.isGuest) return false;
     props.onRequireAuthGate?.(reasonText, title);
@@ -1266,53 +1056,40 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     });
 
   return (
-    <div
-      ref={setHomeRootRef}
-      {...homePull.handlers}
-      className="relative h-full min-h-0 flex flex-col overflow-hidden bg-[var(--kn-bg)]"
-    >
-      <PullToRefreshIndicator
-        indicatorRef={homePull.indicatorRef}
-        pullPx={homePull.pullPx}
-        refreshing={homePull.refreshing}
-        armed={homePull.armed}
-      />
-      <div
-        ref={homePull.contentRef}
-        style={homePull.contentStyle}
-        className={`relative z-10 flex-1 min-h-0 flex flex-col overflow-hidden ${homePull.contentClassName}`}
-      >
-      <HomeBoardChapterMainView
-        props={props}
-        searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
-        searchOpen={searchOpen}
-        setSearchOpen={setSearchOpen}
-        searchCloseCooldownUntilRef={searchCloseCooldownUntilRef}
-        closeHomeSearch={closeHomeSearch}
-        searchableBoards={searchableBoards}
-        searchablePosts={searchablePosts}
-        rankBadge={rankBadge}
-        liveNowMs={liveNowMs}
-        openBoardRoom={openBoardRoom}
-        openPostWithGuestMetering={openPostWithGuestMetering}
-        requireAuthForGuest={requireAuthForGuest}
-        setMiniBoardInitialName={setMiniBoardInitialName}
-        setShowMiniModal={setShowMiniModal}
-        homeScrollRef={homeScrollRef}
-        boardChipScrollRef={boardChipScrollRef}
-        hStripDidDragRef={hStripDidDragRef}
-        startHScrollDrag={startHScrollDrag}
-        moveHScrollDrag={moveHScrollDrag}
-        endHScrollDrag={endHScrollDrag}
-        topRecentBoardItems={topRecentBoardItems}
-        pinnedRecentSet={pinnedRecentSet}
-        recentBoardLongPressedRef={recentBoardLongPressedRef}
-        getRecentPinHandlers={getRecentPinHandlers}
-        setHotCategory={setHotCategory}
-        goToHotPage={goToHotPage}
-        setHotPage={setHotPage}
-        feedProps={{
+    <HomeBoardChapterView
+      rootRef={setHomeRootRef}
+      homePull={homePull}
+      mainViewProps={{
+        props,
+        searchQuery,
+        setSearchQuery,
+        searchOpen,
+        setSearchOpen,
+        searchCloseCooldownUntilRef,
+        closeHomeSearch,
+        searchableBoards,
+        searchablePosts,
+        rankBadge,
+        liveNowMs,
+        openBoardRoom,
+        openPostWithGuestMetering,
+        requireAuthForGuest,
+        setMiniBoardInitialName,
+        setShowMiniModal,
+        homeScrollRef,
+        boardChipScrollRef,
+        hStripDidDragRef,
+        startHScrollDrag,
+        moveHScrollDrag,
+        endHScrollDrag,
+        topRecentBoardItems,
+        pinnedRecentSet,
+        recentBoardLongPressedRef,
+        getRecentPinHandlers,
+        setHotCategory,
+        goToHotPage,
+        setHotPage,
+        feedProps: {
           props,
           drawerTab,
           setDrawerTab,
@@ -1348,168 +1125,166 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
           hiddenCount,
           getHomeNoticeDisplayRank,
           resolveNoticeSpotEmoji,
-        }}
-      />
-    </div>
-
-    <BoardOverlays values={{
-      COMMENTS_PER_PAGE,
-      HOME_NOTICE_FILTER_TABS,
-      activeBoardMeta,
-      activeBoardRoom,
-      activeCourseTagFilter,
-      activeNotice,
-      activePost,
-      allNoticesOpen,
-      allNoticesSheet,
-      autoSyncedBodyUrlRef,
-      blockedManagerOpen,
-      blockedManagerSheet,
-      blockedSet,
-      boardInlineComposerRef,
-      boardRoomScrollRef,
-      boardSearch,
-      boardSort,
-      bodyPastePendingRef,
-      bq,
-      cardActionMenuId,
-      closeComposeWithCleanup,
-      closeImagePreview,
-      commentInput,
-      commentInputRef,
-      commentPage,
-      composeAnon,
-      composeBoard,
-      composeBody,
-      composeCameraInputRef,
-      composeCourseTag,
-      composeEmbedInputRef,
-      composeEmbedUrl,
-      composeFleaCoords,
-      composeFleaPriceInput,
-      composeFleaSpot,
-      composeHdMode,
-      composeImageInputRef,
-      composeImages,
-      composeLinkOpen,
-      composeMediaNotice,
-      composePreviewUrls,
-      composeSheet,
-      composeSubmitting,
-      composeTitle,
-      confirmImagePreview,
-      customTransitInput,
-      dedicatedPastePendingRef,
-      defaultMapCenter,
-      detailPostId,
-      effectiveMaxBoardImages,
-      enrichedNoticeMap,
-      fleaDmOpeningId,
-      fleaInlineComposerRef,
-      fleaPickerOpen,
-      fleaPresetDrag,
-      getHomeNoticeDisplayRank,
-      handleDeleteRecentBoard,
-      handlePublishComposePost,
-      handleRemoveComposeImage,
-      handleSelectComposeImages,
-      handleTogglePinRecentBoard,
-      hasMoreRoomPosts,
-      imagePreviewTask,
-      isUrgentNoticeTag,
-      lightboxState,
-      liveNowMs,
-      longPressFiredRef,
-      matchesHomeNoticeFilterTab,
-      measureRoomPostRowRef,
-      miniActorId,
-      miniApps,
-      miniBoardInitialName,
-      miniMetaMap,
-      myCommentsOnly,
-      myCourseTagOptions,
-      noticeDetailLoadingUrl,
-      noticeFilterDrag,
-      noticeFilterTab,
-      noticeSheet,
-      openBoardRoom,
-      pendingConfirm,
-      pendingInlineInsertTargetRef,
-      pendingTransitAdd,
-      pinnedRecentSet,
-      postSheet,
-      primaryBodyUrl,
-      props,
-      rankBadge,
-      recentBoardLongPressedRef,
-      recentBoardMenuName,
-      recentBoardNames,
-      renderPostCard,
-      renderedRoomPosts,
-      replyToLabel,
-      requireAuthForGuest,
-      resolveNoticeSpotEmoji,
-      roomPosts,
-      roomPostsBottomSpacerPx,
-      roomPostsSentinelRef,
-      roomPostsStartIdx,
-      roomPostsTopSpacerPx,
-      roomPostsWrapperRef,
-      roomPull,
-      runSingleBoardImageUpload,
-      setActiveBoardRoom,
-      setActiveCourseTagFilter,
-      setActiveNotice,
-      setBoardSearch,
-      setBoardSort,
-      setCardActionMenuId,
-      setCommentInput,
-      setCommentPage,
-      setCommittedDedicatedUrl,
-      setComposeAnon,
-      setComposeBoard,
-      setComposeBody,
-      setComposeBodyIncludeTrailing,
-      setComposeCourseTag,
-      setComposeEmbedUrl,
-      setComposeFleaCoords,
-      setComposeFleaPriceInput,
-      setComposeFleaSpot,
-      setComposeHdMode,
-      setComposeLinkOpen,
-      setComposeMediaNotice,
-      setComposeTitle,
-      setCustomTransitInput,
-      setDetailPostId,
-      setFleaDmOpeningId,
-      setFleaPickerOpen,
-      setHotPage,
-      setLightboxState,
-      setMiniApps,
-      setMiniMetaMap,
-      setMyCommentsOnly,
-      setNoticeFilterTab,
-      setPendingConfirm,
-      setPendingTransitAdd,
-      setRecentBoardMenuName,
-      setReplyToLabel,
-      setShowCompose,
-      setShowMiniManager,
-      setShowMiniModal,
-      setShowScrollTop,
-      setTransitRefreshing,
-      setViewingFleaSpot,
-      showCompose,
-      showMiniManager,
-      showMiniModal,
-      showRoomFeedSkeleton,
-      showScrollTop,
-      showScrollTopRef,
-      suppressedBodyUrlRef,
-      transitRefreshing,
-      viewingFleaSpot
-    }} />
-    </div>
+        },
+      }}
+      overlayValues={{
+        COMMENTS_PER_PAGE,
+        HOME_NOTICE_FILTER_TABS,
+        activeBoardMeta,
+        activeBoardRoom,
+        activeCourseTagFilter,
+        activeNotice,
+        activePost,
+        allNoticesOpen,
+        allNoticesSheet,
+        autoSyncedBodyUrlRef,
+        blockedManagerOpen,
+        blockedManagerSheet,
+        blockedSet,
+        boardInlineComposerRef,
+        boardRoomScrollRef,
+        boardSearch,
+        boardSort,
+        bodyPastePendingRef,
+        bq,
+        cardActionMenuId,
+        closeComposeWithCleanup,
+        closeImagePreview,
+        commentInput,
+        commentInputRef,
+        commentPage,
+        composeAnon,
+        composeBoard,
+        composeBody,
+        composeCameraInputRef,
+        composeCourseTag,
+        composeEmbedInputRef,
+        composeEmbedUrl,
+        composeFleaCoords,
+        composeFleaPriceInput,
+        composeFleaSpot,
+        composeHdMode,
+        composeImageInputRef,
+        composeImages,
+        composeLinkOpen,
+        composeMediaNotice,
+        composePreviewUrls,
+        composeSheet,
+        composeSubmitting,
+        composeTitle,
+        confirmImagePreview,
+        customTransitInput,
+        dedicatedPastePendingRef,
+        defaultMapCenter,
+        detailPostId,
+        effectiveMaxBoardImages,
+        enrichedNoticeMap,
+        fleaDmOpeningId,
+        fleaInlineComposerRef,
+        fleaPickerOpen,
+        fleaPresetDrag,
+        getHomeNoticeDisplayRank,
+        handleDeleteRecentBoard,
+        handlePublishComposePost,
+        handleRemoveComposeImage,
+        handleSelectComposeImages,
+        handleTogglePinRecentBoard,
+        hasMoreRoomPosts,
+        imagePreviewTask,
+        isUrgentNoticeTag,
+        lightboxState,
+        liveNowMs,
+        longPressFiredRef,
+        matchesHomeNoticeFilterTab,
+        measureRoomPostRowRef,
+        miniActorId,
+        miniApps,
+        miniBoardInitialName,
+        miniMetaMap,
+        myCommentsOnly,
+        myCourseTagOptions,
+        noticeDetailLoadingUrl,
+        noticeFilterDrag,
+        noticeFilterTab,
+        noticeSheet,
+        openBoardRoom,
+        pendingConfirm,
+        pendingInlineInsertTargetRef,
+        pendingTransitAdd,
+        pinnedRecentSet,
+        postSheet,
+        primaryBodyUrl,
+        props,
+        rankBadge,
+        recentBoardLongPressedRef,
+        recentBoardMenuName,
+        recentBoardNames,
+        renderPostCard,
+        renderedRoomPosts,
+        replyToLabel,
+        requireAuthForGuest,
+        resolveNoticeSpotEmoji,
+        roomPosts,
+        roomPostsBottomSpacerPx,
+        roomPostsSentinelRef,
+        roomPostsStartIdx,
+        roomPostsTopSpacerPx,
+        roomPostsWrapperRef,
+        roomPull,
+        runSingleBoardImageUpload,
+        setActiveBoardRoom,
+        setActiveCourseTagFilter,
+        setActiveNotice,
+        setBoardSearch,
+        setBoardSort,
+        setCardActionMenuId,
+        setCommentInput,
+        setCommentPage,
+        setCommittedDedicatedUrl,
+        setComposeAnon,
+        setComposeBoard,
+        setComposeBody,
+        setComposeBodyIncludeTrailing,
+        setComposeCourseTag,
+        setComposeEmbedUrl,
+        setComposeFleaCoords,
+        setComposeFleaPriceInput,
+        setComposeFleaSpot,
+        setComposeHdMode,
+        setComposeLinkOpen,
+        setComposeMediaNotice,
+        setComposeTitle,
+        setCustomTransitInput,
+        setDetailPostId,
+        setFleaDmOpeningId,
+        setFleaPickerOpen,
+        setHotPage,
+        setLightboxState,
+        setMiniApps,
+        setMiniMetaMap,
+        setMyCommentsOnly,
+        setNoticeFilterTab,
+        setPendingConfirm,
+        setPendingTransitAdd,
+        setRecentBoardMenuName,
+        setReplyToLabel,
+        setShowCompose,
+        setShowMiniManager,
+        setShowMiniModal,
+        setShowScrollTop,
+        setTransitRefreshing,
+        setViewingFleaSpot,
+        showCompose,
+        showMiniManager,
+        showMiniModal,
+        showRoomFeedSkeleton,
+        showScrollTop,
+        showScrollTopRef,
+        suppressedBodyUrlRef,
+        transitRefreshing,
+        viewingFleaSpot,
+      }}
+    />
   );
 }
 

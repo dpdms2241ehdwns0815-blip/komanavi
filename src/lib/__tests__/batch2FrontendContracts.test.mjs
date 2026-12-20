@@ -206,7 +206,7 @@ test('[Batch2-HollowCutoffs] Unimplemented UI surfaces stay cleanly gated or rem
   const attachSrc = readSrc('components/chat/TelegramAttachSheetModal.tsx');
   const komaDetailSrc = readSrc('components/koma/KomaProfileDetailModal.tsx');
   const myPageSrc = readSrc('components/MyPageOverlay.tsx');
-  const boardSrcParent = readSrc('components/HomeBoardChapter.tsx');
+  const boardSrcParent = readSrc('components/HomeBoardChapter.tsx') + readSrc('components/home/HomeBoardChapterView.tsx');
   assert.match(boardSrcParent, /<BoardOverlays\b/);
   const boardOverlaysSrc = readSrc('components/board/BoardOverlays.tsx');
   assert.match(boardOverlaysSrc, /<BoardPostDetailOverlay\b/);

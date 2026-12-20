@@ -464,7 +464,12 @@ test('header controls allow vertical sheet drag while preserving normal taps', (
 });
 
 test('bottom sheets use expandable sheet hooks, grabber bars, and animated closes', () => {
-  const readComponent = (rel) => fs.readFileSync(new URL(`../../components/${rel}`, import.meta.url), 'utf8');
+  const readComponent = (rel) => {
+    const source = fs.readFileSync(new URL(`../../components/${rel}`, import.meta.url), 'utf8');
+    return rel === 'HomeBoardChapter.tsx'
+      ? source + readComponent('home/HomeBoardChapterView.tsx')
+      : source;
+  };
   for (const rel of [
     'CourseReviewsSheet.tsx',
     'TimetableChapter.tsx',
@@ -734,9 +739,11 @@ test('KomaTomo chrome forwarding and touch lockup guards stay intact', () => {
   assert.match(ttImport, /onLostPointerCapture=\{\(e\) => finishHeaderDrag\(e, true\)\}/);
 
   const homeBoard = fs.readFileSync(new URL('../../components/HomeBoardChapter.tsx', import.meta.url), 'utf8')
+    + fs.readFileSync(new URL('../../components/home/HomeBoardChapterView.tsx', import.meta.url), 'utf8')
     + fs.readFileSync(new URL('../../components/home/HomeBoardChapterMainView.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(homeBoard, /\btouch-pan-x\b(?!\s+touch-pan-y)/);
-  assert.match(homeBoard, /ref=\{setHomeRootRef\}/);
+  assert.match(homeBoard, /<HomeBoardChapterView\b/);
+  assert.match(homeBoard, /ref=\{rootRef\}/);
   assert.match(homeBoard, /ref=\{homeScrollRef\}/);
   assert.match(homeBoard, /className="!static shrink-0"/);
 });

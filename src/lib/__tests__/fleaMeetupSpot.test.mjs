@@ -125,7 +125,8 @@ test('buildExternalMapUrl generates valid worldwide Google Maps URL in Node/non-
 });
 
 test('HomeBoardChapter and KomaNaviSpotMapModals wire worldwide Furima map picker & viewer without invalid Tailwind syntax', () => {
-  const boardSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const boardSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeBoardChapterView.tsx'), 'utf8');
   assert.match(boardSrcParent, /<BoardOverlays\b/);
   const boardSrc = boardSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8') + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardPostCreateOverlay.tsx'), 'utf8');
   const modalsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/KomaNaviSpotMapModals.tsx'), 'utf8');

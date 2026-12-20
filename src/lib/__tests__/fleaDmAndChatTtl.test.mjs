@@ -50,7 +50,7 @@ test('KakaoTalk-style expired chat media state is wired from client fetch 404 to
 });
 
 test('Flea Market post detail wires 出品者にメッセージする CTA to DM handler in HomeBoardChapter and page.tsx', () => {
-  const boardSrcParent = read('src/components/HomeBoardChapter.tsx');
+  const boardSrcParent = read('src/components/HomeBoardChapter.tsx') + read('src/components/home/HomeBoardChapterView.tsx');
   assert.match(boardSrcParent, /<BoardOverlays\b/);
   const boardSrc = boardSrcParent + '\n' + read('src/components/board/BoardOverlays.tsx') + '\n' + read('src/components/board/BoardPostDetailOverlay.tsx');
   const pageSrc = read('src/app/page.tsx') + read('src/components/home/HomePageContent.tsx');
@@ -71,7 +71,7 @@ test('Flea Market post detail wires 出品者にメッセージする CTA to DM 
 });
 
 test('Verbose explanatory UI copy and example placeholders are removed across components', () => {
-  const boardSrcParent = read('src/components/HomeBoardChapter.tsx');
+  const boardSrcParent = read('src/components/HomeBoardChapter.tsx') + read('src/components/home/HomeBoardChapterView.tsx');
   assert.match(boardSrcParent, /<BoardOverlays\b/);
   const boardSrc = boardSrcParent + '\n' + read('src/components/board/BoardOverlays.tsx');
   const feedSrc = read('src/components/koma/CampusInstagramFeed.tsx');

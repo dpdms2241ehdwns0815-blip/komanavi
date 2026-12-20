@@ -116,7 +116,8 @@ test('3. Pull-to-refresh uses zero-re-render compositor refs, native passive-fal
   assert.ok(ptrSrc.includes('moveRef.current('), 'Native touchmove listener must evaluate lock before checking st.lock === pull');
   assert.equal(/haptic|vibrate/i.test(ptrSrc), false, 'Pull-to-refresh must not trigger vibration/haptics');
 
-  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeBoardChapterView.tsx'), 'utf8');
   assert.match(homeSrcParent, /<BoardOverlays\b/);
   const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeBoardChapterMainView.tsx'), 'utf8')
     + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8')

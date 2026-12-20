@@ -167,7 +167,8 @@ test('Chat components store up.path (not up.previewUrl), HomeBoardChapter confir
   const attachSheetSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'), 'utf8');
   const openChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
   const openChatRoomHookSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useCampusGroupRoom.ts'), 'utf8');
-  const boardSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const boardSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeBoardChapterView.tsx'), 'utf8');
   assert.match(boardSrcParent, /<BoardOverlays\b/);
   const boardSrc = boardSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/home/useHomeBoardComposer.ts'), 'utf8') + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8') + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardPostCreateOverlay.tsx'), 'utf8');
   const sql = fs.readFileSync(
@@ -212,7 +213,8 @@ test('Chat components store up.path (not up.previewUrl), HomeBoardChapter confir
 });
 
 test('Board bottom composer toolbar and Telegram 3-column chat gallery sheet UI contracts hold without var(--kn-*)/NN', () => {
-  const boardSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const boardSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeBoardChapterView.tsx'), 'utf8');
   assert.match(boardSrcParent, /<BoardOverlays\b/);
   const boardSrc = boardSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8') + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardPostCreateOverlay.tsx'), 'utf8');
   const gallerySrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/TelegramGalleryPanel.tsx'), 'utf8');

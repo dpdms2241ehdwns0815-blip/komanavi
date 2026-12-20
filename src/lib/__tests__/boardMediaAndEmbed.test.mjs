@@ -193,7 +193,8 @@ test('normalizeBoardPostImages filters unsafe URLs and caps at 4 images', () => 
 });
 
 test('Board media lifecycle & feed thumbnail optimization contracts hold', () => {
-  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeBoardChapterView.tsx'), 'utf8');
   assert.match(homeSrcParent, /<BoardOverlays\b/);
   const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/home/useHomeBoardComposer.ts'), 'utf8') + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8') + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardPostCreateOverlay.tsx'), 'utf8');
   const mediaCompSrc = fs.readFileSync(path.join(repoRoot, 'src/components/BoardMediaComponents.tsx'), 'utf8');

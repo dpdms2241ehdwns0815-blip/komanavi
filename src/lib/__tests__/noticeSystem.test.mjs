@@ -548,7 +548,8 @@ test('9. Faculty-to-campus mapping, adaptive popular comments, multi-transit ale
   // Static UI & Group contracts
   const msgListSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/MessagesInboxList.tsx'), 'utf8');
   assert.ok(msgListSrc.includes('bg-[var(--kn-brand)]') && msgListSrc.includes('aria-label="未読"'), 'Unread status uses the current compact brand marker');
-  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeBoardChapterView.tsx'), 'utf8');
   assert.match(homeSrcParent, /<BoardOverlays\b/);
   const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
   assert.ok(homeSrc.includes('crayon-yellow-badge') && homeSrc.includes('name="train"'), 'Board/popular badges must use pastel yellow crayon and train icon');
@@ -1027,7 +1028,8 @@ test('14. Home horizontal summary cards format 交通フォロー & 履修中 wi
   assert.deepEqual(courseCard.titleLines, ['登録中の時間割']);
   assert.deepEqual(courseCard.subtitleLines, ['履修科目の講義・教室情報', '時間割を確認する']);
 
-  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeBoardChapterView.tsx'), 'utf8');
   assert.match(homeSrcParent, /<BoardOverlays\b/);
   const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeNoticeStrip.tsx'), 'utf8')
     + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
@@ -1130,7 +1132,8 @@ test('15. Campus convenience notices (cafeteria, academic calendar, shuttle, lib
   }
   const convWf = fs.readFileSync(path.join(repoRoot, '.github/workflows/campus_convenience_sync.yml'), 'utf8');
   assert.ok(convWf.includes('sync-campus-convenience'));
-  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8');
+  const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeBoardChapterView.tsx'), 'utf8');
   assert.match(homeSrcParent, /<BoardOverlays\b/);
   const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeNoticeStrip.tsx'), 'utf8')
     + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');

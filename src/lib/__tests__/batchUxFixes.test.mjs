@@ -41,7 +41,7 @@ test('signup onboarding university list exposes all 55 supported universities wi
 });
 
 test('Board & Feed support Block, Unblock, Hide Post, and preserve anonymous block metadata', () => {
-  const boardParent = read('src/components/HomeBoardChapter.tsx');
+  const boardParent = read('src/components/HomeBoardChapter.tsx') + read('src/components/home/HomeBoardChapterView.tsx');
   assert.match(boardParent, /<BoardOverlays\b/);
   const board = boardParent + '\n' + read('src/components/board/BoardOverlays.tsx');
   const feed = read('src/components/koma/CampusInstagramFeed.tsx') + '\n' + read('src/components/koma/CampusInstagramFeedOverlays.tsx') + '\n' + read('src/components/koma/InstagramFeedSearchOverlay.tsx');

@@ -98,7 +98,7 @@ test('[Sprint2 Track 2] Block/Hide SSOT separates UUID blocks, anonymous post bl
   const liveSocialSrc = readRepoFile('src/lib/liveSocialService.ts');
   const pageSrc = readRepoFile('src/app/page.tsx') + readRepoFile('src/components/home/HomePageContent.tsx');
   const boardHookSrc = readRepoFile('src/hooks/useBoardAndSafetyActions.ts');
-  const boardParent = readRepoFile('src/components/HomeBoardChapter.tsx');
+  const boardParent = readRepoFile('src/components/HomeBoardChapter.tsx') + readRepoFile('src/components/home/HomeBoardChapterView.tsx');
   assert.match(boardParent, /<BoardOverlays\b/);
   const boardSrc = boardParent + readRepoFile('src/components/board/BoardOverlays.tsx');
   const komaParent = readRepoFile('src/components/KomaTomoChapter.tsx');

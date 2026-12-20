@@ -28,7 +28,7 @@ test('guest-board-action Edge Function rejects guest create_post and add_comment
 });
 
 test('Client board, tutorial, and legal docs enforce guest read-only general official boards', () => {
-  const boardSrcParent = read('src/components/HomeBoardChapter.tsx');
+  const boardSrcParent = read('src/components/HomeBoardChapter.tsx') + read('src/components/home/HomeBoardChapterView.tsx');
   assert.match(boardSrcParent, /<BoardOverlays\b/);
   const boardSrc = boardSrcParent + '\n' + read('src/components/board/BoardOverlays.tsx') + '\n' + read('src/components/board/BoardPostDetailOverlay.tsx');
   const serviceSrc = read('src/lib/guestBoardService.ts');
@@ -75,7 +75,7 @@ test('Client board, tutorial, and legal docs enforce guest read-only general off
 });
 
 test('Guest post detail opens immediately for readable boards and gates Flea Market reads', () => {
-  const boardSrcParent = read('src/components/HomeBoardChapter.tsx');
+  const boardSrcParent = read('src/components/HomeBoardChapter.tsx') + read('src/components/home/HomeBoardChapterView.tsx');
   assert.match(boardSrcParent, /<BoardOverlays\b/);
   const boardSrc = boardSrcParent + '\n' + read('src/components/board/BoardOverlays.tsx');
   const serviceSrc = read('src/lib/guestBoardService.ts');
