@@ -179,7 +179,7 @@ test('[Batch2-ChatMedia] Chat media stores up.path (r2chat:) and never returns o
 test('[Batch2-Security-Notifications] Official account submit stays pending, client IAP skips RPC, and notifications sync UUID + feed:/ticket:', () => {
   const pageSrc = readPageMainViewSource() + readSrc('components/home/HomePageContent.tsx');
   const overlaysSrc = readSrc('components/AppOverlaysHost.tsx');
-  const profileMapActionsSrc = readSrc('hooks/useProfileAndMapActions.ts');
+  const profileMapActionsSrc = readSrc('hooks/useProfileAndMapActions.ts') + readSrc('hooks/useProfileActions.ts');
   const iapSrc = readSrc('lib/iapService.ts');
   const alertsSrc = readSrc('hooks/useLiveNoticeAlerts.ts');
   const serviceSrc = readSrc('lib/komanaviService.ts');

@@ -243,7 +243,9 @@ test('CourseSearchSheet & page.tsx wire userFaculty with default-ON faculty scop
 
   const pageSrc = fs.readFileSync(path.join(ROOT, 'src', 'app', 'page.tsx'), 'utf8') + fs.readFileSync(path.join(ROOT, 'src', 'components', 'home', 'HomePageContent.tsx'), 'utf8');
   const overlaysSrc = fs.readFileSync(path.join(ROOT, 'src', 'components', 'AppOverlaysHost.tsx'), 'utf8');
-  const profileMapActionsSrc = fs.readFileSync(path.join(ROOT, 'src', 'hooks', 'useProfileAndMapActions.ts'), 'utf8');
+  const profileMapActionsSrc =
+    fs.readFileSync(path.join(ROOT, 'src', 'hooks', 'useProfileAndMapActions.ts'), 'utf8') +
+    fs.readFileSync(path.join(ROOT, 'src', 'hooks', 'useProfileActions.ts'), 'utf8');
   assert.ok(pageSrc.includes('<AppOverlaysHost'), 'page.tsx must render the overlay host');
   assert.ok(overlaysSrc.includes('userFaculty={faculty}'), 'AppOverlaysHost must pass userFaculty={faculty} to CourseSearchSheet');
   assert.ok(overlaysSrc.includes('onChangeFaculty={handleChangeFaculty}'), 'AppOverlaysHost must wire onChangeFaculty={handleChangeFaculty}');

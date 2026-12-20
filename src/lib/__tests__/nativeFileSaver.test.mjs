@@ -40,7 +40,9 @@ test('Android FileSaverPlugin, MainActivity DownloadListener, and JS save bridge
 
   const pageSrc = readPageMainViewSource() + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomePageContent.tsx'), 'utf8');
   const overlaysSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppOverlaysHost.tsx'), 'utf8');
-  const profileMapActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useProfileAndMapActions.ts'), 'utf8');
+  const profileMapActionsSrc =
+    fs.readFileSync(path.join(repoRoot, 'src/hooks/useProfileAndMapActions.ts'), 'utf8') +
+    fs.readFileSync(path.join(repoRoot, 'src/hooks/useProfileActions.ts'), 'utf8');
   assert.ok(pageSrc.includes('<AppOverlaysHost'));
   assert.ok(overlaysSrc.includes('onExportBackup={handleExportBackup}'));
   assert.ok(profileMapActionsSrc.includes('saveTextOrBlobFile'));
