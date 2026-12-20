@@ -45,20 +45,20 @@ const CROWD_OPTIONS: ReadonlyArray<{
   {
     level: 'quiet',
     label: '空いてる',
-    dotColor: '#059669',
-    textColor: 'text-[#059669]',
+    dotColor: 'var(--kn-status-success)',
+    textColor: 'text-[var(--kn-status-success)]',
   },
   {
     level: 'moderate',
     label: '普通',
-    dotColor: '#D97706',
-    textColor: 'text-[#B45309]',
+    dotColor: 'var(--kn-status-warning)',
+    textColor: 'text-[var(--kn-status-warning)]',
   },
   {
     level: 'crowded',
     label: '混雑',
-    dotColor: '#E11D48',
-    textColor: 'text-[#DC2626]',
+    dotColor: 'var(--kn-status-danger)',
+    textColor: 'text-[var(--kn-status-danger)]',
   },
 ];
 
@@ -328,7 +328,7 @@ export function CafeteriaNoticeInteractivePanel({
               キャンパス・食堂
             </span>
             {cafeteriaPrefs.hallIds.length > 0 && (
-              <span className="font-num text-[11px] font-semibold text-[#2563EB]">
+              <span className="font-num tabular-nums text-[11px] font-semibold text-[var(--kn-brand)]">
                 通知ON · {cafeteriaPrefs.hallIds.length}店舗
               </span>
             )}
@@ -343,10 +343,10 @@ export function CafeteriaNoticeInteractivePanel({
                     key={campus}
                     type="button"
                     onClick={() => setSelectedCampusFilter(campus)}
-                    className={`px-3 py-1.5 rounded-full text-[12px] font-semibold shrink-0 transition-colors smooth-tap ${
+                    className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold shrink-0 transition-colors kn-press ${
                       active
                         ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                        : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                        : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
                     }`}
                   >
                     {campus === 'ALL' ? 'すべて' : campus}
@@ -365,16 +365,16 @@ export function CafeteriaNoticeInteractivePanel({
                   key={hall.hallId}
                   type="button"
                   onClick={() => setActiveHallId(hall.hallId)}
-                  className={`px-3 py-1.5 rounded-full text-[12px] font-semibold shrink-0 inline-flex items-center gap-1.5 transition-colors smooth-tap ${
+                  className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold shrink-0 inline-flex items-center gap-1.5 transition-colors kn-press ${
                     selected
-                      ? 'bg-[#191F28] text-white'
-                      : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                      ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                      : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
                   }`}
                 >
                   {pinned && (
                     <span
                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                        selected ? 'bg-[#60A5FA]' : 'bg-[#2563EB]'
+                        selected ? 'bg-[var(--kn-badge-blue-bg)]' : 'bg-[var(--kn-brand)]'
                       }`}
                     />
                   )}
@@ -382,7 +382,7 @@ export function CafeteriaNoticeInteractivePanel({
                   {hall.campus && selectedCampusFilter === 'ALL' && (
                     <span
                       className={`text-[11px] ${
-                        selected ? 'text-white/70' : 'text-[var(--kn-text-muted)]'
+                        selected ? 'text-[var(--kn-surface)] opacity-75' : 'text-[var(--kn-text-muted)]'
                       }`}
                     >
                       {hall.campus}
@@ -409,10 +409,10 @@ export function CafeteriaNoticeInteractivePanel({
                 <button
                   type="button"
                   onClick={() => toggleHallPinned(activeHall.hallId)}
-                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 inline-flex items-center gap-1 transition-colors smooth-tap ${
+                  className={`min-h-[36px] px-3 py-1.5 kn-control text-[11px] font-bold shrink-0 inline-flex items-center gap-1 transition-colors kn-press ${
                     isHallPinned
-                      ? 'bg-[#EFF6FF] text-[#2563EB]'
-                      : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                      ? 'bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)]'
+                      : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
                   }`}
                 >
                   <AppIcon
@@ -447,7 +447,7 @@ export function CafeteriaNoticeInteractivePanel({
                 style={{ backgroundColor: activeCrowdMeta.dotColor }}
               />
               <span className={activeCrowdMeta.textColor}>{activeCrowdMeta.label}</span>
-              <span className="font-num text-[var(--kn-text-secondary)] font-normal">
+              <span className="font-num tabular-nums text-[var(--kn-text-secondary)] font-normal">
                 {activeCrowd.totalCount}件 · {formatCrowdMinutesAgo(activeCrowd.latestReportedAt)}
               </span>
             </span>
@@ -458,7 +458,7 @@ export function CafeteriaNoticeInteractivePanel({
           )}
         </div>
 
-        <div className="p-1 rounded-[14px] bg-[var(--kn-surface-subtle)] grid grid-cols-3 gap-1">
+        <div className="p-1 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] grid grid-cols-3 gap-1">
           {CROWD_OPTIONS.map((opt) => {
             const count = activeCrowd
               ? opt.level === 'quiet'
@@ -474,9 +474,9 @@ export function CafeteriaNoticeInteractivePanel({
                 type="button"
                 disabled={crowdSubmitting}
                 onClick={() => void handleCrowdTap(opt.level)}
-                className={`py-2 px-2 rounded-[11px] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors smooth-tap ${
+                className={`min-h-[40px] py-2 px-2 rounded-[10px] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors kn-press ${
                   isSelected
-                    ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[0_1px_3px_rgba(25,31,40,0.08)]'
+                    ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                     : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
@@ -489,7 +489,7 @@ export function CafeteriaNoticeInteractivePanel({
                 />
                 <span>{opt.label}</span>
                 {count > 0 && (
-                  <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
+                  <span className="font-num tabular-nums text-[11px] text-[var(--kn-text-muted)]">
                     {count}
                   </span>
                 )}
@@ -511,17 +511,17 @@ export function CafeteriaNoticeInteractivePanel({
               <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">
                 本日のメニュー
               </span>
-              <span className="font-num text-[11px] text-[var(--kn-text-muted)]">
+              <span className="font-num tabular-nums text-[11px] text-[var(--kn-text-muted)]">
                 {filteredMenuResult.visible.length}品
               </span>
             </div>
             <button
               type="button"
               onClick={() => setShowAllergyFilter((v) => !v)}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors smooth-tap ${
+              className={`min-h-[36px] px-3 py-1.5 kn-control text-[11px] font-semibold font-num tabular-nums transition-colors kn-press ${
                 cafeteriaPrefs.excludedAllergens.length > 0
-                  ? 'bg-[#EFF6FF] text-[#2563EB]'
-                  : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                  ? 'bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)]'
+                  : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
               }`}
             >
               アレルゲン除外
@@ -539,10 +539,10 @@ export function CafeteriaNoticeInteractivePanel({
                   key={String(opt.value)}
                   type="button"
                   onClick={() => updatePrefs({ maxKcal: opt.value })}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 transition-colors smooth-tap ${
+                  className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold font-num tabular-nums shrink-0 transition-colors kn-press ${
                     active
-                      ? 'bg-[#191F28] text-white'
-                      : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                      ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                      : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
                   }`}
                 >
                   {opt.label}
@@ -561,7 +561,7 @@ export function CafeteriaNoticeInteractivePanel({
                   <button
                     type="button"
                     onClick={() => updatePrefs({ excludedAllergens: [] })}
-                    className="text-[11px] font-semibold text-[#2563EB]"
+                    className="min-h-[36px] px-2 text-[12px] font-semibold text-[var(--kn-link)] kn-press shrink-0"
                   >
                     解除
                   </button>
@@ -580,10 +580,10 @@ export function CafeteriaNoticeInteractivePanel({
                           : [...cafeteriaPrefs.excludedAllergens, allergen];
                         updatePrefs({ excludedAllergens: next });
                       }}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors smooth-tap ${
+                      className={`min-h-[36px] px-3 py-1.5 kn-control text-[11px] font-semibold transition-colors kn-press ${
                         excluded
-                          ? 'bg-[#191F28] text-white'
-                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                          ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
                       }`}
                     >
                       {excluded ? `${allergen} 除外` : allergen}
@@ -595,7 +595,7 @@ export function CafeteriaNoticeInteractivePanel({
           )}
 
           {filteredMenuResult.hiddenForMissingAllergens > 0 && (
-            <div className="text-[11px] text-[var(--kn-text-muted)]">
+            <div className="font-num tabular-nums text-[11px] text-[var(--kn-text-muted)]">
               アレルゲン情報未掲載の{filteredMenuResult.hiddenForMissingAllergens}品を非表示中
             </div>
           )}
@@ -624,12 +624,12 @@ export function CafeteriaNoticeInteractivePanel({
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[var(--kn-text-secondary)]">
                         {item.price && (
-                          <span className="font-num font-semibold text-[var(--kn-text-primary)]">
+                          <span className="font-num tabular-nums font-semibold text-[var(--kn-text-primary)]">
                             {item.price}
                           </span>
                         )}
                         {typeof item.kcal === 'number' && (
-                          <span className="font-num">{item.kcal}kcal</span>
+                          <span className="font-num tabular-nums">{item.kcal}kcal</span>
                         )}
                         {Array.isArray(item.allergens) && item.allergens.length > 0 && (
                           <span className="truncate text-[var(--kn-text-muted)]">
@@ -644,10 +644,10 @@ export function CafeteriaNoticeInteractivePanel({
                         type="button"
                         aria-label={`${item.name}をお気に入り通知に${isFav ? '解除' : '追加'}`}
                         onClick={() => toggleFavoriteDishKeyword(item.name)}
-                        className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors smooth-tap ${
+                        className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center shrink-0 transition-colors kn-press ${
                           isFav
-                            ? 'text-[#F04452]'
-                            : 'text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)]'
+                            ? 'text-[var(--kn-status-danger)]'
+                            : 'text-[var(--kn-text-muted)] hover:bg-[var(--kn-surface-subtle)] hover:text-[var(--kn-text-primary)]'
                         }`}
                       >
                         <AppIcon
@@ -673,7 +673,7 @@ export function CafeteriaNoticeInteractivePanel({
               お気に入りメニュー通知
             </span>
             {favoriteMatchesToday.length > 0 && (
-              <span className="text-[11px] font-semibold text-[#F04452]">
+              <span className="font-num tabular-nums text-[11px] font-semibold text-[var(--kn-status-danger)]">
                 本日 {favoriteMatchesToday.length}件提供中
               </span>
             )}
@@ -686,7 +686,7 @@ export function CafeteriaNoticeInteractivePanel({
                   key={kw}
                   type="button"
                   onClick={() => toggleFavoriteDishKeyword(kw)}
-                  className="px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[12px] font-semibold inline-flex items-center gap-1.5 smooth-tap"
+                  className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors kn-press"
                 >
                   <span>{kw}</span>
                   <AppIcon name="close" className="w-3 h-3 text-[var(--kn-text-muted)]" />
@@ -709,7 +709,7 @@ export function CafeteriaNoticeInteractivePanel({
                 setFavInput('');
               }}
               placeholder="キーワード（例: 唐揚げ・カレー）"
-              className="flex-1 min-w-0 bg-[var(--kn-surface-subtle)] rounded-[12px] px-3.5 py-2.5 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)]"
+              className="kn-input min-h-[40px] flex-1 min-w-0 px-3.5 py-2 text-[14px]"
             />
             <button
               type="button"
@@ -719,7 +719,7 @@ export function CafeteriaNoticeInteractivePanel({
                 toggleFavoriteDishKeyword(clean);
                 setFavInput('');
               }}
-              className="px-4 py-2.5 rounded-[12px] bg-[#191F28] text-white text-[12px] font-bold shrink-0 smooth-tap"
+              className="min-h-[40px] px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold shrink-0 transition-colors kn-press"
             >
               追加
             </button>

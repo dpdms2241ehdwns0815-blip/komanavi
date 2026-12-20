@@ -160,7 +160,7 @@ export function HomeNoticeStrip({
       <div className="px-4 pt-1 pb-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="text-[15px] font-extrabold text-[var(--kn-text-primary)] tracking-[-0.02em]">キャンパスお知らせ</span>
-          <span className="font-num text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-[#E8F3FF] text-[#1B64DA] leading-none">
+          <span className="font-num tabular-nums text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] leading-none">
             {stripNotices.length}
           </span>
         </div>
@@ -170,7 +170,7 @@ export function HomeNoticeStrip({
             setNoticeFilterTab('all');
             setAllNoticesOpen(true);
           }}
-          className="inline-flex items-center gap-0.5 text-[12px] font-semibold text-[#3182F6] hover:opacity-80 px-1.5 py-1 rounded-[var(--kn-radius-xs)] transition-opacity smooth-tap shrink-0"
+          className="min-h-[36px] inline-flex items-center gap-0.5 text-[12px] font-semibold text-[var(--kn-link)] hover:opacity-80 px-1.5 py-1 rounded-[var(--kn-radius-xs)] transition-opacity kn-press shrink-0"
         >
           <span>すべて見る</span>
           <AppIcon name="chevronRight" className="w-3.5 h-3.5" />
@@ -195,7 +195,7 @@ export function HomeNoticeStrip({
           }
         }}
         style={{ WebkitOverflowScrolling: 'touch' }}
-        className="px-3.5 pb-2.5 flex items-stretch gap-2.5 overflow-x-auto no-scrollbar touch-pan-x touch-pan-y cursor-grab active:cursor-grabbing"
+        className="px-4 pb-2.5 flex items-stretch gap-2.5 overflow-x-auto no-scrollbar touch-pan-x touch-pan-y cursor-grab active:cursor-grabbing"
       >
         {stripNotices.map((n) => {
     const fallbackRight = formatNoticeRelativeDate(n.publishedAtIso || n.time, { now: liveNowMs });
@@ -225,17 +225,19 @@ export function HomeNoticeStrip({
       <div
         key={n.id}
         onClick={() => setActiveNotice(n)}
-        className="kn-toss-notice-card snap-start w-[272px] sm:w-[300px] shrink-0 px-4 py-3.5 cursor-pointer transition-transform duration-150 active:scale-[0.985] flex flex-col justify-between"
+        className="kn-toss-notice-card snap-start w-[272px] sm:w-[300px] shrink-0 px-4 py-3.5 cursor-pointer kn-press flex flex-col justify-between"
       >
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-2 min-w-0">
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold tracking-[-0.01em] leading-none shrink-0 whitespace-nowrap ${
-                isRedTag ? 'bg-[#FFF0F1] text-[#F04452]' : 'bg-[#EDF4FF] text-[#1B64DA]'
+                isRedTag
+                  ? 'bg-[var(--kn-badge-pink-bg)] text-[var(--kn-status-danger)]'
+                  : 'bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)]'
               }`}
             >
               {isAlertNotice ? (
-                <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-[#F04452] shrink-0" />
+                <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-[var(--kn-status-danger)] shrink-0" />
               ) : (
                 <span aria-hidden="true" className="native-emoji text-[12px] leading-none">
                   {resolveNoticeSpotEmoji(n.tag, n.title)}
@@ -243,7 +245,7 @@ export function HomeNoticeStrip({
               )}
               <span>{cleanTag}</span>
             </span>
-            <span className="font-num text-[11px] font-medium text-[#8B95A1] min-w-0 truncate text-right">
+            <span className="font-num tabular-nums text-[11px] font-medium text-[var(--kn-text-muted)] min-w-0 truncate text-right">
               {card.headerRight}
             </span>
           </div>
@@ -285,7 +287,7 @@ export function HomeNoticeStrip({
             </p>
           )}
         </div>
-        <div className="mt-2.5 text-[11.5px] leading-none font-semibold text-[#6B7684] flex items-center justify-end gap-0.5 shrink-0">
+        <div className="mt-2.5 text-[12px] leading-none font-semibold text-[var(--kn-text-muted)] flex items-center justify-end gap-0.5 shrink-0">
           <span>もっと見る</span>
           <AppIcon name="chevronRight" className="w-3.5 h-3.5 opacity-75" />
         </div>
@@ -293,13 +295,13 @@ export function HomeNoticeStrip({
     );
   })}
       </div>
-      <div className="px-3.5 pb-3 grid grid-cols-4 gap-1.5">
+      <div className="px-4 pb-3 grid grid-cols-4 gap-1.5">
         {convenienceShortcuts.map((sc) => (
           <button
             key={sc.id}
             type="button"
             onClick={sc.onClick}
-            className="rounded-[16px] bg-[var(--kn-surface)] shadow-[0_2px_10px_-4px_rgba(25,31,40,0.06),0_1px_2px_rgba(25,31,40,0.025)] py-2.5 px-1.5 flex items-center justify-center gap-1 text-[11.5px] font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] transition-colors smooth-tap truncate"
+            className="min-h-[40px] rounded-[var(--kn-radius-md)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] py-2.5 px-1.5 flex items-center justify-center gap-1 text-[12px] font-semibold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] transition-colors kn-press truncate"
           >
             <span aria-hidden="true" className="native-emoji text-[13px] leading-none shrink-0">
               {sc.emoji}
