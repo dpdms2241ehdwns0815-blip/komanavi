@@ -48,7 +48,6 @@ import {
   sendLiveIcebreakerRequest,
   uploadCampusFeedImage,
 } from '@/lib/campusFeedService';
-import { fetchPublicUsersByIds } from '@/lib/komanaviService';
 import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
 import { InlineBodyComposer, type InlineBodyComposerHandle } from '@/components/InlineBodyComposer';
 import { InlineRichBody } from '@/components/InlineRichBody';
@@ -61,7 +60,6 @@ import {
   stripInlineImageMarkers,
 } from '@/lib/inlineBodyImages';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { useCommunitySwipe } from './useCommunitySwipe';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -74,7 +72,8 @@ import { CampusInstagramFeedOverlays } from '@/components/koma/CampusInstagramFe
 import { createCampusFeedComposerHandlers } from '@/components/koma/CampusFeedComposerHandlers';
 import { createCampusFeedPostHandlers } from '@/components/koma/CampusFeedPostHandlers';
 import { CampusInstagramFeedView } from '@/components/koma/CampusInstagramFeedView';
-import { useCampusFeedPeople, type KomaProfileTarget } from '@/components/koma/useCampusFeedPeople';
+import { useCampusFeedPeople } from '@/components/koma/useCampusFeedPeople';
+import { useCampusFeedProfile } from '@/components/koma/useCampusFeedProfile';
 import { CampusInstagramDetailModal } from '@/components/koma/InstagramPostDetailOverlay';
 import {
   FeedCommentsThread,
@@ -531,66 +530,33 @@ export function CampusInstagramFeed({
   const blockedListSheet = useExpandableSheet({ onClose: () => setBlockedListOpen(false) });
 
   // KomaTomo Editorial Profile Sheet
-  const [profileTarget, setProfileTarget] = useState<KomaProfileTarget | null>(null);
-  const [profileAvatarPhotoIdx, setProfileAvatarPhotoIdx] = useState(0);
-  const [profileVoicePlaying, setProfileVoicePlaying] = useState(false);
-  const profileAudioRef = useRef<HTMLAudioElement | null>(null);
-  const stopProfileVoice = () => {
-    if (profileAudioRef.current) {
-      profileAudioRef.current.pause();
-      profileAudioRef.current = null;
-    }
-    setProfileVoicePlaying(false);
-  };
-  useEffect(() => () => stopProfileVoice(), []);
-  const toggleProfileVoice = (url?: string | null) => {
-    if (!url) return;
-    if (profileVoicePlaying && profileAudioRef.current) {
-      stopProfileVoice();
-      return;
-    }
-    stopProfileVoice();
-    const audio = new Audio(url);
-    profileAudioRef.current = audio;
-    audio.onended = () => {
-      profileAudioRef.current = null;
-      setProfileVoicePlaying(false);
-    };
-    audio.onerror = () => {
-      profileAudioRef.current = null;
-      setProfileVoicePlaying(false);
-    };
-    setProfileVoicePlaying(true);
-    void audio.play().catch(() => {
-      stopProfileVoice();
-    });
-  };
-  const resolvedProfileTarget = useMemo<KomaProfileTarget | null>(() => {
-    if (!profileTarget) return null;
-    if (!profileTarget.isMe) return profileTarget;
-    return {
-      ...profileTarget,
-      name: myName.trim() || 'あなた',
-      faculty: myFaculty || '在学生',
-      year: myYear || '',
-      doodleIdx: myDoodleIdx,
-      avatarUrl: myAvatarUrl ?? myPhotos.find((p) => Boolean(p.customUrl))?.customUrl ?? null,
-      photos: myPhotos,
-      gender: myGender,
-      showFaculty: myShowFaculty,
-      showGrade: myShowGrade,
-      age: myAge,
-      birthplace: myBirthplace,
-      bio: '',
-      lifeStyle: myLifeStyle,
-      purposeBadge: myPurposeBadge,
-      tags: myFocusAreas.slice(0, 3),
-      focusAreas: myFocusAreas,
-      voiceIntroUrl: myVoiceIntro?.url ?? null,
-      voiceIntroDurationSec: myVoiceIntro?.duration,
-    };
-  }, [
+  const {
     profileTarget,
+    setProfileTarget,
+    profileAvatarPhotoIdx,
+    setProfileAvatarPhotoIdx,
+    profileVoicePlaying,
+    stopProfileVoice,
+    toggleProfileVoice,
+    resolvedProfileTarget,
+    profileAvatarPreviewOpen,
+    setProfileAvatarPreviewOpen,
+    myPageSwipe,
+    profileQuery,
+    setProfileQuery,
+    profileTab,
+    setProfileTab,
+    openMyProfile,
+    openPeerProfile,
+    openCommenterProfile,
+  } = useCampusFeedProfile({
+    savedSignal,
+    profileSearchOpen,
+    onSwipeToTalk,
+    userId,
+    isRemoteFeed,
+    posts,
+    komaProfiles,
     myName,
     myFaculty,
     myYear,
@@ -606,32 +572,13 @@ export function CampusInstagramFeed({
     myPurposeBadge,
     myFocusAreas,
     myVoiceIntro,
-  ]);
-  const [profileAvatarPreviewOpen, setProfileAvatarPreviewOpen] = useState(false);
-  const handledSavedSignalRef = useRef(0);
-  useEffect(() => {
-    if (!savedSignal || handledSavedSignalRef.current === savedSignal) return;
-    handledSavedSignalRef.current = savedSignal;
-    setProfileTarget(null);
-    setCatFilter('保存済み');
-    setActiveTagFilter(null);
-    setActiveSpotFilter(null);
-  }, [savedSignal, setCatFilter]);
-
-  const myPageSwipe = useCommunitySwipe({
-    disabled: !profileTarget?.isMe,
-    right: () => {
-      setProfileTarget(null);
-      onSwipeToTalk();
-    },
+    setCatFilter,
+    setActiveTagFilter,
+    setActiveSpotFilter,
+    setCommentSheetPostId,
+    setDetailPostId,
+    buildPeerProfileTarget,
   });
-
-  const [profileQuery, setProfileQuery] = useState('');
-  useEffect(() => {
-    if (!profileSearchOpen || !profileTarget) setProfileQuery('');
-  }, [profileSearchOpen, profileTarget]);
-
-  const [profileTab, setProfileTab] = useState<'grid' | 'saved'>('grid');
 
   const [icebreakerTarget, setIcebreakerTarget] = useState<{ authorId: string; authorName: string } | null>(null);
   const [iceMessage, setIceMessage] = useState('');
@@ -705,33 +652,6 @@ export function CampusInstagramFeed({
     };
   }, [userId, isRemoteFeed]);
 
-  const openMyProfile = () => {
-    setProfileTab('grid');
-    setProfileAvatarPhotoIdx(0);
-    setProfileTarget({
-      userId,
-      name: myName.trim() || 'あなた',
-      faculty: myFaculty || '在学生',
-      year: myYear || '',
-      doodleIdx: myDoodleIdx,
-      avatarUrl: myAvatarUrl ?? myPhotos.find((p) => Boolean(p.customUrl))?.customUrl ?? null,
-      photos: myPhotos,
-      gender: myGender,
-      showFaculty: myShowFaculty,
-      showGrade: myShowGrade,
-      age: myAge,
-      birthplace: myBirthplace,
-      bio: '',
-      lifeStyle: myLifeStyle,
-      purposeBadge: myPurposeBadge,
-      tags: myFocusAreas.slice(0, 3),
-      focusAreas: myFocusAreas,
-      voiceIntroUrl: myVoiceIntro?.url ?? null,
-      voiceIntroDurationSec: myVoiceIntro?.duration,
-      isMe: true,
-    });
-  };
-
   React.useLayoutEffect(() => {
     if (externalOpenMyProfileSignal > 0) {
       openMyProfile();
@@ -800,7 +720,7 @@ export function CampusInstagramFeed({
       setIcebreakerTarget(null);
       setPendingConfirm(null);
     }
-  }, [externalCloseModalsSignal]);
+  }, [externalCloseModalsSignal, setProfileAvatarPreviewOpen, setProfileTarget]);
 
   const wasMyProfileOpenRef = useRef(false);
   const onMyProfileClosedRef = useRef(onMyProfileClosed);
@@ -815,7 +735,7 @@ export function CampusInstagramFeed({
       setProfileAvatarPreviewOpen(false);
       stopProfileVoice();
     }
-  }, [profileTarget]);
+  }, [profileTarget, setProfileAvatarPreviewOpen, stopProfileVoice]);
 
   useOverlayLock(composerOpen, () => setComposerOpen(false));
   useOverlayLock(Boolean(detailPostId), () => setDetailPostId(null));
@@ -849,99 +769,6 @@ export function CampusInstagramFeed({
     setIceMessage('');
     setIceError(null);
     setIcebreakerTarget({ authorId, authorName });
-  };
-
-  const enrichPeerProfileTarget = (peerId: string) => {
-    if (!isRemoteFeed || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(peerId)) return;
-    void fetchPublicUsersByIds([peerId])
-      .then((rows) => {
-        const fetched = rows[0];
-        if (!fetched) return;
-        const nextDoodleIdx =
-          typeof fetched.doodle_no === 'number' && Number.isFinite(fetched.doodle_no)
-            ? Math.max(0, Math.min(34, Math.round(fetched.doodle_no) - 1))
-            : undefined;
-        setProfileTarget((prev) =>
-          prev && prev.userId === peerId
-            ? {
-                ...prev,
-                name: fetched.nickname || prev.name,
-                faculty: fetched.faculty || prev.faculty,
-                year: fetched.grade || prev.year,
-                ...(typeof nextDoodleIdx === 'number' && !prev.avatarUrl ? { doodleIdx: nextDoodleIdx } : {}),
-                avatarUrl: prev.avatarUrl || fetched.custom_photo_key || null,
-              }
-            : prev
-        );
-      })
-      .catch(() => {
-        // ignore optional profile enrichment failure
-      });
-  };
-
-  const openPeerProfile = (post: CampusFeedPost) => {
-    if (post.authorId === userId) {
-      openMyProfile();
-      return;
-    }
-    setProfileTab('grid');
-    setProfileAvatarPhotoIdx(0);
-    const target = buildPeerProfileTarget(
-      post.authorId,
-      post.authorName,
-      post.authorFaculty,
-      post.authorYear,
-      post.authorDoodleIdx ?? 0,
-      post.authorAvatarUrl ?? null,
-      post.authorLifeStyle,
-      post.tags,
-      post.authorBio
-    );
-    const authorBio = post.authorBio;
-    const matched = komaProfiles.find((kp) => kp.id === post.authorId || kp.name.trim() === post.authorName.trim());
-    setProfileTarget({
-      ...target,
-      bio: authorBio?.trim() || matched?.specs.bio || '',
-    });
-    if (!target.avatarUrl || target.faculty === '在学生') {
-      enrichPeerProfileTarget(post.authorId);
-    }
-  };
-
-  const openCommenterProfile = (comment: CampusFeedPost['comments'][number]) => {
-    const peerId = comment.authorId?.trim();
-    if (peerId && peerId === userId) {
-      openMyProfile();
-      return;
-    }
-    if (!peerId && comment.authorName.trim() === myName.trim()) {
-      openMyProfile();
-      return;
-    }
-    const existingPost = posts.find(
-      (p) => (peerId && p.authorId === peerId) || p.authorName.trim() === comment.authorName.trim()
-    );
-    if (existingPost) {
-      setCommentSheetPostId(null);
-      setDetailPostId(null);
-      openPeerProfile(existingPost);
-      return;
-    }
-    const targetId = peerId || comment.authorName;
-    setCommentSheetPostId(null);
-    setDetailPostId(null);
-    setProfileTab('grid');
-    setProfileAvatarPhotoIdx(0);
-    const target = buildPeerProfileTarget(
-      targetId,
-      comment.authorName,
-      comment.authorMeta || '在学生',
-      '',
-      comment.authorDoodleIdx ?? 0,
-      comment.authorAvatarUrl ?? null
-    );
-    setProfileTarget(target);
-    enrichPeerProfileTarget(targetId);
   };
 
   const [localFollowingIds, setLocalFollowingIds] = useState<string[]>([]);

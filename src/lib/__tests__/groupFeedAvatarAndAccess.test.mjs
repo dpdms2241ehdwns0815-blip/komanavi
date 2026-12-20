@@ -190,7 +190,7 @@ test('Group UI and Supabase migration enforce chat membership and peer avatars c
   const tileUi = readRepoFile('src/components/koma/GroupAvatarTile.tsx');
   assert.match(tileUi, /resolveCampusMemberAvatar\(m, myName, myDoodleIdx, myAvatarUrl, members\)/);
 
-  const feedUi = readRepoFile('src/components/koma/CampusInstagramFeed.tsx') + '\n' + readRepoFile('src/components/koma/CampusInstagramFeedOverlays.tsx');
+  const feedUi = readRepoFile('src/components/koma/CampusInstagramFeed.tsx') + '\n' + readRepoFile('src/components/koma/CampusInstagramFeedOverlays.tsx') + '\n' + readRepoFile('src/components/koma/useCampusFeedProfile.ts');
   assert.match(feedUi, /setCommentDraft\(''\);\s*\r?\n\s*setReplyTargetComment\(null\);\s*\r?\n\s*\}, \[commentSheetPostId\]\);/);
   assert.match(feedUi, /bio: authorBio\?\.trim\(\) \|\| matched\?\.specs\.bio \|\| ''/);
 
