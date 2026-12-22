@@ -73,14 +73,27 @@ export function MyPageQrModal({
 
   return (
         <ModalPortal>
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="マイQR"
-            className={`absolute inset-0 z-[80] w-full h-full flex flex-col overflow-hidden anim-fade ${
-              qrCameraOn ? 'bg-[#191F28] text-white' : 'bg-[var(--kn-bg)] text-[var(--kn-text-primary)]'
-            }`}
-          >
+          <div className="absolute inset-0 lg:left-[82px] xl:left-[238px] z-[80] flex items-center justify-center overflow-hidden">
+            {!qrCameraOn && (
+              <div
+                aria-hidden="true"
+                onClick={() => {
+                  setQrCameraOn(false);
+                  setShowQrModal(false);
+                }}
+                className="hidden md:block kn-tablet-scrim-in absolute inset-0 bg-[#191F28]/5"
+              />
+            )}
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="マイQR"
+              className={`relative w-full h-full flex flex-col overflow-hidden anim-fade ${
+                qrCameraOn
+                  ? 'bg-[#191F28] text-white'
+                  : 'bg-[var(--kn-bg)] text-[var(--kn-text-primary)] md:max-w-[520px] md:h-[min(82dvh,760px)] md:rounded-[24px] md:border md:border-[var(--kn-border-subtle)] md:shadow-[0_24px_64px_rgba(17,24,39,0.22)] kn-tablet-modal-pop'
+              }`}
+            >
             {qrCameraOn ? (
               <div className="relative flex-1 flex flex-col overflow-hidden bg-[#191F28]">
                 <video ref={qrVideoRef} playsInline muted className="absolute inset-0 w-full h-full object-cover" />
@@ -423,6 +436,7 @@ export function MyPageQrModal({
                 </div>
               </div>
             )}
+            </div>
           </div>
         </ModalPortal>
   );

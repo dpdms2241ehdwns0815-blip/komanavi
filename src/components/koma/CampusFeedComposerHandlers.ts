@@ -266,7 +266,7 @@ export function createCampusFeedComposerHandlers({
   };
 
   const handleComposerPhotoFiles = (rawFiles: File[]) => {
-    const remainingSlots = Math.max(0, 4 - newPhotosRef.current.length);
+    const remainingSlots = Math.max(0, 6 - newPhotosRef.current.length);
     const files = rawFiles.filter((f) => f.size > 0).slice(0, remainingSlots);
     if (files.length === 0) return;
     setComposerError(null);
@@ -275,7 +275,7 @@ export function createCampusFeedComposerHandlers({
       files,
       async (editedFiles) => {
         const currentPhotos = newPhotosRef.current;
-        const allowedFiles = editedFiles.slice(0, Math.max(0, 4 - currentPhotos.length));
+        const allowedFiles = editedFiles.slice(0, Math.max(0, 6 - currentPhotos.length));
         if (allowedFiles.length === 0) return;
 
         setComposerError(null);
@@ -289,7 +289,7 @@ export function createCampusFeedComposerHandlers({
         });
 
         const insertedKeys = queued.map((q) => q.slotKey);
-        const nextPhotos = [...currentPhotos, ...insertedKeys].slice(0, 4);
+        const nextPhotos = [...currentPhotos, ...insertedKeys].slice(0, 6);
         newPhotosRef.current = nextPhotos;
         setNewPhotos(nextPhotos);
         setNewPhotoMetaMap?.((prev) => {

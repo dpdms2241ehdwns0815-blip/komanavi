@@ -54,6 +54,7 @@ const LeafletMapSurface = forwardRef<LeafletMapSurfaceHandle, LeafletMapSurfaceP
     const circleLayerRef = useRef<import('leaflet').LayerGroup | null>(null);
     const pinsLayerRef = useRef<import('leaflet').LayerGroup | null>(null);
     const pickerLayerRef = useRef<import('leaflet').LayerGroup | null>(null);
+    const minAllowedZoomRef = useRef<number>(16);
     const programmaticMoveRef = useRef(false);
 
     const latestPropsRef = useRef(props);
@@ -167,6 +168,46 @@ const LeafletMapSurface = forwardRef<LeafletMapSurfaceHandle, LeafletMapSurfaceP
       []
     );
 
+    const syncRadiusAndBounds = useCallback((animateView: boolean) => {
+      const L = leafletModuleRef.current;
+      const map = leafletMapRef.current;
+      const circleLayer = circleLayerRef.current;
+      if (!L || !map || !circleLayer) return;
+      const snap = latestPropsRef.current;
+      const [cLat, cLng] = snap.center;
+      const isFreeZoom = Boolean(snap.freeZoom);
+
+      circleLayer.clearLayers();
+      if (!isFreeZoom && snap.radiusMeters > 0) {
+        L.circle([cLat, cLng], {
+          radius: snap.radiusMeters,
+          color: '#191F28',
+          weight: 1.8,
+          dashArray: '6 5',
+          fillColor: '#03B26C',
+          fillOpacity: 0.05,
+          interactive: false,
+        }).addTo(circleLayer);
+      }
+
+      if (!isFreeZoom) {
+        const viewW = containerRef.current?.clientWidth || 390;
+        const viewH = containerRef.current?.clientHeight || 520;
+        const fitZoom = computeCampusFitZoom(cLat, snap.radiusMeters, viewW, viewH);
+        const bbox = computeRadiusBoundingBox(
+          [cLat, cLng],
+          Math.max(40, Math.round(snap.radiusMeters * 0.92))
+        );
+        const campusBounds = L.latLngBounds([bbox.south, bbox.west], [bbox.north, bbox.east]);
+        const targetZoom = snap.initialZoom ?? fitZoom;
+        minAllowedZoomRef.current = targetZoom;
+        map.setMinZoom(targetZoom);
+        map.setMaxBounds(campusBounds);
+        programmaticMoveRef.current = true;
+        map.setView([cLat, cLng], targetZoom, { animate: animateView });
+      }
+    }, []);
+
     const centerLat = props.center[0];
     const centerLng = props.center[1];
 
@@ -186,25 +227,27 @@ const LeafletMapSurface = forwardRef<LeafletMapSurfaceHandle, LeafletMapSurfaceP
             leafletMapRef.current = null;
           }
 
-          const isFreeZoom = Boolean(props.freeZoom);
+          const initSnap = latestPropsRef.current;
+          const isFreeZoom = Boolean(initSnap.freeZoom);
           const viewW = containerRef.current.clientWidth || 390;
           const viewH = containerRef.current.clientHeight || 520;
           let fitZoom = 16;
           let campusBounds: import('leaflet').LatLngBounds | undefined;
           if (!isFreeZoom) {
-            fitZoom = computeCampusFitZoom(centerLat, props.radiusMeters, viewW, viewH);
+            fitZoom = computeCampusFitZoom(centerLat, initSnap.radiusMeters, viewW, viewH);
             const bbox = computeRadiusBoundingBox(
               [centerLat, centerLng],
-              Math.max(40, Math.round(props.radiusMeters * 0.92))
+              Math.max(40, Math.round(initSnap.radiusMeters * 0.92))
             );
             campusBounds = L.latLngBounds([bbox.south, bbox.west], [bbox.north, bbox.east]);
           }
 
-          const startZoom = props.initialZoom ?? (isFreeZoom ? 16 : fitZoom);
+          const startZoom = initSnap.initialZoom ?? (isFreeZoom ? 16 : fitZoom);
           // Allow wide global zooming when freeZoom is enabled (zero radius or bounds restriction)
           const minAllowedZoom = isFreeZoom ? 2 : startZoom;
+          minAllowedZoomRef.current = minAllowedZoom;
           const startCenter: [number, number] =
-            isFreeZoom && props.pickerPin ? props.pickerPin : [centerLat, centerLng];
+            isFreeZoom && initSnap.pickerPin ? initSnap.pickerPin : [centerLat, centerLng];
 
           const map = L.map(containerRef.current, {
             center: startCenter,
@@ -248,9 +291,9 @@ const LeafletMapSurface = forwardRef<LeafletMapSurfaceHandle, LeafletMapSurfaceP
           pickerLayerRef.current = pickerLayer;
 
           // Single circular campus radius ring only when constrained (!freeZoom)
-          if (!props.freeZoom && props.radiusMeters > 0) {
+          if (!isFreeZoom && initSnap.radiusMeters > 0) {
             L.circle([centerLat, centerLng], {
-              radius: props.radiusMeters,
+              radius: initSnap.radiusMeters,
               color: '#191F28',
               weight: 1.8,
               dashArray: '6 5',
@@ -260,26 +303,28 @@ const LeafletMapSurface = forwardRef<LeafletMapSurfaceHandle, LeafletMapSurfaceP
             }).addTo(circleLayer);
           }
 
-          if (!props.freeZoom) {
+          if (!isFreeZoom) {
             let userDragged = false;
             const centerLatLng = L.latLng(centerLat, centerLng);
             const clampLeafletCenterToRadius = () => {
               if (disposed) return;
-              if (map.getZoom() < minAllowedZoom) {
-                map.setView(centerLatLng, minAllowedZoom, { animate: true });
+              const activeMinZoom = minAllowedZoomRef.current;
+              const activeRadius = latestPropsRef.current.radiusMeters;
+              if (map.getZoom() < activeMinZoom) {
+                map.setView(centerLatLng, activeMinZoom, { animate: true });
                 return;
               }
-              if (map.getZoom() <= minAllowedZoom + 0.06) {
+              if (map.getZoom() <= activeMinZoom + 0.06) {
                 if (map.getCenter().distanceTo(centerLatLng) > 3) {
                   map.panTo(centerLatLng, { animate: true, duration: 0.25, easeLinearity: 0.25 });
                 }
                 return;
               }
-              if (props.radiusMeters > 0) {
+              if (activeRadius > 0) {
                 const allowedPanMeters = computeAllowedPanRadiusMeters(
-                  props.radiusMeters,
+                  activeRadius,
                   map.getZoom(),
-                  minAllowedZoom
+                  activeMinZoom
                 );
                 if (allowedPanMeters <= 1) {
                   if (map.getCenter().distanceTo(centerLatLng) > 3) {
@@ -371,7 +416,14 @@ const LeafletMapSurface = forwardRef<LeafletMapSurfaceHandle, LeafletMapSurfaceP
         }
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [centerLat, centerLng, props.radiusMeters]);
+    }, [centerLat, centerLng, props.freeZoom]);
+
+    const prevRadiusRef = useRef(props.radiusMeters);
+    useEffect(() => {
+      if (prevRadiusRef.current === props.radiusMeters) return;
+      prevRadiusRef.current = props.radiusMeters;
+      syncRadiusAndBounds(true);
+    }, [props.radiusMeters, syncRadiusAndBounds]);
 
     useEffect(() => {
       syncPinsLayer();

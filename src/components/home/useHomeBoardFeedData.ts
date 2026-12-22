@@ -213,6 +213,10 @@ export function useHomeBoardFeedData({
     [props.uni, props.assignedCampus]
   );
   const hiddenGuideSet = useMemo(() => new Set(hiddenGuidePostIds), [hiddenGuidePostIds]);
+  const visibleStarterGuidePosts = useMemo(
+    () => allStarterGuidePosts.filter((guide) => !hiddenGuideSet.has(guide.id)),
+    [allStarterGuidePosts, hiddenGuideSet]
+  );
   const rankingNowMs = useChatClockTick(60_000);
   const activityScope = !props.isGuest && props.userId ? `${props.uni}:${props.userId}` : '';
   const universityId = getUniversityId(props.uni);
@@ -271,14 +275,17 @@ export function useHomeBoardFeedData({
     const candidates = publicCandidates.filter((post) =>
       !activeCourseTagFilter || post.courseTag === activeCourseTagFilter
     );
+    const pinnedGuides = activeCourseTagFilter ? [] : visibleStarterGuidePosts;
     if (hotCategory !== '話題') {
-      return candidates.sort((a, b) => boardPostAge(a, rankingNowMs) - boardPostAge(b, rankingNowMs));
+      const sortedLatest = candidates.sort((a, b) => boardPostAge(a, rankingNowMs) - boardPostAge(b, rankingNowMs));
+      return [...pinnedGuides, ...sortedLatest];
     }
-    return sortGlobalHotPosts(candidates, rankingNowMs, (post) => ({
+    const sortedHot = sortGlobalHotPosts(candidates, rankingNowMs, (post) => ({
       ...hotOptions(post),
       firstPromotedAtMs: promotionTimes[post.id] || undefined,
     }));
-  }, [activeCourseTagFilter, hotCategory, hotOptions, promotionTimes, publicCandidates, rankingNowMs]);
+    return [...pinnedGuides, ...sortedHot];
+  }, [activeCourseTagFilter, hotCategory, hotOptions, promotionTimes, publicCandidates, rankingNowMs, visibleStarterGuidePosts]);
 
   const hotTotalPages = Math.max(1, Math.ceil(hotSorted.length / HOT_PAGE_SIZE));
   const clampedHotPage = Math.min(hotPage, hotTotalPages);
@@ -294,7 +301,17 @@ export function useHomeBoardFeedData({
     if (props.isGuest && !isGuestReadableBoardName(activeBoardRoom)) return [];
     if (!canReadMiniBoardPosts(miniMetaMap[activeBoardRoom], miniActorId, props.isMasterUser)) return [];
     const pinnedId = miniMetaMap[activeBoardRoom]?.pinnedNoticePostId;
-    const raw = props.posts.filter((p) => {
+    const rawGuides = activeCourseTagFilter
+      ? []
+      : visibleStarterGuidePosts.filter((guide) => {
+          if (guide.board !== activeBoardRoom) return false;
+          return (
+            !bq ||
+            guide.title.toLowerCase().includes(bq) ||
+            guide.body.toLowerCase().includes(bq)
+          );
+        });
+    const raw = [...rawGuides, ...props.posts.filter((p) => {
       if (p.hidden || p.board !== activeBoardRoom || isPostAuthorBlocked(p)) return false;
       if (activeCourseTagFilter && p.courseTag !== activeCourseTagFilter) return false;
       return (
@@ -303,7 +320,7 @@ export function useHomeBoardFeedData({
         p.body.toLowerCase().includes(bq) ||
         (p.courseTag ?? '').toLowerCase().includes(bq)
       );
-    });
+    })];
     const sorted = boardSort === 'popular'
       ? sortBoardPopularPosts(raw, rankingNowMs, getRankingOptions(activeBoardRoom))
       : raw;
@@ -312,7 +329,7 @@ export function useHomeBoardFeedData({
     }
     return sorted;
   }, [activeBoardRoom, activeCourseTagFilter, isPostAuthorBlocked, boardSort, bq, getRankingOptions, miniActorId, miniMetaMap,
-    props.isGuest, props.isMasterUser, props.posts, rankingNowMs]);
+    props.isGuest, props.isMasterUser, props.posts, rankingNowMs, visibleStarterGuidePosts]);
   const {
     visibleItems: progressiveRoomPosts,
     hasMore: hasMoreRoomPosts,

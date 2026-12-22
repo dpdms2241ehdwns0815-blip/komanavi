@@ -17,8 +17,133 @@ import { TossActionPopup } from '@/components/TossActionPopup';
 import { UserAvatar } from '@/components/UserAvatar';
 import { formatInlineBodyPreviewText } from '@/lib/inlineBodyImages';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
-import { getExpandableSheetFrameClass, getExpandableSheetOverlayClass } from '@/lib/useSwipeToClose';
+import { getExpandableSheetFrameClass, getExpandableSheetOverlayClass, useExpandableSheet } from '@/lib/useSwipeToClose';
 import { resolveKomaMemberAvatar as resolveFeedAvatar } from '@/components/koma/komaShared';
+
+function FeedEditPostSheet({
+  editCaption,
+  editError,
+  editSaving,
+  editSpotLabel,
+  setEditCaption,
+  setEditSpotLabel,
+  onClose,
+  onSave,
+}: {
+  editCaption: string;
+  editError: string | null;
+  editSaving: boolean;
+  editSpotLabel: string;
+  setEditCaption: (val: string) => void;
+  setEditSpotLabel: (val: string) => void;
+  onClose: () => void;
+  onSave: () => void;
+}) {
+  const editSheet = useExpandableSheet({
+    onClose: () => {
+      if (!editSaving) onClose();
+    },
+  });
+
+  return (
+    <ModalPortal>
+      <div ref={editSheet.overlayRef} className={getExpandableSheetOverlayClass(editSheet.isFullscreen, 'z-[95]')}>
+        <div
+          onClick={() => {
+            if (!editSaving) editSheet.animateClose();
+          }}
+          className="absolute inset-0 kn-overlay-scrim anim-fade"
+        />
+        <div
+          ref={editSheet.sheetRef}
+          {...editSheet.bodyHandlers}
+          role="dialog"
+          aria-modal="true"
+          aria-label="投稿を編集"
+          className={`${getExpandableSheetFrameClass(editSheet.isFullscreen, editSheet.hasSheetInteracted, 'h-[62dvh] sm:max-w-[430px]')} shadow-[var(--kn-shadow-sheet)]`}
+        >
+          <div
+            ref={editSheet.headerDragZoneRef}
+            {...editSheet.headerHandlers}
+            className="px-5 pt-2.5 pb-3.5 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
+          >
+            <SheetGrabberBar grabberProps={editSheet.grabberProps} isFullscreen={editSheet.isFullscreen} />
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[16px] font-bold text-[var(--kn-text-primary)]">投稿を編集</h3>
+              <button
+                type="button"
+                aria-label="閉じる"
+                disabled={editSaving}
+                onClick={editSheet.animateClose}
+                className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
+              >
+                <CampusIcon name="close" className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+          <div
+            ref={editSheet.scrollRef}
+            className={`flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pt-4 flex flex-col gap-4 ${
+              editSheet.isFullscreen ? 'pb-5' : 'pb-[calc(1.25rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))]'
+            }`}
+          >
+            <div className={`space-y-3 flex flex-col ${editSheet.isFullscreen ? 'flex-1 min-h-0' : ''}`}>
+              <div className={editSheet.isFullscreen ? 'flex-1 flex flex-col min-h-0' : ''}>
+                <label className="block text-[12px] font-semibold text-[var(--kn-text-secondary)] mb-1 shrink-0">
+                  本文
+                </label>
+                <textarea
+                  value={editCaption}
+                  onChange={(e) => setEditCaption(e.target.value)}
+                  rows={editSheet.isFullscreen ? 10 : 5}
+                  maxLength={500}
+                  placeholder="本文"
+                  className={`w-full rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] focus:bg-[var(--kn-surface)] px-3.5 py-2.5 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-[1.5px] focus:ring-[var(--kn-border-focus)] resize-none transition-colors ${
+                    editSheet.isFullscreen ? 'flex-1 min-h-[180px]' : ''
+                  }`}
+                />
+              </div>
+              <div className="shrink-0">
+                <label className="block text-[12px] font-semibold text-[var(--kn-text-secondary)] mb-1">
+                  場所
+                </label>
+                <input
+                  type="text"
+                  value={editSpotLabel}
+                  onChange={(e) => setEditSpotLabel(e.target.value)}
+                  maxLength={40}
+                  placeholder="場所"
+                  className="w-full min-h-[40px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] focus:bg-[var(--kn-surface)] px-3.5 py-2 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-[1.5px] focus:ring-[var(--kn-border-focus)] transition-colors"
+                />
+              </div>
+              {editError && (
+                <p className="text-[12px] font-medium text-[var(--kn-status-danger)] shrink-0">{editError}</p>
+              )}
+            </div>
+            <div className="mt-auto flex items-center gap-2 pt-1 shrink-0">
+              <button
+                type="button"
+                disabled={editSaving}
+                onClick={editSheet.animateClose}
+                className="flex-1 h-11 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[14px] font-semibold text-[var(--kn-text-secondary)] transition-colors kn-press smooth-tap"
+              >
+                キャンセル
+              </button>
+              <button
+                type="button"
+                disabled={editSaving || !editCaption.trim()}
+                onClick={onSave}
+                className="flex-1 h-11 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-40 transition-colors kn-press smooth-tap"
+              >
+                {editSaving ? '保存中...' : '保存する'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </ModalPortal>
+  );
+}
 
 type OverlayValueKeys = Record<'FILTER_CSS' | 'FeedCommentsThread' | 'KomaEditorialVisual' | 'activeFollowingIds' | 'blockedAuthorNames' | 'blockedListOpen' | 'blockedListSheet' | 'blockedUserIds' | 'blockedUserSet' | 'closeImagePreview' | 'commentDraft' | 'commentSheet' | 'commentSheetPost' | 'composeTool' | 'composerError' | 'composerOpen' | 'composerSheet' | 'confirmImagePreview' | 'currentFreePeriod' | 'detailPost' | 'detailPostId' | 'editCaption' | 'editError' | 'editSaving' | 'editSpotLabel' | 'editingPostId' | 'eligibleGroupRooms' | 'feedInlineComposerRef' | 'feedNowMs' | 'feedPeerHints' | 'followSheetState' | 'followingSet' | 'fullscreenMedia' | 'handleAddComment' | 'handleComposerPhotoFiles' | 'handleComposerPhotos' | 'handleDeletePost' | 'handleHidePost' | 'handlePublishPost' | 'handleReeditComposerPhoto' | 'handleRetryAllFailedFeedPhotos' | 'handleRetryComposerPhoto' | 'handleReportPost' | 'handleSaveEditPost' | 'handleSendIcebreaker' | 'handleToggleFollowUser' | 'iceError' | 'iceMessage' | 'iceSheet' | 'icebreakerTarget' | 'imagePreviewTask' | 'isGuest' | 'isMasterUser' | 'knownFollowUsers' | 'komaProfiles' | 'myAvatarUrl' | 'myDoodleIdx' | 'myName' | 'myPageSwipe' | 'newCaption' | 'newFilter' | 'newPhotoMetaMap' | 'newPhotos' | 'newPhotosRef' | 'newSpot' | 'newTagsText' | 'newTitle' | 'onBlockUser' | 'onOpenLinkedGroup' | 'onOpenProfileSettings' | 'onSharePost' | 'onToast' | 'onUnblockUser' | 'openCommenterProfile' | 'openEditPostModal' | 'openPeerProfile' | 'openTalkRequestModal' | 'pendingConfirm' | 'photoInput' | 'photosUploading' | 'postMenuId' | 'posts' | 'profileAvatarPhotoIdx' | 'profileAvatarPreviewOpen' | 'profileFollowSummary' | 'profileGridPosts' | 'profileQuery' | 'profileSearchOpen' | 'profileTab' | 'profileVoicePlaying' | 'publishing' | 'renderFeedPostText' | 'renderFeedTimelinePost' | 'renderMyChrome' | 'replyTargetComment' | 'requests' | 'resolvedProfileTarget' | 'sentTodayCount' | 'setActiveTagFilter' | 'setBlockedListOpen' | 'setCommentDraft' | 'setComposeTool' | 'setComposerError' | 'setComposerOpen' | 'setDetailPostId' | 'setEditCaption' | 'setEditSpotLabel' | 'setEditingPostId' | 'setFollowSheetState' | 'setFullscreenMedia' | 'setIceError' | 'setIceMessage' | 'setNewCaption' | 'setNewFilter' | 'setNewPhotoMetaMap' | 'setNewPhotos' | 'setNewSpot' | 'setNewTagsText' | 'setNewTitle' | 'setPendingConfirm' | 'setPostMenuId' | 'setProfileAvatarPhotoIdx' | 'setProfileAvatarPreviewOpen' | 'setProfileQuery' | 'setProfileTab' | 'setProfileTarget' | 'setReplyTargetComment' | 'setShareFreePeriod' | 'setSharedGroupDraft' | 'setSlideIndices' | 'shareFreePeriod' | 'sharedGroupDraft' | 'slideIndices' | 'spotInput' | 'tagsInput' | 'toggleBookmark' | 'toggleLike' | 'toggleProfileVoice' | 'uni' | 'userId', any>;
 
@@ -300,12 +425,14 @@ export function CampusInstagramFeedOverlays({
           <div ref={commentSheet.overlayRef} className={getExpandableSheetOverlayClass(commentSheet.isFullscreen, 'z-50')}>
             <div
               onClick={commentSheet.animateClose}
-              className="absolute inset-0 kn-overlay-scrim anim-fade"
+              className="absolute inset-0 kn-overlay-scrim kn-post-scrim-in"
             />
             <div
               ref={commentSheet.sheetRef}
               {...commentSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(commentSheet.isFullscreen, commentSheet.hasSheetInteracted, 'h-[74dvh]')} shadow-[var(--kn-shadow-sheet)]`}
+              className={`${getExpandableSheetFrameClass(commentSheet.isFullscreen, commentSheet.hasSheetInteracted, 'h-[74dvh]')}${
+                commentSheet.hasSheetInteracted ? '' : ' kn-post-sheet-in'
+              } shadow-[var(--kn-shadow-sheet)]`}
             >
               <div
                 ref={commentSheet.headerDragZoneRef}
@@ -352,7 +479,7 @@ export function CampusInstagramFeedOverlays({
                       }
                     );
                 return (
-                  <div className="px-4 py-2.5 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] flex items-center gap-2.5 shrink-0">
+                  <div className="px-4 py-2.5 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] flex items-center gap-2.5 shrink-0 kn-post-stagger-1">
                     <div className="shrink-0 rounded-full ring-1 ring-[var(--kn-border-subtle)]">
                       <UserAvatar
                         doodleIdx={sheetAv.doodleIdx}
@@ -378,7 +505,7 @@ export function CampusInstagramFeedOverlays({
                 ref={commentSheet.scrollRef}
                 className="flex-1 min-h-0 overflow-y-auto no-scrollbar bg-[var(--kn-surface)]"
               >
-                <div className="px-4 pt-3 pb-4 space-y-3.5">
+                <div className="px-4 pt-3 pb-4 space-y-3.5 kn-post-stagger-2">
                   <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
@@ -555,84 +682,16 @@ export function CampusInstagramFeedOverlays({
       })()}
 
       {editingPostId && (
-        <ModalPortal>
-          <div className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center p-0 sm:p-4">
-            <div
-              onClick={() => {
-                if (!editSaving) setEditingPostId(null);
-              }}
-              className="absolute inset-0 kn-overlay-scrim anim-fade"
-            />
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="投稿を編集"
-              className="relative w-full sm:max-w-[420px] bg-[var(--kn-surface)] rounded-t-[var(--kn-radius-sheet)] sm:rounded-[var(--kn-radius-sheet)] p-5 space-y-4 shadow-[var(--kn-shadow-sheet)] anim-fade-up pb-[calc(1.25rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-[16px] font-bold text-[var(--kn-text-primary)]">投稿を編集</h3>
-                <button
-                  type="button"
-                  aria-label="閉じる"
-                  disabled={editSaving}
-                  onClick={() => setEditingPostId(null)}
-                  className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
-                >
-                  <CampusIcon name="close" className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-[12px] font-semibold text-[var(--kn-text-secondary)] mb-1">
-                    本文
-                  </label>
-                  <textarea
-                    value={editCaption}
-                    onChange={(e: any) => setEditCaption(e.target.value)}
-                    rows={5}
-                    maxLength={500}
-                    placeholder="本文"
-                    className="w-full rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] focus:bg-[var(--kn-surface)] px-3.5 py-2.5 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-[1.5px] focus:ring-[var(--kn-border-focus)] resize-none transition-colors"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12px] font-semibold text-[var(--kn-text-secondary)] mb-1">
-                    場所
-                  </label>
-                  <input
-                    type="text"
-                    value={editSpotLabel}
-                    onChange={(e: any) => setEditSpotLabel(e.target.value)}
-                    maxLength={40}
-                    placeholder="場所"
-                    className="w-full min-h-[40px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] focus:bg-[var(--kn-surface)] px-3.5 py-2 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-[1.5px] focus:ring-[var(--kn-border-focus)] transition-colors"
-                  />
-                </div>
-                {editError && (
-                  <p className="text-[12px] font-medium text-[var(--kn-status-danger)]">{editError}</p>
-                )}
-              </div>
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={editSaving}
-                  onClick={() => setEditingPostId(null)}
-                  className="flex-1 h-11 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[14px] font-semibold text-[var(--kn-text-secondary)] transition-colors kn-press smooth-tap"
-                >
-                  キャンセル
-                </button>
-                <button
-                  type="button"
-                  disabled={editSaving || !editCaption.trim()}
-                  onClick={() => void handleSaveEditPost()}
-                  className="flex-1 h-11 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold disabled:opacity-40 transition-colors kn-press smooth-tap"
-                >
-                  {editSaving ? '保存中...' : '保存する'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </ModalPortal>
+        <FeedEditPostSheet
+          editCaption={editCaption}
+          editError={editError}
+          editSaving={editSaving}
+          editSpotLabel={editSpotLabel}
+          setEditCaption={setEditCaption}
+          setEditSpotLabel={setEditSpotLabel}
+          onClose={() => setEditingPostId(null)}
+          onSave={() => void handleSaveEditPost()}
+        />
       )}
 
       {blockedListOpen && onUnblockUser && (

@@ -67,7 +67,7 @@ export function MyPageAccountSection(props: MyPageAccountSectionProps) {
 
       {!props.isGuest && confirmDelete && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50 flex items-center justify-center p-5">
+          <div className="absolute inset-0 lg:left-[82px] xl:left-[238px] z-50 flex items-center justify-center p-5">
             <div onClick={dismissDelete} className="absolute inset-0 kn-overlay-scrim anim-fade" />
             <div
               role="dialog"

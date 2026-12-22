@@ -276,8 +276,8 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.equal(wizard.includes('任意'), false, 'Onboarding must have zero optional (任意) fields');
   assert.equal(wizard.includes('ageScrollRef'), false, 'Age selector must be static grid with zero horizontal swipe');
   assert.equal(wizard.includes('overflow-y-auto') && wizard.includes('max-h-[86px]'), false, 'Hometown must not use nested inner scrollbox');
-  assert.ok(wizard.includes('DOODLE_LIST'), 'Onboarding must support all 35 campus character avatars');
-  assert.ok(wizard.includes('1枚以上必須'), 'Photo mode must require 1+ photos');
+  assert.equal(wizard.includes('DOODLE_LIST'), false, 'Avatar picker must be removed from onboarding');
+  assert.ok(wizard.includes('最大3枚・1枚以上必須'), 'Photo mode must require 1-3 photos');
   assert.ok(wizard.includes("FOCUS_AREA_DELIMITER = ' || '"), 'Focus areas must not split on ・');
   assert.ok(wizard.includes('UNIVERSITY_LIFE_STYLES'), 'Onboarding must export 12 non-overlapping university life styles');
   assert.equal(wizard.includes('空きコマ時間帯・活動スタイル'), false, 'Old activity style label must be replaced by 大学生活スタイル');

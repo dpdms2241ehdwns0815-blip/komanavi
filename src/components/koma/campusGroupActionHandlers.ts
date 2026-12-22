@@ -417,6 +417,7 @@ export function createCampusGroupActionHandlers({
   const {
     handleCreateScheduleOrLightning, handleToggleJoinSchedule, handleToggleEndSchedule,
     handleCreatePoll, handleVotePoll, handleSaveManagerSettings, handleChangeMemberRole,
+    handleTransferManager,
     handleRemoveMember, handleApproveJoinRequest, handleRejectJoinRequest,
     handleArchiveClub, handleDeleteClub,
   } = createCampusGroupActivityHandlers({
@@ -549,6 +550,7 @@ export function createCampusGroupActionHandlers({
     handleVotePoll,
     handleSaveManagerSettings,
     handleChangeMemberRole,
+    handleTransferManager,
     handleRemoveMember,
     handleApproveJoinRequest,
     handleRejectJoinRequest,

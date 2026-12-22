@@ -158,7 +158,11 @@ export function PhotoLightbox({
   const [dismissOffsetY, setDismissOffsetY] = useState(0);
   const [dragOffset, setDragOffset] = useState<number | null>(null);
   const dragOffsetRef = useRef(0);
-  const [slide, setSlide] = useState<{ from: number; to: number; direction: number; drag: number } | null>(null);
+  const [snappingBack, setSnappingBack] = useState(false);
+  const [settleAnim, setSettleAnim] = useState<{ targetIdx: number; direction: 1 | -1 } | null>(null);
+  const settleAnimRef = useRef<{ targetIdx: number; direction: 1 | -1 } | null>(null);
+  const settleTimerRef = useRef<number | null>(null);
+  const snapBackTimerRef = useRef<number | null>(null);
   const [chromeVisible, setChromeVisible] = useState(true);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [shareDone, setShareDone] = useState(false);
@@ -175,26 +179,88 @@ export function PhotoLightbox({
     }
   }, []);
 
+  const clearSettleTimers = useCallback(() => {
+    if (settleTimerRef.current !== null) {
+      window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+    if (snapBackTimerRef.current !== null) {
+      window.clearTimeout(snapBackTimerRef.current);
+      snapBackTimerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     return () => {
       clearSingleTapTimer();
+      clearSettleTimers();
       if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
     };
-  }, [clearSingleTapTimer]);
+  }, [clearSettleTimers, clearSingleTapTimer]);
+
+  const finishSettle = useCallback(
+    (pending: { targetIdx: number; direction: 1 | -1 } | null) => {
+      if (!pending) return;
+      clearSettleTimers();
+      settleAnimRef.current = null;
+      dragOffsetRef.current = 0;
+      setSettleAnim(null);
+      setDragOffset(null);
+      setSnappingBack(false);
+      if (!isControlled) setUncontrolledIndex(pending.targetIdx);
+      onChangeIndex?.(pending.targetIdx);
+    },
+    [clearSettleTimers, isControlled, onChangeIndex]
+  );
+
+  const triggerSnapBack = useCallback(() => {
+    clearSettleTimers();
+    dragOffsetRef.current = 0;
+    setDragOffset(null);
+    setSnappingBack(true);
+    snapBackTimerRef.current = window.setTimeout(() => {
+      snapBackTimerRef.current = null;
+      setSnappingBack(false);
+    }, 280);
+  }, [clearSettleTimers]);
 
   const goToIndex = useCallback(
-    (nextIdx: number) => {
-      if (items.length <= 1) return;
+    (nextIdx: number, forcedDirection?: 1 | -1) => {
+      if (items.length <= 1) {
+        if (dragOffsetRef.current !== 0) triggerSnapBack();
+        return;
+      }
+      // If a previous slide animation is still in progress, finish it cleanly before starting a new jump.
+      const activePending = settleAnimRef.current;
+      const baseIdx = activePending ? activePending.targetIdx : safeIdx;
       const resolved = loopNavigation
         ? ((nextIdx % items.length) + items.length) % items.length
         : clampZoomValue(nextIdx, 0, items.length - 1);
-      if (resolved === safeIdx) return;
+      if (resolved === baseIdx) {
+        if (dragOffsetRef.current !== 0) triggerSnapBack();
+        return;
+      }
+      if (activePending) {
+        finishSettle({ targetIdx: resolved, direction: activePending.direction });
+        return;
+      }
+      const direction: 1 | -1 = forcedDirection ?? (nextIdx > safeIdx ? 1 : -1);
+      clearSingleTapTimer();
+      clearSettleTimers();
       setDismissOffsetY(0);
-      setSlide({ from: safeIdx, to: resolved, direction: nextIdx > safeIdx ? 1 : -1, drag: dragOffsetRef.current });
-      if (!isControlled) setUncontrolledIndex(resolved);
-      onChangeIndex?.(resolved);
+      setSnappingBack(false);
+      const nextSettle = { targetIdx: resolved, direction };
+      settleAnimRef.current = nextSettle;
+      setSettleAnim(nextSettle);
+      setDragOffset(null);
+      dragOffsetRef.current = 0;
+      settleTimerRef.current = window.setTimeout(() => {
+        if (settleAnimRef.current === nextSettle) {
+          finishSettle(nextSettle);
+        }
+      }, 330);
     },
-    [isControlled, items.length, loopNavigation, onChangeIndex, safeIdx]
+    [clearSettleTimers, clearSingleTapTimer, finishSettle, items.length, loopNavigation, safeIdx, triggerSnapBack]
   );
 
   const activeMediaKey =
@@ -210,26 +276,36 @@ export function PhotoLightbox({
 
   const handleHorizontalSwipeMove = useCallback((offset: number | null) => {
     if (offset === null) {
-      dragOffsetRef.current = 0;
-      setDragOffset(null);
+      if (settleAnimRef.current) return;
+      if (dragOffsetRef.current !== 0) {
+        triggerSnapBack();
+      } else {
+        setDragOffset(null);
+      }
       return;
     }
     clearSingleTapTimer();
+    if (settleAnimRef.current) {
+      finishSettle(settleAnimRef.current);
+    }
     if (items.length < 2) return;
     const next = offset < 0 ? safeIdx + 1 : safeIdx - 1;
     const hasNeighbor = loopNavigation || (next >= 0 && next < items.length);
-    const drag = hasNeighbor ? offset : offset * 0.23;
+    const drag = hasNeighbor ? offset : offset * 0.24;
     dragOffsetRef.current = drag;
-    setSlide(null);
+    setSnappingBack(false);
     setDragOffset(drag);
-  }, [clearSingleTapTimer, items.length, loopNavigation, safeIdx]);
+  }, [clearSingleTapTimer, finishSettle, items.length, loopNavigation, safeIdx, triggerSnapBack]);
 
   const zoom = usePhotoZoom({
     resetKey: `${open ? '1' : '0'}:${activeMediaKey}`,
     disabled: !open,
     onHorizontalSwipeMove: handleHorizontalSwipeMove,
     onHorizontalSwipe: useCallback(
-      (dir: 'next' | 'prev') => goToIndex(safeIdx + (dir === 'next' ? 1 : -1)),
+      (dir: 'next' | 'prev') => {
+        const direction: 1 | -1 = dir === 'next' ? 1 : -1;
+        goToIndex(safeIdx + direction, direction);
+      },
       [goToIndex, safeIdx]
     ),
     onVerticalDismissMove: setDismissOffsetY,
@@ -243,11 +319,14 @@ export function PhotoLightbox({
 
   useEffect(() => {
     if (!open) {
+      clearSettleTimers();
       setDismissOffsetY(0);
       setChromeVisible(true);
       dragOffsetRef.current = 0;
+      settleAnimRef.current = null;
       setDragOffset(null);
-      setSlide(null);
+      setSnappingBack(false);
+      setSettleAnim(null);
       setSaveState('idle');
       return;
     }
@@ -255,7 +334,7 @@ export function PhotoLightbox({
       clearSingleTapTimer();
       prevScaleRef.current = scale;
     }
-  }, [clearSingleTapTimer, open, scale]);
+  }, [clearSettleTimers, clearSingleTapTimer, open, scale]);
 
   useEffect(() => {
     if (!open) return;
@@ -264,9 +343,9 @@ export function PhotoLightbox({
         e.preventDefault();
         onClose();
       } else if (e.key === 'ArrowRight') {
-        goToIndex(safeIdx + 1);
+        goToIndex(safeIdx + 1, 1);
       } else if (e.key === 'ArrowLeft') {
-        goToIndex(safeIdx - 1);
+        goToIndex(safeIdx - 1, -1);
       } else if (e.key === '+' || e.key === '=') {
         applyZoomStep(scale + 0.5);
       } else if (e.key === '-') {
@@ -325,7 +404,7 @@ export function PhotoLightbox({
   }, [activeImageSrc, current, defaultTitle]);
 
   const handleStageClick = useCallback(() => {
-    if (chromeMode !== 'floating') return;
+    if (settleAnimRef.current) return;
     if (singleTapTimerRef.current !== null) {
       clearSingleTapTimer();
       return;
@@ -335,8 +414,8 @@ export function PhotoLightbox({
       singleTapTimerRef.current = null;
       if (Math.abs(prevScaleRef.current - scaleAtTap) > 0.01) return;
       setChromeVisible((v) => !v);
-    }, 230);
-  }, [chromeMode, clearSingleTapTimer, scale]);
+    }, 220);
+  }, [clearSingleTapTimer, scale]);
 
   const handleStageDoubleClick = useCallback(
     (e: React.MouseEvent<HTMLElement>) => {
@@ -349,7 +428,7 @@ export function PhotoLightbox({
   const handleStageTouchEnd = useCallback(
     (e: React.TouchEvent<HTMLElement>) => {
       const now = Date.now();
-      if (dragOffsetRef.current || now - lastStageTouchEndAtRef.current < 320) {
+      if (dragOffsetRef.current !== 0 || now - lastStageTouchEndAtRef.current < 320) {
         clearSingleTapTimer();
       }
       lastStageTouchEndAtRef.current = now;
@@ -363,19 +442,37 @@ export function PhotoLightbox({
   const isFloating = chromeMode === 'floating';
   const baseAlpha = backdropTone === 'translucent' ? 0.985 : 1;
   const bgOpacity = clampZoomValue(baseAlpha - dismissOffsetY / 280, 0.45, baseAlpha);
-  const resolvedTitle = current.title ?? defaultTitle;
-  const resolvedSubtitle = current.subtitle ?? defaultSubtitle;
-  const hasPrevArrow = items.length > 1 && (loopNavigation || safeIdx > 0) && !zoom.isZoomed;
-  const hasNextArrow = items.length > 1 && (loopNavigation || safeIdx < items.length - 1) && !zoom.isZoomed;
+  const displayIdx = settleAnim ? settleAnim.targetIdx : safeIdx;
+  const displayItem = items[displayIdx] ?? current;
+  const resolvedTitle = displayItem.title ?? defaultTitle;
+  const resolvedSubtitle = displayItem.subtitle ?? defaultSubtitle;
+  const hasPrevArrow = items.length > 1 && (loopNavigation || displayIdx > 0) && !zoom.isZoomed;
+  const hasNextArrow = items.length > 1 && (loopNavigation || displayIdx < items.length - 1) && !zoom.isZoomed;
   const showArrows = hasPrevArrow || hasNextArrow;
 
-  const transition = slide?.to === safeIdx ? slide : null;
-  const neighborIndex = dragOffset !== null ? getAdjacentIndex(dragOffset < 0 ? 1 : -1) : -1;
-  const slideStyle = transition ? {
-    '--kn-slide-drag': `${transition.drag}px`,
-    '--kn-slide-in': `${transition.direction * 100}%`,
-    '--kn-slide-out': `${transition.direction * -100}%`,
-  } as React.CSSProperties : undefined;
+  const prevSlotIdx =
+    !zoom.isZoomed && items.length > 1
+      ? settleAnim?.direction === -1
+        ? settleAnim.targetIdx
+        : getAdjacentIndex(-1)
+      : -1;
+  const nextSlotIdx =
+    !zoom.isZoomed && items.length > 1
+      ? settleAnim?.direction === 1
+        ? settleAnim.targetIdx
+        : getAdjacentIndex(1)
+      : -1;
+
+  const trackTransform = settleAnim
+    ? `translate3d(calc(${settleAnim.direction === 1 ? '-100% - 16px' : '100% + 16px'}), 0, 0)`
+    : dragOffset !== null
+      ? `translate3d(${dragOffset}px, 0, 0)`
+      : 'translate3d(0px, 0, 0)';
+  const trackTransition = settleAnim
+    ? 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)'
+    : snappingBack
+      ? 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'
+      : 'none';
 
   const stageNode = (
     <div
@@ -390,35 +487,48 @@ export function PhotoLightbox({
         onStageClick={handleStageClick}
         onStageDoubleClick={handleStageDoubleClick}
         onStageTouchEnd={handleStageTouchEnd}
-        className={isFloating ? (zoom.isZoomed ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer') : ''}
+        className={zoom.isZoomed ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}
       >
-        {transition && items[transition.from] && (
-          <div aria-hidden="true" className="kn-photo-slide kn-photo-slide-exit" style={slideStyle}>
-            {renderLightboxMedia(items[transition.from], false, imageClassName)}
-          </div>
-        )}
-        {!transition && neighborIndex >= 0 && dragOffset !== null && (
-          <div
-            aria-hidden="true"
-            className="kn-photo-slide"
-            style={{ transform: `translate3d(calc(${dragOffset < 0 ? 100 : -100}% + ${dragOffset}px), 0, 0)` }}
-          >
-            {renderLightboxMedia(items[neighborIndex], false, imageClassName)}
-          </div>
-        )}
         <div
-          key={`${safeIdx}:${activeMediaKey}`}
-          className={`kn-photo-slide ${transition ? 'kn-photo-slide-enter' : dragOffset === null ? 'kn-photo-slide-rest' : ''}`}
-          style={transition ? slideStyle : { transform: `translate3d(${dragOffset ?? 0}px, 0, 0)` }}
-          onAnimationEnd={(event) => {
-            if (event.target === event.currentTarget) setSlide(null);
+          className="absolute inset-0 will-change-transform"
+          style={{
+            transform: trackTransform,
+            transition: trackTransition,
+          }}
+          onTransitionEnd={(event) => {
+            if (event.target !== event.currentTarget || event.propertyName !== 'transform') return;
+            if (settleAnimRef.current) {
+              finishSettle(settleAnimRef.current);
+            } else if (snappingBack) {
+              setSnappingBack(false);
+            }
           }}
         >
-          {renderLightboxMedia(current, true, imageClassName)}
+          {prevSlotIdx >= 0 && items[prevSlotIdx] && (
+            <div
+              aria-hidden="true"
+              className="kn-photo-slide"
+              style={{ transform: 'translate3d(calc(-100% - 16px), 0, 0)' }}
+            >
+              {renderLightboxMedia(items[prevSlotIdx], false, imageClassName)}
+            </div>
+          )}
+          <div className="kn-photo-slide">
+            {renderLightboxMedia(current, true, imageClassName)}
+          </div>
+          {nextSlotIdx >= 0 && items[nextSlotIdx] && (
+            <div
+              aria-hidden="true"
+              className="kn-photo-slide"
+              style={{ transform: 'translate3d(calc(100% + 16px), 0, 0)' }}
+            >
+              {renderLightboxMedia(items[nextSlotIdx], false, imageClassName)}
+            </div>
+          )}
         </div>
       </PhotoStageSurface>
 
-      {showArrows && (!isFloating || chromeVisible) && (
+      {showArrows && (
         <>
           {hasPrevArrow && (
             <div
@@ -431,16 +541,18 @@ export function PhotoLightbox({
               onPointerUp={stopNavGesture}
               onPointerCancel={stopNavGesture}
               onClick={(e) => e.stopPropagation()}
-              className="absolute left-2 top-1/2 -translate-y-1/2 z-30 p-1"
+              className={`absolute left-2 top-1/2 -translate-y-1/2 z-30 p-1 transition-opacity duration-200 ${
+                chromeVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+              }`}
             >
               <button
                 type="button"
                 aria-label="前の写真"
                 onClick={(e) => {
                   e.stopPropagation();
-                  goToIndex(safeIdx - 1);
+                  goToIndex(displayIdx - 1, -1);
                 }}
-                className="w-10 h-10 rounded-full bg-[#14161b]/85 hover:bg-[#252830] ring-1 ring-white/15 text-white flex items-center justify-center smooth-tap"
+                className="w-10 h-10 rounded-full bg-black/55 hover:bg-black/75 ring-1 ring-white/15 text-white flex items-center justify-center transition-colors smooth-tap"
               >
                 <AppIcon name="chevronLeft" className="w-5 h-5 pointer-events-none" />
               </button>
@@ -457,16 +569,18 @@ export function PhotoLightbox({
               onPointerUp={stopNavGesture}
               onPointerCancel={stopNavGesture}
               onClick={(e) => e.stopPropagation()}
-              className="absolute right-2 top-1/2 -translate-y-1/2 z-30 p-1"
+              className={`absolute right-2 top-1/2 -translate-y-1/2 z-30 p-1 transition-opacity duration-200 ${
+                chromeVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+              }`}
             >
               <button
                 type="button"
                 aria-label="次の写真"
                 onClick={(e) => {
                   e.stopPropagation();
-                  goToIndex(safeIdx + 1);
+                  goToIndex(displayIdx + 1, 1);
                 }}
-                className="w-10 h-10 rounded-full bg-[#14161b]/85 hover:bg-[#252830] ring-1 ring-white/15 text-white flex items-center justify-center smooth-tap"
+                className="w-10 h-10 rounded-full bg-black/55 hover:bg-black/75 ring-1 ring-white/15 text-white flex items-center justify-center transition-colors smooth-tap"
               >
                 <AppIcon name="chevronRight" className="w-5 h-5 pointer-events-none" />
               </button>
@@ -491,8 +605,8 @@ export function PhotoLightbox({
       {/* Floating Top Bar */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/75 via-black/35 to-transparent pt-[max(12px,env(safe-area-inset-top,12px))] pb-6 px-3 flex items-center justify-between gap-2 transition-opacity duration-200 ${
-          chromeVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        className={`absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/75 via-black/35 to-transparent pt-[max(12px,env(safe-area-inset-top,12px))] pb-6 px-3 flex items-center justify-between gap-2 transition-[opacity,transform] duration-200 ease-out ${
+          chromeVisible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -542,8 +656,8 @@ export function PhotoLightbox({
       {/* Floating Bottom Bar */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/80 via-black/40 to-transparent pt-8 pb-[max(14px,env(safe-area-inset-bottom,14px))] px-4 flex flex-col items-center gap-3 transition-opacity duration-200 ${
-          chromeVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/80 via-black/40 to-transparent pt-8 pb-[max(14px,env(safe-area-inset-bottom,14px))] px-4 flex flex-col items-center gap-3 transition-[opacity,transform] duration-200 ease-out ${
+          chromeVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2 pointer-events-none'
         }`}
       >
         {indicatorMode === 'thumbnails' && items.length > 1 && (
@@ -557,7 +671,7 @@ export function PhotoLightbox({
                   aria-label={`${i + 1}枚目の写真`}
                   onClick={() => goToIndex(i)}
                   className={`w-11 h-11 rounded-lg overflow-hidden shrink-0 border-2 transition-[border-color,opacity,transform] duration-150 smooth-tap ${
-                    i === safeIdx ? 'border-white scale-105 opacity-100' : 'border-transparent opacity-55 hover:opacity-85'
+                    i === displayIdx ? 'border-white scale-105 opacity-100' : 'border-transparent opacity-55 hover:opacity-85'
                   }`}
                 >
                   {thumbSrc ? (
@@ -643,28 +757,31 @@ export function PhotoLightbox({
       aria-modal="true"
       aria-label={ariaLabel}
       data-testid="photo-lightbox"
-      onClick={onClose}
-      className="absolute inset-0 z-[80] text-white flex flex-col justify-between anim-fade"
+      className="absolute inset-0 z-[80] text-white select-none overflow-hidden flex flex-col kn-lightbox-enter"
       style={{ backgroundColor: `rgba(13, 14, 17, ${bgOpacity})` }}
     >
-      {/* Solid Top Header Bar */}
+      {stageNode}
+
+      {/* Top Header Overlay (Tap photo to hide/show) */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="kn-photo-viewer-header flex items-start justify-between gap-3 shrink-0"
+        className={`kn-photo-viewer-header absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/75 via-black/35 to-transparent flex items-start justify-between gap-3 transition-[opacity,transform] duration-200 ease-out ${
+          chromeVisible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'
+        }`}
       >
         <div className="min-w-0 flex items-center gap-2">
           <div className="min-w-0">
             {resolvedTitle && (
               <div className="text-[15px] font-semibold break-words leading-snug">{resolvedTitle}</div>
             )}
-            {(resolvedSubtitle || current.badge) && (
+            {(resolvedSubtitle || displayItem.badge) && (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 mt-1">
                 {resolvedSubtitle && (
-                  <span className="text-[12px] text-white/70 break-words leading-relaxed font-num">{resolvedSubtitle}</span>
+                  <span className="text-[12px] text-white/75 break-words leading-relaxed font-num">{resolvedSubtitle}</span>
                 )}
-                {current.badge && (
+                {displayItem.badge && (
                   <span className="px-1.5 py-0.5 rounded-md bg-white/15 text-white text-[11px] font-bold shrink-0">
-                    {current.badge}
+                    {displayItem.badge}
                   </span>
                 )}
               </div>
@@ -719,12 +836,12 @@ export function PhotoLightbox({
         </div>
       </div>
 
-      {stageNode}
-
-      {/* Bottom Metadata / Indicator Strip */}
+      {/* Bottom Metadata / Indicator Overlay (Tap photo to hide/show) */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="kn-photo-viewer-footer shrink-0 space-y-2"
+        className={`kn-photo-viewer-footer absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/80 via-black/35 to-transparent space-y-2 transition-[opacity,transform] duration-200 ease-out ${
+          chromeVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2 pointer-events-none'
+        }`}
       >
         {indicatorMode === 'dots' && items.length > 1 && (
           <div className="flex items-center justify-center gap-1.5">
@@ -733,7 +850,7 @@ export function PhotoLightbox({
                 key={dotIdx}
                 type="button"
                 aria-label={`${dotIdx + 1}枚目の画像`}
-                aria-current={dotIdx === safeIdx ? 'true' : undefined}
+                aria-current={dotIdx === displayIdx ? 'true' : undefined}
                 onClick={() => goToIndex(dotIdx)}
                 className="kn-photo-viewer-dot"
               >
@@ -742,14 +859,14 @@ export function PhotoLightbox({
             ))}
           </div>
         )}
-        {current.caption && (
+        {displayItem.caption && (
           <div className="max-h-[24dvh] overflow-y-auto text-xs text-white/90 text-center whitespace-pre-wrap [overflow-wrap:anywhere] leading-relaxed">
-            {current.caption}
+            {displayItem.caption}
           </div>
         )}
-        {current.metaText && (
+        {displayItem.metaText && (
           <div className="text-[11px] text-white/60 text-center">
-            {current.metaText}
+            {displayItem.metaText}
           </div>
         )}
       </div>

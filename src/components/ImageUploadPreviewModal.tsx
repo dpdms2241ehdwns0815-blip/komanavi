@@ -99,6 +99,7 @@ export function ImageUploadPreviewModal({
   const [includedFlags, setIncludedFlags] = useState<boolean[]>([]);
   const [savedState, setSavedState] = useState<ImageEditorState>(() => makeDefaultState());
   const [draftState, setDraftState] = useState<ImageEditorState>(() => makeDefaultState());
+  const [initialCrop, setInitialCrop] = useState(() => ({ ...FULL_CROP_RECT }));
   const [cropDraft, setCropDraft] = useState<ImageEditorState | null>(null);
   const [editTool, setEditTool] = useState<EditTool>('none');
   const [drawColor, setDrawColor] = useState<string>('#EF4444');
@@ -151,6 +152,7 @@ export function ImageUploadPreviewModal({
     const fresh = makeDefaultState();
     setSavedState(fresh);
     setDraftState(cloneEditorState(fresh));
+    setInitialCrop({ ...FULL_CROP_RECT });
     setCropDraft(null);
     setMode('preview');
     setEditTool('none');
@@ -198,8 +200,11 @@ export function ImageUploadPreviewModal({
           const presetAspect = options?.defaultAspect ?? 'original';
           if (presetAspect !== 'original') {
             const initCrop = createInitialCropRect(presetAspect, res.width, res.height);
+            setInitialCrop(initCrop);
             setSavedState((prev) => ({ ...prev, aspect: presetAspect, crop: initCrop }));
             setDraftState((prev) => ({ ...prev, aspect: presetAspect, crop: initCrop }));
+          } else {
+            setInitialCrop({ ...FULL_CROP_RECT });
           }
         }
       } catch (err) {
@@ -423,6 +428,7 @@ export function ImageUploadPreviewModal({
         const fresh = makeDefaultState();
         setSavedState(fresh);
         setDraftState(cloneEditorState(fresh));
+        setInitialCrop({ ...FULL_CROP_RECT });
         setCropDraft(null);
         setMode('preview');
         setEditTool('none');
@@ -706,7 +712,7 @@ export function ImageUploadPreviewModal({
           {/* Minimal Top Bar — Image 1: `<` | Image 2: `×` */}
           <header
             data-app-header
-            className="shrink-0 flex items-center justify-between px-3 pb-2 pt-[calc(var(--sat)+6px)] bg-[#000000]"
+            className="relative shrink-0 flex items-center justify-between px-3 pb-2 pt-[calc(var(--sat)+6px)] bg-[#000000]"
           >
             <button
               type="button"
@@ -746,6 +752,16 @@ export function ImageUploadPreviewModal({
               <span aria-hidden="true" className="w-11 shrink-0" />
             )}
           </header>
+
+          {applying && (
+            <div
+              role="progressbar"
+              aria-label="画像を処理中"
+              className="shrink-0 h-[3px] w-full bg-white/15 overflow-hidden"
+            >
+              <div className="h-full w-1/2 rounded-full bg-[#3182F6] animate-pulse" />
+            </div>
+          )}
 
           {/* Edge-to-Edge Fullscreen Image Stage */}
           <div
@@ -1012,7 +1028,7 @@ export function ImageUploadPreviewModal({
                 onClick={enterEditMode}
                 className="min-h-[44px] px-1 text-[15px] font-medium text-white disabled:opacity-40 whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity smooth-tap"
               >
-                {hasEditorChanges(savedState, options?.defaultAspect ?? 'original') ? '編集済み' : '編集'}
+                {hasEditorChanges(savedState, options?.defaultAspect ?? 'original', initialCrop) ? '編集済み' : '編集'}
               </button>
 
               <button
@@ -1037,7 +1053,7 @@ export function ImageUploadPreviewModal({
                 onClick={() => void handleConfirmBatch()}
                 className="h-10 px-5 rounded-full bg-[#3182F6] hover:bg-[#2272EB] text-white text-[14px] font-bold whitespace-nowrap shrink-0 disabled:opacity-40 transition-colors smooth-tap"
               >
-                {confirmButtonLabel}
+                {applying ? '処理中...' : confirmButtonLabel}
               </button>
             </footer>
           ) : (

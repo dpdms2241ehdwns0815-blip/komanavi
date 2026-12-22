@@ -57,6 +57,15 @@ export interface RichChatThreadViewProps {
   onBack: () => void;
   onMarkThreadRead?: (threadId: string) => void;
   onOpenPartnerProfile?: () => void;
+  onOpenMemberProfile?: (member: {
+    id: string;
+    name: string;
+    sub?: string;
+    doodleIdx?: number;
+    avatarUrl?: string | null;
+    role?: 'manager' | 'member';
+    isSelf?: boolean;
+  }) => void;
   canRename?: boolean;
   onRenameThread?: (nextName: string) => void;
   circleBadge?: CircleBadgeConfig | null;

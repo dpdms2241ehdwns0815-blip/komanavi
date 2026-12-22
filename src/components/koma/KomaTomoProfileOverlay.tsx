@@ -6,15 +6,22 @@ import type { AppNotificationItem, KomaPhotoItem, KomaProfile, KomaSpecs, KomaTh
 import type { CampusGroupRoom } from '@/lib/campusGroups';
 import type { KomaIncomingTalkRequest } from '@/components/koma/KomaInboxModal';
 import { AppIcon } from '@/components/AppIcon';
-import { DEFAULT_CAMPUS_FOCUS_AREAS, FOCUS_AREA_DELIMITER, UNIVERSITY_LIFE_STYLES, parseFocusAreaList } from '@/components/koma/KomaOnboardingWizard';
-import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
+import {
+  DEFAULT_CAMPUS_FOCUS_AREAS,
+  FOCUS_AREA_DELIMITER,
+  UNIVERSITY_LIFE_STYLES,
+  parseFocusAreaList,
+} from '@/components/koma/KomaOnboardingWizard';
+import { EditorialPhoto } from '@/components/EditorialPhoto';
+import { AppHeader } from '@/components/ui/AppHeader';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { KOMA_PURPOSE_BADGES, PREFECTURES_47 } from '@/data/constants';
 import { KomaAgeWheelPicker } from '@/components/koma/KomaAgeWheelPicker';
-import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { ModalPortal } from '@/components/ModalPortal';
+import { TabletFloatingWindow } from '@/components/layout/TabletFloatingWindow';
 import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
 import { VOICE_INTRO_LIMIT_SECONDS } from '@/lib/media/voiceIntroRecorder';
-import { getExpandableSheetFrameClass, getExpandableSheetOverlayClass } from '@/lib/useSwipeToClose';
+import { useSystemBarOverride } from '@/lib/systemBarTheme';
 
 type KomaTomoChapterProps = ComponentProps<typeof KomaTomoChapter>;
 export type OverlayValues = {
@@ -51,9 +58,11 @@ export type OverlayValues = {
   [key: string]: any;
 };
 
+const BIO_MAX_LENGTH = 200;
+
 export function KomaTomoProfileOverlay({ values }: { values: OverlayValues }) {
   const {
-    draftNickname,
+    closeMyEdit,
     draftPhotos,
     draftPurpose,
     draftShowFaculty,
@@ -61,12 +70,11 @@ export function KomaTomoProfileOverlay({ values }: { values: OverlayValues }) {
     draftSpecs,
     handleSaveMyCard,
     handleUploadKomaPhoto,
+    uploadingPhotoCount = 0,
     myEditOpen,
     myEditSheet,
     playingVoiceProfId,
-    props,
     recordButtonLabel,
-    setDraftNickname,
     setDraftPhotos,
     setDraftPurpose,
     setDraftShowFaculty,
@@ -83,342 +91,415 @@ export function KomaTomoProfileOverlay({ values }: { values: OverlayValues }) {
     toggleProfileVoicePlay,
     voiceCapture,
     voiceError,
-    voiceIntro
+    voiceIntro,
   } = values;
+
+  useSystemBarOverride(
+    Boolean(myEditOpen),
+    { topColor: '#F2F4F6', bottomColor: '#FFFFFF', dark: false },
+    { topColor: '#141720', bottomColor: '#141720', dark: true }
+  );
+
+  const handleClosePage = () => {
+    if (typeof closeMyEdit === 'function') {
+      closeMyEdit();
+      return;
+    }
+    myEditSheet.animateClose();
+  };
+
+  const bioText = draftSpecs.bio ?? '';
+  const totalPhotoCount = Math.min(3, draftPhotos.length + uploadingPhotoCount);
+
   return (
     <>
       {myEditOpen && (
         <ModalPortal>
-          <div ref={myEditSheet.overlayRef} className={getExpandableSheetOverlayClass(myEditSheet.isFullscreen, 'z-[60]')}>
-            <div onClick={myEditSheet.animateClose} className="absolute inset-0 bg-black/35 anim-fade" />
+          <TabletFloatingWindow
+            zIndexClass="z-[60]"
+            solidBackdrop
+            enterDirection="south"
+            onBackdropClick={handleClosePage}
+          >
             <div
-              ref={myEditSheet.sheetRef}
-              {...myEditSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(myEditSheet.isFullscreen, myEditSheet.hasSheetInteracted, 'h-[80dvh]')} !bg-[var(--kn-surface)]`}
+              role="dialog"
+              aria-modal="true"
+              aria-label="プロフィール編集"
+              data-no-chapter-swipe="strict"
+              className="relative w-full h-full pt-[var(--sat)] lg:pt-0 flex flex-col bg-[var(--kn-bg)] overflow-hidden anim-slide lg:animate-none"
             >
-              <div
-                ref={myEditSheet.headerDragZoneRef}
-                {...myEditSheet.headerHandlers}
-                className="pt-2.5 pb-2 px-4 bg-[var(--kn-surface)] shrink-0 cursor-grab active:cursor-grabbing select-none"
-              >
-                <SheetGrabberBar grabberProps={myEditSheet.grabberProps} isFullscreen={myEditSheet.isFullscreen} />
+            {/* Native Full-Screen Canvas Header */}
+            <AppHeader
+              variant="canvas"
+              title="プロフィール編集"
+              left={
+                <button
+                  type="button"
+                  aria-label="戻る"
+                  onClick={handleClosePage}
+                  className="size-[44px] -ml-2 shrink-0 inline-flex items-center justify-center rounded-full text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface)] transition-colors smooth-tap"
+                >
+                  <AppIcon name="chevronLeft" className="w-[18px] h-[18px]" />
+                </button>
+              }
+            />
+
+            {/* Scrollable Full-Screen Profile Edit Form */}
+            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar px-4 pt-1 pb-6 space-y-3.5">
+              {/* Photos Section (up to 3) */}
+              <section className="rounded-[20px] bg-[var(--kn-surface)] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-[16px] font-bold tracking-tight text-[var(--kn-text-primary)]">マイコマ友プロフィール</h3>
-                  <button
-                    type="button"
-                    aria-label="閉じる"
-                    onClick={myEditSheet.animateClose}
-                    className="w-11 h-11 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                  <div className="min-w-0">
+                    <span className="text-[14px] font-bold text-[var(--kn-text-primary)] block leading-tight">
+                      写真{' '}
+                      <span className="font-num tabular-nums text-[var(--kn-text-muted)] font-semibold text-[13px]">
+                        {totalPhotoCount}/3
+                      </span>
+                    </span>
+                    <span className="text-[12px] text-[var(--kn-text-secondary)]">
+                      1枚目がアイコンに表示されます（最大3枚）
+                    </span>
+                  </div>
+                  <label
+                    className={`px-3.5 h-8 rounded-full text-[12px] font-bold inline-flex items-center justify-center shrink-0 transition-colors smooth-tap ${
+                      totalPhotoCount >= 3
+                        ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)] cursor-not-allowed'
+                        : 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] cursor-pointer'
+                    }`}
                   >
-                    <AppIcon name="close" className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              <div ref={myEditSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar px-3.5 pt-1 pb-4 space-y-3.5 bg-[var(--kn-surface)]">
-                {/* Identity Summary Hero */}
-                <div className="kn-section-card p-4 flex items-center gap-3.5">
-                  <KomaPhotoAvatar photo={draftPhotos[0]} sizeClass="w-14 h-14 shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[16px] font-bold text-[var(--kn-text-primary)] truncate">
-                        {draftNickname.trim() || props.myName?.trim() || 'あなた'}
-                      </span>
-                      <span className="px-2.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0">
-                        {draftPurpose}
-                      </span>
-                    </div>
-                    <div className="text-[12px] text-[var(--kn-text-secondary)] mt-0.5 truncate">
-                      {props.uni} · {props.myFaculty} {props.myYear}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Photos (1st Photo = Representative Profile Picture) */}
-                <section className="kn-section-card p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <span className="text-[14px] font-bold text-[var(--kn-text-primary)] block leading-tight">
-                        写真 <span className="font-num text-[var(--kn-text-secondary)] font-semibold">{draftPhotos.length}/5</span>
-                      </span>
-                      <span className="text-[11px] text-[var(--kn-text-secondary)]">1枚目が代表プロフィール画像</span>
-                    </div>
-                    <label className="px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold cursor-pointer shrink-0 transition-colors smooth-tap">
-                      + 写真追加
-                      <input type="file" accept={UNIVERSAL_IMAGE_ACCEPT} className="hidden" onChange={handleUploadKomaPhoto} />
-                    </label>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    {draftPhotos.map((ph, i) => (
-                      <div key={i} className="space-y-1.5">
-                        <div className={`relative aspect-[4/5] rounded-2xl overflow-hidden bg-[var(--kn-surface-subtle)] ${i === 0 ? 'ring-2 ring-[var(--kn-brand)]' : ''}`}>
-                          <EditorialPhoto scene={ph.scene} customUrl={ph.customUrl} />
-                          {i === 0 ? (
-                            <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 kn-tag bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]">
-                              ★ 代表
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setDraftPhotos((prev) => {
-                                  const picked = prev[i];
-                                  if (!picked) return prev;
-                                  return [picked, ...prev.filter((_, idx) => idx !== i)];
-                                })
-                              }
-                              className="absolute bottom-1.5 left-1.5 px-2 py-0.5 kn-tag bg-white/95 text-[var(--kn-text-primary)] shadow-xs"
-                            >
-                              代表に
-                            </button>
-                          )}
-                          {draftPhotos.length > 1 && (
-                            <button
-                              type="button"
-                              aria-label="写真を削除"
-                              onClick={() =>
-                                setPendingConfirm({
-                                  title: 'この写真を削除しますか？',
-                                  message: '削除するとこの写真はプロフィールから外れます。',
-                                  confirmLabel: '削除する',
-                                  danger: true,
-                                  onConfirm: () => {
-                                    setPendingConfirm(null);
-                                    setDraftPhotos((prev) => prev.filter((_, idx) => idx !== i));
-                                  },
-                                })
-                              }
-                              className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/70 text-white flex items-center justify-center"
-                            >
-                              <AppIcon name="close" className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
-                        <input
-                          type="text"
-                          maxLength={20}
-                          value={ph.caption ?? ''}
-                          onChange={(e) =>
-                            setDraftPhotos((prev) =>
-                              prev.map((item, idx) =>
-                                idx === i ? { ...item, caption: e.target.value.slice(0, 20) } : item
-                              )
-                            )
-                          }
-                          placeholder={`一言 (${(ph.caption ?? '').length}/20)`}
-                          className="w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-xl px-2 py-1.5 text-[11px] text-center text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </section>
-
-                {/* Purpose, Visibility & Basic Campus Specs (Single iOS Grouped Card) */}
-                <section className="kn-section-card divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
-                  <div className="p-4 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <label
-                        htmlFor="koma-profile-nickname"
-                        className="block text-[13px] font-bold text-[var(--kn-text-primary)]"
-                      >
-                        ニックネーム
-                      </label>
-                      <span className="text-[11px] font-num text-[var(--kn-text-muted)]">
-                        {draftNickname.length}/24
-                      </span>
-                    </div>
+                    {totalPhotoCount >= 3 ? '上限' : '写真を追加'}
                     <input
-                      id="koma-profile-nickname"
-                      type="text"
-                      maxLength={24}
-                      value={draftNickname}
-                      onChange={(e) => setDraftNickname(e.target.value.slice(0, 24))}
-                      placeholder="ニックネームを入力"
-                      className="w-full h-10 px-3.5 rounded-xl bg-[var(--kn-surface-subtle)] border border-transparent text-[13px] font-semibold text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
+                      type="file"
+                      accept={UNIVERSAL_IMAGE_ACCEPT}
+                      multiple
+                      disabled={totalPhotoCount >= 3}
+                      className="hidden"
+                      onChange={handleUploadKomaPhoto}
                     />
-                  </div>
-                  <div className="p-4 space-y-2.5">
-                    <span className="block text-[13px] font-bold text-[var(--kn-text-primary)]">主な利用目的</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {KOMA_PURPOSE_BADGES.map((badge) => (
-                        <button
-                          key={badge}
-                          type="button"
-                          onClick={() => setDraftPurpose(badge)}
-                          className={`px-3 py-1.5 kn-control text-[12px] font-semibold smooth-tap transition-colors ${
-                            draftPurpose === badge
-                              ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                              : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                          }`}
-                        >
-                          {badge}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                  </label>
+                </div>
 
-                  <div className="p-4 space-y-3">
-                    <div className="flex items-center justify-between gap-3 pt-1">
-                      <span className="text-[13px] font-medium text-[var(--kn-text-primary)]">学部を表示</span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={draftShowFaculty}
-                        onClick={() => setDraftShowFaculty((v) => !v)}
-                        className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-                          draftShowFaculty ? 'bg-[var(--kn-status-success)]' : 'bg-[var(--kn-border-strong)]'
+                <div className="grid grid-cols-3 gap-2.5">
+                  {draftPhotos.map((ph, i) => (
+                    <div
+                      key={ph.customUrl ? `${ph.customUrl.length}-${ph.customUrl.slice(-28)}` : `photo-${i}`}
+                      className="space-y-1.5"
+                    >
+                      <div
+                        className={`relative aspect-[4/5] rounded-[16px] overflow-hidden bg-[var(--kn-surface-subtle)] ${
+                          i === 0 ? 'ring-2 ring-[var(--kn-brand)] ring-offset-1 ring-offset-[var(--kn-surface)]' : ''
                         }`}
                       >
-                        <span
-                          className={`block w-5 h-5 rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] transition-transform ${
-                            draftShowFaculty ? 'translate-x-5' : 'translate-x-0'
-                          }`}
+                        <EditorialPhoto scene={ph.scene} customUrl={ph.customUrl} />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/55 via-black/20 to-transparent"
                         />
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-[13px] font-medium text-[var(--kn-text-primary)]">学年を表示</span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={draftShowGrade}
-                        onClick={() => setDraftShowGrade((v) => !v)}
-                        className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-                          draftShowGrade ? 'bg-[var(--kn-status-success)]' : 'bg-[var(--kn-border-strong)]'
-                        }`}
-                      >
-                        <span
-                          className={`block w-5 h-5 rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] transition-transform ${
-                            draftShowGrade ? 'translate-x-5' : 'translate-x-0'
-                          }`}
-                        />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="p-4 space-y-3">
-                    <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label className="block text-[13px] font-bold text-[var(--kn-text-primary)]">年齢</label>
-                        <span className="font-num text-[13px] font-bold text-[var(--kn-text-primary)]">{draftSpecs.age || '20歳'}</span>
+                        {i === 0 ? (
+                          <span className="absolute bottom-2 left-2 z-10 inline-flex items-center justify-center min-h-[26px] px-2.5 py-1 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold leading-none whitespace-nowrap shadow-[var(--kn-shadow-xs)]">
+                            代表
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraftPhotos((prev) => {
+                                const picked = prev[i];
+                                if (!picked) return prev;
+                                return [picked, ...prev.filter((_, idx) => idx !== i)];
+                              })
+                            }
+                            className="absolute bottom-1.5 left-1.5 z-10 inline-flex items-center justify-center min-h-[28px] px-2.5 py-1 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-primary)] text-[11px] font-bold leading-none whitespace-nowrap shadow-[var(--kn-shadow-sm)] kn-press smooth-tap"
+                          >
+                            代表にする
+                          </button>
+                        )}
+                        {draftPhotos.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label="写真を削除"
+                            onClick={() =>
+                              setPendingConfirm({
+                                title: 'この写真を削除しますか？',
+                                message: '削除するとこの写真はプロフィールから外れます。',
+                                confirmLabel: '削除する',
+                                danger: true,
+                                onConfirm: () => {
+                                  setPendingConfirm(null);
+                                  setDraftPhotos((prev) => prev.filter((_, idx) => idx !== i));
+                                },
+                              })
+                            }
+                            className="absolute top-1.5 right-1.5 z-10 w-7 h-7 rounded-full bg-black/55 hover:bg-black/75 text-white flex items-center justify-center transition-colors smooth-tap"
+                          >
+                            <AppIcon name="close" className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
-                      <KomaAgeWheelPicker
-                        value={draftSpecs.age || '20歳'}
-                        onChange={(ageLabel) => setDraftSpecs((prev) => ({ ...prev, age: ageLabel }))}
+                      <input
+                        type="text"
+                        maxLength={20}
+                        value={ph.caption === 'マイフォト' ? '' : (ph.caption ?? '')}
+                        onChange={(e) =>
+                          setDraftPhotos((prev) =>
+                            prev.map((item, idx) =>
+                              idx === i ? { ...item, caption: e.target.value.slice(0, 20) } : item
+                            )
+                          )
+                        }
+                        placeholder="一言"
+                        className="w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-[10px] px-2 py-1.5 text-[11px] text-center text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
                       />
                     </div>
-                    <div>
-                      <label className="block text-[13px] font-bold text-[var(--kn-text-primary)] mb-1.5">出身地</label>
-                      <select
-                        value={draftSpecs.birthplace}
-                        onChange={(e) => setDraftSpecs((prev) => ({ ...prev, birthplace: e.target.value }))}
-                        className="kn-input w-full px-3 py-2.5 text-[13px] font-semibold"
-                      >
-                        {PREFECTURES_47.map((pref) => (
-                          <option key={pref} value={pref}>
-                            {pref}
-                          </option>
-                        ))}
-                      </select>
+                  ))}
+                  {Array.from({ length: Math.min(uploadingPhotoCount, Math.max(0, 3 - draftPhotos.length)) }).map((_, sIdx) => (
+                    <div key={`pending-slot-${sIdx}`} className="space-y-1.5" aria-busy="true" aria-label="写真を読み込み中">
+                      <div className="kn-skeleton-block relative aspect-[4/5] rounded-[14px]" />
+                      <div className="kn-skeleton-block h-[29px] w-full rounded-[10px]" />
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              {/* Primary Identity: Unified Read-Only Nickname, Self-Intro, Purpose */}
+              <section className="rounded-[20px] bg-[var(--kn-surface)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[12px] font-bold text-[var(--kn-text-secondary)]">ニックネーム</div>
+                    <div className="text-[15px] font-bold text-[var(--kn-text-primary)] truncate mt-0.5">
+                      {values.props.myName || 'キャンパスメンバー'}
                     </div>
                   </div>
+                  <span className="px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0 whitespace-nowrap">
+                    マイページで変更
+                  </span>
+                </div>
 
-                  <div className="p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="block text-[13px] font-bold text-[var(--kn-text-primary)]">
-                        キャンパス関心領域
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => setShowAllFocusAreas((v) => !v)}
-                        className="text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]"
-                      >
-                        {showAllFocusAreas ? '折りたたむ' : `すべて表示 (${DEFAULT_CAMPUS_FOCUS_AREAS.length})`}
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(() => {
-                        const curFocus = parseFocusAreaList(draftSpecs.holiday);
-                        const displayedAreas = showAllFocusAreas
-                          ? DEFAULT_CAMPUS_FOCUS_AREAS
-                          : Array.from(
-                              new Set([
-                                ...DEFAULT_CAMPUS_FOCUS_AREAS.filter((a) => curFocus.includes(a)),
-                                ...DEFAULT_CAMPUS_FOCUS_AREAS.slice(0, 6),
-                              ])
-                            );
-                        return displayedAreas.map((area) => {
-                          const active = curFocus.includes(area);
-                          return (
-                            <button
-                              key={area}
-                              type="button"
-                              onClick={() => {
-                                const next = active
-                                  ? curFocus.filter((x) => x !== area)
-                                  : [...curFocus, area];
-                                setDraftSpecs((prev) => ({ ...prev, holiday: next.join(FOCUS_AREA_DELIMITER) }));
-                              }}
-                              className={`px-3 py-1.5 kn-control text-[12px] font-semibold transition-colors smooth-tap ${
-                                active
-                                  ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                                  : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                              }`}
-                            >
-                              {active ? `✓ ${area}` : `+ ${area}`}
-                            </button>
-                          );
-                        });
-                      })()}
-                    </div>
-                  </div>
-
-                  <div className="p-4 space-y-2.5">
-                    <label className="block text-[13px] font-bold text-[var(--kn-text-primary)]">
-                      大学生活スタイル
+                <div className="p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="koma-profile-bio"
+                      className="text-[13px] font-bold text-[var(--kn-text-primary)]"
+                    >
+                      自己紹介
                     </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {UNIVERSITY_LIFE_STYLES.map((opt) => {
-                        const active = draftSpecs.meetPref === opt;
+                    <span className="text-[11px] font-num tabular-nums text-[var(--kn-text-muted)]">
+                      {bioText.length}/{BIO_MAX_LENGTH}
+                    </span>
+                  </div>
+                  <textarea
+                    id="koma-profile-bio"
+                    rows={3}
+                    maxLength={BIO_MAX_LENGTH}
+                    value={bioText}
+                    onChange={(e) =>
+                      setDraftSpecs((prev) => ({
+                        ...prev,
+                        bio: e.target.value.slice(0, BIO_MAX_LENGTH),
+                      }))
+                    }
+                    placeholder="好きなこと・学部・よくいる場所など、ひとことどうぞ"
+                    className="w-full px-3.5 py-2.5 rounded-[12px] bg-[var(--kn-surface-subtle)] border border-transparent text-[14px] leading-[1.6] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] resize-none focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]"
+                  />
+                </div>
+
+                <div className="p-4 space-y-2.5">
+                  <span className="block text-[13px] font-bold text-[var(--kn-text-primary)]">利用目的</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {KOMA_PURPOSE_BADGES.map((badge) => (
+                      <button
+                        key={badge}
+                        type="button"
+                        onClick={() => setDraftPurpose(badge)}
+                        className={`px-3 py-1.5 rounded-full text-[12.5px] font-semibold smooth-tap transition-colors ${
+                          draftPurpose === badge
+                            ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                            : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                        }`}
+                      >
+                        {badge}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </section>
+
+              {/* Visibility Toggles */}
+              <section className="rounded-[20px] bg-[var(--kn-surface)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                  <span className="text-[13.5px] font-medium text-[var(--kn-text-primary)]">学部を表示</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={draftShowFaculty}
+                    onClick={() => setDraftShowFaculty((v) => !v)}
+                    className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                      draftShowFaculty ? 'bg-[var(--kn-brand)]' : 'bg-[var(--kn-border-strong)]'
+                    }`}
+                  >
+                    <span
+                      className={`block w-5 h-5 rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] transition-transform ${
+                        draftShowFaculty ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+                <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                  <span className="text-[13.5px] font-medium text-[var(--kn-text-primary)]">学年を表示</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={draftShowGrade}
+                    onClick={() => setDraftShowGrade((v) => !v)}
+                    className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                      draftShowGrade ? 'bg-[var(--kn-brand)]' : 'bg-[var(--kn-border-strong)]'
+                    }`}
+                  >
+                    <span
+                      className={`block w-5 h-5 rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] transition-transform ${
+                        draftShowGrade ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </section>
+
+              {/* Details: Age, Birthplace, Interests, Campus Life */}
+              <section className="rounded-[20px] bg-[var(--kn-surface)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
+                <div className="p-4 space-y-3.5">
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-[13px] font-bold text-[var(--kn-text-primary)]">年齢</label>
+                      <span className="font-num tabular-nums text-[13px] font-bold text-[var(--kn-text-primary)]">
+                        {draftSpecs.age || '20歳'}
+                      </span>
+                    </div>
+                    <KomaAgeWheelPicker
+                      value={draftSpecs.age || '20歳'}
+                      onChange={(ageLabel) => setDraftSpecs((prev) => ({ ...prev, age: ageLabel }))}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="koma-profile-birthplace"
+                      className="block text-[13px] font-bold text-[var(--kn-text-primary)] mb-1.5"
+                    >
+                      出身地
+                    </label>
+                    <select
+                      id="koma-profile-birthplace"
+                      value={draftSpecs.birthplace}
+                      onChange={(e) => setDraftSpecs((prev) => ({ ...prev, birthplace: e.target.value }))}
+                      className="kn-input w-full px-3 py-2.5 text-[13.5px] font-medium"
+                    >
+                      {PREFECTURES_47.map((pref) => (
+                        <option key={pref} value={pref}>
+                          {pref}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[13px] font-bold text-[var(--kn-text-primary)]">
+                      興味・関心
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowAllFocusAreas((v) => !v)}
+                      className="text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]"
+                    >
+                      {showAllFocusAreas ? '閉じる' : 'すべて見る'}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(() => {
+                      const curFocus = parseFocusAreaList(draftSpecs.holiday);
+                      const displayedAreas = showAllFocusAreas
+                        ? DEFAULT_CAMPUS_FOCUS_AREAS
+                        : Array.from(
+                            new Set([
+                              ...DEFAULT_CAMPUS_FOCUS_AREAS.filter((a) => curFocus.includes(a)),
+                              ...DEFAULT_CAMPUS_FOCUS_AREAS.slice(0, 6),
+                            ])
+                          );
+                      return displayedAreas.map((area) => {
+                        const active = curFocus.includes(area);
                         return (
                           <button
-                            key={opt}
+                            key={area}
                             type="button"
-                            onClick={() => setDraftSpecs((prev) => ({ ...prev, meetPref: opt }))}
-                            className={`px-3 py-1.5 kn-control text-[12px] font-semibold transition-colors smooth-tap ${
+                            onClick={() => {
+                              const next = active
+                                ? curFocus.filter((x) => x !== area)
+                                : [...curFocus, area];
+                              setDraftSpecs((prev) => ({ ...prev, holiday: next.join(FOCUS_AREA_DELIMITER) }));
+                            }}
+                            className={`px-3 py-1.5 rounded-full text-[12.5px] font-semibold transition-colors smooth-tap ${
                               active
                                 ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                                 : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
                             }`}
                           >
-                            {opt}
+                            {area}
                           </button>
                         );
-                      })}
-                    </div>
-                    <input
-                      type="text"
-                      maxLength={24}
-                      value={draftSpecs.meetPref}
-                      onChange={(e) => setDraftSpecs((prev) => ({ ...prev, meetPref: e.target.value }))}
-                      placeholder="自由記入（24文字以内）"
-                      className="kn-input w-full px-3.5 py-2.5 text-[13px] font-medium"
-                    />
+                      });
+                    })()}
                   </div>
-                </section>
+                </div>
 
-                {/* 15s Voice Self-Intro Recorder */}
-                {FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures && <section className="kn-section-card p-4 space-y-2.5">
+                <div className="p-4 space-y-2.5">
+                  <label className="block text-[13px] font-bold text-[var(--kn-text-primary)]">
+                    大学生活スタイル
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {UNIVERSITY_LIFE_STYLES.map((opt) => {
+                      const active = draftSpecs.meetPref === opt;
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() => setDraftSpecs((prev) => ({ ...prev, meetPref: opt }))}
+                          className={`px-3 py-1.5 rounded-full text-[12.5px] font-semibold transition-colors smooth-tap ${
+                            active
+                              ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                              : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                          }`}
+                        >
+                          {opt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input
+                    type="text"
+                    maxLength={24}
+                    value={draftSpecs.meetPref}
+                    onChange={(e) => setDraftSpecs((prev) => ({ ...prev, meetPref: e.target.value }))}
+                    placeholder="自由に入力（24文字以内）"
+                    className="kn-input w-full px-3.5 py-2.5 text-[13.5px] font-medium"
+                  />
+                </div>
+              </section>
+
+              {/* Voice Intro */}
+              {FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures && (
+                <section className="rounded-[20px] bg-[var(--kn-surface)] p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">音声プロフィール · 最大{VOICE_INTRO_LIMIT_SECONDS}秒</div>
-                      <div className="text-[11px] text-[var(--kn-text-secondary)]">音声を録音してプロフィールに添付</div>
+                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">音声紹介</div>
+                      <div className="text-[11.5px] text-[var(--kn-text-secondary)]">
+                        最大{VOICE_INTRO_LIMIT_SECONDS}秒のひとことボイス
+                      </div>
                     </div>
                     <button
                       type="button"
                       onClick={toggleKomaVoiceRecord}
                       disabled={voiceCapture.phase === 'stopping'}
-                      className={`px-3 py-1.5 kn-control text-[11px] font-bold shrink-0 smooth-tap disabled:opacity-60 ${
+                      className={`px-3.5 h-8 rounded-full text-[12px] font-bold shrink-0 smooth-tap disabled:opacity-60 ${
                         voiceCapture.phase === 'recording'
                           ? 'bg-[var(--kn-status-danger)] text-white kn-live-breathe'
                           : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
@@ -428,25 +509,37 @@ export function KomaTomoProfileOverlay({ values }: { values: OverlayValues }) {
                     </button>
                   </div>
                   {voiceCapture.phase === 'requesting' && (
-                    <p role="status" className="text-[11px] text-[var(--kn-text-secondary)]">マイクの使用許可を待っています。</p>
+                    <p role="status" className="text-[11.5px] text-[var(--kn-text-secondary)]">
+                      マイクの許可を待っています。
+                    </p>
                   )}
-                  {voiceError && <p role="alert" className="text-[11px] text-[var(--kn-status-danger)]">{voiceError}</p>}
+                  {voiceError && (
+                    <p role="alert" className="text-[11.5px] text-[var(--kn-status-danger)]">
+                      {voiceError}
+                    </p>
+                  )}
                   {voiceIntro && voiceCapture.phase === 'idle' && (
-                    <div className="px-3 py-2 rounded-xl bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2">
+                    <div className="px-3 py-2 rounded-[12px] bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => toggleProfileVoicePlay('self', voiceIntro.url)}
-                        className="px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[11px] font-bold inline-flex items-center gap-1"
+                        className="px-2.5 py-1 rounded-full bg-[var(--kn-surface)] text-[var(--kn-text-primary)] text-[11.5px] font-bold inline-flex items-center gap-1"
                       >
                         <AppIcon name={playingVoiceProfId === 'self' ? 'pause' : 'play'} className="w-3 h-3" />
-                        <span>{playingVoiceProfId === 'self' ? '停止' : voiceIntro.duration ? `再生 (${voiceIntro.duration}s)` : '再生'}</span>
+                        <span>
+                          {playingVoiceProfId === 'self'
+                            ? '停止'
+                            : voiceIntro.duration
+                              ? `再生 (${voiceIntro.duration}秒)`
+                              : '再生'}
+                        </span>
                       </button>
                       <button
                         type="button"
                         onClick={() =>
                           setPendingConfirm({
-                            title: '音声プロフィールを削除しますか？',
-                            message: '録音した音声プロフィールを削除します。',
+                            title: '音声紹介を削除しますか？',
+                            message: '録音した音声紹介を削除します。',
                             confirmLabel: '削除する',
                             danger: true,
                             onConfirm: () => {
@@ -457,27 +550,29 @@ export function KomaTomoProfileOverlay({ values }: { values: OverlayValues }) {
                             },
                           })
                         }
-                        className="text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-status-danger)]"
+                        className="text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-status-danger)]"
                       >
                         削除
                       </button>
                     </div>
                   )}
-                </section>}
-              </div>
-
-              <div className="px-3.5 pt-2 bg-[var(--kn-surface)] safe-sheet-pb">
-                <button
-                  type="button"
-                  onClick={handleSaveMyCard}
-                  disabled={voiceSaving || voiceCapture.phase !== 'idle'}
-                  className="w-full h-12 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold transition-colors smooth-tap disabled:opacity-60"
-                >
-                  {voiceSaving ? '保存中…' : '保存'}
-                </button>
-              </div>
+                </section>
+              )}
             </div>
+
+            {/* Sticky Safe-Area Save Footer */}
+            <footer className="shrink-0 bg-[var(--kn-surface)] border-t border-[var(--kn-border-subtle)] px-4 pt-3 pb-[max(14px,var(--sab))]">
+              <button
+                type="button"
+                onClick={handleSaveMyCard}
+                disabled={voiceSaving || voiceCapture.phase !== 'idle'}
+                className="w-full min-h-[50px] rounded-[16px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold transition-colors smooth-tap disabled:opacity-60"
+              >
+                {voiceSaving ? '保存中…' : '保存する'}
+              </button>
+            </footer>
           </div>
+          </TabletFloatingWindow>
         </ModalPortal>
       )}
     </>

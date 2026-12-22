@@ -28,6 +28,7 @@ import { KomaTomoChapterEntryViews } from '@/components/koma/KomaTomoChapterEntr
 import { KomaTomoOverlays } from '@/components/koma/KomaTomoOverlays';
 import { useKomaTomoChapterCommunityState } from '@/components/koma/useKomaTomoChapterCommunityState';
 import { ModalPortalThemeProvider } from '@/components/ModalPortal';
+import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
 import { prewarmPrivateChatThumbsFromDisk } from '@/lib/media/mediaUploadClient';
 import { useKomaTomoProfileEditorActions } from '@/components/koma/useKomaTomoProfileEditor';
 
@@ -114,6 +115,7 @@ export interface KomaTomoChapterProps {
       name: string;
       sub?: string;
       doodleIdx?: number;
+      avatarUrl?: string | null;
       initialMessage?: string;
       receivedRequest?: string;
       onRemoteThreadReady?: (remoteThreadId: string) => void;
@@ -426,8 +428,31 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     return overlap.length > 0 ? overlap : prof.freeMatch;
   };
 
-  const openProfileSheet = (prof: KomaProfile) => {
+  const [sheetProfileMeta, setSheetProfileMeta] = useState<{
+    fallbackProfile?: KomaProfile;
+    directChat?: boolean;
+    groupRole?: 'manager' | 'sub_manager' | 'member';
+    groupTitle?: string;
+    isSelf?: boolean;
+  } | null>(null);
+  const returnFromDirectChatRef = React.useRef(false);
+
+  const openProfileSheet = (
+    prof: KomaProfile,
+    meta?: {
+      fallbackProfile?: KomaProfile;
+      directChat?: boolean;
+      groupRole?: 'manager' | 'sub_manager' | 'member';
+      groupTitle?: string;
+      isSelf?: boolean;
+    }
+  ) => {
+    setSheetProfileMeta(meta ?? null);
     setSheetProfileId(prof.id);
+  };
+  const closeProfileSheet = () => {
+    setSheetProfileId(null);
+    setSheetProfileMeta(null);
   };
   const hasRequiredKomaPhotos = props.myPhotos.length >= 1;
   useEffect(() => {
@@ -511,7 +536,11 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     tabMode,
   ]);
 
-  const sheetProfile = sheetProfileId ? props.profiles.find((p) => p.id === sheetProfileId) ?? null : null;
+  const sheetProfile = sheetProfileId
+    ? (sheetProfileMeta?.isSelf
+        ? sheetProfileMeta.fallbackProfile ?? null
+        : props.profiles.find((p) => p.id === sheetProfileId) ?? sheetProfileMeta?.fallbackProfile ?? null)
+    : null;
   const activeThread = activeKthId
     ? props.threads.find((t) => t.id === activeKthId || t.clientTempId === activeKthId) ?? null
     : null;
@@ -579,6 +608,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     openImagePreview,
     closeImagePreview,
     confirmImagePreview,
+    uploadingPhotoCount,
     handleUploadKomaPhoto,
     handleCreatePrivateCard,
     handleGatePhotoUpload,
@@ -777,6 +807,14 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
           onCompletePhotoGate: handleCompletePhotoGate,
         }}
       />
+      {imagePreviewTask && (
+        <ImageUploadPreviewModal
+          files={imagePreviewTask.files}
+          options={imagePreviewTask.options}
+          onConfirm={confirmImagePreview}
+          onCancel={closeImagePreview}
+        />
+      )}
       </ModalPortalThemeProvider>
     );
   }
@@ -806,9 +844,11 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         handleAcceptIncomingRequest,
         handleBlockFromRequest,
         handleDeclineIncomingRequest,
+        closeMyEdit: profileEditor.closeMyEdit,
         handleSaveMyCard,
         handleToggleFollowUser,
         handleUploadKomaPhoto,
+        uploadingPhotoCount,
         imagePreviewTask,
         inboxOpen,
         inboxTab,
@@ -820,6 +860,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         komaNotifItems,
         komaNotifOpen,
         komaTourActive,
+        komaTourCloseModalsSeq,
         komaTourCompletedIds,
         komaTourStepIdx,
         komaUnreadNotifCount,
@@ -900,6 +941,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         clearVoiceIntro,
         voiceSaving,
         sheetProfile,
+        sheetProfileMeta,
+        closeProfileSheet,
+        returnFromDirectChatRef,
         showAllFocusAreas,
         stopVoicePlayback,
         switchKomaMainView,

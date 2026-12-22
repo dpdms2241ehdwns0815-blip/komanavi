@@ -95,6 +95,7 @@ export function useTimetableTutorialEvents({
           setToolsMenuOpen(false);
           setImportOpen(true);
         } else {
+          setImportOpen(false);
           setToolsMenuOpen(true);
         }
       } else if (stepId === 'timetable_course') {
@@ -102,23 +103,41 @@ export function useTimetableTutorialEvents({
         setProfProfileName(null);
         setDetailCourseId(null);
         const list = current.plans[current.activePlan] ?? EMPTY_TIMETABLE;
-        if (list.length === 0 && current.courseCatalog[0]) {
+        if (list.length === 0) {
           const seed = current.courseCatalog[0];
-          current.onAddCourse({
-            day: seed.day,
-            period: seed.period,
-            name: seed.title,
-            room: seed.room,
-            prof: seed.professor,
-            credits: seed.credits,
-            colorIdx: pickDistinctDayColor(list, seed.day, [], { period: seed.period, seedKey: seed.title }),
-            grade: 'A+',
-            category: seed.category,
-            courseCode: seed.courseCode,
-            absences: 0,
-            examInfo: seed.examInfo,
-            reviews: seed.userReviews.map((r) => r.comment),
-          });
+          if (seed) {
+            current.onAddCourse({
+              day: seed.day,
+              period: seed.period,
+              name: seed.title,
+              room: seed.room,
+              prof: seed.professor,
+              credits: seed.credits,
+              colorIdx: pickDistinctDayColor(list, seed.day, [], { period: seed.period, seedKey: seed.title }),
+              grade: 'A+',
+              category: seed.category,
+              courseCode: seed.courseCode,
+              absences: 0,
+              examInfo: seed.examInfo,
+              reviews: seed.userReviews.map((r) => r.comment),
+            });
+          } else {
+            current.onAddCourse({
+              day: 0,
+              period: 2,
+              name: '情報科学入門（サンプル）',
+              room: '1号館201',
+              prof: '担当教員',
+              credits: 2,
+              colorIdx: 0,
+              grade: 'A+',
+              category: '教養',
+              courseCode: 'TUT-DEMO-101',
+              absences: 0,
+              examInfo: '期末試験 60% / レポート 40%（ガイド体験用）',
+              reviews: ['基礎から丁寧に学べる講義です。'],
+            });
+          }
         }
       } else if (
         stepId === 'timetable_attendance' ||
@@ -165,26 +184,42 @@ export function useTimetableTutorialEvents({
           if (targetId === 'tutorial-prof-style-tag' && resolvedCourse.prof) {
             setProfProfileName(resolvedCourse.prof);
           }
-        } else if (current.courseCatalog[0]) {
+        } else {
           const seed = current.courseCatalog[0];
-          const courseId = current.onAddCourse({
-            day: seed.day,
-            period: seed.period,
-            name: seed.title,
-            room: seed.room,
-            prof: seed.professor,
-            credits: seed.credits,
-            colorIdx: pickDistinctDayColor(list, seed.day, [], { period: seed.period, seedKey: seed.title }),
-            grade: 'A+',
-            category: seed.category,
-            courseCode: seed.courseCode,
-            absences: 0,
-            examInfo: seed.examInfo,
-            reviews: seed.userReviews.map((r) => r.comment),
-          });
+          const courseId = seed
+            ? current.onAddCourse({
+                day: seed.day,
+                period: seed.period,
+                name: seed.title,
+                room: seed.room,
+                prof: seed.professor,
+                credits: seed.credits,
+                colorIdx: pickDistinctDayColor(list, seed.day, [], { period: seed.period, seedKey: seed.title }),
+                grade: 'A+',
+                category: seed.category,
+                courseCode: seed.courseCode,
+                absences: 0,
+                examInfo: seed.examInfo,
+                reviews: seed.userReviews.map((r) => r.comment),
+              })
+            : current.onAddCourse({
+                day: 0,
+                period: 2,
+                name: '情報科学入門（サンプル）',
+                room: '1号館201',
+                prof: '担当教員',
+                credits: 2,
+                colorIdx: 0,
+                grade: 'A+',
+                category: '教養',
+                courseCode: 'TUT-DEMO-101',
+                absences: 0,
+                examInfo: '期末試験 60% / レポート 40%（ガイド体験用）',
+                reviews: ['基礎から丁寧に学べる講義です。'],
+              });
           setDetailCourseId(courseId);
-          if (targetId === 'tutorial-prof-style-tag' && seed.professor) {
-            setProfProfileName(seed.professor);
+          if (targetId === 'tutorial-prof-style-tag') {
+            setProfProfileName(seed?.professor || '担当教員');
           }
         }
       }

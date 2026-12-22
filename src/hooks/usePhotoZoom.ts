@@ -78,17 +78,24 @@ export function usePhotoZoom(options: UsePhotoZoomOptions = {}) {
 
   const mousePanRef = useRef<{
     active: boolean;
+    mode: 'pan' | 'swipe';
     startX: number;
     startY: number;
     startOffsetX: number;
     startOffsetY: number;
+    startTime: number;
+    lastDx: number;
+    swipeAxis?: 'x' | 'y';
     moved: boolean;
   }>({
     active: false,
+    mode: 'pan',
     startX: 0,
     startY: 0,
     startOffsetX: 0,
     startOffsetY: 0,
+    startTime: 0,
+    lastDx: 0,
     moved: false,
   });
 
@@ -320,13 +327,33 @@ export function usePhotoZoom(options: UsePhotoZoomOptions = {}) {
       if (g.mode === 'swipe' && touch) {
         const dx = touch.clientX - g.startX;
         const dy = touch.clientY - g.startY;
-        if (dy > 95 && (g.swipeAxis === 'y' || (!g.swipeAxis && dy > Math.abs(dx))) && onVerticalDismissEnd) {
+        const elapsedMs = Math.max(1, Date.now() - g.startTime);
+        const velocityX = Math.abs(dx) / elapsedMs;
+        const velocityY = dy / elapsedMs;
+        if (g.moved) {
+          suppressClickAfterPanRef.current = true;
+          window.setTimeout(() => {
+            suppressClickAfterPanRef.current = false;
+          }, 160);
+        }
+        if (
+          (dy > 95 || (dy > 52 && velocityY > 0.45)) &&
+          (g.swipeAxis === 'y' || (!g.swipeAxis && dy > Math.abs(dx))) &&
+          onVerticalDismissEnd
+        ) {
           onVerticalDismissEnd(dy);
           g.mode = 'none';
           return;
         }
-        if (Math.abs(dx) > 55 && (g.swipeAxis === 'x' || (!g.swipeAxis && Math.abs(dx) > Math.abs(dy))) && onHorizontalSwipe) {
+        if (
+          (Math.abs(dx) > 48 || (Math.abs(dx) > 22 && velocityX > 0.32)) &&
+          (g.swipeAxis === 'x' || (!g.swipeAxis && Math.abs(dx) > Math.abs(dy))) &&
+          onHorizontalSwipe
+        ) {
           onHorizontalSwipe(dx < 0 ? 'next' : 'prev');
+          onVerticalDismissMove?.(0);
+          g.mode = 'none';
+          return;
         }
         setIsAnimating(true);
         onHorizontalSwipeMove?.(null);
@@ -338,7 +365,7 @@ export function usePhotoZoom(options: UsePhotoZoomOptions = {}) {
     [
       disabled,
       onHorizontalSwipe,
-    onHorizontalSwipeMove,
+      onHorizontalSwipeMove,
       onVerticalDismissEnd,
       onVerticalDismissMove,
       resetZoom,
@@ -355,45 +382,74 @@ export function usePhotoZoom(options: UsePhotoZoomOptions = {}) {
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent<HTMLElement>) => {
-      if (disabled || e.button !== 0 || scaleRef.current <= 1.02) return;
+      if (disabled || e.button !== 0) return;
+      const isPan = scaleRef.current > 1.02;
+      if (!isPan && !onHorizontalSwipe) return;
       setIsAnimating(false);
       mousePanRef.current = {
         active: true,
+        mode: isPan ? 'pan' : 'swipe',
         startX: e.clientX,
         startY: e.clientY,
         startOffsetX: offsetRef.current.x,
         startOffsetY: offsetRef.current.y,
+        startTime: Date.now(),
+        lastDx: 0,
+        swipeAxis: undefined,
         moved: false,
       };
     },
-    [disabled]
+    [disabled, onHorizontalSwipe]
   );
 
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLElement>) => {
       const m = mousePanRef.current;
-      if (!m.active || scaleRef.current <= 1.02) return;
+      if (!m.active) return;
       const dx = e.clientX - m.startX;
       const dy = e.clientY - m.startY;
-      if (Math.hypot(dx, dy) > 4) {
+      if (Math.hypot(dx, dy) > 6) {
         m.moved = true;
       }
-      setOffset(clampOffset(m.startOffsetX + dx, m.startOffsetY + dy, scaleRef.current));
+      if (m.mode === 'pan') {
+        if (scaleRef.current <= 1.02) return;
+        setOffset(clampOffset(m.startOffsetX + dx, m.startOffsetY + dy, scaleRef.current));
+        return;
+      }
+      if (!m.moved) return;
+      m.swipeAxis ??= Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+      if (m.swipeAxis === 'x') {
+        m.lastDx = dx;
+        onHorizontalSwipeMove?.(dx);
+      }
     },
-    [clampOffset, setOffset]
+    [clampOffset, onHorizontalSwipeMove, setOffset]
   );
 
-  const handleMouseUp = useCallback(() => {
-    const m = mousePanRef.current;
-    if (!m.active) return;
-    if (m.moved) {
-      suppressClickAfterPanRef.current = true;
-      window.setTimeout(() => {
-        suppressClickAfterPanRef.current = false;
-      }, 120);
-    }
-    m.active = false;
-  }, []);
+  const handleMouseUp = useCallback(
+    (e?: React.MouseEvent<HTMLElement>) => {
+      const m = mousePanRef.current;
+      if (!m.active) return;
+      m.active = false;
+      if (m.moved) {
+        suppressClickAfterPanRef.current = true;
+        window.setTimeout(() => {
+          suppressClickAfterPanRef.current = false;
+        }, 160);
+      }
+      if (m.mode === 'swipe' && m.moved && m.swipeAxis === 'x') {
+        const dx = typeof e?.clientX === 'number' ? e.clientX - m.startX : m.lastDx;
+        const elapsedMs = Math.max(1, Date.now() - m.startTime);
+        const velocityX = Math.abs(dx) / elapsedMs;
+        if ((Math.abs(dx) > 48 || (Math.abs(dx) > 22 && velocityX > 0.32)) && onHorizontalSwipe) {
+          onHorizontalSwipe(dx < 0 ? 'next' : 'prev');
+          return;
+        }
+        onHorizontalSwipeMove?.(null);
+      }
+    },
+    [onHorizontalSwipe, onHorizontalSwipeMove]
+  );
 
   const handleDoubleClick = useCallback(
     (e: React.MouseEvent<HTMLElement>) => {

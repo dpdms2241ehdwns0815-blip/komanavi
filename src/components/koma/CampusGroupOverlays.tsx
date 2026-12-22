@@ -393,6 +393,51 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                       </div>
                     </div>
                   </div>
+                  {isClubManager(activeRoom) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChatDrawerOpen(false);
+                        setManagerRoomId(activeRoom.id);
+                      }}
+                      className="w-full p-3.5 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] text-left space-y-2 kn-press smooth-tap"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-2 text-[14px] font-bold text-[var(--kn-text-primary)]">
+                          <AppIcon name="shield" className="w-4 h-4 text-[var(--kn-brand)] shrink-0" />
+                          <span>マネージャー管理</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 shrink-0">
+                          {(activeRoom.pendingRequests?.length ?? 0) > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] font-num tabular-nums text-[11px] font-bold leading-none">
+                              申請 {activeRoom.pendingRequests?.length}
+                            </span>
+                          )}
+                          <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-semibold">
+                        <span
+                          className={`px-2 py-0.5 rounded-full ${
+                            activeRoom.recruitmentClosed
+                              ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
+                              : 'bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)]'
+                          }`}
+                        >
+                          {activeRoom.recruitmentClosed ? '募集停止中' : '募集中'}
+                        </span>
+                        {activeRoom.joinApprovalRequired && (
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">
+                            承認制
+                          </span>
+                        )}
+                        <span className="font-num tabular-nums text-[var(--kn-text-muted)]">
+                          メンバー {Math.max(activeRoom.memberNames.length, activeRoom.members?.length ?? 0)}
+                          {activeRoom.isUnlimited || activeRoom.maxMembers === 0 ? '名' : `/${activeRoom.maxMembers}名`}
+                        </span>
+                      </div>
+                    </button>
+                  )}
                   <section className="p-3.5 rounded-[var(--kn-radius-card)] border-0 shadow-none bg-[var(--kn-surface)] space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-[14px] font-bold text-[var(--kn-text-primary)]">共有メディア</h3>
@@ -515,28 +560,6 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                         className="w-full min-h-[36px] py-2 text-left text-[12px] font-semibold text-[var(--kn-text-secondary)] kn-press smooth-tap"
                       >
                         背景をデフォルトに戻す
-                      </button>
-                    )}
-                    {isClubManager(activeRoom) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setChatDrawerOpen(false);
-                          setManagerRoomId(activeRoom.id);
-                        }}
-                        className="w-full min-h-[44px] py-3.5 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between kn-press smooth-tap"
-                      >
-                        <span className="inline-flex items-center gap-2">
-                          <span>マネージャー管理</span>
-                        </span>
-                        <span className="inline-flex items-center gap-2">
-                          {(activeRoom.pendingRequests?.length ?? 0) > 0 && (
-                            <span className="px-2 py-0.5 kn-tag bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] font-num tabular-nums">
-                              申請 {activeRoom.pendingRequests?.length}
-                            </span>
-                          )}
-                          <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
-                        </span>
                       </button>
                     )}
                   </div>
@@ -681,7 +704,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                         <div className="flex items-center justify-between">
                           <span className="text-[12px] font-semibold text-[var(--kn-text-primary)]">メンバー <span className="font-num tabular-nums">{chatParticipants.length}</span></span>
                           {isClubManager(activeRoom) && (
-                            <span className="inline-flex items-center rounded-[5px] bg-[var(--kn-brand)] px-2 py-0.5 text-[11px] font-bold text-[var(--kn-brand-ink)]">管理者</span>
+                            <span className="inline-flex items-center rounded-[5px] bg-[var(--kn-brand)] px-2 py-0.5 text-[11px] font-bold text-[var(--kn-brand-ink)]">マネージャー</span>
                           )}
                         </div>
                         <div className="divide-y divide-[var(--kn-bg)] rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] overflow-hidden px-1">
@@ -701,11 +724,21 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                               <button
                                 key={member.id}
                                 type="button"
-                                disabled={isSelf || !onOpenMemberProfile || !member.id}
+                                disabled={!onOpenMemberProfile || !member.id}
                                 onClick={() => {
-                                  if (!isSelf && onOpenMemberProfile) {
+                                  if (onOpenMemberProfile) {
                                     setChatDrawerOpen(false);
-                                    onOpenMemberProfile(member.id, member.name);
+                                    onOpenMemberProfile(member.id, isSelf ? roomMyName : member.name, {
+                                      id: member.id,
+                                      name: isSelf ? roomMyName : member.name,
+                                      avatarUrl: member.avatarUrl ?? avatar.photoUrl ?? null,
+                                      doodleIdx: avatar.doodleIdx,
+                                      campusMeta: member.campusMeta,
+                                      intro: activeRoom.members?.find((m: { id: string; intro?: string }) => m.id === member.id)?.intro,
+                                      role: member.role,
+                                      isSelf,
+                                      groupTitle: activeRoom.title,
+                                    });
                                   }
                                 }}
                                 className="w-full flex items-center gap-2.5 px-2.5 py-2.5 text-left hover:bg-[var(--kn-surface-subtle)] disabled:hover:bg-transparent transition-colors kn-press"
@@ -720,6 +753,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                                   </div>
                                   <div className="truncate text-[11px] text-[var(--kn-text-muted)]">{member.campusMeta}</div>
                                 </div>
+                                <AppIcon name="chevronRight" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] shrink-0" />
                               </button>
                             );
                           })}

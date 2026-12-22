@@ -582,7 +582,7 @@ export function TelegramGalleryPanel({
               role="alert"
               className="px-3 pt-2 pb-1 text-[11px] font-semibold text-[var(--kn-status-danger)] flex items-center justify-between gap-2"
             >
-              <span className="truncate">{uploadError}</span>
+              <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] leading-snug">{uploadError}</span>
               <button
                 type="button"
                 disabled={uploading}

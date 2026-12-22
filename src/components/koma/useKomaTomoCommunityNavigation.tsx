@@ -5,6 +5,12 @@ import { AppHeader } from '@/components/ui/AppHeader';
 import { CampusIcon } from '@/components/ui/CampusIcon';
 import { useCommunitySwipe, categorySwipeOptions } from '@/components/koma/useCommunitySwipe';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
+import {
+  dispatchKomaActiveTab,
+  dispatchKomaCloseOverlay,
+  subscribeKomaMyProfileOpen,
+  subscribeKomaRailTab,
+} from '@/lib/komaRailBridge';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
 import { supabase } from '@/lib/supabase';
 import { FEED_FILTERS, type FeedFilter } from '@/lib/campusFeed';
@@ -106,6 +112,8 @@ export function useKomaTomoCommunityNavigation({
         return;
       }
       if (tab === 'talk') {
+        setMyProfileOpen(false);
+        dispatchKomaCloseOverlay();
         setActiveKthId(null);
         setSheetProfileId(null);
         setInboxTab(talkTab);
@@ -114,15 +122,41 @@ export function useKomaTomoCommunityNavigation({
         setInboxOpen(false);
         setActiveKthId(null);
         setSheetProfileId(null);
-        if (FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed) setOpenMyIgProfileSeq((s) => s + 1);
-        else openProfileSettings();
+        if (FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed) {
+          setMyProfileOpen(true);
+          setOpenMyIgProfileSeq((s) => s + 1);
+        } else {
+          setMyProfileOpen(false);
+          openProfileSettings();
+        }
       }
     } else {
+      setMyProfileOpen(false);
+      dispatchKomaCloseOverlay();
       setInboxOpen(false);
       setActiveKthId(null);
       switchKomaMainView(tab);
     }
   };
+
+  const selectTabRef = useRef(selectCommunityTab);
+  selectTabRef.current = selectCommunityTab;
+
+  const [myProfileOpen, setMyProfileOpen] = useState(false);
+
+  useEffect(() => {
+    return subscribeKomaMyProfileOpen(setMyProfileOpen);
+  }, []);
+
+  useEffect(() => {
+    dispatchKomaActiveTab(myProfileOpen ? 'my' : inboxOpen ? 'talk' : komaMainView);
+  }, [myProfileOpen, inboxOpen, komaMainView]);
+
+  useEffect(() => {
+    return subscribeKomaRailTab((targetTab) => {
+      selectTabRef.current(targetTab);
+    });
+  }, []);
 
   // One gesture owner covers the header, topic strip, results and empty space.
   // When crossing sections, enter on the adjacent topic so a reverse swipe undoes it.
@@ -132,20 +166,82 @@ export function useKomaTomoCommunityNavigation({
   const [feedResetSeq, setFeedResetSeq] = useState(0);
   const onKomaRefreshRef = useRef(props.onRefresh);
   onKomaRefreshRef.current = props.onRefresh;
-  const scrollToTop = useCallback(() => komaScrollRef.current?.scrollTo({ top: 0 }), [komaScrollRef]);
-  const chooseGroup = (filter: GroupFilter) => { setGroupFilter(filter); scrollToTop(); };
-  const chooseFeed = (filter: FeedFilter) => { setFeedFilter(filter); scrollToTop(); };
+  const scrollAnimRef = useRef<{ cancel: () => void } | null>(null);
+  const cancelScrollAnim = useCallback(() => {
+    scrollAnimRef.current?.cancel();
+    scrollAnimRef.current = null;
+  }, []);
+  useEffect(() => cancelScrollAnim, [cancelScrollAnim]);
+
+  const scrollToTop = useCallback((animated = false) => {
+    cancelScrollAnim();
+    const scroller = komaScrollRef.current;
+    if (!scroller) return;
+    const startTop = scroller.scrollTop;
+    if (startTop <= 1) {
+      scroller.scrollTo({ top: 0 });
+      return;
+    }
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!animated || reducedMotion || typeof requestAnimationFrame !== 'function') {
+      scroller.scrollTo({ top: 0 });
+      return;
+    }
+
+    const durationMs = Math.min(280, Math.max(180, Math.round(140 + startTop * 0.08)));
+    const startTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    let rafId = 0;
+    let stopped = false;
+
+    const cleanup = () => {
+      if (stopped) return;
+      stopped = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      scroller.removeEventListener('touchstart', cleanup);
+      scroller.removeEventListener('wheel', cleanup);
+      scroller.removeEventListener('pointerdown', cleanup);
+      if (scrollAnimRef.current?.cancel === cleanup) {
+        scrollAnimRef.current = null;
+      }
+    };
+
+    scroller.addEventListener('touchstart', cleanup, { passive: true, once: true });
+    scroller.addEventListener('wheel', cleanup, { passive: true, once: true });
+    scroller.addEventListener('pointerdown', cleanup, { passive: true, once: true });
+    scrollAnimRef.current = { cancel: cleanup };
+
+    const step = (now: number) => {
+      if (stopped) return;
+      const elapsed = Math.max(0, now - startTime);
+      const progress = Math.min(1, elapsed / durationMs);
+      const eased = 1 - Math.pow(1 - progress, 4);
+      scroller.scrollTop = Math.round(startTop * (1 - eased));
+      if (progress < 1 && scroller.scrollTop > 0) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        scroller.scrollTop = 0;
+        cleanup();
+      }
+    };
+
+    rafId = requestAnimationFrame(step);
+  }, [cancelScrollAnim, komaScrollRef]);
+  const chooseGroup = (filter: GroupFilter) => { setGroupFilter(filter); scrollToTop(false); };
+  const chooseFeed = (filter: FeedFilter) => { setFeedFilter(filter); scrollToTop(false); };
   const resetCurrentTab = (id: CommunityTab) => {
     setSearchTab(null);
     if (id === 'groups') {
       setGroupFilter('すべて');
       setGroupResetSeq((s) => s + 1);
-      scrollToTop();
+      scrollToTop(true);
       void groupsRefreshRef.current?.();
     } else if (id === 'feed') {
       setFeedFilter('すべて');
       setFeedResetSeq((s) => s + 1);
-      scrollToTop();
+      scrollToTop(true);
       void feedRefreshRef.current?.();
     }
   };
@@ -166,7 +262,7 @@ export function useKomaTomoCommunityNavigation({
     setFeedFilter('すべて');
     setGroupResetSeq((s) => s + 1);
     setFeedResetSeq((s) => s + 1);
-    scrollToTop();
+    scrollToTop(true);
     void onKomaRefreshRef.current?.();
     void groupsRefreshRef.current?.();
     void feedRefreshRef.current?.();
@@ -281,11 +377,21 @@ export function useKomaTomoCommunityNavigation({
               }}>
               <CampusIcon name="search" className="w-[22px] h-[22px]" />
             </button>
-            <button type="button" aria-label="メニュー" className="relative grid place-items-center w-[40px] h-[40px] text-ink-primary rounded-full kn-press outline-none focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--kn-border-focus)]"
+            <button type="button" aria-label="メニュー" className="relative grid place-items-center w-[40px] h-[40px] text-ink-primary rounded-full hover:bg-[var(--kn-surface-subtle)] kn-press outline-none focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--kn-border-focus)]"
               onClick={() => props.isGuest ? props.onRequireAuthGate?.('在学生認証後に利用できます。', 'コマ友') : openMenu()}>
               <CampusIcon name="menu" className="w-[23px] h-[23px]" />
               {komaUnreadNotifCount > 0 && <span aria-label="未読通知あり" className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#F04452]" />}
             </button>
+            {close && (
+              <button
+                type="button"
+                aria-label="閉じる"
+                onClick={close}
+                className="hidden lg:grid place-items-center w-[40px] h-[40px] rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] kn-press transition-colors"
+              >
+                <CampusIcon name="close" className="w-[18px] h-[18px]" />
+              </button>
+            )}
           </div>
         } />
       </div>
@@ -304,17 +410,23 @@ export function useKomaTomoCommunityNavigation({
             if (tab === 'groups') setOpenCreateGroupSeq((s) => s + 1);
             else setOpenComposerSeq((s) => s + 1);
           }}
-          className="absolute z-40 right-5 bottom-[calc(env(safe-area-inset-bottom)+82px)] grid place-items-center w-[54px] h-[54px] rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-white shadow-[0_6px_20px_rgba(49,130,246,0.34)] disabled:opacity-40 kn-press smooth-tap"
+          className="absolute z-40 right-5 bottom-[calc(env(safe-area-inset-bottom)+82px)] lg:right-7 lg:bottom-[calc(env(safe-area-inset-bottom)+28px)] flex items-center justify-center w-[54px] h-[54px] lg:w-auto lg:h-[50px] lg:px-5 lg:gap-2 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] hover:scale-105 text-white shadow-[0_8px_24px_rgba(49,130,246,0.36)] disabled:opacity-40 kn-press transition-[transform,background-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
         >
           {tab === 'groups' ? (
-            <CampusIcon name="plus" className="w-[26px] h-[26px]" />
+            <>
+              <CampusIcon name="plus" className="w-[24px] h-[24px] lg:w-[20px] lg:h-[20px]" />
+              <span className="hidden lg:inline text-[14px] font-bold whitespace-nowrap">募集を作成</span>
+            </>
           ) : (
-            <CampusIcon name="edit" className="w-[23px] h-[23px]" />
+            <>
+              <CampusIcon name="edit" className="w-[22px] h-[22px] lg:w-[19px] lg:h-[19px]" />
+              <span className="hidden lg:inline text-[14px] font-bold whitespace-nowrap">投稿する</span>
+            </>
           )}
         </button>
       )}
       <nav aria-label="コマ友" data-community-control data-no-chapter-swipe="strict" data-no-pull-refresh="true"
-         className="absolute inset-x-3 bottom-[calc(var(--sab)+10px)] z-40 mx-auto max-w-lg flex flex-nowrap items-center rounded-full bg-[var(--kn-surface)] shadow-[0_4px_20px_rgba(25,31,40,0.12)] px-2 py-1.5">
+         className="lg:hidden absolute inset-x-3 bottom-[calc(var(--sab)+10px)] z-40 mx-auto max-w-lg flex flex-nowrap items-center rounded-full bg-[var(--kn-surface)] shadow-[0_4px_20px_rgba(25,31,40,0.12)] px-2 py-1.5">
         <button type="button" aria-label="コマナビに戻る" onClick={() => { close?.(); setKomaMainView('groups'); setInboxOpen(false); setActiveKthId(null); setSheetProfileId(null); setQuickActionOpen(false); setSearchTab(null); props.onExit(); }}
           className="grid w-12 shrink-0 place-items-center min-h-[48px] kn-press">
           <span className="grid place-items-center w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">

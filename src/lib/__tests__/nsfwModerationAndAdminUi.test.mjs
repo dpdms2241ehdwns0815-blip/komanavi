@@ -130,6 +130,127 @@ test('shouldRunPublicImageModeration covers public surfaces and open chats while
     assert.equal(openChatResult.ok, false);
     assert.equal(openChatResult.isNsfw, true);
     assert.equal(invokeCalls.length, 2);
+
+    // Public moderation MUST fail closed when Edge Function returns error / 503 (with 1 transient retry)
+    let failCalls = 0;
+    const failClosedMod = loadTsModule(
+      'src/lib/media/mediaUploadClient.ts',
+      {
+        '@/lib/guestSession': { getOrCreateGuestDeviceId: () => 'guest-dev-123' },
+        '@/lib/supabase': {
+          isSupabaseConfigured: true,
+          supabase: {
+            auth: { getSession: async () => ({ data: { session: null } }) },
+            functions: {
+              invoke: async () => {
+                failCalls += 1;
+                return { data: null, error: { context: { status: 503 }, message: 'UNAVAILABLE' } };
+              },
+            },
+          },
+        },
+        '@/lib/media/chatThumbDiskCache': {
+          clearChatThumbDiskCache: async () => {},
+          getCachedChatThumbBlob: async () => null,
+          getRecentCachedChatThumbs: async () => [],
+          isThumbObjectKey: () => false,
+          putCachedChatThumbBlob: async () => {},
+        },
+        '@/lib/media/imageProcessor': {
+          processImageForUpload: async () => ({ ok: false }),
+          uploadWithExponentialBackoff: async () => ({ ok: false }),
+        },
+      },
+      { crypto: globalThis.crypto }
+    );
+    const unavailableResult = await failClosedMod.moderatePublicImageUpload({
+      purpose: 'board',
+      blob: sampleBlob,
+    });
+    assert.equal(unavailableResult.ok, false);
+    assert.equal(unavailableResult.isNsfw, false);
+    assert.equal(failCalls, 2, 'Transient 503 should retry once before failing closed');
+    assert.ok(unavailableResult.error?.includes('安全性チェック'));
+
+    // Re-uploading the exact same blocked explicit image must hit the SHA-256 block cache (0 extra calls)
+    let blockCalls = 0;
+    const cacheMod = loadTsModule(
+      'src/lib/media/mediaUploadClient.ts',
+      {
+        '@/lib/guestSession': { getOrCreateGuestDeviceId: () => 'guest-dev-123' },
+        '@/lib/supabase': {
+          isSupabaseConfigured: true,
+          supabase: {
+            auth: { getSession: async () => ({ data: { session: null } }) },
+            functions: {
+              invoke: async () => {
+                blockCalls += 1;
+                return {
+                  data: {
+                    ok: false,
+                    is_nsfw: true,
+                    code: 'NSFW_IMAGE_BLOCKED',
+                    error: '不適切な画像（性的・露骨な表現）が検出されたためアップロードできません。',
+                  },
+                  error: null,
+                };
+              },
+            },
+          },
+        },
+        '@/lib/media/chatThumbDiskCache': {
+          clearChatThumbDiskCache: async () => {},
+          getCachedChatThumbBlob: async () => null,
+          getRecentCachedChatThumbs: async () => [],
+          isThumbObjectKey: () => false,
+          putCachedChatThumbBlob: async () => {},
+        },
+        '@/lib/media/imageProcessor': {
+          processImageForUpload: async () => ({ ok: false }),
+          uploadWithExponentialBackoff: async () => ({ ok: false }),
+        },
+      },
+      { crypto: globalThis.crypto }
+    );
+    const firstBlock = await cacheMod.moderatePublicImageUpload({ purpose: 'board', blob: sampleBlob });
+    const secondBlock = await cacheMod.moderatePublicImageUpload({ purpose: 'board', blob: sampleBlob });
+    assert.equal(firstBlock.isNsfw, true);
+    assert.equal(secondBlock.isNsfw, true);
+    assert.equal(blockCalls, 1, 'Repeat blocked image must be rejected immediately from SHA-256 block cache');
+
+    // Edge Function algorithm contracts: magic-byte sniffing, hentai/minor/gore policy, fail-closed indeterminate
+    const edgeSrc = fs.readFileSync(path.join(repoRoot, 'supabase/functions/moderate-image/index.ts'), 'utf8');
+    const boardComposerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/home/useHomeBoardComposer.ts'), 'utf8');
+    const socialSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/liveSocialService.ts'), 'utf8');
+    assert.ok(edgeSrc.includes('sniffImageMimeType') && edgeSrc.includes('INVALID_IMAGE_FORMAT'));
+    assert.ok(edgeSrc.includes('hentai_explicit') && edgeSrc.includes('minor_safety') && edgeSrc.includes('extreme_gore'));
+    assert.ok(edgeSrc.includes('indeterminate: true') && edgeSrc.includes('MODERATION_INDETERMINATE'));
+    assert.ok(boardComposerSrc.includes('moderatePublicImageUpload({'));
+    assert.ok(socialSrc.includes('moderatePublicImageUpload({\n          purpose: \'avatar\'') || socialSrc.includes("purpose: 'avatar'"));
+
+    // Specific Japanese rejection reasons & 360px toast wrapping hygiene
+    assert.ok(edgeSrc.includes('blockMessageByCategory') && edgeSrc.includes('hentai_explicit'));
+    const boardSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/boardCommunityService.ts'), 'utf8');
+    const boardActionsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useBoardAndSafetyActions.ts'), 'utf8');
+    assert.ok(boardSvcSrc.includes("throw new Error('UNMODERATED_DATA_URL_FORBIDDEN')"));
+    assert.ok(boardActionsSrc.includes("createErrorCode === 'UNMODERATED_DATA_URL_FORBIDDEN'"));
+
+    const globalsCss = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
+    const tickerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/ui/TickerText.tsx'), 'utf8');
+    const toastHostSrc = fs.readFileSync(path.join(repoRoot, 'src/components/AppToastHost.tsx'), 'utf8');
+    const uploadHostSrc = fs.readFileSync(path.join(repoRoot, 'src/components/UploadProgressHost.tsx'), 'utf8');
+    const pushBannerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/ForegroundPushBanner.tsx'), 'utf8');
+    const offlineBannerSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OfflineStatusBanner.tsx'), 'utf8');
+    assert.ok(globalsCss.includes('width: fit-content;') && globalsCss.includes('max-width: min(calc(100vw - 24px), 380px);'));
+    assert.ok(globalsCss.includes('@keyframes knTickerLoop') && globalsCss.includes('mask-image: linear-gradient'));
+    assert.ok(globalsCss.includes('prefers-reduced-motion: reduce') && globalsCss.includes('.kn-ticker-track-loop'));
+    assert.ok(/\.kn-feedback-message\s*\{[^}]*white-space:\s*nowrap/.test(globalsCss));
+    assert.equal(/\.kn-upload-progress-label\s*\{[^}]*text-overflow:\s*ellipsis/.test(globalsCss), false);
+    assert.ok(tickerSrc.includes('kn-ticker-track-loop') && tickerSrc.includes('onDurationChange'));
+    assert.ok(toastHostSrc.includes('不適切|性的|露骨') && toastHostSrc.includes('<TickerText'));
+    assert.ok(uploadHostSrc.includes('<TickerText'));
+    assert.ok(pushBannerSrc.includes('<TickerText') && !pushBannerSrc.includes('truncate') && !pushBannerSrc.includes('line-clamp-'));
+    assert.ok(offlineBannerSrc.includes('<TickerText') && !offlineBannerSrc.includes('truncate'));
   })();
 });
 

@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { AppIcon } from '@/components/AppIcon';
+import { TickerText } from '@/components/ui/TickerText';
 import type { PushNavigatePayload } from '@/lib/pushNavigation';
 
 interface ForegroundPushBannerProps {
@@ -101,12 +102,31 @@ export function ForegroundPushBanner({
   onDismiss,
 }: ForegroundPushBannerProps) {
   const dragStartYRef = useRef<number | null>(null);
+  const timerRef = useRef<number | undefined>(undefined);
+  const dismissAfterMsRef = useRef(4500);
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
+
+  const scheduleDismiss = useCallback((durationMs: number) => {
+    window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => onDismissRef.current(), durationMs);
+  }, []);
 
   useEffect(() => {
     if (!banner) return;
-    const timer = window.setTimeout(onDismiss, 4500);
-    return () => window.clearTimeout(timer);
-  }, [banner, onDismiss]);
+    dismissAfterMsRef.current = 4500;
+    scheduleDismiss(4500);
+    return () => window.clearTimeout(timerRef.current);
+  }, [banner, scheduleDismiss]);
+
+  const handleTickerDuration = useCallback(
+    (recommendedMs: number) => {
+      if (recommendedMs <= dismissAfterMsRef.current) return;
+      dismissAfterMsRef.current = Math.min(16_000, recommendedMs);
+      scheduleDismiss(dismissAfterMsRef.current);
+    },
+    [scheduleDismiss]
+  );
 
   if (!banner) return null;
   const badge = getPushBannerIcon(banner.type || banner.kind);
@@ -137,13 +157,23 @@ export function ForegroundPushBanner({
           <AppIcon name={badge.icon} className="w-4 h-4" />
         </div>
         <div className="flex-1 min-w-0">
-          <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">
-            {banner.title || 'コマナビ'}
-          </div>
+          <TickerText
+            text={banner.title || 'コマナビ'}
+            className="text-[13px] font-bold text-[var(--kn-text-primary)] leading-snug"
+            speedPxPerSec={48}
+            initialDelayMs={800}
+            loop
+            onDurationChange={handleTickerDuration}
+          />
           {banner.body && (
-            <div className="text-[12px] text-[var(--kn-text-secondary)] truncate mt-0.5">
-              {banner.body}
-            </div>
+            <TickerText
+              text={banner.body}
+              className="text-[12px] text-[var(--kn-text-secondary)] leading-snug mt-0.5"
+              speedPxPerSec={52}
+              initialDelayMs={800}
+              loop
+              onDurationChange={handleTickerDuration}
+            />
           )}
         </div>
         <button

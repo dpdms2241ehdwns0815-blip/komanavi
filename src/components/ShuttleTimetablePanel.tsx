@@ -405,26 +405,26 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
         )}
       </div>
 
-      {/* Single Calm Hero Card (Next Bus + Inline Upcoming Row) */}
+      {/* Single Toss Blue Hero Card (Next Bus + Inline Upcoming Row) */}
       {!hasTimetableData ? (
-        <div className="kn-transit-blue-card rounded-[20px] px-5 py-4 space-y-1">
-          <div className="text-[11px] font-semibold text-[var(--kn-text-muted)]">
+        <div className="kn-toss-credit-card rounded-[20px] px-5 py-4 space-y-1">
+          <div className="text-[11px] font-semibold text-white/80">
             {direction === 'inbound' ? '復路案内' : '運行案内'}
           </div>
           {effectiveServiceSummary && (
-            <div className="text-[13px] font-bold text-[var(--kn-text-primary)] leading-snug">
+            <div className="text-[13px] font-bold text-white leading-snug">
               {effectiveServiceSummary}
             </div>
           )}
         </div>
       ) : isServiceEnded || !firstDep ? (
-        <div className="kn-transit-blue-card rounded-[20px] px-5 py-4 flex items-center justify-between gap-3">
-          <span className="text-[13px] font-semibold text-[var(--kn-text-secondary)]">
+        <div className="kn-toss-credit-card rounded-[20px] px-5 py-4 flex items-center justify-between gap-3">
+          <span className="text-[13px] font-bold text-white">
             {timetableMeta.usingWeekdayFallback
               ? '本日は運休ダイヤです'
               : '本日の運行は終了しました'}
           </span>
-          <span className="text-[11px] font-medium text-[var(--kn-text-muted)] shrink-0 whitespace-nowrap">
+          <span className="text-[11px] font-medium text-white/80 shrink-0 whitespace-nowrap">
             下の時刻表から通知設定
           </span>
         </div>
@@ -438,22 +438,20 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
             : 0;
           const isImminent = firstDep.waitSeconds <= 180;
           return (
-            <div className="kn-transit-blue-card rounded-[20px] px-5 py-4">
+            <div className="kn-toss-credit-card rounded-[20px] px-5 py-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--kn-text-secondary)]">
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-white/85">
                   <span
                     aria-hidden="true"
                     className={`w-1.5 h-1.5 rounded-full shrink-0 animate-pulse ${
-                      isImminent ? 'bg-[var(--kn-status-danger)]' : 'bg-[var(--kn-brand)]'
+                      isImminent ? 'bg-[#FFE4E6]' : 'bg-white'
                     }`}
                   />
                   <span>次の発車</span>
                 </span>
                 <span
                   aria-live="off"
-                  className={`font-num tabular-nums text-[15px] font-extrabold whitespace-nowrap ${
-                    isImminent ? 'text-[var(--kn-status-danger)]' : 'text-[var(--kn-brand)]'
-                  }`}
+                  className="font-num tabular-nums text-[15px] font-extrabold whitespace-nowrap text-white"
                 >
                   {formatShuttleWait(firstDep.waitSeconds, true)}
                 </span>
@@ -461,10 +459,10 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
 
               <div className="flex items-center justify-between gap-3 mt-1.5">
                 <div className="flex items-baseline gap-2 min-w-0">
-                  <span className="font-num tabular-nums text-[34px] font-extrabold text-[var(--kn-text-primary)] leading-none tracking-tight">
+                  <span className="font-num tabular-nums text-[34px] font-extrabold text-white leading-none tracking-tight">
                     {firstDep.timeStr}
                   </span>
-                  <span className="font-num tabular-nums text-[12px] font-medium text-[var(--kn-text-muted)] whitespace-nowrap">
+                  <span className="font-num tabular-nums text-[12px] font-medium text-white/80 whitespace-nowrap">
                     {firstDep.arrivalTimeStr}着
                   </span>
                 </div>
@@ -474,8 +472,8 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                   aria-label={`${firstDep.timeStr}発の毎日通知を設定`}
                   className={`shrink-0 h-9 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[12px] font-bold whitespace-nowrap transition-colors kn-press ${
                     firstFollowed
-                      ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
-                      : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)] hover:bg-[var(--kn-surface-hover)]'
+                      ? 'bg-white/20 text-white border border-white/30 hover:bg-white/25'
+                      : 'bg-white text-[#191F28] shadow-[0_2px_10px_rgba(25,31,40,0.14)] hover:bg-white/95'
                   }`}
                 >
                   <AppIcon name="bell" className="w-3.5 h-3.5 shrink-0" />
@@ -486,19 +484,17 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
               {showApproachBar && (
                 <div
                   aria-hidden="true"
-                  className="mt-3 h-1 w-full rounded-full bg-[var(--kn-border-subtle)] overflow-hidden"
+                  className="mt-3 h-1.5 w-full rounded-full bg-white/25 overflow-hidden"
                 >
                   <div
-                    className={`h-full rounded-full transition-[width] duration-700 ease-out ${
-                      isImminent ? 'bg-[var(--kn-status-danger)]' : 'bg-[var(--kn-brand)]'
-                    }`}
+                    className="h-full rounded-full bg-white transition-[width] duration-700 ease-out"
                     style={{ width: `${approachPct}%` }}
                   />
                 </div>
               )}
 
               {followDeps.length > 0 && (
-                <div className="grid grid-cols-3 divide-x divide-[var(--kn-border-subtle)] border-t border-[var(--kn-border-subtle)] mt-3.5 pt-3 -mx-1">
+                <div className="grid grid-cols-3 divide-x divide-white/20 border-t border-white/20 mt-3.5 pt-3 -mx-1">
                   {followDeps.map((dep) => {
                     const isFollowed = routeDailyFollowMap.has(dep.timeStr);
                     return (
@@ -507,18 +503,18 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                         type="button"
                         onClick={() => openBusTimeFollowPopup(dep.timeStr, dep.arrivalTimeStr)}
                         aria-label={`${dep.timeStr}発の毎日通知を設定`}
-                        className="px-1 py-0.5 text-center rounded-lg hover:bg-[var(--kn-surface)] transition-colors kn-press"
+                        className="px-1 py-0.5 text-center rounded-lg hover:bg-white/10 transition-colors kn-press"
                       >
-                        <div className="inline-flex items-center justify-center gap-1 font-num tabular-nums text-[14px] font-bold text-[var(--kn-text-primary)] leading-tight">
+                        <div className="inline-flex items-center justify-center gap-1 font-num tabular-nums text-[14px] font-bold text-white leading-tight">
                           <span>{dep.timeStr}</span>
                           {isFollowed && (
                             <span
                               aria-hidden="true"
-                              className="w-1.5 h-1.5 rounded-full bg-[var(--kn-brand)] shrink-0"
+                              className="w-1.5 h-1.5 rounded-full bg-white shrink-0"
                             />
                           )}
                         </div>
-                        <div className="font-num tabular-nums text-[11px] font-medium text-[var(--kn-text-muted)] mt-0.5 whitespace-nowrap">
+                        <div className="font-num tabular-nums text-[11px] font-medium text-white/80 mt-0.5 whitespace-nowrap">
                           {formatShuttleWait(dep.waitSeconds, false)}
                         </div>
                       </button>

@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AppIcon } from '@/components/AppIcon';
 import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { ModalPortal } from '@/components/ModalPortal';
+import { TabletFloatingWindow } from '@/components/layout/TabletFloatingWindow';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import type { ChatInviteCandidate } from '@/lib/dmInviteCandidates';
@@ -122,12 +123,19 @@ export function ChatInviteModal({
 
   return (
     <ModalPortal>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={isGroupSetup ? 'グループ設定' : '友だちを招待'}
-        className="fixed inset-0 z-[75] bg-[var(--kn-surface)] flex flex-col pt-[var(--sat)] pb-[var(--sab)] anim-slide"
+      <TabletFloatingWindow
+        zIndexClass="z-[75]"
+        mobileBgClass="bg-[var(--kn-surface)]"
+        widthClass="lg:w-[min(540px,calc(100%-48px))]"
+        heightClass="lg:h-[min(84dvh,760px)]"
+        onBackdropClick={onClose}
       >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={isGroupSetup ? 'グループ設定' : '友だちを招待'}
+          className="relative w-full h-full bg-[var(--kn-surface)] lg:bg-[#FFFFFF] flex flex-col pt-[var(--sat)] lg:pt-0 pb-[var(--sab)] lg:pb-0 anim-slide lg:animate-none"
+        >
         {/* Top KakaoTalk-style Navigation Bar */}
         <header className="h-14 px-4 flex items-center justify-between gap-2 shrink-0 bg-[var(--kn-surface)]">
           <div className="flex items-center gap-2 min-w-0">
@@ -370,6 +378,7 @@ export function ChatInviteModal({
           </>
         )}
       </div>
+      </TabletFloatingWindow>
     </ModalPortal>
   );
 }

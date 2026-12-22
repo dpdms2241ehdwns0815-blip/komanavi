@@ -26,15 +26,17 @@ import {
 } from '@/lib/boardMedia';
 import type { MediaQualityMode } from '@/lib/media/imageProcessor';
 import {
-  blobToDataUrl,
   confirmUploadedMediaAsset,
   markUploadedMediaAssetDeleted,
+  moderatePublicImageUpload,
+  NSFW_BLOCKED_MESSAGE_JA,
   uploadGuestBoardImage,
   uploadImageHybrid,
 } from '@/lib/media/mediaUploadClient';
 import type { BoardPostImage } from '@/types/komanavi';
 import { sanitizeCourseTagLabel } from '@/lib/boardPostMeta';
 import { canPostFleaMarket } from '@/lib/freshmanAdmission';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
   normalizeFleaPrice,
   resolveDefaultMapCenterFromCampuses,
@@ -353,36 +355,75 @@ export function useHomeBoardComposer(props: HomeBoardChapterProps, boardDraftSco
         return;
       }
 
-      // Safe fallback to compressed Data URL for authenticated members when R2 upload is unavailable
-      // (NEVER fall back when NSFW moderation blocked the image)
+      // Safe fallback to Supabase Storage (`post-images`) for authenticated members when R2 worker is unavailable.
+      // MUST pass NSFW moderation first; NEVER store inline `data:image/...` URLs in `public.posts`.
       if (!props.isGuest && !outcome.nsfwBlocked && outcome.processed) {
-        const [fullDataUrl, thumbDataUrl] = await Promise.all([
-          blobToDataUrl(outcome.processed.blob),
-          blobToDataUrl(outcome.processed.thumbBlob),
-        ]);
-        const fallbackImg: BoardPostImage = {
-          url: fullDataUrl,
-          thumbUrl: thumbDataUrl || fullDataUrl,
-          width: outcome.processed.width || 1200,
-          height: outcome.processed.height || 900,
-          mode: safeMode,
-        };
-        setComposeImages((prev) =>
-          prev.map((item) =>
-            item.localId === localId
-              ? {
-                  ...item,
-                  mode: safeMode,
-                  status: 'ready',
-                  progress: 100,
-                  uploadedBytes: outcome.processed?.bytes,
-                  result: fallbackImg,
-                  error: undefined,
-                }
-              : item
-          )
-        );
-        return;
+        const mod = await moderatePublicImageUpload({
+          purpose: 'board',
+          blob: outcome.processed.blob,
+          contentType: outcome.processed.contentType,
+        });
+        if (!mod.ok) {
+          const msg = mod.error || (mod.isNsfw ? NSFW_BLOCKED_MESSAGE_JA : '画像の安全性チェックに失敗しました。通信環境を確認して再試行してください。');
+          setComposeMediaNotice(msg);
+          props.onToast(msg);
+          setComposeImages((prev) =>
+            prev.map((item) =>
+              item.localId === localId
+                ? { ...item, status: 'error', progress: 0, error: msg }
+                : item
+            )
+          );
+          return;
+        }
+        let publicUrl = '';
+        let thumbPublicUrl = '';
+        if (isSupabaseConfigured && supabase && props.userId) {
+          const ext = outcome.processed.ext || 'webp';
+          const contentType = outcome.processed.contentType || 'image/webp';
+          const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+          const mainPath = `${props.userId}/board_${stamp}.${ext}`;
+          const { error: mainErr } = await supabase.storage
+            .from('post-images')
+            .upload(mainPath, outcome.processed.blob, { upsert: true, contentType });
+          if (!mainErr) {
+            publicUrl = supabase.storage.from('post-images').getPublicUrl(mainPath).data?.publicUrl ?? '';
+            if (publicUrl && outcome.processed.thumbBlob) {
+              const thumbPath = `${props.userId}/board_${stamp}_thumb.${ext}`;
+              const { error: thumbErr } = await supabase.storage
+                .from('post-images')
+                .upload(thumbPath, outcome.processed.thumbBlob, { upsert: true, contentType });
+              if (!thumbErr) {
+                thumbPublicUrl = supabase.storage.from('post-images').getPublicUrl(thumbPath).data?.publicUrl ?? '';
+              }
+            }
+          }
+        }
+        if (publicUrl) {
+          const fallbackImg: BoardPostImage = {
+            url: publicUrl,
+            thumbUrl: thumbPublicUrl || publicUrl,
+            width: outcome.processed.width || 1200,
+            height: outcome.processed.height || 900,
+            mode: safeMode,
+          };
+          setComposeImages((prev) =>
+            prev.map((item) =>
+              item.localId === localId
+                ? {
+                    ...item,
+                    mode: safeMode,
+                    status: 'ready',
+                    progress: 100,
+                    uploadedBytes: outcome.processed?.bytes,
+                    result: fallbackImg,
+                    error: undefined,
+                  }
+                : item
+            )
+          );
+          return;
+        }
       }
 
       if ((props.isGuest || outcome.nsfwBlocked) && outcome.error) {

@@ -29,7 +29,13 @@ type BoardPostDetailOverlayValues = {
   [key: string]: any;
 };
 
-export function BoardPostDetailOverlay({ values }: { values: BoardPostDetailOverlayValues }) {
+export function BoardPostDetailOverlay({
+  values,
+  inline = false,
+}: {
+  values: BoardPostDetailOverlayValues;
+  inline?: boolean;
+}) {
   const {
     COMMENTS_PER_PAGE,
     activePost,
@@ -63,61 +69,77 @@ export function BoardPostDetailOverlay({ values }: { values: BoardPostDetailOver
   return (
     <>
       {/* Post Detail Sheet — Clean Native Community Layout */}
-      {activePost && !activePost.blinded && (
-        <ModalPortal>
-          <div ref={postSheet.overlayRef} className={getExpandableSheetOverlayClass(postSheet.isFullscreen, 'z-50')}>
-            <div onClick={postSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 anim-fade" />
+      {activePost && !activePost.blinded && (() => {
+        const detailPanel = (
+          <div
+            ref={inline ? undefined : postSheet.sheetRef}
+            {...(inline ? {} : postSheet.bodyHandlers)}
+            className={
+              inline
+                ? 'relative flex flex-col w-full h-full min-h-0 bg-[var(--kn-surface)] text-[var(--kn-text-primary)] overflow-hidden'
+                : `${getExpandableSheetFrameClass(postSheet.isFullscreen, postSheet.hasSheetInteracted, 'h-[78dvh]')}${
+                    postSheet.hasSheetInteracted ? '' : ' kn-post-sheet-in'
+                  } bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+                    postSheet.isFullscreen ? '' : 'rounded-t-[24px]'
+                  }`
+            }
+          >
+            {/* Clean Navigation Header */}
             <div
-              ref={postSheet.sheetRef}
-              {...postSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(postSheet.isFullscreen, postSheet.hasSheetInteracted, 'h-[78dvh]')} bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
-                postSheet.isFullscreen ? '' : 'rounded-t-[24px]'
-              }`}
+              ref={inline ? undefined : postSheet.headerDragZoneRef}
+              {...(inline ? {} : postSheet.headerHandlers)}
+              className={
+                inline
+                  ? 'pt-3 pb-2.5 px-5 border-b border-[var(--kn-border-subtle)] shrink-0 select-none bg-[var(--kn-surface)]'
+                  : 'pt-1.5 pb-2.5 px-4 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none'
+              }
             >
-              {/* Clean Navigation Header */}
-              <div
-                ref={postSheet.headerDragZoneRef}
-                {...postSheet.headerHandlers}
-                className="pt-1.5 pb-2.5 px-4 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
-              >
-                <SheetGrabberBar grabberProps={postSheet.grabberProps} isFullscreen={postSheet.isFullscreen} />
-                <div className="flex items-center justify-between gap-2">
+              {!inline && <SheetGrabberBar grabberProps={postSheet.grabberProps} isFullscreen={postSheet.isFullscreen} />}
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = activePost.board;
+                    setDetailPostId(null);
+                    openBoardRoom(target);
+                  }}
+                  className="inline-flex items-center gap-0.5 text-[14px] font-bold text-[var(--kn-text-primary)] hover:text-[var(--kn-brand)] transition-colors min-w-0 smooth-tap"
+                >
+                  <span className="truncate">{activePost.board}</span>
+                  <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                </button>
+                <div className="flex items-center gap-0.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => {
-                      const target = activePost.board;
-                      setDetailPostId(null);
-                      openBoardRoom(target);
-                    }}
-                    className="inline-flex items-center gap-0.5 text-[14px] font-bold text-[var(--kn-text-primary)] hover:text-[var(--kn-brand)] transition-colors min-w-0 smooth-tap"
+                    aria-label="投稿メニュー"
+                    onClick={() => setCardActionMenuId(activePost.id)}
+                    className="w-9 h-9 rounded-full text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center transition-colors smooth-tap"
                   >
-                    <span className="truncate">{activePost.board}</span>
-                    <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                    <span className="text-[18px] leading-none font-bold">⋮</span>
                   </button>
-                  <div className="flex items-center gap-0.5 shrink-0">
-                    <button
-                      type="button"
-                      aria-label="投稿メニュー"
-                      onClick={() => setCardActionMenuId(activePost.id)}
-                      className="w-9 h-9 rounded-full text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center transition-colors smooth-tap"
-                    >
-                      <span className="text-[18px] leading-none font-bold">⋮</span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="閉じる"
-                      onClick={postSheet.animateClose}
-                      className="w-9 h-9 rounded-full text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center transition-colors smooth-tap"
-                    >
-                      <AppIcon name="close" className="w-4 h-4" />
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    aria-label="閉じる"
+                    onClick={() => (inline ? setDetailPostId(null) : postSheet.animateClose())}
+                    className="w-9 h-9 rounded-full text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] flex items-center justify-center transition-colors smooth-tap"
+                  >
+                    <AppIcon name="close" className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
+            </div>
 
-              <div ref={postSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar">
+            <div ref={inline ? undefined : postSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar">
                 {/* Article Section */}
-                <article className={activePost.guideRich ? 'mx-auto w-full min-w-0 max-w-[47rem] px-4 pb-8 pt-5 sm:px-6' : 'px-5 pt-4 pb-3.5'}>
+                <article
+                  className={
+                    `${inline
+                      ? 'mx-auto w-full min-w-0 max-w-[760px] px-6 lg:px-8 pb-8 pt-6'
+                      : activePost.guideRich
+                        ? 'w-full min-w-0 px-4 pb-8 pt-5 sm:px-6'
+                        : 'px-5 pt-4 pb-3.5'} kn-post-stagger-1`
+                  }
+                >
                   {/* Author Meta Row + Optional Flea Status Indicator */}
                   {(() => {
                     const isOfficial = isOfficialProtectedPost(activePost);
@@ -511,7 +533,7 @@ export function BoardPostDetailOverlay({ values }: { values: BoardPostDetailOver
                     return true;
                   });
                   return (
-                    <section className="px-5 pt-4 pb-6">
+                    <section className={inline ? 'mx-auto w-full max-w-[760px] px-6 lg:px-8 pt-5 pb-8' : 'px-5 pt-4 pb-6'}>
                       <div className="flex items-center justify-between gap-2 pb-2">
                         <span className="text-[13px] font-bold text-[var(--kn-text-primary)] font-num">
                           コメント {unblockedComments.length}
@@ -833,9 +855,17 @@ export function BoardPostDetailOverlay({ values }: { values: BoardPostDetailOver
               </div>
               )}
             </div>
-          </div>
-        </ModalPortal>
-      )}
+        );
+        if (inline) return detailPanel;
+        return (
+          <ModalPortal>
+            <div ref={postSheet.overlayRef} className={getExpandableSheetOverlayClass(postSheet.isFullscreen, 'z-50')}>
+              <div onClick={postSheet.animateClose} className="absolute inset-0 bg-[#191F28]/35 kn-post-scrim-in" />
+              {detailPanel}
+            </div>
+          </ModalPortal>
+        );
+      })()}
     </>
   );
 }

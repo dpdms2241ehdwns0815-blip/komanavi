@@ -26,7 +26,7 @@ export function isGroupRankable(room: CampusGroupRoom, context: GroupRankingCont
     id: room.id, authorId: room.hostUserId, reportsCount: room.reportCount, blinded: room.isBlinded, deleted: room.deleted,
   }, context)) return false;
   const minimum = room.genderPolicy === 'same_gender' ? 2 : MIN_CAMPUS_GROUP_MEMBERS;
-  const hasCapacity = room.maxMembers === 0 || room.maxMembers >= minimum;
+  const hasCapacity = Boolean(room.isUnlimited) || room.maxMembers === 0 || room.maxMembers >= minimum;
   if (!hasCapacity || (room.minMembers ?? minimum) < minimum) return false;
   if (room.genderPolicy !== 'same_gender') return true;
   if (context.isGuest) return false;
@@ -37,10 +37,11 @@ export function isGroupRankable(room: CampusGroupRoom, context: GroupRankingCont
 }
 
 export function isGroupRecruiting(room: CampusGroupRoom, nowMs: number): boolean {
-  const expires = timestamp(room.autoArchiveAt) ?? ((timestamp(room.createdAt) ?? nowMs) + count(room.autoArchiveHours) * HOUR_MS);
+  const archiveAt = timestamp(room.autoArchiveAt);
+  const expires = archiveAt ?? (room.autoArchiveHours > 0 ? (timestamp(room.createdAt) ?? nowMs) + count(room.autoArchiveHours) * HOUR_MS : undefined);
   return !room.archived && !room.recruitmentClosed
-    && !(room.autoArchiveHours > 0 && nowMs >= expires)
-    && (room.maxMembers === 0 || room.memberNames.length < room.maxMembers);
+    && !(expires !== undefined && nowMs >= expires)
+    && (Boolean(room.isUnlimited) || room.maxMembers === 0 || room.memberNames.length < room.maxMembers);
 }
 
 export function computeGroupPopularScore(room: CampusGroupRoom, nowMs: number): number {
@@ -57,7 +58,7 @@ export function computeGroupPopularScore(room: CampusGroupRoom, nowMs: number): 
   const lastActivity = Math.max(openedAt, timestamp(room.lastActivityAt) ?? -Infinity, ...messageTimes);
   const members = room.memberNames.length;
   const activity = count(joins) * 4 + count(messages) * 0.8 + members * 1.2 + count(room.interestCount) * 1.5;
-  const ratio = room.maxMembers > 0 ? members / room.maxMembers : 0;
+  const ratio = !room.isUnlimited && room.maxMembers > 0 ? members / room.maxMembers : 0;
   const multiplier = !isGroupRecruiting(room, nowMs) ? 0.05 : ratio >= 0.5 ? 1.2 : 1;
   return (activity + 1) * multiplier * timeDecay((nowMs - lastActivity) / HOUR_MS, 1.1, 4);
 }
@@ -143,7 +144,8 @@ export function sortGroupsByLatest(rooms: readonly CampusGroupRoom[], nowMs: num
 }
 
 function rankGroups(rooms: readonly CampusGroupRoom[], nowMs: number, context: GroupRankingContext, mode: 'popular' | 'recommended' | 'latest'): RankedCampusGroup[] {
-  const personalized = !context.isGuest && Boolean(context.freeSlotLabels?.length || context.campus || context.faculty
+  const hasFaculty = Boolean(normalizeMatch(context.faculty) && normalizeMatch(context.faculty) !== '在学生');
+  const personalized = !context.isGuest && Boolean(context.freeSlotLabels?.length || context.campus || hasFaculty
     || context.year || context.interestTags?.length || context.recentPurposeCategories?.size);
   const items = rooms.filter((room) => isGroupRankable(room, context)).map((group) => {
     const popular = computeGroupPopularScore(group, nowMs);

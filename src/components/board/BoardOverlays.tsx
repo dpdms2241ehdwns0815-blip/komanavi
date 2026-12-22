@@ -1,5 +1,6 @@
 'use client';
 
+import { BoardAllNoticesPane, BoardNoticeDetailPane } from '@/components/board/BoardNoticePanes';
 import { BoardPostDetailOverlay } from '@/components/board/BoardPostDetailOverlay';
 import { BoardSearchOverlay } from '@/components/board/BoardSearchOverlay';
 import { BoardPostCreateOverlay, BoardPostCreateSpotPicker, type ComposeImageDraft } from '@/components/board/BoardPostCreateOverlay';
@@ -11,24 +12,18 @@ import { isOfficialProtectedPost } from '@/lib/campusGuidePosts';
 import type { MiniBoardApplicationRecord, MiniBoardMetaRecord } from '@/lib/miniBoardSystem';
 import { AppIcon } from '@/components/AppIcon';
 import { BoardImageLightboxModal } from '@/components/BoardMediaComponents';
-import { CafeteriaNoticeInteractivePanel } from '@/components/CafeteriaNoticeInteractivePanel';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { DEFAULT_CAFETERIA_USER_PREFS, normalizeCafeteriaNoticePayload } from '@/lib/cafeteriaPayload';
 import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
 import { InlineRichBody } from '@/components/InlineRichBody';
 import { KomaNaviSpotViewerModal } from '@/components/map/KomaNaviSpotMapModals';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
-import { ShuttleTimetablePanel } from '@/components/ShuttleTimetablePanel';
-import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { TossActionPopup } from '@/components/TossActionPopup';
 import { TransitFavoriteConfirmModal } from '@/components/TransitFavoriteConfirmModal';
 import { getMiniBoardRole, saveMiniBoardMetaMap } from '@/lib/miniBoardSystem';
-import { formatHomeNoticeSummaryCard, resolveNoticeCardLineBudget } from '@/lib/noticeEngine';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { getExpandableSheetFrameClass, getExpandableSheetOverlayClass } from '@/lib/useSwipeToClose';
-import { getUniversityMeta } from '@/data/universities';
 import { normalizeFleaPostStatus } from '@/lib/boardPostMeta';
 
 type HomeBoardChapterProps = ComponentProps<typeof HomeBoardChapter>;
@@ -44,39 +39,36 @@ type OverlayValues = {
   [key: string]: any;
 };
 
-export function BoardOverlays({ values }: { values: OverlayValues }) {
+export function BoardOverlays({
+  values,
+  skipDetailModal = false,
+  skipBoardRoomModal = false,
+  skipNoticeModals = false,
+}: {
+  values: OverlayValues;
+  skipDetailModal?: boolean;
+  skipBoardRoomModal?: boolean;
+  skipNoticeModals?: boolean;
+}) {
   const {
-    HOME_NOTICE_FILTER_TABS,
-    activeNotice,
-    allNoticesOpen,
-    allNoticesSheet,
     allStarterGuidePosts,
     blockedManagerOpen,
     blockedManagerSheet,
     cardActionMenuId,
     closeImagePreview,
     confirmImagePreview,
-    customTransitInput,
     defaultMapCenter,
     detailPostId,
-    enrichedNoticeMap,
-    getHomeNoticeDisplayRank,
     handleDeleteRecentBoard,
     handleHideAnyPost,
     handleTogglePinRecentBoard,
     imagePreviewTask,
-    isUrgentNoticeTag,
     lightboxState,
     liveNowMs,
     longPressFiredRef,
-    matchesHomeNoticeFilterTab,
     miniActorId,
     miniApps,
     miniMetaMap,
-    noticeDetailLoadingUrl,
-    noticeFilterDrag,
-    noticeFilterTab,
-    noticeSheet,
     pendingConfirm,
     pendingTransitAdd,
     pinnedRecentSet,
@@ -84,537 +76,28 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
     recentBoardLongPressedRef,
     recentBoardMenuName,
     recentBoardNames,
-    resolveNoticeSpotEmoji,
-    setActiveNotice,
     setCardActionMenuId,
     setCustomTransitInput,
     setDetailPostId,
     setLightboxState,
     setMiniMetaMap,
-    setNoticeFilterTab,
     setPendingConfirm,
     setPendingTransitAdd,
     setRecentBoardMenuName,
-    setTransitRefreshing,
     setViewingFleaSpot,
-    transitRefreshing,
     viewingFleaSpot
   } = values;
   return (
     <>
-      <BoardSearchOverlay values={values} />
+      {!skipBoardRoomModal && <BoardSearchOverlay values={values} />}
 
       <BoardMiniBoardOverlays values={values} />
-      {/* All Campus Notices & Convenience Info Filter Sheet */}
-      {allNoticesOpen && (
-        <ModalPortal>
-          <div ref={allNoticesSheet.overlayRef} className={getExpandableSheetOverlayClass(allNoticesSheet.isFullscreen, 'z-50')}>
-            <div onClick={allNoticesSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
-            <div
-              ref={allNoticesSheet.sheetRef}
-              {...allNoticesSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(allNoticesSheet.isFullscreen, allNoticesSheet.hasSheetInteracted, 'h-[78dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
-                allNoticesSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
-              }`}
-            >
-              <div
-                ref={allNoticesSheet.headerDragZoneRef}
-                {...allNoticesSheet.headerHandlers}
-                className="px-4 pt-2 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
-              >
-                <SheetGrabberBar grabberProps={allNoticesSheet.grabberProps} isFullscreen={allNoticesSheet.isFullscreen} />
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="kn-title">キャンパスお知らせ・学内ガイド</h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={allNoticesSheet.animateClose}
-                    aria-label="閉じる"
-                    className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors kn-press"
-                  >
-                    <AppIcon name="close" className="w-4 h-4" />
-                  </button>
-                </div>
-                <div
-                  {...noticeFilterDrag.handlers}
-                  className="-mx-4 px-4 mt-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none"
-                >
-                  {HOME_NOTICE_FILTER_TABS.map((tab: { id: string; label: string; emoji: string }) => {
-                    const count = props.notices.filter((n) => matchesHomeNoticeFilterTab(n, tab.id)).length;
-                    const active = noticeFilterTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setNoticeFilterTab(tab.id)}
-                        className={`px-3 py-1.5 rounded-full text-[12px] font-bold shrink-0 inline-flex items-center gap-1 transition-colors kn-press ${
-                          active
-                            ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
-                            : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                        }`}
-                      >
-                        {tab.emoji && <span aria-hidden="true" className="native-emoji text-[12px]">{tab.emoji}</span>}
-                        <span>{tab.label}</span>
-                        <span className="font-num text-[11px] opacity-80">{count}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div ref={allNoticesSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 safe-sheet-pb space-y-2.5">
-                {(() => {
-                  const list = [...props.notices]
-                    .filter((n) => matchesHomeNoticeFilterTab(n, noticeFilterTab))
-                    .sort((a, b) => getHomeNoticeDisplayRank(a) - getHomeNoticeDisplayRank(b));
-                  if (list.length === 0) {
-                    return (
-                      <div className="kn-card-subtle py-10 px-4 text-center text-[13px] text-[var(--kn-text-secondary)]">
-                        お知らせはまだありません
-                      </div>
-                    );
-                  }
-                  return list.map((n) => {
-                    const fallbackRight = formatNoticeRelativeDate(n.publishedAtIso || n.time, { now: liveNowMs });
-                    const card = formatHomeNoticeSummaryCard(n, fallbackRight);
-                    const lineBudget = resolveNoticeCardLineBudget(card, 'list');
-                    const tagColorClass = isUrgentNoticeTag(n)
-                      ? 'text-[var(--kn-status-danger)]'
-                      : 'text-[var(--kn-brand)]';
-                    return (
-                      <button
-                        key={n.id}
-                        type="button"
-                        onClick={() => setActiveNotice(n)}
-                        className="kn-section-card w-full text-left px-3.5 py-2.5 hover:bg-[var(--kn-surface-hover)] transition-colors kn-press space-y-1"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold ${tagColorClass}`}>
-                            <span aria-hidden="true" className="native-emoji text-[12px] leading-none">
-                              {resolveNoticeSpotEmoji(n.tag, n.title)}
-                            </span>
-                            <span>{card.tag}</span>
-                          </span>
-                          <span className="font-num text-[11px] text-[var(--kn-text-muted)] truncate">
-                            {card.headerRight}
-                          </span>
-                        </div>
-                        <div
-                          className={`text-[14px] font-bold text-[var(--kn-text-primary)] leading-[1.32] ${
-                            lineBudget.titleMaxLines === 1 ? 'line-clamp-1' : 'line-clamp-2'
-                          }`}
-                        >
-                          {card.titleLines.join(' ')}
-                        </div>
-                        {card.subtitleLines.length > 0 && (
-                          <p
-                            className={`text-[12px] text-[var(--kn-text-secondary)] leading-[1.35] ${
-                              lineBudget.bodyMaxLines === 1 ? 'line-clamp-1' : 'line-clamp-2'
-                            }`}
-                          >
-                            {card.subtitleLines.join(' ')}
-                          </p>
-                        )}
-                      </button>
-                    );
-                  });
-                })()}
-              </div>
-            </div>
-          </div>
-        </ModalPortal>
-      )}
-
-      {/* Expandable Notice Detail Modal (Swipe up Fullscreen / Down Close) */}
-      {activeNotice && (() => {
-        const directMatch = props.notices.find((n) => n.id === activeNotice.id);
-        const liveCafeteriaUpgrade =
-          (activeNotice.noticeKind === 'cafeteria' || activeNotice.tag === '学食') &&
-          !normalizeCafeteriaNoticePayload(activeNotice.metadata)
-            ? props.notices.find(
-                (n) =>
-                  (n.noticeKind === 'cafeteria' || n.campusCode === 'cafeteria') &&
-                  Boolean(normalizeCafeteriaNoticePayload(n.metadata))
-              )
-            : undefined;
-        const currentNotice = liveCafeteriaUpgrade ?? directMatch ?? activeNotice;
-        return (
-        <ModalPortal>
-          <div ref={noticeSheet.overlayRef} className={getExpandableSheetOverlayClass(noticeSheet.isFullscreen, 'z-50')}>
-            <div onClick={noticeSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
-            <div
-              ref={noticeSheet.sheetRef}
-              {...noticeSheet.bodyHandlers}
-              className={`${getExpandableSheetFrameClass(noticeSheet.isFullscreen, noticeSheet.hasSheetInteracted, 'h-[76dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
-                noticeSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
-              }`}
-            >
-              <div
-                ref={noticeSheet.headerDragZoneRef}
-                {...noticeSheet.headerHandlers}
-                className="px-4 pt-2 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
-              >
-                <SheetGrabberBar grabberProps={noticeSheet.grabberProps} isFullscreen={noticeSheet.isFullscreen} />
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[var(--kn-text-primary)] truncate">
-                    <span aria-hidden="true" className="native-emoji text-[13px] leading-none shrink-0">
-                      {resolveNoticeSpotEmoji(currentNotice.tag, currentNotice.title)}
-                    </span>
-                    <span className={`${isUrgentNoticeTag(currentNotice) ? 'text-[var(--kn-status-danger)]' : 'text-[var(--kn-brand)]'} shrink-0`}>{currentNotice.tag}</span>
-                    <span className="text-[var(--kn-text-muted)] shrink-0">·</span>
-                    <span className="font-num truncate font-semibold text-[var(--kn-text-secondary)]">
-                      {formatNoticeRelativeDate(currentNotice.publishedAtIso || currentNotice.time, { now: liveNowMs })}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={noticeSheet.animateClose}
-                    aria-label="閉じる"
-                    className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors kn-press"
-                  >
-                    <AppIcon name="close" className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              <div ref={noticeSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 safe-sheet-pb space-y-4">
-                {(() => {
-                  const enriched = currentNotice.sourceUrl ? enrichedNoticeMap[currentNotice.sourceUrl] : undefined;
-                  const isCafeteriaNotice =
-                    currentNotice.noticeKind === 'cafeteria' || currentNotice.tag === '学食';
-                  const isShuttleNotice =
-                    currentNotice.noticeKind === 'shuttle' ||
-                    (!currentNotice.tag.includes('交通') &&
-                      (currentNotice.tag.includes('バス') || /シャトル|連絡バス|学内バス/.test(currentNotice.title)));
-                  const fullTitleRaw = enriched?.title || currentNotice.title;
-                  const fullTitle = isCafeteriaNotice
-                    ? fullTitleRaw.replace(/^【(?:学食|生協食堂)】\s*/, '').trim() || fullTitleRaw
-                    : isShuttleNotice
-                      ? fullTitleRaw
-                          .replace(/^【(?:シャトルバス|連絡バス|学内バス)】\s*/, '')
-                          .replace(/（(?:平日|土曜|日曜・祝日|休日)ダイヤ）/g, '')
-                          .trim() || fullTitleRaw
-                      : fullTitleRaw;
-                  const rawDetail = (enriched?.detail || currentNotice.detail || '').replace(/\s+/g, ' ').trim();
-                  const isGenericCafeteriaFallback =
-                    isCafeteriaNotice &&
-                    (/(?:公式(?:生協|案内)?ページで確認できます|公式サイトで確認できます)/.test(rawDetail) ||
-                      /^対象食堂\s*\(\d+店舗\)/.test(rawDetail) ||
-                      /^本日の食堂営業時間[:：]/.test(rawDetail));
-                  const hasStructuredCafeteriaMenus =
-                    isCafeteriaNotice &&
-                    Boolean(
-                      normalizeCafeteriaNoticePayload(currentNotice.metadata)?.halls.some(
-                        (h) => h.items.length > 0
-                      )
-                    );
-                  const isConvenienceNotice =
-                    isCafeteriaNotice ||
-                    currentNotice.noticeKind === 'academic_calendar' ||
-                    currentNotice.noticeKind === 'shuttle' ||
-                    currentNotice.noticeKind === 'campus_life';
-                  const isUniversityOrAcademic =
-                    !isConvenienceNotice &&
-                    (currentNotice.category === 'university' ||
-                      currentNotice.tag.includes('大学') ||
-                      currentNotice.tag === '重要');
-                  const hasDistinctBody = rawDetail.length > 0 && rawDetail !== fullTitle.trim();
-                  const rawFullDetail = enriched?.detail || currentNotice.detail || '';
-                  const cleanedShuttleDetail = isShuttleNotice
-                    ? rawFullDetail
-                        .split(/\r?\n/)
-                        .filter((line: string) => !/^本日の運行区分目安\s*[:：]/.test(line.trim()))
-                        .join('\n')
-                        .trim()
-                    : rawFullDetail;
-                  const excerptDetail = hasStructuredCafeteriaMenus || isGenericCafeteriaFallback
-                    ? ''
-                    : isUniversityOrAcademic
-                      ? hasDistinctBody
-                        ? rawDetail.length > 100
-                          ? `${rawDetail.slice(0, 100)}…`
-                          : rawDetail
-                        : ''
-                      : cleanedShuttleDetail;
-                  const isLoadingDetail = Boolean(
-                    currentNotice.sourceUrl && noticeDetailLoadingUrl === currentNotice.sourceUrl
-                  );
-                  if (isShuttleNotice && !currentNotice.important) {
-                    return null;
-                  }
-                  return (
-                    <div>
-                      <h3 className="kn-readable text-[16px] font-bold leading-[1.4]">{fullTitle}</h3>
-                      {isLoadingDetail ? (
-                        <SkeletonLoader variant="noticeDetail" />
-                      ) : excerptDetail ? (
-                        <p className="text-[13px] text-[var(--kn-text-secondary)] mt-2.5 leading-[1.65] whitespace-pre-line">
-                          {excerptDetail}
-                        </p>
-                      ) : null}
-                    </div>
-                  );
-                })()}
-
-                {(currentNotice.noticeKind === 'cafeteria' || currentNotice.tag === '学食') && (
-                  <CafeteriaNoticeInteractivePanel
-                    uni={props.uni}
-                    userId={props.userId}
-                    assignedCampus={props.assignedCampus}
-                    isGuest={props.isGuest}
-                    notice={currentNotice}
-                    cafeteriaPrefs={props.cafeteriaPrefs ?? DEFAULT_CAFETERIA_USER_PREFS}
-                    onChangeCafeteriaPrefs={props.onChangeCafeteriaPrefs}
-                    onRequireAuthGate={props.onRequireAuthGate}
-                    onToast={props.onToast}
-                  />
-                )}
-
-                {(currentNotice.noticeKind === 'shuttle' ||
-                  currentNotice.tag.includes('バス') ||
-                  /シャトル|連絡バス|学内バス/.test(currentNotice.title)) && (
-                  <ShuttleTimetablePanel
-                    uni={props.uni}
-                    campusName={props.assignedCampus}
-                  />
-                )}
-
-                {(currentNotice.category === 'transit' || currentNotice.tag.includes('交通')) && (
-                  (() => {
-                    const uniMeta = getUniversityMeta(props.uni);
-                    const focusCamp =
-                      (props.assignedCampus && uniMeta.campuses.find((c) => c.name === props.assignedCampus)) ??
-                      uniMeta.campuses[0];
-                    if (!focusCamp) return null;
-                    const campStations = Array.from(
-                      new Set([focusCamp.station, ...(focusCamp.nearbyStations ?? [])].filter(Boolean))
-                    );
-                    const campLines = Array.from(new Set((focusCamp.railLines ?? []).filter(Boolean)));
-                    const favStations = props.favoriteStations ?? [];
-                    const favLines = props.favoriteLines ?? [];
-                    const totalFavs = favStations.length + favLines.length;
-                    return (
-                      <div className="kn-card-subtle p-4 space-y-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">
-                                お気に入り駅・路線
-                              </span>
-                              <span className="crayon-yellow-badge px-2 py-0.5 kn-tag">
-                                {focusCamp.name}
-                              </span>
-                              {totalFavs > 0 && (
-                                <span className="font-num px-2 py-0.5 kn-tag kn-transit-star">
-                                  ★ {totalFavs}件
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          {props.onRefreshTransit && (
-                            <button
-                              type="button"
-                              disabled={transitRefreshing}
-                              onClick={() => {
-                                setTransitRefreshing(true);
-                                Promise.resolve(props.onRefreshTransit?.()).finally(() => {
-                                  setTransitRefreshing(false);
-                                });
-                              }}
-                              className="px-3 py-1.5 kn-control bg-[var(--kn-surface)] text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0 kn-press"
-                            >
-                              {transitRefreshing ? '更新中...' : '更新'}
-                            </button>
-                          )}
-                        </div>
-
-                        <div className="space-y-2 pt-2.5 border-t border-[var(--kn-border-subtle)]">
-                          <div className="text-[11px] font-bold text-[var(--kn-text-secondary)] flex items-center gap-1">
-                            <AppIcon name="pinOutline" className="w-3.5 h-3.5 text-[var(--kn-text-primary)]" />
-                            <span>利用駅</span>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {campStations.map((st) => {
-                              const activeFav = favStations.includes(st);
-                              return (
-                                <button
-                                  key={`${focusCamp.code}_st_${st}`}
-                                  type="button"
-                                  onClick={() => {
-                                    if (activeFav) {
-                                      props.onToggleFavoriteStation?.(st);
-                                    } else {
-                                      setPendingTransitAdd({ kind: 'station', value: st });
-                                    }
-                                  }}
-                                  className={`px-3 py-1 kn-control text-[11px] font-semibold kn-press inline-flex items-center gap-1 transition-colors ${
-                                    activeFav
-                                      ? 'kn-transit-star'
-                                      : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                                  }`}
-                                >
-                                  <AppIcon name="star" className={`w-3 h-3 ${activeFav ? '' : 'text-[var(--kn-text-muted)]'}`} />
-                                  <span>{st}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        <div className="space-y-2 pt-2.5 border-t border-[var(--kn-border-subtle)]">
-                          <div className="text-[11px] font-bold text-[var(--kn-text-secondary)] flex items-center gap-1">
-                            <AppIcon name="train" className="w-3.5 h-3.5 text-[var(--kn-text-primary)]" />
-                            <span>対象路線</span>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {campLines.map((ln) => {
-                              const activeFav = favLines.includes(ln);
-                              return (
-                                <button
-                                  key={`${focusCamp.code}_ln_${ln}`}
-                                  type="button"
-                                  onClick={() => {
-                                    if (activeFav) {
-                                      props.onToggleFavoriteLine?.(ln);
-                                    } else {
-                                      setPendingTransitAdd({ kind: 'line', value: ln });
-                                    }
-                                  }}
-                                  className={`px-3 py-1 kn-control text-[11px] font-semibold kn-press inline-flex items-center gap-1 transition-colors ${
-                                    activeFav
-                                      ? 'kn-transit-star'
-                                      : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                                  }`}
-                                >
-                                  <AppIcon name="star" className={`w-3 h-3 ${activeFav ? '' : 'text-[var(--kn-text-muted)]'}`} />
-                                  <span>{ln}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {props.onAddCustomTransitFavorite && (
-                          <div className="pt-2.5 border-t border-[var(--kn-border-subtle)] flex items-center gap-2">
-                            <input
-                              type="text"
-                              value={customTransitInput}
-                              onChange={(e) => setCustomTransitInput(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key !== 'Enter') return;
-                                e.preventDefault();
-                                const clean = customTransitInput.trim();
-                                if (!clean) return;
-                                setPendingTransitAdd({
-                                  kind: clean.endsWith('駅') ? 'station' : 'line',
-                                  value: clean,
-                                });
-                              }}
-                              placeholder="駅・路線を追加"
-                              className="flex-1 min-w-0 bg-[var(--kn-surface)] kn-control px-3.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)]"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const clean = customTransitInput.trim();
-                                if (!clean) return;
-                                setPendingTransitAdd({
-                                  kind: clean.endsWith('駅') ? 'station' : 'line',
-                                  value: clean,
-                                });
-                              }}
-                              className="px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 kn-press"
-                            >
-                              追加
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()
-                )}
-
-                {(() => {
-                  const rawPortalUrl = currentNotice.sourceUrl?.trim();
-                  const fallbackUniUrl =
-                    currentNotice.category === 'university' || currentNotice.tag.includes('大学')
-                      ? getUniversityMeta(props.uni).syllabusUrl
-                      : null;
-                  const targetUrl =
-                    rawPortalUrl && /^https?:\/\//i.test(rawPortalUrl)
-                      ? rawPortalUrl
-                      : fallbackUniUrl && /^https?:\/\//i.test(fallbackUniUrl)
-                        ? fallbackUniUrl
-                        : null;
-                  const hasCourseAction = Boolean(
-                    props.onApplyNoticeCourseStatus &&
-                      ((currentNotice.matchedCourseId && currentNotice.noticeAction) ||
-                        (currentNotice.category === 'course' &&
-                          !currentNotice.id.startsWith('fallback_course_summary_') &&
-                          !currentNotice.id.startsWith('local_course_absence_')) ||
-                        (currentNotice.category === 'university' &&
-                          /(?:休講|補講|教室変更|講義室変更)/.test(`${currentNotice.title} ${currentNotice.detail}`)))
-                  );
-                  if (!targetUrl && !hasCourseAction) return null;
-                  return (
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {hasCourseAction && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const target = currentNotice;
-                            setActiveNotice(null);
-                            props.onApplyNoticeCourseStatus?.(target);
-                          }}
-                          className="flex-1 min-w-[150px] h-11 px-4 rounded-[var(--kn-radius-md)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold transition-colors kn-press"
-                        >
-                          {currentNotice.noticeAction === 'cancelled'
-                            ? '時間割に休講を反映'
-                            : currentNotice.noticeAction === 'makeup'
-                              ? '時間割に補講を反映'
-                              : currentNotice.noticeAction === 'room_change'
-                                ? '教室変更を時間割に反映'
-                                : '時間割に反映'}
-                        </button>
-                      )}
-                      {targetUrl && (
-                        <a
-                          href={targetUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={`flex-1 min-w-[150px] h-11 px-4 rounded-[var(--kn-radius-md)] text-[13px] font-bold flex items-center justify-center transition-colors kn-press ${
-                            hasCourseAction
-                              ? 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
-                              : 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
-                          }`}
-                        >
-                          {currentNotice.category === 'transit'
-                            ? '運行情報サイトを見る ↗'
-                            : currentNotice.noticeKind === 'cafeteria'
-                              ? '生協・食堂ページを見る ↗'
-                              : currentNotice.noticeKind === 'academic_calendar'
-                                ? '公式学年暦を開く ↗'
-                                : currentNotice.noticeKind === 'shuttle'
-                                  ? 'バス・アクセス案内を開く ↗'
-                                  : currentNotice.noticeKind === 'campus_life'
-                                    ? '公式ページを開く ↗'
-                                    : '大学サイトを開く ↗'}
-                        </a>
-                      )}
-                    </div>
-                  );
-                })()}
-              </div>
-            </div>
-          </div>
-        </ModalPortal>
-        );
-      })()}
+      {!skipNoticeModals && <BoardAllNoticesPane values={values} />}
+      {!skipNoticeModals && <BoardNoticeDetailPane values={values} />}
 
       <BoardPostCreateOverlay values={values} />
 
-      <BoardPostDetailOverlay values={values} />
+      {!skipDetailModal && <BoardPostDetailOverlay values={values} />}
 
       <TransitFavoriteConfirmModal
         draft={pendingTransitAdd}

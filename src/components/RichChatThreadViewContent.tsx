@@ -279,14 +279,9 @@ export function RichChatThreadViewContent(props: RichChatThreadViewProps) {
     setPinnedNoticeMsgId(savedId.trim() ? savedId.trim() : null);
   }, [props.threadId]);
 
-  const canManagePinnedAnnouncement = !props.isGroupRoom || Boolean(props.isRoomManager);
+  const canManagePinnedAnnouncement = true;
 
   const setPinnedAnnouncementMessage = (rawText: string | null, msgId?: string | null) => {
-    if (!canManagePinnedAnnouncement) {
-      setContextMenuMsgId(null);
-      props.onToast?.('グループのお知らせ固定はマネージャーのみ行えます');
-      return;
-    }
     const clean = (rawText ?? '').replace(/\s+/g, ' ').trim().slice(0, 180);
     setPinnedNoticeText(clean || null);
     setPinnedNoticeMsgId(clean && msgId ? msgId : null);
@@ -850,6 +845,27 @@ export function RichChatThreadViewContent(props: RichChatThreadViewProps) {
             myReactions,
             toggleReaction,
             onRetryMessage: props.onRetryMessage,
+            onOpenSenderProfile: props.onOpenMemberProfile
+              ? (msg) => {
+                  const senderName = (msg.senderName || '').trim();
+                  const matchedMember = props.members?.find(
+                    (member) =>
+                      (msg.senderId && member.id === msg.senderId) ||
+                      (senderName && member.name.trim() === senderName)
+                  );
+                  const targetId = matchedMember?.id ?? msg.senderId ?? `dm_sender_${senderName || msg.id}`;
+                  const targetName = matchedMember?.name ?? (senderName || props.partnerName);
+                  props.onOpenMemberProfile?.({
+                    id: targetId,
+                    name: targetName,
+                    sub: matchedMember?.sub,
+                    doodleIdx: matchedMember?.doodleIdx,
+                    avatarUrl: matchedMember?.avatarUrl ?? null,
+                    role: matchedMember?.role,
+                    isSelf: false,
+                  });
+                }
+              : undefined,
           },
           localUploadingPhotos,
           partnerTyping,

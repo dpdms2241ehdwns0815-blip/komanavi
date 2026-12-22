@@ -147,33 +147,33 @@ export function HomeBoardFeedSection({
               aria-label={drawerOpen ? '閉じる' : '開く'}
               className="min-w-[36px] min-h-[36px] rounded-[var(--kn-radius-xs)] hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 smooth-tap"
             >
-              <AppIcon name="chevronDown" className={`w-5 h-5 transition-transform ${drawerOpen ? 'rotate-180' : ''}`} />
+              <AppIcon name="chevronDown" className={`w-5 h-5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${drawerOpen ? 'rotate-180' : ''}`} />
             </button>
           </div>
         </div>
 
         {drawerOpen && (
-          drawerTab === 'official' ? (
-            <div className="anim-fade">
+          <div className="kn-tablet-drawer-expand">
+            {drawerTab === 'official' ? (
               <div className="grid grid-cols-2 gap-[1px] bg-[var(--kn-border-subtle)]">
                 {officialDirectoryItems.map((b) => renderBoardDirectoryCell(b, false))}
                 {officialDirectoryItems.length % 2 === 1 && <div className="bg-[var(--kn-surface)]" />}
               </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-[1px] bg-[var(--kn-border-subtle)] anim-fade">
-              {favoriteDirectoryItems.length === 0 ? (
-                <div className="col-span-2 py-5 text-center text-[12px] text-[var(--kn-text-secondary)] bg-[var(--kn-surface)]">
-                  お気に入り登録された掲示板はありません
-                </div>
-              ) : (
-                <>
-                  {favoriteDirectoryItems.map((b) => renderBoardDirectoryCell(b, true))}
-                  {favoriteDirectoryItems.length % 2 === 1 && <div className="bg-[var(--kn-surface)]" />}
-                </>
-              )}
-            </div>
-          )
+            ) : (
+              <div className="grid grid-cols-2 gap-[1px] bg-[var(--kn-border-subtle)]">
+                {favoriteDirectoryItems.length === 0 ? (
+                  <div className="col-span-2 py-5 text-center text-[12px] text-[var(--kn-text-secondary)] bg-[var(--kn-surface)]">
+                    お気に入り登録された掲示板はありません
+                  </div>
+                ) : (
+                  <>
+                    {favoriteDirectoryItems.map((b) => renderBoardDirectoryCell(b, true))}
+                    {favoriteDirectoryItems.length % 2 === 1 && <div className="bg-[var(--kn-surface)]" />}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         )}
       </div>
 

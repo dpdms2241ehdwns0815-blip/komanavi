@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { DEFAULT_GROUP_CHAT_BACKGROUND } from '@/lib/chatWallpaper';
 import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
 import { CampusGroupOverlays } from './CampusGroupOverlays';
+import { TabletFloatingWindow } from '@/components/layout/TabletFloatingWindow';
 import { CampusGroupChatMessageCanvas, type ChatRoomViewValues } from './CampusGroupChatMessageCanvas';
 
 const chatToolButtonClassName = 'inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)] hover:text-[var(--kn-text-primary)] disabled:opacity-40 smooth-tap';
@@ -40,10 +41,22 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
     <>
       {activeRoom && activeRoom.joined && (
         <ModalPortal>
-          <div
-            data-no-chapter-swipe="strict"
-            onTouchStart={(e) => {
-              if (chatDrawerOpen || chatToolModal || e.touches.length !== 1) return;
+          <TabletFloatingWindow
+            zIndexClass="z-50"
+            solidBackdrop
+            enterDirection="east"
+            onBackdropClick={() => {
+              setActiveRoomId(null);
+              setChatDrawerOpen(false);
+              setChatSearchOpen(false);
+              setChatSearchQuery('');
+              setChatToolModal(null);
+            }}
+          >
+            <div
+              data-no-chapter-swipe="strict"
+              onTouchStart={(e) => {
+                if (chatDrawerOpen || chatToolModal || e.touches.length !== 1 || (typeof window !== 'undefined' && window.innerWidth >= 768)) return;
               const targetEl = e.target as Element;
               const t = e.touches[0];
               if (!t) return;
@@ -137,7 +150,7 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
                   }
                 : undefined
             }
-            className={`absolute inset-0 z-50 flex flex-col anim-slide overflow-hidden kn-chat-grid-bg ${
+            className={`relative w-full h-full flex flex-col anim-slide lg:animate-none overflow-hidden kn-chat-grid-bg ${
               activeRoomWallpaper?.startsWith('data:image/') ? 'bg-[var(--kn-surface)]' : ''
             }`}
           >
@@ -395,17 +408,32 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
                   </button>
                 )}
                 {isClubManager(activeRoom) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setToolNoticeDraft(activeRoom.pinnedAnnouncement ?? '');
-                      setChatToolModal('notice');
-                    }}
-                    className={chatToolButtonClassName}
-                  >
-                    <AppIcon name="bell" className="size-3.5" />
-                    <span>お知らせ</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolNoticeDraft(activeRoom.pinnedAnnouncement ?? '');
+                        setChatToolModal('notice');
+                      }}
+                      className={chatToolButtonClassName}
+                    >
+                      <AppIcon name="bell" className="size-3.5" />
+                      <span>お知らせ</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setManagerRoomId(activeRoom.id)}
+                      className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[12px] font-bold text-[var(--kn-brand)] hover:bg-[var(--kn-surface-subtle)] smooth-tap"
+                    >
+                      <AppIcon name="shield" className="size-3.5" />
+                      <span>管理</span>
+                      {(activeRoom.pendingRequests?.length ?? 0) > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] font-num tabular-nums text-[11px] font-bold leading-none">
+                          {activeRoom.pendingRequests?.length}
+                        </span>
+                      )}
+                    </button>
+                  </>
                 )}
               </div>
             </div>
@@ -496,6 +524,7 @@ export function CampusGroupChatRoomView({ values }: { values: ChatRoomViewValues
 
 <CampusGroupOverlays scope="chat" values={{ activeRoom, activeRoomSortedMessages, activeRoomPeerHints, activeRoomWallpaper, chatDrawerAsideRef, chatDrawerBackdropRef, chatDrawerOpen, chatDrawerSettingsRef, chatToolModal, chatToolSheet, drawerSwipeRef, expandedChatParticipantsRoomId, handleCreatePoll, handleCreateScheduleOrLightning, handleLeaveRoom, handleRateManner, handleSaveManagerSettings, handleSendOpenChatAttachment, handleUpdateRoomCover, isClubManager, mutedGroupRoomIds, myAvatarUrl, myDoodleIdx, myName, onBlockUser, onOpenMemberProfile, onShareToFeed, onToast, openChatComposerFocusRef, openChatContextMenuMsgId, openChatMeetupPin, openChatViewerMedia, openImagePreview, openOpenChatMediaBubble, pinnedGroupRoomIds, OPEN_CHAT_QUICK_REACTIONS, pinOpenChatMessageAsAnnouncement, remoteUserId, requestShareGroupInvite, resolvedOpenChatMediaMap, roomCoverUploading, roomWallpaperInputRef, saving, scrollOpenChatToBottom, setActiveRoomId, setActiveRoomWallpaper, setChatDrawerOpen, setChatSearchOpen, setChatToolModal, setExpandedChatParticipantsRoomId, setManagerRoomId, setOpenChatContextMenuMsgId, setOpenChatLocallyBlockedIds, setOpenChatMeetupPin, setOpenChatReplyTarget, setOpenChatUploadingPhotos, setOpenChatViewerMedia, setPendingConfirm, setShowMannerPicker, setTgAttachTab, setToolNoticeDraft, setToolPollOpts, setToolPollQ, setToolSchDay, setToolSchLoc, setToolSchMax, setToolSchMonth, setToolSchTime, setToolSchTitle, setToolSchWeekday, showMannerPicker, startOpenChatVoiceRecording, tgAttachTab, toggleGroupMute, toggleGroupPin, toggleOpenChatReaction, toolNoticeDraft, toolPollOpts, toolPollQ, toolSchDay, toolSchLoc, toolSchMax, toolSchMonth, toolSchTime, toolSchTitle, toolSchWeekday, uni, userId, wallpaperScope, CHAT_DISPATCH_PHASE_PCT }} />
           </div>
+          </TabletFloatingWindow>
         </ModalPortal>
       )}
     </>

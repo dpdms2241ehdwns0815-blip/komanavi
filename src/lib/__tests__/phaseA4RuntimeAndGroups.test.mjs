@@ -270,15 +270,66 @@ test('Persistent clubs do not auto-expire and mergeClubExtras applies schedules,
     path.join(repoRoot, 'src/components/RichChatThreadViewContent.tsx'),
     'utf8'
   );
-  const richChatLayoutSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/RichChatThreadLayout.tsx'),
+  const chatDetailOverlaySrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/chat/ChatThreadDetailOverlay.tsx'),
+    'utf8'
+  );
+  const messagesThreadModalSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/chat/MessagesThreadModal.tsx'),
+    'utf8'
+  );
+  const clubManagerModalSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/ClubManagerModal.tsx'),
+    'utf8'
+  );
+  const groupActivityHandlersSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/campusGroupActivityHandlers.ts'),
+    'utf8'
+  );
+
+  // Regular chat (DM / group DM) must not expose manager/admin labels or manager-only announcement blocks.
+  for (const [label, src] of [
+    ['RichChatThreadViewContent.tsx', richChatSrc],
+    ['ChatThreadDetailOverlay.tsx', chatDetailOverlaySrc],
+    ['MessagesThreadModal.tsx', messagesThreadModalSrc],
+  ]) {
+    assert.equal(
+      /マネージャー|管理者/.test(src),
+      false,
+      `${label} must not expose マネージャー or 管理者 wording in regular chats`
+    );
+  }
+  assert.ok(
+    richChatSrc.includes('const canManagePinnedAnnouncement = true;'),
+    'Regular chat threads must not gate pinned announcements behind a manager role'
+  );
+
+  // KomaTomo recruitment/circle group chat must expose intuitive manager controls and ownership transfer.
+  assert.ok(
+    chatRoomViewSrc.includes('setManagerRoomId(activeRoom.id)') &&
+      chatRoomViewSrc.includes('<span>管理</span>'),
+    'KomaTomo group chat toolbar must provide a 1-tap 管理 shortcut for managers'
+  );
+  const clubDetailViewSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/ClubDetailView.tsx'),
     'utf8'
   );
   assert.ok(
-    richChatSrc.includes('const canManagePinnedAnnouncement = !props.isGroupRoom || Boolean(props.isRoomManager);') &&
-      richChatSrc.includes('if (!canManagePinnedAnnouncement)') &&
-      richChatLayoutSrc.includes('{canManagePinnedAnnouncement && ('),
-    'Group DM thread long-press announcement pin/unpin must also be restricted to room managers'
+    openChatOverlaysSrc.includes('<span>マネージャー管理</span>') &&
+      openChatOverlaysSrc.includes("activeRoom.recruitmentClosed ? '募集停止中' : '募集中'") &&
+      !openChatOverlaysSrc.includes('>管理者<') &&
+      clubDetailViewSrc.includes('マネージャー') &&
+      clubDetailViewSrc.includes('副マネージャー') &&
+      !clubDetailViewSrc.includes('副管理者') &&
+      !/\n\s*管理者\s*\n/.test(clubDetailViewSrc),
+    'KomaTomo group views must unify role labels to マネージャー / 副マネージャー'
+  );
+  assert.ok(
+    clubManagerModalSrc.includes('代表を引き継ぐ') &&
+      clubManagerModalSrc.includes('onTransferManager') &&
+      groupActivityHandlersSrc.includes('const handleTransferManager =') &&
+      groupActivityHandlersSrc.includes('引き継ぎました'),
+    'ClubManagerModal and activity handlers must support manager ownership transfer'
   );
 
   assert.ok(

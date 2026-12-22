@@ -30,6 +30,7 @@ import {
 import { saveRemoteIdentityProfile } from '@/lib/komanaviService';
 import { uploadImageToBucket } from '@/lib/liveSocialService';
 import { consumeLastMediaBlockMessage } from '@/lib/media/mediaUploadClient';
+import { startUploadTask } from '@/lib/uploadProgress';
 import { requestRealOsPermission, scheduleFirstPeriodReminder } from '@/lib/native';
 import { saveTextOrBlobFile } from '@/lib/nativeFileSaver';
 import { openNativeAppSettings } from '@/lib/nativePermissions';
@@ -156,15 +157,28 @@ export function useProfileActions(params: UseProfileAndMapActionsParams) {
     p.setCustomPhotoUrl(url);
 
     if (p.sessionUserId) {
-      const publicUrl = await uploadImageToBucket('avatars', p.sessionUserId, url, 'profile').catch(() => null);
-      if (profilePhotoUploadSeqRef.current !== uploadSeq || latestRef.current.sessionUserId !== p.sessionUserId) return;
-      if (!publicUrl) {
+      const task = startUploadTask('プロフィール写真を登録中...', 18, { dedupeKey: 'profile-upload' });
+      try {
+        const publicUrl = await uploadImageToBucket('avatars', p.sessionUserId, url, 'profile').catch(() => null);
+        if (profilePhotoUploadSeqRef.current !== uploadSeq || latestRef.current.sessionUserId !== p.sessionUserId) {
+          task.done();
+          return;
+        }
+        if (!publicUrl) {
+          task.fail();
+          latestRef.current.setCustomPhotoUrl(previousPhotoUrl);
+          latestRef.current.showToast(consumeLastMediaBlockMessage() || 'プロフィール写真のアップロードに失敗しました');
+          return;
+        }
+        task.update(82, 'プロフィールを保存中...');
+        latestRef.current.setCustomPhotoUrl(publicUrl);
+        await syncProfileAvatar(uploadSeq, publicUrl, latestRef.current.doodleIdx, 'プロフィール写真を変更しました');
+        task.done('プロフィール写真を変更しました');
+      } catch {
+        task.fail();
         latestRef.current.setCustomPhotoUrl(previousPhotoUrl);
-        latestRef.current.showToast(consumeLastMediaBlockMessage() || 'プロフィール写真のアップロードに失敗しました');
-        return;
+        latestRef.current.showToast('プロフィール写真のアップロードに失敗しました');
       }
-      latestRef.current.setCustomPhotoUrl(publicUrl);
-      await syncProfileAvatar(uploadSeq, publicUrl, latestRef.current.doodleIdx, 'プロフィール写真を変更しました');
       return;
     }
 
@@ -336,6 +350,7 @@ export function useProfileActions(params: UseProfileAndMapActionsParams) {
         if (upRes.ok) {
           latestRef.current.remoteUserRowExistsRef.current = true;
           await updateRemoteUserSettings(p.sessionUserId, { app_prefs: nextAppPrefs });
+          latestRef.current.showToast(`学年を「${normY}」に変更しました`);
         } else {
           latestRef.current.showToast(upRes.error || '学年を保存できませんでした');
         }
@@ -357,10 +372,15 @@ export function useProfileActions(params: UseProfileAndMapActionsParams) {
         });
         if (retryRes.ok) {
           latestRef.current.remoteUserRowExistsRef.current = true;
+          latestRef.current.showToast(`学年を「${normY}」に変更しました`);
         } else {
           latestRef.current.showToast(result.error || '学年を保存できませんでした');
         }
+      } else {
+        latestRef.current.showToast(`学年を「${normY}」に変更しました`);
       }
+    } else {
+      p.showToast(`学年を「${normY}」に変更しました`);
     }
   }, []);
 
@@ -654,6 +674,7 @@ export function useProfileActions(params: UseProfileAndMapActionsParams) {
         p.dmThreads.some((t) => t.name === friendLabel && t.category === '友だち') ||
         p.friendNotes.some((n) => n.name === friendLabel && n.id.startsWith('qr_'));
       if (alreadyFriend) {
+        p.showToast(`${friendLabel}さんはすでに友だちです`);
         return;
       }
       p.qrHandledNamesRef.current.add(friendLabel);
@@ -692,6 +713,7 @@ export function useProfileActions(params: UseProfileAndMapActionsParams) {
         },
         ...prev,
       ]);
+      p.showToast(`${friendLabel}さんを友だち追加しました`);
     },
     []
   );

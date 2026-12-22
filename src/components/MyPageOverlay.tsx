@@ -10,6 +10,7 @@ import {
   useExpandableSheet,
 } from '@/lib/useSwipeToClose';
 import { SheetGrabberBar } from '@/components/ModalPortal';
+import { TabletFloatingWindow } from '@/components/layout/TabletFloatingWindow';
 import { PhotoLightbox } from '@/components/PhotoLightbox';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
 import { prepareEditedImageDataUrl } from '@/lib/media/mediaProcessing';
@@ -222,7 +223,7 @@ interface MyPageOverlayProps {
   onSaveByokGeminiKey: (key: string) => void;
   onRollRandomDoodle: () => void;
   onSelectDoodle: (idx: number) => void;
-  onUploadPhoto: (dataUrl: string) => void;
+  onUploadPhoto: (dataUrl: string) => void | Promise<void>;
   onRemovePhoto: () => void;
   onSaveNickname: (nick: string) => void | Promise<void>;
   onChangeFaculty?: (faculty: string) => void;
@@ -569,6 +570,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           const ctx = canvas.getContext('2d');
           if (!ctx) {
             setQrScanStatus('画像を解析できませんでした');
+            showAppToast('画像を解析できませんでした', 'error');
             return;
           }
           ctx.drawImage(img, 0, 0, w, h);
@@ -590,6 +592,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             return;
           }
           setQrScanStatus('QRコードを検出できませんでした');
+          showAppToast('QRコードを検出できませんでした', 'error');
         } finally {
           URL.revokeObjectURL(bmpUrl);
         }
@@ -597,10 +600,12 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
       img.onerror = () => {
         URL.revokeObjectURL(bmpUrl);
         setQrScanStatus('画像ファイルを読み込めませんでした');
+        showAppToast('画像ファイルを読み込めませんでした', 'error');
       };
       img.src = bmpUrl;
     } catch {
       setQrScanStatus('画像の解析中にエラーが発生しました');
+      showAppToast('画像の解析中にエラーが発生しました', 'error');
     }
   };
 
@@ -619,7 +624,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           fallback: () => compressImageFileToDataUrl(file, 800),
         });
         if (avatarDataUrl) {
-          props.onUploadPhoto(avatarDataUrl);
+          await props.onUploadPhoto(avatarDataUrl);
           return;
         }
         showAppToast('画像の読み込みに失敗しました。別の画像をお試しください', 'error');
@@ -636,7 +641,12 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   };
 
   return (
-    <div className="absolute inset-0 z-40 w-full min-w-0 max-w-full overflow-x-hidden box-border pt-[var(--sat)] bg-[var(--kn-bg)] flex flex-col anim-slide">
+    <TabletFloatingWindow
+      zIndexClass="z-40"
+      mobileBgClass="bg-[var(--kn-bg)]"
+      onBackdropClick={props.onClose}
+    >
+      <div className="relative w-full min-w-0 max-w-full h-full overflow-hidden box-border pt-[var(--sat)] lg:pt-0 bg-[var(--kn-bg)] lg:bg-[#FFFFFF] flex flex-col anim-slide lg:animate-none">
       <AppHeader
         variant="canvas"
         title="マイページ"
@@ -652,7 +662,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         }
       />
 
-      <div className="flex-1 w-full min-w-0 max-w-full min-h-0 overflow-x-hidden overflow-y-auto box-border no-scrollbar px-4 pt-1 pb-5 space-y-3.5 safe-sheet-pb">
+      <div className="flex-1 w-full min-w-0 max-w-full min-h-0 overflow-x-hidden overflow-y-auto box-border no-scrollbar px-4 pt-1 pb-5 safe-sheet-pb">
+        <div className="w-full min-w-0 md:max-w-[820px] md:mx-auto space-y-4">
         {!props.isGuest && props.verificationTier === 'provisional_freshman' && props.onOpenAcJpUpgrade && (
           <ProvisionalUpgradeBanner
             provisionalStatus={props.provisionalStatus}
@@ -678,6 +689,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           onPhotoFile={handlePhotoFile}
         />
 
+        {/* Responsive 2-column settings grid on tablet portrait+ */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 md:gap-4 items-start">
         {/* AI API Integration Card */}
         <div
           ref={byokSectionRef}
@@ -795,6 +808,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
           onLogout={props.onLogout}
           onDeleteAccount={props.onDeleteAccount}
         />
+        </div>
+        </div>
       </div>
 
       <MyPageQrModal
@@ -902,6 +917,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
         onClose={() => timed.setTimedControlOpen(false)}
       />
 
-    </div>
+      </div>
+    </TabletFloatingWindow>
   );
 }

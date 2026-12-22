@@ -589,7 +589,7 @@ export function ChatThreadOverlays({
                       center={[viewingMeetupPin.lat, viewingMeetupPin.lng]}
                       totalRadiusMeters={0}
                       campusEdgeRadiusMeters={0}
-                      radiusMeters={1000}
+                      radiusMeters={0}
                       pins={[]}
                       activePinId={null}
                       pickerPin={[viewingMeetupPin.lat, viewingMeetupPin.lng]}

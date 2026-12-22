@@ -2,6 +2,7 @@
 
 import { AppHeader } from '@/components/ui/AppHeader';
 import { AppIcon } from '@/components/AppIcon';
+import { TabletFloatingWindow } from '@/components/layout/TabletFloatingWindow';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
 import {
   DEFAULT_CAMPUS_CONVENIENCE_PUSH_PREFS,
@@ -68,7 +69,14 @@ export function MyPageSettingsOverlay(props: MyPageSettingsOverlayProps) {
   if (!props.open) return null;
 
   return (
-    <div className="absolute inset-0 z-50 w-full min-w-0 max-w-full overflow-x-hidden box-border pt-[var(--sat)] bg-[var(--kn-bg)] flex flex-col anim-slide">
+    <TabletFloatingWindow
+      zIndexClass="z-50"
+      mobileBgClass="bg-[var(--kn-bg)]"
+      widthClass="lg:w-[min(600px,calc(100%-48px))]"
+      heightClass="lg:h-[min(84dvh,780px)]"
+      onBackdropClick={props.onClose}
+    >
+      <div className="relative w-full min-w-0 max-w-full h-full overflow-hidden box-border pt-[var(--sat)] lg:pt-0 bg-[var(--kn-bg)] flex flex-col anim-slide lg:animate-none">
       <AppHeader
         variant="canvas"
         title="プッシュ通知"
@@ -84,6 +92,7 @@ export function MyPageSettingsOverlay(props: MyPageSettingsOverlayProps) {
         }
       />
       <div className="flex-1 w-full min-w-0 max-w-full min-h-0 overflow-x-hidden overflow-y-auto box-border no-scrollbar px-4 pt-1 pb-5 space-y-4 safe-sheet-pb">
+        <div className="w-full min-w-0 md:max-w-[760px] md:mx-auto space-y-4">
         <div className="kn-section-card w-full min-w-0 max-w-full box-border overflow-hidden">
           <div className="px-4 py-3.5 flex items-center justify-between gap-3">
             <div className="text-[13px] font-semibold text-[var(--kn-text-primary)]">プッシュ通知</div>
@@ -189,7 +198,9 @@ export function MyPageSettingsOverlay(props: MyPageSettingsOverlayProps) {
             )}
           </div>
         </div>
+        </div>
       </div>
-    </div>
+      </div>
+    </TabletFloatingWindow>
   );
 }

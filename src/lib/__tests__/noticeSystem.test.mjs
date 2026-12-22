@@ -552,7 +552,8 @@ test('9. Faculty-to-campus mapping, adaptive popular comments, multi-transit ale
   const homeSrcParent = fs.readFileSync(path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'), 'utf8')
     + fs.readFileSync(path.join(repoRoot, 'src/components/home/HomeBoardChapterView.tsx'), 'utf8');
   assert.match(homeSrcParent, /<BoardOverlays\b/);
-  const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
+  const homeSrc = homeSrcParent + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8')
+    + '\n' + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardNoticePanes.tsx'), 'utf8');
   assert.ok(homeSrc.includes('crayon-yellow-badge') && homeSrc.includes('name="train"'), 'Board/popular badges must use pastel yellow crayon and train icon');
   assert.equal(homeSrc.includes('bg-[#FEFCE8]/55'), false, 'Pale yellow popular comment box must be removed');
   assert.equal(homeSrc.includes('bg-[#DBEAFE]/80'), false, 'Pinned popular comment container must match normal comments');

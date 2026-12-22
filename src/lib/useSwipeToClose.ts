@@ -319,10 +319,10 @@ export function getExpandableSheetOverlayClass(
   isFullscreen: boolean,
   zIndexClass = 'z-50'
 ): string {
-  return `absolute inset-0 ${zIndexClass} flex flex-col items-center ${
+  return `absolute inset-0 lg:left-[82px] xl:left-[238px] ${zIndexClass} flex flex-col items-center ${
     isFullscreen
-      ? 'justify-start p-0'
-      : 'justify-end p-0 md:justify-center md:p-6'
+      ? 'justify-start p-0 md:justify-center md:p-5 lg:items-center lg:justify-center lg:p-6'
+      : 'justify-end p-0 md:justify-center md:p-6 lg:items-center lg:justify-center lg:p-6'
   } overflow-hidden`;
 }
 
@@ -333,9 +333,9 @@ export function getExpandableSheetFrameClass(
 ): string {
   const anim = hasInteracted ? '' : ' anim-up';
   if (isFullscreen) {
-    return `kn-expandable-sheet kn-expandable-sheet-fullscreen relative min-h-0 w-full max-w-full h-full max-h-full bg-[var(--kn-surface)] rounded-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col overflow-hidden${anim}`;
+    return `kn-expandable-sheet kn-expandable-sheet-fullscreen relative min-h-0 w-full max-w-full h-full max-h-full md:max-w-[720px] md:h-[90dvh] md:max-h-[90dvh] md:rounded-[24px] md:border md:border-[#E5EAF2] md:shadow-[0_24px_60px_rgba(25,31,40,0.16)] lg:max-w-[780px] bg-[var(--kn-surface)] rounded-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col overflow-hidden${anim}`;
   }
-  return `kn-expandable-sheet relative min-h-0 w-full max-w-full ${defaultSizeClass} md:max-w-[540px] md:w-full md:max-h-[85dvh] md:rounded-[24px] bg-[var(--kn-surface)] rounded-t-[var(--kn-radius-sheet)] border-0 shadow-[var(--kn-shadow-sheet)] flex flex-col overflow-hidden${anim}`;
+  return `kn-expandable-sheet relative min-h-0 w-full max-w-full ${defaultSizeClass} md:max-w-[560px] md:w-full md:max-h-[85dvh] md:rounded-[24px] md:border md:border-[#E5EAF2] md:shadow-[0_24px_60px_rgba(25,31,40,0.16)] bg-[var(--kn-surface)] rounded-t-[var(--kn-radius-sheet)] border-0 shadow-[var(--kn-shadow-sheet)] flex flex-col overflow-hidden${anim}`;
 }
 
 /**

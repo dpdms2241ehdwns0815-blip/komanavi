@@ -461,7 +461,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
 
 {apiKeyRequiredOpen && (
   <ModalPortal>
-    <div className="absolute inset-0 z-[60] flex items-center justify-center p-5">
+    <div className="absolute inset-0 lg:left-[82px] xl:left-[238px] z-[60] flex items-center justify-center p-5">
       <div
         onClick={() => setApiKeyRequiredOpen(false)}
         className="absolute inset-0 kn-overlay-scrim anim-fade"
@@ -563,7 +563,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
 
 {calendarSyncPopupResult && (
   <ModalPortal>
-    <div className="absolute inset-0 z-[60] flex items-center justify-center p-5">
+    <div className="absolute inset-0 lg:left-[82px] xl:left-[238px] z-[60] flex items-center justify-center p-5">
       <div
         onClick={() => setCalendarSyncPopupResult(null)}
         className="absolute inset-0 kn-overlay-scrim anim-fade"

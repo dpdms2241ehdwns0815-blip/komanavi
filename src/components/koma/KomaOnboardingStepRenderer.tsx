@@ -1,8 +1,7 @@
 'use client';
 
 import React from 'react';
-import Image from 'next/image';
-import { DOODLE_LIST, KOMA_PURPOSE_BADGES } from '@/data/constants';
+import { KOMA_PURPOSE_BADGES } from '@/data/constants';
 import { EditorialPhoto } from '@/components/EditorialPhoto';
 import { AppIcon } from '@/components/AppIcon';
 import { KomaAgeWheelPicker } from '@/components/koma/KomaAgeWheelPicker';
@@ -30,14 +29,7 @@ type WizardFields = Pick<KomaOnboardingWizardProps,
 >;
 
 export interface KomaOnboardingStepRendererProps extends WizardFields {
-  existingAvatarMatch: string | null;
-  visualMode: 'photos' | 'avatar';
-  setVisualMode: React.Dispatch<React.SetStateAction<'photos' | 'avatar'>>;
   realPhotos: KomaOnboardingWizardProps['gatePhotos'];
-  selectedDoodleNo: string;
-  avatarCaption: string;
-  updateAvatarCaption: (text: string) => void;
-  selectCampusAvatar: (no: string, defaultCaption?: string) => void;
   universityLifeStyles: readonly string[];
   archipelagoAreas: readonly KomaArchipelagoArea[];
   manualArchipelagoId: string | null;
@@ -67,14 +59,7 @@ export function KomaOnboardingStepRenderer({
   setDraftSpecs,
   setPrefRegion,
   onBirthplaceManualSelect,
-  existingAvatarMatch,
-  visualMode,
-  setVisualMode,
   realPhotos,
-  selectedDoodleNo,
-  avatarCaption,
-  updateAvatarCaption,
-  selectCampusAvatar,
   universityLifeStyles,
   archipelagoAreas,
   manualArchipelagoId,
@@ -98,194 +83,130 @@ export function KomaOnboardingStepRenderer({
     null;
 
   return (
-    <div className="koma-wizard-body flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-1 pb-3 flex flex-col">
-      {/* STEP 1: Photos (2+) OR 35 Campus Characters */}
-      {wizardStep === 1 && (
-        <div className="flex-1 min-h-0 flex flex-col gap-3 anim-fade">
-          <div className="space-y-2.5 shrink-0">
-            <div>
-              <div className="font-num text-[11px] font-bold tracking-[0.1em] uppercase text-[var(--kn-text-muted)]">
-                STEP 01 · VISUAL
+    <div className="koma-wizard-body flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 md:px-6 pt-2 pb-4 flex flex-col bg-[#FFFFFF]">
+      <div key={wizardStep} className="mx-auto w-full max-w-[680px] flex-1 min-h-0 flex flex-col kn-tablet-fade-up">
+      {/* STEP 1: Cute Balanced 1-3 Photo Bento Layout */}
+      {wizardStep === 1 && (() => {
+        const photos = realPhotos.slice(0, 3);
+        const canAddMore = photos.length < 3;
+        const totalSlots = Math.min(3, photos.length + (canAddMore ? 1 : 0));
+
+        const gridLayoutClass =
+          totalSlots === 1
+            ? 'grid grid-cols-1'
+            : totalSlots === 2
+              ? 'grid grid-cols-2 gap-3'
+              : 'grid grid-cols-[1.28fr_1fr] grid-rows-2 gap-3 md:grid-cols-3 md:grid-rows-1';
+
+        const renderPhotoCard = (ph: (typeof photos)[number], idx: number) => {
+          const isHero = idx === 0 && totalSlots === 3;
+          return (
+            <div
+              key={`${ph.scene}-${idx}`}
+              style={{ animationDelay: `${idx * 65}ms` }}
+              className={`kn-tablet-kpi-pop kn-tablet-card-hover flex flex-col gap-2 min-h-0 h-full overflow-hidden rounded-[22px] bg-[#F7FAFF] border border-[#E5EEFF] p-2 ${
+                isHero ? 'row-span-2 md:row-span-1' : ''
+              }`}
+            >
+              <div className="relative flex-1 min-h-[140px] md:min-h-[250px] w-full rounded-[16px] overflow-hidden bg-[#FFFFFF] shadow-[0_2px_10px_rgba(17,24,39,0.05)]">
+                <EditorialPhoto scene={ph.scene} caption="" customUrl={ph.customUrl} />
+                <span
+                  className={`absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 min-h-[25px] px-2.5 py-0.5 rounded-full text-[11px] font-bold leading-none ${
+                    idx === 0
+                      ? 'bg-[var(--kn-brand)] text-[#FFFFFF] shadow-[0_3px_10px_rgba(49,130,246,0.34)]'
+                      : 'bg-[#191F28]/70 text-[#FFFFFF]'
+                  }`}
+                >
+                  {idx === 0 ? '★ 代表' : `${idx + 1}枚目`}
+                </span>
+                <button
+                  type="button"
+                  aria-label="削除"
+                  onClick={() => setGatePhotos(realPhotos.filter((_, i) => i !== idx))}
+                  className="absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-full bg-[#191F28]/65 hover:bg-[#191F28] text-[#FFFFFF] flex items-center justify-center transition-[transform,background-color] hover:scale-105 kn-press"
+                >
+                  <AppIcon name="close" className="w-3.5 h-3.5" />
+                </button>
               </div>
-              <h2 className="kn-h1 mt-0.5">
-                プロフィール画像を設定
-              </h2>
+              <input
+                type="text"
+                maxLength={20}
+                value={ph.caption}
+                onChange={(e) => {
+                  setWizardError(null);
+                  setGatePhotos(
+                    realPhotos.map((row, i) =>
+                      i === idx ? { ...row, caption: e.target.value.slice(0, 20) } : row
+                    )
+                  );
+                }}
+                aria-label={`写真${idx + 1}枚目の一言メモ`}
+                placeholder="一言メモ"
+                className="shrink-0 w-full rounded-[12px] px-3 py-2 text-[12px] font-medium bg-[#FFFFFF] border border-[#E8ECF2] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:border-[var(--kn-brand)] transition-colors"
+              />
             </div>
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)]">
-              <button
-                type="button"
-                onClick={() => {
-                  setWizardError(null);
-                  setVisualMode('photos');
-                  if (existingAvatarMatch) setGatePhotos([]);
-                }}
-                className={`py-2 px-2 rounded-[var(--kn-radius-sm)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                  visualMode === 'photos'
-                    ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
-                    : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+          );
+        };
+
+        return (
+          <div className="flex-1 min-h-0 flex flex-col gap-4 anim-fade">
+            <div className="flex items-start justify-between gap-3 shrink-0">
+              <div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#EBF4FF] text-[var(--kn-brand)] font-num text-[11px] font-bold tracking-[0.06em]">
+                  STEP 01 · PHOTOS
+                </span>
+                <h2 className="kn-h1 mt-1.5 tracking-[-0.025em]">
+                  プロフィール写真を追加
+                </h2>
+                <p className="text-[12.5px] text-[var(--kn-text-secondary)] mt-1">
+                  1枚目がアイコンに表示されます（1〜3枚）
+                </p>
+              </div>
+              <span
+                className={`font-num mt-1 px-3 py-1 rounded-full text-[12px] font-bold shrink-0 transition-colors ${
+                  photos.length >= 1
+                    ? 'bg-[#EBF4FF] text-[var(--kn-brand)]'
+                    : 'bg-[#F2F4F6] text-[var(--kn-text-secondary)]'
                 }`}
               >
-                <AppIcon name="camera" className="w-3.5 h-3.5" />
-                <span>写真（1枚以上）</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setWizardError(null);
-                  setVisualMode('avatar');
-                }}
-                className={`py-2 px-2 rounded-[var(--kn-radius-sm)] text-[12px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                  visualMode === 'avatar'
-                    ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
-                    : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                }`}
-              >
-                <AppIcon name="palette" className="w-3.5 h-3.5" />
-                <span>アバター</span>
-              </button>
+                {photos.length} / 3
+              </span>
+            </div>
+
+            <div className={`${gridLayoutClass} flex-1 min-h-0 overflow-y-auto no-scrollbar pb-1`}>
+              {photos.map((ph, idx) => renderPhotoCard(ph, idx))}
+              {canAddMore && (
+                <label
+                  className={`kn-tablet-card-hover p-5 rounded-[22px] bg-[#F7FAFF] hover:bg-[#EBF4FF] border-2 border-dashed border-[#C7DCFF] hover:border-[var(--kn-brand)] flex flex-col justify-center items-center gap-3 cursor-pointer transition-colors overflow-hidden ${
+                    photos.length === 0 ? 'min-h-[280px]' : 'min-h-[168px] md:min-h-[290px]'
+                  }`}
+                >
+                  <span className="w-12 h-12 rounded-full bg-[#FFFFFF] text-[var(--kn-brand)] shadow-[0_6px_16px_rgba(49,130,246,0.18)] flex items-center justify-center">
+                    <AppIcon name="camera" className="w-5 h-5" />
+                  </span>
+                  <div className="text-center space-y-0.5">
+                    <div className="text-[13.5px] font-bold text-[var(--kn-text-primary)]">
+                      {photos.length === 0 ? '写真を選ぶ' : `${photos.length + 1}枚目を追加`}
+                    </div>
+                    <div className="text-[11px] font-medium text-[var(--kn-text-secondary)]">
+                      最大3枚・1枚以上必須
+                    </div>
+                  </div>
+                  <input type="file" accept={UNIVERSAL_IMAGE_ACCEPT} multiple className="hidden" onChange={(e) => void onGatePhotoUpload(e)} />
+                </label>
+              )}
             </div>
           </div>
-
-          {visualMode === 'photos' ? (
-            <>
-              <div className="grid grid-cols-2 grid-rows-2 gap-2.5 flex-1 min-h-0">
-                {realPhotos.slice(0, 4).map((ph, idx) => (
-                  <div
-                    key={`${ph.scene}-${idx}`}
-                    className="p-2 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface-subtle)] gap-2 flex flex-col min-h-0 h-full overflow-hidden"
-                  >
-                    <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
-                      <div className="h-full max-w-full aspect-[3/4] rounded-[var(--kn-radius-md)] overflow-hidden relative bg-[var(--kn-surface)]">
-                        <EditorialPhoto scene={ph.scene} caption="" customUrl={ph.customUrl} />
-                        <span className="absolute top-2 left-2 px-2 py-0.5 kn-tag bg-[#191F28]/75 text-[#FFFFFF] leading-none">
-                          {idx === 0 ? '代表' : `${idx + 1}枚目`}
-                        </span>
-                        <button
-                          type="button"
-                          aria-label="削除"
-                          onClick={() => setGatePhotos(realPhotos.filter((_, i) => i !== idx))}
-                          className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#191F28]/75 text-[#FFFFFF] flex items-center justify-center"
-                        >
-                          <AppIcon name="close" className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-                    <input
-                      type="text"
-                      maxLength={20}
-                      value={ph.caption}
-                      onChange={(e) => {
-                        setWizardError(null);
-                        setGatePhotos(
-                          realPhotos.map((row, i) =>
-                            i === idx ? { ...row, caption: e.target.value.slice(0, 20) } : row
-                          )
-                        );
-                      }}
-                      aria-label={`写真${idx + 1}枚目の一言メモ`}
-                      placeholder="一言メモ"
-                      className="shrink-0 w-full rounded-[var(--kn-radius-sm)] px-2.5 py-1.5 text-[12px] font-medium bg-[var(--kn-surface)] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-[1.5px] focus:ring-[var(--kn-border-focus)] transition"
-                    />
-                  </div>
-                ))}
-                {realPhotos.length < 4 && (
-                  <label className="p-3 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-dashed border-[var(--kn-border-strong)] flex flex-col min-h-0 h-full justify-center items-center gap-2 cursor-pointer transition-colors overflow-hidden">
-                    <span className="w-10 h-10 rounded-full bg-[var(--kn-surface)] flex items-center justify-center text-[19px] text-[var(--kn-text-primary)] font-semibold">
-                      +
-                    </span>
-                    <div className="text-center">
-                      <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
-                        {realPhotos.length + 1}枚目を追加
-                      </div>
-                      <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5">1枚以上必須</div>
-                    </div>
-                    <input type="file" accept={UNIVERSAL_IMAGE_ACCEPT} multiple className="hidden" onChange={(e) => void onGatePhotoUpload(e)} />
-                  </label>
-                )}
-              </div>
-            </>
-          ) : (
-            <div className="flex-1 min-h-0 flex flex-col gap-2.5">
-              {/* Live Selected Avatar Showcase */}
-              <div className="p-3 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface-subtle)] flex items-center gap-3 shrink-0">
-                <div className="w-14 h-14 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface)] flex items-center justify-center overflow-hidden shrink-0">
-                  <Image
-                    src={`/assets/doodles/doodle_${selectedDoodleNo || '01'}.png`}
-                    alt="選択中のアバター"
-                    width={48}
-                    height={48}
-                    className="w-[82%] h-[82%] object-contain"
-                  />
-                </div>
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">
-                      {selectedDoodleNo
-                        ? `No.${selectedDoodleNo} ${DOODLE_LIST.find((d) => d.no === selectedDoodleNo)?.name ?? ''}`
-                        : '好きなキャラクターを選択'}
-                    </span>
-                    <span
-                      className={`font-num text-[11px] font-semibold shrink-0 ${
-                        avatarCaption.trim().length >= 2
-                          ? 'text-[var(--kn-status-success)]'
-                          : 'text-[var(--kn-text-muted)]'
-                      }`}
-                    >
-                      {avatarCaption.trim().length}/20
-                    </span>
-                  </div>
-                  <input
-                    type="text"
-                    maxLength={20}
-                    value={avatarCaption}
-                    onChange={(e) => updateAvatarCaption(e.target.value)}
-                    aria-label="自己紹介"
-                    placeholder="自己紹介（20字まで）"
-                    className="w-full bg-[var(--kn-surface)] rounded-[var(--kn-radius-sm)] px-3 py-1.5 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:ring-[1.5px] focus:ring-[var(--kn-border-focus)] outline-none transition"
-                  />
-                </div>
-              </div>
-
-              <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-2.5 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface-subtle)] grid grid-cols-5 gap-2 content-start">
-                {DOODLE_LIST.map((d) => {
-                  const active = selectedDoodleNo === d.no;
-                  return (
-                    <button
-                      key={d.no}
-                      type="button"
-                      onClick={() => selectCampusAvatar(d.no)}
-                      className={`p-1.5 rounded-[var(--kn-radius-sm)] flex flex-col items-center gap-1 transition-colors smooth-tap ${
-                        active
-                          ? 'bg-[var(--kn-surface)] ring-inset ring-[1.5px] ring-[var(--kn-border-focus)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
-                          : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                      }`}
-                    >
-                      <div className="w-10 h-10 rounded-full bg-[var(--kn-surface)] flex items-center justify-center overflow-hidden">
-                        <Image
-                          src={`/assets/doodles/doodle_${d.no}.png`}
-                          alt={d.name}
-                          width={35}
-                          height={35}
-                          className="w-[86%] h-[86%] object-contain"
-                        />
-                      </div>
-                      <span className="text-[11px] font-semibold truncate max-w-full leading-tight">{d.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+        );
+      })()}
 
       {/* STEP 2: Purpose + Gender & Age + Campus Visibility */}
       {wizardStep === 2 && (
         <div className="flex-1 min-h-0 flex flex-col gap-2 anim-fade">
           <div className="shrink-0">
-            <div className="font-num text-[11px] font-bold tracking-[0.1em] uppercase text-[var(--kn-text-muted)]">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#EBF4FF] text-[var(--kn-brand)] font-num text-[11px] font-bold tracking-[0.06em]">
               STEP 02 · BASICS
-            </div>
+            </span>
             <h2 className="kn-h2 mt-0.5">
               利用目的と基本情報
             </h2>
@@ -310,18 +231,18 @@ export function KomaOnboardingStepRenderer({
                         setWizardError(null);
                         setDraftPurpose(p);
                       }}
-                      className={`relative px-2.5 py-2 rounded-[var(--kn-radius-md)] text-[13px] font-semibold text-left flex items-center justify-between gap-1.5 transition-colors smooth-tap ${
+                      className={`kn-tablet-card-hover relative px-3.5 py-2.5 rounded-[16px] text-[13px] font-semibold text-left flex items-center justify-between gap-2 transition-[background-color,color,box-shadow,transform] kn-press smooth-tap ${
                         active
-                          ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] ring-inset ring-[1.5px] ring-[var(--kn-border-focus)]'
-                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
+                          ? 'bg-[#EBF4FF] text-[var(--kn-brand)] ring-inset ring-[1.5px] ring-[var(--kn-brand)] font-bold'
+                          : 'bg-[#F7F9FC] text-[var(--kn-text-secondary)] hover:bg-[#EEF2F7]'
                       }`}
                     >
                       <span className="truncate">{p}</span>
                       <span
-                        className={`w-4 h-4 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 transition-colors ${
+                        className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 transition-colors ${
                           active
-                            ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                            : 'bg-[var(--kn-border-subtle)] text-transparent'
+                            ? 'bg-[var(--kn-brand)] text-[#FFFFFF] kn-tablet-icon-pop'
+                            : 'bg-[#E2E8F0] text-transparent'
                         }`}
                       >
                         ✓
@@ -399,16 +320,16 @@ export function KomaOnboardingStepRenderer({
       {wizardStep === 3 && (
         <div className="flex-1 flex flex-col anim-fade">
           <div className="shrink-0">
-            <div className="font-num text-[11px] font-bold tracking-[0.1em] uppercase text-[var(--kn-text-muted)]">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#EBF4FF] text-[var(--kn-brand)] font-num text-[11px] font-bold tracking-[0.06em]">
               STEP 03 · LIFESTYLE
-            </div>
+            </span>
             <h2 className="kn-h1 mt-0.5">
               普段の大学生活スタイルは？
             </h2>
           </div>
 
           <div className="my-auto space-y-3.5">
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5">
               {universityLifeStyles.map((styleOpt) => {
                 const active = draftSpecs.meetPref === styleOpt;
                 return (
@@ -419,18 +340,18 @@ export function KomaOnboardingStepRenderer({
                       setWizardError(null);
                       setDraftSpecs((p) => ({ ...p, meetPref: styleOpt }));
                     }}
-                    className={`px-3 py-3 rounded-[var(--kn-radius-md)] text-[13px] font-semibold text-left flex items-center justify-between gap-2 transition-colors smooth-tap ${
+                    className={`kn-tablet-card-hover px-3.5 py-3 rounded-[16px] text-[13px] font-semibold text-left flex items-center justify-between gap-2 transition-[background-color,color,box-shadow,transform] kn-press smooth-tap ${
                       active
-                        ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] ring-inset ring-[1.5px] ring-[var(--kn-border-focus)]'
-                        : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
+                        ? 'bg-[#EBF4FF] text-[var(--kn-brand)] ring-inset ring-[1.5px] ring-[var(--kn-brand)] font-bold'
+                        : 'bg-[#F7F9FC] text-[var(--kn-text-secondary)] hover:bg-[#EEF2F7]'
                     }`}
                   >
                     <span className="truncate">{styleOpt}</span>
                     <span
-                      className={`w-4 h-4 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 transition-colors ${
+                      className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 transition-colors ${
                         active
-                          ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                          : 'bg-[var(--kn-border-subtle)] text-transparent'
+                          ? 'bg-[var(--kn-brand)] text-[#FFFFFF] kn-tablet-icon-pop'
+                          : 'bg-[#E2E8F0] text-transparent'
                       }`}
                     >
                       ✓
@@ -464,9 +385,9 @@ export function KomaOnboardingStepRenderer({
           <div className="shrink-0">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="font-num text-[11px] font-bold tracking-[0.1em] uppercase text-[var(--kn-text-muted)]">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#EBF4FF] text-[var(--kn-brand)] font-num text-[11px] font-bold tracking-[0.06em]">
                   STEP 04 · HOMETOWN
-                </div>
+                </span>
                 <h2 className="kn-h1 mt-0.5">
                   出身地を選択
                 </h2>
@@ -501,12 +422,12 @@ export function KomaOnboardingStepRenderer({
                         setDraftSpecs((p) => ({ ...p, birthplace: '' }));
                       }
                     }}
-                    className={`${area.gridCls} ${area.id === 'overseas' ? 'mt-3' : ''} py-2 px-1 rounded-[var(--kn-radius-sm)] flex flex-col items-center justify-center transition-colors smooth-tap ${
+                    className={`${area.gridCls} ${area.id === 'overseas' ? 'mt-3' : ''} kn-tablet-card-hover py-2.5 px-1 rounded-[14px] flex flex-col items-center justify-center transition-[background-color,color,box-shadow,transform] kn-press smooth-tap ${
                       active
-                        ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
+                        ? 'bg-[var(--kn-brand)] text-[#FFFFFF] shadow-[0_6px_16px_rgba(49,130,246,0.28)]'
                         : hasSelectedPref
-                          ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] ring-inset ring-[1.5px] ring-[var(--kn-border-focus)]'
-                          : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)]'
+                          ? 'bg-[#EBF4FF] text-[var(--kn-brand)] ring-inset ring-[1.5px] ring-[var(--kn-brand)]'
+                          : 'bg-[#FFFFFF] text-[var(--kn-text-primary)] hover:bg-[#F7FAFF]'
                     }`}
                   >
                     <span className="text-[12px] font-bold leading-none whitespace-nowrap">{area.label}</span>
@@ -556,10 +477,10 @@ export function KomaOnboardingStepRenderer({
                           onBirthplaceManualSelect?.();
                           setDraftSpecs((p) => ({ ...p, birthplace: pref }));
                         }}
-                        className={`px-3 py-1.5 kn-control text-[12px] font-semibold transition-colors smooth-tap ${
+                        className={`px-3.5 py-1.5 kn-control text-[12px] font-semibold transition-[background-color,color,box-shadow,transform] kn-press smooth-tap ${
                           active
-                            ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                            : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                            ? 'bg-[var(--kn-brand)] text-[#FFFFFF] shadow-[0_4px_12px_rgba(49,130,246,0.24)]'
+                            : 'bg-[#FFFFFF] text-[var(--kn-text-secondary)] hover:bg-[#EBF4FF] hover:text-[var(--kn-brand)]'
                         }`}
                       >
                         {pref}
@@ -597,18 +518,18 @@ export function KomaOnboardingStepRenderer({
           <div className="shrink-0">
             <div className="flex items-end justify-between gap-2">
               <div>
-                <div className="font-num text-[11px] font-bold tracking-[0.1em] uppercase text-[var(--kn-text-muted)]">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#EBF4FF] text-[var(--kn-brand)] font-num text-[11px] font-bold tracking-[0.06em]">
                   STEP 05 · INTERESTS
-                </div>
+                </span>
                 <h2 className="kn-h1 mt-0.5">
                   興味・関心のある分野
                 </h2>
               </div>
               <span
-                className={`font-num text-[12px] font-bold ${
+                className={`font-num px-2.5 py-1 rounded-full text-[11.5px] font-bold ${
                   selectedFocusList.length >= 2
-                    ? 'text-[var(--kn-status-success)]'
-                    : 'text-[var(--kn-text-secondary)]'
+                    ? 'bg-[#EBF4FF] text-[var(--kn-brand)]'
+                    : 'bg-[#F2F4F6] text-[var(--kn-text-secondary)]'
                 }`}
               >
                 {selectedFocusList.length >= 2 ? `${selectedFocusList.length}件選択中` : `あと${2 - selectedFocusList.length}つ`}
@@ -625,13 +546,13 @@ export function KomaOnboardingStepRenderer({
                     key={area}
                     type="button"
                     onClick={() => toggleFocusArea(area)}
-                    className={`px-3.5 py-2 kn-control text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors smooth-tap ${
+                    className={`px-3.5 py-2 kn-control text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-[background-color,color,box-shadow,transform] kn-press smooth-tap ${
                       active
-                        ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                        : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
+                        ? 'bg-[var(--kn-brand)] text-[#FFFFFF] shadow-[0_4px_12px_rgba(49,130,246,0.24)]'
+                        : 'bg-[#F7F9FC] text-[var(--kn-text-secondary)] hover:bg-[#EBF4FF] hover:text-[var(--kn-brand)]'
                     }`}
                   >
-                    {active && <span className="text-[11px] font-bold">✓</span>}
+                    {active && <span className="kn-tablet-icon-pop text-[11px] font-bold">✓</span>}
                     <span>{area}</span>
                   </button>
                 );
@@ -664,6 +585,7 @@ export function KomaOnboardingStepRenderer({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

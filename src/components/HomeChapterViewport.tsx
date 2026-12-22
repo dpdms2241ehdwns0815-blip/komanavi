@@ -298,6 +298,7 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
     <div className="flex-1 min-h-0 min-w-0 w-full flex flex-row overflow-hidden">
       <TabletNavRail
         uni={uni}
+        nickname={nickname}
         activeChapter={activeChapter}
         messageUnreadCount={unreadSummary.messageTabUnreadCount}
         komaUnreadCount={unreadSummary.komaTabUnreadCount}
@@ -569,6 +570,9 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
                   myCourseNames={myCourseNames}
                   myDoodleIdx={doodleIdx}
                   myCustomPhotoUrl={customPhotoUrl}
+                  mySpecs={mySpecs}
+                  myPurposeBadge={komaPurposeBadge}
+                  myFreeSlotLabels={myFreeSlotLabels}
                   friendNotes={friendNotes}
                   dmThreads={unreadSummary.reconciledDmThreads}
                   isLoadingThreads={remoteSyncInFlight && unreadSummary.reconciledDmThreads.length === 0}
@@ -791,7 +795,10 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
                     active ? 'font-bold text-[var(--kn-link)]' : 'font-medium text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)]'
                   }`}
                 >
-                  <span className="relative inline-flex items-center justify-center">
+                  <span
+                    key={active ? `nav-active-${nav.idx}` : `nav-idle-${nav.idx}`}
+                    className={`relative inline-flex items-center justify-center ${active ? 'kn-nav-icon-pop' : ''}`}
+                  >
                     <CampusIcon name={nav.icon} className="w-[22px] h-[22px]" />
                     {nav.unreadCount > 0 && (
                       <span

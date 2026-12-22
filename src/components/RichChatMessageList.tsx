@@ -30,7 +30,7 @@ export function RichChatMessageList({
   mediaExpiredMap, retryMediaRef, openMediaBubble, playingVoiceId,
   toggleVoicePlay, voiceSpeed, setVoiceSpeed, audioElRef, setViewingMeetupPin,
   onSendMessage, onApplyNoticeToTimetable, serverReactionCounts, myReactions,
-  toggleReaction, onRetryMessage,
+  toggleReaction, onRetryMessage, onOpenSenderProfile,
 }: RichChatMessageListProps) {
   const clusterFlags = React.useMemo(
     () => computeMessageClusters(progressiveMessages, { refNowMs: chatNowMs }),
@@ -107,6 +107,7 @@ export function RichChatMessageList({
             myReactions={myReactions}
             toggleReaction={toggleReaction}
             onRetryMessage={onRetryMessage}
+            onOpenSenderProfile={onOpenSenderProfile}
           />
         );
       })}

@@ -60,6 +60,8 @@ export interface UseChatAndKomaActionsParams {
   setKomaProfiles: StateSetter<KomaProfile[]>;
   setKomaThreads: StateSetter<KomaThread[]>;
   setNickname: StateSetter<string>;
+  setDoodleIdx: StateSetter<number>;
+  setCustomPhotoUrl: StateSetter<string | null>;
   setDailyLikesUsed: StateSetter<number>;
   setPurchasedLikes: StateSetter<number>;
   setMyKonomiCards: StateSetter<string[]>;

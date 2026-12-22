@@ -4,6 +4,7 @@ import React, { type Dispatch, type SetStateAction } from 'react';
 import dynamic from 'next/dynamic';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
+import { TabletFloatingWindow } from '@/components/layout/TabletFloatingWindow';
 import { UserAvatar } from '@/components/UserAvatar';
 import type { UnifiedChatMessage } from '@/components/RichChatThreadView';
 import type { ChatInviteCandidate } from '@/lib/dmInviteCandidates';
@@ -35,6 +36,7 @@ export interface MessagesDraftThread {
   name: string;
   sub: string;
   doodleIdx: number;
+  avatarUrl?: string | null;
   circleBadge?: CircleBadgeConfig | null;
   members?: DmThreadMember[];
   messages?: ChatMessage[];
@@ -102,11 +104,24 @@ interface MessagesThreadModalProps {
   pendingJumpMsg: PendingJumpMessage | null;
   setPendingJumpMsg: Dispatch<SetStateAction<PendingJumpMessage | null>>;
   setPartnerProfileOpen: Dispatch<SetStateAction<boolean>>;
+  onOpenMemberProfile?: (member: {
+    id: string;
+    name: string;
+    sub?: string;
+    doodleIdx?: number;
+    avatarUrl?: string | null;
+    role?: 'manager' | 'member';
+    isSelf?: boolean;
+    groupTitle?: string;
+    canKick?: boolean;
+    threadId?: string;
+  }) => void;
   setOfficialPortalOpen: Dispatch<SetStateAction<boolean>>;
   threadPrefs: DmThreadPrefs;
   persistPrefs: (next: DmThreadPrefs) => void;
   toggleMuteThread: (threadId: string) => void;
   togglePinThread: (threadId: string) => void;
+  inline?: boolean;
 }
 
 export function MessagesThreadModal({
@@ -121,11 +136,13 @@ export function MessagesThreadModal({
   pendingJumpMsg,
   setPendingJumpMsg,
   setPartnerProfileOpen,
+  onOpenMemberProfile,
   setOfficialPortalOpen,
   threadPrefs,
   persistPrefs,
   toggleMuteThread,
   togglePinThread,
+  inline = false,
 }: MessagesThreadModalProps) {
   if (!activeThread && !draftThread) return null;
 
@@ -154,6 +171,7 @@ export function MessagesThreadModal({
               id: `draft_pending_${draftThread!.category === 'サークル' ? 'circle' : 'dm'}_${encodeURIComponent((draftThread!.name || 'chat').trim())}`,
               category: draftThread!.category,
               name: draftThread!.name,
+              avatarUrl: draftThread!.avatarUrl ?? null,
               sub: draftThread!.sub,
               doodleIdx: draftThread!.doodleIdx,
               peerWithdrawn: false,
@@ -199,7 +217,7 @@ export function MessagesThreadModal({
           }
           if (currentView.id === 'dm8') {
             return [
-              { id: 'dm8_host', name: 'サークル代表', sub: 'マネージャー', doodleIdx: 12, role: 'manager' },
+              { id: 'dm8_host', name: 'サークル代表', sub: 'メンバー', doodleIdx: 12, role: 'member' },
               {
                 id: 'self',
                 name: myNick,
@@ -212,7 +230,6 @@ export function MessagesThreadModal({
           const rawNames = currentView.sub.startsWith('メンバー:')
             ? currentView.sub.replace(/^メンバー:\s*/, '').split('・').map((s) => s.trim()).filter(Boolean)
             : [];
-          const mgrSet = new Set(currentView.managerNames ?? []);
           const baseList: DmThreadMember[] = rawNames.map((nm, idx) => {
             const cleanNm = nm.replace(/（.*$/, '').trim() || nm;
             const profMatch = remoteCampusProfiles.find((p) => (p.nickname || '').trim() === cleanNm);
@@ -223,12 +240,12 @@ export function MessagesThreadModal({
             return {
               id: profMatch?.id || komaMatch?.id || `mem_${idx}_${nm}`,
               name: nm,
-              sub: mgrSet.has(nm) ? 'マネージャー' : (subFromProf || 'メンバー'),
+              sub: subFromProf || 'メンバー',
               doodleIdx: profMatch?.doodle_no
                 ? Math.max(0, Math.min(34, profMatch.doodle_no - 1))
                 : (komaMatch?.doodleIdx ?? (nm.length * 5 + idx) % 35),
               avatarUrl: profMatch?.custom_photo_key ?? komaMatch?.avatarUrl ?? null,
-              role: mgrSet.has(nm) ? 'manager' : 'member',
+              role: 'member',
             };
           });
           if (!baseList.some((m) => m.name === myNick || (props.userId && m.id === props.userId))) {
@@ -238,23 +255,20 @@ export function MessagesThreadModal({
               sub: [props.myFaculty, props.myYear].filter(Boolean).join(' ') || '在学生',
               doodleIdx: props.myDoodleIdx,
               avatarUrl: props.myCustomPhotoUrl ?? null,
-              role: mgrSet.has(myNick) ? 'manager' : 'member',
+              role: 'member',
             });
           }
           return baseList;
         })();
 
-        const isRoomManager = isGroupRoom
-          ? resolvedMembers.some((m) => m.role === 'manager' && m.name === myNick) ||
-            Boolean(currentView.managerNames?.includes(myNick))
-          : true;
-
-        return (
-          <ModalPortal>
-            <div className="absolute inset-0 z-40 flex items-center justify-center">
+        const drawerNode = (
               <div
                 data-chat-drawer={currentView.category === '公式・通知' ? 'official' : isGroupRoom ? 'group' : 'dm'}
-                className="kn-thread-drawer relative w-full h-full bg-[var(--kn-surface)] overflow-hidden flex flex-col anim-slide"
+                className={
+                  inline
+                    ? 'kn-thread-drawer relative w-full h-full min-h-0 bg-[var(--kn-surface)] overflow-hidden flex flex-col'
+                    : 'kn-thread-drawer relative w-full h-full bg-[var(--kn-surface)] overflow-hidden flex flex-col anim-slide'
+                }
               >
                 <RichChatThreadView
                   key={activeThread?.clientTempId || draftThread?.draftKey || currentView.id}
@@ -307,8 +321,20 @@ export function MessagesThreadModal({
                       ? () => setPartnerProfileOpen(true)
                       : undefined
                   }
+                  onOpenMemberProfile={
+                    currentView.category !== '公式・通知' && !currentView.peerWithdrawn && onOpenMemberProfile
+                      ? (member) =>
+                          onOpenMemberProfile({
+                            ...member,
+                            role: undefined,
+                            groupTitle: isGroupRoom ? currentView.name : undefined,
+                            canKick: false,
+                            threadId: currentView.id,
+                          })
+                      : undefined
+                  }
                   isGroupRoom={isGroupRoom}
-                  isRoomManager={isGroupRoom && isRoomManager}
+                  isRoomManager={false}
                   isReadOnlyChannel={currentView.category === '公式・通知' || Boolean(currentView.peerWithdrawn)}
                   readOnlyNoticeText={
                     currentView.peerWithdrawn
@@ -322,8 +348,7 @@ export function MessagesThreadModal({
                   isOfficialNoticeChannel={currentView.category === '公式・通知'}
                   canRename={
                     currentView.category !== '公式・通知' &&
-                    !currentView.peerWithdrawn &&
-                    (!isGroupRoom || isRoomManager)
+                    !currentView.peerWithdrawn
                   }
                   onRenameThread={(nextName) => {
                     if (isDraft && draftThread) {
@@ -333,10 +358,7 @@ export function MessagesThreadModal({
                     }
                   }}
                   circleBadge={currentView.circleBadge ?? null}
-                  canEditCircleBadge={
-                    isGroupRoom &&
-                    (isRoomManager || resolvedMembers.every((m) => m.role !== 'manager'))
-                  }
+                  canEditCircleBadge={isGroupRoom}
                   onUpdateCircleBadge={(nextBadge) => {
                     if (isDraft && draftThread) {
                       const memberSub =
@@ -377,9 +399,9 @@ export function MessagesThreadModal({
                               {
                                 id: 'self',
                                 name: myNick,
-                                sub: [props.myFaculty, props.myYear].filter(Boolean).join(' ') || '管理者',
+                                sub: [props.myFaculty, props.myYear].filter(Boolean).join(' ') || 'メンバー',
                                 doodleIdx: props.myDoodleIdx,
-                                role: 'manager',
+                                role: 'member',
                               },
                               {
                                 id: 'draft_partner',
@@ -650,7 +672,17 @@ export function MessagesThreadModal({
                   })()}
                 />
               </div>
-            </div>
+        );
+        if (inline) return drawerNode;
+        return (
+          <ModalPortal>
+            <TabletFloatingWindow
+              zIndexClass="z-40"
+              mobileBgClass="bg-[var(--kn-surface)]"
+              onBackdropClick={() => props.onOpenThread(null)}
+            >
+              {drawerNode}
+            </TabletFloatingWindow>
           </ModalPortal>
         );
       })()}

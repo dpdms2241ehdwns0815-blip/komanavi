@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { CampusIcon } from '@/components/ui/CampusIcon';
+import { showAppToast } from '@/lib/appToast';
 import type { KomatomoUnlockStatus } from '@/lib/komatomoUnlockService';
 
 export interface KomaTomoUnlockGateProps {
@@ -86,9 +87,9 @@ export function KomaTomoUnlockGate({
       if (copied) {
         setCopiedFeedback(true);
         window.setTimeout(() => setCopiedFeedback(false), 2200);
-        onToast?.('招待リンクをコピーしました');
+        (onToast ?? showAppToast)('招待リンクをコピーしました');
       } else {
-        onToast?.('招待文を共有できませんでした');
+        (onToast ?? showAppToast)('招待文を共有できませんでした');
       }
     } finally {
       setSharing(false);

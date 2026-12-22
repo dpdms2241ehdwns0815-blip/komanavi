@@ -30,6 +30,7 @@ import {
   type FleaSpotSelection,
 } from '@/lib/fleaMeetupSpot';
 import { buildGoogleMapsDirectionsUrl, openExternalMapUrl } from '@/lib/externalMapLinks';
+import { showAppToast } from '@/lib/appToast';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 
@@ -187,7 +188,9 @@ export function KomaNaviSpotPickerModal({
       const results = await searchCampusNearbyPlaces(q, origin);
       setSearchResults(results);
       if (results.length === 0) {
-        setStatusNote('一致する場所がありません。別の地名で検索してください');
+        const msg = '一致する場所がありません。別の地名で検索してください';
+        setStatusNote(msg);
+        showAppToast(msg, 'info');
       }
     } finally {
       setSearching(false);
@@ -249,6 +252,7 @@ export function KomaNaviSpotPickerModal({
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setLocatingGps(false);
       setStatusNote('現在地を取得できません');
+      showAppToast('現在地を取得できません', 'error');
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -256,6 +260,7 @@ export function KomaNaviSpotPickerModal({
       () => {
         setLocatingGps(false);
         setStatusNote('現在地を取得できません');
+        showAppToast('現在地を取得できません', 'error');
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 30_000 }
     );

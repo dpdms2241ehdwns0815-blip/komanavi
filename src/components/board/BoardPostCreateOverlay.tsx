@@ -10,7 +10,8 @@ import { FLEA_MEETUP_SPOTS, OFFICIAL_BOARDS } from '@/data/constants';
 import { KomaNaviSpotPickerModal } from '@/components/map/KomaNaviSpotMapModals';
 import { formatCoordsSummary, normalizeFleaPrice } from '@/lib/fleaMeetupSpot';
 import { InlineBodyComposer } from '@/components/InlineBodyComposer';
-import { ModalPortal } from '@/components/ModalPortal';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { getExpandableSheetFrameClass, getExpandableSheetOverlayClass, useExpandableSheet } from '@/lib/useSwipeToClose';
 import { formatDraftSavedAtLabel, type SavedBoardDraft } from '@/lib/boardDraftStore';
 import { stripInlineImageMarkers } from '@/lib/inlineBodyImages';
 import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
@@ -204,12 +205,14 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
     return list;
   }, [props.boardDirectory, composeBoard]);
 
+  const draftsSheet = useExpandableSheet({ onClose: () => setDraftsSheetOpen(false) });
+
   return (
     <>
       {/* Compose Post Modal — Dedicated Native Marketplace Form for Furima, Standard Board Editor Otherwise */}
       {showCompose && (
         <ModalPortal>
-          <div data-no-chapter-swipe="strict" className="fixed inset-0 z-[100] bg-[var(--kn-surface)]">
+          <div data-no-chapter-swipe="strict" className="fixed inset-0 lg:left-[82px] xl:left-[238px] z-[100] bg-[var(--kn-surface)] md:bg-[#191F28]/5 md:flex md:items-center md:justify-center md:p-6">
             <input
               ref={composeImageInputRef}
               type="file"
@@ -255,7 +258,7 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
               return (
                 <div
                   data-editor="flea"
-                  className="absolute inset-0 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[var(--kn-surface)] pb-[var(--sab)] text-[var(--kn-text-primary)]"
+                  className="absolute inset-0 md:relative md:inset-auto flex h-[100dvh] md:h-[min(88dvh,860px)] max-h-[100dvh] md:max-h-[90dvh] w-full md:max-w-[720px] flex-col overflow-hidden bg-[var(--kn-surface)] md:rounded-[24px] md:border md:border-[var(--kn-border-subtle)] md:shadow-[0_24px_64px_rgba(17,24,39,0.22)] pb-[var(--sab)] md:pb-0 text-[var(--kn-text-primary)] kn-tablet-modal-pop"
                 >
                   <header
                     data-app-header
@@ -598,7 +601,7 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
 
                     {composeMediaNotice && (
                       <div className="py-3">
-                        <p role="alert" className="text-[12px] font-semibold text-[var(--kn-status-danger)]">
+                        <p role="alert" className="text-[12px] font-semibold text-[var(--kn-status-danger)] leading-[1.45] break-words [overflow-wrap:anywhere]">
                           {composeMediaNotice}
                         </p>
                       </div>
@@ -666,7 +669,7 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
             <div
               data-editor="board"
               onKeyDown={handleBoardKeyDown}
-              className="absolute inset-0 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[var(--kn-surface)] text-[var(--kn-text-primary)]"
+              className="absolute inset-0 md:relative md:inset-auto flex h-[100dvh] md:h-[min(88dvh,860px)] max-h-[100dvh] md:max-h-[90dvh] w-full md:max-w-[720px] flex-col overflow-hidden bg-[var(--kn-surface)] md:rounded-[24px] md:border md:border-[var(--kn-border-subtle)] md:shadow-[0_24px_64px_rgba(17,24,39,0.22)] text-[var(--kn-text-primary)] kn-tablet-modal-pop"
             >
               {/* Clean Editorial Header — Real Avatar / Crisp Incognito Icon */}
               <header
@@ -1083,7 +1086,7 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
                   )}
                   {composeMediaNotice && (
                     <div className="px-4 py-2 flex items-start justify-between gap-2">
-                      <p role="alert" className="text-[12px] font-medium text-[var(--kn-status-danger)] leading-[1.45] flex-1 min-w-0">
+                      <p role="alert" className="text-[12px] font-medium text-[var(--kn-status-danger)] leading-[1.45] flex-1 min-w-0 break-words [overflow-wrap:anywhere]">
                         {composeMediaNotice}
                       </p>
                       <button
@@ -1209,37 +1212,54 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
               {/* Multi-Draft Bottom Sheet (`下書き一覧`) */}
               {draftsSheetOpen && (
                 <div
+                  ref={draftsSheet.overlayRef}
                   role="dialog"
                   aria-modal="true"
                   aria-label="下書き"
-                  className="absolute inset-0 z-[120] flex flex-col justify-end"
+                  className={getExpandableSheetOverlayClass(draftsSheet.isFullscreen, 'z-[120]')}
                 >
                   <div
-                    onClick={() => setDraftsSheetOpen(false)}
+                    onClick={draftsSheet.animateClose}
                     className="absolute inset-0 kn-overlay-scrim anim-fade"
                   />
-                  <div className="relative bg-[var(--kn-surface)] rounded-t-[24px] px-4 pt-3 pb-[max(1rem,var(--sab))] max-h-[70dvh] flex flex-col gap-3 shadow-[var(--kn-shadow-sheet)] anim-slide">
-                    <div className="w-9 h-1 rounded-full bg-black/15 mx-auto shrink-0" />
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="text-[15px] font-bold text-[var(--kn-text-primary)]">
-                        下書き {savedDrafts.length > 0 ? `(${savedDrafts.length})` : ''}
-                      </h4>
-                      <button
-                        type="button"
-                        aria-label="閉じる"
-                        onClick={() => setDraftsSheetOpen(false)}
-                        className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
-                      >
-                        <AppIcon name="close" className="w-4 h-4" />
-                      </button>
+                  <div
+                    ref={draftsSheet.sheetRef}
+                    {...draftsSheet.bodyHandlers}
+                    className={getExpandableSheetFrameClass(draftsSheet.isFullscreen, draftsSheet.hasSheetInteracted, 'h-[66dvh]')}
+                  >
+                    <div
+                      ref={draftsSheet.headerDragZoneRef}
+                      {...draftsSheet.headerHandlers}
+                      className="px-4 pt-2.5 pb-3 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
+                    >
+                      <SheetGrabberBar grabberProps={draftsSheet.grabberProps} isFullscreen={draftsSheet.isFullscreen} />
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-[15px] font-bold text-[var(--kn-text-primary)]">
+                          下書き {savedDrafts.length > 0 ? `(${savedDrafts.length})` : ''}
+                        </h4>
+                        <button
+                          type="button"
+                          aria-label="閉じる"
+                          onClick={draftsSheet.animateClose}
+                          className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] flex items-center justify-center smooth-tap"
+                        >
+                          <AppIcon name="close" className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
 
+                    <div
+                      ref={draftsSheet.scrollRef}
+                      className={`flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 flex flex-col gap-3 ${
+                        draftsSheet.isFullscreen ? 'pb-4' : 'pb-[max(1rem,var(--sab))]'
+                      }`}
+                    >
                     {(composeTitle.trim() || composeBody.trim()) && (
                       <button
                         type="button"
                         onClick={() => {
                           if (handleSaveNamedDraft?.()) {
-                            setDraftsSheetOpen(false);
+                            draftsSheet.animateClose();
                           }
                         }}
                         className="w-full h-11 rounded-[14px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-white text-[13px] font-bold transition-colors smooth-tap shrink-0"
@@ -1248,7 +1268,7 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
                       </button>
                     )}
 
-                    <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar divide-y divide-[var(--kn-border-subtle)]">
+                    <div className="flex-1 min-h-0 divide-y divide-[var(--kn-border-subtle)]">
                       {savedDrafts.length === 0 ? (
                         <div className="py-8 text-center text-[13px] text-[var(--kn-text-muted)]">
                           保存された下書きはありません
@@ -1292,6 +1312,7 @@ export function BoardPostCreateOverlay({ values }: { values: BoardPostCreateOver
                           </div>
                         ))
                       )}
+                    </div>
                     </div>
                   </div>
                 </div>

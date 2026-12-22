@@ -898,6 +898,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         activeNotice,
         activePost,
         allNoticesOpen,
+        setAllNoticesOpen,
         allNoticesSheet,
         allStarterGuidePosts,
         autoSyncedBodyUrlRef,

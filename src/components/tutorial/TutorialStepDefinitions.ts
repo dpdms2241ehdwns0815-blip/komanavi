@@ -384,9 +384,9 @@ export const INTERACTIVE_TUTORIAL_STEPS: TutorialStepDef[] = [
       {
         targetId: 'tutorial-komatomo-entry',
         dialogueLines: [
-          '最後のステップです。\n右下の「コマ友」タブをタップ。',
+          '最後のステップです。\n「コマ友」タブをタップ。',
         ],
-        prompt: '右下の「コマ友」をタップします',
+        prompt: '「コマ友」タブをタップします',
         tapLabel: '「コマ友」をタップ',
       },
     ],
@@ -409,15 +409,16 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
+    needsRecovery: true,
     whatIsIt: 'オープン募集は3名以上限定。空きコマに合う募集から見つかります。',
     subActions: [
       {
         targetId: 'tutorial-koma-tab-groups',
         dialogueLines: [
           'オープン募集は3名以上で\n募集・参加できます。',
-          '下の「募集」タブをタップ。',
+          '「募集」タブをタップ。',
         ],
-        prompt: '下の「募集」タブをタップします',
+        prompt: '「募集」タブをタップします',
         tapLabel: '募集タブをタップ',
       },
     ],
@@ -427,9 +428,9 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
     chapterIdx: 4,
     chapterTag: 'グループ作成',
     targetId: 'tutorial-koma-create-group',
-    tag: '新規グループチャット',
+    tag: '募集を作成',
     title: '② 募集・サークルを作る',
-    speech: '右下の「＋」から、勉強会や常設グループをいつでも作れます。',
+    speech: '「＋」や「募集を作成」から、勉強会や常設グループをいつでも作れます。',
     speechAfter: '作成画面が開きました。タイトル・場所・定員を選ぶだけですぐ公開できます。',
     explainLines: [
       '空きコマの勉強会や常設サークルを選んで、\nタイトルや場所を決めるだけですぐ募集できます。',
@@ -437,15 +438,16 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
+    needsRecovery: true,
     whatIsIt: '3名以上または無制限の勉強会や常設グループを作れます。',
     subActions: [
       {
         targetId: 'tutorial-koma-create-group',
         dialogueLines: [
-          '勉強会やカフェ会も募集できます。\n右下の「＋」をタップ。',
+          '勉強会やカフェ会も募集できます。\n「＋」（募集を作成）をタップ。',
         ],
-        prompt: '右下の「＋」をタップします',
-        tapLabel: '右下の「＋」をタップ',
+        prompt: '「＋」（募集を作成）をタップします',
+        tapLabel: '募集を作成をタップ',
       },
     ],
   },
@@ -454,7 +456,7 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
     chapterIdx: 4,
     chapterTag: 'フィード＆検索',
     targetId: 'tutorial-koma-tab-feed',
-    tag: 'キャンパスフィード＆人検索',
+    tag: 'フィード・空きコマ',
     title: '③ 140字フィード・空きコマ連携',
     speech: '「すべて・おすすめ・フォロー中」で日常や空きコマを見られます。',
     speechAfter: 'タイトルなしで140字をすぐ投稿できて、自分の「○限空き」や参加中の募集カードも添えられます。',
@@ -464,15 +466,16 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
+    needsRecovery: true,
     whatIsIt: '140字テキストや写真、今の「○限空き」や募集カードを共有できます。',
     subActions: [
       {
         targetId: 'tutorial-koma-tab-feed',
         dialogueLines: [
           '空きコマのひとことや写真を\n「フィード」で共有できます。',
-          '下の「フィード」タブをタップ。',
+          '「フィード」タブをタップ。',
         ],
-        prompt: '下の「フィード」タブをタップします',
+        prompt: '「フィード」タブをタップします',
         tapLabel: 'フィードタブをタップ',
       },
     ],
@@ -484,22 +487,23 @@ export const KOMA_POST_ONBOARDING_STEPS: TutorialStepDef[] = [
     targetId: 'tutorial-koma-profile-btn',
     tag: 'マイプロフィール',
     title: '④ マイプロフィールを見る',
-    speech: '右下の「マイ」から自分のプロフィールをいつでも直せます。',
-    speechAfter: '通知は右上メニューから、やり取りは下の「トーク」から開けますよ。',
+    speech: '「マイ」から自分のプロフィールをいつでも直せます。',
+    speechAfter: '通知は右上メニューから、やり取りは「トーク」から開けますよ。',
     explainLines: [
       '自己紹介や興味タグ、自分の投稿を\nいつでも見返して編集できます。',
-      '通知は右上のメニューから、メッセージは下の「トーク」から開けます。',
+      '通知は右上のメニューから、メッセージは「トーク」から開けます。',
     ],
     mode: 'action',
     keepOverlayOnAdvance: false,
+    needsRecovery: true,
     whatIsIt: '自分の自己紹介や投稿一覧をまとめて確認・編集できます。',
     subActions: [
       {
         targetId: 'tutorial-koma-profile-btn',
         dialogueLines: [
-          '自分のプロフィールを確認しましょう。\n右下の「マイ」をタップ。',
+          '自分のプロフィールを確認しましょう。\n「マイ」をタップ。',
         ],
-        prompt: '右下の「マイ」をタップします',
+        prompt: '「マイ」をタップします',
         tapLabel: '「マイ」をタップ',
       },
     ],
@@ -695,10 +699,10 @@ const GUEST_STEP_OVERRIDES: Record<string, GuestStepOverride> = {
       {
         targetId: 'tutorial-komatomo-entry',
         dialogueLines: [
-          '最後のステップです。\n右下の「コマ友」をタップ。',
+          '最後のステップです。\n「コマ友」をタップ。',
         ],
-        prompt: '右下の「コマ友」タブをタップします',
-        tapLabel: '「コマ友」タブをタップ',
+        prompt: '「コマ友」タブをタップします',
+        tapLabel: '「コマ友」をタップ',
       },
     ],
   },

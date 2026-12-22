@@ -382,7 +382,10 @@ export function useHomeBoardChapterOverlayState(
 
   const noticeSheet = useExpandableSheet({ onClose: () => setActiveNotice(null) });
   const allNoticesSheet = useExpandableSheet({ onClose: () => setAllNoticesOpen(false) });
-  const postSheet = useExpandableSheet({ onClose: () => setDetailPostId(null) });
+  const postSheet = useExpandableSheet({
+    onClose: () => setDetailPostId(null),
+    initialState: 'fullscreen',
+  });
   const blockedManagerSheet = useExpandableSheet({ onClose: () => setBlockedManagerOpen(false) });
 
   useOverlayLock(Boolean(activeBoardRoom), () => setActiveBoardRoom(null));

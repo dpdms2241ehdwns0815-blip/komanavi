@@ -56,7 +56,7 @@ export function useCommunitySwipe({ left, right, onLock, disabled }: SwipeOption
     reset();
     clearSuppressTimer();
     suppressClick.current = false;
-    if (disabled || !(e.target instanceof Element) || !e.currentTarget.contains(e.target)) return;
+    if (disabled || (typeof window !== 'undefined' && window.innerWidth >= 768) || !(e.target instanceof Element) || !e.currentTarget.contains(e.target)) return;
     const nested = e.target.closest('input, textarea, select, video, [contenteditable="true"], .touch-manipulation, .overflow-x-auto, [data-no-chapter-swipe]:not([data-community-control])');
     let canLeft = Boolean(left);
     let canRight = Boolean(right);

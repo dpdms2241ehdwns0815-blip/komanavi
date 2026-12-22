@@ -5,6 +5,7 @@ import { KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { AppIcon } from '@/components/AppIcon';
 import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { ModalPortal } from '@/components/ModalPortal';
+import { TabletFloatingWindow } from '@/components/layout/TabletFloatingWindow';
 import { TossActionPopup } from '@/components/TossActionPopup';
 import { useCommunitySwipe } from './useCommunitySwipe';
 import { hapticLight } from '@/lib/haptics';
@@ -257,13 +258,18 @@ export function KomaInboxModal({
 
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-40 flex items-center justify-center">
+      <TabletFloatingWindow
+        zIndexClass="z-40"
+        solidBackdrop
+        enterDirection="east"
+        onBackdropClick={onCloseInbox}
+      >
         <div
           role="dialog"
           aria-modal="true"
           aria-label="コマ友メッセージ"
           {...inboxSwipe}
-          className="relative w-full max-w-full h-full bg-[var(--kn-surface)] overflow-hidden flex flex-col touch-pan-y"
+          className="relative w-full max-w-full h-full bg-[#FFFFFF] overflow-hidden flex flex-col touch-pan-y"
         >
           <div
             ref={inboxPull.containerRef}
@@ -352,7 +358,7 @@ export function KomaInboxModal({
             >
               <div className="min-h-full">
               <div
-                className="px-3.5 pt-1 pb-[calc(7rem+var(--sab))] space-y-3 min-h-full"
+                className="px-3.5 pt-1 pb-[calc(7rem+var(--sab))] space-y-3 min-h-full kn-koma-assemble"
               >
               {incomingRequests.length > 0 && (
                 <p className="px-1 text-[12px] text-[var(--kn-text-secondary)] flex items-center gap-1.5">
@@ -503,7 +509,7 @@ export function KomaInboxModal({
             >
               <div className="min-h-full px-3.5 pt-1 pb-[calc(7rem+var(--sab))]">
               <div
-                className="kn-inbox-list rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] overflow-hidden"
+                className="kn-inbox-list kn-koma-assemble rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] overflow-hidden"
               >
               {combinedTalkItems.map((entry) => {
                 if (entry.kind === 'group') {
@@ -818,7 +824,7 @@ export function KomaInboxModal({
             );
           })()}
         </div>
-      </div>
+      </TabletFloatingWindow>
     </ModalPortal>
   );
 }

@@ -14,11 +14,14 @@ import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
 import { KOMA_POST_ONBOARDING_STEPS, TutorialLiveCoachHud } from '@/components/TutorialOverlay';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { TabletFloatingWindow } from '@/components/layout/TabletFloatingWindow';
+import { dispatchKomaMyProfileOpen } from '@/lib/komaRailBridge';
 import { closeAllOverlays } from '@/lib/overlayNavigation';
 import { deleteRemoteKomaThread } from '@/lib/liveSocialService';
 import { getExpandableSheetFrameClass, getExpandableSheetOverlayClass } from '@/lib/useSwipeToClose';
-import { getKomaAccountAvatarPhoto } from '@/components/koma/komaShared';
+import { buildGroupMemberKomaProfile, getKomaAccountAvatarPhoto, parseCampusMetaParts } from '@/components/koma/komaShared';
 import { normalizeUniversityCatalogId } from '@/data/universities';
+import type { KomaProfile } from '@/types/komanavi';
 const KomaInboxModal = dynamic(
   () => import('@/components/koma/KomaInboxModal').then((m) => m.KomaInboxModal),
   { ssr: false }
@@ -80,6 +83,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
     props,
     renderCommunityChrome,
     requestLikeWithConfirm,
+    returnFromDirectChatRef,
     searchTab,
     seenRequestIds,
     selectCommunityTab,
@@ -115,6 +119,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
     unreadGroupIds,
     viewer,
     viralShareInput,
+    voiceIntro,
   } = values;
   return (
     <>
@@ -225,7 +230,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
           groupUnreadIds={unreadGroupIds}
           myName={props.myName || 'キャンパスメンバー'}
           myDoodleIdx={props.doodleIdx ?? 0}
-          myAvatarUrl={props.customPhotoUrl ?? props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
+          myAvatarUrl={props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
           pinnedGroupRoomIds={pinnedGroupRoomIds}
           mutedGroupRoomIds={mutedGroupRoomIds}
           onTogglePinGroupRoom={toggleGroupRoomPin}
@@ -288,8 +293,13 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
       {/* Isolated Chat Thread with Instagram + Telegram Hybrid Pill Bar */}
       {activeThread && (
         <ModalPortal>
-          <div className="absolute inset-0 z-40 flex items-center justify-center">
-            <div data-chat-drawer="dm" className="kn-thread-drawer relative w-full h-full bg-[var(--kn-surface)] overflow-hidden flex flex-col anim-slide">
+          <TabletFloatingWindow
+            zIndexClass="z-[56]"
+            solidBackdrop
+            enterDirection="east"
+            onBackdropClick={() => setActiveKthId(null)}
+          >
+            <div data-chat-drawer="dm" className="kn-thread-drawer relative w-full h-full bg-[#FFFFFF] overflow-hidden flex flex-col anim-slide lg:animate-none">
               {(() => {
                 const prof = props.profiles.find((p) => p.id === activeThread.profileId);
                 const isPromoted = props.campusMapPins?.some((pin) => pin.id === chatMapPinId(activeThread.profileId)) ?? false;
@@ -320,6 +330,58 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
                 }));
 
                 const isWithdrawnPeer = Boolean(activeThread.peerWithdrawn);
+                const openPartnerProfile = () => {
+                  if (isWithdrawnPeer) return;
+                  if (prof) {
+                    openProfileSheet(prof, { directChat: true });
+                  } else {
+                    const fallback = buildGroupMemberKomaProfile({
+                      id: activeThread.profileId,
+                      name: activeThread.name,
+                      avatarUrl: activeThread.avatarUrl ?? null,
+                      doodleIdx: activeThread.doodleIdx,
+                      campusMeta: activeThread.sub,
+                    });
+                    openProfileSheet(fallback, { fallbackProfile: fallback, directChat: true });
+                  }
+                };
+                const openSelfProfile = (memberId?: string, memberName?: string) => {
+                  const selfPhotoUrl =
+                    props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ??
+                    null;
+                  const parsedYear = parseCampusMetaParts(props.myYear).yearNum;
+                  const selfProfile: KomaProfile = {
+                    id: props.userId || memberId || 'self',
+                    name: (props.myName || memberName || '自分').trim(),
+                    avatarUrl: selfPhotoUrl,
+                    ageOrYear: props.myYear || '在学生',
+                    sub: [props.myFaculty, props.myYear].filter(Boolean).join(' · ') || '在学生',
+                    faculty: props.myFaculty || undefined,
+                    yearNum: parsedYear,
+                    showFaculty: props.myShowFaculty,
+                    showGrade: props.myShowGrade,
+                    purposeBadge: props.myPurposeBadge,
+                    doodleIdx: props.doodleIdx ?? 0,
+                    liked: false,
+                    matched: false,
+                    promotedToMap: false,
+                    voiceIntroUrl: voiceIntro?.url,
+                    voiceIntroDurationSec: voiceIntro?.duration,
+                    freeMatch: props.myFreeSlotLabels ?? [],
+                    konomiCards: props.myKonomiCards,
+                    specs: props.mySpecs,
+                    photos: props.myPhotos.length > 0
+                      ? props.myPhotos
+                      : selfPhotoUrl
+                        ? [{ scene: 'campus_coffee', caption: '', customUrl: selfPhotoUrl }]
+                        : [],
+                    qa: [],
+                  };
+                  openProfileSheet(selfProfile, {
+                    fallbackProfile: selfProfile,
+                    isSelf: true,
+                  });
+                };
                 return (
                   <RichChatThreadView
                     key={activeThread.clientTempId || activeThread.id}
@@ -329,7 +391,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
                     partnerSub={isWithdrawnPeer ? '退会したユーザー' : activeThread.sub}
                     myMemberName={props.myName || 'あなた'}
                     myDoodleIdx={props.doodleIdx ?? 0}
-                    myAvatarUrl={props.customPhotoUrl ?? props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
+                    myAvatarUrl={props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
                     partnerAvatar={
                       isWithdrawnPeer ? (
                         <div className="w-8 h-8 rounded-full bg-[var(--kn-surface-hover)] text-[var(--kn-text-muted)] flex items-center justify-center shrink-0">
@@ -338,7 +400,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
                       ) : (
                         <KomaPhotoAvatar
                           photo={prof ? getKomaAccountAvatarPhoto(prof) : (activeThread.avatarUrl ? { scene: 'campus_coffee', caption: '', customUrl: activeThread.avatarUrl } : undefined)}
-                          doodleIdx={prof?.doodleIdx}
+                          doodleIdx={prof?.doodleIdx ?? activeThread.doodleIdx}
                           name={activeThread.name}
                           sizeClass="w-8 h-8"
                         />
@@ -350,7 +412,11 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
                     onBack={() => {
                       props.onMarkThreadRead(activeThread.id);
                       setActiveKthId(null);
-                      setInboxOpen(true);
+                      if (returnFromDirectChatRef.current) {
+                        returnFromDirectChatRef.current = false;
+                      } else {
+                        setInboxOpen(true);
+                      }
                     }}
                     onMarkThreadRead={props.onMarkThreadRead}
                     isMuted={mutedKthIds.includes(activeThread.id)}
@@ -366,28 +432,37 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
                         setActiveKthId(null);
                         setInboxOpen(true);
                       }}
-                    onOpenPartnerProfile={
-                      isWithdrawnPeer
-                        ? undefined
-                        : () => {
-                            if (prof) openProfileSheet(prof);
-                            else setSheetProfileId(activeThread.profileId);
-                          }
-                    }
+                    onOpenPartnerProfile={isWithdrawnPeer ? undefined : openPartnerProfile}
+                    onOpenMemberProfile={(member) => {
+                      if (member.isSelf) {
+                        openSelfProfile(member.id, member.name);
+                        return;
+                      }
+                      openPartnerProfile();
+                    }}
                     headerRight={
                       isWithdrawnPeer ? undefined : (
                         <button
                           type="button"
-                          disabled={isPromoted}
-                          onClick={() => setPendingConfirm({
-                            title: 'マップに表示しますか？',
-                            message: `${activeThread.name}さんのトークへの目印をキャンパスの地図に追加します。`,
-                            confirmLabel: 'マップに追加',
-                            onConfirm: () => {
-                              setPendingConfirm(null);
+                          onClick={() => {
+                            if (isPromoted) {
+                              setActiveKthId(null);
+                              setInboxOpen(false);
                               props.onPromoteToMap(activeThread.id);
-                            },
-                          })}
+                              return;
+                            }
+                            setPendingConfirm({
+                              title: 'マップに表示しますか？',
+                              message: `${activeThread.name}さんのトークへの目印をキャンパスの地図に追加します。`,
+                              confirmLabel: 'マップに追加',
+                              onConfirm: () => {
+                                setPendingConfirm(null);
+                                setActiveKthId(null);
+                                setInboxOpen(false);
+                                props.onPromoteToMap(activeThread.id);
+                              },
+                            });
+                          }}
                           className={`max-w-[30vw] px-2 py-1.5 sm:px-3 kn-control text-[11px] font-bold shrink-0 transition-colors smooth-tap inline-flex items-center gap-1 ${
                             isPromoted
                               ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
@@ -452,7 +527,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
                 );
               })()}
             </div>
-          </div>
+          </TabletFloatingWindow>
         </ModalPortal>
       )}
 
@@ -589,8 +664,10 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
           finishButtonLabel="コマ友を始める ✓"
           onPrev={() => {
             setKomaTourCloseModalsSeq((s) => s + 1);
+            dispatchKomaMyProfileOpen(false);
             setQuickActionOpen(false);
             setInboxOpen(false);
+            setKomaNotifOpen(false);
             setMyEditOpen(false);
             setSearchTab(null);
             setActiveKthId(null);
@@ -609,16 +686,16 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
           }}
           onRecoverStepContext={(stepId) => {
             setKomaTourCloseModalsSeq((s) => s + 1);
+            dispatchKomaMyProfileOpen(false);
             setQuickActionOpen(false);
             setInboxOpen(false);
+            setKomaNotifOpen(false);
             setMyEditOpen(false);
             setSearchTab(null);
             setActiveKthId(null);
             setSheetProfileId(null);
             setOpenLinkedGroupId(null);
-            if (stepId === 'koma_tour_groups' || stepId === 'koma_tour_create') {
-              setKomaMainView('groups');
-            } else if (stepId === 'koma_tour_feed') {
+            if (stepId === 'koma_tour_groups' || stepId === 'koma_tour_create' || stepId === 'koma_tour_feed') {
               setKomaMainView('groups');
             }
           }}
@@ -627,8 +704,10 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
           }
           onCompleteStepAndNext={() => {
             setKomaTourCloseModalsSeq((s) => s + 1);
+            dispatchKomaMyProfileOpen(false);
             setQuickActionOpen(false);
             setInboxOpen(false);
+            setKomaNotifOpen(false);
             setMyEditOpen(false);
             setSearchTab(null);
             setActiveKthId(null);
@@ -639,6 +718,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
               closeAllOverlays({ excludeTags: ['tutorial-hud'] });
               setViralShareInput(null);
               setPendingConfirm(null);
+              setKomaTourStepIdx(0);
               setKomaTourActive(false);
               setKomaMainView('groups');
             } else {
@@ -651,8 +731,10 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
           }}
           onSkip={() => {
             closeAllOverlays({ excludeTags: ['tutorial-hud'] });
+            dispatchKomaMyProfileOpen(false);
             setQuickActionOpen(false);
             setInboxOpen(false);
+            setKomaNotifOpen(false);
             setMyEditOpen(false);
             setSearchTab(null);
             setActiveKthId(null);
@@ -661,6 +743,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
             setViralShareInput(null);
             setPendingConfirm(null);
             setKomaTourCloseModalsSeq((s) => s + 1);
+            setKomaTourStepIdx(0);
             setKomaTourActive(false);
           }}
         />

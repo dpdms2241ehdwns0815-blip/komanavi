@@ -149,3 +149,36 @@ test('tutorial step advance, prev, recovery, and completion preserve TutorialLiv
   // Timetable import recovery matches actual step id 'timetable_import'
   assert.match(timetableEvents, /stepId === 'timetable_import'/);
 });
+
+test('tablet nav rail exposes tutorial anchors, auto-expands KomaTomo submenu, and avoids render-time style reads', () => {
+  const rail = readFileSync(new URL('../../components/layout/TabletNavRail.tsx', import.meta.url), 'utf8');
+  const komaOverlays = readFileSync(new URL('../../components/koma/KomaTomoOverlays.tsx', import.meta.url), 'utf8');
+  const komaFilter = readFileSync(new URL('../../components/koma/KomaTomoFilterOverlay.tsx', import.meta.url), 'utf8');
+  const timetableEvents = readFileSync(new URL('../../components/timetable/useTimetableTutorialEvents.ts', import.meta.url), 'utf8');
+  const renderer = readFileSync(new URL('../../components/tutorial/TutorialStepRenderer.tsx', import.meta.url), 'utf8');
+  const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
+
+  assert.match(rail, /tutorial-komatomo-entry/);
+  assert.match(rail, /tutorial-koma-tab-groups/);
+  assert.match(rail, /tutorial-koma-tab-feed/);
+  assert.match(rail, /tutorial-koma-profile-btn/);
+  assert.match(rail, /stepId\.startsWith\('koma_tour_'\)/);
+
+  assert.match(komaOverlays, /dispatchKomaMyProfileOpen\(false\)/);
+  assert.match(komaOverlays, /setKomaTourStepIdx\(0\)/);
+  assert.match(komaFilter, /setKomaTourCloseModalsSeq/);
+
+  assert.match(timetableEvents, /TUT-DEMO-101/);
+  assert.doesNotMatch(renderer, /getComputedStyle\(document\.documentElement\)/);
+  assert.match(renderer, /isLeftRailTarget/);
+  assert.match(overlay, /safeAreaInsets/);
+
+  // Regression guards for stuck KomaTomo modals and phantom spotlight rings over dialogs
+  const komaChapter = readFileSync(new URL('../../components/KomaTomoChapter.tsx', import.meta.url), 'utf8');
+  const cvStart = komaChapter.indexOf('const communityValues = {');
+  assert.ok(cvStart >= 0, 'communityValues must exist in KomaTomoChapter.tsx');
+  assert.match(komaChapter.slice(cvStart), /\bkomaTourCloseModalsSeq\s*,/);
+  assert.match(overlay, /elementsFromPoint/);
+  assert.match(renderer, /phase === 'prompt' && box && placementReady && !hasMoreDialogueBeats/);
+  assert.match(renderer, /step\.subActions\.length > 1/);
+});

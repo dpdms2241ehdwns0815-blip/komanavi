@@ -8,7 +8,8 @@ import {
   requestAcJpUpgradeOtp,
 } from '@/lib/freshmanAdmission';
 import { OTP_LENGTH, OTP_RESEND_COOLDOWN_SEC, isValidAcademicEmail } from '@/lib/komanaviService';
-import { ModalPortal } from '@/components/ModalPortal';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { getExpandableSheetFrameClass, getExpandableSheetOverlayClass, useExpandableSheet } from '@/lib/useSwipeToClose';
 import { AppIcon } from '@/components/AppIcon';
 import { TurnstileWidget, isTurnstileConfigured } from '@/components/TurnstileWidget';
 import { useOverlayLock } from '@/lib/overlayNavigation';
@@ -66,6 +67,7 @@ export function AcJpUpgradeModal({
   onUpgraded,
 }: AcJpUpgradeModalProps) {
   useOverlayLock(open, onClose);
+  const sheet = useExpandableSheet({ onClose });
   const uniMeta = getSupportedUniversity(uni);
   const universityDomain = uniMeta?.domain ? `@${uniMeta.domain.replace(/^@/, '')}` : '@university.ac.jp';
 
@@ -141,34 +143,52 @@ export function AcJpUpgradeModal({
   return (
     <ModalPortal>
       <div
+        ref={sheet.overlayRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="acjp-upgrade-title"
-        className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center p-0 sm:p-4"
+        className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[95]')}
       >
-        <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
-        <div className="relative w-full max-w-md rounded-t-[var(--kn-radius-sheet)] sm:rounded-[var(--kn-radius-sheet)] bg-[var(--kn-bg)] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-[var(--kn-shadow-sheet)] space-y-4 anim-up">
-          <div className="flex items-start justify-between gap-2.5 min-w-0">
-            <div className="min-w-0 flex-1 space-y-1">
-              <h2 id="acjp-upgrade-title" className="text-[17px] font-bold tracking-[-0.02em] leading-[1.3] text-[var(--kn-text-primary)]">
-                大学メール（.ac.jp）本認証
-              </h2>
-              <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed break-words">
-                {reasonHint ||
-                  '本認証を完了しても、今の友だち・トーク・投稿・時間割はそのまま引き継がれます。'}
-              </p>
+        <div onClick={sheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+        <div
+          ref={sheet.sheetRef}
+          {...sheet.bodyHandlers}
+          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[72dvh] sm:max-w-md')} !bg-[var(--kn-bg)]`}
+        >
+          <div
+            ref={sheet.headerDragZoneRef}
+            {...sheet.headerHandlers}
+            className="px-5 pt-2.5 pb-3.5 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
+          >
+            <SheetGrabberBar grabberProps={sheet.grabberProps} isFullscreen={sheet.isFullscreen} />
+            <div className="flex items-start justify-between gap-2.5 min-w-0">
+              <div className="min-w-0 flex-1 space-y-1">
+                <h2 id="acjp-upgrade-title" className="text-[17px] font-bold tracking-[-0.02em] leading-[1.3] text-[var(--kn-text-primary)]">
+                  大学メール（.ac.jp）本認証
+                </h2>
+                <p className="text-[12px] text-[var(--kn-text-secondary)] leading-relaxed break-words">
+                  {reasonHint ||
+                    '本認証を完了しても、今の友だち・トーク・投稿・時間割はそのまま引き継がれます。'}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="閉じる"
+                onClick={sheet.animateClose}
+                className="w-9 h-9 -mr-1 flex items-center justify-center shrink-0 kn-press group"
+              >
+                <span className="w-8 h-8 rounded-full bg-[var(--kn-surface)] group-hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center transition-colors">
+                  <AppIcon name="close" className="w-4 h-4" />
+                </span>
+              </button>
             </div>
-            <button
-              type="button"
-              aria-label="閉じる"
-              onClick={onClose}
-              className="w-9 h-9 -mr-1 flex items-center justify-center shrink-0 kn-press group"
-            >
-              <span className="w-8 h-8 rounded-full bg-[var(--kn-surface)] group-hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center transition-colors">
-                <AppIcon name="close" className="w-4 h-4" />
-              </span>
-            </button>
           </div>
+          <div
+            ref={sheet.scrollRef}
+            className={`flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pt-4 space-y-4 ${
+              sheet.isFullscreen ? 'pb-5' : 'pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]'
+            }`}
+          >
 
           <div className="kn-section-card divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
             <div className="px-4 py-3 space-y-1.5">
@@ -248,6 +268,7 @@ export function AcJpUpgradeModal({
           >
             {confirming ? '本認証を完了しています...' : '本認証を完了して切り替える'}
           </button>
+          </div>
         </div>
       </div>
     </ModalPortal>

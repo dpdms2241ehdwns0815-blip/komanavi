@@ -246,7 +246,7 @@ export function CampusOpenChatList({
             />
           </div>
         ) : (
-          <div className="kn-recruit-list">
+          <div className="kn-recruit-list kn-koma-assemble">
             {visibleGroups.map(({ group: room, matchedTags }) => (
               <CampusGroupListItem
                 key={room.id}

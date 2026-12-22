@@ -81,7 +81,7 @@ export function BusTimeFollowModal({
         role="dialog"
         aria-modal="true"
         aria-label={`${draft.depTimeStr}発のバス毎日通知設定`}
-        className="absolute inset-0 z-[80] flex items-center justify-center p-4"
+        className="absolute inset-0 lg:left-[82px] xl:left-[238px] z-[80] flex items-center justify-center p-4"
       >
         <div onClick={onCancel} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div className="relative w-full max-w-[320px] bg-[var(--kn-surface)] rounded-[24px] p-5 space-y-4 shadow-[var(--kn-shadow-sheet)] anim-pop">

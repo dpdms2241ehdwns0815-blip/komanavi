@@ -212,21 +212,6 @@ export function KomaOnboardingWizard({
   onGatePhotoUpload,
   onCompletePhotoGate,
 }: KomaOnboardingWizardProps) {
-  const existingAvatarMatch =
-    gatePhotos.length === 1 && gatePhotos[0]?.customUrl?.startsWith('/assets/doodles/doodle_')
-      ? gatePhotos[0].customUrl
-      : null;
-  const [visualMode, setVisualMode] = useState<'photos' | 'avatar'>(() =>
-    existingAvatarMatch ? 'avatar' : 'photos'
-  );
-  const [selectedDoodleNo, setSelectedDoodleNo] = useState<string>(() => {
-    const m = existingAvatarMatch?.match(/doodle_(\d+)\.png/);
-    return m ? m[1] : '';
-  });
-  const [avatarCaption, setAvatarCaption] = useState<string>(() =>
-    existingAvatarMatch ? gatePhotos[0]?.caption ?? '' : ''
-  );
-
   const [customFocusOptions, setCustomFocusOptions] = useState<string[]>([]);
   const [customFocusDraft, setCustomFocusDraft] = useState('');
 
@@ -268,58 +253,19 @@ export function KomaOnboardingWizard({
     setCustomFocusDraft('');
   };
 
-  const selectCampusAvatar = (no: string, defaultCaption?: string) => {
-    setWizardError(null);
-    setSelectedDoodleNo(no);
-    const nextCap = (defaultCaption ?? avatarCaption).trim() || avatarCaption;
-    const url = `/assets/doodles/doodle_${no}.png`;
-    setGatePhotos([{ scene: 'campus_coffee', caption: nextCap, customUrl: url }]);
-  };
-
-  const updateAvatarCaption = (text: string) => {
-    setWizardError(null);
-    const trimmed = text.slice(0, 20);
-    setAvatarCaption(trimmed);
-    if (selectedDoodleNo) {
-      setGatePhotos([
-        {
-          scene: 'campus_coffee',
-          caption: trimmed,
-          customUrl: `/assets/doodles/doodle_${selectedDoodleNo}.png`,
-        },
-      ]);
-    }
-  };
-
   const realPhotos = gatePhotos.filter(
     (p) => Boolean(p.customUrl) && !p.customUrl?.startsWith('/assets/doodles/doodle_')
   );
 
-  const step1Ready =
-    visualMode === 'avatar'
-      ? Boolean(selectedDoodleNo)
-      : realPhotos.length >= 2;
-  void step1Ready;
-
   const [manualArchipelagoId, setManualArchipelagoId] = useState<string | null>(null);
   const stepValidationError = (step: KomaWizardStepNum): string | null => {
     if (step === 1) {
-      if (visualMode === 'avatar') {
-        if (!selectedDoodleNo) return 'キャンパスアバターから1つ選択してください';
-        if (avatarCaption.trim()) {
-          const capCheck = detectCommunitySafetyViolation(avatarCaption);
-          if (!capCheck.ok && capCheck.severity === 'block') {
-            return capCheck.message || 'ひとことに不適切な表現が含まれています';
-          }
-        }
-      } else {
-        if (realPhotos.length < 1) return `写真を1枚以上登録してください（現在 ${realPhotos.length}枚）`;
-        for (let i = 0; i < realPhotos.length; i++) {
-          if (!realPhotos[i].caption.trim()) continue;
-          const capCheck = detectCommunitySafetyViolation(realPhotos[i].caption);
-          if (!capCheck.ok && capCheck.severity === 'block') {
-            return capCheck.message || `写真${i + 1}枚目の一言に利用規約違反の表現が含まれています`;
-          }
+      if (realPhotos.length < 1) return `写真を1枚以上登録してください（現在 ${realPhotos.length}枚）`;
+      for (let i = 0; i < realPhotos.length; i++) {
+        if (!realPhotos[i].caption.trim()) continue;
+        const capCheck = detectCommunitySafetyViolation(realPhotos[i].caption);
+        if (!capCheck.ok && capCheck.severity === 'block') {
+          return capCheck.message || `写真${i + 1}枚目の一言に利用規約違反の表現が含まれています`;
         }
       }
     } else if (step === 2) {
@@ -349,7 +295,7 @@ export function KomaOnboardingWizard({
       setWizardError(err);
       return;
     }
-    if (wizardStep === 1 && visualMode === 'photos') {
+    if (wizardStep === 1) {
       const seen: string[] = [];
       for (let i = 0; i < realPhotos.length; i++) {
         const u = realPhotos[i]?.customUrl;
@@ -371,46 +317,72 @@ export function KomaOnboardingWizard({
       data-koma-chapter={KOMA_ONBOARDING_CHAPTER_MAP[wizardStep]}
       className="koma-wizard flex-1 h-full min-h-0 flex flex-col overflow-hidden bg-[var(--kn-surface)] text-[var(--kn-text-primary)]"
     >
-      <header className="shrink-0 glass-bar min-h-[48px] px-4 pt-2.5 pb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          {wizardStep > 1 && (
-            <button
-              type="button"
-              onClick={() => {
-                setWizardError(null);
-                setWizardStep((s) => (s > 1 ? ((s - 1) as KomaWizardStepNum) : 1));
-              }}
-              aria-label="戻る"
-              className="w-8 h-8 -ml-1.5 rounded-full flex items-center justify-center text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] transition-colors smooth-tap shrink-0"
-            >
-              <AppIcon name="chevronLeft" className="w-5 h-5" />
-            </button>
-          )}
-          <h1 className="kn-h2 whitespace-nowrap">
-            コマ友 初期登録
-          </h1>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="font-num text-[12px] font-semibold text-[var(--kn-text-secondary)] tracking-wide">
-            {wizardStep} / {TOTAL_WIZARD_STEPS}
-          </span>
+      <header className="shrink-0 glass-bar min-h-[52px] px-4 md:px-6 pt-3 pb-2 flex items-center justify-between gap-2 bg-[#FFFFFF]">
+        <div className="mx-auto w-full max-w-[680px] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {wizardStep > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setWizardError(null);
+                  setWizardStep((s) => (s > 1 ? ((s - 1) as KomaWizardStepNum) : 1));
+                }}
+                aria-label="戻る"
+                className="w-9 h-9 -ml-2 rounded-full flex items-center justify-center text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)] transition-colors kn-press smooth-tap shrink-0"
+              >
+                <AppIcon name="chevronLeft" className="w-5 h-5" />
+              </button>
+            )}
+            <h1 className="kn-h2 whitespace-nowrap">
+              コマ友 初期登録
+            </h1>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="font-num px-2.5 py-1 rounded-full bg-[#EBF4FF] text-[var(--kn-brand)] text-[11.5px] font-bold tracking-wide">
+              {wizardStep} / {TOTAL_WIZARD_STEPS}
+            </span>
+          </div>
         </div>
       </header>
 
-      <div className="shrink-0 px-4 pt-0.5 pb-2 bg-[var(--kn-surface)]">
-        <div className="grid grid-cols-5 gap-1.5">
-          {Array.from({ length: TOTAL_WIZARD_STEPS }, (_, idx) => {
-            const stepNum = idx + 1;
-            const active = stepNum <= wizardStep;
-            return (
-              <div
-                key={stepNum}
-                className={`h-[3px] rounded-full transition-colors duration-300 ${
-                  active ? 'bg-[var(--kn-brand)]' : 'bg-[var(--kn-surface-subtle)]'
-                }`}
-              />
-            );
-          })}
+      <div className="shrink-0 px-4 md:px-6 pt-1 pb-2.5 bg-[#FFFFFF]">
+        <div className="mx-auto w-full max-w-[680px] space-y-2">
+          <div className="grid grid-cols-5 gap-1.5">
+            {Array.from({ length: TOTAL_WIZARD_STEPS }, (_, idx) => {
+              const stepNum = idx + 1;
+              const active = stepNum <= wizardStep;
+              const current = stepNum === wizardStep;
+              return (
+                <div
+                  key={stepNum}
+                  className={`h-[4px] rounded-full transition-[background-color,transform] duration-300 ${
+                    active ? 'bg-[var(--kn-brand)]' : 'bg-[#EEF1F5]'
+                  } ${current ? 'scale-y-110' : ''}`}
+                />
+              );
+            })}
+          </div>
+          <div className="hidden md:grid grid-cols-5 gap-1.5 text-center">
+            {(['画像', '基本情報', 'スタイル', '出身地', '興味'] as const).map((label, idx) => {
+              const stepNum = idx + 1;
+              const current = stepNum === wizardStep;
+              const done = stepNum < wizardStep;
+              return (
+                <span
+                  key={label}
+                  className={`text-[11px] font-semibold transition-colors ${
+                    current
+                      ? 'text-[var(--kn-brand)] font-bold'
+                      : done
+                        ? 'text-[var(--kn-text-primary)]'
+                        : 'text-[var(--kn-text-muted)]'
+                  }`}
+                >
+                  {done ? '✓ ' : ''}{label}
+                </span>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -431,14 +403,7 @@ export function KomaOnboardingWizard({
         setDraftSpecs={setDraftSpecs}
         setPrefRegion={setPrefRegion}
         onBirthplaceManualSelect={onBirthplaceManualSelect}
-        existingAvatarMatch={existingAvatarMatch}
-        visualMode={visualMode}
-        setVisualMode={setVisualMode}
         realPhotos={realPhotos}
-        selectedDoodleNo={selectedDoodleNo}
-        avatarCaption={avatarCaption}
-        updateAvatarCaption={updateAvatarCaption}
-        selectCampusAvatar={selectCampusAvatar}
         universityLifeStyles={UNIVERSITY_LIFE_STYLES}
         archipelagoAreas={JAPAN_ARCHIPELAGO_AREAS}
         manualArchipelagoId={manualArchipelagoId}
@@ -451,44 +416,46 @@ export function KomaOnboardingWizard({
         handleAddCustomFocus={handleAddCustomFocus}
       />
 
-      <div className="shrink-0 px-4 pt-2 pb-4 bg-[var(--kn-surface)] space-y-2">
-        {wizardError && (
-          <p role="alert" className="px-1 text-[#D22030] text-[12px] font-semibold anim-fade">
-            {wizardError}
-          </p>
-        )}
-        {wizardStep < TOTAL_WIZARD_STEPS ? (
-          <button
-            type="button"
-            onClick={() => void handleNextWizardStep()}
-            className={`w-full h-12 rounded-[var(--kn-radius-md)] text-[14px] font-bold transition-colors smooth-tap ${
-              currentStepCanAdvance
-                ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
-                : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
-            }`}
-          >
-            次へ
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              const err = stepValidationError(5);
-              if (err) {
-                setWizardError(err);
-                return;
-              }
-              onCompletePhotoGate();
-            }}
-            className={`w-full h-12 rounded-[var(--kn-radius-md)] text-[14px] font-bold transition-colors smooth-tap ${
-              currentStepCanAdvance
-                ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
-                : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
-            }`}
-          >
-            コマ友をはじめる
-          </button>
-        )}
+      <div className="shrink-0 px-4 md:px-6 pt-2.5 pb-4 bg-[#FFFFFF] border-t border-[#F2F4F6]">
+        <div className="mx-auto w-full max-w-[680px] space-y-2">
+          {wizardError && (
+            <p role="alert" className="px-3 py-2 rounded-[12px] bg-[#FFF1F2] text-[#D22030] text-[12px] font-semibold anim-fade">
+              {wizardError}
+            </p>
+          )}
+          {wizardStep < TOTAL_WIZARD_STEPS ? (
+            <button
+              type="button"
+              onClick={() => void handleNextWizardStep()}
+              className={`w-full h-12 rounded-[16px] text-[14.5px] font-bold transition-[transform,background-color,color,box-shadow] duration-200 kn-press smooth-tap ${
+                currentStepCanAdvance
+                  ? 'kn-tablet-aurora-sheen bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] shadow-[0_6px_18px_rgba(49,130,246,0.28)]'
+                  : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
+              }`}
+            >
+              次へ
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                const err = stepValidationError(5);
+                if (err) {
+                  setWizardError(err);
+                  return;
+                }
+                onCompletePhotoGate();
+              }}
+              className={`w-full h-12 rounded-[16px] text-[14.5px] font-bold transition-[transform,background-color,color,box-shadow] duration-200 kn-press smooth-tap ${
+                currentStepCanAdvance
+                  ? 'kn-tablet-aurora-sheen bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] shadow-[0_6px_18px_rgba(49,130,246,0.32)]'
+                  : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
+              }`}
+            >
+              コマ友をはじめる
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

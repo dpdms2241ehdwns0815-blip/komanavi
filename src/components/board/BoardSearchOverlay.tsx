@@ -17,7 +17,13 @@ type BoardSearchOverlayValues = {
   [key: string]: any;
 };
 
-export function BoardSearchOverlay({ values }: { values: BoardSearchOverlayValues }) {
+export function BoardSearchOverlay({
+  values,
+  inline = false,
+}: {
+  values: BoardSearchOverlayValues;
+  inline?: boolean;
+}) {
   const {
     activeBoardMeta,
     activeBoardRoom,
@@ -58,24 +64,30 @@ export function BoardSearchOverlay({ values }: { values: BoardSearchOverlayValue
   return (
     <>
     {/* Dedicated Board Room Overlay (DCInside + Everytime Anonymity System) */}
-      {activeBoardRoom && (
-        <ModalPortal>
+      {activeBoardRoom && (() => {
+        const roomContent = (
           <div
-            ref={roomPull.containerRef}
-            {...roomPull.handlers}
-            className="absolute inset-0 z-40 bg-[var(--kn-bg)] flex flex-col overflow-hidden anim-slide"
+            ref={inline ? undefined : roomPull.containerRef}
+            {...(inline ? {} : roomPull.handlers)}
+            className={
+              inline
+                ? 'relative flex-1 min-h-0 h-full bg-[var(--kn-bg)] flex flex-col overflow-hidden kn-tablet-detail-enter'
+                : 'absolute inset-0 lg:left-auto lg:inset-y-3 lg:right-3 lg:w-[min(820px,calc(100%-24px))] lg:rounded-[24px] bg-[var(--kn-bg)] lg:border lg:border-[#E5EAF2] lg:shadow-[0_20px_52px_rgba(25,31,40,0.12)] flex flex-col overflow-hidden anim-slide lg:animate-none kn-tablet-drawer-right-in'
+            }
           >
-            <PullToRefreshIndicator
-              indicatorRef={roomPull.indicatorRef}
-              pullPx={roomPull.pullPx}
-              refreshing={roomPull.refreshing}
-              armed={roomPull.armed}
-              safeTop
-            />
+            {!inline && (
+              <PullToRefreshIndicator
+                indicatorRef={roomPull.indicatorRef}
+                pullPx={roomPull.pullPx}
+                refreshing={roomPull.refreshing}
+                armed={roomPull.armed}
+                safeTop
+              />
+            )}
             <div
-              ref={roomPull.contentRef}
-              style={roomPull.contentStyle}
-              className={`relative z-10 flex-1 min-h-0 flex flex-col ${roomPull.contentClassName}`}
+              ref={inline ? undefined : roomPull.contentRef}
+              style={inline ? undefined : roomPull.contentStyle}
+              className={`relative z-10 flex-1 min-h-0 flex flex-col ${inline ? '' : roomPull.contentClassName}`}
             >
             <header className="glass-bar min-h-[52px] px-4 py-2.5 border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
@@ -360,8 +372,21 @@ export function BoardSearchOverlay({ values }: { values: BoardSearchOverlayValue
             </div>
             </div>
           </div>
-        </ModalPortal>
-      )}
+        );
+        if (inline) return roomContent;
+        return (
+          <ModalPortal>
+            <div className="absolute inset-0 lg:left-[82px] xl:left-[238px] z-40 overflow-hidden">
+              <div
+                aria-hidden="true"
+                onClick={() => setActiveBoardRoom(null)}
+                className="hidden lg:block kn-tablet-scrim-in absolute inset-0 bg-[#191F28]/15"
+              />
+              {roomContent}
+            </div>
+          </ModalPortal>
+        );
+      })()}
     </>
   );
 }

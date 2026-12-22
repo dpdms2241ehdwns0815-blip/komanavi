@@ -9,8 +9,7 @@
   --guide-detail-size: 0.9375rem;
   --guide-body-leading: 1.85;
   min-inline-size: 0;
-  max-inline-size: 44rem;
-  margin-inline: auto;
+  inline-size: 100%;
   color: var(--kn-text-primary);
   overflow-wrap: anywhere;
   line-break: strict;

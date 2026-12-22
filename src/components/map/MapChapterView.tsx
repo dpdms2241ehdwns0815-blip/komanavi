@@ -146,10 +146,11 @@ export function MapChapterView({
 }: MapChapterViewProps) {
   return (
     <div
-      className={`h-full w-full max-w-full overflow-x-hidden flex flex-col ${
+      className={`h-full w-full max-w-full overflow-x-hidden flex flex-col lg:flex-row ${
         mapEngine === 'google-native' ? 'bg-transparent' : 'bg-[var(--kn-surface)]'
       }`}
     >
+      <div className="w-full shrink-0 flex flex-col bg-[var(--kn-surface)] lg:w-[360px] lg:h-full lg:shrink-0 lg:border-r lg:border-[var(--kn-border-subtle)] lg:overflow-y-auto lg:no-scrollbar">
       <header
         data-allow-chapter-swipe="true"
         style={{ touchAction: 'pan-y' }}
@@ -320,6 +321,65 @@ export function MapChapterView({
         </button>
       )}
 
+      {/* Tablet Landscape Sidebar: Campus pins / nearby spots list */}
+      <div className="hidden lg:flex lg:flex-col lg:flex-1 lg:min-h-0 px-4 py-3.5 gap-2.5 bg-[var(--kn-bg)]">
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <span className="text-[13px] font-bold tracking-[-0.015em] text-[var(--kn-text-primary)]">
+            周辺のピン・スポット
+          </span>
+          <span className="font-num text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)]">
+            {visiblePins.length}件
+          </span>
+        </div>
+        {visiblePins.length === 0 ? (
+          <div className="rounded-[18px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] py-8 px-4 text-center text-[12px] font-medium text-[var(--kn-text-secondary)]">
+            このエリアに表示できるピンはありません
+          </div>
+        ) : (
+          <div className="kn-tablet-panel-stagger space-y-2">
+            {visiblePins.map((pin) => {
+              const isSelected = activePin?.id === pin.id;
+              return (
+                <button
+                  key={pin.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedMapPoint(null);
+                    setSelectedPinId(pin.id);
+                  }}
+                  className={`kn-tablet-card-hover w-full text-left px-3.5 py-3 rounded-[16px] border flex items-center gap-3 kn-press ${
+                    isSelected
+                      ? 'bg-[#EBF4FF] border-[var(--kn-brand)] text-[var(--kn-text-primary)]'
+                      : 'bg-[var(--kn-surface)] border-[var(--kn-border-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
+                  }`}
+                >
+                  <span
+                    className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 ${
+                      isSelected
+                        ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                        : 'bg-[var(--kn-bg)] text-[var(--kn-text-secondary)]'
+                    }`}
+                  >
+                    <AppIcon name="pinOutline" className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13px] font-bold truncate">{pin.name}</div>
+                    {(pin.zoneLabel || pin.sub) && (
+                      <p className="text-[12px] text-[var(--kn-text-secondary)] truncate mt-0.5">
+                        {[pin.zoneLabel, pin.sub].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
+                  </div>
+                  <AppIcon name="chevronRight" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      </div>
+
+      <div className="relative flex-1 min-w-0 min-h-0 flex flex-col">
       <MapCanvas
         {...{
           props, cInfo, outerCircle, mapEngine, configuredProvider, mapAdapterRef,
@@ -334,6 +394,7 @@ export function MapChapterView({
           timedShareActive, timedStatus, timedTickNow, setTimedControlOpen, setMapEngine,
         }}
       />
+      </div>
 
       <MapChapterTransitSheet
         stationModalOpen={stationModalOpen}

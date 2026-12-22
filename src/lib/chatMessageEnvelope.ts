@@ -48,7 +48,7 @@ export function buildChatSystemEventText(
       return extra || `${actor}さんの権限が変更されました。`;
     case 'kick':
       return extra === 'dm'
-        ? `${actor}さんがマネージャーにより退出しました。`
+        ? `${actor}さんがトークから退出しました。`
         : `${actor}さんがグループ管理により退出しました。`;
     case 'approve':
       return `${actor}さんの参加申請が承認されました！`;

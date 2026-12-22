@@ -73,6 +73,97 @@ export function StarConnectSvg({ filled = false, className = 'w-3.5 h-3.5' }: { 
   );
 }
 
+export interface GroupMemberProfileHint {
+  id: string;
+  name: string;
+  avatarUrl?: string | null;
+  doodleIdx?: number;
+  campusMeta?: string;
+  intro?: string;
+  role?: 'manager' | 'sub_manager' | 'member';
+  isSelf?: boolean;
+  groupTitle?: string;
+}
+
+export function parseCampusMetaParts(campusMeta?: string): { faculty?: string; yearNum?: number; yearLabel?: string } {
+  const clean = (campusMeta ?? '')
+    .replace(/^(?:マネージャー|副マネージャー|管理者)\s*[·・]\s*/, '')
+    .trim();
+  if (!clean || clean === '自分' || clean === '在学生') return {};
+  const tokens = clean.split(/\s*[·・/\s]+\s*/).filter(Boolean);
+  let faculty: string | undefined;
+  let yearNum: number | undefined;
+  let yearLabel: string | undefined;
+  for (const token of tokens) {
+    const yearMatch = token.match(/^([1-6])(?:年|年生|回生)$/);
+    if (yearMatch) {
+      yearNum = Number(yearMatch[1]);
+      yearLabel = token;
+      continue;
+    }
+    if (/^(?:院生|修士|博士|M[12]|D[1-3])$/i.test(token)) {
+      yearLabel = token;
+      continue;
+    }
+    if (!faculty && token !== '自分' && token !== '在学生') {
+      faculty = token;
+    }
+  }
+  return { faculty, yearNum, yearLabel };
+}
+
+export function buildGroupMemberKomaProfile(
+  hint: GroupMemberProfileHint,
+  base?: KomaProfile | null,
+): KomaProfile {
+  const parsed = parseCampusMetaParts(hint.campusMeta);
+  const avatarUrl = base?.avatarUrl ?? hint.avatarUrl ?? null;
+  if (base) {
+    return {
+      ...base,
+      avatarUrl,
+      doodleIdx: typeof base.doodleIdx === 'number' ? base.doodleIdx : (hint.doodleIdx ?? 0),
+      faculty: base.faculty || parsed.faculty,
+      yearNum: base.yearNum ?? parsed.yearNum,
+      specs: {
+        ...base.specs,
+        bio: base.specs.bio?.trim() ? base.specs.bio : (hint.intro?.trim() ?? ''),
+      },
+    };
+  }
+  const subParts = [parsed.faculty, parsed.yearLabel].filter(Boolean);
+  const cleanSub = subParts.length > 0
+    ? subParts.join(' · ')
+    : (hint.campusMeta?.trim() && hint.campusMeta.trim() !== '自分' ? hint.campusMeta.trim() : 'キャンパスメンバー');
+  return {
+    id: hint.id,
+    name: hint.name,
+    avatarUrl,
+    ageOrYear: parsed.yearLabel ?? '在学生',
+    sub: cleanSub,
+    faculty: parsed.faculty,
+    yearNum: parsed.yearNum,
+    showFaculty: Boolean(parsed.faculty),
+    showGrade: Boolean(parsed.yearNum),
+    doodleIdx: hint.doodleIdx ?? 0,
+    liked: false,
+    matched: true,
+    promotedToMap: false,
+    freeMatch: [],
+    konomiCards: [],
+    specs: {
+      age: '',
+      birthplace: '',
+      mbti: '',
+      holiday: '',
+      meetPref: '',
+      bio: hint.intro?.trim() ?? '',
+    },
+    photos: avatarUrl ? [{ scene: 'campus_coffee', caption: '', customUrl: avatarUrl }] : [],
+    qa: [],
+  };
+}
+
 export {
   KNOWN_KOMA_DOODLE_MAP,
   resolveKomaMemberAvatar,

@@ -39,7 +39,12 @@ import {
 } from '@/hooks/useTimedLocationShareController';
 import { isDemoMapPinId } from '@/data/seed';
 import { showAppToast } from '@/lib/appToast';
-import { getVisibleCampusPins } from '@/lib/chatMapPins';
+import {
+  CHAT_MAP_PIN_FOCUS_EVENT,
+  consumePendingChatMapPinFocus,
+  getVisibleCampusPins,
+  peekPendingChatMapPinFocus,
+} from '@/lib/chatMapPins';
 import { IS_DEMO_SEED_ENABLED, shouldPreserveQaDemoData } from '@/data/seedCore';
 import type { SelectedMapPoint } from '@/components/map/MapCanvas';
 import { MapChapterView } from '@/components/map/MapChapterView';
@@ -393,10 +398,39 @@ function MapChapterInner(props: MapChapterProps) {
 
   const mapAdapterRef = useRef<CampusMapAdapterHandle | null>(null);
 
-  const visiblePins = cInfo?.pins ?? [];
+  const visiblePins = useMemo(() => cInfo?.pins ?? [], [cInfo]);
   const activePin = selectedPinId
     ? visiblePins.find((pin) => pin.id === selectedPinId) ?? null
     : null;
+
+  const isMapChapterActive = props.isActive !== false;
+  const selectCampus = props.onSelectCampus;
+  const [focusSignal, setFocusSignal] = useState(0);
+  useEffect(() => {
+    const onFocusPin = () => setFocusSignal((v) => v + 1);
+    window.addEventListener(CHAT_MAP_PIN_FOCUS_EVENT, onFocusPin);
+    return () => window.removeEventListener(CHAT_MAP_PIN_FOCUS_EVENT, onFocusPin);
+  }, []);
+
+  useEffect(() => {
+    if (!isMapChapterActive) return;
+    const pending = peekPendingChatMapPinFocus();
+    if (!pending) return;
+    if (pending.campus && pending.campus !== activeKey && mergedCampusData[pending.campus]) {
+      selectCampus(pending.campus);
+      return;
+    }
+    const found = visiblePins.find((pin) => pin.id === pending.pinId);
+    if (!found) return;
+    consumePendingChatMapPinFocus(found.id);
+    setSelectedMapPoint(null);
+    setSelectedPinId(found.id);
+    mapAdapterRef.current?.panTo(found.lat, found.lng);
+    const retryTimer = window.setTimeout(() => {
+      mapAdapterRef.current?.panTo(found.lat, found.lng);
+    }, 350);
+    return () => window.clearTimeout(retryTimer);
+  }, [activeKey, focusSignal, isMapChapterActive, mergedCampusData, selectCampus, visiblePins]);
 
   const radiusLabel = formatRadiusLabel(props.radiusMeters);
 

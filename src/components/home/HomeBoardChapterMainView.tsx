@@ -165,6 +165,7 @@ export function HomeBoardChapterMainView({
         ref={homeScrollRef}
         className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar pb-4"
       >
+      <div className="w-full min-w-0 md:max-w-[760px] md:mx-auto lg:max-w-none lg:mx-0">
       {props.accountRoleMode === 'obog' && (
         <div className="mx-3.5 mt-2 px-4 py-2.5 kn-section-card flex items-center justify-between gap-2 text-[12px]">
           <span className="font-bold text-[var(--kn-text-primary)] inline-flex items-center gap-1.5">
@@ -321,6 +322,7 @@ export function HomeBoardChapterMainView({
       </div>
 
       <HomeBoardFeedSection {...feedProps} />
+      </div>
       </div>
     </>
   );

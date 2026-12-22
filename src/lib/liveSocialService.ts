@@ -180,6 +180,14 @@ export async function syncKomaPhotosToStorage(
       try {
         const parsed = parseDataUrlToBlob(photo.customUrl);
         if (!parsed) return photo;
+        const mod = await moderatePublicImageUpload({
+          purpose: 'avatar',
+          blob: parsed.blob,
+          contentType: parsed.blob.type,
+        });
+        if (!mod.ok) {
+          throw new Error(mod.error || NSFW_BLOCKED_MESSAGE_JA);
+        }
         const objectPath = `${userId}/koma_${Date.now()}_${idx}.${parsed.ext}`;
         const { error: uploadErr } = await client.storage
           .from(KOMA_PHOTO_BUCKET)
@@ -188,7 +196,10 @@ export async function syncKomaPhotosToStorage(
         const { data } = client.storage.from(KOMA_PHOTO_BUCKET).getPublicUrl(objectPath);
         if (!data?.publicUrl) return photo;
         return { ...photo, customUrl: data.publicUrl };
-      } catch {
+      } catch (err) {
+        if (err instanceof Error && err.message && err.message !== 'Failed to fetch') {
+          throw err;
+        }
         return photo;
       }
     })
@@ -211,7 +222,7 @@ export async function upsertLiveKomaProfile(
     return { ok: false };
   }
   try {
-    const cleanPhotos = profile.photos.slice(0, 5).map((photo) => ({
+    const cleanPhotos = profile.photos.slice(0, 3).map((photo) => ({
       scene: photo.scene,
       caption: (photo.caption ?? '').trim().slice(0, 20),
       ...(photo.customUrl ? { customUrl: photo.customUrl } : {}),
@@ -373,7 +384,7 @@ export async function uploadImageToBucket(
       storageBucket: bucket,
       storagePath: objectPath,
     });
-    if (mod.isNsfw) {
+    if (!mod.ok) {
       await supabase.storage.from(bucket).remove([objectPath]).catch(() => {});
       return null;
     }

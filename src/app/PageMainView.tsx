@@ -110,7 +110,7 @@ function usePageViewBindings() {
       migrationConflict
   );
 
-  const { isTabletLandscape } = useViewportMode();
+  const { isTablet } = useViewportMode();
   const {
     viewportRef,
     trackRef,
@@ -123,7 +123,7 @@ function usePageViewBindings() {
     setActiveChapter,
     tutorialLiveRef,
     reloadLocalReadPreferences,
-    overlayBlocked: overlayBlocked || isTabletLandscape,
+    overlayBlocked: overlayBlocked || isTablet,
   });
 
   const qrHandledNamesRef = useRef<Set<string>>(new Set());
@@ -601,6 +601,8 @@ function usePageViewBindings() {
     setKomaProfiles,
     setKomaThreads,
     setNickname,
+    setDoodleIdx,
+    setCustomPhotoUrl,
     setDailyLikesUsed,
     setPurchasedLikes,
     setMyKonomiCards,

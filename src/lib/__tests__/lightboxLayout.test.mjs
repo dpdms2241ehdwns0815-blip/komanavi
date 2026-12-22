@@ -90,3 +90,44 @@ test('All 5 lightbox surfaces route through the unified PhotoLightbox component'
     'MyPageOverlay must not maintain a duplicate inline ZoomablePhotoStage lightbox'
   );
 });
+
+test('PhotoLightbox toggles chrome on tap in all modes, supports swipe carousel animation, and profile view omits マイフォト chips', () => {
+  const lightboxSrc = readRepoFile('src/components/PhotoLightbox.tsx');
+  const zoomSrc = readRepoFile('src/hooks/usePhotoZoom.ts');
+  const feedProfileSrc = readRepoFile('src/components/koma/InstagramFeedSearchOverlay.tsx');
+  const profileEditSrc = readRepoFile('src/components/koma/KomaTomoProfileOverlay.tsx');
+  const profileEditorSrc = readRepoFile('src/components/koma/useKomaTomoProfileEditor.ts');
+
+  assert.equal(
+    lightboxSrc.includes("if (chromeMode !== 'floating') return;"),
+    false,
+    'PhotoLightbox tap-to-toggle info must work in bar mode as well as floating mode'
+  );
+  assert.ok(
+    lightboxSrc.includes('setChromeVisible((v) => !v)') &&
+      lightboxSrc.includes('kn-photo-viewer-header absolute inset-x-0 top-0') &&
+      lightboxSrc.includes('kn-photo-viewer-footer absolute inset-x-0 bottom-0'),
+    'PhotoLightbox bar mode must float header/footer overlays that smoothly hide on tap'
+  );
+  assert.ok(
+    lightboxSrc.includes('translate3d(calc(-100% - 16px), 0, 0)') &&
+      lightboxSrc.includes('translate3d(calc(100% + 16px), 0, 0)') &&
+      zoomSrc.includes('velocityX > 0.32'),
+    'PhotoLightbox and usePhotoZoom must support smooth 3-slot swipe transitions with flick velocity'
+  );
+  assert.equal(
+    feedProfileSrc.includes('photoCaptions'),
+    false,
+    'Profile card must not render マイフォト camera caption chips'
+  );
+  assert.equal(
+    profileEditorSrc.includes("caption: 'マイフォト'"),
+    false,
+    'Uploading a profile photo must not auto-populate dummy マイフォト captions'
+  );
+  assert.ok(
+    profileEditSrc.includes('min-h-[26px] px-2.5 py-1 rounded-full bg-[var(--kn-brand)]') &&
+      profileEditSrc.includes('代表にする'),
+    'Profile photo editor must render properly sized 代表 / 代表にする pills'
+  );
+});

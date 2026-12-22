@@ -180,7 +180,7 @@ export function TutorialOverlay({
     <ModalPortal>
       <div className="absolute inset-0 z-50 flex items-center justify-center p-4" data-tutorial-hud="true">
         <div onClick={() => popOut(onFinish, { lockKey: 'intro:close' })} className={`absolute inset-0 bg-[#191F28]/45 ${exiting ? 'tutorial-mask-leave' : 'anim-fade'}`} />
-        <div onAnimationEnd={onAnimationEnd} className={`relative w-full max-w-[390px] bg-[var(--kn-surface)] rounded-3xl border border-[var(--kn-border-subtle)] p-5 shadow-[var(--kn-shadow-sheet)] max-h-[88dvh] overflow-y-auto no-scrollbar ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}>
+        <div onAnimationEnd={onAnimationEnd} className={`relative w-full max-w-[390px] md:max-w-[440px] bg-[var(--kn-surface)] rounded-3xl border border-[var(--kn-border-subtle)] p-5 shadow-[var(--kn-shadow-sheet)] max-h-[88dvh] overflow-y-auto no-scrollbar ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}>
           <div className="flex items-center justify-between">
             <span className="crayon-yellow-badge font-num px-2.5 py-0.5 kn-tag">
               {isGuest ? 'ゲスト向けガイド' : '使い方ガイド'} · 全{stepList.length}ステップ
@@ -305,6 +305,7 @@ export function TutorialLiveCoachHud({
   const boxRef = useRef<SpotlightBox | null>(null);
   boxRef.current = box;
   const [shellHeight, setShellHeight] = useState(0);
+  const [safeAreaInsets, setSafeAreaInsets] = useState({ top: 0, bottom: 0 });
   const [hudMeasuredH, setHudMeasuredH] = useState(184);
   const hudCardRef = useRef<HTMLDivElement | null>(null);
   const [placementReady, setPlacementReady] = useState(false);
@@ -439,6 +440,10 @@ export function TutorialLiveCoachHud({
       const shellW = shell.clientWidth;
       const shellH = shell.clientHeight;
       setShellHeight((prev) => (prev === shellH ? prev : shellH));
+      const rootStyle = getComputedStyle(document.documentElement);
+      const nextSat = Number.parseFloat(rootStyle.getPropertyValue('--sat') || '0') || 0;
+      const nextSab = Number.parseFloat(rootStyle.getPropertyValue('--sab') || '0') || 0;
+      setSafeAreaInsets((prev) => (prev.top === nextSat && prev.bottom === nextSab ? prev : { top: nextSat, bottom: nextSab }));
       const modalRoot = document.getElementById('komanavi-modal-root');
       const candidates = Array.from(shell.querySelectorAll<HTMLElement>(selector)).filter((element) => {
         const rect = element.getBoundingClientRect();
@@ -455,7 +460,7 @@ export function TutorialLiveCoachHud({
         if (!missingStartedAt) missingStartedAt = performance.now();
         const missingElapsed = performance.now() - missingStartedAt;
         if (
-          missingElapsed >= 850 &&
+          missingElapsed >= 750 &&
           step.needsRecovery &&
           onRecoverRef.current &&
           autoRecoveredKeyRef.current !== stepTargetKey
@@ -463,7 +468,40 @@ export function TutorialLiveCoachHud({
           autoRecoveredKeyRef.current = stepTargetKey;
           onRecoverRef.current(step.id, activeTargetId);
         }
-        if (missingElapsed < 1650) {
+        if (missingElapsed < 1850) {
+          scheduleMeasure();
+          return;
+        }
+        setBox(null);
+        setPlacementReady(true);
+        return;
+      }
+      const probeRect = target.getBoundingClientRect();
+      const probeX = Math.max(origin.left + 2, Math.min(origin.right - 2, probeRect.left + probeRect.width / 2));
+      const probeY = Math.max(origin.top + 2, Math.min(origin.bottom - 2, probeRect.top + probeRect.height / 2));
+      const stack = typeof document.elementsFromPoint === 'function'
+        ? document.elementsFromPoint(probeX, probeY)
+        : [];
+      const topNonHud = stack.find(
+        (el) => !el.closest('#komanavi-tutorial-layer') && !el.closest('[data-tutorial-hud="true"]')
+      );
+      const blockingModal =
+        topNonHud && !target.contains(topNonHud) && !topNonHud.contains(target)
+          ? topNonHud.closest('[role="dialog"], [data-editor], [data-chat-drawer], .kn-overlay-scrim, .ocr-dialog-scrim')
+          : null;
+      if (blockingModal && !blockingModal.contains(target)) {
+        if (!missingStartedAt) missingStartedAt = performance.now();
+        const blockedElapsed = performance.now() - missingStartedAt;
+        if (
+          blockedElapsed >= 280 &&
+          step.needsRecovery &&
+          onRecoverRef.current &&
+          autoRecoveredKeyRef.current !== stepTargetKey
+        ) {
+          autoRecoveredKeyRef.current = stepTargetKey;
+          onRecoverRef.current(step.id, activeTargetId);
+        }
+        if (blockedElapsed < 1400) {
           scheduleMeasure();
           return;
         }
@@ -556,7 +594,7 @@ export function TutorialLiveCoachHud({
       }
       if (entranceAnimating) {
         if (!animStartedAt) animStartedAt = performance.now();
-        if (performance.now() - animStartedAt < 260) {
+        if (performance.now() - animStartedAt < 450) {
           stableFrames = 0;
           scheduleMeasure();
           return;
@@ -619,7 +657,7 @@ export function TutorialLiveCoachHud({
       } else {
         stableFrames = 0;
         if (!motionStartedAt) motionStartedAt = performance.now();
-        if (performance.now() - motionStartedAt >= 420) {
+        if (performance.now() - motionStartedAt >= 550) {
           motionStartedAt = 0;
           return true;
         }
@@ -861,7 +899,7 @@ export function TutorialLiveCoachHud({
     <ModalPortal>
       <div
         id="komanavi-tutorial-layer"
-        className="absolute inset-0 z-[500] overflow-hidden pointer-events-none sm:rounded-[40px]"
+        className="absolute inset-0 z-[500] overflow-hidden pointer-events-none sm:rounded-[40px] lg:rounded-none"
         style={{ contain: 'layout style paint' }}
       >
         {chapterEffect && (
@@ -900,6 +938,7 @@ export function TutorialLiveCoachHud({
           placementReady={placementReady}
           sampleDialogStep={sampleDialogStep}
           shellHeight={shellHeight}
+          safeAreaInsets={safeAreaInsets}
           hudMeasuredH={hudMeasuredH}
           hudCardRef={hudCardRef}
           exiting={exiting}

@@ -371,7 +371,7 @@ export async function uploadChatMediaFile(params: {
         storageBucket: 'chat-media',
         storagePath,
       });
-      if (mod.isNsfw) {
+      if (!mod.ok) {
         await supabase.storage.from('chat-media').remove([storagePath]).catch(() => {});
         return {
           ok: false,

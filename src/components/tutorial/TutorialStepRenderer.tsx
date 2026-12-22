@@ -75,6 +75,7 @@ interface TutorialStepRendererProps {
   placementReady: boolean;
   sampleDialogStep: boolean;
   shellHeight: number;
+  safeAreaInsets: { top: number; bottom: number };
   hudMeasuredH: number;
   hudCardRef: React.Ref<HTMLDivElement>;
   exiting: boolean;
@@ -117,7 +118,7 @@ interface TutorialStepRendererProps {
 export function TutorialStepRenderer({
   tapBurst, onTapBurstEnd,
   phase, step, effectiveSteps, stepIdx, displayedSubIdx, activeTargetId, box,
-  placementReady, sampleDialogStep, shellHeight, hudMeasuredH, hudCardRef,
+  placementReady, sampleDialogStep, shellHeight, safeAreaInsets, hudMeasuredH, hudCardRef,
   exiting, maskExiting, beatExiting, dialogueBeatIdx, dialogueBeats,
   activeDialogueBeat, hasMoreDialogueBeats, explainBeatIdx, popupSubIdx,
   peekScreen, activeSubPopup, activeExplainBeat, hasMoreExplainBeats,
@@ -139,7 +140,7 @@ export function TutorialStepRenderer({
           />
         )}
         {/* Soft 4-panel spotlight focus scrim + crisp brand ring (disappears and re-reveals on each step & sub-action) */}
-        {phase === 'prompt' && box && placementReady && (
+        {phase === 'prompt' && box && placementReady && !hasMoreDialogueBeats && (
           <>
             <div
               key={`scrim:${step.id}:${displayedSubIdx}:${activeTargetId}`}
@@ -229,16 +230,21 @@ export function TutorialStepRenderer({
             data-tutorial-hud="true"
             style={(() => {
               const shellH = box?.shellH || shellHeight || 640;
+              const shellW = box?.shellW || 0;
               const hudH = Math.max(152, hudMeasuredH);
-              const rootStyle = typeof window !== 'undefined' ? getComputedStyle(document.documentElement) : null;
-              const satPx = Number.parseFloat(rootStyle?.getPropertyValue('--sat') || '0') || 0;
-              const sabPx = Number.parseFloat(rootStyle?.getPropertyValue('--sab') || '0') || 0;
+              const satPx = safeAreaInsets.top;
+              const sabPx = safeAreaInsets.bottom;
               const topMargin = Math.max(24, Math.round(satPx) + 14);
               const bottomFloor = Math.max(92, Math.round(sabPx) + 84);
               const maxBottom = Math.max(bottomFloor, shellH - hudH - topMargin);
               const preferredBottom = Math.max(bottomFloor, Math.min(maxBottom, Math.round(shellH * 0.18)));
+              const isLeftRailTarget = Boolean(box && shellW >= 1024 && box.left + box.width <= 300);
               let computedBottom = preferredBottom;
-              if (box) {
+              if (box && isLeftRailTarget) {
+                const targetCenterY = box.top + box.height / 2;
+                const targetCenteredBottom = shellH - (targetCenterY + hudH / 2);
+                computedBottom = Math.max(bottomFloor, Math.min(maxBottom, Math.round(targetCenteredBottom)));
+              } else if (box) {
                 const fullTop = box.top;
                 const fullBottom = box.top + box.height;
                 const fullBottomFromFloor = shellH - fullBottom;
@@ -289,13 +295,16 @@ export function TutorialStepRenderer({
               }
               const clampedBottom = Math.max(bottomFloor, Math.min(maxBottom, computedBottom));
               const hudVisible = placementReady;
+              const sideOffsetLeft = isLeftRailTarget && box
+                ? `${Math.min(Math.round(box.left + box.width + 22), Math.max(24, shellW - 416))}px`
+                : '12px';
               return {
                 position: 'absolute' as const,
-                left: '12px',
-                right: '12px',
+                left: sideOffsetLeft,
+                right: isLeftRailTarget ? 'auto' : '12px',
                 bottom: '0px',
                 display: 'flex',
-                justifyContent: 'center',
+                justifyContent: isLeftRailTarget ? 'flex-start' : 'center',
                 pointerEvents: 'none' as const,
                 opacity: hudVisible ? 1 : 0,
                 transform: `translate3d(0, ${-clampedBottom}px, 0)`,
@@ -310,16 +319,18 @@ export function TutorialStepRenderer({
               key={`card:${step.id}:${displayedSubIdx}`}
               ref={hudCardRef}
               onAnimationEnd={onAnimationEnd}
-              className={`pointer-events-auto w-full max-w-[366px] rounded-[18px] bg-[#FFFFFF] ring-1 ring-[#191F28]/10 shadow-[0_14px_38px_rgba(25,31,40,0.16),0_2px_8px_rgba(25,31,40,0.06)] px-3.5 py-3 space-y-2.5 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}
+              className={`pointer-events-auto w-full max-w-[366px] lg:max-w-[400px] rounded-[18px] bg-[#FFFFFF] ring-1 ring-[#191F28]/10 shadow-[0_14px_38px_rgba(25,31,40,0.16),0_2px_8px_rgba(25,31,40,0.06)] px-3.5 py-3 space-y-2.5 ${exiting ? 'tutorial-card-pop-out' : 'tutorial-card-spring-up'}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="crayon-yellow-badge font-num px-2.5 py-0.5 kn-tag shrink-0">
                     ステップ {stepIdx + 1}/{effectiveSteps.length}
                   </span>
-                  <span className="font-num text-[11px] font-bold text-[#191F28] shrink-0">
-                    操作 {displayedSubIdx + 1}/{step.subActions.length}
-                  </span>
+                  {step.subActions.length > 1 && (
+                    <span className="font-num text-[11px] font-bold text-[#191F28] shrink-0">
+                      操作 {displayedSubIdx + 1}/{step.subActions.length}
+                    </span>
+                  )}
                   <span className="text-[11px] font-semibold text-[#4E5968] truncate">
                     {step.tag}
                   </span>

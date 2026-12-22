@@ -21,6 +21,35 @@ type DiscoveryProfileRow = {
 
 const isStringArray = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 
+export interface RepresentativePhotoIdentity {
+  avatarType: 'photo' | 'doodle';
+  customPhotoUrl: string | null;
+  doodleIdx: number;
+}
+
+export function resolveIdentityFromRepresentativePhoto(
+  photos: ReadonlyArray<Pick<KomaPhotoItem, 'customUrl'>>,
+  currentDoodleIdx: number
+): RepresentativePhotoIdentity | null {
+  const safeCurrentDoodle = ((Math.trunc(currentDoodleIdx) % 35) + 35) % 35;
+  const rawPrimary = photos.find((photo) => Boolean(photo?.customUrl?.trim()))?.customUrl?.trim() ?? '';
+  if (!rawPrimary) return null;
+  const doodleMatch = rawPrimary.match(/^\/assets\/doodles\/doodle_(\d{1,2})\.png(?:[?#].*)?$/i);
+  if (doodleMatch) {
+    const parsed = Number.parseInt(doodleMatch[1], 10);
+    return {
+      avatarType: 'doodle',
+      customPhotoUrl: null,
+      doodleIdx: Number.isFinite(parsed) && parsed >= 1 && parsed <= 35 ? parsed - 1 : safeCurrentDoodle,
+    };
+  }
+  return {
+    avatarType: 'photo',
+    customPhotoUrl: rawPrimary,
+    doodleIdx: safeCurrentDoodle,
+  };
+}
+
 export function mapKomaDiscoveryProfile(row: DiscoveryProfileRow): KomaProfile {
   const specsRaw = row.specs ?? {};
   const value = (key: keyof KomaSpecs): string => typeof specsRaw[key] === 'string' ? String(specsRaw[key]) : '未設定';

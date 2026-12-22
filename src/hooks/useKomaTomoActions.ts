@@ -1,13 +1,18 @@
 'use client';
 
-import { chatMapPinId, isChatMapPin } from '@/lib/chatMapPins';
+import { chatMapPinId, isChatMapPin, requestFocusChatMapPin } from '@/lib/chatMapPins';
 import { useCallback, useEffect, useRef } from 'react';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { shouldPreserveQaDemoData } from '@/data/seedCore';
 import { fetchIncomingIcebreakerRequests } from '@/lib/campusFeedService';
 import { consumeTalkRequestAtomic } from '@/lib/iapService';
 import { getUniversityId, saveRemoteIdentityProfile, toggleRemoteKomaLike } from '@/lib/komanaviService';
-import { createOrGetLiveKomaThread, sendLiveKomaMessageRemote, syncKomaPhotosToStorage, upsertLiveKomaProfile } from '@/lib/liveSocialService';
+import {
+  createOrGetLiveKomaThread,
+  sendLiveKomaMessageRemote,
+  syncKomaPhotosToStorage,
+  upsertLiveKomaProfile,
+} from '@/lib/liveSocialService';
 import { generateQaKomaReply } from '@/lib/qaLiveSimulation';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type { KomaPhotoItem, KomaPurposeBadge, KomaSpecs } from '@/types/komanavi';
@@ -23,6 +28,7 @@ export function useKomaTomoActions(
   const { isGuest, onboarded, sessionUserId, setIncomingIcebreakerRequests } = params;
   const latestRef = useRef(params);
   latestRef.current = params;
+  const komaProfileSaveSeqRef = useRef(0);
 
   useEffect(() => {
     if (isGuest || !onboarded || !sessionUserId || !UUID_RE.test(sessionUserId) || !isSupabaseConfigured || !supabase) {
@@ -165,8 +171,6 @@ export function useKomaTomoActions(
       const {
         nickname: curNickname,
         sessionUserId: curSessionUserId,
-        customPhotoUrl: curCustomPhotoUrl,
-        doodleIdx: curDoodleIdx,
         email: curEmail,
         uni: curUni,
         faculty: curFaculty,
@@ -183,24 +187,17 @@ export function useKomaTomoActions(
         setKomaShowFaculty: curSetKomaShowFaculty,
         setKomaShowGrade: curSetKomaShowGrade,
         setMyQaAnswers: curSetMyQaAnswers,
-        showToast: curShowToast,
       } = latestRef.current;
 
+      const saveSeq = ++komaProfileSaveSeqRef.current;
       const cleanNick = typeof next.nickname === 'string' ? next.nickname.trim().slice(0, 24) : '';
+      const nicknameChanged = Boolean(cleanNick && cleanNick !== curNickname);
       const effectiveNickname = cleanNick || curNickname || '学生';
-      if (cleanNick && cleanNick !== curNickname) {
+      if (nicknameChanged) {
         curSetNickname(cleanNick);
-        if (curSessionUserId) {
-          void saveRemoteIdentityProfile({
-            nickname: cleanNick,
-            avatarType: curCustomPhotoUrl ? 'photo' : 'doodle',
-            customPhotoUrl: curCustomPhotoUrl,
-            doodleIdx: curDoodleIdx,
-          }).then((result) => {
-            if (!result.ok) curShowToast(result.error || 'ニックネームを同期できませんでした');
-          });
-        }
       }
+
+      // Keep KomaTomo photos strictly separate from the account/MyPage avatar.
       curSetMyKonomiCards(next.konomiCards);
       curSetMySpecs(next.specs);
       curSetMyPhotos(next.photos);
@@ -215,34 +212,73 @@ export function useKomaTomoActions(
       const activeUniId = getUniversityId(curUni);
       const yearNum = Number(curYear.match(/^(\d)/)?.[1] ?? '2');
       void syncKomaPhotosToStorage(activeUid, next.photos).then(async (uploadedPhotos) => {
-        curSetMyPhotos(uploadedPhotos);
+        if (komaProfileSaveSeqRef.current !== saveSeq) return;
+
+        const finalPhotos = uploadedPhotos;
+        const cur = latestRef.current;
+        cur.setMyPhotos(finalPhotos);
+
         if (!UUID_RE.test(activeUid)) {
-          curShowToast('プロフィールを保存しました');
+          cur.showToast('プロフィールを保存しました');
           return;
         }
-        const res = await upsertLiveKomaProfile({
-          userId: activeUid,
-          universityId: activeUniId,
-          nickname: effectiveNickname,
-          faculty: curFaculty,
-          yearNum,
-          showFaculty: next.showFaculty,
-          showGrade: next.showGrade,
-          purposeBadge: next.purposeBadge,
-          konomiCards: next.konomiCards,
-          specs: next.specs,
-          photos: uploadedPhotos,
-          freeSlots: (() => {
-            const busy = new Set((curPlans[curActivePlan] ?? []).map((course) => `${course.day}-${course.period}`));
-            const days = ['月曜', '火曜', '水曜', '木曜', '金曜'];
-            const slots: string[] = [];
-            for (let d = 0; d < 5; d += 1) for (let p = 1; p <= 5; p += 1) if (!busy.has(`${d}-${p}`)) slots.push(`${days[d]} ${p}限`);
-            return slots;
-          })(),
-          qa: next.qa,
-        });
-        curShowToast(res.ok ? 'プロフィールを保存しました' : 'プロフィールを保存できませんでした');
-      }).catch(() => curShowToast('プロフィールを保存できませんでした'));
+
+        const photoUploadFailed = finalPhotos.some((item) => Boolean(item.customUrl?.startsWith('data:')));
+
+        const identityPromise = nicknameChanged
+          ? saveRemoteIdentityProfile({
+              nickname: effectiveNickname,
+              avatarType: cur.customPhotoUrl ? 'photo' : 'doodle',
+              customPhotoUrl: cur.customPhotoUrl,
+              doodleIdx: cur.doodleIdx,
+            })
+          : Promise.resolve({ ok: true as const });
+
+        const [komaRes, identityRes] = await Promise.all([
+          upsertLiveKomaProfile({
+            userId: activeUid,
+            universityId: activeUniId,
+            nickname: effectiveNickname,
+            faculty: curFaculty,
+            yearNum,
+            showFaculty: next.showFaculty,
+            showGrade: next.showGrade,
+            purposeBadge: next.purposeBadge,
+            konomiCards: next.konomiCards,
+            specs: next.specs,
+            photos: finalPhotos,
+            freeSlots: (() => {
+              const busy = new Set((curPlans[curActivePlan] ?? []).map((course) => `${course.day}-${course.period}`));
+              const days = ['月曜', '火曜', '水曜', '木曜', '金曜'];
+              const slots: string[] = [];
+              for (let d = 0; d < 5; d += 1) for (let p = 1; p <= 5; p += 1) if (!busy.has(`${d}-${p}`)) slots.push(`${days[d]} ${p}限`);
+              return slots;
+            })(),
+            qa: next.qa,
+          }),
+          identityPromise,
+        ]);
+
+        if (komaProfileSaveSeqRef.current !== saveSeq) return;
+        if (!komaRes.ok) {
+          cur.showToast('プロフィールを保存できませんでした');
+          return;
+        }
+        if (photoUploadFailed) {
+          cur.showToast('プロフィール写真のアップロードに失敗しました');
+          return;
+        }
+        if (!identityRes.ok) {
+          cur.showToast(identityRes.error || 'プロフィール写真を同期できませんでした');
+          return;
+        }
+        cur.showToast('プロフィールを保存しました');
+      }).catch((err: unknown) => {
+        if (komaProfileSaveSeqRef.current === saveSeq) {
+          const msg = err instanceof Error && err.message ? err.message : 'プロフィールを保存できませんでした';
+          latestRef.current.showToast(msg);
+        }
+      });
     },
     []
   );
@@ -254,6 +290,7 @@ export function useKomaTomoActions(
         name?: string;
         sub?: string;
         doodleIdx?: number;
+        avatarUrl?: string | null;
         receivedRequest?: string;
         initialMessage?: string;
         onRemoteThreadReady?: (remoteThreadId: string) => void;
@@ -274,6 +311,11 @@ export function useKomaTomoActions(
 
       const existing = curKomaThreads.find((t) => t.profileId === profileId);
       if (existing) {
+        if (peerFallback?.avatarUrl && !existing.avatarUrl) {
+          curSetKomaThreads((prev) =>
+            prev.map((t) => (t.id === existing.id ? { ...t, avatarUrl: peerFallback.avatarUrl } : t))
+          );
+        }
         if (peerFallback?.receivedRequest) {
           const resolvedId = curKomaTempIdMapRef.current.get(existing.id) ?? existing.id;
           if (UUID_RE.test(resolvedId)) peerFallback.onRemoteThreadReady?.(resolvedId);
@@ -321,6 +363,7 @@ export function useKomaTomoActions(
       const resolvedName = prof?.name ?? peerFallback?.name ?? 'キャンパスメンバー';
       const resolvedSub = prof?.sub ?? peerFallback?.sub ?? '在学生';
       const resolvedDoodle = prof?.doodleIdx ?? peerFallback?.doodleIdx ?? 0;
+      const resolvedAvatarUrl = prof?.avatarUrl ?? peerFallback?.avatarUrl ?? null;
       // A received request belongs to the peer. Never echo it back as a new message.
       const fromRequest = peerFallback?.receivedRequest !== undefined;
       const initText = peerFallback?.receivedRequest ?? peerFallback?.initialMessage ??
@@ -333,6 +376,7 @@ export function useKomaTomoActions(
           profileId,
           name: resolvedName,
           sub: resolvedSub,
+          ...(resolvedAvatarUrl ? { avatarUrl: resolvedAvatarUrl } : {}),
           doodleIdx: resolvedDoodle,
           unread: false,
           time: 'たった今',
@@ -379,6 +423,7 @@ export function useKomaTomoActions(
         curPendingKomaCreationRef.current.set(newId, creationPromise);
       } else if (
         !fromRequest &&
+        Boolean(initText) &&
         shouldPreserveQaDemoData(curAllowQaLocalDemo, curIsGuest, curSessionUserId) &&
         !UUID_RE.test(profileId) &&
         !curTutorialLiveRef.current
@@ -417,7 +462,7 @@ export function useKomaTomoActions(
   );
 
   const handlePromoteKomaToMap = useCallback((kthId: string) => {
-    const { komaThreads, selectedCampus, campusData, setDmThreads, setCampusData, showToast } =
+    const { komaThreads, selectedCampus, campusData, setDmThreads, setCampusData, switchChapter, showToast } =
       latestRef.current;
     const thread = komaThreads.find((candidate) => candidate.id === kthId);
     const campus = campusData[selectedCampus];
@@ -427,7 +472,14 @@ export function useKomaTomoActions(
     }
 
     const pinId = chatMapPinId(thread.profileId);
-    if (campus.pins.some((pin) => pin.id === pinId)) return;
+    const existingCampusEntry = Object.entries(campusData).find(([, entry]) =>
+      entry.pins.some((pin) => pin.id === pinId)
+    );
+    if (existingCampusEntry) {
+      requestFocusChatMapPin({ pinId, campus: existingCampusEntry[0] });
+      switchChapter(3);
+      return;
+    }
 
     const dmId = `dm_promoted_${thread.profileId}`;
     setDmThreads((prev) => prev.some((dm) => dm.id === dmId) ? prev : [{
@@ -469,6 +521,8 @@ export function useKomaTomoActions(
       };
     });
     showToast('マップに目印を追加しました');
+    requestFocusChatMapPin({ pinId, campus: selectedCampus });
+    switchChapter(3);
   }, []);
 
   return {

@@ -243,13 +243,13 @@ export function CampusInstagramPostOverlay({ values }: CampusInstagramPostOverla
     <>
       {composerOpen && (
         <ModalPortal>
-          <div ref={composerSheet.overlayRef} className="fixed inset-0 z-[100] bg-[var(--kn-surface)]">
+          <div ref={composerSheet.overlayRef} className="fixed inset-0 z-[100] bg-[var(--kn-surface)] lg:left-[82px] xl:left-[238px] md:bg-[#191F28]/5 lg:bg-[#FFFFFF] md:flex md:items-center md:justify-center md:p-6">
             <div
               ref={composerSheet.sheetRef}
               data-editor="feed"
               onKeyDown={handleComposerKeyDown}
               {...composerSheet.bodyHandlers}
-              className="absolute inset-0 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden rounded-none bg-[var(--kn-surface)] pb-[var(--sab)]"
+              className="absolute inset-0 md:relative md:inset-auto flex h-[100dvh] md:h-[min(86dvh,820px)] lg:h-[min(90dvh,880px)] max-h-[100dvh] md:max-h-[90dvh] w-full md:max-w-[680px] lg:max-w-[920px] flex-col overflow-hidden rounded-none md:rounded-[26px] md:border md:border-[#E8ECF2] md:shadow-[0_20px_56px_rgba(25,31,40,0.14)] bg-[#FFFFFF] pb-[var(--sab)] md:pb-0 kn-tablet-modal-pop"
             >
               {/* Toss-style minimal top bar: Back arrow left, clean blue text CTA right */}
               <header
@@ -748,14 +748,14 @@ export function CampusInstagramPostOverlay({ values }: CampusInstagramPostOverla
                   <button
                     type="button"
                     className="kn-press"
-                    disabled={newPhotos.length >= 4}
+                    disabled={newPhotos.length >= 6}
                     onClick={() => photoInput.current?.click()}
                   >
                     <CampusIcon name="camera" className="w-5 h-5" />
                     <span>写真</span>
                     {newPhotos.length > 0 && (
                       <span className="font-num tabular-nums text-[11px] font-bold text-[#3182F6]">
-                        {newPhotos.length}/4
+                        {newPhotos.length}/6
                       </span>
                     )}
                   </button>

@@ -65,9 +65,13 @@ export function diversify<T>(items: readonly T[], keys: readonly DiversityKey<T>
     const repeated = last !== undefined && previous !== undefined
       ? keys.map((key) => key(last) === key(previous) ? key(last) : undefined)
       : [];
-    const index = repeated.some(Boolean)
-      ? pending.findIndex((item) => repeated.every((value, i) => !value || keys[i](item) !== value))
-      : 0;
+    let index = 0;
+    if (repeated.some(Boolean)) {
+      index = pending.findIndex((item) => repeated.every((value, i) => !value || keys[i](item) !== value));
+      if (index === -1) {
+        index = pending.findIndex((item) => repeated.some((value, i) => Boolean(value) && keys[i](item) !== value));
+      }
+    }
     ranked.push(pending.splice(Math.max(0, index), 1)[0]);
   }
   return ranked.slice(offset);

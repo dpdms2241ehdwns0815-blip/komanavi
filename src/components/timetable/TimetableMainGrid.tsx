@@ -61,14 +61,14 @@ export function TimetableMainGrid({
 }: TimetableMainGridProps) {
   return (
         <div className="w-full grow shrink-0 flex flex-col">
-          <div className="grid grid-cols-[34px_repeat(5,minmax(0,1fr))] border-b border-[#F2F4F6] bg-[#FFFFFF] shrink-0">
-            <div className="w-full py-1 text-center font-num text-[11px] font-semibold text-[var(--kn-text-secondary)]">限</div>
+          <div className="grid grid-cols-[34px_repeat(5,minmax(0,1fr))] md:grid-cols-[50px_repeat(5,minmax(0,1fr))] border-b border-[#F2F4F6] bg-[#FFFFFF] shrink-0">
+            <div className="w-full py-1 md:py-2 text-center font-num text-[11px] md:text-[12px] font-semibold text-[var(--kn-text-secondary)]">限</div>
             {DAYS.map((d, idx) => {
               const isTodayJst = idx === liveTimetableStatus.jst.dayIndex;
               return (
                 <div
                   key={d}
-                  className="py-1 text-center text-[13px] font-bold border-l border-[#F2F4F6] flex items-center justify-center"
+                  className="py-1 md:py-2 text-center text-[13px] md:text-[14px] font-bold border-l border-[#F2F4F6] flex items-center justify-center"
                 >
                   <span
                     aria-current={isTodayJst ? 'date' : undefined}
@@ -83,7 +83,7 @@ export function TimetableMainGrid({
           </div>
 
           <div
-            className="grow shrink-0 grid grid-cols-[34px_repeat(5,minmax(0,1fr))]"
+            className="grow shrink-0 grid grid-cols-[34px_repeat(5,minmax(0,1fr))] md:grid-cols-[50px_repeat(5,minmax(0,1fr))]"
             style={{ gridTemplateRows: `repeat(${displayPeriods.length}, minmax(50px, 1fr))` }}
           >
             {displayPeriods.map((per, rowIdx) => {
@@ -184,7 +184,7 @@ export function TimetableMainGrid({
                       } ${isHoverTarget ? 'scale-[1.04] z-10' : ''} ${isBounceTarget ? 'tt-drop-pop' : ''}`}
                     >
                       <div
-                        className={`${tone} rounded-[12px] border-0 shadow-none relative flex h-full w-full min-w-0 flex-col items-stretch gap-0.5 px-1.5 py-1.5 text-left kn-press transition-opacity duration-150 ${
+                        className={`${tone} rounded-[12px] border-0 shadow-none relative flex h-full w-full min-w-0 flex-col items-stretch gap-0.5 px-1.5 py-1.5 md:px-2.5 md:py-2 md:min-h-[82px] text-left kn-press transition-opacity duration-150 ${
                           c.status === 'cancelled'
                             ? 'opacity-65 ring-1 ring-[#F04452]/60'
                             : c.status === 'makeup'
@@ -218,14 +218,19 @@ export function TimetableMainGrid({
                             </div>
                           )}
                           <div
-                            className={`kn-course-title text-left font-semibold text-[11px] leading-[1.3] tracking-[-0.02em] text-[#191F28] ${
-                              rowSpan > 1 ? 'line-clamp-4' : showRoom ? 'line-clamp-2' : 'line-clamp-3'
+                            className={`kn-course-title text-left font-semibold text-[11px] md:text-[13px] leading-[1.3] md:leading-[1.38] tracking-[-0.02em] text-[#191F28] ${
+                              rowSpan > 1 ? 'line-clamp-4' : showRoom ? 'line-clamp-2 md:line-clamp-3' : 'line-clamp-3'
                             } ${
                               c.status === 'cancelled' ? 'line-through' : ''
                             }`}
                           >
                             {formatCourseNameForDisplay(c.name)}
                           </div>
+                          {c.prof && c.prof !== '未定' && (
+                            <div className="hidden md:block text-[11px] leading-tight text-[#4E5968] truncate">
+                              {c.prof}
+                            </div>
+                          )}
                         </div>
                         {(isHoverTarget || showRoom) && (
                           <div className="mt-auto">

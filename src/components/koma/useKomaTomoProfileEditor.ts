@@ -224,7 +224,7 @@ export function useKomaTomoProfileEditor(props: ProfileEditorProps, komaTourActi
     const bucket = supabase.storage.from(VOICE_BUCKET);
     const key = `${userId}/${VOICE_OBJECT}`;
     try {
-      const contentType = draftVoiceIntro?.blob.type.split(';')[0];
+      const contentType = draftVoiceIntro?.blob.type.split(';')[0].trim() || 'audio/webm';
       const result = draftVoiceIntro
         ? await bucket.upload(key, new Blob([draftVoiceIntro.blob], { type: contentType }), {
             upsert: true,
@@ -366,35 +366,68 @@ export function useKomaTomoProfileEditorActions(
     props.onToast?.(msg);
   });
 
+  const [uploadingPhotoCount, setUploadingPhotoCount] = useState(0);
+
   const handleUploadKomaPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const remainingSlots = Math.max(0, 3 - draftPhotos.length - uploadingPhotoCount);
+    const files = Array.from(e.target.files ?? []).filter((f) => f.size > 0).slice(0, remainingSlots);
     e.target.value = '';
-    if (!file) return;
+    if (files.length === 0) {
+      if (remainingSlots <= 0) {
+        props.onToast?.('写真は最大3枚まで登録できます');
+      }
+      return;
+    }
     void openImagePreview(
-      file,
-      async (edited) => {
-        const targetFile = edited[0] ?? file;
-        const dataUrl = await prepareEditedImageDataUrl(targetFile, {
-          purpose: 'board',
-          maxDirectBytes: 450_000,
-          fallback: () => compressImageFileToDataUrl(targetFile, 1280),
-        });
-        if (!dataUrl) {
-          props.onToast?.('画像を読み込めませんでした。別の写真をお試しください');
-          return;
+      files,
+      async (editedFiles) => {
+        if (editedFiles.length === 0) return;
+        const knownUrls: Array<string | undefined | null> = draftPhotos.map((p) => p.customUrl);
+        let addedCount = 0;
+        let blockedDuplicate = false;
+        let failedCount = 0;
+
+        setUploadingPhotoCount((prev) => prev + editedFiles.length);
+        try {
+          for (const targetFile of editedFiles) {
+            try {
+              const dataUrl = await prepareEditedImageDataUrl(targetFile, {
+                purpose: 'board',
+                maxDirectBytes: 450_000,
+                fallback: () => compressImageFileToDataUrl(targetFile, 1280),
+              });
+              if (!dataUrl) {
+                failedCount += 1;
+                continue;
+              }
+              const isDup = await isDuplicateKomaPhoto(dataUrl, knownUrls);
+              if (isDup) {
+                blockedDuplicate = true;
+                continue;
+              }
+              knownUrls.push(dataUrl);
+              addedCount += 1;
+              const newItem: KomaPhotoItem = {
+                scene: 'campus_coffee',
+                caption: '',
+                customUrl: dataUrl,
+              };
+              setDraftPhotos((prev) =>
+                [...prev.filter((item) => Boolean(item.customUrl)), newItem].slice(0, 3)
+              );
+            } finally {
+              setUploadingPhotoCount((prev) => Math.max(0, prev - 1));
+            }
+          }
+        } finally {
+          setUploadingPhotoCount((prev) => Math.max(0, prev));
         }
-        const isDup = await isDuplicateKomaPhoto(
-          dataUrl,
-          draftPhotos.map((p) => p.customUrl)
-        );
-        if (isDup) {
+
+        if (blockedDuplicate) {
           props.onToast?.('同じ写真は登録できません');
-          return;
+        } else if (failedCount > 0 && addedCount === 0) {
+          props.onToast?.('画像を読み込めませんでした。別の写真をお試しください');
         }
-        setDraftPhotos((prev) => [
-          ...prev.slice(0, 4),
-          { scene: 'campus_coffee', caption: 'マイフォト', customUrl: dataUrl },
-        ]);
       },
       {
         title: '写真の調整',
@@ -416,7 +449,7 @@ export function useKomaTomoProfileEditorActions(
   };
 
   const handleGatePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
-    const files = Array.from(e.target.files ?? []).slice(0, Math.max(0, 4 - gatePhotos.length));
+    const files = Array.from(e.target.files ?? []).slice(0, Math.max(0, 3 - gatePhotos.length));
     e.target.value = '';
     if (files.length === 0) return Promise.resolve();
     setWizardError(null);
@@ -458,7 +491,7 @@ export function useKomaTomoProfileEditorActions(
           setGatePhotos((prev) => {
             const existingSet = new Set(prev.map((p) => p.customUrl).filter(Boolean));
             const fresh = added.filter((item) => !item.customUrl || !existingSet.has(item.customUrl));
-            return [...prev, ...fresh].slice(0, 4);
+            return [...prev, ...fresh].slice(0, 3);
           });
         }
         if (blockedDuplicate) {
@@ -495,15 +528,12 @@ export function useKomaTomoProfileEditorActions(
   const handleCompletePhotoGate = () => {
     setWizardError(null);
     const uploaded = gatePhotos
-      .filter((p) => Boolean(p.customUrl))
+      .filter((p) => Boolean(p.customUrl) && !p.customUrl?.startsWith('/assets/doodles/doodle_'))
       .map((p) => ({ ...p, caption: (p.caption ?? '').trim().slice(0, 20) }));
 
-    const isAvatarMode =
-      uploaded.length === 1 && Boolean(uploaded[0]?.customUrl?.startsWith('/assets/doodles/doodle_'));
-
-    if (!isAvatarMode && uploaded.length < 1) {
+    if (uploaded.length < 1) {
       setWizardStep(1);
-      setWizardError('写真を1枚以上登録するか、アバターから1つ選択してください');
+      setWizardError('写真を1枚以上登録してください');
       return;
     }
 
@@ -552,12 +582,7 @@ export function useKomaTomoProfileEditorActions(
   };
 
   const handleSaveMyCard = async () => {
-    const cleanNick = draftNickname.trim().slice(0, 24);
-    if (!cleanNick) {
-      props.onToast?.('ニックネームを入力してください');
-      return;
-    }
-    const validPhotos = draftPhotos.filter((p) => Boolean(p.customUrl)).map((p) => ({
+    const validPhotos = draftPhotos.filter((p) => Boolean(p.customUrl)).slice(0, 3).map((p) => ({
       ...p,
       caption: (p.caption ?? '').trim().slice(0, 20),
     }));
@@ -568,7 +593,6 @@ export function useKomaTomoProfileEditorActions(
     writeCachedJson(qaStorageKey, cleanQa);
     void saveQaToSupabase(cleanQa);
     props.onUpdateMyKomaProfile({
-      nickname: cleanNick,
       konomiCards: draftKonomi.filter((c) => OFFICIAL_CARD_SET.has(c)),
       specs: draftSpecs,
       photos: finalPhotos,
@@ -585,6 +609,7 @@ export function useKomaTomoProfileEditorActions(
     openImagePreview,
     closeImagePreview,
     confirmImagePreview,
+    uploadingPhotoCount,
     handleUploadKomaPhoto,
     handleCreatePrivateCard,
     handleGatePhotoUpload,

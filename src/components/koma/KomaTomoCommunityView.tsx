@@ -3,6 +3,7 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { ModalPortalThemeProvider } from '@/components/ModalPortal';
+import { TabletFloatingWindow } from '@/components/layout/TabletFloatingWindow';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
 import { useCommunitySwipe } from '@/components/koma/useCommunitySwipe';
 import type { OverlayValues } from '@/components/koma/KomaTomoProfileOverlay';
@@ -10,6 +11,11 @@ import { parseFocusAreaList } from '@/components/koma/KomaOnboardingWizard';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import type { FeedFilter } from '@/lib/campusFeed';
 import type { CampusGroupRoom, GroupFilter } from '@/lib/campusGroups';
+import {
+  buildGroupMemberKomaProfile,
+  parseCampusMetaParts,
+  type GroupMemberProfileHint,
+} from '@/components/koma/komaShared';
 import type { KomaProfile } from '@/types/komanavi';
 
 const CampusGroupsAndOpenChat = dynamic(
@@ -47,7 +53,16 @@ export type KomaTomoCommunityViewValues = OverlayValues & {
   feedRefreshRef: React.RefObject<(() => Promise<void>) | null>;
   handleToggleFollowUser: (targetUserId: string) => Promise<void>;
   voiceIntro: { url: string; duration: number } | null;
-  openProfileSheet: (profile: KomaProfile) => void;
+  openProfileSheet: (
+    profile: KomaProfile,
+    meta?: {
+      fallbackProfile?: KomaProfile;
+      directChat?: boolean;
+      groupRole?: 'manager' | 'sub_manager' | 'member';
+      groupTitle?: string;
+      isSelf?: boolean;
+    }
+  ) => void;
   setSearchTab: React.Dispatch<React.SetStateAction<'groups' | 'feed' | 'talk' | 'my' | null>>;
 };
 
@@ -174,10 +189,12 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
   }, [komaMainView]);
   return (
     <ModalPortalThemeProvider themeClassName="kn-koma-theme">
+    <div className="kn-koma-theme relative h-full w-full max-w-full overflow-hidden bg-[#FFFFFF]">
+    <TabletFloatingWindow contained>
     <div
       ref={komaPull.containerRef}
       {...komaPull.handlers}
-      className="kn-koma-theme relative h-full w-full max-w-full overflow-hidden bg-[var(--kn-surface)]"
+      className="relative h-full w-full max-w-full overflow-hidden bg-[#FFFFFF]"
     >
       <PullToRefreshIndicator
         indicatorRef={komaPull.indicatorRef}
@@ -190,18 +207,17 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
         style={komaPull.contentStyle}
         {...communitySwipe}
         data-no-chapter-swipe="strict"
-        title="コマ友"
-        className={`relative z-10 h-full w-full max-w-full flex flex-col overflow-hidden touch-pan-y bg-[var(--kn-surface)] ${komaPull.contentClassName}`}
+        className={`relative z-10 h-full w-full max-w-full flex flex-col overflow-hidden touch-pan-y bg-[#FFFFFF] ${komaPull.contentClassName}`}
       >
         {renderCommunityChrome(komaMainView, undefined, 'header')}
         <div
           ref={komaScrollRef}
           data-campus-feed-scroll
           data-community-panel
-          className={`${inboxOpen ? '' : subtabAnimClass} relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-[calc(148px+var(--sab))] overscroll-y-contain touch-pan-y bg-[var(--kn-surface)]`}
+          className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-[calc(148px+var(--sab))] lg:pb-12 overscroll-y-contain touch-pan-y bg-[#FFFFFF]"
         >
         <div className="min-h-full">
-        <div className={komaMainView === 'groups' ? 'min-h-full' : 'hidden'}>
+        <div className={komaMainView === 'groups' ? `min-h-full ${inboxOpen ? '' : subtabAnimClass}` : 'hidden'}>
           <CampusGroupsAndOpenChat
             catFilter={groupFilter}
             setCatFilter={chooseGroup}
@@ -220,7 +236,7 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
             myGender={props.myGender}
             myCampus={props.myCampus}
             myDoodleIdx={props.doodleIdx ?? 0}
-            myAvatarUrl={props.customPhotoUrl ?? props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
+            myAvatarUrl={props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
             myFreeSlotLabels={props.myCourses?.length ? props.myFreeSlotLabels : undefined}
             myInterestTags={[...props.myKonomiCards, ...props.myPrivateCustomCards]}
             komaProfiles={props.profiles}
@@ -245,15 +261,60 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
             mutedGroupRoomIds={mutedGroupRoomIds}
             unreadGroupIds={unreadGroupIds}
             onRoomRead={markGroupRoomRead}
-            onOpenMemberProfile={(memberId, memberName) => {
+            onOpenMemberProfile={(memberId, memberName, hint?: GroupMemberProfileHint) => {
+              if (hint?.isSelf) {
+                const selfPhotoUrl =
+                  props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ??
+                  null;
+                const parsedYear = parseCampusMetaParts(props.myYear).yearNum;
+                const selfProfile: KomaProfile = {
+                  id: props.userId || memberId || 'self',
+                  name: (props.myName || memberName || '自分').trim(),
+                  avatarUrl: selfPhotoUrl,
+                  ageOrYear: props.myYear || '在学生',
+                  sub: [props.myFaculty, props.myYear].filter(Boolean).join(' · ') || '在学生',
+                  faculty: props.myFaculty || undefined,
+                  yearNum: parsedYear,
+                  showFaculty: props.myShowFaculty,
+                  showGrade: props.myShowGrade,
+                  purposeBadge: props.myPurposeBadge,
+                  doodleIdx: props.doodleIdx ?? hint.doodleIdx ?? 0,
+                  liked: false,
+                  matched: false,
+                  promotedToMap: false,
+                  voiceIntroUrl: voiceIntro?.url,
+                  voiceIntroDurationSec: voiceIntro?.duration,
+                  freeMatch: props.myFreeSlotLabels ?? [],
+                  konomiCards: props.myKonomiCards,
+                  specs: props.mySpecs,
+                  photos: props.myPhotos.length > 0
+                    ? props.myPhotos
+                    : selfPhotoUrl
+                      ? [{ scene: 'campus_coffee', caption: '', customUrl: selfPhotoUrl }]
+                      : [],
+                  qa: [],
+                };
+                openProfileSheet(selfProfile, {
+                  fallbackProfile: selfProfile,
+                  isSelf: true,
+                  groupRole: hint.role,
+                  groupTitle: hint.groupTitle,
+                });
+                return;
+              }
               const matched = props.profiles.find(
                 (p) => p.id === memberId || p.name.trim() === memberName.trim()
               );
-              if (matched) {
-                openProfileSheet(matched);
-              } else {
-                props.onToast?.('このメンバーのコマ友プロフィールはまだ公開されていません');
-              }
+              const resolved = buildGroupMemberKomaProfile(
+                hint ?? { id: memberId, name: memberName },
+                matched,
+              );
+              openProfileSheet(resolved, {
+                fallbackProfile: resolved,
+                directChat: true,
+                groupRole: hint?.role,
+                groupTitle: hint?.groupTitle,
+              });
             }}
             onTogglePinGroupRoom={toggleGroupRoomPin}
             onToggleMuteGroupRoom={toggleGroupRoomMute}
@@ -274,7 +335,7 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
             onToast={props.onToast}
           />
         </div>
-        {FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed && <div className={komaMainView === 'feed' ? 'min-h-full' : 'hidden'}>
+        {FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed && <div className={komaMainView === 'feed' ? `min-h-full ${inboxOpen ? '' : subtabAnimClass}` : 'hidden'}>
           <CampusInstagramFeed
               catFilter={feedFilter} setCatFilter={chooseFeed}
             resetSignal={feedResetSeq}
@@ -292,10 +353,11 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
             myFaculty={props.myFaculty}
             myYear={props.myYear}
             myDoodleIdx={props.doodleIdx ?? 0}
-            myAvatarUrl={props.customPhotoUrl ?? props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
+            myAvatarUrl={props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
             myPhotos={props.myPhotos}
             myShowFaculty={props.myShowFaculty}
             myShowGrade={props.myShowGrade}
+            myBio={props.mySpecs.bio}
             myAge={props.mySpecs.age}
             myBirthplace={props.mySpecs.birthplace}
             myPurposeBadge={props.myPurposeBadge}
@@ -370,6 +432,8 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
         </div>
       </div>
       {renderCommunityChrome(komaMainView, undefined, 'nav')}
+    </div>
+    </TabletFloatingWindow>
 
       {overlays}
     </div>

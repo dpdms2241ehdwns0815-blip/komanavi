@@ -9,6 +9,7 @@ import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { hapticLight } from '@/lib/haptics';
 import { InlineRichBody } from '@/components/InlineRichBody';
 import { ModalPortal } from '@/components/ModalPortal';
+import { TabletFloatingWindow } from '@/components/layout/TabletFloatingWindow';
 import { UserAvatar } from '@/components/UserAvatar';
 import { hasInlineImageMarkers, parseInlineBodySegments } from '@/lib/inlineBodyImages';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
@@ -200,15 +201,21 @@ export function CampusInstagramDetailModal({
     <>
       {detailPost && (
         <ModalPortal>
-          <div
-            ref={detailContainerRef}
-            onTouchStart={(e) => {
-              if (e.touches.length !== 1) return;
-              const t = e.touches[0];
-              if (t && t.clientX <= 42) {
-                edgeSwipeRef.current = { active: true, locked: false, sx: t.clientX, sy: t.clientY, dx: 0, t0: Date.now() };
-              }
-            }}
+          <TabletFloatingWindow
+            zIndexClass="z-50"
+            solidBackdrop
+            enterDirection="north"
+            onBackdropClick={dismissDetail}
+          >
+            <div
+              ref={detailContainerRef}
+              onTouchStart={(e) => {
+                if (e.touches.length !== 1 || (typeof window !== 'undefined' && window.innerWidth >= 768)) return;
+                const t = e.touches[0];
+                if (t && t.clientX <= 42) {
+                  edgeSwipeRef.current = { active: true, locked: false, sx: t.clientX, sy: t.clientY, dx: 0, t0: Date.now() };
+                }
+              }}
             onTouchMove={(e) => {
               const sw = edgeSwipeRef.current;
               if (!sw.active || e.touches.length !== 1) return;
@@ -261,7 +268,7 @@ export function CampusInstagramDetailModal({
                 el.style.transform = 'translate3d(0, 0, 0)';
               }
             }}
-            className="absolute inset-0 z-50 bg-[var(--kn-surface)] flex flex-col overflow-hidden anim-slide"
+            className="relative w-full h-full bg-[#FFFFFF] flex flex-col overflow-hidden kn-post-page-in lg:animate-none"
           >
             <header
               className={`px-4 min-h-[52px] pt-[var(--sat)] flex items-center justify-between gap-2 shrink-0 bg-[var(--kn-surface)] transition-[border-color] duration-150 border-b ${
@@ -339,7 +346,7 @@ export function CampusInstagramDetailModal({
               className="relative flex-1 min-h-0 overflow-y-auto no-scrollbar pb-8"
             >
               {/* Toss-style Author Header */}
-              <div className="px-5 pt-1.5 pb-3.5 flex items-center justify-between gap-3">
+              <div className="px-5 pt-1.5 pb-3.5 flex items-center justify-between gap-3 kn-post-stagger-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -635,6 +642,7 @@ export function CampusInstagramDetailModal({
               }}
             />
           </div>
+          </TabletFloatingWindow>
         </ModalPortal>
       )}
     </>

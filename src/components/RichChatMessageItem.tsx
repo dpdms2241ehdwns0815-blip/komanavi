@@ -99,6 +99,7 @@ export interface RichChatMessageItemProps {
   myReactions: Record<string, string>;
   toggleReaction: (msgId: string, emojiRaw: string) => void;
   onRetryMessage: RichChatThreadViewProps['onRetryMessage'];
+  onOpenSenderProfile?: (msg: UnifiedChatMessage) => void;
 }
 
 export function RichChatMessageItem({
@@ -111,7 +112,7 @@ export function RichChatMessageItem({
   retryMediaRef, openMediaBubble, playingVoiceId, toggleVoicePlay,
   voiceSpeed, setVoiceSpeed, audioElRef, setViewingMeetupPin,
   onSendMessage, onApplyNoticeToTimetable, serverReactionCounts,
-  myReactions, toggleReaction, onRetryMessage,
+  myReactions, toggleReaction, onRetryMessage, onOpenSenderProfile,
 }: RichChatMessageItemProps) {
   if (m.from === 'system') {
     return (
@@ -162,9 +163,22 @@ export function RichChatMessageItem({
         </div>
       )}
       {isGroupRoom && !isMe && cluster.showSenderHeader && incomingLabel && (
-        <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)] mb-1 ml-1">
-          {incomingLabel}
-        </span>
+        onOpenSenderProfile ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenSenderProfile(m);
+            }}
+            className="text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-brand)] mb-1 ml-1 text-left kn-press"
+          >
+            {incomingLabel}
+          </button>
+        ) : (
+          <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)] mb-1 ml-1">
+            {incomingLabel}
+          </span>
+        )
       )}
 
       <div

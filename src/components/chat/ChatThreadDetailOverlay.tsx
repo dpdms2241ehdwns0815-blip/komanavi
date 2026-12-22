@@ -618,11 +618,6 @@ export function ChatThreadDetailOverlay({
                     <span className="text-[12px] font-semibold text-[var(--kn-text-muted)]">
                       メンバー <span className="font-num tabular-nums">{drawerParticipants.length}</span>
                     </span>
-                    {props.isRoomManager && (
-                      <span className="px-2 py-0.5 kn-tag bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]">
-                        管理者
-                      </span>
-                    )}
                   </div>
                   <div className="divide-y divide-[var(--kn-bg)] rounded-[18px] bg-[var(--kn-surface-subtle)] overflow-hidden">
                     {(drawerParticipantsExpanded ? drawerParticipants : drawerParticipants.slice(0, 6)).map((mem) => {
@@ -636,8 +631,31 @@ export function ChatThreadDetailOverlay({
                       ) : (
                         <UserAvatar doodleIdx={mem.doodleIdx} customPhotoUrl={mem.avatarUrl} sizeClass="w-9 h-9" />
                       );
+                      const canOpenProfile = Boolean(props.onOpenMemberProfile || (!isSelf && props.onOpenPartnerProfile));
                       return (
-                        <div key={mem.id} className="px-3.5 py-2.5 space-y-2">
+                        <button
+                          key={mem.id}
+                          type="button"
+                          disabled={!canOpenProfile}
+                          onClick={() => {
+                            if (props.onOpenMemberProfile) {
+                              setDrawerOpen(false);
+                              props.onOpenMemberProfile({
+                                id: mem.id,
+                                name: mem.name,
+                                sub: mem.sub,
+                                doodleIdx: mem.doodleIdx,
+                                avatarUrl: mem.avatarUrl ?? null,
+                                role: mem.role,
+                                isSelf,
+                              });
+                            } else if (!isSelf && props.onOpenPartnerProfile) {
+                              setDrawerOpen(false);
+                              props.onOpenPartnerProfile();
+                            }
+                          }}
+                          className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--kn-surface-hover)] disabled:hover:bg-transparent transition-colors kn-press"
+                        >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2.5 min-w-0">
                               {participantAvatar}
@@ -645,21 +663,19 @@ export function ChatThreadDetailOverlay({
                               <div className="flex items-center gap-1.5">
                                 <span className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">{mem.name}</span>
                                 {isSelf && (
-                                  <span className="px-1.5 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0">
+                                  <span className="px-1.5 py-0.5 kn-tag bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] shrink-0">
                                     自分
-                                  </span>
-                                )}
-                                {mem.role === 'manager' && (
-                                  <span className="px-2 py-0.5 kn-tag bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] shrink-0">
-                                    マネージャー
                                   </span>
                                 )}
                               </div>
                               <div className="text-[11px] text-[var(--kn-text-muted)] truncate">{mem.sub}</div>
                               </div>
                             </div>
+                            {canOpenProfile && (
+                              <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                            )}
                           </div>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>

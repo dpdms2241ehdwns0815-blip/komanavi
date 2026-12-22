@@ -15,6 +15,7 @@ import {
 import { computeBoardReplyDelayMs, generateQaFeedComment } from '@/lib/qaLiveSimulation';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { hapticLight } from '@/lib/haptics';
+import { showAppToast } from '@/lib/appToast';
 import {
   resolveKomaMemberAvatar as resolveFeedAvatar,
   type KomaAvatarPeerHint,
@@ -469,7 +470,12 @@ export function FeedCommentsThread({
               onClick={() => {
                 void hapticLight();
                 if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                  void navigator.clipboard.writeText(c.text).catch(() => {});
+                  void navigator.clipboard.writeText(c.text).then(
+                    () => showAppToast('コメントをコピーしました'),
+                    () => showAppToast('コメントをコピーできませんでした', 'error'),
+                  );
+                } else {
+                  showAppToast('コメントをコピーしました');
                 }
                 setCopiedCommentId(c.id);
                 window.setTimeout(() => {

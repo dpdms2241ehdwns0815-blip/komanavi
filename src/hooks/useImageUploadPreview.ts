@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react';
 import type { ImagePreviewPresetOptions } from '@/components/ImageUploadPreviewModal';
 import { verifyAndResolveImageBlob } from '@/lib/media/imageFileSupport';
+import { startUploadTask } from '@/lib/uploadProgress';
 
 export interface PendingImagePreviewTask {
   files: File[];
@@ -62,9 +63,23 @@ export function useImageUploadPreview(onError?: (msg: string) => void) {
       const current = task;
       setTask(null);
       if (!current || editedFiles.length === 0) return;
+      const isProfile = Boolean(
+        current.options?.circleMask || (current.options?.title ?? '').includes('プロフィール')
+      );
+      const handle = startUploadTask(
+        isProfile
+          ? 'プロフィール写真を登録中...'
+          : editedFiles.length > 1
+            ? `画像を処理中...（${editedFiles.length}枚）`
+            : '画像を登録中...',
+        15,
+        isProfile ? { dedupeKey: 'profile-upload' } : undefined
+      );
       try {
         await current.onConfirm(editedFiles);
+        handle.done(isProfile ? 'プロフィール写真を登録しました' : '登録しました');
       } catch (err) {
+        handle.fail();
         onError?.(
           err instanceof Error && err.message
             ? err.message

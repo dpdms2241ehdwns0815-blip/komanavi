@@ -514,7 +514,7 @@ export function TimetableImportModal({
     <ModalPortal>
       <div
         ref={overlayRef}
-        className="absolute inset-0 z-50 flex flex-col items-center justify-end overflow-hidden"
+        className="absolute inset-0 lg:left-[82px] xl:left-[238px] z-50 flex flex-col items-center justify-end md:justify-center md:p-6 overflow-hidden"
       >
         <div onClick={onClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
         <div
@@ -529,8 +529,8 @@ export function TimetableImportModal({
           onMouseLeave={() => finishBodyDrag()}
           className={`kn-expandable-sheet relative min-h-0 w-full bg-[var(--kn-surface)] flex flex-col ${
             sheetState === 'fullscreen'
-              ? 'kn-expandable-sheet-fullscreen max-w-full h-full max-h-full rounded-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
-              : 'max-w-full h-[84dvh] max-h-[85%] rounded-t-[var(--kn-radius-sheet)] border-0 shadow-[var(--kn-shadow-sheet)]'
+              ? 'kn-expandable-sheet-fullscreen max-w-full md:max-w-[760px] h-full md:h-[90dvh] max-h-full rounded-none md:rounded-[24px] border-0 md:border md:border-[#E8ECF2] md:shadow-[0_24px_60px_rgba(25,31,40,0.16)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
+              : 'max-w-full md:max-w-[660px] h-[84dvh] max-h-[85%] md:max-h-[86dvh] rounded-t-[var(--kn-radius-sheet)] md:rounded-[24px] border-0 md:border md:border-[#E8ECF2] shadow-[var(--kn-shadow-sheet)] md:shadow-[0_24px_60px_rgba(25,31,40,0.16)]'
           } ${hasSheetInteracted ? '' : 'anim-up'}`}
         >
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden pt-3 pb-[max(1.25rem,var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))]">

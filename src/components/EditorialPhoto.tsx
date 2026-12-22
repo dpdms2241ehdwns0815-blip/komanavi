@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { AppIcon, type AppIconName } from '@/components/AppIcon';
 import { UserAvatar, isDefaultDoodleAssetUrl } from '@/components/UserAvatar';
@@ -66,36 +66,52 @@ export function EditorialPhoto({ scene, caption, customUrl }: EditorialPhotoProp
   const style = SCENE_STYLES[scene] ?? SCENE_STYLES.campus_coffee;
   const isDoodleCustom = isDefaultDoodleAssetUrl(customUrl);
   const cachedPhoto = useCachedImageSrc(customUrl && !isDoodleCustom ? customUrl : null);
-  const [imgLoaded, setImgLoaded] = useState(() => cachedPhoto.isCachedSync);
+  const resolvedCustomUrl = isDoodleCustom ? (customUrl ?? '') : (cachedPhoto.src || customUrl || '');
+  const isInlineSrc =
+    resolvedCustomUrl.startsWith('data:') || resolvedCustomUrl.startsWith('blob:');
+  const isInstant = Boolean(resolvedCustomUrl) && (cachedPhoto.isCachedSync || isDoodleCustom);
 
-  useEffect(() => {
-    setImgLoaded(cachedPhoto.isCachedSync);
-  }, [customUrl, cachedPhoto.isCachedSync]);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const imgLoaded = Boolean(resolvedCustomUrl) && (isInstant || loadedSrc === resolvedCustomUrl);
 
-  const resolvedCustomUrl = isDoodleCustom ? customUrl : (cachedPhoto.src || customUrl);
+  useLayoutEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0 && resolvedCustomUrl) {
+      setLoadedSrc(resolvedCustomUrl);
+    }
+  }, [resolvedCustomUrl]);
 
   return (
     <div className={`komanavi-photo-frame relative w-full h-full aspect-[4/5] ${isDoodleCustom ? 'bg-[var(--kn-surface)]' : 'bg-[var(--kn-surface-subtle)]'} overflow-hidden`}>
       {resolvedCustomUrl ? (
         <>
           {!imgLoaded && (
-            <span aria-hidden="true" className="kn-skeleton-block absolute inset-0 pointer-events-none" />
+            <span
+              aria-hidden="true"
+              className="kn-skeleton-block absolute inset-0 pointer-events-none"
+            />
           )}
           <Image
+            ref={imgRef}
             src={resolvedCustomUrl}
             alt={caption ?? 'プロフィール写真'}
             fill
             sizes="(min-width: 640px) 430px, 100vw"
-            loading="lazy"
-            decoding="async"
-            onLoad={() => setImgLoaded(true)}
+            unoptimized={isInlineSrc || isDoodleCustom}
+            loading={isInlineSrc || isInstant ? 'eager' : 'lazy'}
+            decoding={isInlineSrc ? 'sync' : 'async'}
+            onLoad={() => {
+              if (!isDoodleCustom) cachedPhoto.onImageLoad();
+              setLoadedSrc(resolvedCustomUrl);
+            }}
             onError={() => {
               if (!isDoodleCustom) cachedPhoto.onImageError();
-              setImgLoaded(true);
+              setLoadedSrc(resolvedCustomUrl);
             }}
-            className={`${isDoodleCustom ? 'object-contain p-6' : 'object-cover'} select-none transition-opacity duration-200 ${
-              imgLoaded ? 'opacity-100' : 'opacity-0'
-            }`}
+            className={`${isDoodleCustom ? 'object-contain p-6' : 'object-cover'} select-none ${
+              isInstant ? '' : 'transition-opacity duration-150'
+            } ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
           />
         </>
       ) : (
@@ -136,27 +152,54 @@ export function KomaPhotoAvatar({
   name?: string;
   sizeClass?: string;
 }) {
-  const [customFailed, setCustomFailed] = React.useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
   const isDoodleCustom = isDefaultDoodleAssetUrl(photo?.customUrl);
   const cachedAvatar = useCachedImageSrc(photo?.customUrl && !isDoodleCustom ? photo.customUrl : null);
-  React.useEffect(() => {
-    setCustomFailed(false);
-  }, [photo?.customUrl]);
+  const resolvedSrc = photo?.customUrl
+    ? (isDoodleCustom ? photo.customUrl : (cachedAvatar.src || photo.customUrl))
+    : '';
+  const isInlineSrc = resolvedSrc.startsWith('data:') || resolvedSrc.startsWith('blob:');
+  const isInstant = Boolean(resolvedSrc) && (cachedAvatar.isCachedSync || isDoodleCustom);
+  const imgLoaded = Boolean(resolvedSrc) && (isInstant || loadedSrc === resolvedSrc);
+  const customFailed = Boolean(photo?.customUrl) && failedSrc === photo?.customUrl;
+
+  useLayoutEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0 && resolvedSrc) {
+      setLoadedSrc(resolvedSrc);
+    }
+  }, [resolvedSrc]);
+
   const style = SCENE_STYLES[photo?.scene ?? 'campus_coffee'] ?? SCENE_STYLES.campus_coffee;
 
-  if (photo?.customUrl && !customFailed) {
-    const resolvedSrc = isDoodleCustom ? photo.customUrl : (cachedAvatar.src || photo.customUrl);
+  if (photo?.customUrl && resolvedSrc && !customFailed) {
     return (
       <div className={`${sizeClass} relative rounded-full overflow-hidden shrink-0 ${isDoodleCustom ? 'bg-[var(--kn-surface)]' : 'bg-[var(--kn-surface-subtle)]'}`}>
+        {!imgLoaded && (
+          <span aria-hidden="true" className="kn-skeleton-block absolute inset-0 pointer-events-none" />
+        )}
         <Image
+          ref={imgRef}
           src={resolvedSrc}
           alt={name ? `${name}のプロフィール写真` : 'プロフィール写真'}
           fill
-          sizes="48px"
-          className={`${isDoodleCustom ? 'object-contain' : 'object-cover'} select-none`}
+          sizes="96px"
+          unoptimized={isInlineSrc || isDoodleCustom}
+          loading="eager"
+          decoding={isInlineSrc ? 'sync' : 'async'}
+          className={`${isDoodleCustom ? 'object-contain' : 'object-cover'} select-none ${
+            isInstant ? '' : 'transition-opacity duration-150'
+          } ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
+          onLoad={() => {
+            if (!isDoodleCustom) cachedAvatar.onImageLoad();
+            setLoadedSrc(resolvedSrc);
+          }}
           onError={() => {
             if (!isDoodleCustom) cachedAvatar.onImageError();
-            setCustomFailed(true);
+            setFailedSrc(photo.customUrl ?? null);
           }}
         />
       </div>

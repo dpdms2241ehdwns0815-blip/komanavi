@@ -179,7 +179,7 @@ export function CampusInstagramFeedView({
               aria-label={catFilter === 'おすすめ' || feedSort === 'latest' ? '人気順に切り替え' : '新着順に切り替え'}
               className="koma-feed-sort-btn kn-press smooth-tap"
             >
-              <span>{catFilter === 'おすすめ' ? '人気順' : feedSort === 'popular' ? '人気順' : '新着順'}</span>
+              <span>{catFilter === 'おすすめ' ? 'おすすめ順' : feedSort === 'popular' ? '人気順' : '新着順'}</span>
               <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" className="text-[var(--kn-text-muted)]">
                 <path d="M5.5 3v10m0-10L3.25 5.25M5.5 3l2.25 2.25M10.5 13V3m0 10l2.25-2.25M10.5 13l-2.25-2.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
@@ -270,6 +270,7 @@ export function CampusInstagramFeedView({
         ) : (
           <div
             ref={feedWrapperRef}
+            className="kn-koma-assemble"
             style={
               feedTopSpacerPx > 0 || feedBottomSpacerPx > 0
                 ? { paddingTop: feedTopSpacerPx, paddingBottom: feedBottomSpacerPx }

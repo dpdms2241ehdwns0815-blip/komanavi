@@ -67,8 +67,8 @@ test('KomaTomo profile edit and profile viewing stay on current page/tab without
   const quickProfileSnippet = komaSrc.slice(Math.max(0, quickProfileIdx - 280), quickProfileIdx);
   assert.equal(quickProfileSnippet.includes("setKomaMainView('feed')"), false);
 
-  // myEditOpen stacks cleanly above profileTarget (z-[60])
-  assert.ok(komaSrc.includes("getExpandableSheetOverlayClass(myEditSheet.isFullscreen, 'z-[60]')"));
+  // myEditOpen renders as a standalone overlay stacking cleanly at z-[60]
+  assert.ok(komaSrc.includes('zIndexClass="z-[60]"') || komaSrc.includes('fixed inset-0 z-[60]'));
 
   // CampusInstagramFeed keeps profileTarget open when opening profile settings and syncs live props
   const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeedOverlays.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/InstagramFeedSearchOverlay.tsx'), 'utf8');

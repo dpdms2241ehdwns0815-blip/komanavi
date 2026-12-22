@@ -8,6 +8,8 @@ import { CampusGroupOverlays } from './CampusGroupOverlays';
 import { CampusGroupDetailModal } from './CampusGroupDetailModal';
 import { CampusGroupCreateModal } from './CampusGroupCreateModal';
 import { CampusGroupChatRoomView } from './CampusGroupChatRoomView';
+import { TabletSplitPane } from '@/components/layout/TabletSplitPane';
+import { useViewportMode } from '@/hooks/useViewportMode';
 import { createCampusGroupCreationHandlers } from './campusGroupCreationHandlers';
 import { useCampusGroupDataLifecycle, type RemoteGroupMessagesSetter } from './useCampusGroupDataLifecycle';
 import { OpenChatComposer as OpenChatComposerContent } from './OpenChatComposer';
@@ -40,6 +42,7 @@ import {
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { GROUP_FILTERS, type GroupFilter, buildDefaultCampusGroups, isDemoCampusGroupId, isGroupAutoArchived, loadCampusGroups, loadClubExtrasMap, mergeClubExtras, saveCampusGroups, saveClubExtrasMap, type CampusGroupCategory, type CampusGroupGenderPolicy, type CampusGroupRoom, type CampusOpenChatMessage, type CircleBadgeTone, type ClubExtrasData } from '@/lib/campusGroups';
 import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
+import type { GroupMemberProfileHint } from '@/components/koma/komaShared';
 import type { KomaProfile, UniversityName } from '@/types/komanavi';
 import { campusGroupError, fetchCampusGroups, updateCampusGroup } from '@/lib/campusGroupService';
 import { readCachedGroupRoomsSync } from '@/lib/localChatStore';
@@ -112,7 +115,7 @@ interface CampusGroupsAndOpenChatProps {
   mutedGroupRoomIds?: string[];
   unreadGroupIds?: Set<string> | readonly string[];
   onRoomRead?: (groupId: string, latestIso?: string) => void;
-  onOpenMemberProfile?: (memberId: string, memberName: string) => void;
+  onOpenMemberProfile?: (memberId: string, memberName: string, hint?: GroupMemberProfileHint) => void;
   onTogglePinGroupRoom?: (roomId: string) => void;
   onToggleMuteGroupRoom?: (roomId: string) => void;
   onToast?: (msg: string) => void;
@@ -808,6 +811,7 @@ export function CampusGroupsAndOpenChat({
     handleVotePoll,
     handleSaveManagerSettings,
     handleChangeMemberRole,
+    handleTransferManager,
     handleRemoveMember,
     handleApproveJoinRequest,
     handleRejectJoinRequest,
@@ -846,7 +850,10 @@ export function CampusGroupsAndOpenChat({
 
   const chatRoomViewValues = { AppIcon, CHAT_DISPATCH_PHASE_PCT, CachedNativeImg, ChatFloatingDatePill, ChatInlineDateDivider, ChatSentPhotoThumb, ChatUploadingPhotoBubble, GroupAvatarTile, ModalPortal, OPEN_CHAT_QUICK_REACTIONS, OPEN_CHAT_WAVE_BARS, OpenChatComposer, UserAvatar, actionError, activeRoom, activeRoomPeerHints, activeRoomSortedMessages, activeRoomWallpaper, blockedUserSet, chatDrawerAsideRef, chatDrawerBackdropRef, chatDrawerOpen, chatDrawerSettingsRef, chatEndRef, chatError, chatNowMs, chatScrollRef, chatSearchOpen, chatSearchQuery, chatSwipeRef, chatToolDrag, chatToolModal, chatToolSheet, computeMessageClusters, currentRemoteRoomId, drawerSwipeRef, expandedChatParticipantsRoomId, floatingDateLabel, floatingDateVisible, formatChatBubbleTime, formatChatDateDividerLabel, formatFileSizeLabel, getChatDateBucketKey, getChatMediaSignedUrl, getOpenChatReplyPreview, getStandaloneEmojiSizeClass, handleChatScroll, handleChatTouchMove, handleCreatePoll, handleCreateScheduleOrLightning, handleDirectJoin, handleLeaveRoom, handleRateManner, handleRetryOpenChatMessage, handleSaveManagerSettings, handleSendOpenChat, handleSendOpenChatAttachment, handleToggleJoinSchedule, handleUnsendOpenChatMessage, handleUpdateRoomCover, handleVotePoll, hapticLight, isAndroidNativeApp, isClubManager, isDirectPlayableMediaUrl, isGroupAutoArchived, isOpenChatNearBottom, isOpenChatNearBottomRef, isStandaloneEmojiMessage, jumpOpenChatSearchMatch, mutedGroupRoomIds, myAvatarUrl, myDoodleIdx, myName, onBlockUser, onOpenMemberProfile, onShareToFeed, onToast, openChatAudioElRef, openChatComposerFocusRef, openChatContextMenuMsgId, openChatEffectiveLimit, openChatEntryPinToBottomRef, openChatHighlightedMsgId, openChatLastUserScrollGestureAtRef, openChatLocallyBlockedIds, openChatLongPressTimerRef, openChatLongPressTriggeredRef, openChatMediaFailedMap, openChatMediaProgressMap, openChatMeetupPin, openChatMsgRefs, openChatNewCount, openChatPlayingVoiceId, openChatPrependAnchorRef, openChatProgrammaticScrollUntilRef, openChatRecordSec, openChatRecording, openChatReplyTarget, openChatSearchIdx, openChatSearchMatchIds, openChatSearchMatchSet, openChatSendTypingRef, openChatTapRef, openChatTouchStartYRef, openChatTypingPeer, openChatUploadingPhotos, openChatUserScrolledUpRef, openChatUserTouchActiveRef, openChatViewerMedia, openChatVoiceSpeed, openImagePreview, openOpenChatMediaBubble, parseMeetupText, pinOpenChatMessageAsAnnouncement, pinnedGroupRoomIds, pinnedOpenChatMsgIdsRef, practice, remoteUserId, repinOpenChatBottomIfPinned, replySwipe, requestShareGroupInvite, resolveCampusMemberAvatar, resolveChatMediaDisplayUrl, resolvedOpenChatMediaMap, retryOpenChatMediaRef, roomCoverUploading, roomWallpaperInputRef, saveMediaUrlFile, saving, scrollOpenChatToBottom, scrollToOpenChatMessage, setActionError, setActiveRoomId, setActiveRoomWallpaper, setChatDrawerOpen, setChatError, setChatSearchOpen, setChatSearchQuery, setChatToolModal, setDetailRoomId, setExpandedChatParticipantsRoomId, setIsOpenChatNearBottom, setManagerRoomId, setOpenChatContextMenuMsgId, setOpenChatLocallyBlockedIds, setOpenChatMeetupPin, setOpenChatNewCount, setOpenChatReplyTarget, setOpenChatUploadingPhotos, setOpenChatViewerMedia, setOpenChatVisibleLimit, setOpenChatVoiceSpeed, setPendingConfirm, setRefreshKey, setShowMannerPicker, setTgAttachTab, setToolNoticeDraft, setToolPollOpts, setToolPollQ, setToolSchDay, setToolSchLoc, setToolSchMax, setToolSchMonth, setToolSchTime, setToolSchTitle, setToolSchWeekday, showMannerPicker, startOpenChatVoiceRecording, stopOpenChatVoiceRecording, tgAttachTab, toggleGroupMute, toggleGroupPin, toggleOpenChatReaction, toggleOpenChatVoicePlay, toolNoticeDraft, toolPollOpts, toolPollQ, toolSchDay, toolSchLoc, toolSchMax, toolSchMonth, toolSchTime, toolSchTitle, toolSchWeekday, uni, userId, wallpaperScope };
 
-  return (
+  const { isTabletLandscape } = useViewportMode();
+  const groupDetailModalValues = { canShare, closeImagePreview, confirmImagePreview, coverUploading, detailRoom, handleApproveJoinRequest, handleArchiveClub, handleChangeMemberRole, handleCreateScheduleOrLightning, handleDeleteClub, handleDirectJoin, handleLeaveRoom, handleRejectJoinRequest, handleRemoveMember, handleSaveManagerSettings, handleToggleClubInterest, handleToggleEndSchedule, handleToggleJoinSchedule, handleTransferManager, handleUpdateRoomCover, imagePreviewTask, isClubManager, isRemoteGroupUuid, managerRoom, manualRefreshGroups, myAvatarUrl, myDoodleIdx, myFaculty, myName, myYear, onOpenMemberProfile, onToast, openRoomChat, remoteUserId, requestShareGroupInvite, roomCoverError, roomCoverUploading, saving, setDetailRoomId, setManagerRoomId, setPendingConfirm, setRemoteGroups, setReportedGroupIds, setRoomCoverError };
+
+  const listPane = (
     <div ref={rootRef} className="bg-[var(--kn-surface)] min-h-full w-full max-w-full">
       <div
         className={`sticky top-0 z-30 bg-[var(--kn-surface)] border-b border-[#F2F4F6] transition-transform duration-200 ease-out motion-reduce:transition-none focus-within:translate-y-0 ${
@@ -905,9 +912,24 @@ export function CampusGroupsAndOpenChat({
         requestShareGroupInvite={requestShareGroupInvite}
         />
       </div>
-<CampusGroupCreateModal values={{ coverUploading, createOpen, createScrollElRef, createSheet, createStep, formError, handleCreateGroup, handleNextCreateStep, handleSelectCreateCover, myAvatarUrl, myDisplayTag, myDoodleIdx, myName, newApprovalRequired, newCat, newCircleBadgeEnabled, newCircleBadgeLabel, newCircleBadgeTone, newCoverImageUrl, newDesc, newMaxMembers, newMaxMembersInput, newSchedule, newSpot, newTargetCondition, newTitle, newUnlimited, saving, setCreateOpen, setCreateStep, setFormError, setNewApprovalRequired, setNewCat, setNewCircleBadgeEnabled, setNewCircleBadgeLabel, setNewCircleBadgeTone, setNewDesc, setNewMaxMembers, setNewMaxMembersInput, setNewSchedule, setNewSpot, setNewTargetCondition, setNewTitle, setNewUnlimited }} />
+    </div>
+  );
+
+  return (
+    <div className="bg-[var(--kn-surface)] min-h-full w-full max-w-full">
+      <TabletSplitPane
+        master={listPane}
+        hasSelection={Boolean(detailRoom)}
+        detailKey={detailRoom?.id ?? null}
+        masterWidthClass="lg:w-[48%] lg:min-w-[400px] lg:max-w-[540px]"
+        detailClassName="lg:sticky lg:top-0 lg:self-start lg:h-[min(80dvh,780px)] lg:overflow-hidden"
+        detail={isTabletLandscape ? <CampusGroupDetailModal inline values={groupDetailModalValues} /> : undefined}
+        emptyTitle="募集・グループを選択"
+        emptyDescription="左のカードを選ぶと、活動内容・スケジュール・メンバーを確認できます。"
+      />
+      <CampusGroupCreateModal values={{ coverUploading, createOpen, createScrollElRef, createSheet, createStep, formError, handleCreateGroup, handleNextCreateStep, handleSelectCreateCover, myAvatarUrl, myDisplayTag, myDoodleIdx, myName, newApprovalRequired, newCat, newCircleBadgeEnabled, newCircleBadgeLabel, newCircleBadgeTone, newCoverImageUrl, newDesc, newMaxMembers, newMaxMembersInput, newSchedule, newSpot, newTargetCondition, newTitle, newUnlimited, saving, setCreateOpen, setCreateStep, setFormError, setNewApprovalRequired, setNewCat, setNewCircleBadgeEnabled, setNewCircleBadgeLabel, setNewCircleBadgeTone, setNewDesc, setNewMaxMembers, setNewMaxMembersInput, setNewSchedule, setNewSpot, setNewTargetCondition, setNewTitle, setNewUnlimited }} />
       <CampusGroupChatRoomView values={chatRoomViewValues} />
-      <CampusGroupDetailModal values={{ canShare, closeImagePreview, confirmImagePreview, coverUploading, detailRoom, handleApproveJoinRequest, handleArchiveClub, handleChangeMemberRole, handleCreateScheduleOrLightning, handleDeleteClub, handleDirectJoin, handleLeaveRoom, handleRejectJoinRequest, handleRemoveMember, handleSaveManagerSettings, handleToggleClubInterest, handleToggleEndSchedule, handleToggleJoinSchedule, handleUpdateRoomCover, imagePreviewTask, isClubManager, isRemoteGroupUuid, managerRoom, manualRefreshGroups, myAvatarUrl, myDoodleIdx, myFaculty, myName, myYear, onOpenMemberProfile, onToast, openRoomChat, remoteUserId, requestShareGroupInvite, roomCoverError, roomCoverUploading, saving, setDetailRoomId, setManagerRoomId, setPendingConfirm, setRemoteGroups, setReportedGroupIds, setRoomCoverError }} />
+      {!isTabletLandscape && <CampusGroupDetailModal values={groupDetailModalValues} />}
       <CampusGroupOverlays scope="late" values={{ pendingConfirm, setPendingConfirm }} />
     </div>
   );

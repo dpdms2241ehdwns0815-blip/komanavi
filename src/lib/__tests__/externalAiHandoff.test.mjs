@@ -117,6 +117,6 @@ test('MyPageOverlay My QR view renders fullscreen inside ModalPortal without gra
   assert.equal((myPageSrc + qrModalSrc).includes('createLinearGradient'), false);
   assert.ok(qrModalSrc.includes('<ModalPortal>'));
   assert.ok(qrModalSrc.includes('aria-label="マイQR"'));
-  assert.ok(qrModalSrc.includes('className={`absolute inset-0 z-[80] w-full h-full flex flex-col overflow-hidden anim-fade'));
+  assert.ok(qrModalSrc.includes('relative w-full h-full flex flex-col overflow-hidden anim-fade'));
   assert.match(myPageSrc, /useSystemBarOverride\(\s*showQrModal,/);
 });

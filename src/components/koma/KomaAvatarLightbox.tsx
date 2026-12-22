@@ -76,16 +76,18 @@ export function KomaAvatarLightbox({
       basePhotos.forEach((photo, pIdx) => {
         const idx = slides.length;
         const isDoodle = Boolean(photo.customUrl && isDefaultDoodleAssetUrl(photo.customUrl));
+        const cleanCaption =
+          photo.caption?.trim() && photo.caption.trim() !== 'マイフォト' ? photo.caption.trim() : undefined;
         slides.push({
           id: `photo-${pIdx}-${photo.customUrl ?? photo.scene ?? ''}`,
           url: photo.customUrl && !isDoodle ? photo.customUrl : undefined,
           doodleSrc: isDoodle ? photo.customUrl : undefined,
-          doodleAlt: photo.caption || `${name}のプロフィール写真 ${idx + 1}`,
+          doodleAlt: cleanCaption || `${name}のプロフィール写真 ${idx + 1}`,
           scene: !photo.customUrl ? photo.scene : undefined,
-          alt: photo.caption || `${name}のプロフィール写真 ${idx + 1}`,
+          alt: cleanCaption || `${name}のプロフィール写真 ${idx + 1}`,
           title: name,
           subtitle: pushCounter(idx),
-          caption: photo.caption,
+          caption: cleanCaption,
         });
       });
       return slides;

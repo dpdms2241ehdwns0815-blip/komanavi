@@ -2,11 +2,11 @@
 :root {
   --ease-graceful-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-graceful-in: cubic-bezier(0.4, 0, 0.2, 1);
-  --motion-modal-ms: 210ms;
-  --motion-sheet-ms: 230ms;
-  --motion-popup-ms: 190ms;
-  --motion-exit-ms: 150ms;
-  --motion-tap-ms: 90ms;
+  --motion-modal-ms: 320ms;
+  --motion-sheet-ms: 340ms;
+  --motion-popup-ms: 280ms;
+  --motion-exit-ms: 200ms;
+  --motion-tap-ms: 110ms;
   --motion-tutorial-fadeout-ms: 240ms;
   --motion-tutorial-fadein-ms: 360ms;
   --motion-tutorial-popup-stagger-ms: 45ms;

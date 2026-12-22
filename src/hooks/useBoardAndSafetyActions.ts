@@ -2,7 +2,7 @@
 
 import type React from 'react';
 import { useCallback, useRef } from 'react';
-import { OFFICIAL_BOARDS, formatCommunityRankLabel } from '@/data/constants';
+import { OFFICIAL_BOARDS, formatCommunityRankLabel, getEffectivePostViews } from '@/data/constants';
 import { shouldPreserveQaDemoData } from '@/data/seedCore';
 import { cycleFleaPostStatus } from '@/lib/boardPostMeta';
 import { deleteGuestBoardComment, deleteGuestBoardPost } from '@/lib/guestBoardService';
@@ -271,7 +271,7 @@ export function useBoardAndSafetyActions(params: UseBoardAndSafetyActionsParams)
     latestRef.current.setPosts((prev) =>
       prev.map((p) =>
         p.id === postId
-          ? { ...p, views: (p.views ?? p.likes * 10 + p.comments.length * 14) + 1 }
+          ? { ...p, views: getEffectivePostViews(p) + 1 }
           : p
       )
     );
@@ -577,6 +577,7 @@ export function useBoardAndSafetyActions(params: UseBoardAndSafetyActionsParams)
       p.setExp((v) => v + 20);
       if (shouldPersistRemote && captureUserId && targetBoard) {
         let created: { id: string } | null = null;
+        let createErrorCode: string | null = null;
         try {
           created = await createRemotePost({
             uni: p.uni,
@@ -597,15 +598,20 @@ export function useBoardAndSafetyActions(params: UseBoardAndSafetyActionsParams)
                 }
               : {}),
           });
-        } catch {
+        } catch (err) {
           created = null;
+          createErrorCode = err instanceof Error ? err.message : null;
         }
         const cur = latestRef.current;
         if (!created || cur.sessionUserIdRef.current !== captureUserId) {
           cur.setPosts((prev) => prev.filter((post) => post.id !== tempId));
           cur.setExp((v) => Math.max(0, v - 20));
           if (cur.sessionUserIdRef.current === captureUserId) {
-            cur.showToast('投稿を保存できませんでした。もう一度試してください');
+            cur.showToast(
+              createErrorCode === 'UNMODERATED_DATA_URL_FORBIDDEN'
+                ? '不適切な画像（性的・露骨な表現）または未検査の画像は投稿できません。アプリを最新版に更新し、別の画像をお試しください。'
+                : '投稿を保存できませんでした。もう一度試してください'
+            );
           }
           return false;
         }

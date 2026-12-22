@@ -93,6 +93,8 @@ export function TimetableImportImageForm({
       setStatusNote(`サンプル結果 · ${result.courses.length}件`);
       setSamplePreviewOpen(false);
       if (tutorialActive) window.dispatchEvent(new Event('komanavi-tutorial-sample-read-done'));
+    } catch {
+      setStatusNote('サンプルの読み取りに失敗しました。もう一度お試しください。');
     } finally {
       setBusy(false);
     }

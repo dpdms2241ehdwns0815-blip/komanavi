@@ -741,9 +741,9 @@ export function useChatActions(params: UseChatAndKomaActionsParams) {
                   {
                     id: 'self',
                     name: myNick,
-                    sub: [curFaculty, curYear].filter(Boolean).join(' ') || '管理者',
+                    sub: [curFaculty, curYear].filter(Boolean).join(' ') || 'メンバー',
                     doodleIdx: curDoodleIdx,
-                    role: 'manager',
+                    role: 'member',
                   },
                   {
                     id: `partner_${t.id}`,

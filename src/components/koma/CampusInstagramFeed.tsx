@@ -75,6 +75,7 @@ import {
 } from '@/lib/useSwipeToClose';
 import type { KomaPhotoItem, KomaProfile, KomaPurposeBadge, KomaThread, TimetableCourse, UniversityName } from '@/types/komanavi';
 import { getClassHours } from '@/data/classHours';
+import { dispatchKomaMyProfileOpen, subscribeKomaCloseOverlay } from '@/lib/komaRailBridge';
 import type { CampusGroupRoom } from '@/lib/campusGroups';
 
 function matchesPostSearch(p: CampusFeedPost, q: string) {
@@ -171,6 +172,7 @@ export function CampusInstagramFeed({
   myShowGrade = true,
   myAge = '',
   myBirthplace = '',
+  myBio = '',
   myLifeStyle = '',
   myPurposeBadge,
   myFocusAreas = [],
@@ -304,6 +306,7 @@ export function CampusInstagramFeed({
   };
   const commentSheet = useExpandableSheet({
     onClose: closeComments,
+    initialState: 'fullscreen',
   });
   const openRelatedPost = (postId: string, source: 'detail' | 'comments') => {
     const currentId = source === 'detail' ? detailPostId : commentSheetPostId;
@@ -372,6 +375,7 @@ export function CampusInstagramFeed({
     myShowGrade,
     myAge,
     myBirthplace,
+    myBio,
     myLifeStyle,
     myPurposeBadge,
     myFocusAreas,
@@ -535,11 +539,22 @@ export function CampusInstagramFeed({
     }
   }, [externalCloseModalsSignal, setPendingConfirm, setProfileAvatarPreviewOpen, setProfileTarget]);
 
+  useEffect(() => {
+    return subscribeKomaCloseOverlay(() => {
+      setDetailPostId(null);
+      setFullscreenMedia(null);
+      setCommentSheetPostId(null);
+      setProfileTarget(null);
+      setProfileAvatarPreviewOpen(false);
+    });
+  }, [setProfileAvatarPreviewOpen, setProfileTarget]);
+
   const wasMyProfileOpenRef = useRef(false);
   const onMyProfileClosedRef = useRef(onMyProfileClosed);
   onMyProfileClosedRef.current = onMyProfileClosed;
   useEffect(() => {
     const isMyOpen = Boolean(profileTarget?.isMe);
+    dispatchKomaMyProfileOpen(isMyOpen);
     if (wasMyProfileOpenRef.current && !isMyOpen) {
       onMyProfileClosedRef.current?.();
     }
@@ -672,6 +687,7 @@ export function CampusInstagramFeed({
       && thread.messages.some((message) => message.from !== 'system' && recent(message.createdAtIso)))
       .map((thread) => thread.profileId));
     for (const post of posts) {
+      if (post.authorId === userId) continue;
       if ((post.likedByMe && recent(post.createdAtIso))
         || post.comments.some((comment) => comment.authorId === userId && recent(comment.createdAtIso))) {
         authorIds.add(post.authorId);

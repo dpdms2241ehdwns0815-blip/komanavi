@@ -274,7 +274,8 @@ test('migration, UI components, and MyPage push subpage contracts are cleanly wi
   const homeSrc = fs.readFileSync(
     path.join(repoRoot, 'src/components/HomeBoardChapter.tsx'),
     'utf8'
-  ) + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8');
+  ) + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardOverlays.tsx'), 'utf8')
+    + fs.readFileSync(path.join(repoRoot, 'src/components/board/BoardNoticePanes.tsx'), 'utf8');
   assert.ok(homeSrc.includes('CafeteriaNoticeInteractivePanel'));
 
   const myPageSrc = fs.readFileSync(

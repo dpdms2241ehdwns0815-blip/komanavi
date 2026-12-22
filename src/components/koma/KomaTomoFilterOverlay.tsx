@@ -5,6 +5,7 @@ import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
+import { dispatchKomaMyProfileOpen } from '@/lib/komaRailBridge';
 import { supabase } from '@/lib/supabase';
 
 interface KomaTomoFilterOverlayProps {
@@ -38,17 +39,20 @@ export function KomaTomoFilterOverlay({ values }: KomaTomoFilterOverlayProps) {
     setInboxTab,
     setKomaNotifOpen,
     setKomaTourActive,
+    setKomaTourCloseModalsSeq,
     setKomaTourCompletedIds,
     setKomaTourStepIdx,
     setMenuPage,
     setMyEditOpen,
     setOpenComposerSeq,
     setOpenCreateGroupSeq,
+    setOpenLinkedGroupId,
     setOpenMyIgProfileSeq,
     setQuickActionOpen,
     setQuickDrawerDragX,
     setQuickDrawerDragging,
     setSavedSignal,
+    setSheetProfileId,
     setTabMode,
     switchKomaMainView,
     tabMode,
@@ -58,7 +62,7 @@ export function KomaTomoFilterOverlay({ values }: KomaTomoFilterOverlayProps) {
     <>
       {quickDrawerMounted && (
         <ModalPortal>
-          <div className={`absolute inset-0 z-[55] flex justify-end p-0 ${quickDrawerVisible ? 'pointer-events-auto' : 'pointer-events-none'}`}>
+          <div className={`absolute inset-0 lg:left-[82px] xl:left-[238px] z-[55] flex justify-end p-0 ${quickDrawerVisible ? 'pointer-events-auto' : 'pointer-events-none'}`}>
             <div
               onClick={() => setQuickActionOpen(false)}
               data-open={quickDrawerVisible ? 'true' : 'false'}
@@ -139,7 +143,7 @@ export function KomaTomoFilterOverlay({ values }: KomaTomoFilterOverlayProps) {
                   type="button"
                   onClick={() => setQuickActionOpen(false)}
                   aria-label="閉じる"
-                  className="w-9 h-9 rounded-full bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors smooth-tap"
+                  className="w-9 h-9 rounded-full bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center shrink-0 transition-colors kn-press smooth-tap"
                 >
                   <AppIcon name="close" className="w-4 h-4" />
                 </button>
@@ -204,7 +208,7 @@ export function KomaTomoFilterOverlay({ values }: KomaTomoFilterOverlayProps) {
                   )}
                 </div>
               ) : (
-              <div className="space-y-4 pb-4">
+              <div className="kn-tablet-menu-stagger space-y-4 pb-4">
                 {FIRST_RELEASE_FEATURE_FLAGS.enableCampusSocialFeed && (
                   <button
                     type="button"
@@ -215,7 +219,7 @@ export function KomaTomoFilterOverlay({ values }: KomaTomoFilterOverlayProps) {
                       switchKomaMainView('feed');
                       setOpenComposerSeq((s) => s + 1);
                     }}
-                    className="w-full px-4 py-3 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-left flex items-center justify-between transition-colors smooth-tap"
+                    className="kn-tablet-card-hover kn-tablet-aurora-sheen w-full px-4 py-3.5 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-left flex items-center justify-between shadow-[0_8px_22px_rgba(49,130,246,0.28)] kn-press smooth-tap"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <AppIcon name="camera" className="w-5 h-5 shrink-0" />
@@ -387,8 +391,13 @@ export function KomaTomoFilterOverlay({ values }: KomaTomoFilterOverlayProps) {
                       type="button"
                       onClick={() => {
                         navigateFromMenu();
+                        dispatchKomaMyProfileOpen(false);
+                        setKomaTourCloseModalsSeq((s: number) => s + 1);
                         setInboxOpen(false);
+                        setKomaNotifOpen(false);
                         setActiveKthId(null);
+                        setSheetProfileId(null);
+                        setOpenLinkedGroupId(null);
                         setMyEditOpen(false);
                         setKomaTourStepIdx(0);
                         setKomaTourCompletedIds([]);

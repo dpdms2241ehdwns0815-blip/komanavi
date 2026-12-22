@@ -2,6 +2,7 @@
 
 import { KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { ModalPortal } from '@/components/ModalPortal';
+import { TabletFloatingWindow } from '@/components/layout/TabletFloatingWindow';
 import { UserAvatar } from '@/components/UserAvatar';
 import { CampusIcon } from '@/components/ui/CampusIcon';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
@@ -86,14 +87,20 @@ export function InstagramFeedSearchOverlay({ values }: InstagramFeedSearchOverla
       {/* Editorial Minimalist Profile Sheet */}
       {resolvedProfileTarget && (
         <ModalPortal>
-          <div
-            {...(resolvedProfileTarget.isMe ? myPageSwipe : {})}
-            role="dialog"
-            aria-modal="true"
-            aria-label={resolvedProfileTarget.isMe ? 'マイページ' : `${resolvedProfileTarget.name}のプロフィール`}
-            tabIndex={-1}
-            className={`absolute inset-0 z-50 bg-[var(--kn-surface)] flex flex-col overflow-hidden outline-none focus:outline-none ${resolvedProfileTarget.isMe ? '' : 'anim-slide'}`}
+          <TabletFloatingWindow
+            zIndexClass="z-50"
+            solidBackdrop
+            enterDirection="south"
+            onBackdropClick={() => setProfileTarget(null)}
           >
+            <div
+              {...(resolvedProfileTarget.isMe ? myPageSwipe : {})}
+              role="dialog"
+              aria-modal="true"
+              aria-label={resolvedProfileTarget.isMe ? 'マイページ' : `${resolvedProfileTarget.name}のプロフィール`}
+              tabIndex={-1}
+              className={`relative w-full h-full bg-[#FFFFFF] flex flex-col overflow-hidden outline-none focus:outline-none ${resolvedProfileTarget.isMe ? '' : 'anim-slide lg:animate-none'}`}
+            >
             {resolvedProfileTarget.isMe ? renderMyChrome(() => setProfileTarget(null)) : (
             <header className="px-4 h-12 flex items-center justify-between gap-2 shrink-0 bg-[var(--kn-surface)]">
               <button
@@ -116,7 +123,7 @@ export function InstagramFeedSearchOverlay({ values }: InstagramFeedSearchOverla
 
             <div
               data-community-panel={resolvedProfileTarget.isMe || undefined}
-              className={`flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pb-[calc(7rem+var(--sab))] ${resolvedProfileTarget.isMe ? 'space-y-[14px] koma-subtab-enter-right' : 'pt-1 space-y-3.5'}`}
+              className={`flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pb-[calc(7rem+var(--sab))] kn-koma-assemble ${resolvedProfileTarget.isMe ? 'space-y-[14px] koma-subtab-enter-right' : 'pt-1 space-y-3.5'}`}
             >
               {resolvedProfileTarget.isMe && profileSearchOpen ? (
                 <input type="search" name="komanavi-profile-search" autoComplete="off" autoFocus value={profileQuery} onChange={(e: any) => setProfileQuery(e.target.value)}
@@ -154,9 +161,6 @@ export function InstagramFeedSearchOverlay({ values }: InstagramFeedSearchOverla
                   cleanAge,
                 ].filter(Boolean);
                 const subtitleText = subtitleParts.join(' · ');
-                const photoCaptions = profilePhotos
-                  .map((p: any,i: any) => ({ idx: i + 1, caption: (p.caption ?? '').trim() }))
-                  .filter((p: any) => p.caption.length > 0);
                 const visibleFocusAreas =
                   resolvedProfileTarget.focusAreas && resolvedProfileTarget.focusAreas.length > 0
                     ? resolvedProfileTarget.focusAreas
@@ -328,31 +332,6 @@ export function InstagramFeedSearchOverlay({ values }: InstagramFeedSearchOverla
                         <div className="text-[11px] text-[var(--kn-text-muted)] mt-0.5">フォロワー</div>
                       </button>
                     </div>
-
-                    {photoCaptions.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {photoCaptions.map((item: any) => {
-                          const hasLeadingRep =
-                            profilePhotos.length > 0 &&
-                            !profilePhotos[0]?.customUrl &&
-                            !resolvedProfileTarget.avatarUrl;
-                          return (
-                            <button
-                              key={item.idx}
-                              type="button"
-                              onClick={() => {
-                                setProfileAvatarPhotoIdx(hasLeadingRep ? item.idx : item.idx - 1);
-                                setProfileAvatarPreviewOpen(true);
-                              }}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[var(--kn-surface-subtle)] text-[12px] text-[var(--kn-text-primary)] max-w-full smooth-tap"
-                            >
-                              <CampusIcon name="camera" className="w-3 h-3 text-[var(--kn-text-secondary)] shrink-0" />
-                              <span className="truncate">{item.caption}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
 
                     {(hashtagItems.length > 0 || resolvedProfileTarget.voiceIntroUrl) && (
                       <div className="pt-2.5 border-t border-[var(--kn-border-subtle)] space-y-2.5">
@@ -569,13 +548,14 @@ export function InstagramFeedSearchOverlay({ values }: InstagramFeedSearchOverla
                     <span className="text-[12px] text-[var(--kn-text-secondary)]">{profileSearchOpen && profileQuery.trim() ? '該当する投稿がありません' : 'まだ投稿がありません'}</span>
                   </div>
                 ) : (
-                  <div className="border-t border-[var(--kn-border-subtle)]">
-                    {profileGridPosts.map((gp: any,idx: any) => renderFeedTimelinePost(gp, idx))}
+                  <div className="border-t border-[var(--kn-border-subtle)] pt-3 grid gap-3.5">
+                    {profileGridPosts.map((gp: any, idx: any) => renderFeedTimelinePost(gp, idx, null, true))}
                   </div>
                 )}
               </div>
             </div>
           </div>
+          </TabletFloatingWindow>
         </ModalPortal>
       )}
 

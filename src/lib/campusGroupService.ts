@@ -813,7 +813,7 @@ export async function uploadGroupCoverImage(
           storageBucket: 'post-images',
           storagePath: objectPath,
         });
-        if (mod.isNsfw) {
+        if (!mod.ok) {
           await supabase.storage.from('post-images').remove([objectPath]).catch(() => {});
           return { ok: false, error: mod.error || NSFW_BLOCKED_MESSAGE_JA };
         }

@@ -54,6 +54,7 @@ export interface CourseDetailOverlayProps {
     deleteTask: (taskId: string) => void;
     detailScrollBodyRef: RefObject<HTMLDivElement | null>;
     detailTab: 'manage' | 'ai' | 'reviews';
+    detailTabAnimClass?: string;
     detailTabSwipe: HTMLAttributes<HTMLDivElement>;
     examTipsError: { code?: string; message: string } | null;
     examTipsRefreshing: boolean;
@@ -107,6 +108,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
     deleteTask,
     detailScrollBodyRef,
     detailTab,
+    detailTabAnimClass = '',
     detailTabSwipe,
     examTipsError,
     examTipsRefreshing,
@@ -355,7 +357,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
         {...detailTabSwipe}
         className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar px-4 pt-3.5 safe-sheet-pb sm:pb-5"
       >
-      <div data-community-panel="" className="space-y-3.5 will-change-transform">
+      <div key={detailTab} data-community-panel="" className={`space-y-3.5 will-change-transform ${detailTabAnimClass}`}>
       {detailTab === 'manage' && (
         <>
           <CourseRoutinePanel

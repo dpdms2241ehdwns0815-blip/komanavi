@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import type { OverlayValues } from '@/components/koma/KomaTomoProfileOverlay';
+import { getKomaAccountAvatarPhoto } from '@/components/koma/komaShared';
 import { getKomaRequestBlockStatus } from '@/lib/komaRequestCooldown';
 
 const KomaProfileDetailModal = dynamic(
@@ -11,6 +12,7 @@ const KomaProfileDetailModal = dynamic(
 
 export function KomaTomoUserDetailOverlay({ values }: { values: OverlayValues }) {
   const {
+    closeProfileSheet,
     followingIds,
     formatProfileMetaLine,
     getCommonCourseMatches,
@@ -20,10 +22,12 @@ export function KomaTomoUserDetailOverlay({ values }: { values: OverlayValues })
     komaCooldowns,
     menuOrigin,
     menuOriginTabRef,
+    openProfileSettings,
     photoIndices,
     playingVoiceProfId,
     props,
     requestLikeWithConfirm,
+    returnFromDirectChatRef,
     setActiveKthId,
     setFollowingIds,
     setInboxOpen,
@@ -32,10 +36,13 @@ export function KomaTomoUserDetailOverlay({ values }: { values: OverlayValues })
     setMsgLikeTarget,
     setPendingConfirm,
     setPhotoIndices,
-    setSheetProfileId,
     sheetProfile,
+    sheetProfileMeta,
     toggleProfileVoicePlay,
   } = values;
+
+  const isSelf = Boolean(sheetProfileMeta?.isSelf);
+  const allowDirectChat = Boolean(sheetProfileMeta?.directChat);
 
   return sheetProfile ? (
     <KomaProfileDetailModal
@@ -44,13 +51,22 @@ export function KomaTomoUserDetailOverlay({ values }: { values: OverlayValues })
       photoIndex={photoIndices[sheetProfile.id] ?? 0}
       isMessagingApproved={isMessagingApproved}
       playingVoiceProfId={playingVoiceProfId}
-      commonCourses={getCommonCourseMatches(sheetProfile)}
-      sharedOfficialCards={getSharedOfficialCards(sheetProfile)}
+      commonCourses={isSelf ? [] : getCommonCourseMatches(sheetProfile)}
+      sharedOfficialCards={isSelf ? [] : getSharedOfficialCards(sheetProfile)}
       metaLine={formatProfileMetaLine(sheetProfile)}
-      hasBlockCallback={Boolean(props.onBlockProfile)}
+      hasBlockCallback={!isSelf && Boolean(props.onBlockProfile)}
       isFollowing={followingIds.includes(sheetProfile.id)}
       isGuest={Boolean(props.isGuest)}
-      onToggleFollow={() => void handleToggleFollowUser(sheetProfile.id)}
+      isSelf={isSelf}
+      allowDirectChat={allowDirectChat}
+      universityName={props.uni}
+      groupRole={sheetProfileMeta?.groupRole}
+      groupTitle={sheetProfileMeta?.groupTitle}
+      onEditMyProfile={() => {
+        closeProfileSheet();
+        openProfileSettings();
+      }}
+      onToggleFollow={isSelf ? undefined : () => void handleToggleFollowUser(sheetProfile.id)}
       requestCooldownMessage={getKomaRequestBlockStatus(komaCooldowns, sheetProfile.id).message}
       onChangePhotoIndex={(nextIdx) =>
         setPhotoIndices((prev) => ({ ...prev, [sheetProfile.id]: nextIdx }))
@@ -70,7 +86,7 @@ export function KomaTomoUserDetailOverlay({ values }: { values: OverlayValues })
               await props.onBlockProfile(prof.id, prof.name);
               setFollowingIds((prev) => prev.filter((id) => id !== prof.id));
               setPendingConfirm(null);
-              setSheetProfileId(null);
+              closeProfileSheet();
             } catch (error) {
               props.onToast?.(error instanceof Error ? error.message : '通報・ブロックできませんでした。もう一度試してください');
             }
@@ -78,17 +94,34 @@ export function KomaTomoUserDetailOverlay({ values }: { values: OverlayValues })
         })
       }
       onOpenChat={(prof) => {
-        const kthId = props.onStartChat(prof.id);
+        if (props.isGuest) {
+          closeProfileSheet();
+          props.onRequireAuthGate?.('1:1トークを送るには在学生認証が必要です。', '1:1トーク');
+          return;
+        }
+        const avatarPhoto = getKomaAccountAvatarPhoto(prof);
+        const kthId = props.onStartChat(prof.id, {
+          name: prof.name,
+          sub: formatProfileMetaLine(prof),
+          doodleIdx: prof.doodleIdx,
+          avatarUrl: avatarPhoto?.customUrl ?? null,
+          initialMessage: '',
+        });
         menuOrigin.current?.();
         menuOrigin.current = undefined;
         menuOriginTabRef.current = null;
-        setSheetProfileId(null);
-        setInboxTab('threads');
-        setInboxOpen(true);
+        closeProfileSheet();
+        if (allowDirectChat) {
+          returnFromDirectChatRef.current = true;
+        } else {
+          returnFromDirectChatRef.current = false;
+          setInboxTab('threads');
+          setInboxOpen(true);
+        }
         setActiveKthId(kthId);
       }}
       onOpenMsgLike={(prof) => {
-        setSheetProfileId(null);
+        closeProfileSheet();
         setMsgLikeTarget(prof);
         setMsgLikeDraft(prof.likeMessage ?? '');
       }}
@@ -97,11 +130,11 @@ export function KomaTomoUserDetailOverlay({ values }: { values: OverlayValues })
         menuOrigin.current?.();
         menuOrigin.current = undefined;
         menuOriginTabRef.current = null;
-        setSheetProfileId(null);
+        closeProfileSheet();
         setActiveKthId(null);
         setInboxOpen(true);
       }}
-      onClose={() => setSheetProfileId(null)}
+      onClose={closeProfileSheet}
     />
   ) : null;
 }

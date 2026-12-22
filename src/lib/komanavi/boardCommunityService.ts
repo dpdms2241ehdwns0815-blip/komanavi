@@ -148,7 +148,12 @@ export async function createRemotePost(params: {
     }
   }
 
-  if (error || !data) return null;
+  if (error || !data) {
+    if (/UNMODERATED_DATA_URL_FORBIDDEN/i.test(error?.message ?? '')) {
+      throw new Error('UNMODERATED_DATA_URL_FORBIDDEN');
+    }
+    return null;
+  }
 
   return { id: data.id };
 }

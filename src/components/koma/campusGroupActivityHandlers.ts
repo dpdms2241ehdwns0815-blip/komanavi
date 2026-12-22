@@ -285,7 +285,7 @@ export function createCampusGroupActivityHandlers({
         ? `${target.name}さんがマネージャーに任命されました。`
         : role === 'sub_manager'
           ? `${target.name}さんが副マネージャーに任命されました。`
-          : `${target.name}さんの管理者権限が解除されました。`;
+          : `${target.name}さんのマネージャー権限が解除されました。`;
     const isRemote = Boolean(remoteUserId && isRemoteGroupUuid(room.id));
     const roleSys = createSystemChatEvent({
       id: isRemote ? generateClientMessageUuid() : `sys_role_${Date.now()}`,
@@ -324,6 +324,60 @@ export function createCampusGroupActivityHandlers({
         text: roleSys.text,
       });
     }
+  };
+
+  const handleTransferManager = (room: CampusGroupRoom, targetMemberId: string) => {
+    if (!isClubManager(room)) return;
+    const currentMembers = room.members ?? [];
+    const target = currentMembers.find((m) => m.id === targetMemberId);
+    const myNick = (myName.trim() || room.myClubProfile?.nickname || 'あなた').trim();
+    const isTargetSelf =
+      Boolean(remoteUserId && target?.id === remoteUserId) || target?.name === myNick;
+    if (!target || isTargetSelf) return;
+
+    const transferText = `${target.name}さんがマネージャーを引き継ぎました。`;
+    const isRemote = Boolean(remoteUserId && isRemoteGroupUuid(room.id));
+    const roleSys = createSystemChatEvent({
+      id: isRemote ? generateClientMessageUuid() : `sys_transfer_${Date.now()}`,
+      kind: 'role',
+      actorName: target.name,
+      text: transferText,
+    });
+    updateClubExtras(room.id, (prev, base) => ({
+      ...prev,
+      members: (prev.members ?? base.members ?? []).map((m) => {
+        if (m.id === targetMemberId) return { ...m, role: 'manager' as ClubMemberRole };
+        const isMe = Boolean(remoteUserId && m.id === remoteUserId) || m.name === myNick;
+        if (isMe && m.role === 'manager') return { ...m, role: 'sub_manager' as ClubMemberRole };
+        return m;
+      }),
+      extraMessages: isRemote
+        ? prev.extraMessages
+        : [
+            ...(prev.extraMessages ?? []),
+            {
+              id: roleSys.id,
+              senderName: 'システム',
+              senderMeta: '権限変更',
+              text: roleSys.text,
+              time: roleSys.time,
+              createdAtIso: roleSys.createdAtIso,
+              msgType: 'system',
+              sysKind: 'role',
+              actorName: target.name,
+            },
+          ],
+    }));
+    if (isRemote) {
+      void sendCampusGroupSystemEvent({
+        groupId: room.id,
+        messageId: roleSys.id,
+        kind: 'role',
+        actorName: target.name,
+        text: roleSys.text,
+      });
+    }
+    onToast?.(`${target.name}さんにマネージャーを引き継ぎました`);
   };
 
   const handleRemoveMember = (room: CampusGroupRoom, memberId: string) => {
@@ -631,6 +685,7 @@ export function createCampusGroupActivityHandlers({
     handleVotePoll,
     handleSaveManagerSettings,
     handleChangeMemberRole,
+    handleTransferManager,
     handleRemoveMember,
     handleApproveJoinRequest,
     handleRejectJoinRequest,

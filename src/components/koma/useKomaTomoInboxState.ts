@@ -48,6 +48,7 @@ interface InboxChapterProps {
       name: string;
       sub?: string;
       doodleIdx?: number;
+      avatarUrl?: string | null;
       initialMessage?: string;
       receivedRequest?: string;
       onRemoteThreadReady?: (remoteThreadId: string) => void;

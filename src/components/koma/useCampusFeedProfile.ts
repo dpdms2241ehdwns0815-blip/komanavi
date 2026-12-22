@@ -24,6 +24,7 @@ interface UseCampusFeedProfileOptions {
   myShowGrade: boolean;
   myAge: string;
   myBirthplace: string;
+  myBio: string;
   myLifeStyle: string;
   myPurposeBadge?: KomaPurposeBadge;
   myFocusAreas: string[];
@@ -65,6 +66,7 @@ export function useCampusFeedProfile({
   myShowGrade,
   myAge,
   myBirthplace,
+  myBio,
   myLifeStyle,
   myPurposeBadge,
   myFocusAreas,
@@ -130,7 +132,7 @@ export function useCampusFeedProfile({
       showGrade: myShowGrade,
       age: myAge,
       birthplace: myBirthplace,
-      bio: '',
+      bio: myBio.trim(),
       lifeStyle: myLifeStyle,
       purposeBadge: myPurposeBadge,
       tags: myFocusAreas.slice(0, 3),
@@ -151,6 +153,7 @@ export function useCampusFeedProfile({
     myShowGrade,
     myAge,
     myBirthplace,
+    myBio,
     myLifeStyle,
     myPurposeBadge,
     myFocusAreas,
@@ -199,7 +202,7 @@ export function useCampusFeedProfile({
       showGrade: myShowGrade,
       age: myAge,
       birthplace: myBirthplace,
-      bio: '',
+      bio: myBio.trim(),
       lifeStyle: myLifeStyle,
       purposeBadge: myPurposeBadge,
       tags: myFocusAreas.slice(0, 3),

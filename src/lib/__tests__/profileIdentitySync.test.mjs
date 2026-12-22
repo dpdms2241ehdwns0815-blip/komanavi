@@ -50,3 +50,46 @@ test('profile edits persist through the authenticated identity RPC', () => {
 test('pinning a KomaTomo thread changes its pin marker only, not the row background', () => {
   assert.doesNotMatch(inbox, /isPinned\s*\?\s*['"`]bg-/);
 });
+
+test('KomaTomo representative photo stays separate from account/MyPage avatar while nickname still syncs', async () => {
+  const { resolveIdentityFromRepresentativePhoto } = await import('../komaProfileMapper.ts');
+
+  assert.deepEqual(
+    resolveIdentityFromRepresentativePhoto(
+      [
+        { customUrl: 'https://cdn.example/rep-new.webp' },
+        { customUrl: 'https://cdn.example/older.webp' },
+      ],
+      4
+    ),
+    {
+      avatarType: 'photo',
+      customPhotoUrl: 'https://cdn.example/rep-new.webp',
+      doodleIdx: 4,
+    }
+  );
+
+  assert.deepEqual(
+    resolveIdentityFromRepresentativePhoto(
+      [{ customUrl: '/assets/doodles/doodle_07.png' }],
+      2
+    ),
+    {
+      avatarType: 'doodle',
+      customPhotoUrl: null,
+      doodleIdx: 6,
+    }
+  );
+
+  assert.equal(resolveIdentityFromRepresentativePhoto([{}], 3), null);
+
+  const komaActions = read('../../hooks/useKomaTomoActions.ts');
+  const komaCommunityView = read('../../components/koma/KomaTomoCommunityView.tsx');
+  const komaOverlays = read('../../components/koma/KomaTomoOverlays.tsx');
+  assert.doesNotMatch(komaActions, /curSetCustomPhotoUrl\(/);
+  assert.doesNotMatch(komaActions, /curSetDoodleIdx\(/);
+  assert.match(komaActions, /nicknameChanged\s*\?\s*saveRemoteIdentityProfile\(\{[\s\S]*?customPhotoUrl:\s*cur\.customPhotoUrl/);
+  assert.doesNotMatch(komaCommunityView, /props\.customPhotoUrl \?\? props\.myPhotos/);
+  assert.doesNotMatch(komaOverlays, /props\.customPhotoUrl \?\? props\.myPhotos/);
+  assert.match(komaCommunityView, /myBio=\{props\.mySpecs\.bio\}/);
+});

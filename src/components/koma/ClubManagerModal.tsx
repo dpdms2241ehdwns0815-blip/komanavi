@@ -11,6 +11,7 @@ import {
 } from '@/lib/campusGroups';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
+import { TabletFloatingWindow } from '@/components/layout/TabletFloatingWindow';
 import { UserAvatar } from '@/components/UserAvatar';
 import { CircleBadgePicker } from '@/components/koma/CircleBadgePicker';
 import { CampusGroupJoinRequestModal } from '@/components/koma/CampusGroupJoinRequestModal';
@@ -41,6 +42,7 @@ interface ClubManagerModalProps {
   }) => void;
   onUpdateCoverFile: (file: File | null) => void;
   onChangeMemberRole: (memberId: string, role: ClubMemberRole) => void;
+  onTransferManager?: (memberId: string) => void;
   onRemoveMember: (memberId: string) => void;
   onApproveJoinRequest: (reqId: string) => void;
   onRejectJoinRequest: (reqId: string) => void;
@@ -95,6 +97,7 @@ export function ClubManagerModal({
   onSaveSettings,
   onUpdateCoverFile,
   onChangeMemberRole,
+  onTransferManager,
   onRemoveMember,
   onApproveJoinRequest,
   onRejectJoinRequest,
@@ -102,7 +105,12 @@ export function ClubManagerModal({
   onDeleteClub,
 }: ClubManagerModalProps) {
   const isArchived = isGroupAutoArchived(room);
-  const [tab, setTab] = useState<'settings' | 'members'>('settings');
+  const initialPendingCount = (room.pendingRequests ?? []).length;
+  const [tab, setTab] = useState<'settings' | 'members'>(() =>
+    initialPendingCount > 0 ? 'members' : 'settings'
+  );
+  const [memberSearch, setMemberSearch] = useState('');
+  const [transferTargetId, setTransferTargetId] = useState<string | null>(null);
   const [title, setTitle] = useState(room.title);
   const [description, setDescription] = useState(room.description);
   const [campusSpot, setCampusSpot] = useState(room.campusSpot);
@@ -121,6 +129,24 @@ export function ClubManagerModal({
 
   const members = room.members ?? [];
   const pendingRequests = room.pendingRequests ?? [];
+  const managerCount = members.filter((mem) => mem.role === 'manager').length;
+  const subManagerCount = members.filter((mem) => mem.role === 'sub_manager').length;
+  const roleOrder: Record<ClubMemberRole, number> = { manager: 0, sub_manager: 1, member: 2 };
+  const normalizedSearch = memberSearch.trim().toLowerCase();
+  const sortedFilteredMembers = [...members]
+    .sort((a, b) => roleOrder[a.role] - roleOrder[b.role])
+    .filter((m) =>
+      !normalizedSearch
+        ? true
+        : `${m.name} ${m.campusMeta} ${m.attributeSummary ?? ''}`.toLowerCase().includes(normalizedSearch)
+    );
+  const validationError =
+    title.trim().length < 4
+      ? 'グループ名は4文字以上で入力してください'
+      : description.trim().length < 8
+        ? '紹介・ルールは8文字以上で入力してください'
+        : null;
+  const hasUnsavedQuickToggle = recruitmentClosed !== Boolean(room.recruitmentClosed);
 
   const handleSave = () => {
     const cleanTitle = title.trim();
@@ -146,7 +172,13 @@ export function ClubManagerModal({
 
   return (
     <ModalPortal>
-      <div className="absolute inset-0 z-[65] bg-[var(--kn-bg)] flex flex-col anim-slide">
+      <TabletFloatingWindow
+        zIndexClass="z-[65]"
+        solidBackdrop
+        enterDirection="north"
+        onBackdropClick={onClose}
+      >
+        <div className="relative w-full h-full bg-[#FFFFFF] flex flex-col overflow-hidden anim-slide lg:animate-none">
         {/* Clean Native Header */}
         <header className="px-4 pt-[max(0.65rem,var(--sat))] pb-2.5 bg-[var(--kn-surface)] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -162,7 +194,7 @@ export function ClubManagerModal({
               <h2 className="kn-title truncate">グループ管理</h2>
             </div>
           </div>
-          {tab === 'settings' && !isArchived && (
+          {(tab === 'settings' || hasUnsavedQuickToggle) && !isArchived && (
             <button
               type="button"
               disabled={saving || title.trim().length < 4 || description.trim().length < 8}
@@ -206,8 +238,59 @@ export function ClubManagerModal({
         </div>
 
         <div className="flex-1 overflow-y-auto no-scrollbar px-4 py-4 space-y-4 pb-[calc(3rem+env(safe-area-inset-bottom,0px))]">
+          {/* Glanceable Quick Status Strip */}
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => setTab('members')}
+              className="rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] px-3 py-2.5 text-left kn-press smooth-tap"
+            >
+              <div className="text-[11px] font-semibold text-[var(--kn-text-muted)]">メンバー</div>
+              <div className="mt-0.5 font-num tabular-nums text-[15px] font-extrabold text-[var(--kn-text-primary)] truncate">
+                {members.length}
+                <span className="text-[12px] font-semibold text-[var(--kn-text-muted)]">
+                  {isUnlimited ? '名' : `/${maxMembersInput || minMaxMembers}`}
+                </span>
+              </div>
+            </button>
+            <button
+              type="button"
+              disabled={isArchived}
+              onClick={() => setRecruitmentClosed((v) => !v)}
+              className="rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] px-3 py-2.5 text-left disabled:opacity-50 kn-press smooth-tap"
+            >
+              <div className="text-[11px] font-semibold text-[var(--kn-text-muted)]">募集状態</div>
+              <div
+                className={`mt-0.5 text-[14px] font-extrabold truncate ${
+                  recruitmentClosed ? 'text-[var(--kn-text-secondary)]' : 'text-[var(--kn-brand)]'
+                }`}
+              >
+                {recruitmentClosed ? '停止中' : '募集中'}
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('members')}
+              className="rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] px-3 py-2.5 text-left kn-press smooth-tap"
+            >
+              <div className="text-[11px] font-semibold text-[var(--kn-text-muted)]">承認待ち</div>
+              <div
+                className={`mt-0.5 font-num tabular-nums text-[15px] font-extrabold truncate ${
+                  pendingRequests.length > 0 ? 'text-[var(--kn-status-danger)]' : 'text-[var(--kn-text-primary)]'
+                }`}
+              >
+                {pendingRequests.length}件
+              </div>
+            </button>
+          </div>
+
           {tab === 'settings' ? (
             <>
+              {validationError && !isArchived && (
+                <div role="status" className="rounded-[var(--kn-radius-md)] bg-[var(--kn-badge-pink-bg)] px-3.5 py-2.5 text-[12px] font-semibold text-[var(--kn-status-danger)]">
+                  {validationError}
+                </div>
+              )}
               {/* Profile / Cover + Group Name (LINE / iOS Settings Style) */}
               <div className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-card)] overflow-hidden divide-y divide-[var(--kn-border-subtle)]">
                 <div className="p-4 flex items-center gap-3 min-w-0">
@@ -431,12 +514,36 @@ export function ClubManagerModal({
               />
 
               {/* Active Member Management */}
-              <div className="space-y-2">
-                <div className="px-1 text-[12px] font-semibold text-[var(--kn-text-muted)]">
-                  メンバー (<span className="font-num tabular-nums">{members.length}</span>)
+              <div className="space-y-2.5">
+                <div className="px-1 flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-semibold text-[var(--kn-text-muted)]">
+                    メンバー (<span className="font-num tabular-nums">{members.length}</span>)
+                  </span>
+                  <span className="font-num tabular-nums text-[11px] font-semibold text-[var(--kn-text-muted)]">
+                    マネージャー {managerCount} · 副 {subManagerCount}
+                  </span>
                 </div>
+                {members.length >= 6 && (
+                  <div className="relative">
+                    <AppIcon
+                      name="search"
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--kn-text-muted)]"
+                    />
+                    <input
+                      type="search"
+                      value={memberSearch}
+                      onChange={(e) => setMemberSearch(e.target.value)}
+                      placeholder="メンバーを検索"
+                      className="kn-input w-full h-10 pl-9 pr-3 text-[13px]"
+                    />
+                  </div>
+                )}
                 <div className="bg-[var(--kn-surface)] rounded-[var(--kn-radius-card)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
-                  {members.map((m) => {
+                  {sortedFilteredMembers.length === 0 ? (
+                    <div className="py-6 text-center text-[13px] text-[var(--kn-text-muted)]">
+                      一致するメンバーがいません
+                    </div>
+                  ) : sortedFilteredMembers.map((m) => {
                     const av = resolveKomaMemberAvatar(
                       m.name,
                       myName,
@@ -446,9 +553,9 @@ export function ClubManagerModal({
                       { id: m.id, doodleIdx: m.doodleIdx, avatarUrl: m.avatarUrl }
                     );
                     const isSelf = Boolean(myUserId && m.id === myUserId) || m.name === (myName.trim() || 'あなた');
-                    const managerCount = members.filter((mem) => mem.role === 'manager').length;
                     const canDemoteManager = m.role === 'manager' && managerCount > 1 && !isSelf;
                     const canModerate = !isSelf && (m.role !== 'manager' || managerCount > 1);
+                    const isTransferring = transferTargetId === m.id;
                     return (
                       <div key={m.id} className="p-4 space-y-2.5">
                         <div className="flex items-start gap-2.5 min-w-0">
@@ -456,9 +563,19 @@ export function ClubManagerModal({
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="text-[14px] font-semibold text-[var(--kn-text-primary)]">{m.name}</span>
-                              {m.role !== 'member' && (
-                                <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)]">
-                                  {m.role === 'manager' ? 'マネージャー' : '副マネージャー'}
+                              {isSelf && (
+                                <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-muted)]">
+                                  自分
+                                </span>
+                              )}
+                              {m.role === 'manager' && (
+                                <span className="px-2 py-0.5 rounded-full bg-[var(--kn-brand)] text-[11px] font-bold text-[var(--kn-brand-ink)]">
+                                  マネージャー
+                                </span>
+                              )}
+                              {m.role === 'sub_manager' && (
+                                <span className="px-2 py-0.5 rounded-full bg-[var(--kn-badge-blue-bg)] text-[11px] font-bold text-[var(--kn-badge-blue-ink)]">
+                                  副マネージャー
                                 </span>
                               )}
                             </div>
@@ -472,39 +589,77 @@ export function ClubManagerModal({
                         </div>
 
                         {canModerate && (
-                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                            {m.role !== 'manager' ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onChangeMemberRole(
-                                    m.id,
-                                    m.role === 'sub_manager' ? 'member' : 'sub_manager'
-                                  )
-                                }
-                                className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap transition-colors kn-press smooth-tap"
-                              >
-                                {m.role === 'sub_manager' ? '副マネージャー解除' : '副マネージャーにする'}
-                              </button>
-                            ) : (
-                              canDemoteManager && (
+                          isTransferring && onTransferManager ? (
+                            <div className="rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] p-3 space-y-2">
+                              <p className="text-[12px] font-semibold text-[var(--kn-text-primary)] leading-snug">
+                                {m.name}さんにマネージャーを引き継ぎますか？
+                              </p>
+                              <div className="flex items-center justify-end gap-1.5">
                                 <button
                                   type="button"
-                                  onClick={() => onChangeMemberRole(m.id, 'member')}
-                                  className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap transition-colors kn-press smooth-tap"
+                                  onClick={() => setTransferTargetId(null)}
+                                  className="min-h-[36px] px-3 py-1.5 rounded-full bg-[var(--kn-surface)] text-[12px] font-semibold text-[var(--kn-text-secondary)] kn-press smooth-tap"
                                 >
-                                  権限を解除
+                                  キャンセル
                                 </button>
-                              )
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => onRemoveMember(m.id)}
-                              className="px-3 py-1.5 rounded-full bg-[var(--kn-badge-pink-bg)] text-[12px] font-semibold text-[var(--kn-status-danger)] whitespace-nowrap transition-colors kn-press smooth-tap"
-                            >
-                              退出させる
-                            </button>
-                          </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onTransferManager(m.id);
+                                    setTransferTargetId(null);
+                                  }}
+                                  className="min-h-[36px] px-3.5 py-1.5 rounded-full bg-[var(--kn-brand)] text-[12px] font-bold text-[var(--kn-brand-ink)] kn-press smooth-tap"
+                                >
+                                  引き継ぐ
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                              {m.role !== 'manager' ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onChangeMemberRole(
+                                        m.id,
+                                        m.role === 'sub_manager' ? 'member' : 'sub_manager'
+                                      )
+                                    }
+                                    className="min-h-[36px] px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap transition-colors kn-press smooth-tap"
+                                  >
+                                    {m.role === 'sub_manager' ? '副マネージャー解除' : '副マネージャーにする'}
+                                  </button>
+                                  {onTransferManager && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setTransferTargetId(m.id)}
+                                      className="min-h-[36px] px-3 py-1.5 rounded-full bg-[var(--kn-badge-blue-bg)] text-[12px] font-semibold text-[var(--kn-badge-blue-ink)] whitespace-nowrap transition-colors kn-press smooth-tap"
+                                    >
+                                      代表を引き継ぐ
+                                    </button>
+                                  )}
+                                </>
+                              ) : (
+                                canDemoteManager && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onChangeMemberRole(m.id, 'member')}
+                                    className="min-h-[36px] px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap transition-colors kn-press smooth-tap"
+                                  >
+                                    権限を解除
+                                  </button>
+                                )
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onRemoveMember(m.id)}
+                                className="min-h-[36px] px-3 py-1.5 rounded-full bg-[var(--kn-badge-pink-bg)] text-[12px] font-semibold text-[var(--kn-status-danger)] whitespace-nowrap transition-colors kn-press smooth-tap"
+                              >
+                                退出させる
+                              </button>
+                            </div>
+                          )
                         )}
                       </div>
                     );
@@ -514,7 +669,8 @@ export function ClubManagerModal({
             </>
           )}
         </div>
-      </div>
+        </div>
+      </TabletFloatingWindow>
     </ModalPortal>
   );
 }

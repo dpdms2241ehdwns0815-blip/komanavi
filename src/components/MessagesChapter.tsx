@@ -9,6 +9,8 @@ import { TossActionPopup } from '@/components/TossActionPopup';
 import { HeaderPill } from '@/components/ui/AppHeader';
 import { MessagesInboxList } from '@/components/chat/MessagesInboxList';
 import { MessagesThreadModal, type MessagesDraftThread } from '@/components/chat/MessagesThreadModal';
+import { TabletSplitPane } from '@/components/layout/TabletSplitPane';
+import { useViewportMode } from '@/hooks/useViewportMode';
 
 import { UserAvatar } from '@/components/UserAvatar';
 import { useOverlayLock } from '@/lib/overlayNavigation';
@@ -30,6 +32,9 @@ import {
   useExpandableSheet,
 } from '@/lib/useSwipeToClose';
 import { CircleBadgePicker } from '@/components/koma/CircleBadgePicker';
+import { parseCampusMetaParts } from '@/components/koma/komaShared';
+import { normalizeGradeForUni } from '@/data/constants';
+import { MemberProfilePage, type MemberProfilePageData } from '@/components/MemberProfilePage';
 import { ChatInviteModal } from '@/components/chat/ChatInviteModal';
 import { buildChatInviteCandidates } from '@/lib/dmInviteCandidates';
 import {
@@ -49,6 +54,8 @@ import type {
   DmThreadMember,
   FriendNote,
   KomaProfile,
+  KomaPurposeBadge,
+  KomaSpecs,
   KomaThread,
   UniversityName,
 } from '@/types/komanavi';
@@ -65,6 +72,9 @@ interface MessagesChapterProps {
   myYear?: string;
   myDoodleIdx: number;
   myCustomPhotoUrl: string | null;
+  mySpecs?: KomaSpecs;
+  myPurposeBadge?: KomaPurposeBadge;
+  myFreeSlotLabels?: string[];
   friendNotes: FriendNote[];
   dmThreads: DmThread[];
   isLoadingThreads?: boolean;
@@ -110,6 +120,7 @@ interface MessagesChapterProps {
   }) => void;
   onApplyCancelNoticeToTimetable?: (noticeText: string) => void;
   onJumpToMap: () => void;
+  onOpenMyPage?: () => void;
   onRefresh?: () => Promise<void>;
   onToast?: (msg: string) => void;
   typingThreadIds?: Record<string, boolean>;
@@ -242,6 +253,18 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   // Official university portal onboarding modal
   const [officialPortalOpen, setOfficialPortalOpen] = useState(false);
   const [partnerProfileOpen, setPartnerProfileOpen] = useState(false);
+  const [selectedProfileMember, setSelectedProfileMember] = useState<{
+    id: string;
+    name: string;
+    sub?: string;
+    doodleIdx?: number;
+    avatarUrl?: string | null;
+    role?: 'manager' | 'member';
+    isSelf?: boolean;
+    groupTitle?: string;
+    canKick?: boolean;
+    threadId?: string;
+  } | null>(null);
   const [orgName, setOrgName] = useState(`${props.uni} 教務課`);
   const [deptRole, setDeptRole] = useState('教務・学事課');
   const [officialEmail, setOfficialEmail] = useState('');
@@ -260,7 +283,54 @@ function MessagesChapterInner(props: MessagesChapterProps) {
   };
 
   const portalSheet = useExpandableSheet({ onClose: () => setOfficialPortalOpen(false) });
-  const partnerProfileSheet = useExpandableSheet({ onClose: () => setPartnerProfileOpen(false) });
+
+  const openDirectChatForMember = useCallback(
+    (target: { id: string; name: string; sub?: string; doodleIdx?: number; avatarUrl?: string | null }) => {
+      if (props.isGuest) {
+        props.onRequireAuthGate?.('1:1トークを送るには在学生認証が必要です。', '1:1トーク');
+        return;
+      }
+      const isTargetUuid = /^[0-9a-f-]{36}$/i.test(target.id);
+      const existing = props.dmThreads.find(
+        (t) =>
+          t.category === '友だち' &&
+          ((t.profileId && t.profileId === target.id) ||
+            t.members?.some((m) => m.id === target.id) ||
+            (t.name === target.name &&
+              (!isTargetUuid || /^[0-9a-f-]{36}$/i.test(t.id))))
+      );
+      setComposeOpen(false);
+      setCircleBadgeEnabled(false);
+      setSelectedProfileMember(null);
+      setPartnerProfileOpen(false);
+      if (existing) {
+        setDraftThread(null);
+        props.onOpenThread(existing.id);
+        return;
+      }
+      props.onOpenThread(null);
+      const cleanSub = (target.sub || '').trim();
+      setDraftThread({
+        draftKey: `dm_custom_${Date.now()}`,
+        category: '友だち',
+        name: target.name,
+        sub: cleanSub && cleanSub !== '自分' ? cleanSub : '友だち',
+        doodleIdx: target.doodleIdx ?? 0,
+        avatarUrl: target.avatarUrl ?? null,
+        members: [
+          {
+            id: target.id,
+            name: target.name,
+            sub: cleanSub && cleanSub !== '自分' ? cleanSub : '友だち',
+            doodleIdx: target.doodleIdx ?? 0,
+            ...(target.avatarUrl ? { avatarUrl: target.avatarUrl } : {}),
+            role: 'member',
+          },
+        ],
+      });
+    },
+    [props]
+  );
 
   useEffect(() => {
     const uid = props.userId ?? '';
@@ -522,6 +592,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
     [msgPullContainerRef]
   );
   const showThreadsSkeleton = useDelayedLoading(Boolean(props.isLoadingThreads || msgPull.refreshing));
+  const { isTabletLandscape } = useViewportMode();
 
   if (props.isGuest) {
     return (
@@ -558,7 +629,41 @@ function MessagesChapterInner(props: MessagesChapterProps) {
     );
   }
 
-  return (
+  const threadModalProps = {
+    chapter: props,
+    activeThread,
+    draftThread,
+    setDraftThread,
+    isTutorialDraftPreview,
+    isThreadVerified,
+    remoteCampusProfiles,
+    friendInviteCandidates,
+    pendingJumpMsg,
+    setPendingJumpMsg,
+    setPartnerProfileOpen,
+    onOpenMemberProfile: (member: {
+      id: string;
+      name: string;
+      sub?: string;
+      doodleIdx?: number;
+      avatarUrl?: string | null;
+      role?: 'manager' | 'member';
+      isSelf?: boolean;
+      groupTitle?: string;
+      canKick?: boolean;
+      threadId?: string;
+    }) => {
+      setPartnerProfileOpen(false);
+      setSelectedProfileMember(member);
+    },
+    setOfficialPortalOpen,
+    threadPrefs,
+    persistPrefs,
+    toggleMuteThread,
+    togglePinThread,
+  };
+
+  const inboxPane = (
     <div
       ref={setMsgRootRef}
       {...msgPull.handlers}
@@ -630,130 +735,189 @@ function MessagesChapterInner(props: MessagesChapterProps) {
         onSetPendingJumpMsg={setPendingJumpMsg}
       />
       </div>
+    </div>
+  );
 
-      <MessagesThreadModal
-        chapter={props}
-        activeThread={activeThread}
-        draftThread={draftThread}
-        setDraftThread={setDraftThread}
-        isTutorialDraftPreview={isTutorialDraftPreview}
-        isThreadVerified={isThreadVerified}
-        remoteCampusProfiles={remoteCampusProfiles}
-        friendInviteCandidates={friendInviteCandidates}
-        pendingJumpMsg={pendingJumpMsg}
-        setPendingJumpMsg={setPendingJumpMsg}
-        setPartnerProfileOpen={setPartnerProfileOpen}
-        setOfficialPortalOpen={setOfficialPortalOpen}
-        threadPrefs={threadPrefs}
-        persistPrefs={persistPrefs}
-        toggleMuteThread={toggleMuteThread}
-        togglePinThread={togglePinThread}
-      />      {/* Partner Detail Profile Modal from Chat Header Avatar */}
-      {partnerProfileOpen && activeThread && (
-        <ModalPortal>
-          <div ref={partnerProfileSheet.overlayRef} className={getExpandableSheetOverlayClass(partnerProfileSheet.isFullscreen, 'z-50')}>
-            <div onClick={partnerProfileSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
-            <div
-              ref={partnerProfileSheet.sheetRef}
-              {...partnerProfileSheet.bodyHandlers}
-              className={getExpandableSheetFrameClass(partnerProfileSheet.isFullscreen, partnerProfileSheet.hasSheetInteracted, 'h-[76dvh]')}
-            >
-              <div
-                ref={partnerProfileSheet.headerDragZoneRef}
-                {...partnerProfileSheet.headerHandlers}
-                className="px-5 pt-2.5 pb-2.5 border-b border-[var(--kn-border-subtle)] shrink-0 cursor-grab active:cursor-grabbing select-none"
-              >
-                <SheetGrabberBar grabberProps={partnerProfileSheet.grabberProps} isFullscreen={partnerProfileSheet.isFullscreen} />
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <UserAvatar doodleIdx={activeThread.doodleIdx} customPhotoUrl={activeThread.avatarUrl} sizeClass="w-11 h-11" />
-                    <div className="min-w-0">
-                      <h3 className="text-[16px] font-bold text-[var(--kn-text-primary)] truncate">{activeThread.name}</h3>
-                      <p className="text-[11px] text-[var(--kn-text-secondary)] truncate">{activeThread.sub}</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="閉じる"
-                    onClick={partnerProfileSheet.animateClose}
-                    className="w-7 h-7 rounded-full bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-secondary)] text-[12px] shrink-0"
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-              <div ref={partnerProfileSheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-5 space-y-3.5">
-              {(() => {
-                const matchedProf =
-                  activeThread.isAnonymousPeer || activeThread.sub === 'フリマ取引'
-                    ? undefined
-                    : (props.komaProfiles ?? []).find((p) => {
-                      if (activeThread.profileId && p.id === activeThread.profileId) return true;
-                      if (
-                        Array.isArray(activeThread.members) &&
-                        activeThread.members.some((m) => m.id && m.id !== 'self' && m.id === p.id)
-                      ) {
-                        return true;
-                      }
-                      return Boolean(
-                        !activeThread.profileId &&
-                          activeThread.name.trim() &&
-                          p.name.trim() === activeThread.name.trim()
-                      );
+  return (
+    <div className="relative w-full max-w-full h-full min-h-0 overflow-hidden flex flex-col bg-[var(--kn-surface)]">
+      <TabletSplitPane
+        master={inboxPane}
+        hasSelection={Boolean(activeThread || draftThread)}
+        detailKey={activeThread?.id ?? draftThread?.draftKey ?? null}
+        masterWidthClass="lg:w-[36%] lg:min-w-[320px] lg:max-w-[440px]"
+        detail={isTabletLandscape ? <MessagesThreadModal {...threadModalProps} inline /> : undefined}
+        emptyTitle="トークを選択"
+        emptyDescription="左のトーク一覧から会話を選ぶと、ここにメッセージが表示されます。"
+      />
+
+      {!isTabletLandscape && <MessagesThreadModal {...threadModalProps} />}
+
+      {/* Full-Screen Single-Page Personal Profile (Group Member / Self / 1:1 Partner) */}
+      {(selectedProfileMember || (partnerProfileOpen && activeThread)) && (() => {
+        const isPartnerHeaderMode = !selectedProfileMember && Boolean(partnerProfileOpen && activeThread);
+        const target = selectedProfileMember ?? {
+          id: activeThread!.profileId || activeThread!.members?.find((m) => m.id !== 'self' && m.id !== props.userId)?.id || activeThread!.id,
+          name: activeThread!.name,
+          sub: activeThread!.sub,
+          doodleIdx: activeThread!.doodleIdx,
+          avatarUrl: activeThread!.avatarUrl ?? null,
+          role: undefined,
+          isSelf: false,
+          groupTitle: activeThread!.category === 'サークル' ? activeThread!.name : undefined,
+          canKick: false,
+          threadId: activeThread!.id,
+        };
+        const isAnon = Boolean(isPartnerHeaderMode && activeThread && (activeThread.isAnonymousPeer || activeThread.sub === 'フリマ取引'));
+        const cleanName = target.name.trim();
+        const matchedProf = isAnon || target.isSelf || Boolean(isPartnerHeaderMode && activeThread && activeThread.isAnonymousPeer)
+          ? undefined
+          : (props.komaProfiles ?? []).find((p) =>
+              p.id === target.id || (cleanName && p.name.trim() === cleanName)
+            );
+        const matchedPublic = isAnon || target.isSelf
+          ? undefined
+          : remoteCampusProfiles.find((p) =>
+              p.id === target.id || (cleanName && (p.nickname || '').trim() === cleanName)
+            );
+        const matchedNote = isAnon || target.isSelf
+          ? undefined
+          : props.friendNotes.find((n) => cleanName && n.name.trim() === cleanName);
+
+        const parsedSub = parseCampusMetaParts(target.sub);
+        const faculty = target.isSelf
+          ? props.myFaculty || undefined
+          : matchedProf?.faculty || matchedPublic?.faculty || parsedSub.faculty;
+        const rawYearLabel = target.isSelf
+          ? props.myYear || undefined
+          : matchedPublic?.grade || matchedProf?.ageOrYear || parsedSub.yearLabel;
+        const yearLabel =
+          rawYearLabel && /^[1-6](?:年|年生|回生)?$/.test(rawYearLabel.trim())
+            ? normalizeGradeForUni(rawYearLabel.trim(), props.uni)
+            : rawYearLabel;
+        const resolvedAvatarUrl = target.isSelf
+          ? props.myCustomPhotoUrl
+          : matchedProf?.avatarUrl ?? target.avatarUrl ?? matchedPublic?.custom_photo_key ?? null;
+        const resolvedDoodle = target.isSelf
+          ? props.myDoodleIdx
+          : matchedProf?.doodleIdx ??
+            (matchedPublic?.doodle_no ? Math.max(0, Math.min(34, matchedPublic.doodle_no - 1)) : undefined) ??
+            target.doodleIdx ??
+            0;
+        const metaParts = [faculty, yearLabel].filter((v) => Boolean(v && v !== '在学生'));
+        const metaLine = metaParts.length > 0
+          ? metaParts.join(' · ')
+          : (target.sub && target.sub !== '自分' ? target.sub : `${props.uni} メンバー`);
+
+        const partnerCourses = matchedProf?.commonCourses ?? [];
+        const sharedClasses = (props.myCourseNames ?? []).filter((c) =>
+          partnerCourses.some((pc) => c.includes(pc) || pc.includes(c))
+        );
+        const displayClasses = sharedClasses.length > 0 ? sharedClasses : partnerCourses;
+        const formatFocusAreas = (raw?: string) =>
+          (raw ?? '')
+            .split(/\s*\|\|\s*/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .join('・');
+        const formattedFocusAreas = target.isSelf
+          ? formatFocusAreas(props.mySpecs?.holiday)
+          : formatFocusAreas(matchedProf?.specs.holiday);
+
+        const profileData: MemberProfilePageData = {
+          id: target.isSelf ? (props.userId || 'self') : (matchedProf?.id || matchedPublic?.id || target.id),
+          name: target.isSelf ? (props.myName || target.name) : target.name,
+          avatarUrl: resolvedAvatarUrl,
+          doodleIdx: resolvedDoodle,
+          metaLine,
+          universityName: props.uni,
+          faculty,
+          yearLabel,
+          purposeBadge: target.isSelf ? props.myPurposeBadge : matchedProf?.purposeBadge,
+          isObOg: matchedProf?.isObOg,
+          isSelf: Boolean(target.isSelf),
+          groupRole: target.role,
+          groupTitle: target.groupTitle,
+          bio: target.isSelf
+            ? props.mySpecs?.bio?.trim() || undefined
+            : matchedProf?.specs.bio?.trim() || matchedNote?.text?.trim() || undefined,
+          birthplace: target.isSelf ? props.mySpecs?.birthplace : matchedProf?.specs.birthplace,
+          focusAreas: formattedFocusAreas || undefined,
+          lifeStyle: target.isSelf ? props.mySpecs?.meetPref : matchedProf?.specs.meetPref,
+          photos: matchedProf?.photos,
+          commonCourses: displayClasses,
+          freeSlots: target.isSelf ? props.myFreeSlotLabels : matchedProf?.freeMatch,
+          voiceIntroUrl: matchedProf?.voiceIntroUrl,
+          voiceIntroDurationSec: matchedProf?.voiceIntroDurationSec,
+        };
+
+        const closeProfile = () => {
+          setSelectedProfileMember(null);
+          setPartnerProfileOpen(false);
+        };
+        const isAlreadyOneToOneWithTarget = Boolean(
+          isPartnerHeaderMode && activeThread?.category === '友だち'
+        );
+
+        return (
+          <MemberProfilePage
+            profile={profileData}
+            allowDirectChat={!target.isSelf && !isAlreadyOneToOneWithTarget && !isAnon}
+            isGuest={Boolean(props.isGuest)}
+            onClose={closeProfile}
+            onStartDirectChat={
+              !target.isSelf && !isAlreadyOneToOneWithTarget && !isAnon
+                ? () =>
+                    openDirectChatForMember({
+                      id: profileData.id,
+                      name: profileData.name,
+                      sub: metaLine,
+                      doodleIdx: resolvedDoodle,
+                      avatarUrl: resolvedAvatarUrl,
+                    })
+                : undefined
+            }
+            onEditMyProfile={
+              target.isSelf && props.onOpenMyPage
+                ? () => {
+                    closeProfile();
+                    setDraftThread(null);
+                    props.onOpenThread(null);
+                    props.onOpenMyPage?.();
+                  }
+                : undefined
+            }
+            canKickFromGroup={Boolean(target.canKick && target.threadId)}
+            onKickFromGroup={
+              target.canKick && target.threadId
+                ? () => {
+                    if (draftThread?.members) {
+                      const nextMembers = draftThread.members.filter((m) => m.id !== target.id);
+                      setDraftThread({
+                        ...draftThread,
+                        members: nextMembers,
+                        sub: `メンバー: ${nextMembers.map((m) => m.name).join('・')}`,
+                      });
+                    } else if (activeThread) {
+                      props.onKickThreadMember?.(activeThread.id, target.id);
+                    }
+                    closeProfile();
+                    props.onToast?.(`${target.name}さんをグループから退出させました`);
+                  }
+                : undefined
+            }
+            onBlockOrReport={
+              !target.isSelf && props.onBlockUser
+                ? () => {
+                    void Promise.resolve(props.onBlockUser?.(profileData.id, profileData.name)).then(() => {
+                      closeProfile();
+                      props.onToast?.(`${profileData.name}さんをブロック・通報しました`);
                     });
-                return (
-                  <>
-                    {matchedProf ? (
-                      <>
-                        <p className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">
-                          {`${matchedProf.faculty ?? '学部'} · ${matchedProf.ageOrYear}`}
-                        </p>
-                        {(() => {
-                          const partnerCourses = matchedProf.commonCourses ?? [];
-                          const sharedClasses = (props.myCourseNames ?? []).filter((c) =>
-                            partnerCourses.some((pc) => c.includes(pc) || pc.includes(c))
-                          );
-                          const displayClasses = sharedClasses.length > 0 ? sharedClasses : partnerCourses;
-                          if (displayClasses.length === 0) return null;
-                          return (
-                            <div className="p-3 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] space-y-1.5">
-                              <div className="text-[11px] font-bold text-[var(--kn-text-secondary)]">共通の履修授業</div>
-                              <div className="flex flex-wrap gap-1">
-                                {displayClasses.map((cls) => (
-                                  <span key={cls} className="px-2 py-0.5 kn-tag crayon-blue-badge">
-                                    {cls}
-                                  </span>
-                                ))}
-                              </div>
-                            </div>
-                          );
-                        })()}
-                        {matchedProf.freeMatch.length > 0 && (
-                          <div className="p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] space-y-2">
-                            <div className="text-[11px] font-bold text-[var(--kn-text-secondary)]">共通の空きコマ</div>
-                            <div className="flex flex-wrap gap-1.5">
-                              {matchedProf.freeMatch.map((slot) => (
-                                <span key={slot} className="px-2.5 py-0.5 kn-tag crayon-neutral-badge">
-                                  {slot}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </>
-                    ) : (
-                      <div className="p-3.5 rounded-2xl bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-secondary)]">
-                        {activeThread.sub}
-                      </div>
-                    )}
-                  </>
-                );
-              })()}
-              </div>
-            </div>
-          </div>
-        </ModalPortal>
-      )}
+                  }
+                : undefined
+            }
+          />
+        );
+      })()}
 
       {/* Official Campus Portal Direct Onboarding Modal */}
       {officialPortalOpen && (
@@ -913,40 +1077,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
           setCircleBadgeEnabled(false);
           props.onOpenThread(threadId);
         }}
-        onConfirmDirect={(target) => {
-          const isTargetUuid = /^[0-9a-f-]{36}$/i.test(target.id);
-          const existing = props.dmThreads.find(
-            (t) =>
-              t.category === '友だち' &&
-              ((t.profileId && t.profileId === target.id) ||
-                t.members?.some((m) => m.id === target.id) ||
-                (t.name === target.name &&
-                  (!isTargetUuid || /^[0-9a-f-]{36}$/i.test(t.id))))
-          );
-          setComposeOpen(false);
-          setCircleBadgeEnabled(false);
-          if (existing) {
-            props.onOpenThread(existing.id);
-            return;
-          }
-          setDraftThread({
-            draftKey: `dm_custom_${Date.now()}`,
-            category: '友だち',
-            name: target.name,
-            sub: target.sub || '友だち',
-            doodleIdx: target.doodleIdx,
-            members: [
-              {
-                id: target.id,
-                name: target.name,
-                sub: target.sub || '友だち',
-                doodleIdx: target.doodleIdx,
-                ...(target.avatarUrl ? { avatarUrl: target.avatarUrl } : {}),
-                role: 'member',
-              },
-            ],
-          });
-        }}
+        onConfirmDirect={openDirectChatForMember}
         onCreateGroup={({ title, candidates: selectedCandidates }) => {
           const cleanTitle =
             title.trim() ||
@@ -960,9 +1091,9 @@ function MessagesChapterInner(props: MessagesChapterProps) {
             {
               id: 'self',
               name: myNick,
-              sub: [props.myFaculty, props.myYear].filter(Boolean).join(' ') || '管理者',
+              sub: [props.myFaculty, props.myYear].filter(Boolean).join(' ') || 'メンバー',
               doodleIdx: props.myDoodleIdx,
-              role: 'manager',
+              role: 'member',
             },
             ...selectedCandidates.map((s) => ({ ...s, role: 'member' as const })),
           ];

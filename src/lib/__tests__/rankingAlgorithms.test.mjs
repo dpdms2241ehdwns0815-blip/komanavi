@@ -157,3 +157,36 @@ test('first observed HOT promotions retain their timestamp through a qualifying 
   assert.deepEqual(after, { old: now + HOUR_MS, fresh: now - 2 * HOUR_MS });
   assert.equal(recordHotPromotions([old, fresh], after, now + 2 * HOUR_MS, () => ({})), after);
 });
+
+test('group ranking handles fill-rate boost, unlimited capacity, autoArchiveAt, host diversity, and default faculty cold start', () => {
+  const halfFull = group('half', { maxMembers: 4, memberNames: ['a', 'b'] });
+  const lowFill = group('low', { maxMembers: 10, memberNames: ['a', 'b'] });
+  assert.ok(computeGroupPopularScore(halfFull, now) > computeGroupPopularScore(lowFill, now));
+
+  const unlimited = group('unlimited', { isUnlimited: true, maxMembers: 2, memberNames: ['a', 'b', 'c'] });
+  const archivedByTimestamp = group('archived-ts', { autoArchiveHours: 0, autoArchiveAt: date(-1) });
+  assert.deepEqual(ids(sortGroupsByPopular([archivedByTimestamp, unlimited], now)), ['unlimited', 'archived-ts']);
+
+  const hostA1 = group('a1', { hostUserId: 'hostA', recentMessages24h: 30 });
+  const hostA2 = group('a2', { hostUserId: 'hostA', recentMessages24h: 25 });
+  const hostA3 = group('a3', { hostUserId: 'hostA', recentMessages24h: 20 });
+  const hostB = group('b1', { hostUserId: 'hostB', recentMessages24h: 10 });
+  assert.deepEqual(ids(sortGroupsByPopular([hostA1, hostA2, hostA3, hostB], now)), ['a1', 'a2', 'b1', 'a3']);
+
+  const later = group('later', { recentMessages24h: 10 });
+  const imminent = group('imminent', { scheduleLabel: '2026/12/22（火） 18:00〜19:00' });
+  assert.deepEqual(ids(sortGroupsByRecommended([later, imminent], now, { faculty: '在学生' })), ['imminent', 'later']);
+});
+
+test('multi-key diversify breaks at least one streak when no candidate breaks all keys', () => {
+  const items = [
+    { id: '1', author: 'A', board: 'X' },
+    { id: '2', author: 'A', board: 'X' },
+    { id: '3', author: 'A', board: 'X' },
+    { id: '4', author: 'B', board: 'X' },
+  ];
+  assert.deepEqual(
+    diversify(items, [(x) => x.author, (x) => x.board]).map((x) => x.id),
+    ['1', '2', '4', '3'],
+  );
+});

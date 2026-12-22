@@ -55,7 +55,7 @@ export function CampusGroupChatMessageCanvas({
   values: ChatRoomViewValues;
   activeRoom: CampusGroupRoom;
 }) {
-  const { AppIcon, CachedNativeImg, ChatFloatingDatePill, ChatInlineDateDivider, ChatSentPhotoThumb, ChatUploadingPhotoBubble, OPEN_CHAT_WAVE_BARS, UserAvatar, activeRoomPeerHints, activeRoomSortedMessages, blockedUserSet, chatEndRef, chatNowMs, chatScrollRef, chatSearchQuery, computeMessageClusters, floatingDateLabel, floatingDateVisible, formatChatBubbleTime, formatChatDateDividerLabel, formatFileSizeLabel, getChatDateBucketKey, getChatMediaSignedUrl, getOpenChatReplyPreview, getStandaloneEmojiSizeClass, handleChatScroll, handleChatTouchMove, handleRetryOpenChatMessage, handleToggleJoinSchedule, handleVotePoll, hapticLight, isAndroidNativeApp, isDirectPlayableMediaUrl, isOpenChatNearBottom, isOpenChatNearBottomRef, isStandaloneEmojiMessage, myAvatarUrl, myDoodleIdx, myName, userId, openChatAudioElRef, openChatComposerFocusRef, openChatContextMenuMsgId, openChatEffectiveLimit, openChatEntryPinToBottomRef, openChatHighlightedMsgId, openChatLastUserScrollGestureAtRef, openChatLocallyBlockedIds, openChatLongPressTimerRef, openChatLongPressTriggeredRef, openChatMediaFailedMap, openChatMediaProgressMap, openChatMeetupPin, openChatMsgRefs, openChatNewCount, openChatPlayingVoiceId, openChatPrependAnchorRef, openChatProgrammaticScrollUntilRef, openChatReplyTarget, openChatSearchIdx, openChatSearchMatchIds, openChatSearchMatchSet, openChatTapRef, openChatTouchStartYRef, openChatTypingPeer, openChatUploadingPhotos, openChatUserScrolledUpRef, openChatUserTouchActiveRef, openChatVoiceSpeed, openOpenChatMediaBubble, parseMeetupText, remoteUserId, repinOpenChatBottomIfPinned, replySwipe, resolveCampusMemberAvatar, resolveChatMediaDisplayUrl, resolvedOpenChatMediaMap, retryOpenChatMediaRef, saveMediaUrlFile, scrollOpenChatToBottom, scrollToOpenChatMessage, setIsOpenChatNearBottom, setOpenChatContextMenuMsgId, setOpenChatMeetupPin, setOpenChatNewCount, setOpenChatReplyTarget, setOpenChatVisibleLimit, setOpenChatVoiceSpeed, toggleOpenChatReaction, toggleOpenChatVoicePlay } = values;
+  const { AppIcon, CachedNativeImg, ChatFloatingDatePill, ChatInlineDateDivider, ChatSentPhotoThumb, ChatUploadingPhotoBubble, OPEN_CHAT_WAVE_BARS, UserAvatar, activeRoomPeerHints, activeRoomSortedMessages, blockedUserSet, chatEndRef, chatNowMs, chatScrollRef, chatSearchQuery, computeMessageClusters, floatingDateLabel, floatingDateVisible, formatChatBubbleTime, formatChatDateDividerLabel, formatFileSizeLabel, getChatDateBucketKey, getChatMediaSignedUrl, getOpenChatReplyPreview, getStandaloneEmojiSizeClass, handleChatScroll, handleChatTouchMove, handleRetryOpenChatMessage, handleToggleJoinSchedule, handleVotePoll, hapticLight, isAndroidNativeApp, isDirectPlayableMediaUrl, isOpenChatNearBottom, isOpenChatNearBottomRef, isStandaloneEmojiMessage, myAvatarUrl, myDoodleIdx, myName, onOpenMemberProfile, userId, openChatAudioElRef, openChatComposerFocusRef, openChatContextMenuMsgId, openChatEffectiveLimit, openChatEntryPinToBottomRef, openChatHighlightedMsgId, openChatLastUserScrollGestureAtRef, openChatLocallyBlockedIds, openChatLongPressTimerRef, openChatLongPressTriggeredRef, openChatMediaFailedMap, openChatMediaProgressMap, openChatMeetupPin, openChatMsgRefs, openChatNewCount, openChatPlayingVoiceId, openChatPrependAnchorRef, openChatProgrammaticScrollUntilRef, openChatReplyTarget, openChatSearchIdx, openChatSearchMatchIds, openChatSearchMatchSet, openChatTapRef, openChatTouchStartYRef, openChatTypingPeer, openChatUploadingPhotos, openChatUserScrolledUpRef, openChatUserTouchActiveRef, openChatVoiceSpeed, openOpenChatMediaBubble, parseMeetupText, remoteUserId, repinOpenChatBottomIfPinned, replySwipe, resolveCampusMemberAvatar, resolveChatMediaDisplayUrl, resolvedOpenChatMediaMap, retryOpenChatMediaRef, saveMediaUrlFile, scrollOpenChatToBottom, scrollToOpenChatMessage, setIsOpenChatNearBottom, setOpenChatContextMenuMsgId, setOpenChatMeetupPin, setOpenChatNewCount, setOpenChatReplyTarget, setOpenChatVisibleLimit, setOpenChatVoiceSpeed, toggleOpenChatReaction, toggleOpenChatVoicePlay } = values;
   const prevScrollMetricsRef = useRef<{ roomId: string; top: number; height: number } | null>(null);
   const isDraggingUpRef = useRef(false);
 
@@ -930,11 +930,33 @@ export function CampusGroupChatMessageCanvas({
                 {renderDateDividerIfNeeded()}
                 <div className="flex items-start gap-2.5 min-w-0 w-full">
                   {cluster.showSenderHeader || showDateDivider ? (
-                    <UserAvatar
-                      doodleIdx={msgAv.doodleIdx}
-                      customPhotoUrl={msgAv.photoUrl}
-                      sizeClass="w-8 h-8 mt-0.5 shrink-0"
-                    />
+                    <button
+                      type="button"
+                      disabled={!onOpenMemberProfile}
+                      aria-label={`${msg.senderName}のプロフィールを見る`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const targetId = senderMember?.id ?? msg.senderId ?? `group_member_${msg.senderName}`;
+                        onOpenMemberProfile?.(targetId, msg.senderName, {
+                          id: targetId,
+                          name: msg.senderName,
+                          avatarUrl: senderMember?.avatarUrl ?? msgAv.photoUrl ?? null,
+                          doodleIdx: msgAv.doodleIdx,
+                          campusMeta: senderMember?.campusMeta || cleanedSenderMeta,
+                          intro: senderMember?.intro,
+                          role: senderMember?.role,
+                          isSelf: false,
+                          groupTitle: activeRoom.title,
+                        });
+                      }}
+                      className="mt-0.5 shrink-0 rounded-full kn-press smooth-tap disabled:pointer-events-none"
+                    >
+                      <UserAvatar
+                        doodleIdx={msgAv.doodleIdx}
+                        customPhotoUrl={msgAv.photoUrl}
+                        sizeClass="w-8 h-8"
+                      />
+                    </button>
                   ) : (
                     <div className="w-8 shrink-0" aria-hidden="true" />
                   )}
